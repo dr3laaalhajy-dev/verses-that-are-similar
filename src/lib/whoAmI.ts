@@ -447,3 +447,34 @@ export function canApproveAnswer(opts: {
   if (matchWhoAmIAnswer(answer?.answer_text, opts.storedAnswer) !== 'review') return { allowed: false, reason: 'too-far' };
   return { allowed: true };
 }
+
+// ---------------------------------------------------------------------------
+// Automatic start (no second "ابدأ التحدي" button)
+// ---------------------------------------------------------------------------
+
+/**
+ * The leader's device starts the first round by itself once, when the game opens with no round
+ * yet. A substitute is a leader only after the host was away HOST_ABSENT_MS (resolveWhoAmILeader),
+ * so it starts only then. Others never start anything.
+ */
+export function shouldAutoStartFirstRound(opts: {
+  isLeader: boolean;
+  hasRound: boolean;
+  finished: boolean;
+  attempted: boolean;
+}): boolean {
+  return opts.isLeader && !opts.hasRound && !opts.finished && !opts.attempted;
+}
+
+/**
+ * The automatic start only ever creates round 1: when the database already has a round (page
+ * opened again, a late join, another tab), it reads that round and creates nothing.
+ */
+export function firstRoundStep(
+  latestRoundNo: number | null,
+  total: number,
+  questionIds: readonly string[]
+): WhoAmINextStep | { kind: 'exists' } {
+  if (latestRoundNo !== null && Number(latestRoundNo) >= 1) return { kind: 'exists' };
+  return decideNextStep(0, total, questionIds);
+}

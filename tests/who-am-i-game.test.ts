@@ -331,9 +331,11 @@ describe('last question: manual approval before the end', () => {
 
   test('"next" on the last round never ends the game for the host (it shows the end button)', () => {
     assert.deepEqual(decideNextStep(3, 3, ['a', 'b', 'c']), { kind: 'end' });
-    assert.match(GAME, /if \(step\.kind === 'end'\) \{[\s\S]{0,300}if \(allowFinish\) await finishGame\(\);\s*return;/);
-    assert.match(GAME, /const goNext = async \(allowFinish = false\) =>/);
-    assert.match(GAME, /onClick=\{\(\) => goNext\(\)\}/); // start button: no click event as allowFinish
+    assert.match(GAME, /if \(step\.kind === 'end'\) \{[\s\S]{0,300}if \(allowFinish\) await finishGame\(\);\s*return true;/);
+    assert.match(GAME, /const goNext = async \(allowFinish = false, firstOnly = false\): Promise<boolean> =>/);
+    // buttons never pass a click event as allowFinish
+    assert.match(GAME, /: \(\) => goNext\(\)\}/);
+    assert.doesNotMatch(GAME, /onClick=\{goNext\}/);
   });
 
   test('after the last reveal the approve button stays until the host ends the game', () => {

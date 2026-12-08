@@ -21,6 +21,8 @@ import {
   canApproveAnswer,
   FULL_NAME_HINT,
   FULL_NAME_REQUIRED_MESSAGE,
+  shouldAutoStartFirstRound,
+  firstRoundStep,
 } from '../lib/whoAmI';
 import { router } from '../services/router';
 import { isAnswerCorrect } from '../utils/normalizeArabic';
@@ -454,30 +456,37 @@ export default function WhoAmIGame({
   };
 
   /**
-   * Starts the game or goes to the next question, decided from the database (refresh first, the
-   * highest round_no): the next round with its saved question, or the end when none is left.
+   * Goes to the next question, decided from the database (refresh first, the highest round_no):
+   * the next round with its saved question, or the end when none is left.
+   * `firstOnly` (automatic start): creates round 1 only, never a later round.
+   * Returns false only when the round could not be written (or there is no question).
    */
-  const goNext = async (allowFinish = false) => {
+  const goNext = async (allowFinish = false, firstOnly = false): Promise<boolean> => {
     const fresh = await refresh();
-    if (!fresh || isRoomFinished(fresh.room?.status)) return;
+    if (!fresh || isRoomFinished(fresh.room?.status)) return true;
     const latest = latestRound(fresh.rounds);
-    if (latest && latest.status === 'active') return; // the round is still running
+    if (firstOnly && latest) return true; // a round exists already: read it, create nothing
+    if (latest && latest.status === 'active') return true; // the round is still running
     const ids = await ensureQuestionList(fresh.room);
     const done = Number(latest?.round_no) || 0;
     if (ids.length === 0 && done === 0) {
-      alert('لا توجد أسئلة متاحة في الفئات المختارة');
-      return;
+      if (!firstOnly) alert('لا توجد أسئلة متاحة في الفئات المختارة');
+      return false;
     }
-    const step = decideNextStep(done, totalRoundsFor(ids, fresh.room?.questionCount ?? totalRounds, totalRounds), ids);
+    const total = totalRoundsFor(ids, fresh.room?.questionCount ?? totalRounds, totalRounds);
+    const step = firstOnly ? firstRoundStep(null, total, ids) : decideNextStep(done, total, ids);
+    if (step.kind === 'exists') return true;
     if (step.kind === 'end') {
       // The host ends only with "إنهاء التحدي وعرض النتائج" (time to approve answers first); the
       // state was just read again, so that button shows now. Only the substitute ends here.
       if (allowFinish) await finishGame();
-      return;
+      return true;
     }
-    await guardedWrite(
+    const key = `round-${step.roundNo}`;
+    if (advancingRoundRef.current === key) return true; // this device is already writing it
+    return guardedWrite(
       advancingRoundRef,
-      `round-${step.roundNo}`,
+      key,
       () => supabase.from('who_am_i_rounds').insert({ room_id: roomId, question_id: step.questionId, round_no: step.roundNo }),
       refresh,
       [UNIQUE_VIOLATION] // another device created this round first: same question, nothing lost
@@ -546,6 +555,31 @@ export default function WhoAmIGame({
     refresh();
   };
 
+  // ---------- البدء التلقائي ----------
+  // As soon as the room has started, the leader's device creates round 1 by itself (no second
+  // "ابدأ التحدي" button). Once per page; the database keeps one round 1 (UNIQUE(room_id,
+  // round_no) + guardedWrite). A failure shows "إعادة المحاولة" only.
+  const autoStartAttemptedRef = useRef(false);
+  const [startFailed, setStartFailed] = useState(false);
+  const startFirstRound = async () => {
+    setStartFailed(false);
+    const ok = await goNext(false, true);
+    if (!ok) setStartFailed(true);
+  };
+  useEffect(() => {
+    if (
+      !shouldAutoStartFirstRound({
+        isLeader: isEffectiveLeader,
+        hasRound: Boolean(round),
+        finished,
+        attempted: autoStartAttemptedRef.current,
+      })
+    ) return;
+    autoStartAttemptedRef.current = true;
+    startFirstRound();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEffectiveLeader, round, finished]);
+
   // ---------- الواجهة ----------
   // Same look as the group challenges (ChallengeGamePage): green gradient with the Islamic
   // pattern, a white rounded card with SkillsChallengeHeader, brand-emerald / brand-gold.
@@ -593,14 +627,18 @@ export default function WhoAmIGame({
           <p className="text-sm font-bold text-slate-500 text-center">
             {category ? `الفئات المحددة: ${category}` : 'تحدي التلميحات المتدرجة'}
           </p>
-          {isEffectiveLeader ? (
-            <div className="flex justify-center mt-4">
-              <button className={PRIMARY_BTN} onClick={() => goNext()}>
-                ابدأ التحدي
+          {isEffectiveLeader && startFailed ? (
+            <div className="mt-4 flex flex-col items-center gap-2" data-testid="who-am-i-start-failed">
+              <p className="text-sm font-black text-red-600">تعذّر بدء السؤال الأول</p>
+              <button
+                className="rounded-xl border border-brand-emerald/30 bg-brand-emerald/10 px-4 py-1.5 text-xs font-black text-brand-emerald active:scale-95 cursor-pointer"
+                onClick={() => startFirstRound()}
+              >
+                إعادة المحاولة
               </button>
             </div>
           ) : (
-            <p className="mt-4 text-center text-sm font-bold text-slate-500 animate-pulse">بانتظار القائد لبدء التحدي...</p>
+            <p className="mt-4 text-center text-sm font-bold text-slate-500 animate-pulse">جارٍ تجهيز السؤال الأول...</p>
           )}
         </div>
       </WhoAmIFrame>
