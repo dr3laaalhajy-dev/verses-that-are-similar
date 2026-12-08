@@ -284,3 +284,36 @@ export async function fetchWhoAmICategoryCounts(client: any, categories: readonl
     return null;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Category choice (room create / edit screens)
+// ---------------------------------------------------------------------------
+
+/** Shown when no category has any question (create / edit refuse the room). */
+export const NO_WHO_AM_I_QUESTIONS_MESSAGE = 'لا توجد أسئلة متوفرة حالياً في تحدي "من أنا؟"';
+
+/** The chosen categories that the screen shows (a hidden one is never counted nor saved). */
+export function visibleWhoAmISelection(selected: readonly string[] | null | undefined, shown: readonly string[]): string[] {
+  const visible = new Set(shown);
+  return [...new Set((selected || []).filter((c) => visible.has(c)))];
+}
+
+/**
+ * The categories and counts a room asks for: the player's choice, or, with no choice, the first
+ * category of the database (who_am_i_categories) that has questions. [] = no question anywhere.
+ */
+export function resolveWhoAmIConfig(
+  selected: readonly string[] | null | undefined,
+  counts: Readonly<Record<string, number>> | null | undefined,
+  available: readonly { name: string; count?: number }[] | null | undefined,
+  defaultCount: number
+): WhoAmICategoryCount[] {
+  const chosen = [...new Set((selected || []).filter((c) => typeof c === 'string' && c.trim() !== ''))];
+  if (chosen.length > 0) {
+    return chosen.map((category) => ({ category, count: Math.max(1, Math.floor(Number(counts?.[category])) || 1) }));
+  }
+  const first = (available || []).find((c) => c && c.name && Number(c.count) > 0);
+  if (!first) return [];
+  const wanted = Math.max(1, Math.floor(Number(defaultCount)) || 10);
+  return [{ category: first.name, count: Math.min(wanted, Math.floor(Number(first.count))) }];
+}

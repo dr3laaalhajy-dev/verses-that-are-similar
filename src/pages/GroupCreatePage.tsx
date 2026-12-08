@@ -161,8 +161,8 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
         whoAmI: {
           isSelected: existing.whoAmI?.isSelected ?? v1GameModes.includes('who_am_i'),
           questionsCount: existing.whoAmI?.questionsCount ?? (whoAmIQuestionCount || 10),
-          categories: existing.whoAmI?.categories ?? (selectedWhoAmICategories.length ? selectedWhoAmICategories : ['أنبياء ورسل']),
-          categoryCounts: existing.whoAmI?.categoryCounts ?? (Object.keys(whoAmICategoryCounts).length ? whoAmICategoryCounts : { 'أنبياء ورسل': 10 })
+          categories: existing.whoAmI?.categories ?? selectedWhoAmICategories,
+          categoryCounts: existing.whoAmI?.categoryCounts ?? whoAmICategoryCounts
         }
       };
     }
@@ -199,8 +199,8 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
       whoAmI: {
         isSelected: v1GameModes.includes('who_am_i'),
         questionsCount: whoAmIQuestionCount || 10,
-        categories: selectedWhoAmICategories.length ? selectedWhoAmICategories : ['أنبياء ورسل'],
-        categoryCounts: Object.keys(whoAmICategoryCounts).length ? whoAmICategoryCounts : { 'أنبياء ورسل': 10 }
+        categories: selectedWhoAmICategories,
+        categoryCounts: whoAmICategoryCounts
       }
     };
   });
@@ -280,9 +280,9 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
   const [draftAudioCount, setDraftAudioCount] = useState(roomSettings.audio?.questionsCount || 5);
 
   // 5. مسودة من أنا؟
-  const [draftWhoAmICategories, setDraftWhoAmICategories] = useState<string[]>(roomSettings.whoAmI?.categories || ['الصحابة']);
+  const [draftWhoAmICategories, setDraftWhoAmICategories] = useState<string[]>(roomSettings.whoAmI?.categories || []);
   const [draftWhoAmIQuestionCount, setDraftWhoAmIQuestionCount] = useState<number>(roomSettings.whoAmI?.questionsCount || 10);
-  const [draftWhoAmICategoryCounts, setDraftWhoAmICategoryCounts] = useState<Record<string, number>>(roomSettings.whoAmI?.categoryCounts || { 'الصحابة': 10 });
+  const [draftWhoAmICategoryCounts, setDraftWhoAmICategoryCounts] = useState<Record<string, number>>(roomSettings.whoAmI?.categoryCounts || {});
 
   // فتح نافذة التحدي مع تهيئة المسودة من الإعدادات الحالية
   const openModal = (skill: 'complete' | 'surah' | 'islamic' | 'audio' | 'who_am_i') => {
@@ -306,9 +306,9 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
     } else if (skill === 'audio') {
       setDraftAudioCount(roomSettings.audio?.questionsCount || 5);
     } else if (skill === 'who_am_i') {
-      setDraftWhoAmICategories(roomSettings.whoAmI?.categories || ['الصحابة']);
+      setDraftWhoAmICategories(roomSettings.whoAmI?.categories || []);
       setDraftWhoAmIQuestionCount(roomSettings.whoAmI?.questionsCount || 10);
-      setDraftWhoAmICategoryCounts(roomSettings.whoAmI?.categoryCounts || { 'الصحابة': 10 });
+      setDraftWhoAmICategoryCounts(roomSettings.whoAmI?.categoryCounts || {});
     }
     setActiveModal(skill);
   };
@@ -384,8 +384,8 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
           whoAmI: {
             isSelected: true,
             questionsCount: roomSettings.whoAmI?.questionsCount || 10,
-            categories: roomSettings.whoAmI?.categories?.length ? roomSettings.whoAmI.categories : ['الصحابة'],
-            categoryCounts: roomSettings.whoAmI?.categoryCounts || { 'الصحابة': 10 }
+            categories: roomSettings.whoAmI?.categories || [],
+            categoryCounts: roomSettings.whoAmI?.categoryCounts || {}
           }
         });
       } else {
@@ -1663,6 +1663,9 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                     setDraftWhoAmICategories(payload.categories);
                     setDraftWhoAmIQuestionCount(payload.questionsCount);
                     setDraftWhoAmICategoryCounts(payload.categoryCounts);
+                    // The room is created / edited from these (handleCreateV1, handleUpdateRoomSettings).
+                    setSelectedWhoAmICategories(payload.categories);
+                    setWhoAmICategoryCounts(payload.categoryCounts);
                     updateModularSettings({
                       ...roomSettings,
                       ayahCompletion: { ...roomSettings.ayahCompletion, isSelected: false },

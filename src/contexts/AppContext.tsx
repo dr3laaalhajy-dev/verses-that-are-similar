@@ -8,7 +8,7 @@ import {
   Clock, RefreshCw, Globe, Plus, Gamepad2, Trash2, Play, ShoppingBag
 } from 'lucide-react';
 import { presenceWithGrace } from '../lib/leaveGuard';
-import { capWhoAmICounts, fetchWhoAmICategoryCounts } from '../lib/whoAmI';
+import { NO_WHO_AM_I_QUESTIONS_MESSAGE, capWhoAmICounts, fetchWhoAmICategoryCounts, resolveWhoAmIConfig } from '../lib/whoAmI';
 import { createSerialQueue, isQuestionTimeUp, postWithRetry, startRoomResync, ROOM_SAFETY_POLL_MS } from '../lib/roomSync';
 import { clearPlayerSession, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
 import { quranData } from '../services/QuranRepository';
@@ -989,19 +989,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
   const [whoAmIQuestionCount, setWhoAmIQuestionCount] = useState<number>(10);
   const [whoAmICategory, setWhoAmICategory] = useState<string>('الصحابة');
-  const [whoAmIAvailableCategories, setWhoAmIAvailableCategories] = useState<{ id: string; name: string; count: number; icon?: string }[]>([
-    { id: '1', name: 'الصحابة', count: 60, icon: 'Users' },
-    { id: '2', name: 'الأنبياء', count: 0, icon: 'Sparkles' },
-    { id: '3', name: 'العلماء', count: 0, icon: 'BookOpen' },
-    { id: '4', name: 'الغزوات', count: 0, icon: 'Shield' }
-  ]);
-  const [selectedWhoAmICategories, setSelectedWhoAmICategories] = useState<string[]>(['الصحابة']);
-  const [whoAmICategoryCounts, setWhoAmICategoryCounts] = useState<Record<string, number>>({
-    'الصحابة': 5,
-    'الأنبياء': 3,
-    'العلماء': 2,
-    'الغزوات': 2
-  });
+  // Categories come from the database (/api/who-am-i?action=categories, with question counts);
+  // nothing is chosen until the player chooses (no default category that may not exist).
+  const [whoAmIAvailableCategories, setWhoAmIAvailableCategories] = useState<{ id: string; name: string; count: number; icon?: string }[]>([]);
+  const [selectedWhoAmICategories, setSelectedWhoAmICategories] = useState<string[]>([]);
+  const [whoAmICategoryCounts, setWhoAmICategoryCounts] = useState<Record<string, number>>({});
   const [islamicRoomCategories, setIslamicRoomCategories] = useState<string[]>(['akida']);
   const [islamicRoomLevels, setIslamicRoomLevels] = useState<(1 | 2 | 3)[]>([1]);
   const [islamicRoomTopics, setIslamicRoomTopics] = useState<string[]>(['all']);
@@ -1094,8 +1086,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     whoAmI: {
       isSelected: false,
       questionsCount: 10,
-      categories: ['أنبياء ورسل'],
-      categoryCounts: { 'أنبياء ورسل': 10 }
+      categories: [],
+      categoryCounts: {}
     }
   });
   const [discoveredBonusSurahs, setDiscoveredBonusSurahs] = useState<string[]>([]);
@@ -2714,10 +2706,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
   }, [systemSettings.hideAudioChallenge, systemSettings.hideCompletionChallenge, systemSettings.hideSurahChallenge]);
 
+  // "Who am I?": the player's categories, or (none chosen) the first category that has questions.
+  const whoAmIRequestedConfig = useMemo(
+    () => resolveWhoAmIConfig(selectedWhoAmICategories, whoAmICategoryCounts, whoAmIAvailableCategories, whoAmIQuestionCount),
+    [selectedWhoAmICategories, whoAmICategoryCounts, whoAmIAvailableCategories, whoAmIQuestionCount]
+  );
+
   const totalConfiguredQuestions = useMemo(() => {
     let sum = 0;
     if (v1GameModes.includes('who_am_i')) {
-      return selectedWhoAmICategories.reduce((acc, cat) => acc + (Math.max(0, Number(whoAmICategoryCounts[cat])) || 0), 0);
+      return whoAmIRequestedConfig.reduce((acc, c) => acc + c.count, 0);
     }
     if (v1GameModes.includes('audio') && !systemSettings.hideAudioChallenge) {
       sum += Math.max(0, Number(skillQuestionCounts.audio) || 0);
@@ -2738,13 +2736,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
     return sum;
-  }, [v1GameModes, skillQuestionCounts, islamicRoomTopics, islamicTopicQuestionCounts, systemSettings, selectedWhoAmICategories, whoAmICategoryCounts]);
+  }, [v1GameModes, skillQuestionCounts, islamicRoomTopics, islamicTopicQuestionCounts, systemSettings, whoAmIRequestedConfig]);
 
   const hasCountValidationErrors = useMemo(() => {
     if (v1GameModes.includes('who_am_i')) {
-      if (selectedWhoAmICategories.length === 0) return true;
-      const sum = selectedWhoAmICategories.reduce((acc, cat) => acc + (Math.max(0, Number(whoAmICategoryCounts[cat])) || 0), 0);
-      return sum <= 0;
+      return whoAmIRequestedConfig.length === 0;
     }
 
     // 1. Audio challenge: manual database records
@@ -2912,6 +2908,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toast.error('يرجى كتابة كلمة المرور للغرفة الخاصة');
       return;
     }
+    if (v1GameModes.includes('who_am_i') && whoAmIRequestedConfig.length === 0) {
+      toast.error(NO_WHO_AM_I_QUESTIONS_MESSAGE);
+      return;
+    }
     if (totalConfiguredQuestions <= 0) {
       toast.error('يرجى تحديد عدد الأسئلة لمهارة واحدة على الأقل');
       return;
@@ -2926,8 +2926,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (v1GameModes.includes('who_am_i')) {
         // Never more questions than each chosen category really has (the game cannot invent them).
         const categories_config = capWhoAmICounts(
-          selectedWhoAmICategories.map(cat => ({ category: cat, count: Math.max(1, Number(whoAmICategoryCounts[cat]) || 1) })),
-          await fetchWhoAmICategoryCounts(supabase, selectedWhoAmICategories)
+          whoAmIRequestedConfig,
+          await fetchWhoAmICategoryCounts(supabase, whoAmIRequestedConfig.map(c => c.category))
         );
         if (categories_config.length === 0) {
           toast.error('لا توجد أسئلة متوفرة في الفئات المختارة');
@@ -3258,8 +3258,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
         setWhoAmICategoryCounts(prev => ({ ...prev, ...countsMap }));
       } else {
-        setSelectedWhoAmICategories(['الصحابة']);
-        setWhoAmICategoryCounts(prev => ({ ...prev, 'الصحابة': Number(targetRoom.questionCount) || 5 }));
+        setSelectedWhoAmICategories([]); // none saved: the first category that has questions
       }
       return;
     }
@@ -3364,6 +3363,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toast.error('يرجى كتابة كلمة المرور للغرفة الخاصة');
       return false;
     }
+    if (v1GameModes.includes('who_am_i') && whoAmIRequestedConfig.length === 0) {
+      toast.error(NO_WHO_AM_I_QUESTIONS_MESSAGE);
+      return false;
+    }
     if (totalConfiguredQuestions <= 0) {
       toast.error('يرجى تحديد عدد الأسئلة لمهارة واحدة على الأقل');
       return false;
@@ -3380,8 +3383,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (v1GameModes.includes('who_am_i')) {
         // Never more questions than each chosen category really has (the game cannot invent them).
         const categories_config = capWhoAmICounts(
-          selectedWhoAmICategories.map(cat => ({ category: cat, count: Math.max(1, Number(whoAmICategoryCounts[cat]) || 1) })),
-          await fetchWhoAmICategoryCounts(supabase, selectedWhoAmICategories)
+          whoAmIRequestedConfig,
+          await fetchWhoAmICategoryCounts(supabase, whoAmIRequestedConfig.map(c => c.category))
         );
         if (categories_config.length === 0) {
           toast.error('لا توجد أسئلة متوفرة في الفئات المختارة');

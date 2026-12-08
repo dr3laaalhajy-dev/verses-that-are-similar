@@ -17,6 +17,9 @@ import {
   fetchWhoAmICategoryCounts,
   guardedWrite,
   isRoomFinished,
+  NO_WHO_AM_I_QUESTIONS_MESSAGE,
+  resolveWhoAmIConfig,
+  visibleWhoAmISelection,
   latestRound,
   nextHostAbsentSince,
   presencePlayerIds,
@@ -298,7 +301,7 @@ describe('question counts', () => {
 
   test('room create and room edit both cap the counts before saving', () => {
     assert.equal((APP.match(/const categories_config = capWhoAmICounts\(/g) || []).length, 2);
-    assert.equal((APP.match(/await fetchWhoAmICategoryCounts\(supabase, selectedWhoAmICategories\)/g) || []).length, 2);
+    assert.equal((APP.match(/await fetchWhoAmICategoryCounts\(supabase, whoAmIRequestedConfig\.map\(c => c\.category\)\)/g) || []).length, 2);
   });
 
   test('the fallback question query stays inside the chosen categories', () => {
@@ -374,5 +377,61 @@ describe('last question: manual approval before the end', () => {
     assert.equal(sub(T, T + HOST_ABSENT_MS), true);
     // the host itself is never a substitute (never ends automatically)
     assert.equal(resolveWhoAmILeader({ myPlayerId: 5, hostId: 5, onlinePlayerIds: new Set(), hostAbsentSince: null, now: T }).isSubstitute, false);
+  });
+});
+
+describe('category choice at room creation', () => {
+  const modal = read('../src/components/WhoAmISettingsModal.tsx');
+  const page = read('../src/pages/GroupCreatePage.tsx');
+  const ctx = read('../src/contexts/AppContext.tsx');
+
+  test('(أ) the "تم تحديد" counter counts only the categories on screen', () => {
+    // A hidden default ('أنبياء ورسل') in the state is neither counted nor saved.
+    const shown = ['فئة تجريبية'];
+    assert.deepEqual(visibleWhoAmISelection(['أنبياء ورسل', 'فئة تجريبية'], shown), ['فئة تجريبية']);
+    assert.deepEqual(visibleWhoAmISelection(['أنبياء ورسل'], shown), []);
+    assert.deepEqual(visibleWhoAmISelection(['فئة تجريبية', 'فئة تجريبية'], shown), ['فئة تجريبية']);
+    assert.deepEqual(visibleWhoAmISelection(undefined, shown), []);
+    assert.match(modal, /تم تحديد \(\{visibleSelected\.length\}\)/);
+    assert.match(modal, /const isSelected = visibleSelected\.includes\(cat\)/);
+    assert.match(modal, /categories: visibleSelected,/);
+    assert.doesNotMatch(modal, /selectedCategories\.length\}/);
+  });
+
+  test('(ب) the modal save reaches handleCreateV1 and update-settings', () => {
+    assert.match(page, /setSelectedWhoAmICategories\(payload\.categories\)/);
+    assert.match(page, /setWhoAmICategoryCounts\(payload\.categoryCounts\)/);
+    // Both create and edit build their categories_config from the same resolved choice.
+    const uses = ctx.match(/capWhoAmICounts\(\s*whoAmIRequestedConfig,/g) || [];
+    assert.equal(uses.length, 2);
+    assert.deepEqual(
+      resolveWhoAmIConfig(['فئة تجريبية'], { 'فئة تجريبية': 3 }, [{ name: 'أخرى', count: 50 }], 10),
+      [{ category: 'فئة تجريبية', count: 3 }]
+    );
+  });
+
+  test('(ج) no default category that may be missing from the database', () => {
+    assert.doesNotMatch(ctx, /useState<string\[\]>\(\['(الصحابة|أنبياء ورسل)'\]\)/);
+    assert.doesNotMatch(ctx, /categories: \['أنبياء ورسل'\]/);
+    assert.doesNotMatch(ctx, /category: 'الصحابة', count: 5/);
+    assert.doesNotMatch(page, /\|\| \['(الصحابة|أنبياء ورسل)'\]/);
+    assert.doesNotMatch(modal, /initialCategories = \['الصحابة'\]/);
+    assert.doesNotMatch(modal, /: \['الصحابة'\];/);
+  });
+
+  test('(د) creating without a choice uses the first category that has questions', () => {
+    const available = [
+      { name: 'فارغة', count: 0 },
+      { name: 'فئة تجريبية', count: 3 },
+      { name: 'أخرى', count: 40 },
+    ];
+    assert.deepEqual(resolveWhoAmIConfig([], {}, available, 10), [{ category: 'فئة تجريبية', count: 3 }]);
+    assert.deepEqual(resolveWhoAmIConfig(null, null, [{ name: 'أخرى', count: 40 }], 10), [{ category: 'أخرى', count: 10 }]);
+    // No question anywhere: nothing to ask for, and creation shows a clear message.
+    assert.deepEqual(resolveWhoAmIConfig([], {}, [{ name: 'فارغة', count: 0 }], 10), []);
+    assert.deepEqual(resolveWhoAmIConfig([], {}, [], 10), []);
+    assert.match(NO_WHO_AM_I_QUESTIONS_MESSAGE, /لا توجد أسئلة/);
+    const guards = ctx.match(/whoAmIRequestedConfig\.length === 0\) \{\s*toast\.error\(NO_WHO_AM_I_QUESTIONS_MESSAGE\)/g) || [];
+    assert.equal(guards.length, 2);
   });
 });

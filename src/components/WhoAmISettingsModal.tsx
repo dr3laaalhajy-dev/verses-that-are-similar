@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { HelpCircle, Check, X, Sparkles, Loader2 } from 'lucide-react';
 import { supabase } from '../services/supabase';
+import { visibleWhoAmISelection } from '../lib/whoAmI';
 
 export interface WhoAmISettingsPayload {
   isSelected: boolean;
@@ -35,7 +36,7 @@ const DEFAULT_CATEGORIES = [
 export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
   isOpen,
   onClose,
-  selectedCategories: initialCategories = ['الصحابة'],
+  selectedCategories: initialCategories = [],
   questionCount: initialCount = 10,
   availableCategories,
   onSave,
@@ -45,8 +46,14 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
 }) => {
   // 1. الفئات المحددة (selectedCategories)
   const [selectedCategories, setSelectedCategories] = useState<string[]>(() => {
-    return initialCategories && initialCategories.length > 0 ? initialCategories : ['الصحابة'];
+    return initialCategories && initialCategories.length > 0 ? initialCategories : [];
   });
+
+  // The categories on screen: the database's list when given (never a made-up default), else
+  // the built-in names. Only those can be chosen, counted ("تم تحديد") and saved.
+  const categoriesToRender = availableCategories ? availableCategories.map((c) => c.name) : DEFAULT_CATEGORIES;
+  const visibleSelected = visibleWhoAmISelection(selectedCategories, categoriesToRender);
+  const visibleKey = visibleSelected.join('|');
 
   // 2. عدد الأسئلة المختار (questionsCount)
   const [selectedCount, setSelectedCount] = useState<number>(initialCount || 10);
@@ -88,7 +95,7 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
     let isMounted = true;
 
     const fetchAvailableCount = async () => {
-      if (!selectedCategories || selectedCategories.length === 0) {
+      if (visibleSelected.length === 0) {
         if (isMounted) setAvailableQuestionsCount(0);
         return;
       }
@@ -98,7 +105,7 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
         // تجهيز الفئات مع معالجة التعريف والتنكير لمطابقة قاعدة البيانات بدقة
         const normalizedCats = Array.from(
           new Set(
-            selectedCategories.flatMap((c) => {
+            visibleSelected.flatMap((c) => {
               const trimmed = c.trim();
               if (trimmed === 'صحابة' || trimmed === 'الصحابة') return ['الصحابة', 'صحابة'];
               if (trimmed === 'أنبياء ورسل' || trimmed === 'الأنبياء' || trimmed === 'أنبياء')
@@ -146,7 +153,7 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [selectedCategories]);
+  }, [visibleKey]);
 
   // التحقق والقيود: إذا كان العدد المتاح أقل من العدد المختار، يتم تصحيحه للحد الأقصى المتاح
   useEffect(() => {
@@ -178,12 +185,12 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
 
   // تبديل اختيار فئة
   const handleToggleCategory = (cat: string) => {
-    if (selectedCategories.includes(cat)) {
-      if (selectedCategories.length > 1) {
-        setSelectedCategories(selectedCategories.filter((c) => c !== cat));
+    if (visibleSelected.includes(cat)) {
+      if (visibleSelected.length > 1) {
+        setSelectedCategories(visibleSelected.filter((c) => c !== cat));
       }
     } else {
-      setSelectedCategories([...selectedCategories, cat]);
+      setSelectedCategories([...visibleSelected, cat]);
     }
   };
 
@@ -191,10 +198,10 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
   const handleSave = () => {
     const finalCount = Math.max(1, Number(selectedCount) || 1);
     const counts: Record<string, number> = {};
-    if (selectedCategories.length > 0) {
-      const baseCount = Math.floor(finalCount / selectedCategories.length);
-      let remainder = finalCount % selectedCategories.length;
-      selectedCategories.forEach((cat) => {
+    if (visibleSelected.length > 0) {
+      const baseCount = Math.floor(finalCount / visibleSelected.length);
+      let remainder = finalCount % visibleSelected.length;
+      visibleSelected.forEach((cat) => {
         counts[cat] = Math.max(1, baseCount + (remainder > 0 ? 1 : 0));
         if (remainder > 0) remainder--;
       });
@@ -203,7 +210,7 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
     onSave({
       isSelected: true,
       questionsCount: finalCount,
-      categories: selectedCategories,
+      categories: visibleSelected,
       categoryCounts: counts
     });
   };
@@ -213,10 +220,6 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
     else if (onClose) onClose();
   };
 
-  const categoriesToRender =
-    availableCategories && availableCategories.length > 0
-      ? availableCategories.map((c) => c.name)
-      : DEFAULT_CATEGORIES;
 
   // المحتوى الداخلي للنموذج
   const formContent = (
@@ -249,12 +252,12 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
         <div className="flex items-center justify-between">
           <label className="text-xs font-black text-slate-700">اختر الفئات المطلوبة للتحدي:</label>
           <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">
-            تم تحديد ({selectedCategories.length})
+            تم تحديد ({visibleSelected.length})
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2">
           {categoriesToRender.map((cat) => {
-            const isSelected = selectedCategories.includes(cat);
+            const isSelected = visibleSelected.includes(cat);
             return (
               <button
                 key={cat}
