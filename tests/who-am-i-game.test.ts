@@ -92,7 +92,7 @@ describe('leader', () => {
     assert.match(GAME, /if \(!isEffectiveLeader \|\| !round \|\| round\.status !== 'active'\) return;/); // reveal: leader only
     // the next button and the VAR override stay leader-only
     assert.match(GAME, /\{isEffectiveLeader \? \(\s*<div className="mt-4 flex justify-center">\s*<button className=\{PRIMARY_BTN\} onClick=\{isLastRound \? \(\) => finishGame\(\) : \(\) => goNext\(\)\}/);
-    assert.match(GAME, /\{isEffectiveLeader &&\s*canApproveAnswer\(\{ answer: ans, storedAnswer: question\.answer, leaderUserId: currentUser\.id \}\)\.allowed && \(/);
+    assert.match(GAME, /\{isEffectiveLeader &&\s*canApproveAnswer\(\{ answer: ans, storedAnswer: question\.answer \}\)\.allowed && \(/);
   });
 });
 

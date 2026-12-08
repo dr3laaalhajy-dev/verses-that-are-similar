@@ -433,17 +433,15 @@ export function matchWhoAmIAnswer(userAnswer: unknown, storedAnswer: unknown): W
 export interface WhoAmIApproval {
   allowed: boolean;
   /** Set when not allowed. */
-  reason?: 'already-correct' | 'own-answer' | 'too-far';
+  reason?: 'already-correct' | 'too-far';
 }
 
 export function canApproveAnswer(opts: {
   answer: { user_id?: unknown; is_correct?: unknown; answer_text?: unknown };
   storedAnswer: unknown;
-  leaderUserId: unknown;
 }): WhoAmIApproval {
   const { answer } = opts;
   if (answer?.is_correct) return { allowed: false, reason: 'already-correct' };
-  if (String(answer?.user_id ?? '') === String(opts.leaderUserId ?? '')) return { allowed: false, reason: 'own-answer' };
   if (matchWhoAmIAnswer(answer?.answer_text, opts.storedAnswer) !== 'review') return { allowed: false, reason: 'too-far' };
   return { allowed: true };
 }

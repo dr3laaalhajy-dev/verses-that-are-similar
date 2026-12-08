@@ -1,8 +1,8 @@
 /**
  * "Who am I?" points and answer checks (src/lib/whoAmI.ts + src/utils/normalizeArabic.ts):
  * 2/1 points by hint, automatic normalization, the leader's approve button (spelling only),
- * the full-name rule before sending, the leader never approves their own answer (no approval
- * limit), and no fake trophy.
+ * the full-name rule before sending, the leader may approve any close answer (their own too,
+ * no approval limit), digits ٠-٩ / ۰-۹ = 0-9, and no fake trophy.
  * Run with:
  *   node --import tsx --experimental-test-module-mocks --test tests/who-am-i-points.test.ts
  */
@@ -99,16 +99,16 @@ describe("leader's approve button: shown for close spelling only (the only guard
 
   test('"عمر" for "عمر بن الخطاب" is NOT a review case (the first-name rule was removed)', () => {
     assert.equal(matchWhoAmIAnswer('عمر', 'عمر بن الخطاب'), 'none');
-    assert.equal(canApproveAnswer({ answer: { user_id: 'p', answer_text: 'عمر' }, storedAnswer: 'عمر بن الخطاب', leaderUserId: 'host' }).allowed, false);
+    assert.equal(canApproveAnswer({ answer: { user_id: 'p', answer_text: 'عمر' }, storedAnswer: 'عمر بن الخطاب' }).allowed, false);
   });
 
   test('a far word keeps the button disabled', () => {
-    const check = canApproveAnswer({ answer: { user_id: 'p', answer_text: 'خالد' }, storedAnswer: 'أبو بكر الصديق', leaderUserId: 'host' });
+    const check = canApproveAnswer({ answer: { user_id: 'p', answer_text: 'خالد' }, storedAnswer: 'أبو بكر الصديق' });
     assert.deepEqual(check, { allowed: false, reason: 'too-far' });
   });
 
   test('close spelling is allowed for another player', () => {
-    const check = canApproveAnswer({ answer: { user_id: 'p', answer_text: 'عمر بن الخطاط' }, storedAnswer: 'عمر بن الخطاب', leaderUserId: 'host' });
+    const check = canApproveAnswer({ answer: { user_id: 'p', answer_text: 'عمر بن الخطاط' }, storedAnswer: 'عمر بن الخطاب' });
     assert.deepEqual(check, { allowed: true });
   });
 
@@ -118,12 +118,31 @@ describe("leader's approve button: shown for close spelling only (the only guard
   });
 });
 
-describe('anti-cheat: the leader never approves their own answer', () => {
+describe("approvals: any close answer, the leader's own too", () => {
   const close = { answer_text: 'عمر بن الخطاط', is_correct: false };
 
-  test('the leader never approves their own answer', () => {
-    const check = canApproveAnswer({ answer: { ...close, user_id: 'host' }, storedAnswer: 'عمر بن الخطاب', leaderUserId: 'host' });
-    assert.deepEqual(check, { allowed: false, reason: 'own-answer' });
+  test("the leader approves their own close answer and gets the points of its hint", () => {
+    const rounds = [{ id: 'r1', status: 'revealed' }, { id: 'r2', status: 'revealed' }];
+    const own1 = { id: 'a1', round_id: 'r1', user_id: 'host', phase: 1, answer_text: 'عمر بن الخطاط', is_correct: false, points: 0 };
+    const own2 = { id: 'a2', round_id: 'r2', user_id: 'host', phase: 2, answer_text: 'ابو بكر الصديغ', is_correct: false, points: 0 };
+    assert.deepEqual(canApproveAnswer({ answer: own1, storedAnswer: 'عمر بن الخطاب' }), { allowed: true });
+    assert.deepEqual(canApproveAnswer({ answer: own2, storedAnswer: 'أبو بكر الصديق' }), { allowed: true });
+    // what the approval writes: is_correct + the points of the hint it was sent at (2 / 1)
+    const approved = [own1, own2].map((a) => ({ ...a, is_correct: true, overridden: true, points: pointsForPhase(a.phase) }));
+    const [host] = scoreWhoAmI(approved, rounds, [{ id: 'host' }]);
+    assert.deepEqual({ score: host.score, approved: host.approved }, { score: 3, approved: 2 });
+    assert.match(GAME, /const pts = pointsForPhase\(a\.phase\);/);
+  });
+
+  test("no button for the leader's own far answer", () => {
+    const far = { user_id: 'host', answer_text: 'خالد بن الوليد', is_correct: false };
+    assert.deepEqual(canApproveAnswer({ answer: far, storedAnswer: 'عمر بن الخطاب' }), { allowed: false, reason: 'too-far' });
+  });
+
+  test('no rule about whose answer it is any more', () => {
+    const lib = read('../src/lib/whoAmI.ts');
+    assert.doesNotMatch(lib, /own-answer|leaderUserId/);
+    assert.doesNotMatch(GAME, /leaderUserId/);
   });
 
   test('no approval limit: the library has no cap at all', () => {
@@ -131,17 +150,17 @@ describe('anti-cheat: the leader never approves their own answer', () => {
     assert.doesNotMatch(lib, /MAX_MANUAL_APPROVALS|approvalsUsed|countManualApprovals|'limit'/);
     assert.doesNotMatch(GAME, /MAX_MANUAL_APPROVALS|approvalsUsed|countManualApprovals/);
     // Many approvals already made never block a close answer.
-    const check = canApproveAnswer({ answer: { ...close, user_id: 'p' }, storedAnswer: 'عمر بن الخطاب', leaderUserId: 'host' });
+    const check = canApproveAnswer({ answer: { ...close, user_id: 'p' }, storedAnswer: 'عمر بن الخطاب' });
     assert.deepEqual(check, { allowed: true });
   });
 
   test('an answer already correct needs no approval', () => {
-    assert.equal(canApproveAnswer({ answer: { ...close, is_correct: true, user_id: 'p' }, storedAnswer: 'عمر بن الخطاب', leaderUserId: 'host' }).reason, 'already-correct');
+    assert.equal(canApproveAnswer({ answer: { ...close, is_correct: true, user_id: 'p' }, storedAnswer: 'عمر بن الخطاب' }).reason, 'already-correct');
   });
 
   test('the button shows only when allowed, the write checks again, approved answers are marked', () => {
     assert.match(GAME, /const check = canApproveAnswer\(\{[\s\S]*?\}\);\s*if \(!check\.allowed\) return;/);
-    assert.match(GAME, /canApproveAnswer\(\{ answer: ans, storedAnswer: question\.answer, leaderUserId: currentUser\.id \}\)\.allowed && \(/);
+    assert.match(GAME, /\{isEffectiveLeader &&\s*canApproveAnswer\(\{ answer: ans, storedAnswer: question\.answer \}\)\.allowed && \(/);
     assert.match(GAME, /معتمدة من القائد/);
     assert.doesNotMatch(GAME, /className="badge">VAR</);
   });

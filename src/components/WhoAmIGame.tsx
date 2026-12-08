@@ -547,8 +547,8 @@ export default function WhoAmIGame({
   // نظام VAR: اعتماد الإجابة (للقائد فقط)
   const override = async (a: any) => {
     if (!isEffectiveLeader || !question) return;
-    // Only close spelling (MIN_SIMILARITY), never the leader's own answer.
-    const check = canApproveAnswer({ answer: a, storedAnswer: question.answer, leaderUserId: currentUser.id });
+    // Only close spelling (MIN_SIMILARITY); the leader's own answer too.
+    const check = canApproveAnswer({ answer: a, storedAnswer: question.answer });
     if (!check.allowed) return;
     // The approval keeps the points of the hint the answer was sent at (2 first, 1 second).
     const pts = pointsForPhase(a.phase);
@@ -851,7 +851,7 @@ export default function WhoAmIGame({
                       )}
                       {/* Shown only for a close answer (MIN_SIMILARITY), any player's (the leader's own too). */}
                       {isEffectiveLeader &&
-                        canApproveAnswer({ answer: ans, storedAnswer: question.answer, leaderUserId: currentUser.id }).allowed && (
+                        canApproveAnswer({ answer: ans, storedAnswer: question.answer }).allowed && (
                           <button
                             className="rounded-lg border border-rose-400 bg-white px-2.5 py-1 text-xs font-black text-rose-700 hover:bg-rose-50 active:scale-95 cursor-pointer"
                             onClick={() => override(ans)}
