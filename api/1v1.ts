@@ -1874,8 +1874,8 @@ async function handleResign(req: VercelRequest, res: VercelResponse) {
     const { data: room } = await supabaseAdmin.from('rooms').select('*').eq('id', targetRoomId).maybeSingle()
     if (!room) return res.status(404).json({ error: 'Room not found' })
 
-    // If room is already FINISHED or CANCELLED, return current state
-    if (room.status === 'FINISHED' || room.status === 'CANCELLED') {
+    // If room is already over (FINISHED / completed / CANCELLED), change nothing: return current state
+    if (room.status === 'FINISHED' || room.status === 'CANCELLED' || String(room.status).toLowerCase() === 'completed') {
       const fullRoom = await getFullRoom(room.id)
       return res.status(200).json(fullRoom)
     }
@@ -2210,10 +2210,42 @@ async function handleKickPlayer(req: VercelRequest, res: VercelResponse) {
   }
 }
 
+/**
+ * Room columns the host may change from the room settings screen (the payloads built in
+ * AppContext). Anything else (status, player1Id, playersProgress, scores...) is refused.
+ */
+export const ROOM_SETTINGS_COLUMNS: ReadonlySet<string> = new Set([
+  'name',
+  'isPrivate',
+  'password',
+  'gameMode',
+  'roomSettings',
+  'room_settings',
+  'surahFilters',
+  'categoryFilter',
+  'questionCount',
+  'timePerQuestion',
+  'transitionMode',
+  'challengeIds',
+  'selected_juz',
+  'selected_surahs',
+  'scopeMode',
+])
+
+/** Columns of the payload that are not allowed (empty = payload is fine). */
+export function disallowedRoomSettingsColumns(payload: unknown): string[] {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return ['(payload)']
+  return Object.keys(payload).filter((k) => !ROOM_SETTINGS_COLUMNS.has(k))
+}
+
 async function handleUpdateRoomSettings(req: VercelRequest, res: VercelResponse) {
   const { roomId, updatePayload } = req.body || {}
   if (!roomId || !updatePayload) {
     return res.status(400).json({ error: 'Missing roomId or updatePayload' })
+  }
+  const notAllowed = disallowedRoomSettingsColumns(updatePayload)
+  if (notAllowed.length > 0) {
+    return res.status(400).json({ code: 'COLUMN_NOT_ALLOWED', columns: notAllowed })
   }
 
   try {

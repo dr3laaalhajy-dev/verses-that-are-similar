@@ -27,6 +27,19 @@ interface WhoAmIAdminProps {
   onNotify?: (msg: string, type?: 'success' | 'error') => void;
 }
 
+/** The admin token: the server only accepts question-bank changes from an admin. */
+function adminHeaders(): Record<string, string> {
+  let token: string | null = null;
+  try {
+    token = localStorage.getItem('quran_admin_token');
+  } catch {
+    token = null;
+  }
+  return token
+    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
+    : { 'Content-Type': 'application/json' };
+}
+
 export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
   // Tabs: 'questions' | 'categories'
   const [subTab, setSubTab] = useState<'questions' | 'categories'>('questions');
@@ -142,7 +155,7 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
       const isEditing = Boolean(categoryForm.id);
       const res = await fetch('/api/who-am-i', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders(),
         body: JSON.stringify({
           action: isEditing ? 'update-category' : 'add-category',
           id: categoryForm.id,
@@ -170,7 +183,7 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
     try {
       const res = await fetch('/api/who-am-i', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders(),
         body: JSON.stringify({ action: 'delete-category', id })
       });
       if (res.ok) {
@@ -200,7 +213,7 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
       const isEditing = Boolean(questionForm.id);
       const res = await fetch('/api/who-am-i', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders(),
         body: JSON.stringify({
           action: isEditing ? 'update-question' : 'add-question',
           id: questionForm.id,
@@ -235,7 +248,7 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
     try {
       const res = await fetch('/api/who-am-i', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders(),
         body: JSON.stringify({ action: 'delete-question', id })
       });
       if (res.ok) {

@@ -1,5 +1,29 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin as supabase } from './_lib/supabaseAdmin.js';
+import { verifyAdminToken } from './_lib/jwt.js';
+
+/** Question-bank changes: admin only (Bearer admin token). Reading and get-mixed-questions stay public. */
+export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
+  'add-category',
+  'update-category',
+  'delete-category',
+  'add-question',
+  'update-question',
+  'delete-question',
+]);
+
+/** True when the request carries a valid admin token. */
+function hasAdminToken(req: VercelRequest): boolean {
+  const header = req.headers?.authorization;
+  const value = Array.isArray(header) ? header[0] : header;
+  if (typeof value !== 'string' || !value.startsWith('Bearer ')) return false;
+  try {
+    verifyAdminToken(value.slice(7).trim());
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // Fisher-Yates Shuffle
 function shuffleArray<T>(array: T[]): T[] {
@@ -108,6 +132,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // ==========================================
     if (req.method === 'POST') {
       const { action } = req.body || {};
+
+      if (ADMIN_ACTIONS.has(action) && !hasAdminToken(req)) {
+        return res.status(401).json({ error: 'غير مصرح: يجب تسجيل الدخول كمشرف لتعديل بنك الأسئلة' });
+      }
 
       // 1. Add Category
       if (action === 'add-category') {
