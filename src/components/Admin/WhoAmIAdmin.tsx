@@ -5,6 +5,7 @@ import {
   Sparkles, Users, BookOpen, Shield, ChevronDown, Check, X,
   AlertCircle, RefreshCw, Layers, CheckCircle2, MessageSquare, Info
 } from 'lucide-react';
+import { composeWhoAmIAnswer, parseWhoAmIAnswer, WHO_AM_I_NAME_REQUIRED_MESSAGE } from '../../lib/whoAmI';
 
 interface Category {
   id: string;
@@ -47,7 +48,9 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
   });
 
   const [isQuestionModalOpen, setIsQuestionModalOpen] = useState(false);
-  const [questionForm, setQuestionForm] = useState<{ id?: string; category: string; hint_1: string; hint_2: string; answer: string }>({
+  // answer = the full name (required), titles = optional "لقب / لقب آخر". Saved together in the
+  // same `answer` column as "الاسم الكامل / لقب" (no new column).
+  const [questionForm, setQuestionForm] = useState<{ id?: string; category: string; hint_1: string; hint_2: string; answer: string; titles?: string }>({
     category: '',
     hint_1: '',
     hint_2: '',
@@ -189,8 +192,14 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
   // ---------------- Question Handlers ----------------
   const handleSaveQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!questionForm.hint_1.trim() || !questionForm.hint_2.trim() || !questionForm.answer.trim()) {
-      notify('يرجى ملء جميع حقول السؤال (التلميحين والإجابة)', 'error');
+    // The full name is required (the title is optional): nothing is saved without it.
+    const fullAnswer = composeWhoAmIAnswer(questionForm.answer, questionForm.titles);
+    if (!fullAnswer) {
+      notify(WHO_AM_I_NAME_REQUIRED_MESSAGE, 'error');
+      return;
+    }
+    if (!questionForm.hint_1.trim() || !questionForm.hint_2.trim()) {
+      notify('يرجى ملء التلميحين', 'error');
       return;
     }
 
@@ -207,7 +216,7 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
           category: catName,
           hint_1: questionForm.hint_1.trim(),
           hint_2: questionForm.hint_2.trim(),
-          answer: questionForm.answer.trim()
+          answer: fullAnswer
         })
       });
 
@@ -219,7 +228,8 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
           category: categories[0]?.name || 'الصحابة',
           hint_1: '',
           hint_2: '',
-          answer: ''
+          answer: '',
+          titles: ''
         });
         await fetchQuestions();
         await fetchCategories(); // refresh question counts
@@ -350,7 +360,8 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
                   category: selectedCategoryFilter !== 'ALL' ? selectedCategoryFilter : (categories[0]?.name || 'الصحابة'),
                   hint_1: '',
                   hint_2: '',
-                  answer: ''
+                  answer: '',
+                  titles: ''
                 });
                 setIsQuestionModalOpen(true);
               }}
@@ -480,7 +491,8 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
                           category: q.category,
                           hint_1: q.hint_1,
                           hint_2: q.hint_2,
-                          answer: q.answer
+                          answer: parseWhoAmIAnswer(q.answer).name,
+                          titles: parseWhoAmIAnswer(q.answer).titles.join(' / ')
                         });
                         setIsQuestionModalOpen(true);
                       }}
@@ -738,21 +750,38 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
                   />
                 </div>
 
-                {/* Answer */}
+                {/* Answer: full name (required) + titles (optional), saved as "الاسم / لقب" */}
                 <div>
                   <label className="block text-xs font-black text-slate-700 mb-1.5">
-                    الإجابة الصحيحة <span className="text-red-500">*</span>
+                    الاسم الكامل <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="مثال: حمزة بن عبد المطلب"
+                    placeholder="مثال: عمر بن الخطاب"
                     value={questionForm.answer}
                     onChange={(e) => setQuestionForm({ ...questionForm, answer: e.target.value })}
                     className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-800 focus:outline-none focus:border-indigo-500 transition-all"
+                    data-testid="who-am-i-answer-name"
                   />
-                  <span className="text-[10px] text-slate-400 font-medium block mt-1">
-                    * يقوم النظام تلقائياً بتطبيع الحروف العربية وإزالة التشكيل والأل التعريفية عند المقارنة.
+                </div>
+                <div>
+                  <label className="block text-xs font-black text-slate-700 mb-1.5">
+                    اللقب <span className="text-slate-400 font-bold">(اختياري)</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="مثال: الفاروق (لأكثر من لقب: الفاروق / أبو حفص)"
+                    value={questionForm.titles ?? ''}
+                    onChange={(e) => setQuestionForm({ ...questionForm, titles: e.target.value })}
+                    className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-800 focus:outline-none focus:border-indigo-500 transition-all"
+                    data-testid="who-am-i-answer-titles"
+                  />
+                  <span className="text-[11px] text-slate-500 font-bold block mt-1" data-testid="who-am-i-answer-format">
+                    الصيغة: الاسم الكامل / لقب / لقب آخر — مثال: عمر بن الخطاب / الفاروق
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-medium block mt-0.5">
+                    * يُقبل الاسم كاملًا أو أي لقب أو كلمات من الاسم مع لقب. يقوم النظام تلقائياً بتطبيع الحروف العربية وإزالة التشكيل والأل التعريفية عند المقارنة.
                   </span>
                 </div>
 

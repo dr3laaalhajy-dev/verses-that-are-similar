@@ -345,6 +345,9 @@ describe('wiring (client)', () => {
   it('other players see "غائب" (a label, no penalty)', () => {
     const page = readFileSync(fileURLToPath(new URL('../src/pages/ChallengeGamePage.tsx', import.meta.url)), 'utf8');
     assert.match(page, /const isAway = !isMe && !isWithdrawn && !hasAns && pProg\?\.isOnline === false;/);
-    assert.match(page, />غائب</);
+    // the label is drawn by the shared avatar (src/components/room/RoomGameChrome.tsx)
+    assert.match(page, /<RoomPlayerAvatar[\s\S]{0,300}isAway=\{isAway\}/);
+    const chrome = readFileSync(fileURLToPath(new URL('../src/components/room/RoomGameChrome.tsx', import.meta.url)), 'utf8');
+    assert.match(chrome, /\{isAway && \(\s*<span className="[^"]*">غائب<\/span>/);
   });
 });
