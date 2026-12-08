@@ -186,18 +186,37 @@ export function scoreWhoAmI<P extends { id: string | number }>(
   answers: readonly any[],
   rounds: readonly any[],
   players: readonly P[]
-): Array<P & { score: number; approved: number }> {
+): Array<P & { score: number; approved: number; correct: number; firstHint: number; secondHint: number }> {
   const revealed = new Set((rounds || []).filter((r) => r?.status === 'revealed').map((r) => r.id));
   const points: Record<string, number> = {};
   const approved: Record<string, number> = {};
+  // Display only (results card): correct answers, and at which hint they were sent.
+  const correct: Record<string, number> = {};
+  const firstHint: Record<string, number> = {};
+  const secondHint: Record<string, number> = {};
   for (const a of answers || []) {
     if (!revealed.has(a?.round_id)) continue;
     const id = String(a.user_id);
     points[id] = (points[id] || 0) + (Number(a.points) || 0);
     if (a.overridden && a.is_correct) approved[id] = (approved[id] || 0) + 1;
+    if (a.is_correct) {
+      correct[id] = (correct[id] || 0) + 1;
+      if (Number(a.phase) === 1) firstHint[id] = (firstHint[id] || 0) + 1;
+      else if (Number(a.phase) === 2) secondHint[id] = (secondHint[id] || 0) + 1;
+    }
   }
   return (players || [])
-    .map((p) => ({ ...p, score: points[String(p.id)] || 0, approved: approved[String(p.id)] || 0 }))
+    .map((p) => {
+      const id = String(p.id);
+      return {
+        ...p,
+        score: points[id] || 0,
+        approved: approved[id] || 0,
+        correct: correct[id] || 0,
+        firstHint: firstHint[id] || 0,
+        secondHint: secondHint[id] || 0,
+      };
+    })
     .sort((x, y) => y.score - x.score);
 }
 

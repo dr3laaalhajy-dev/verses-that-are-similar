@@ -178,7 +178,7 @@ describe('full name before sending', () => {
 
   test('fixed note under the answer box when the answer has several words', () => {
     assert.equal(FULL_NAME_HINT, 'اكتب الاسم الكامل (مثل: فلان بن فلان)');
-    assert.match(GAME, /answerNeedsFullName\(question\.answer\) && \(\s*<p className="wai-muted wai-fullname-hint">\{FULL_NAME_HINT\}<\/p>/);
+    assert.match(GAME, /answerNeedsFullName\(question\.answer\) && \(\s*<p className="[^"]*" data-testid="who-am-i-fullname-hint">\{FULL_NAME_HINT\}<\/p>/);
   });
 });
 

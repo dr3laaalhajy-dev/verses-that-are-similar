@@ -91,7 +91,7 @@ describe('leader', () => {
     assert.match(GAME, /if \(!isSubstitute \|\| !round \|\| round\.status !== 'revealed'\) return;/);
     assert.match(GAME, /if \(!isEffectiveLeader \|\| !round \|\| round\.status !== 'active'\) return;/); // reveal: leader only
     // the next button and the VAR override stay leader-only
-    assert.match(GAME, /\{isEffectiveLeader \? \(\s*<button className="wai-btn" onClick=\{isLastRound \? \(\) => finishGame\(\) : \(\) => goNext\(\)\}/);
+    assert.match(GAME, /\{isEffectiveLeader \? \(\s*<div className="mt-4 flex justify-center">\s*<button className=\{PRIMARY_BTN\} onClick=\{isLastRound \? \(\) => finishGame\(\) : \(\) => goNext\(\)\}/);
     assert.match(GAME, /\{isEffectiveLeader &&\s*canApproveAnswer\(\{ answer: ans, storedAnswer: question\.answer, leaderUserId: currentUser\.id \}\)\.allowed && \(/);
   });
 });
@@ -265,7 +265,7 @@ describe('end of the game', () => {
   });
 
   test('the leader always has "end the challenge"; the last round shows a clear end button', () => {
-    assert.match(GAME, /\{isEffectiveLeader && \(\s*<button className="wai-var" onClick=\{endNow\}/);
+    assert.match(GAME, /\{isEffectiveLeader && \(\s*<button\s+className="[^"]*"\s+onClick=\{endNow\}/);
     assert.match(GAME, /isLastRound \? 'إنهاء التحدي وعرض النتائج' : 'السؤال التالي'/);
   });
 
@@ -320,7 +320,7 @@ describe('last question: manual approval before the end', () => {
     assert.deepEqual(calls.map((l) => l.trim()), [
       'if (allowFinish) await finishGame();',
       "if (window.confirm('إنهاء التحدي الآن وعرض النتائج؟')) finishGame();",
-      "<button className=\"wai-btn\" onClick={isLastRound ? () => finishGame() : () => goNext()} style={{ marginTop: 16 }}>",
+      '<button className={PRIMARY_BTN} onClick={isLastRound ? () => finishGame() : () => goNext()}>',
     ]);
     // the host's buttons never pass allowFinish; only the substitute's timer does
     assert.equal((GAME.match(/goNext\(true\)/g) || []).length, 1);
@@ -344,7 +344,7 @@ describe('last question: manual approval before the end', () => {
       assert.match(line, /setIsRoomCompleted\(true\);|if \(isRoomFinished\(room\.status\)\) setIsRoomCompleted\(true\);/);
     }
     // the approve button: leader + close wrong answer, in the revealed list, not tied to the round number
-    const start = GAME.indexOf('{isEffectiveLeader &&\n                    canApproveAnswer(');
+    const start = GAME.search(/\{isEffectiveLeader &&\s*canApproveAnswer\(/);
     assert.ok(start > 0);
     const approve = GAME.slice(start, GAME.indexOf('اعتماد الإجابة ✓'));
     assert.ok(approve.length > 0);
@@ -366,7 +366,7 @@ describe('last question: manual approval before the end', () => {
     assert.deepEqual(finalScores.map((p) => [p.id, p.score]), [['alice', 1], ['bob', 1]]);
     // the final results screen shows these same scores
     assert.match(GAME, /const scores = useMemo\(\(\) => scoreWhoAmI\(answers, rounds, players\)/);
-    assert.match(GAME, /<h2>🏆 النتيجة النهائية<\/h2>\s*<Scoreboard scores=\{scores\}/);
+    assert.match(GAME, /<GroupResultsBoard\s+mode="who_am_i"\s+title="🏆 النتيجة النهائية"\s+players=\{scores\.map\(/);
     assert.match(GAME, /const override = async[\s\S]{0,900}update\(\{ is_correct: true, points: pts, overridden: true \}\)[\s\S]{0,200}refresh\(\);/);
   });
 

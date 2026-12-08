@@ -24,7 +24,9 @@ import {
 } from '../lib/whoAmI';
 import { router } from '../services/router';
 import { isAnswerCorrect } from '../utils/normalizeArabic';
-import './WhoAmIGame.css';
+import { motion } from 'framer-motion';
+import { SkillsChallengeHeader } from './challenge/SkillsChallengeHeader';
+import GroupResultsBoard from './GroupResultsBoard';
 
 const PHASE_SECONDS = 20;
 const TOTAL_SECONDS = 40;
@@ -545,248 +547,333 @@ export default function WhoAmIGame({
   };
 
   // ---------- الواجهة ----------
-  if (!round) {
+  // Same look as the group challenges (ChallengeGamePage): green gradient with the Islamic
+  // pattern, a white rounded card with SkillsChallengeHeader, brand-emerald / brand-gold.
+  // The frame is in the page flow (not fixed): the page scrolls on small screens and the app's
+  // own header / exit stay reachable.
+  const myScore = scores.find((p) => String(p.id) === String(currentUser.id))?.score || 0;
+  const substituteNotice = isSubstitute && (
+    <div className="rounded-xl border border-amber-300 bg-amber-100 px-3 py-1.5 text-center text-xs font-black text-amber-900">
+      👑 أنت تدير التحدي حالياً لأن القائد غير متصل
+    </div>
+  );
+
+  if (finished) {
+    const playedRounds = rounds.filter((r) => r?.status === 'revealed').length;
     return (
-      <div className="wai" dir="rtl">
-        <h2>🕵️ تحدي "من أنا؟"</h2>
-        <p className="wai-muted" style={{ marginTop: 4, marginBottom: 12 }}>
-          {category ? `الفئات المحددة: ${category}` : 'تحدي التلميحات المتدرجة'}
-        </p>
-        {isSubstitute && (
-          <div style={{ backgroundColor: '#fef3c7', color: '#92400e', border: '1px solid #fde68a', padding: '6px 12px', borderRadius: '10px', fontSize: '12px', fontWeight: 900, marginBottom: '10px', textAlign: 'center' }}>
-            👑 أنت تدير التحدي حالياً لأن القائد غير متصل
-          </div>
-        )}
-        {isEffectiveLeader ? (
-          <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', marginTop: '12px' }}>
-            <button className="wai-btn" onClick={() => goNext()}>
-              ابدأ التحدي
-            </button>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', marginTop: '12px' }}>
-            <p className="wai-muted">بانتظار القائد لبدء التحدي...</p>
-          </div>
-        )}
+      <div className="w-full" dir="rtl" data-testid="who-am-i-results">
+        <GroupResultsBoard
+          mode="who_am_i"
+          title="🏆 النتيجة النهائية"
+          players={scores.map((p) => ({ ...p, correctCount: p.correct }))}
+          questionCount={playedRounds || totalForUi}
+          isMe={(p: any) => String(p.id) === String(currentUser.id)}
+        >
+          {onExit && (
+            <div className="flex flex-col items-center gap-3 w-full max-w-md mx-auto">
+              <button
+                onClick={onExit}
+                className="w-full sm:w-auto px-6 py-3.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-2xl font-bold text-sm md:text-base shadow-xs transition-all cursor-pointer"
+              >
+                خروج
+              </button>
+            </div>
+          )}
+        </GroupResultsBoard>
       </div>
     );
   }
 
-  if (finished) {
+  if (!round) {
     return (
-      <div className="wai" dir="rtl">
-        <h2>🏆 النتيجة النهائية</h2>
-        <Scoreboard scores={scores} meId={currentUser.id} />
-        {onExit && (
-          <button className="wai-btn" onClick={onExit} style={{ marginTop: 16 }}>
-            خروج
-          </button>
-        )}
-      </div>
+      <WhoAmIFrame>
+        {substituteNotice}
+        <div className={CARD}>
+          <SkillsChallengeHeader mode="complete" title={'🕵️ تحدي "من أنا؟"'} totalPoints={myScore} />
+          <p className="text-sm font-bold text-slate-500 text-center">
+            {category ? `الفئات المحددة: ${category}` : 'تحدي التلميحات المتدرجة'}
+          </p>
+          {isEffectiveLeader ? (
+            <div className="flex justify-center mt-4">
+              <button className={PRIMARY_BTN} onClick={() => goNext()}>
+                ابدأ التحدي
+              </button>
+            </div>
+          ) : (
+            <p className="mt-4 text-center text-sm font-bold text-slate-500 animate-pulse">بانتظار القائد لبدء التحدي...</p>
+          )}
+        </div>
+      </WhoAmIFrame>
     );
   }
 
   const barPct = revealed ? 100 : Math.min(100, (elapsed / TOTAL_SECONDS) * 100);
+  const answeredCount = new Set([...roundSubs, ...roundAnswers].map((x) => String(x.user_id))).size;
 
   return (
-    <div className="wai" dir="rtl">
-      {isSubstitute && (
-        <div style={{ backgroundColor: '#fef3c7', color: '#92400e', border: '1px solid #fde68a', padding: '6px 12px', borderRadius: '10px', fontSize: '12px', fontWeight: 900, marginBottom: '10px', textAlign: 'center' }}>
-          👑 أنت تدير التحدي حالياً لأن القائد غير متصل
-        </div>
-      )}
-      <div className="wai-head">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span>
-            السؤال {round.round_no} / {totalForUi}
-          </span>
-          {question?.category && (
+    <WhoAmIFrame>
+      {substituteNotice}
+
+      {/* Status row on the green background (like the group challenge header) */}
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/15 bg-emerald-950/40 px-3 py-2 backdrop-blur-md">
+        <div className="flex items-center gap-2">
+          {!revealed ? (
             <span
-              style={{
-                fontSize: '11px',
-                fontWeight: 900,
-                padding: '2px 8px',
-                borderRadius: '999px',
-                backgroundColor: '#e0e7ff',
-                color: '#3730a3',
-                border: '1px solid #c7d2fe',
-              }}
+              data-testid="who-am-i-timer"
+              className={`px-3 py-0.5 rounded-full border text-xs font-black tabular-nums ${
+                phase === 1 ? 'bg-white/10 border-white/20 text-white' : 'bg-amber-500/20 border-amber-300/60 text-amber-200'
+              }`}
             >
-              {question.category}
+              ⚡ {remaining}ث
+            </span>
+          ) : (
+            <span className="px-3 py-0.5 rounded-full border border-emerald-300/40 bg-emerald-500/25 text-xs font-black text-emerald-100">
+              تم كشف الإجابة
             </span>
           )}
+          <span className="flex items-center gap-1 rounded-full border border-white/10 bg-white/10 px-2 py-0.5 text-[11px] font-bold text-slate-200 tabular-nums">
+            👥 {answeredCount}/{players.length || 1}
+          </span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {!revealed && <span className={`wai-timer ph${phase}`}>{remaining}s</span>}
-          {isEffectiveLeader && (
-            <button className="wai-var" onClick={endNow} title="إنهاء التحدي وعرض النتائج">
-              إنهاء التحدي
-            </button>
-          )}
-        </div>
+        {isEffectiveLeader && (
+          <button
+            className="rounded-xl border border-rose-300/40 bg-rose-500/20 px-3 py-1 text-xs font-black text-rose-100 hover:bg-rose-500/30 active:scale-95 transition-all cursor-pointer"
+            onClick={endNow}
+            title="إنهاء التحدي وعرض النتائج"
+          >
+            إنهاء التحدي
+          </button>
+        )}
       </div>
-      <div className="wai-bar">
-        <div className={`wai-bar-fill ph${phase}`} style={{ width: `${barPct}%` }} />
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+        <div
+          className={`h-full transition-all duration-300 ${phase === 1 ? 'bg-emerald-300' : 'bg-amber-400'}`}
+          style={{ width: `${barPct}%` }}
+        />
       </div>
 
-      {!question ? (
-        <p className="wai-muted">جارٍ التحميل...</p>
-      ) : (
-        <>
-          <div className="wai-hint">
-            <small>التلميح الأول {!revealed && phase === 1 && '· نقطتان'}</small>
-            <p>{question.hint_1}</p>
+      <div className={CARD}>
+        <SkillsChallengeHeader
+          mode="complete"
+          title={'تحدي "من أنا؟"'}
+          index={(Number(round.round_no) || 1) - 1}
+          total={totalForUi}
+          totalPoints={myScore}
+        />
+        {question?.category && (
+          <div className="mb-3 flex justify-start">
+            <span className="rounded-full border border-brand-gold/30 bg-brand-gold/10 px-2.5 py-0.5 text-[11px] font-black text-amber-800">
+              {question.category}
+            </span>
           </div>
-          {(phase === 2 || revealed) && (
-            <div className="wai-hint easy">
-              <small>التلميح الثاني · نقطة واحدة</small>
-              <p>{question.hint_2}</p>
-            </div>
-          )}
+        )}
 
-          {!revealed && !iSubmitted && !timeUp && (
-            <div className="wai-input">
-              <input
-                value={input}
-                onChange={(e) => {
-                  setInput(e.target.value);
-                  if (fullNameMsg) setFullNameMsg('');
-                }}
-                onKeyDown={(e) => e.key === 'Enter' && submit()}
-                placeholder="اكتب إجابتك..."
-                autoFocus
-              />
-              <button className="wai-btn" onClick={submit} disabled={busy || !input.trim()}>
-                إرسال
-              </button>
-            </div>
-          )}
-          {!revealed && !iSubmitted && !timeUp && answerNeedsFullName(question.answer) && (
-            <p className="wai-muted wai-fullname-hint">{FULL_NAME_HINT}</p>
-          )}
-          {!revealed && !iSubmitted && !timeUp && fullNameMsg && (
-            <p className="wai-fullname-error" role="alert">{fullNameMsg}</p>
-          )}
-          {!revealed && iSubmitted && <p className="wai-muted">✓ تم إرسال إجابتك، بانتظار البقية...</p>}
+        {!question ? (
+          <p className="py-8 text-center text-sm font-bold text-slate-500">جارٍ التحميل...</p>
+        ) : (
+          <>
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mb-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 sm:p-4 text-right"
+            >
+              <small className="text-[11px] font-black text-brand-emerald">التلميح الأول {!revealed && phase === 1 && '· نقطتان'}</small>
+              <p className="mt-1.5 text-base sm:text-lg font-bold leading-loose text-slate-800 break-words">{question.hint_1}</p>
+            </motion.div>
+            {(phase === 2 || revealed) && (
+              <motion.div
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="mb-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 sm:p-4 text-right dark:border-amber-400/30 dark:bg-amber-500/10"
+              >
+                <small className="text-[11px] font-black text-amber-700 dark:text-amber-300">التلميح الثاني · نقطة واحدة</small>
+                <p className="mt-1.5 text-base sm:text-lg font-bold leading-loose text-slate-800 break-words">{question.hint_2}</p>
+              </motion.div>
+            )}
 
-          <ul className="wai-players">
-            {players.map((p) => {
-              const pIdStr = String(p.id);
-              const sub = roundSubs.some((s) => String(s.user_id) === pIdStr);
-              const ans = roundAnswers.find((a) => String(a.user_id) === pIdStr);
-              const isOnline = isPlayerOnline(p);
-
-              if (!revealed) {
-                // حالة الإخفاء: اسم رمادي + (✓) بدون النص
-                return (
-                  <li key={p.id} className={`wai-player neutral ${sub ? 'done' : ''}`}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                      {onlinePlayerIds.size > 0 && !isOnline && (
-                        <span title="خارج اللعبة" style={{ fontSize: '10px', fontWeight: 'bold', color: '#ef4444', background: '#fef2f2', padding: '1px 5px', borderRadius: '4px', border: '1px solid #fecaca' }}>
-                          (خارج اللعبة)
-                        </span>
-                      )}
-                      <span>{p.name}</span>
-                    </span>
-                    {!isOnline ? (
-                      <span className="wai-muted" style={{ fontSize: '11px', color: '#94a3b8' }}>خارج اللعبة</span>
-                    ) : sub ? (
-                      <span className="tick">✓</span>
-                    ) : null}
-                  </li>
-                );
-              }
-              // حالة الكشف
-              if (!ans) {
-                return (
-                  <li key={p.id} className="wai-player neutral">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                      {onlinePlayerIds.size > 0 && !isOnline && (
-                        <span title="خارج اللعبة" style={{ fontSize: '10px', fontWeight: 'bold', color: '#ef4444', background: '#fef2f2', padding: '1px 5px', borderRadius: '4px', border: '1px solid #fecaca' }}>
-                          (خارج اللعبة)
-                        </span>
-                      )}
-                      <span>{p.name}</span>
-                    </span>
-                    <span className="wai-muted">{!isOnline ? 'خارج اللعبة' : 'لم يجب'}</span>
-                  </li>
-                );
-              }
-              return (
-                <li key={p.id} className={`wai-player ${ans.is_correct ? 'correct' : 'wrong'}`}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                    {onlinePlayerIds.size > 0 && !isOnline && (
-                      <span title="خارج اللعبة" style={{ fontSize: '10px', fontWeight: 'bold', color: '#ef4444', background: '#fef2f2', padding: '1px 5px', borderRadius: '4px', border: '1px solid #fecaca' }}>
-                        (خارج اللعبة)
-                      </span>
-                    )}
-                    <span>{p.name}</span>
-                  </span>
-                  <span className="ans">{ans.answer_text}</span>
-                  <span className="pts">{ans.points > 0 ? `+${ans.points}` : ''}</span>
-                  {ans.overridden && <span className="badge">معتمدة من القائد</span>}
-                  {/* Shown only for a close answer (MIN_SIMILARITY) of another player. */}
-                  {isEffectiveLeader &&
-                    canApproveAnswer({ answer: ans, storedAnswer: question.answer, leaderUserId: currentUser.id }).allowed && (
-                      <button className="wai-var" onClick={() => override(ans)}>
-                        اعتماد الإجابة ✓
-                      </button>
-                    )}
-                </li>
-              );
-            })}
-          </ul>
-
-          {revealed && (
-            <>
-              <p className="wai-answer">
-                الإجابة الصحيحة: <b>{(question?.answer || '').split('|')[0]}</b>
-              </p>
-              <Scoreboard scores={scores} meId={currentUser.id} />
-              {isEffectiveLeader ? (
-                <button className="wai-btn" onClick={isLastRound ? () => finishGame() : () => goNext()} style={{ marginTop: 16 }}>
-                  {isLastRound ? 'إنهاء التحدي وعرض النتائج' : 'السؤال التالي'}
+            {!revealed && !iSubmitted && !timeUp && (
+              <div className="mt-3 flex gap-2">
+                <input
+                  value={input}
+                  onChange={(e) => {
+                    setInput(e.target.value);
+                    if (fullNameMsg) setFullNameMsg('');
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && submit()}
+                  placeholder="اكتب إجابتك..."
+                  autoFocus
+                  className="min-w-0 flex-1 rounded-2xl border-2 border-slate-200 bg-white px-4 py-3 text-base font-bold text-slate-800 outline-none focus:border-brand-emerald"
+                />
+                <button className={PRIMARY_BTN} onClick={submit} disabled={busy || !input.trim()}>
+                  إرسال
                 </button>
-              ) : (
-                isLastRound ? (
-                  <p className="wai-muted" style={{ fontWeight: 800, color: '#d97706', marginTop: 12 }}>
-                    في انتظار القائد لإنهاء التحدي
-                  </p>
+              </div>
+            )}
+            {!revealed && !iSubmitted && !timeUp && answerNeedsFullName(question.answer) && (
+              <p className="mt-1.5 text-xs font-bold text-slate-500" data-testid="who-am-i-fullname-hint">{FULL_NAME_HINT}</p>
+            )}
+            {!revealed && !iSubmitted && !timeUp && fullNameMsg && (
+              <p className="mt-1.5 text-sm font-black text-red-600" role="alert">{fullNameMsg}</p>
+            )}
+            {!revealed && iSubmitted && (
+              <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-center text-sm font-black text-emerald-700 dark:bg-emerald-500/10">
+                ✓ تم إرسال إجابتك، بانتظار البقية...
+              </p>
+            )}
+
+            <ul className="mt-3 grid gap-2">
+              {players.map((p) => {
+                const pIdStr = String(p.id);
+                const sub = roundSubs.some((s) => String(s.user_id) === pIdStr);
+                const ans = roundAnswers.find((a) => String(a.user_id) === pIdStr);
+                const isOnline = isPlayerOnline(p);
+                const away = onlinePlayerIds.size > 0 && !isOnline && (
+                  <span title="خارج اللعبة" className="rounded border border-red-200 bg-red-50 px-1.5 text-[10px] font-bold text-red-500">
+                    (خارج اللعبة)
+                  </span>
+                );
+
+                if (!revealed) {
+                  // حالة الإخفاء: اسم رمادي + (✓) بدون النص
+                  return (
+                    <li key={p.id} className={`${ROW} border-slate-200 bg-slate-50 ${sub ? 'text-slate-700' : 'text-slate-500'}`}>
+                      <span className="inline-flex items-center gap-1.5 font-bold">
+                        {away}
+                        <span>{p.name}</span>
+                      </span>
+                      {!isOnline ? (
+                        <span className="text-[11px] text-slate-400">خارج اللعبة</span>
+                      ) : sub ? (
+                        <span className="ms-auto font-black text-emerald-600">✓</span>
+                      ) : null}
+                    </li>
+                  );
+                }
+                // حالة الكشف
+                if (!ans) {
+                  return (
+                    <li key={p.id} className={`${ROW} border-slate-200 bg-slate-50 text-slate-500`}>
+                      <span className="inline-flex items-center gap-1.5 font-bold">
+                        {away}
+                        <span>{p.name}</span>
+                      </span>
+                      <span className="ms-auto text-xs">{!isOnline ? 'خارج اللعبة' : 'لم يجب'}</span>
+                    </li>
+                  );
+                }
+                return (
+                  <li
+                    key={p.id}
+                    className={`${ROW} ${
+                      ans.is_correct
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10'
+                        : 'border-rose-300 bg-rose-50 text-rose-800 dark:bg-rose-500/10'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-bold">
+                      {away}
+                      <span>{p.name}</span>
+                    </span>
+                    <span className="min-w-0 flex-1 break-words font-black">{ans.answer_text}</span>
+                    <span className="font-black tabular-nums">{ans.points > 0 ? `+${ans.points}` : ''}</span>
+                    {ans.overridden && (
+                      <span className="rounded-md bg-brand-emerald px-1.5 py-0.5 text-[10px] font-black text-white">معتمدة من القائد</span>
+                    )}
+                    {/* Shown only for a close answer (MIN_SIMILARITY) of another player. */}
+                    {isEffectiveLeader &&
+                      canApproveAnswer({ answer: ans, storedAnswer: question.answer, leaderUserId: currentUser.id }).allowed && (
+                        <button
+                          className="rounded-lg border border-rose-400 bg-white px-2.5 py-1 text-xs font-black text-rose-700 hover:bg-rose-50 active:scale-95 cursor-pointer"
+                          onClick={() => override(ans)}
+                        >
+                          اعتماد الإجابة ✓
+                        </button>
+                      )}
+                  </li>
+                );
+              })}
+            </ul>
+
+            {revealed && (
+              <>
+                <p className="mt-4 rounded-2xl border border-brand-gold/30 bg-brand-gold/10 px-4 py-3 text-center text-base font-bold text-slate-700">
+                  الإجابة الصحيحة: <b className="text-brand-emerald">{(question?.answer || '').split('|')[0]}</b>
+                </p>
+                <Scoreboard scores={scores} meId={currentUser.id} />
+                {isEffectiveLeader ? (
+                  <div className="mt-4 flex justify-center">
+                    <button className={PRIMARY_BTN} onClick={isLastRound ? () => finishGame() : () => goNext()}>
+                      {isLastRound ? 'إنهاء التحدي وعرض النتائج' : 'السؤال التالي'}
+                    </button>
+                  </div>
+                ) : isLastRound ? (
+                  <p className="mt-3 text-center text-sm font-black text-amber-600">في انتظار القائد لإنهاء التحدي</p>
                 ) : (
-                  <p className="wai-muted">بانتظار القائد للانتقال...</p>
-                )
-              )}
-            </>
-          )}
-        </>
-      )}
+                  <p className="mt-3 text-center text-sm font-bold text-slate-500">بانتظار القائد للانتقال...</p>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </div>
 
       {isReconnecting && (
-        <div className="wai-reconnecting-overlay">
-          <div className="wai-reconnecting-card">
-            <div className="wai-reconnecting-spinner" />
-            <h3 style={{ fontSize: '16px', fontWeight: 900, marginBottom: '6px' }}>جاري إعادة الاتصال...</h3>
-            <p style={{ fontSize: '12px', color: '#64748b', fontWeight: 700 }}>انقطع الاتصال اللحظي، جاري المزامنة مع الغرفة...</p>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="max-w-[360px] rounded-3xl border border-slate-200 bg-white px-8 py-6 text-center shadow-xl">
+            <div className="mx-auto mb-3 h-10 w-10 animate-spin rounded-full border-[3px] border-amber-100 border-t-amber-600" />
+            <h3 className="mb-1.5 text-base font-black text-slate-800">جاري إعادة الاتصال...</h3>
+            <p className="text-xs font-bold text-slate-500">انقطع الاتصال اللحظي، جاري المزامنة مع الغرفة...</p>
           </div>
         </div>
       )}
+    </WhoAmIFrame>
+  );
+}
+
+/** White rounded question card (same as the group challenge card). */
+const CARD =
+  'w-full rounded-3xl border border-white/80 bg-white p-4 sm:p-6 text-slate-800 shadow-2xl relative overflow-hidden';
+/** Gold brand button (like the challenges' main buttons). */
+const PRIMARY_BTN =
+  'shrink-0 rounded-2xl border-2 border-white bg-linear-to-r from-amber-400 via-brand-gold to-amber-500 px-5 py-3 text-sm sm:text-base font-black text-brand-emerald shadow-lg hover:brightness-105 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+/** One player row. */
+const ROW = 'flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm';
+
+/**
+ * Green background with the Islamic pattern (as ChallengeGamePage's group view), in the page
+ * flow: it grows with its content and the page scrolls (no fixed height, no inner overflow).
+ */
+function WhoAmIFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      data-testid="who-am-i-frame"
+      dir="rtl"
+      className="relative w-full overflow-hidden rounded-3xl bg-gradient-to-br from-teal-800 via-emerald-700 to-green-900 text-white shadow-xl"
+    >
+      <div
+        className="pointer-events-none absolute inset-0 z-0 bg-[url('/islamic_pattern.webp')] bg-repeat opacity-[0.07] mix-blend-overlay"
+        aria-hidden="true"
+      />
+      <div className="relative z-10 flex flex-col gap-2.5 p-3 sm:p-5">{children}</div>
     </div>
   );
 }
 
 function Scoreboard({ scores, meId }: { scores: Array<Player & { score?: number; approved?: number }>; meId: string }) {
   return (
-    <ol className="wai-score">
-      {scores.map((p) => (
-        <li key={p.id} className={String(p.id) === String(meId) ? 'me' : ''}>
+    <ol className="mt-3 divide-y divide-dashed divide-slate-200 rounded-2xl border border-slate-200 px-4">
+      {scores.map((p, i) => (
+        <li
+          key={p.id}
+          className={`flex items-center justify-between gap-2 py-2 text-sm ${String(p.id) === String(meId) ? 'font-black text-brand-emerald' : 'font-bold text-slate-700'}`}
+        >
           <span>
-            {p.name}
-            {(p.approved || 0) > 0 && <small className="wai-approved"> · {p.approved} معتمدة من القائد</small>}
+            {i + 1}. {p.name}
+            {(p.approved || 0) > 0 && <small className="font-bold text-amber-700"> · {p.approved} معتمدة من القائد</small>}
           </span>
-          <b>{p.score || 0}</b>
+          <b className="tabular-nums">{p.score || 0}</b>
         </li>
       ))}
     </ol>
   );
 }
-
