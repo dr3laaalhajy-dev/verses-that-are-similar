@@ -15,6 +15,12 @@ import {
   savedQuestionIds,
   scoreWhoAmI,
   totalRoundsFor,
+  pointsForPhase,
+  answerNeedsFullName,
+  blocksSingleWord,
+  canApproveAnswer,
+  FULL_NAME_HINT,
+  FULL_NAME_REQUIRED_MESSAGE,
 } from '../lib/whoAmI';
 import { router } from '../services/router';
 import { isAnswerCorrect } from '../utils/normalizeArabic';
@@ -22,8 +28,7 @@ import './WhoAmIGame.css';
 
 const PHASE_SECONDS = 20;
 const TOTAL_SECONDS = 40;
-// Unified Global Points System: 1 correct answer = 1 skill point
-const POINTS: Record<number, number> = { 1: 1, 2: 1 };
+// Points by hint: WHO_AM_I_POINTS in src/lib/whoAmI.ts (first hint 2, second 1).
 
 export interface Player {
   id: string;
@@ -70,6 +75,8 @@ export default function WhoAmIGame({
 }: WhoAmIGameProps) {
   const [rounds, setRounds] = useState<any[]>([]);
   const [answers, setAnswers] = useState<any[]>([]);
+  /** "اكتب الاسم الكامل": one word typed for an answer of several words (nothing was sent). */
+  const [fullNameMsg, setFullNameMsg] = useState('');
   const [subs, setSubs] = useState<any[]>([]);
   const [question, setQuestion] = useState<any>(null);
   const [offset, setOffset] = useState(0); // فرق الساعة بين الجهاز والخادم
@@ -282,6 +289,7 @@ export default function WhoAmIGame({
 
   const roundSubs = useMemo(() => subs.filter((s) => s.round_id === roundId), [subs, roundId]);
   const roundAnswers = useMemo(() => answers.filter((a) => a.round_id === roundId), [answers, roundId]);
+  useEffect(() => setFullNameMsg(''), [roundId]);
   const myAnswer = roundAnswers.find((a) => String(a.user_id) === String(currentUser.id));
   const iSubmitted = !!myAnswer || roundSubs.some((s) => String(s.user_id) === String(currentUser.id));
 
@@ -482,10 +490,17 @@ export default function WhoAmIGame({
   const submit = async () => {
     const text = input.trim();
     if (!text || iSubmitted || !round || !question || revealed || timeUp || busy) return;
+    // One word for a name of several words: refused before sending, whatever the word (so a right
+    // first name is never revealed). Nothing is sent, so the try is not used and the text stays.
+    if (blocksSingleWord(text, question.answer)) {
+      setFullNameMsg(FULL_NAME_REQUIRED_MESSAGE);
+      return;
+    }
+    setFullNameMsg('');
     setBusy(true);
     const ph = (Date.now() + offset - Date.parse(round.started_at)) / 1000 < PHASE_SECONDS ? 1 : 2;
     const correct = isAnswerCorrect(text, question.answer);
-    const pts = correct ? (POINTS[ph] || 0) : 0;
+    const pts = correct ? pointsForPhase(ph) : 0;
 
     const { error } = await supabase.from('who_am_i_answers').insert({
       room_id: roomId,
@@ -515,8 +530,12 @@ export default function WhoAmIGame({
 
   // نظام VAR: اعتماد الإجابة (للقائد فقط)
   const override = async (a: any) => {
-    if (!isEffectiveLeader) return;
-    const pts = POINTS[a.phase] || 1;
+    if (!isEffectiveLeader || !question) return;
+    // Only close spelling (MIN_SIMILARITY), never the leader's own answer.
+    const check = canApproveAnswer({ answer: a, storedAnswer: question.answer, leaderUserId: currentUser.id });
+    if (!check.allowed) return;
+    // The approval keeps the points of the hint the answer was sent at (2 first, 1 second).
+    const pts = pointsForPhase(a.phase);
     const { error } = await supabase
       .from('who_am_i_answers')
       .update({ is_correct: true, points: pts, overridden: true })
@@ -615,12 +634,12 @@ export default function WhoAmIGame({
       ) : (
         <>
           <div className="wai-hint">
-            <small>التلميح الأول {!revealed && phase === 1 && '· 10 نقاط'}</small>
+            <small>التلميح الأول {!revealed && phase === 1 && '· نقطتان'}</small>
             <p>{question.hint_1}</p>
           </div>
           {(phase === 2 || revealed) && (
             <div className="wai-hint easy">
-              <small>التلميح الثاني · 5 نقاط</small>
+              <small>التلميح الثاني · نقطة واحدة</small>
               <p>{question.hint_2}</p>
             </div>
           )}
@@ -629,7 +648,10 @@ export default function WhoAmIGame({
             <div className="wai-input">
               <input
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  if (fullNameMsg) setFullNameMsg('');
+                }}
                 onKeyDown={(e) => e.key === 'Enter' && submit()}
                 placeholder="اكتب إجابتك..."
                 autoFocus
@@ -638,6 +660,12 @@ export default function WhoAmIGame({
                 إرسال
               </button>
             </div>
+          )}
+          {!revealed && !iSubmitted && !timeUp && answerNeedsFullName(question.answer) && (
+            <p className="wai-muted wai-fullname-hint">{FULL_NAME_HINT}</p>
+          )}
+          {!revealed && !iSubmitted && !timeUp && fullNameMsg && (
+            <p className="wai-fullname-error" role="alert">{fullNameMsg}</p>
           )}
           {!revealed && iSubmitted && <p className="wai-muted">✓ تم إرسال إجابتك، بانتظار البقية...</p>}
 
@@ -696,12 +724,14 @@ export default function WhoAmIGame({
                   </span>
                   <span className="ans">{ans.answer_text}</span>
                   <span className="pts">{ans.points > 0 ? `+${ans.points}` : ''}</span>
-                  {ans.overridden && <span className="badge">VAR</span>}
-                  {isEffectiveLeader && !ans.is_correct && (
-                    <button className="wai-var" onClick={() => override(ans)}>
-                      اعتماد الإجابة ✓
-                    </button>
-                  )}
+                  {ans.overridden && <span className="badge">معتمدة من القائد</span>}
+                  {/* Shown only for a close answer (MIN_SIMILARITY) of another player. */}
+                  {isEffectiveLeader &&
+                    canApproveAnswer({ answer: ans, storedAnswer: question.answer, leaderUserId: currentUser.id }).allowed && (
+                      <button className="wai-var" onClick={() => override(ans)}>
+                        اعتماد الإجابة ✓
+                      </button>
+                    )}
                 </li>
               );
             })}
@@ -744,12 +774,15 @@ export default function WhoAmIGame({
   );
 }
 
-function Scoreboard({ scores, meId }: { scores: Player[]; meId: string }) {
+function Scoreboard({ scores, meId }: { scores: Array<Player & { score?: number; approved?: number }>; meId: string }) {
   return (
     <ol className="wai-score">
       {scores.map((p) => (
         <li key={p.id} className={String(p.id) === String(meId) ? 'me' : ''}>
-          <span>{p.name}</span>
+          <span>
+            {p.name}
+            {(p.approved || 0) > 0 && <small className="wai-approved"> · {p.approved} معتمدة من القائد</small>}
+          </span>
           <b>{p.score || 0}</b>
         </li>
       ))}

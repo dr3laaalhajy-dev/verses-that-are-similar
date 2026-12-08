@@ -10,6 +10,8 @@
  * - The game ends from the database's truth: the highest round_no, never a device's local count.
  */
 
+import { normalizeArabic, normalizeArabicWords } from '../utils/normalizeArabic';
+
 /** The host must be missing from presence this long, without a break, before a substitute leads. */
 export const HOST_ABSENT_MS = 15_000;
 
@@ -184,16 +186,18 @@ export function scoreWhoAmI<P extends { id: string | number }>(
   answers: readonly any[],
   rounds: readonly any[],
   players: readonly P[]
-): Array<P & { score: number }> {
+): Array<P & { score: number; approved: number }> {
   const revealed = new Set((rounds || []).filter((r) => r?.status === 'revealed').map((r) => r.id));
   const points: Record<string, number> = {};
+  const approved: Record<string, number> = {};
   for (const a of answers || []) {
     if (!revealed.has(a?.round_id)) continue;
     const id = String(a.user_id);
     points[id] = (points[id] || 0) + (Number(a.points) || 0);
+    if (a.overridden && a.is_correct) approved[id] = (approved[id] || 0) + 1;
   }
   return (players || [])
-    .map((p) => ({ ...p, score: points[String(p.id)] || 0 }))
+    .map((p) => ({ ...p, score: points[String(p.id)] || 0, approved: approved[String(p.id)] || 0 }))
     .sort((x, y) => y.score - x.score);
 }
 
@@ -316,4 +320,111 @@ export function resolveWhoAmIConfig(
   if (!first) return [];
   const wanted = Math.max(1, Math.floor(Number(defaultCount)) || 10);
   return [{ category: first.name, count: Math.min(wanted, Math.floor(Number(first.count))) }];
+}
+
+// ---------------------------------------------------------------------------
+// Points and answer review (leader's "اعتماد الإجابة")
+// ---------------------------------------------------------------------------
+
+/** Points of a correct answer by the hint it was sent at: the first hint 2, the second 1. */
+export const WHO_AM_I_POINTS: Readonly<Record<number, number>> = { 1: 2, 2: 1 };
+
+/** Points for a correct answer sent at `phase` (an approval keeps the same value). */
+export function pointsForPhase(phase: unknown): number {
+  return WHO_AM_I_POINTS[Number(phase)] ?? 0;
+}
+
+/** Minimum similarity (1 - edit distance / correct answer's length) for the approve button. */
+export const MIN_SIMILARITY = 0.6;
+/** Shown (and nothing is sent) when one word is typed for an answer of several words. */
+export const FULL_NAME_REQUIRED_MESSAGE = 'اكتب الاسم الكامل';
+/** Fixed note under the answer box when the answer has several words. */
+export const FULL_NAME_HINT = 'اكتب الاسم الكامل (مثل: فلان بن فلان)';
+
+/** Levenshtein distance (insert, delete, replace = 1 each). */
+export function editDistance(a: string, b: string): number {
+  const x = [...a];
+  const y = [...b];
+  let prev = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= y.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[y.length];
+}
+
+/** 1 - edit distance / length of the correct answer (both already normalized). */
+export function answerSimilarity(answer: string, correct: string): number {
+  const len = [...correct].length;
+  if (len === 0) return 0;
+  return 1 - editDistance(answer, correct) / len;
+}
+
+/** The accepted forms of a stored answer ("a|b"). */
+const answerForms = (storedAnswer: unknown): string[] =>
+  String(storedAnswer ?? '').split('|').map((f) => f.trim()).filter(Boolean);
+
+/**
+ * The correct answer has several words (after normalization) in every accepted form: then one
+ * word is never sent ("اكتب الاسم الكامل").
+ */
+export function answerNeedsFullName(storedAnswer: unknown): boolean {
+  const forms = answerForms(storedAnswer).map((f) => normalizeArabicWords(f)).filter((w) => w.length > 0);
+  return forms.length > 0 && forms.every((w) => w.length > 1);
+}
+
+/**
+ * Checked before sending: one word for an answer of several words is refused, whatever the word
+ * (so it never tells that a first name is right). Nothing is sent and no try is used.
+ * Not refused when the word IS the whole answer without spaces ("عبدالله" for "عبد الله",
+ * "ابوبكر" for "أبو بكر"): that answer is correct (normalizeArabic ignores every space).
+ */
+export function blocksSingleWord(userAnswer: unknown, storedAnswer: unknown): boolean {
+  if (normalizeArabicWords(String(userAnswer ?? '')).length !== 1 || !answerNeedsFullName(storedAnswer)) return false;
+  return matchWhoAmIAnswer(userAnswer, storedAnswer) !== 'auto';
+}
+
+/**
+ * How an answer compares with the stored answer, after the normalization of
+ * src/utils/normalizeArabic.ts:
+ * - 'auto': the same after normalization (counted correct automatically);
+ * - 'review': close spelling (similarity >= MIN_SIMILARITY): the leader may approve;
+ * - 'none': far: the approve button stays disabled.
+ */
+export type WhoAmIAnswerMatch = 'auto' | 'review' | 'none';
+
+export function matchWhoAmIAnswer(userAnswer: unknown, storedAnswer: unknown): WhoAmIAnswerMatch {
+  const u = normalizeArabic(String(userAnswer ?? ''));
+  if (!u) return 'none';
+  let result: WhoAmIAnswerMatch = 'none';
+  for (const form of answerForms(storedAnswer)) {
+    const full = normalizeArabic(form);
+    if (!full) continue;
+    if (u === full) return 'auto';
+    // A tiny margin so 4 errors in 10 letters (exactly 0.6) still counts.
+    if (answerSimilarity(u, full) >= MIN_SIMILARITY - 1e-9) result = 'review';
+  }
+  return result;
+}
+
+/** Why the leader may (or may not) approve an answer. */
+export interface WhoAmIApproval {
+  allowed: boolean;
+  /** Set when not allowed. */
+  reason?: 'already-correct' | 'own-answer' | 'too-far';
+}
+
+export function canApproveAnswer(opts: {
+  answer: { user_id?: unknown; is_correct?: unknown; answer_text?: unknown };
+  storedAnswer: unknown;
+  leaderUserId: unknown;
+}): WhoAmIApproval {
+  const { answer } = opts;
+  if (answer?.is_correct) return { allowed: false, reason: 'already-correct' };
+  if (String(answer?.user_id ?? '') === String(opts.leaderUserId ?? '')) return { allowed: false, reason: 'own-answer' };
+  if (matchWhoAmIAnswer(answer?.answer_text, opts.storedAnswer) !== 'review') return { allowed: false, reason: 'too-far' };
+  return { allowed: true };
 }

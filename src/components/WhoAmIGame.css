@@ -63,3 +63,7 @@
 @keyframes waiSpin { to { transform: rotate(360deg); } }
 
 
+
+.wai-fullname-hint { margin-top: 6px; font-size: 12px; }
+.wai-fullname-error { margin-top: 6px; color: #b91c1c; font-weight: 800; font-size: 13px; }
+.wai-approved { color: #92400e; font-weight: 700; }

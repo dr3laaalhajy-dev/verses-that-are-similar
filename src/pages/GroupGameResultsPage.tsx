@@ -82,6 +82,10 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
 
   // Smart Verification for Daily Mystery Gift & Rank-based Rewards sync
   useEffect(() => {
+    // "Who am I?" rooms have no playersProgress scores: ranking them here would give the first
+    // participant a trophy that was never won. Their rewards are not decided on this device.
+    const isWhoAmIRoom = room?.gameMode === 'WHO_AM_I';
+    if (isWhoAmIRoom) return;
     if (room?.status === 'FINISHED' || room?.status === 'completed') {
       app?.recordDailyGiftRoomMatch?.();
 
@@ -130,7 +134,7 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
         }
       }
     }
-  }, [room?.status, room?.id, app, playerName, playerUsername, sortedPlayers, isEligibleForBonus]);
+  }, [room?.status, room?.id, room?.gameMode, app, playerName, playerUsername, sortedPlayers, isEligibleForBonus]);
 
   // Rematch / Play Again States
   const [playAgainUsers, setPlayAgainUsers] = useState<any[]>(() => {

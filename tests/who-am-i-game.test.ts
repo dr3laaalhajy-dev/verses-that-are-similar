@@ -92,7 +92,7 @@ describe('leader', () => {
     assert.match(GAME, /if \(!isEffectiveLeader \|\| !round \|\| round\.status !== 'active'\) return;/); // reveal: leader only
     // the next button and the VAR override stay leader-only
     assert.match(GAME, /\{isEffectiveLeader \? \(\s*<button className="wai-btn" onClick=\{isLastRound \? \(\) => finishGame\(\) : \(\) => goNext\(\)\}/);
-    assert.match(GAME, /\{isEffectiveLeader && !ans\.is_correct && \(/);
+    assert.match(GAME, /\{isEffectiveLeader &&\s*canApproveAnswer\(\{ answer: ans, storedAnswer: question\.answer, leaderUserId: currentUser\.id \}\)\.allowed && \(/);
   });
 });
 
@@ -343,8 +343,10 @@ describe('last question: manual approval before the end', () => {
     for (const line of GAME.match(/[^\n]*setIsRoomCompleted\(true\)[^\n]*/g) || []) {
       assert.match(line, /setIsRoomCompleted\(true\);|if \(isRoomFinished\(room\.status\)\) setIsRoomCompleted\(true\);/);
     }
-    // the approve button: leader + wrong answer, in the revealed list, not tied to the round number
-    const approve = GAME.slice(GAME.indexOf('{isEffectiveLeader && !ans.is_correct && ('), GAME.indexOf('اعتماد الإجابة ✓'));
+    // the approve button: leader + close wrong answer, in the revealed list, not tied to the round number
+    const start = GAME.indexOf('{isEffectiveLeader &&\n                    canApproveAnswer(');
+    assert.ok(start > 0);
+    const approve = GAME.slice(start, GAME.indexOf('اعتماد الإجابة ✓'));
     assert.ok(approve.length > 0);
     assert.doesNotMatch(approve, /isLastRound|totalForUi/);
   });
@@ -365,7 +367,7 @@ describe('last question: manual approval before the end', () => {
     // the final results screen shows these same scores
     assert.match(GAME, /const scores = useMemo\(\(\) => scoreWhoAmI\(answers, rounds, players\)/);
     assert.match(GAME, /<h2>🏆 النتيجة النهائية<\/h2>\s*<Scoreboard scores=\{scores\}/);
-    assert.match(GAME, /const override = async[\s\S]{0,400}update\(\{ is_correct: true, points: pts, overridden: true \}\)[\s\S]{0,200}refresh\(\);/);
+    assert.match(GAME, /const override = async[\s\S]{0,900}update\(\{ is_correct: true, points: pts, overridden: true \}\)[\s\S]{0,200}refresh\(\);/);
   });
 
   test('automatic end only for the substitute after the host is away 15 s in a row', () => {
