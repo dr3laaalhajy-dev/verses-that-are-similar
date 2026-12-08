@@ -14,3 +14,6 @@ coverage/
 
 # Local backup folder (never commit)
 _old_neon_backup/
+
+# Python venv for scripts/mushaf-regions
+.venv-mushaf/
