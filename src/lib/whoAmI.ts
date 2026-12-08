@@ -395,6 +395,18 @@ export function parseWhoAmIAnswer(storedAnswer: unknown): { name: string; titles
   return { name: parts[0] ?? '', titles: parts.slice(1) };
 }
 
+/** The admin's two fields as one stored answer: "الاسم الكامل / لقب / لقب آخر" (titles optional). */
+export function composeWhoAmIAnswer(name: unknown, titles: unknown): string {
+  const clean = (v: unknown) => String(v ?? '').split(/[|/]/).map((x) => x.replace(/\s+/g, ' ').trim());
+  // A "/" typed in the name field starts the titles; an empty name stays empty (required check).
+  const [n = '', ...more] = clean(name);
+  if (!n) return '';
+  return [n, ...more, ...clean(titles)].filter(Boolean).join(' / ');
+}
+
+/** Shown (and nothing saved) when the admin leaves the full name empty. */
+export const WHO_AM_I_NAME_REQUIRED_MESSAGE = 'الاسم الكامل إلزامي: اكتب اسم الشخص قبل حفظ السؤال (اللقب اختياري)';
+
 /** The name to show at the reveal (the part before "/" or "|"). */
 export function whoAmIDisplayName(storedAnswer: unknown): string {
   return parseWhoAmIAnswer(storedAnswer).name;

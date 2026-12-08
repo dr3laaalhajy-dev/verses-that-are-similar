@@ -19,6 +19,8 @@ import {
   editDistance,
   answerSimilarity,
   matchWhoAmIAnswer,
+  composeWhoAmIAnswer,
+  WHO_AM_I_NAME_REQUIRED_MESSAGE,
   isSkippedAnswer,
   scoreAnswerText,
   phaseAt,
@@ -345,9 +347,8 @@ describe('"الاسم / لقب" (the final matching rule)', () => {
 
   test('admin answer field explains "الاسم / لقب" (no new column)', () => {
     const ADMIN = read('../src/components/Admin/WhoAmIAdmin.tsx');
-    assert.match(ADMIN, /placeholder="مثال: عمر بن الخطاب \/ الفاروق"/);
     assert.match(ADMIN, /data-testid="who-am-i-answer-format">\s*الصيغة: الاسم الكامل \/ لقب \/ لقب آخر — مثال: عمر بن الخطاب \/ الفاروق/);
-    assert.match(ADMIN, /answer: questionForm\.answer\.trim\(\)/);
+    assert.match(ADMIN, /answer: fullAnswer/);
   });
 });
 
@@ -481,5 +482,35 @@ describe('9) "تعديل الإجابة"', () => {
     assert.match(GAME, /if \(revealed \|\| timeUp\) setEditing\(false\);/);
     assert.match(GAME, /\{!revealed && iSubmitted && !editing && \([\s\S]{0,400}onClick=\{startEdit\} data-testid="who-am-i-edit"/);
     assert.match(GAME, /const res = await editWhoAmIAnswer\(supabase, \{/);
+  });
+});
+
+describe('10) admin: full name required, title optional', () => {
+  test('compose "الاسم / لقب"', () => {
+    assert.equal(composeWhoAmIAnswer('عمر بن الخطاب', 'الفاروق'), 'عمر بن الخطاب / الفاروق');
+    assert.equal(composeWhoAmIAnswer(' عمر  بن الخطاب ', ''), 'عمر بن الخطاب');
+    assert.equal(composeWhoAmIAnswer('عمر بن الخطاب', 'الفاروق / أبو حفص'), 'عمر بن الخطاب / الفاروق / أبو حفص');
+    assert.equal(composeWhoAmIAnswer('عمر بن الخطاب / الفاروق', ''), 'عمر بن الخطاب / الفاروق');
+    assert.equal(composeWhoAmIAnswer('', 'الفاروق'), ''); // no name -> nothing to save
+    assert.equal(composeWhoAmIAnswer('  ', ''), '');
+  });
+
+  test('the form refuses a missing name with a clear message; edit splits name / titles', () => {
+    const ADMIN = read('../src/components/Admin/WhoAmIAdmin.tsx');
+    assert.match(ADMIN, /const fullAnswer = composeWhoAmIAnswer\(questionForm\.answer, questionForm\.titles\);\s*if \(!fullAnswer\) \{\s*notify\(WHO_AM_I_NAME_REQUIRED_MESSAGE, 'error'\);\s*return;/);
+    assert.match(WHO_AM_I_NAME_REQUIRED_MESSAGE, /الاسم الكامل إلزامي/);
+    assert.match(ADMIN, /الاسم الكامل <span className="text-red-500">\*<\/span>/);
+    assert.match(ADMIN, /اللقب <span className="text-slate-400 font-bold">\(اختياري\)<\/span>/);
+    assert.match(ADMIN, /answer: parseWhoAmIAnswer\(q\.answer\)\.name,\s*titles: parseWhoAmIAnswer\(q\.answer\)\.titles\.join\(' \/ '\)/);
+  });
+
+  test('one question window with one name field and one title field (nothing duplicated)', () => {
+    const ADMIN = read('../src/components/Admin/WhoAmIAdmin.tsx');
+    const count = (re: RegExp) => (ADMIN.match(re) || []).length;
+    assert.equal(count(/MODAL: ADD \/ EDIT QUESTION/g), 1);
+    assert.equal(count(/<form onSubmit=\{handleSaveQuestion\}/g), 1);
+    assert.equal(count(/data-testid="who-am-i-answer-name"/g), 1);
+    assert.equal(count(/data-testid="who-am-i-answer-titles"/g), 1);
+    assert.equal(count(/الإجابة الصحيحة <span/g), 0);
   });
 });
