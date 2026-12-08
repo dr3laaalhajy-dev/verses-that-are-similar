@@ -182,7 +182,7 @@ describe('full name before sending (warned once, the second press sends)', () =>
     assert.equal(blocksSingleWord('عمر', 'عمر بن الخطاب'), true); // the right first name
     assert.equal(blocksSingleWord('خالد', 'عمر بن الخطاب'), true); // a wrong word: same message
     assert.equal(blocksSingleWord('  عُمَر  ', 'عمر بن الخطاب'), true);
-    assert.equal(FULL_NAME_REQUIRED_MESSAGE, 'اكتب الاسم الكامل');
+    assert.equal(FULL_NAME_REQUIRED_MESSAGE, 'يرجى كتابة الاسم الكامل للشخص');
   });
 
   test('one word accepted automatically (the name or a title) is never warned', () => {
@@ -193,8 +193,8 @@ describe('full name before sending (warned once, the second press sends)', () =>
   });
 
   test('the second press with the warning shown sends it', () => {
-    assert.equal(blocksSingleWord('خالد', 'بلال'), true); // first press: warned
-    assert.equal(blocksSingleWord('خالد', 'بلال', true), false); // second press: sent
+    assert.equal(blocksSingleWord('خالد', 'عمر بن الخطاب'), true); // first press: warned
+    assert.equal(blocksSingleWord('خالد', 'عمر بن الخطاب', true), false); // second press: sent
     assert.equal(blocksSingleWord('عمر', 'عمر بن الخطاب / الفاروق', true), false);
   });
 
@@ -512,5 +512,15 @@ describe('10) admin: full name required, title optional', () => {
     assert.equal(count(/data-testid="who-am-i-answer-name"/g), 1);
     assert.equal(count(/data-testid="who-am-i-answer-titles"/g), 1);
     assert.equal(count(/الإجابة الصحيحة <span/g), 0);
+  });
+});
+
+describe('11) full-name warning text and rule', () => {
+  test('"يرجى كتابة الاسم الكامل للشخص": one word, not automatic, name of several words', () => {
+    assert.equal(FULL_NAME_REQUIRED_MESSAGE, 'يرجى كتابة الاسم الكامل للشخص');
+    assert.equal(blocksSingleWord('عمر', 'عمر بن الخطاب / الفاروق'), true);
+    assert.equal(blocksSingleWord('الفاروق', 'عمر بن الخطاب / الفاروق'), false); // automatic
+    assert.equal(blocksSingleWord('حمز', 'حمزة'), false); // one-word name: never warned
+    assert.equal(blocksSingleWord('عمر', 'عمر بن الخطاب', true), false); // second press sends
   });
 });

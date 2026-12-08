@@ -359,8 +359,8 @@ export function pointsForPhase(phase: unknown): number {
 
 /** Minimum similarity (1 - edit distance / length of the name or title) for the approve button. */
 export const MIN_SIMILARITY = 0.5;
-/** Shown once when one word that is not accepted automatically is typed; the second press sends it. */
-export const FULL_NAME_REQUIRED_MESSAGE = 'اكتب الاسم الكامل';
+/** Shown once for one word that is not accepted automatically (name of several words); the second press sends it. */
+export const FULL_NAME_REQUIRED_MESSAGE = 'يرجى كتابة الاسم الكامل للشخص';
 /** Fixed note under the answer box when the name has several words. */
 export const FULL_NAME_HINT = 'اكتب الاسم الكامل (مثل: فلان بن فلان)';
 
@@ -498,12 +498,13 @@ export function isWhoAmIAnswerCorrect(userAnswer: unknown, storedAnswer: unknown
 }
 
 /**
- * Checked before sending: one word that is not accepted automatically gets "اكتب الاسم الكامل"
- * the first time (nothing is sent, no try is used); a title alone ("الفاروق") is never warned.
+ * Checked before sending: one word that is not accepted automatically, for a name of several words,
+ * gets FULL_NAME_REQUIRED_MESSAGE the first time (nothing is sent, no try is used); a title alone
+ * ("الفاروق") and a one-word name ("حمزة") are never warned.
  * `alreadyWarned` = the message is already shown for this text: then the second press sends it.
  */
 export function blocksSingleWord(userAnswer: unknown, storedAnswer: unknown, alreadyWarned = false): boolean {
-  if (alreadyWarned) return false;
+  if (alreadyWarned || !answerNeedsFullName(storedAnswer)) return false;
   if (normalizeArabicWords(String(userAnswer ?? '')).length !== 1) return false;
   return matchWhoAmIAnswer(userAnswer, storedAnswer) !== 'auto';
 }
