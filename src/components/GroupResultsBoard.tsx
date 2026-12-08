@@ -52,6 +52,11 @@ function WhoAmIBadges({ p, isWinner }: { p: any; isWinner: boolean }) {
           <span>✓ معتمدة من القائد: {p.approved}</span>
         </span>
       )}
+      {(p.noAnswer || 0) > 0 && (
+        <span data-testid="who-am-i-no-answer" className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md flex items-center gap-1 border border-slate-200">
+          <span>لم يجب: {p.noAnswer}</span>
+        </span>
+      )}
     </>
   );
 }

@@ -19,6 +19,10 @@ import {
   editDistance,
   answerSimilarity,
   matchWhoAmIAnswer,
+  isSkippedAnswer,
+  scoreAnswerText,
+  phaseAt,
+  whoAnswered,
   parseWhoAmIAnswer,
   whoAmIDisplayName,
   answerNeedsFullName,
@@ -46,7 +50,9 @@ describe('points by hint', () => {
     assert.match(GAME, /التلميح الأول \{!revealed && phase === 1 && '· نقطتان'\}/);
     assert.match(GAME, /التلميح الثاني · نقطة واحدة/);
     assert.doesNotMatch(GAME, /POINTS\[/);
-    assert.match(GAME, /const pts = correct \? pointsForPhase\(ph\) : 0;/);
+    assert.match(GAME, /const row = scoreAnswerText\(text, question\.answer, phaseAt\(round, nowMs, PHASE_SECONDS\)\);/);
+    assert.equal(scoreAnswerText('عمر بن الخطاب', 'عمر بن الخطاب', 1).points, 2);
+    assert.equal(scoreAnswerText('عمر بن الخطاب', 'عمر بن الخطاب', 2).points, 1);
   });
 
   test('an approval keeps the points of the hint it was sent at (2 / 1)', () => {
@@ -196,7 +202,7 @@ describe('full name before sending (warned once, the second press sends)', () =>
 
   test('refused before any write, so no try is used and the text stays', () => {
     const submit = GAME.slice(GAME.indexOf('const submit = async'), GAME.indexOf("from('who_am_i_answers').insert"));
-    assert.match(submit, /if \(blocksSingleWord\(text, question\.answer, Boolean\(fullNameMsg\)\)\) \{\s*setFullNameMsg\(FULL_NAME_REQUIRED_MESSAGE\);\s*return;\s*\}/);
+    assert.match(submit, /if \(!skip && blocksSingleWord\(text, question\.answer, Boolean\(fullNameMsg\)\)\) \{\s*setFullNameMsg\(FULL_NAME_REQUIRED_MESSAGE\);\s*return;\s*\}/);
     // typing changes the text and hides the message, so a new word is warned again
     assert.match(GAME, /setInput\(e\.target\.value\);\s*if \(fullNameMsg\) setFullNameMsg\(''\);/);
     assert.ok(submit.indexOf('blocksSingleWord') < submit.indexOf('setBusy(true)'));
@@ -331,7 +337,7 @@ describe('"الاسم / لقب" (the final matching rule)', () => {
   });
 
   test('the game uses these rules: auto check on send, the name only at the reveal', () => {
-    assert.match(GAME, /const correct = isWhoAmIAnswerCorrect\(text, question\.answer\);/);
+    assert.match(GAME, /scoreAnswerText\(text, question\.answer, phaseAt\(round, nowMs, PHASE_SECONDS\)\)/);
     assert.match(GAME, /\{whoAmIDisplayName\(question\?\.answer\)\}/);
     assert.doesNotMatch(GAME, /split\('\|'\)/);
   });
@@ -341,5 +347,39 @@ describe('"الاسم / لقب" (the final matching rule)', () => {
     assert.match(ADMIN, /placeholder="مثال: عمر بن الخطاب \/ الفاروق"/);
     assert.match(ADMIN, /data-testid="who-am-i-answer-format">\s*الصيغة: الاسم الكامل \/ لقب \/ لقب آخر — مثال: عمر بن الخطاب \/ الفاروق/);
     assert.match(ADMIN, /answer: questionForm\.answer\.trim\(\)/);
+  });
+});
+
+describe('8) "لا أعرف"', () => {
+  test('an empty answer: answered, 0 points, never correct, shown as "لم يجب"', () => {
+    const row = scoreAnswerText('', 'عمر بن الخطاب', 1);
+    assert.deepEqual(row, { answer_text: '', phase: 1, is_correct: false, points: 0, overridden: false });
+    assert.equal(isSkippedAnswer({ answer_text: '' }), true);
+    assert.equal(isSkippedAnswer({ answer_text: 'عمر' }), false);
+    // counts as answered (the wait ends when everyone answered)
+    assert.ok(whoAnswered([], [{ round_id: 'r1', user_id: 'p1', answer_text: '' }], 'r1').has('p1'));
+    // never the approve button
+    assert.equal(canApproveAnswer({ answer: { answer_text: '', is_correct: false }, storedAnswer: 'عمر بن الخطاب' }).allowed, false);
+  });
+
+  test('the button sends an empty answer with no full-name warning; the reveal shows "لم يجب"', () => {
+    assert.match(GAME, /onClick=\{\(\) => submit\(true\)\}[\s\S]{0,120}data-testid="who-am-i-skip"[\s\S]{0,40}لا أعرف/);
+    assert.match(GAME, /const text = skip \? WHO_AM_I_SKIP_TEXT : input\.trim\(\);/);
+    assert.match(GAME, /if \(!ans \|\| isSkippedAnswer\(ans\)\) \{/);
+  });
+
+  test('the results card counts "لم يجب" (skipped or nothing sent)', () => {
+    const rounds = [{ id: 'r1', status: 'revealed' }, { id: 'r2', status: 'revealed' }, { id: 'r3', status: 'active' }];
+    const answers = [
+      { round_id: 'r1', user_id: 'a', answer_text: '', phase: 1, is_correct: false, points: 0 },
+      { round_id: 'r2', user_id: 'a', answer_text: 'عمر', phase: 1, is_correct: false, points: 0 },
+      { round_id: 'r1', user_id: 'b', answer_text: 'عمر بن الخطاب', phase: 1, is_correct: true, points: 2 },
+    ];
+    const byId = Object.fromEntries(scoreWhoAmI(answers, rounds, [{ id: 'a' }, { id: 'b' }]).map((p) => [p.id, p]));
+    assert.equal(byId.a.noAnswer, 1);
+    assert.equal(byId.b.noAnswer, 1); // r2: nothing sent
+    assert.equal(byId.a.score, 0);
+    const BOARD = read('../src/components/GroupResultsBoard.tsx');
+    assert.match(BOARD, /data-testid="who-am-i-no-answer"[\s\S]{0,200}لم يجب: \{p\.noAnswer\}/);
   });
 });

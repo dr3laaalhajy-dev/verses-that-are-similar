@@ -18,8 +18,11 @@ import {
   pointsForPhase,
   answerNeedsFullName,
   blocksSingleWord,
-  isWhoAmIAnswerCorrect,
   whoAmIDisplayName,
+  isSkippedAnswer,
+  scoreAnswerText,
+  phaseAt,
+  WHO_AM_I_SKIP_TEXT,
   canApproveAnswer,
   FULL_NAME_HINT,
   FULL_NAME_REQUIRED_MESSAGE,
@@ -302,6 +305,8 @@ export default function WhoAmIGame({
   useEffect(() => setFullNameMsg(''), [roundId]);
   const myAnswer = roundAnswers.find((a) => String(a.user_id) === String(currentUser.id));
   const iSubmitted = !!myAnswer || roundSubs.some((s) => String(s.user_id) === String(currentUser.id));
+  // The answer box: before my first answer (never after the reveal / time).
+  const canType = !revealed && !timeUp && !iSubmitted;
 
   // Points of revealed rounds, read from the answers as they are now (a VAR approval after the
   // reveal counts, also on the final results).
@@ -504,30 +509,33 @@ export default function WhoAmIGame({
     if (window.confirm('إنهاء التحدي الآن وعرض النتائج؟')) finishGame();
   };
 
-  const submit = async () => {
-    const text = input.trim();
-    if (!text || iSubmitted || !round || !question || revealed || timeUp || busy) return;
-    // One word that is not accepted automatically: "اكتب الاسم الكامل" the first time (nothing is
-    // sent, the try is not used, the text stays); pressing again with the same text sends it.
-    if (blocksSingleWord(text, question.answer, Boolean(fullNameMsg))) {
+  /**
+   * Sends my answer. `skip` = "لا أعرف": an empty answer that counts
+   * as answered with 0 points, with no full-name warning.
+   */
+  const submit = async (skip = false) => {
+    const text = skip ? WHO_AM_I_SKIP_TEXT : input.trim();
+    if ((!skip && !text) || !canType || !round || !question || busy) return;
+    // One word that is not accepted automatically (name of several words): the warning the first
+    // time (nothing is sent, the try is not used, the text stays); pressing again sends it.
+    if (!skip && blocksSingleWord(text, question.answer, Boolean(fullNameMsg))) {
       setFullNameMsg(FULL_NAME_REQUIRED_MESSAGE);
       return;
     }
     setFullNameMsg('');
     setBusy(true);
-    const ph = (Date.now() + offset - Date.parse(round.started_at)) / 1000 < PHASE_SECONDS ? 1 : 2;
-    const correct = isWhoAmIAnswerCorrect(text, question.answer);
-    const pts = correct ? pointsForPhase(ph) : 0;
+    const nowMs = Date.now() + offset;
 
+    const row = scoreAnswerText(text, question.answer, phaseAt(round, nowMs, PHASE_SECONDS));
     const { error } = await supabase.from('who_am_i_answers').insert({
       room_id: roomId,
       round_id: round.id,
       user_id: currentUser.id,
       player_name: currentUser.name,
-      answer_text: text,
-      phase: ph,
-      is_correct: correct,
-      points: pts,
+      answer_text: row.answer_text,
+      phase: row.phase,
+      is_correct: row.is_correct,
+      points: row.points,
     });
     if (error) console.error('[WhoAmIGame] Error inserting answer:', error);
 
@@ -541,6 +549,7 @@ export default function WhoAmIGame({
       });
     } catch (_) {}
 
+    setInput('');
     setBusy(false);
     refresh();
   };
@@ -779,8 +788,8 @@ export default function WhoAmIGame({
               </motion.div>
             )}
 
-            {!revealed && !iSubmitted && !timeUp && (
-              <div className="mt-3 flex gap-2">
+            {canType && (
+              <div className="mt-3 flex flex-wrap gap-2">
                 <input
                   value={input}
                   onChange={(e) => {
@@ -792,15 +801,23 @@ export default function WhoAmIGame({
                   autoFocus
                   className="min-w-0 flex-1 rounded-2xl border-2 border-slate-200 bg-white px-4 py-3 text-base font-bold text-slate-800 outline-none focus:border-brand-emerald"
                 />
-                <button className={PRIMARY_BTN} onClick={submit} disabled={busy || !input.trim()}>
+                <button className={PRIMARY_BTN} onClick={() => submit()} disabled={busy || !input.trim()}>
                   إرسال
+                </button>
+                <button
+                  className={SKIP_BTN}
+                  onClick={() => submit(true)}
+                  disabled={busy}
+                  data-testid="who-am-i-skip"
+                >
+                  لا أعرف
                 </button>
               </div>
             )}
-            {!revealed && !iSubmitted && !timeUp && answerNeedsFullName(question.answer) && (
+            {canType && answerNeedsFullName(question.answer) && (
               <p className="mt-1.5 text-xs font-bold text-slate-500" data-testid="who-am-i-fullname-hint">{FULL_NAME_HINT}</p>
             )}
-            {!revealed && !iSubmitted && !timeUp && fullNameMsg && (
+            {canType && fullNameMsg && (
               <p className="mt-1.5 text-sm font-black text-red-600" role="alert">{fullNameMsg}</p>
             )}
             {!revealed && iSubmitted && (
@@ -821,7 +838,8 @@ export default function WhoAmIGame({
                       (خارج اللعبة)
                     </span>
                   );
-                  if (!ans) {
+                  // Nothing sent, or "لا أعرف" (an empty answer): shown as "لم يجب".
+                  if (!ans || isSkippedAnswer(ans)) {
                     return (
                       <li key={p.id} className={`${ROW} border-slate-200 bg-slate-50 text-slate-500`}>
                         <span className="inline-flex items-center gap-1.5 font-bold">
@@ -906,6 +924,9 @@ export default function WhoAmIGame({
 const CARD =
   'w-full rounded-3xl border border-white/80 bg-white p-4 sm:p-6 text-slate-800 shadow-2xl relative overflow-hidden';
 /** Gold brand button (like the challenges' main buttons). */
+/** Light secondary button ("لا أعرف"). */
+const SKIP_BTN =
+  'shrink-0 rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-600 hover:bg-slate-50 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 const PRIMARY_BTN =
   'shrink-0 rounded-2xl border-2 border-white bg-linear-to-r from-amber-400 via-brand-gold to-amber-500 px-5 py-3 text-sm sm:text-base font-black text-brand-emerald shadow-lg hover:brightness-105 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 /** One player row. */

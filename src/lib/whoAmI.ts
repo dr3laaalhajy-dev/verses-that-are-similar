@@ -186,7 +186,7 @@ export function scoreWhoAmI<P extends { id: string | number }>(
   answers: readonly any[],
   rounds: readonly any[],
   players: readonly P[]
-): Array<P & { score: number; approved: number; correct: number; firstHint: number; secondHint: number }> {
+): Array<P & { score: number; approved: number; correct: number; firstHint: number; secondHint: number; noAnswer: number }> {
   const revealed = new Set((rounds || []).filter((r) => r?.status === 'revealed').map((r) => r.id));
   const points: Record<string, number> = {};
   const approved: Record<string, number> = {};
@@ -194,9 +194,12 @@ export function scoreWhoAmI<P extends { id: string | number }>(
   const correct: Record<string, number> = {};
   const firstHint: Record<string, number> = {};
   const secondHint: Record<string, number> = {};
+  // Rounds with a real answer ("لا أعرف" / nothing sent = "لم يجب").
+  const answered: Record<string, number> = {};
   for (const a of answers || []) {
     if (!revealed.has(a?.round_id)) continue;
     const id = String(a.user_id);
+    if (!isSkippedAnswer(a)) answered[id] = (answered[id] || 0) + 1;
     points[id] = (points[id] || 0) + (Number(a.points) || 0);
     if (a.overridden && a.is_correct) approved[id] = (approved[id] || 0) + 1;
     if (a.is_correct) {
@@ -215,6 +218,7 @@ export function scoreWhoAmI<P extends { id: string | number }>(
         correct: correct[id] || 0,
         firstHint: firstHint[id] || 0,
         secondHint: secondHint[id] || 0,
+        noAnswer: Math.max(0, revealed.size - (answered[id] || 0)),
       };
     })
     .sort((x, y) => y.score - x.score);
@@ -507,6 +511,34 @@ export function canApproveAnswer(opts: {
   if (answer?.is_correct) return { allowed: false, reason: 'already-correct' };
   if (matchWhoAmIAnswer(answer?.answer_text, opts.storedAnswer) !== 'review') return { allowed: false, reason: 'too-far' };
   return { allowed: true };
+}
+
+// ---------------------------------------------------------------------------
+// "لا أعرف"
+// ---------------------------------------------------------------------------
+
+/** "لا أعرف" is stored as an empty answer: it counts as answered, 0 points, shown as "لم يجب". */
+export const WHO_AM_I_SKIP_TEXT = '';
+
+export function isSkippedAnswer(answer: { answer_text?: unknown } | null | undefined): boolean {
+  return String(answer?.answer_text ?? '').trim() === '';
+}
+
+/** The hint of `round` at `nowMs` (server time): 1 before `phaseSeconds`, else 2. */
+export function phaseAt(round: { started_at?: unknown } | null | undefined, nowMs: number, phaseSeconds: number): 1 | 2 {
+  const start = Date.parse(String(round?.started_at ?? ''));
+  if (!Number.isFinite(start)) return 1;
+  return (nowMs - start) / 1000 < phaseSeconds ? 1 : 2;
+}
+
+/**
+ * The answer's scored fields: automatic check (matchWhoAmIAnswer) and the points of the hint it is
+ * sent at. "لا أعرف" (empty) is never correct and gets 0.
+ */
+export function scoreAnswerText(text: unknown, storedAnswer: unknown, phase: unknown) {
+  const answer_text = String(text ?? '').trim();
+  const is_correct = answer_text !== '' && isWhoAmIAnswerCorrect(answer_text, storedAnswer);
+  return { answer_text, phase: Number(phase) === 2 ? 2 : 1, is_correct, points: is_correct ? pointsForPhase(phase) : 0, overridden: false };
 }
 
 // ---------------------------------------------------------------------------
