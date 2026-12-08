@@ -23,11 +23,13 @@ import {
   FULL_NAME_REQUIRED_MESSAGE,
   shouldAutoStartFirstRound,
   firstRoundStep,
+  whoAnswered,
 } from '../lib/whoAmI';
 import { router } from '../services/router';
 import { isAnswerCorrect } from '../utils/normalizeArabic';
 import { motion } from 'framer-motion';
-import { SkillsChallengeHeader } from './challenge/SkillsChallengeHeader';
+import { Users } from 'lucide-react';
+import { RoomSettingsMenu, RoomPlayerAvatar, RoomBottomBar } from './room/RoomGameChrome';
 import GroupResultsBoard from './GroupResultsBoard';
 
 const PHASE_SECONDS = 20;
@@ -59,6 +61,8 @@ export interface WhoAmIGameProps {
   onExit?: () => void;
   onCancelRoom?: () => void;
   onWithdraw?: () => void;
+  /** The room's latest reaction (rooms.lastReaction), for the reactions button in the bottom bar. */
+  incomingReaction?: any;
 }
 
 export default function WhoAmIGame({
@@ -76,6 +80,7 @@ export default function WhoAmIGame({
   onExit,
   onCancelRoom,
   onWithdraw,
+  incomingReaction,
 }: WhoAmIGameProps) {
   const [rounds, setRounds] = useState<any[]>([]);
   const [answers, setAnswers] = useState<any[]>([]);
@@ -581,13 +586,15 @@ export default function WhoAmIGame({
   }, [isEffectiveLeader, round, finished]);
 
   // ---------- الواجهة ----------
-  // Same look as the group challenges (ChallengeGamePage): green gradient with the Islamic
-  // pattern, a white rounded card with SkillsChallengeHeader, brand-emerald / brand-gold.
-  // The frame is in the page flow (not fixed): the page scrolls on small screens and the app's
-  // own header / exit stay reachable.
+  // Full screen like the room challenge (ChallengeGamePage): no app bars (MainLayout +
+  // src/lib/immersiveView.ts), green gradient with the Islamic pattern, a thin dark top bar
+  // (settings menu with "الانسحاب من التحدي", question number, who answered, my points), the white
+  // question card in a scroll area, and the dark bottom bar (players + reactions button).
+  // Shared pieces: src/components/room/RoomGameChrome.tsx.
   const myScore = scores.find((p) => String(p.id) === String(currentUser.id))?.score || 0;
+  const isRoomHost = hasNumericIds ? leader.isHost : isLeader;
   const substituteNotice = isSubstitute && (
-    <div className="rounded-xl border border-amber-300 bg-amber-100 px-3 py-1.5 text-center text-xs font-black text-amber-900">
+    <div className="w-full rounded-xl border border-amber-300 bg-amber-100 px-3 py-1.5 text-center text-xs font-black text-amber-900">
       👑 أنت تدير التحدي حالياً لأن القائد غير متصل
     </div>
   );
@@ -618,13 +625,81 @@ export default function WhoAmIGame({
     );
   }
 
+  const answeredIds = whoAnswered(subs, answers, roundId);
+  const answeredCount = round ? answeredIds.size : 0;
+  const barPct = !round ? 0 : revealed ? 100 : Math.min(100, (elapsed / TOTAL_SECONDS) * 100);
+
+  const topBar = (
+    <header className="shrink-0 min-h-11 sm:min-h-12 px-3 sm:px-4 pt-[env(safe-area-inset-top,0px)] flex items-center justify-between gap-2 border-b border-white/15 bg-emerald-950/40 backdrop-blur-md relative z-30">
+      <div className="flex items-center gap-2">
+        <RoomSettingsMenu isHost={isRoomHost} onResign={() => onWithdraw?.()} onCancelRoom={onCancelRoom} />
+        <span className="text-xs sm:text-sm font-black text-white tabular-nums">
+          {round ? (
+            <>
+              سؤال {Number(round.round_no) || 1}
+              <span className="text-slate-400 font-bold text-[10px] sm:text-xs">/{totalForUi}</span>
+            </>
+          ) : (
+            'من أنا؟'
+          )}
+        </span>
+      </div>
+
+      {round && !revealed && (
+        <span
+          data-testid="who-am-i-timer"
+          className={`px-3 py-0.5 rounded-full border text-xs font-black tabular-nums ${
+            phase === 1 ? 'bg-white/10 border-white/20 text-white' : 'bg-amber-500/20 border-amber-300/60 text-amber-200'
+          }`}
+        >
+          ⚡ {remaining}ث
+        </span>
+      )}
+
+      <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 text-[11px] font-bold text-slate-300 bg-white/10 px-2 py-0.5 rounded-full border border-white/10">
+          <Users className="w-3 h-3 text-slate-400" />
+          <span className="tabular-nums" data-testid="who-am-i-answered">{answeredCount}/{players.length || 1}</span>
+        </div>
+        <div className="flex items-center gap-1 bg-amber-500/15 border border-amber-400/30 px-2 py-0.5 rounded-full text-xs font-black text-amber-300">
+          <span>🪙</span>
+          <span className="tabular-nums">{myScore}</span>
+        </div>
+      </div>
+    </header>
+  );
+
+  // Bottom bar: who answered THIS round, from the current answers / submissions (live data).
+  const bottomBar = (
+    <RoomBottomBar roomId={roomId} playerId={currentUser.id} playerName={currentUser.name} incomingReaction={incomingReaction}>
+      {players.map((p) => {
+        const pIdStr = String(p.id);
+        const ans = roundAnswers.find((a) => String(a.user_id) === pIdStr);
+        const isMe = pIdStr === String(currentUser.id);
+        const hasAns = answeredIds.has(pIdStr);
+        return (
+          <RoomPlayerAvatar
+            key={pIdStr}
+            name={p.name}
+            isMe={isMe}
+            isWithdrawn={false}
+            hasAns={hasAns}
+            isAnsCorrect={Boolean(revealed && ans?.is_correct)}
+            isAway={!isMe && !hasAns && onlinePlayerIds.size > 0 && !isPlayerOnline(p)}
+            resultHidden={!revealed}
+          />
+        );
+      })}
+    </RoomBottomBar>
+  );
+
   if (!round) {
     return (
-      <WhoAmIFrame>
+      <WhoAmIScreen topBar={topBar} bottomBar={bottomBar}>
         {substituteNotice}
         <div className={CARD}>
-          <SkillsChallengeHeader mode="complete" title={'🕵️ تحدي "من أنا؟"'} totalPoints={myScore} />
-          <p className="text-sm font-bold text-slate-500 text-center">
+          <h2 className="text-center text-lg sm:text-xl font-black text-brand-emerald">🕵️ تحدي "من أنا؟"</h2>
+          <p className="mt-1 text-sm font-bold text-slate-500 text-center">
             {category ? `الفئات المحددة: ${category}` : 'تحدي التلميحات المتدرجة'}
           </p>
           {isEffectiveLeader && startFailed ? (
@@ -641,39 +716,26 @@ export default function WhoAmIGame({
             <p className="mt-4 text-center text-sm font-bold text-slate-500 animate-pulse">جارٍ تجهيز السؤال الأول...</p>
           )}
         </div>
-      </WhoAmIFrame>
+      </WhoAmIScreen>
     );
   }
 
-  const barPct = revealed ? 100 : Math.min(100, (elapsed / TOTAL_SECONDS) * 100);
-  const answeredCount = new Set([...roundSubs, ...roundAnswers].map((x) => String(x.user_id))).size;
-
   return (
-    <WhoAmIFrame>
-      {substituteNotice}
-
-      {/* Status row on the green background (like the group challenge header) */}
-      <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/15 bg-emerald-950/40 px-3 py-2 backdrop-blur-md">
-        <div className="flex items-center gap-2">
-          {!revealed ? (
-            <span
-              data-testid="who-am-i-timer"
-              className={`px-3 py-0.5 rounded-full border text-xs font-black tabular-nums ${
-                phase === 1 ? 'bg-white/10 border-white/20 text-white' : 'bg-amber-500/20 border-amber-300/60 text-amber-200'
-              }`}
-            >
-              ⚡ {remaining}ث
-            </span>
-          ) : (
-            <span className="px-3 py-0.5 rounded-full border border-emerald-300/40 bg-emerald-500/25 text-xs font-black text-emerald-100">
-              تم كشف الإجابة
-            </span>
-          )}
-          <span className="flex items-center gap-1 rounded-full border border-white/10 bg-white/10 px-2 py-0.5 text-[11px] font-bold text-slate-200 tabular-nums">
-            👥 {answeredCount}/{players.length || 1}
-          </span>
+    <WhoAmIScreen
+      topBar={topBar}
+      progress={
+        <div className="w-full h-1 bg-white/10 relative overflow-hidden shrink-0">
+          <div
+            className={`h-full transition-all duration-300 ${phase === 1 ? 'bg-emerald-300' : 'bg-amber-400'}`}
+            style={{ width: `${barPct}%` }}
+          />
         </div>
-        {isEffectiveLeader && (
+      }
+      bottomBar={bottomBar}
+    >
+      {substituteNotice}
+      {isEffectiveLeader && (
+        <div className="flex w-full justify-end">
           <button
             className="rounded-xl border border-rose-300/40 bg-rose-500/20 px-3 py-1 text-xs font-black text-rose-100 hover:bg-rose-500/30 active:scale-95 transition-all cursor-pointer"
             onClick={endNow}
@@ -681,23 +743,10 @@ export default function WhoAmIGame({
           >
             إنهاء التحدي
           </button>
-        )}
-      </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-        <div
-          className={`h-full transition-all duration-300 ${phase === 1 ? 'bg-emerald-300' : 'bg-amber-400'}`}
-          style={{ width: `${barPct}%` }}
-        />
-      </div>
+        </div>
+      )}
 
       <div className={CARD}>
-        <SkillsChallengeHeader
-          mode="complete"
-          title={'تحدي "من أنا؟"'}
-          index={(Number(round.round_no) || 1) - 1}
-          total={totalForUi}
-          totalPoints={myScore}
-        />
         {question?.category && (
           <div className="mb-3 flex justify-start">
             <span className="rounded-full border border-brand-gold/30 bg-brand-gold/10 px-2.5 py-0.5 text-[11px] font-black text-amber-800">
@@ -759,78 +808,62 @@ export default function WhoAmIGame({
               </p>
             )}
 
-            <ul className="mt-3 grid gap-2">
-              {players.map((p) => {
-                const pIdStr = String(p.id);
-                const sub = roundSubs.some((s) => String(s.user_id) === pIdStr);
-                const ans = roundAnswers.find((a) => String(a.user_id) === pIdStr);
-                const isOnline = isPlayerOnline(p);
-                const away = onlinePlayerIds.size > 0 && !isOnline && (
-                  <span title="خارج اللعبة" className="rounded border border-red-200 bg-red-50 px-1.5 text-[10px] font-bold text-red-500">
-                    (خارج اللعبة)
-                  </span>
-                );
-
-                if (!revealed) {
-                  // حالة الإخفاء: اسم رمادي + (✓) بدون النص
-                  return (
-                    <li key={p.id} className={`${ROW} border-slate-200 bg-slate-50 ${sub ? 'text-slate-700' : 'text-slate-500'}`}>
-                      <span className="inline-flex items-center gap-1.5 font-bold">
-                        {away}
-                        <span>{p.name}</span>
-                      </span>
-                      {!isOnline ? (
-                        <span className="text-[11px] text-slate-400">خارج اللعبة</span>
-                      ) : sub ? (
-                        <span className="ms-auto font-black text-emerald-600">✓</span>
-                      ) : null}
-                    </li>
-                  );
-                }
-                // حالة الكشف
-                if (!ans) {
-                  return (
-                    <li key={p.id} className={`${ROW} border-slate-200 bg-slate-50 text-slate-500`}>
-                      <span className="inline-flex items-center gap-1.5 font-bold">
-                        {away}
-                        <span>{p.name}</span>
-                      </span>
-                      <span className="ms-auto text-xs">{!isOnline ? 'خارج اللعبة' : 'لم يجب'}</span>
-                    </li>
-                  );
-                }
-                return (
-                  <li
-                    key={p.id}
-                    className={`${ROW} ${
-                      ans.is_correct
-                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10'
-                        : 'border-rose-300 bg-rose-50 text-rose-800 dark:bg-rose-500/10'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-1.5 font-bold">
-                      {away}
-                      <span>{p.name}</span>
+            {/* After the reveal: everyone's answer (before it, the bottom bar shows who answered). */}
+            {revealed && (
+              <ul className="mt-3 grid gap-2">
+                {players.map((p) => {
+                  const pIdStr = String(p.id);
+                  const ans = roundAnswers.find((a) => String(a.user_id) === pIdStr);
+                  const isOnline = isPlayerOnline(p);
+                  const away = onlinePlayerIds.size > 0 && !isOnline && (
+                    <span title="خارج اللعبة" className="rounded border border-red-200 bg-red-50 px-1.5 text-[10px] font-bold text-red-500">
+                      (خارج اللعبة)
                     </span>
-                    <span className="min-w-0 flex-1 break-words font-black">{ans.answer_text}</span>
-                    <span className="font-black tabular-nums">{ans.points > 0 ? `+${ans.points}` : ''}</span>
-                    {ans.overridden && (
-                      <span className="rounded-md bg-brand-emerald px-1.5 py-0.5 text-[10px] font-black text-white">معتمدة من القائد</span>
-                    )}
-                    {/* Shown only for a close answer (MIN_SIMILARITY) of another player. */}
-                    {isEffectiveLeader &&
-                      canApproveAnswer({ answer: ans, storedAnswer: question.answer, leaderUserId: currentUser.id }).allowed && (
-                        <button
-                          className="rounded-lg border border-rose-400 bg-white px-2.5 py-1 text-xs font-black text-rose-700 hover:bg-rose-50 active:scale-95 cursor-pointer"
-                          onClick={() => override(ans)}
-                        >
-                          اعتماد الإجابة ✓
-                        </button>
+                  );
+                  if (!ans) {
+                    return (
+                      <li key={p.id} className={`${ROW} border-slate-200 bg-slate-50 text-slate-500`}>
+                        <span className="inline-flex items-center gap-1.5 font-bold">
+                          {away}
+                          <span>{p.name}</span>
+                        </span>
+                        <span className="ms-auto text-xs">{!isOnline ? 'خارج اللعبة' : 'لم يجب'}</span>
+                      </li>
+                    );
+                  }
+                  return (
+                    <li
+                      key={p.id}
+                      className={`${ROW} ${
+                        ans.is_correct
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10'
+                          : 'border-rose-300 bg-rose-50 text-rose-800 dark:bg-rose-500/10'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-bold">
+                        {away}
+                        <span>{p.name}</span>
+                      </span>
+                      <span className="min-w-0 flex-1 break-words font-black">{ans.answer_text}</span>
+                      <span className="font-black tabular-nums">{ans.points > 0 ? `+${ans.points}` : ''}</span>
+                      {ans.overridden && (
+                        <span className="rounded-md bg-brand-emerald px-1.5 py-0.5 text-[10px] font-black text-white">معتمدة من القائد</span>
                       )}
-                  </li>
-                );
-              })}
-            </ul>
+                      {/* Shown only for a close answer (MIN_SIMILARITY), any player's (the leader's own too). */}
+                      {isEffectiveLeader &&
+                        canApproveAnswer({ answer: ans, storedAnswer: question.answer, leaderUserId: currentUser.id }).allowed && (
+                          <button
+                            className="rounded-lg border border-rose-400 bg-white px-2.5 py-1 text-xs font-black text-rose-700 hover:bg-rose-50 active:scale-95 cursor-pointer"
+                            onClick={() => override(ans)}
+                          >
+                            اعتماد الإجابة ✓
+                          </button>
+                        )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
 
             {revealed && (
               <>
@@ -864,7 +897,7 @@ export default function WhoAmIGame({
           </div>
         </div>
       )}
-    </WhoAmIFrame>
+    </WhoAmIScreen>
   );
 }
 
@@ -878,21 +911,40 @@ const PRIMARY_BTN =
 const ROW = 'flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm';
 
 /**
- * Green background with the Islamic pattern (as ChallengeGamePage's group view), in the page
- * flow: it grows with its content and the page scrolls (no fixed height, no inner overflow).
+ * Full screen like ChallengeGamePage's room view: fills the dynamic viewport (100dvh, so the
+ * phone keyboard / browser bars are respected), fixed top and bottom bars, and ONLY the middle
+ * scrolls (flex-1 + min-h-0 + overflow-y-auto): with both hints and the keyboard open, the
+ * "إرسال" button can always be scrolled to. Safe areas: top bar and bottom bar paddings.
  */
-function WhoAmIFrame({ children }: { children: React.ReactNode }) {
+function WhoAmIScreen({
+  topBar,
+  progress,
+  bottomBar,
+  children,
+}: {
+  topBar: React.ReactNode;
+  progress?: React.ReactNode;
+  bottomBar: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <div
-      data-testid="who-am-i-frame"
+      data-testid="who-am-i-screen"
       dir="rtl"
-      className="relative w-full overflow-hidden rounded-3xl bg-gradient-to-br from-teal-800 via-emerald-700 to-green-900 text-white shadow-xl"
+      className="gamified-game-theme fixed inset-0 z-40 bg-gradient-to-br from-teal-800 via-emerald-700 to-green-900 text-white flex flex-col h-[100dvh] max-h-[100dvh] overflow-hidden"
     >
       <div
-        className="pointer-events-none absolute inset-0 z-0 bg-[url('/islamic_pattern.webp')] bg-repeat opacity-[0.07] mix-blend-overlay"
+        className="absolute inset-0 bg-[url('/islamic_pattern.webp')] bg-repeat opacity-[0.07] pointer-events-none mix-blend-overlay z-0"
         aria-hidden="true"
       />
-      <div className="relative z-10 flex flex-col gap-2.5 p-3 sm:p-5">{children}</div>
+      {topBar}
+      {progress}
+      <div data-testid="who-am-i-scroll" className="flex-1 min-h-0 overflow-y-auto overscroll-contain w-full relative z-10">
+        <div className="min-h-full flex flex-col justify-center items-center gap-2.5 px-2 sm:px-4 py-2 pb-4 w-full max-w-2xl mx-auto">
+          {children}
+        </div>
+      </div>
+      {bottomBar}
     </div>
   );
 }

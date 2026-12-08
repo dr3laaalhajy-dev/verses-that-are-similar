@@ -478,3 +478,19 @@ export function firstRoundStep(
   if (latestRoundNo !== null && Number(latestRoundNo) >= 1) return { kind: 'exists' };
   return decideNextStep(0, total, questionIds);
 }
+/**
+ * Players who answered round `roundId` (an answer or a submission row), read from the current
+ * data: the bottom bar's "أجاب" badges follow it live. Other rounds never count.
+ */
+export function whoAnswered(
+  submissions: readonly any[] | null | undefined,
+  answers: readonly any[] | null | undefined,
+  roundId: unknown
+): Set<string> {
+  const ids = new Set<string>();
+  if (roundId === undefined || roundId === null) return ids;
+  for (const row of [...(submissions || []), ...(answers || [])]) {
+    if (row && row.round_id === roundId && row.user_id !== undefined && row.user_id !== null) ids.add(String(row.user_id));
+  }
+  return ids;
+}

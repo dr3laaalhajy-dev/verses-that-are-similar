@@ -265,7 +265,7 @@ describe('end of the game', () => {
   });
 
   test('the leader always has "end the challenge"; the last round shows a clear end button', () => {
-    assert.match(GAME, /\{isEffectiveLeader && \(\s*<button\s+className="[^"]*"\s+onClick=\{endNow\}/);
+    assert.match(GAME, /\{isEffectiveLeader && \(\s*<div className="[^"]*">\s*<button\s+className="[^"]*"\s+onClick=\{endNow\}/);
     assert.match(GAME, /isLastRound \? 'إنهاء التحدي وعرض النتائج' : 'السؤال التالي'/);
   });
 

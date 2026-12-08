@@ -309,8 +309,9 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
     return (
       <motion.div
         key="group_who_am_i"
-        initial={{ opacity: 0, scale: 0.98 }}
-        animate={{ opacity: 1, scale: 1 }}
+        // opacity only: a transform here would trap the full-screen (position: fixed) game inside
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         className="w-full max-w-2xl mx-auto py-4 sm:py-6 px-3 sm:px-4 min-h-[60vh]"
       >
@@ -341,6 +342,7 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
             }}
             onCancelRoom={onCancelRoom}
             onWithdraw={onWithdraw}
+            incomingReaction={room.lastReaction || room.playersProgress?.__lastReaction}
           />
         </div>
       </motion.div>

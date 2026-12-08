@@ -135,13 +135,17 @@ describe('"من أنا؟" results', () => {
 
 describe('"من أنا؟" question screen design', () => {
   const game = read('../src/components/WhoAmIGame.tsx');
+  const layout = read('../src/components/layout/MainLayout.tsx');
+  const screen = game.slice(game.indexOf('function WhoAmIScreen'), game.indexOf('function Scoreboard'));
 
-  test('green pattern frame, white card, SkillsChallengeHeader, brand colors', () => {
-    assert.match(game, /from-teal-800 via-emerald-700 to-green-900/);
-    assert.match(game, /bg-\[url\('\/islamic_pattern\.webp'\)\]/);
-    assert.match(game, /<SkillsChallengeHeader/);
+  test('green pattern background filling the screen, white card, brand colors', () => {
+    assert.match(screen, /from-teal-800 via-emerald-700 to-green-900/);
+    assert.match(screen, /bg-\[url\('\/islamic_pattern\.webp'\)\]/);
+    assert.match(screen, /fixed inset-0 z-40/);
+    assert.match(game, /const CARD =\s*'w-full rounded-3xl border border-white\/80 bg-white/);
     assert.match(game, /brand-gold/);
     assert.match(game, /brand-emerald/);
+    assert.doesNotMatch(game, /function WhoAmIFrame/); // no inner green frame any more
   });
 
   test('its own CSS file is gone', () => {
@@ -150,15 +154,34 @@ describe('"من أنا؟" question screen design', () => {
     assert.doesNotMatch(game, /className="wai/);
   });
 
-  test('scrolls with the page on small screens (no fixed full-screen box, no inner clipping height)', () => {
-    const frame = game.slice(game.indexOf('function WhoAmIFrame'), game.indexOf('function Scoreboard'));
-    assert.doesNotMatch(frame, /\bfixed\b|h-\[100dvh\]|max-h-|h-screen|overflow-y-/);
-    assert.match(game, /break-words/); // long hints / answers wrap instead of overflowing
+  test('mobile: dvh, safe areas, and only the middle scrolls (send button reachable with the keyboard)', () => {
+    assert.match(screen, /h-\[100dvh\] max-h-\[100dvh\]/);
+    const m = screen.match(/<div data-testid="who-am-i-scroll" className="([^"]+)">/);
+    assert.ok(m, 'scroll area present');
+    for (const c of ['flex-1', 'min-h-0', 'overflow-y-auto']) assert.ok(m![1].split(/\s+/).includes(c), c);
+    assert.match(screen, /min-h-full flex flex-col justify-center/);
+    assert.doesNotMatch(screen, /\bh-screen\b|h-\[\d+px\]/);
+    assert.match(game, /pt-\[env\(safe-area-inset-top,0px\)\]/);
+    assert.match(read('../src/components/room/RoomGameChrome.tsx'), /pb-\[max\(0\.5rem,env\(safe-area-inset-bottom\)\)\]/);
+    assert.match(game, /break-words/);
   });
 
   test('RTL and dark-mode classes', () => {
-    assert.match(game, /dir="rtl"/);
+    assert.match(screen, /dir="rtl"/);
     assert.match(game, /dark:bg-amber-500\/10/);
     assert.match(game, /dark:bg-emerald-500\/10/);
+  });
+
+  test('the full-screen game is not trapped by a transform on its page wrapper', () => {
+    const page = read('../src/pages/GroupGameResultsPage.tsx');
+    const branch = page.slice(page.indexOf('key="group_who_am_i"'), page.indexOf('<WhoAmIGame'));
+    assert.doesNotMatch(branch, /scale/);
+  });
+
+  test('the layout uses one rule for full-screen games', () => {
+    assert.match(layout, /const isImmersive = isImmersiveRoomView\(app\.view, app\.room\);/);
+    assert.equal((layout.match(/!isImmersive/g) || []).length, 2); // top bar + bottom nav
+    assert.match(layout, /<main className=\{`w-full \$\{isImmersive\s*\? 'h-\[100dvh\] max-h-\[100dvh\] overflow-hidden p-0 m-0'/);
+    assert.doesNotMatch(layout, /app\.room && app\.view === 'challenge'/);
   });
 });
