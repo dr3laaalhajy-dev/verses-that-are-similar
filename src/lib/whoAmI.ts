@@ -10,7 +10,7 @@
  * - The game ends from the database's truth: the highest round_no, never a device's local count.
  */
 
-import { normalizeArabic, normalizeArabicWords } from '../utils/normalizeArabic';
+import { normalizeArabicWords } from '../utils/normalizeArabic';
 
 /** The host must be missing from presence this long, without a break, before a substitute leads. */
 export const HOST_ABSENT_MS = 15_000;
@@ -353,11 +353,11 @@ export function pointsForPhase(phase: unknown): number {
   return WHO_AM_I_POINTS[Number(phase)] ?? 0;
 }
 
-/** Minimum similarity (1 - edit distance / correct answer's length) for the approve button. */
-export const MIN_SIMILARITY = 0.6;
-/** Shown (and nothing is sent) when one word is typed for an answer of several words. */
+/** Minimum similarity (1 - edit distance / length of the name or title) for the approve button. */
+export const MIN_SIMILARITY = 0.5;
+/** Shown once when one word that is not accepted automatically is typed; the second press sends it. */
 export const FULL_NAME_REQUIRED_MESSAGE = 'اكتب الاسم الكامل';
-/** Fixed note under the answer box when the answer has several words. */
+/** Fixed note under the answer box when the name has several words. */
 export const FULL_NAME_HINT = 'اكتب الاسم الكامل (مثل: فلان بن فلان)';
 
 /** Levenshtein distance (insert, delete, replace = 1 each). */
@@ -382,51 +382,114 @@ export function answerSimilarity(answer: string, correct: string): number {
   return 1 - editDistance(answer, correct) / len;
 }
 
-/** The accepted forms of a stored answer ("a|b"). */
-const answerForms = (storedAnswer: unknown): string[] =>
-  String(storedAnswer ?? '').split('|').map((f) => f.trim()).filter(Boolean);
+/**
+ * The stored answer as the admin writes it: "الاسم الكامل / لقب / لقب آخر". The first part is the
+ * name, the rest are titles. The old separator "|" means the same; no separator = the name only.
+ */
+export function parseWhoAmIAnswer(storedAnswer: unknown): { name: string; titles: string[] } {
+  const parts = String(storedAnswer ?? '').split(/[|/]/).map((f) => f.trim()).filter(Boolean);
+  return { name: parts[0] ?? '', titles: parts.slice(1) };
+}
+
+/** The name to show at the reveal (the part before "/" or "|"). */
+export function whoAmIDisplayName(storedAnswer: unknown): string {
+  return parseWhoAmIAnswer(storedAnswer).name;
+}
+
+/** Lineage words (after normalization): never counted as words on their own. */
+const LINEAGE_WORDS = new Set(['بن', 'ابو', 'ابي', 'ام', 'بنت', 'عبد']);
+
+/** "ال" removed from the start of a word, but never from "الله". */
+function stripAl(word: string): string {
+  return word !== 'الله' && word.startsWith('ال') && word.length > 3 ? word.slice(2) : word;
+}
+
+/** Normalized words (normalizeArabicWords) without "ال". */
+const answerWords = (text: unknown): string[] => normalizeArabicWords(String(text ?? '')).map(stripAl);
+/** The whole text normalized, spaces ignored, without "ال". */
+const joinedKey = (text: unknown): string => answerWords(text).join('');
+/** The words that count in the partial comparison (no lineage words). */
+const contentWords = (words: readonly string[]): string[] => words.filter((w) => !LINEAGE_WORDS.has(w));
 
 /**
- * The correct answer has several words (after normalization) in every accepted form: then one
- * word is never sent ("اكتب الاسم الكامل").
+ * A player word as words of the name / titles: as it is, or a lineage word glued to the next one
+ * ("عبدالله" -> عبد + الله, "ابوبكر" -> ابو + بكر). null = not a word of the answer.
+ */
+function asKnownWords(word: string, known: ReadonlySet<string>): string[] | null {
+  if (known.has(word)) return [word];
+  // "ابن" glued to a word is "بن" too ("ابنعباس").
+  for (const [prefix, l] of [['ابن', 'بن'], ...[...LINEAGE_WORDS].map((w) => [w, w])]) {
+    const rest = stripAl(word.slice(prefix.length));
+    if (word.startsWith(prefix) && rest && known.has(rest)) return [l, rest];
+  }
+  return null;
+}
+
+/**
+ * The name has several words (lineage words included): then the note "اكتب الاسم الكامل (مثل: …)"
+ * is shown under the answer box.
  */
 export function answerNeedsFullName(storedAnswer: unknown): boolean {
-  const forms = answerForms(storedAnswer).map((f) => normalizeArabicWords(f)).filter((w) => w.length > 0);
-  return forms.length > 0 && forms.every((w) => w.length > 1);
+  return normalizeArabicWords(parseWhoAmIAnswer(storedAnswer).name).length > 1;
 }
 
 /**
- * Checked before sending: one word for an answer of several words is refused, whatever the word
- * (so it never tells that a first name is right). Nothing is sent and no try is used.
- * Not refused when the word IS the whole answer without spaces ("عبدالله" for "عبد الله",
- * "ابوبكر" for "أبو بكر"): that answer is correct (normalizeArabic ignores every space).
- */
-export function blocksSingleWord(userAnswer: unknown, storedAnswer: unknown): boolean {
-  if (normalizeArabicWords(String(userAnswer ?? '')).length !== 1 || !answerNeedsFullName(storedAnswer)) return false;
-  return matchWhoAmIAnswer(userAnswer, storedAnswer) !== 'auto';
-}
-
-/**
- * How an answer compares with the stored answer, after the normalization of
- * src/utils/normalizeArabic.ts:
- * - 'auto': the same after normalization (counted correct automatically);
- * - 'review': close spelling (similarity >= MIN_SIMILARITY): the leader may approve;
- * - 'none': far: the approve button stays disabled.
+ * How an answer compares with the stored "الاسم / لقب / لقب" (normalization of
+ * src/utils/normalizeArabic.ts, then "ال" removed except in "الله", spaces ignored):
+ * - 'auto' (correct with no leader): the whole name; or a title alone; or words of the name with a
+ *   title ("عمر الفاروق"): every word of the player is a word of the name or of a title, and they
+ *   hold a whole title or the whole name. Lineage words (بن، أبو، عبد…) do not count on their own.
+ * - 'review' (the leader's "اعتماد الإجابة ✓"): (a) only words of the name / titles, a part of the
+ *   name ("عمر", "الخطاب"), with at least one word of 3 letters or more; or (b) a close spelling of
+ *   the name or a title (similarity >= MIN_SIMILARITY).
+ * - 'none': anything else ("عمر بن عبد العزيز": "العزيز" is not in the name).
  */
 export type WhoAmIAnswerMatch = 'auto' | 'review' | 'none';
 
 export function matchWhoAmIAnswer(userAnswer: unknown, storedAnswer: unknown): WhoAmIAnswerMatch {
-  const u = normalizeArabic(String(userAnswer ?? ''));
-  if (!u) return 'none';
-  let result: WhoAmIAnswerMatch = 'none';
-  for (const form of answerForms(storedAnswer)) {
-    const full = normalizeArabic(form);
-    if (!full) continue;
-    if (u === full) return 'auto';
-    // A tiny margin so 4 errors in 10 letters (exactly 0.6) still counts.
-    if (answerSimilarity(u, full) >= MIN_SIMILARITY - 1e-9) result = 'review';
+  const { name, titles } = parseWhoAmIAnswer(storedAnswer);
+  const forms = [name, ...titles].filter((f) => joinedKey(f));
+  const u = joinedKey(userAnswer);
+  if (!u || forms.length === 0) return 'none';
+
+  // 1) The whole name or a whole title (spaces ignored).
+  if (forms.some((f) => joinedKey(f) === u)) return 'auto';
+
+  // Words of the name and the titles. Lineage words never count on their own, but a whole title
+  // or name needs them too ("بكر" alone is not "أبو بكر").
+  const formWords = forms.map((f) => answerWords(f));
+  const known = new Set(formWords.flat());
+  const typed = answerWords(userAnswer).map((w) => asKnownWords(w, known));
+  const typedWords = typed.every((w) => w !== null) ? (typed as string[][]).flat() : null;
+  const typedContent = typedWords ? contentWords(typedWords) : [];
+
+  if (typedWords && typedContent.length > 0) {
+    const have = new Set(typedWords);
+    // 1) A mix: every word is from the name / titles, and they hold a whole title or the whole name.
+    if (formWords.some((ws) => contentWords(ws).length > 0 && ws.every((w) => have.has(w)))) return 'auto';
+    // 2a) A part of the name, with a word (not a lineage word) of 3 letters or more.
+    if (typedContent.some((w) => [...w].length >= 3)) return 'review';
   }
-  return result;
+
+  // 2b) Close spelling of the name or a title. A tiny margin keeps an exact 0.5 in.
+  if (forms.some((f) => answerSimilarity(u, joinedKey(f)) >= MIN_SIMILARITY - 1e-9)) return 'review';
+  return 'none';
+}
+
+/** A correct answer by the rules above (no leader needed). */
+export function isWhoAmIAnswerCorrect(userAnswer: unknown, storedAnswer: unknown): boolean {
+  return matchWhoAmIAnswer(userAnswer, storedAnswer) === 'auto';
+}
+
+/**
+ * Checked before sending: one word that is not accepted automatically gets "اكتب الاسم الكامل"
+ * the first time (nothing is sent, no try is used); a title alone ("الفاروق") is never warned.
+ * `alreadyWarned` = the message is already shown for this text: then the second press sends it.
+ */
+export function blocksSingleWord(userAnswer: unknown, storedAnswer: unknown, alreadyWarned = false): boolean {
+  if (alreadyWarned) return false;
+  if (normalizeArabicWords(String(userAnswer ?? '')).length !== 1) return false;
+  return matchWhoAmIAnswer(userAnswer, storedAnswer) !== 'auto';
 }
 
 /** Why the leader may (or may not) approve an answer. */
@@ -476,6 +539,7 @@ export function firstRoundStep(
   if (latestRoundNo !== null && Number(latestRoundNo) >= 1) return { kind: 'exists' };
   return decideNextStep(0, total, questionIds);
 }
+
 /**
  * Players who answered round `roundId` (an answer or a submission row), read from the current
  * data: the bottom bar's "أجاب" badges follow it live. Other rounds never count.

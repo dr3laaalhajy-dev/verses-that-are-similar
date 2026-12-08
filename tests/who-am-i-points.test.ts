@@ -1,8 +1,9 @@
 /**
  * "Who am I?" points and answer checks (src/lib/whoAmI.ts + src/utils/normalizeArabic.ts):
  * 2/1 points by hint, automatic normalization, the leader's approve button (spelling only),
- * the full-name rule before sending, the leader may approve any close answer (their own too,
- * no approval limit), digits ٠-٩ / ۰-۹ = 0-9, and no fake trophy.
+ * the "الاسم / لقب" rules (auto / leader's button / none), the one-word warning (second press sends),
+ * the leader may approve any close answer (their own too, no approval limit), digits ٠-٩ / ۰-۹ = 0-9,
+ * and no fake trophy.
  * Run with:
  *   node --import tsx --experimental-test-module-mocks --test tests/who-am-i-points.test.ts
  */
@@ -18,6 +19,8 @@ import {
   editDistance,
   answerSimilarity,
   matchWhoAmIAnswer,
+  parseWhoAmIAnswer,
+  whoAmIDisplayName,
   answerNeedsFullName,
   blocksSingleWord,
   canApproveAnswer,
@@ -83,23 +86,21 @@ describe("leader's approve button: shown for close spelling only (the only guard
     assert.equal(editDistance('عمر', 'عمر'), 0);
     assert.equal(editDistance('عمز', 'عمر'), 1);
     assert.equal(answerSimilarity('عمز', 'عمر'), 1 - 1 / 3);
-    assert.equal(MIN_SIMILARITY, 0.6);
+    assert.equal(MIN_SIMILARITY, 0.5);
   });
 
-  test('limits: 3 letters 1 error, 6 letters 2 errors, 10 letters 4 errors (one more = disabled)', () => {
-    assert.equal(matchWhoAmIAnswer('بلز', 'بلال'.slice(0, 3)), 'review'); // 3 letters, 1 error
-    assert.equal(matchWhoAmIAnswer('بزز', 'بلا'), 'none'); // 3 letters, 2 errors
-    assert.equal(matchWhoAmIAnswer('ابوبزز', 'ابوبكر'), 'review'); // 6 letters, 2 errors
-    assert.equal(matchWhoAmIAnswer('ابززرز', 'ابوبكر'), 'none'); // 6 letters, 3 errors
-    const ten = 'عبدالرحمن' + 'ب'; // 10 letters
+  test('limits (0.5): 4 letters 2 errors, 10 letters 5 errors (one more = no button)', () => {
+    assert.equal(matchWhoAmIAnswer('بلزز', 'بلال'), 'review'); // 4 letters, 2 errors -> exactly 0.5
+    assert.equal(matchWhoAmIAnswer('بززز', 'بلال'), 'none'); // 4 letters, 3 errors
+    const ten = 'عبدرحمنبكر'; // 10 letters
     assert.equal([...ten].length, 10);
-    assert.equal(matchWhoAmIAnswer('عبدالززززب', ten), 'review'); // 4 errors -> exactly 0.6
-    assert.equal(matchWhoAmIAnswer('عبدالزززززز'.slice(0, 10), ten), 'none'); // 5 errors
+    assert.equal(matchWhoAmIAnswer('عبدرحززززز', ten), 'review'); // 5 errors -> exactly 0.5
+    assert.equal(matchWhoAmIAnswer('عبدرزززززز', ten), 'none'); // 6 errors
   });
 
-  test('"عمر" for "عمر بن الخطاب" is NOT a review case (the first-name rule was removed)', () => {
-    assert.equal(matchWhoAmIAnswer('عمر', 'عمر بن الخطاب'), 'none');
-    assert.equal(canApproveAnswer({ answer: { user_id: 'p', answer_text: 'عمر' }, storedAnswer: 'عمر بن الخطاب' }).allowed, false);
+  test('"عمر" for "عمر بن الخطاب": a part of the name -> the leader may approve', () => {
+    assert.equal(matchWhoAmIAnswer('عمر', 'عمر بن الخطاب'), 'review');
+    assert.equal(canApproveAnswer({ answer: { user_id: 'p', answer_text: 'عمر' }, storedAnswer: 'عمر بن الخطاب' }).allowed, true);
   });
 
   test('a far word keeps the button disabled', () => {
@@ -166,8 +167,8 @@ describe("approvals: any close answer, the leader's own too", () => {
   });
 });
 
-describe('full name before sending', () => {
-  test('one word for a two-word answer is refused, right or wrong word alike', () => {
+describe('full name before sending (warned once, the second press sends)', () => {
+  test('one word not accepted automatically is warned, right or wrong word alike', () => {
     assert.equal(answerNeedsFullName('عمر بن الخطاب'), true);
     assert.equal(blocksSingleWord('عمر', 'عمر بن الخطاب'), true); // the right first name
     assert.equal(blocksSingleWord('خالد', 'عمر بن الخطاب'), true); // a wrong word: same message
@@ -175,12 +176,17 @@ describe('full name before sending', () => {
     assert.equal(FULL_NAME_REQUIRED_MESSAGE, 'اكتب الاسم الكامل');
   });
 
-  test('one word for a one-word answer is sent normally', () => {
+  test('one word accepted automatically (the name or a title) is never warned', () => {
     assert.equal(answerNeedsFullName('بلال'), false);
     assert.equal(blocksSingleWord('بلال', 'بلال'), false);
-    assert.equal(blocksSingleWord('خالد', 'بلال'), false);
-    // One accepted form of one word is enough to allow one word.
     assert.equal(blocksSingleWord('الصديق', 'أبو بكر|الصديق'), false);
+    assert.equal(blocksSingleWord('الفاروق', 'عمر بن الخطاب / الفاروق'), false);
+  });
+
+  test('the second press with the warning shown sends it', () => {
+    assert.equal(blocksSingleWord('خالد', 'بلال'), true); // first press: warned
+    assert.equal(blocksSingleWord('خالد', 'بلال', true), false); // second press: sent
+    assert.equal(blocksSingleWord('عمر', 'عمر بن الخطاب / الفاروق', true), false);
   });
 
   test('several words are always sent', () => {
@@ -190,7 +196,9 @@ describe('full name before sending', () => {
 
   test('refused before any write, so no try is used and the text stays', () => {
     const submit = GAME.slice(GAME.indexOf('const submit = async'), GAME.indexOf("from('who_am_i_answers').insert"));
-    assert.match(submit, /if \(blocksSingleWord\(text, question\.answer\)\) \{\s*setFullNameMsg\(FULL_NAME_REQUIRED_MESSAGE\);\s*return;\s*\}/);
+    assert.match(submit, /if \(blocksSingleWord\(text, question\.answer, Boolean\(fullNameMsg\)\)\) \{\s*setFullNameMsg\(FULL_NAME_REQUIRED_MESSAGE\);\s*return;\s*\}/);
+    // typing changes the text and hides the message, so a new word is warned again
+    assert.match(GAME, /setInput\(e\.target\.value\);\s*if \(fullNameMsg\) setFullNameMsg\(''\);/);
     assert.ok(submit.indexOf('blocksSingleWord') < submit.indexOf('setBusy(true)'));
     assert.doesNotMatch(submit.slice(0, submit.indexOf('blocksSingleWord')), /setInput\(''\)/);
   });
@@ -265,5 +273,73 @@ describe('digits: ٠-٩ and ۰-۹ are the same as 0-9', () => {
     assert.equal(isAnswerCorrect('جواب تجريبي 2', 'جواب تجريبي ١'), false);
     assert.equal(isAnswerCorrect('جواب تجريبي واحد', 'جواب تجريبي ١'), false);
     assert.equal(normalizeArabic('واحد'), 'واحد');
+  });
+});
+
+describe('"الاسم / لقب" (the final matching rule)', () => {
+  const OMAR = 'عمر بن الخطاب / الفاروق';
+  const table: Array<[string, 'auto' | 'review' | 'none']> = [
+    ['عمر بن الخطاب', 'auto'],
+    ['الفاروق', 'auto'],
+    ['عمر الفاروق', 'auto'],
+    ['عمر', 'review'],
+    ['خطاب', 'review'],
+    ['الخطاب', 'review'],
+    ['عمر بن الخطاف', 'review'],
+    ['عمر بن عبد العزيز', 'none'],
+    ['عمر العزيز', 'none'],
+    ['بن', 'none'],
+  ];
+  for (const [typed, want] of table) {
+    test(`"${typed}" -> ${want}`, () => {
+      assert.equal(matchWhoAmIAnswer(typed, OMAR), want);
+      assert.equal(canApproveAnswer({ answer: { answer_text: typed, is_correct: false }, storedAnswer: OMAR }).allowed, want === 'review');
+    });
+  }
+
+  test('"أبو بكر الصديق": name words + title, or the whole title', () => {
+    const ABU_BAKR = 'عبد الله بن عثمان / أبو بكر / الصديق';
+    assert.equal(matchWhoAmIAnswer('أبو بكر الصديق', ABU_BAKR), 'auto');
+    assert.equal(matchWhoAmIAnswer('ابوبكر الصديق', ABU_BAKR), 'auto');
+    assert.equal(matchWhoAmIAnswer('أبو بكر', ABU_BAKR), 'auto');
+    assert.equal(matchWhoAmIAnswer('بكر', ABU_BAKR), 'review'); // not the whole title "أبو بكر"
+    assert.equal(matchWhoAmIAnswer('أبو بكر الصديق', 'أبو بكر الصديق'), 'auto');
+  });
+
+  test('"الفاروق" alone is never warned; "عمر" alone is warned', () => {
+    assert.equal(blocksSingleWord('الفاروق', OMAR), false);
+    assert.equal(blocksSingleWord('عمر', OMAR), true);
+    assert.equal(blocksSingleWord('بن', OMAR), true);
+  });
+
+  test('"ال" is removed but "الله" is kept; lineage words alone get nothing', () => {
+    assert.equal(matchWhoAmIAnswer('خالد سيف الله', 'خالد بن الوليد / سيف الله'), 'auto');
+    assert.equal(matchWhoAmIAnswer('عبد', 'عبد الله بن عمر'), 'none');
+    assert.equal(matchWhoAmIAnswer('ابن', 'عبد الله بن عمر'), 'none');
+    assert.equal(matchWhoAmIAnswer('ابنعباس', 'ابن عباس'), 'auto'); // "ابن" glued = "بن"
+    assert.equal(matchWhoAmIAnswer('عبداللهبن عمر', 'عبد الله بن عمر'), 'auto');
+  });
+
+  test('the old "|" means the same; no separator works as before', () => {
+    assert.equal(matchWhoAmIAnswer('الفاروق', 'عمر بن الخطاب|الفاروق'), 'auto');
+    assert.equal(matchWhoAmIAnswer('عمر الفاروق', 'عمر بن الخطاب|الفاروق'), 'auto');
+    assert.equal(matchWhoAmIAnswer('عمر ابن الخطاب', 'عمر بن الخطاب'), 'auto');
+    assert.deepEqual(parseWhoAmIAnswer(' عمر بن الخطاب / الفاروق | أبو حفص '), { name: 'عمر بن الخطاب', titles: ['الفاروق', 'أبو حفص'] });
+    assert.equal(whoAmIDisplayName(OMAR), 'عمر بن الخطاب');
+    assert.equal(answerNeedsFullName(OMAR), true);
+    assert.equal(answerNeedsFullName('حمزة / أسد الله'), false);
+  });
+
+  test('the game uses these rules: auto check on send, the name only at the reveal', () => {
+    assert.match(GAME, /const correct = isWhoAmIAnswerCorrect\(text, question\.answer\);/);
+    assert.match(GAME, /\{whoAmIDisplayName\(question\?\.answer\)\}/);
+    assert.doesNotMatch(GAME, /split\('\|'\)/);
+  });
+
+  test('admin answer field explains "الاسم / لقب" (no new column)', () => {
+    const ADMIN = read('../src/components/Admin/WhoAmIAdmin.tsx');
+    assert.match(ADMIN, /placeholder="مثال: عمر بن الخطاب \/ الفاروق"/);
+    assert.match(ADMIN, /data-testid="who-am-i-answer-format">\s*الصيغة: الاسم الكامل \/ لقب \/ لقب آخر — مثال: عمر بن الخطاب \/ الفاروق/);
+    assert.match(ADMIN, /answer: questionForm\.answer\.trim\(\)/);
   });
 });

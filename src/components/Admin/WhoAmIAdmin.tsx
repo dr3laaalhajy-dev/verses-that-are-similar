@@ -746,13 +746,16 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
                   <input
                     type="text"
                     required
-                    placeholder="مثال: حمزة بن عبد المطلب"
+                    placeholder="مثال: عمر بن الخطاب / الفاروق"
                     value={questionForm.answer}
                     onChange={(e) => setQuestionForm({ ...questionForm, answer: e.target.value })}
                     className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-800 focus:outline-none focus:border-indigo-500 transition-all"
                   />
-                  <span className="text-[10px] text-slate-400 font-medium block mt-1">
-                    * يقوم النظام تلقائياً بتطبيع الحروف العربية وإزالة التشكيل والأل التعريفية عند المقارنة.
+                  <span className="text-[11px] text-slate-500 font-bold block mt-1" data-testid="who-am-i-answer-format">
+                    الصيغة: الاسم الكامل / لقب / لقب آخر — مثال: عمر بن الخطاب / الفاروق
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-medium block mt-0.5">
+                    * الجزء الأول هو الاسم وما بعد "/" ألقاب (يُقبل الاسم كاملًا أو أي لقب أو كلمات من الاسم مع لقب). يقوم النظام تلقائياً بتطبيع الحروف العربية وإزالة التشكيل والأل التعريفية عند المقارنة.
                   </span>
                 </div>
 

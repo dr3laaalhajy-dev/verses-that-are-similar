@@ -18,6 +18,8 @@ import {
   pointsForPhase,
   answerNeedsFullName,
   blocksSingleWord,
+  isWhoAmIAnswerCorrect,
+  whoAmIDisplayName,
   canApproveAnswer,
   FULL_NAME_HINT,
   FULL_NAME_REQUIRED_MESSAGE,
@@ -26,7 +28,6 @@ import {
   whoAnswered,
 } from '../lib/whoAmI';
 import { router } from '../services/router';
-import { isAnswerCorrect } from '../utils/normalizeArabic';
 import { motion } from 'framer-motion';
 import { Users } from 'lucide-react';
 import { RoomSettingsMenu, RoomPlayerAvatar, RoomBottomBar } from './room/RoomGameChrome';
@@ -506,16 +507,16 @@ export default function WhoAmIGame({
   const submit = async () => {
     const text = input.trim();
     if (!text || iSubmitted || !round || !question || revealed || timeUp || busy) return;
-    // One word for a name of several words: refused before sending, whatever the word (so a right
-    // first name is never revealed). Nothing is sent, so the try is not used and the text stays.
-    if (blocksSingleWord(text, question.answer)) {
+    // One word that is not accepted automatically: "اكتب الاسم الكامل" the first time (nothing is
+    // sent, the try is not used, the text stays); pressing again with the same text sends it.
+    if (blocksSingleWord(text, question.answer, Boolean(fullNameMsg))) {
       setFullNameMsg(FULL_NAME_REQUIRED_MESSAGE);
       return;
     }
     setFullNameMsg('');
     setBusy(true);
     const ph = (Date.now() + offset - Date.parse(round.started_at)) / 1000 < PHASE_SECONDS ? 1 : 2;
-    const correct = isAnswerCorrect(text, question.answer);
+    const correct = isWhoAmIAnswerCorrect(text, question.answer);
     const pts = correct ? pointsForPhase(ph) : 0;
 
     const { error } = await supabase.from('who_am_i_answers').insert({
@@ -868,7 +869,7 @@ export default function WhoAmIGame({
             {revealed && (
               <>
                 <p className="mt-4 rounded-2xl border border-brand-gold/30 bg-brand-gold/10 px-4 py-3 text-center text-base font-bold text-slate-700">
-                  الإجابة الصحيحة: <b className="text-brand-emerald">{(question?.answer || '').split('|')[0]}</b>
+                  الإجابة الصحيحة: <b className="text-brand-emerald">{whoAmIDisplayName(question?.answer)}</b>
                 </p>
                 <Scoreboard scores={scores} meId={currentUser.id} />
                 {isEffectiveLeader ? (
