@@ -22,6 +22,7 @@ import {
   isSkippedAnswer,
   scoreAnswerText,
   phaseAt,
+  editWhoAmIAnswer,
   WHO_AM_I_SKIP_TEXT,
   canApproveAnswer,
   FULL_NAME_HINT,
@@ -90,6 +91,9 @@ export default function WhoAmIGame({
   const [answers, setAnswers] = useState<any[]>([]);
   /** "اكتب الاسم الكامل": one word typed for an answer of several words (nothing was sent). */
   const [fullNameMsg, setFullNameMsg] = useState('');
+  /** "تعديل الإجابة" is open: the box shows my answer again and the send replaces it. */
+  const [editing, setEditing] = useState(false);
+  const [editError, setEditError] = useState('');
   const [subs, setSubs] = useState<any[]>([]);
   const [question, setQuestion] = useState<any>(null);
   const [offset, setOffset] = useState(0); // فرق الساعة بين الجهاز والخادم
@@ -302,11 +306,18 @@ export default function WhoAmIGame({
 
   const roundSubs = useMemo(() => subs.filter((s) => s.round_id === roundId), [subs, roundId]);
   const roundAnswers = useMemo(() => answers.filter((a) => a.round_id === roundId), [answers, roundId]);
-  useEffect(() => setFullNameMsg(''), [roundId]);
+  useEffect(() => {
+    setFullNameMsg('');
+    setEditing(false);
+    setEditError('');
+  }, [roundId]);
   const myAnswer = roundAnswers.find((a) => String(a.user_id) === String(currentUser.id));
   const iSubmitted = !!myAnswer || roundSubs.some((s) => String(s.user_id) === String(currentUser.id));
-  // The answer box: before my first answer (never after the reveal / time).
-  const canType = !revealed && !timeUp && !iSubmitted;
+  // The answer box: before my first answer, or while editing it (never after the reveal / time).
+  const canType = !revealed && !timeUp && (!iSubmitted || (editing && !!myAnswer));
+  useEffect(() => {
+    if (revealed || timeUp) setEditing(false); // the edit closes at the reveal, for everyone
+  }, [revealed, timeUp]);
 
   // Points of revealed rounds, read from the answers as they are now (a VAR approval after the
   // reveal counts, also on the final results).
@@ -510,7 +521,7 @@ export default function WhoAmIGame({
   };
 
   /**
-   * Sends my answer. `skip` = "لا أعرف": an empty answer that counts
+   * Sends my answer, or replaces it while editing. `skip` = "لا أعرف": an empty answer that counts
    * as answered with 0 points, with no full-name warning.
    */
   const submit = async (skip = false) => {
@@ -523,8 +534,32 @@ export default function WhoAmIGame({
       return;
     }
     setFullNameMsg('');
+    setEditError('');
     setBusy(true);
     const nowMs = Date.now() + offset;
+
+    if (editing && myAnswer) {
+      // Replace my answer (UPDATE, never a new row): the "أجاب" count stays the same. The round is
+      // read again at write time, and the points are those of the hint of this moment.
+      const res = await editWhoAmIAnswer(supabase, {
+        roundId: round.id,
+        userId: currentUser.id,
+        text,
+        storedAnswer: question.answer,
+        nowMs,
+        phaseSeconds: PHASE_SECONDS,
+      });
+      if (!res.ok) {
+        console.error('[WhoAmIGame] Edit refused:', res.reason);
+        setEditError(res.reason === 'revealed' ? 'انتهت الجولة: لا يمكن تعديل الإجابة بعد الكشف' : 'تعذر حفظ التعديل، حاول مرة أخرى');
+      } else {
+        setEditing(false);
+        setInput('');
+      }
+      setBusy(false);
+      refresh();
+      return;
+    }
 
     const row = scoreAnswerText(text, question.answer, phaseAt(round, nowMs, PHASE_SECONDS));
     const { error } = await supabase.from('who_am_i_answers').insert({
@@ -552,6 +587,15 @@ export default function WhoAmIGame({
     setInput('');
     setBusy(false);
     refresh();
+  };
+
+  /** "تعديل الإجابة": my answer goes back in the box (only before the reveal). */
+  const startEdit = () => {
+    if (!myAnswer || revealed || timeUp) return;
+    setInput(isSkippedAnswer(myAnswer) ? '' : String(myAnswer.answer_text ?? ''));
+    setFullNameMsg('');
+    setEditError('');
+    setEditing(true);
   };
 
   // نظام VAR: اعتماد الإجابة (للقائد فقط)
@@ -802,7 +846,7 @@ export default function WhoAmIGame({
                   className="min-w-0 flex-1 rounded-2xl border-2 border-slate-200 bg-white px-4 py-3 text-base font-bold text-slate-800 outline-none focus:border-brand-emerald"
                 />
                 <button className={PRIMARY_BTN} onClick={() => submit()} disabled={busy || !input.trim()}>
-                  إرسال
+                  {editing ? 'حفظ التعديل' : 'إرسال'}
                 </button>
                 <button
                   className={SKIP_BTN}
@@ -812,6 +856,11 @@ export default function WhoAmIGame({
                 >
                   لا أعرف
                 </button>
+                {editing && (
+                  <button className={SKIP_BTN} onClick={() => { setEditing(false); setInput(''); setFullNameMsg(''); }} disabled={busy}>
+                    إلغاء
+                  </button>
+                )}
               </div>
             )}
             {canType && answerNeedsFullName(question.answer) && (
@@ -820,10 +869,18 @@ export default function WhoAmIGame({
             {canType && fullNameMsg && (
               <p className="mt-1.5 text-sm font-black text-red-600" role="alert">{fullNameMsg}</p>
             )}
-            {!revealed && iSubmitted && (
-              <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-center text-sm font-black text-emerald-700 dark:bg-emerald-500/10">
-                ✓ تم إرسال إجابتك، بانتظار البقية...
-              </p>
+            {!revealed && iSubmitted && !editing && (
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-center text-sm font-black text-emerald-700 dark:bg-emerald-500/10">
+                <span>✓ تم إرسال إجابتك، بانتظار البقية...</span>
+                {myAnswer && !timeUp && (
+                  <button className={SKIP_BTN} onClick={startEdit} data-testid="who-am-i-edit">
+                    تعديل الإجابة
+                  </button>
+                )}
+              </div>
+            )}
+            {!revealed && editError && (
+              <p className="mt-1.5 text-sm font-black text-red-600" role="alert">{editError}</p>
             )}
 
             {/* After the reveal: everyone's answer (before it, the bottom bar shows who answered). */}
@@ -924,7 +981,7 @@ export default function WhoAmIGame({
 const CARD =
   'w-full rounded-3xl border border-white/80 bg-white p-4 sm:p-6 text-slate-800 shadow-2xl relative overflow-hidden';
 /** Gold brand button (like the challenges' main buttons). */
-/** Light secondary button ("لا أعرف"). */
+/** Light secondary button ("لا أعرف", "تعديل الإجابة", "إلغاء"). */
 const SKIP_BTN =
   'shrink-0 rounded-2xl border-2 border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-600 hover:bg-slate-50 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 const PRIMARY_BTN =

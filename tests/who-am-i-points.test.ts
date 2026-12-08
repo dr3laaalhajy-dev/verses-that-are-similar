@@ -22,6 +22,7 @@ import {
   isSkippedAnswer,
   scoreAnswerText,
   phaseAt,
+  editWhoAmIAnswer,
   whoAnswered,
   parseWhoAmIAnswer,
   whoAmIDisplayName,
@@ -381,5 +382,104 @@ describe('8) "لا أعرف"', () => {
     assert.equal(byId.a.score, 0);
     const BOARD = read('../src/components/GroupResultsBoard.tsx');
     assert.match(BOARD, /data-testid="who-am-i-no-answer"[\s\S]{0,200}لم يجب: \{p\.noAnswer\}/);
+  });
+});
+
+/** A tiny fake of the supabase client: one round row and one answer row. */
+function fakeClient(round: any, answer: any) {
+  const calls = { inserts: 0, updates: [] as any[] };
+  const client = {
+    from(table: string) {
+      const filters: Record<string, unknown> = {};
+      let patch: any = null;
+      const q: any = {
+        select: () => q,
+        eq: (col: string, val: unknown) => {
+          filters[col] = val;
+          return q;
+        },
+        maybeSingle: async () => ({ data: table === 'who_am_i_rounds' && round && filters.id === round.id ? { ...round } : null, error: null }),
+        insert: async () => {
+          calls.inserts++;
+          return { error: null };
+        },
+        update: (p: any) => {
+          patch = p;
+          return q;
+        },
+        then: (resolve: any) => {
+          if (patch && table === 'who_am_i_answers' && filters.round_id === answer.round_id && filters.user_id === answer.user_id) {
+            Object.assign(answer, patch);
+            calls.updates.push(patch);
+          }
+          return Promise.resolve({ error: null }).then(resolve);
+        },
+      };
+      return q;
+    },
+  };
+  return { client, calls };
+}
+
+describe('9) "تعديل الإجابة"', () => {
+  const OMAR = 'عمر بن الخطاب / الفاروق';
+  const start = Date.parse('2026-12-08T10:00:00Z');
+  const mk = (status: string) => {
+    const round = { id: 'r1', status, started_at: new Date(start).toISOString() };
+    const answer = { round_id: 'r1', user_id: 'p1', answer_text: 'خالد', phase: 1, is_correct: false, points: 0, overridden: false };
+    return { round, answer, ...fakeClient(round, answer) };
+  };
+
+  test('an edit before the reveal replaces the answer (UPDATE, no new row)', async () => {
+    const { client, calls, answer } = mk('active');
+    const res = await editWhoAmIAnswer(client, { roundId: 'r1', userId: 'p1', text: 'عمر بن الخطاب', storedAnswer: OMAR, nowMs: start + 5_000, phaseSeconds: 20 });
+    assert.deepEqual(res, { ok: true });
+    assert.equal(calls.inserts, 0);
+    assert.equal(calls.updates.length, 1);
+    assert.equal(answer.answer_text, 'عمر بن الخطاب');
+    assert.equal(answer.is_correct, true);
+    assert.equal(answer.points, 2);
+  });
+
+  test('an edit after the reveal is refused at write time (the leader too)', async () => {
+    const { client, calls, answer } = mk('revealed');
+    const res = await editWhoAmIAnswer(client, { roundId: 'r1', userId: 'p1', text: 'عمر بن الخطاب', storedAnswer: OMAR, nowMs: start + 5_000, phaseSeconds: 20 });
+    assert.deepEqual(res, { ok: false, reason: 'revealed' });
+    assert.equal(calls.updates.length, 0);
+    assert.equal(answer.answer_text, 'خالد');
+    const missing = await editWhoAmIAnswer(client, { roundId: 'nope', userId: 'p1', text: 'x', storedAnswer: OMAR, nowMs: start, phaseSeconds: 20 });
+    assert.equal(missing.ok, false);
+  });
+
+  test('the "أجاب" count does not grow', async () => {
+    const { client, answer } = mk('active');
+    const before = whoAnswered([{ round_id: 'r1', user_id: 'p1' }], [answer], 'r1').size;
+    await editWhoAmIAnswer(client, { roundId: 'r1', userId: 'p1', text: 'الفاروق', storedAnswer: OMAR, nowMs: start + 1_000, phaseSeconds: 20 });
+    assert.equal(whoAnswered([{ round_id: 'r1', user_id: 'p1' }], [answer], 'r1').size, before);
+    assert.doesNotMatch(GAME.slice(GAME.indexOf('if (editing && myAnswer)'), GAME.indexOf('const row = scoreAnswerText')), /insert\(/);
+  });
+
+  test('points follow the hint at the moment of the edit, not the first send', async () => {
+    const { client, answer } = mk('active');
+    answer.phase = 1; // first sent at the first hint
+    await editWhoAmIAnswer(client, { roundId: 'r1', userId: 'p1', text: 'عمر الفاروق', storedAnswer: OMAR, nowMs: start + 25_000, phaseSeconds: 20 });
+    assert.equal(answer.phase, 2);
+    assert.equal(answer.points, 1);
+    assert.equal(phaseAt({ started_at: new Date(start).toISOString() }, start + 19_000, 20), 1);
+    assert.equal(phaseAt({ started_at: new Date(start).toISOString() }, start + 20_000, 20), 2);
+  });
+
+  test('an edit to "لا أعرف" or a wrong answer drops points and any approval', async () => {
+    const { client, answer } = mk('active');
+    Object.assign(answer, { is_correct: true, points: 2, overridden: true });
+    await editWhoAmIAnswer(client, { roundId: 'r1', userId: 'p1', text: '', storedAnswer: OMAR, nowMs: start + 1_000, phaseSeconds: 20 });
+    assert.deepEqual({ t: answer.answer_text, c: answer.is_correct, p: answer.points, o: answer.overridden }, { t: '', c: false, p: 0, o: false });
+  });
+
+  test('the screen: edit button while not revealed, closed at the reveal for everyone', () => {
+    assert.match(GAME, /const canType = !revealed && !timeUp && \(!iSubmitted \|\| \(editing && !!myAnswer\)\);/);
+    assert.match(GAME, /if \(revealed \|\| timeUp\) setEditing\(false\);/);
+    assert.match(GAME, /\{!revealed && iSubmitted && !editing && \([\s\S]{0,400}onClick=\{startEdit\} data-testid="who-am-i-edit"/);
+    assert.match(GAME, /const res = await editWhoAmIAnswer\(supabase, \{/);
   });
 });

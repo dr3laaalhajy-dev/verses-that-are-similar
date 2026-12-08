@@ -514,7 +514,7 @@ export function canApproveAnswer(opts: {
 }
 
 // ---------------------------------------------------------------------------
-// "لا أعرف"
+// "لا أعرف" and "تعديل الإجابة"
 // ---------------------------------------------------------------------------
 
 /** "لا أعرف" is stored as an empty answer: it counts as answered, 0 points, shown as "لم يجب". */
@@ -533,12 +533,48 @@ export function phaseAt(round: { started_at?: unknown } | null | undefined, nowM
 
 /**
  * The answer's scored fields: automatic check (matchWhoAmIAnswer) and the points of the hint it is
- * sent at. "لا أعرف" (empty) is never correct and gets 0.
+ * sent at. "لا أعرف" (empty) is never correct and gets 0. An edit is scored again the same way, at
+ * the hint of the edit, and loses any earlier approval.
  */
 export function scoreAnswerText(text: unknown, storedAnswer: unknown, phase: unknown) {
   const answer_text = String(text ?? '').trim();
   const is_correct = answer_text !== '' && isWhoAmIAnswerCorrect(answer_text, storedAnswer);
   return { answer_text, phase: Number(phase) === 2 ? 2 : 1, is_correct, points: is_correct ? pointsForPhase(phase) : 0, overridden: false };
+}
+
+/** Why an edit was (not) written. */
+export interface WhoAmIEditResult {
+  ok: boolean;
+  /** Set when not written. */
+  reason?: 'revealed' | 'missing' | 'error';
+}
+
+/**
+ * "تعديل الإجابة": replaces the player's own answer of the round (UPDATE of the row kept by
+ * UNIQUE(round_id, user_id), never a new INSERT, so the "أجاب" count does not change).
+ * Checked at write time, not only on screen: the round is read again and an edit of a revealed
+ * round (or one no longer found) is refused for everyone, the leader too. The phase / points are
+ * those of the moment of the edit.
+ */
+export async function editWhoAmIAnswer(
+  client: any,
+  opts: { roundId: unknown; userId: unknown; text: unknown; storedAnswer: unknown; nowMs: number; phaseSeconds: number }
+): Promise<WhoAmIEditResult> {
+  const { data: fresh, error: readError } = await client
+    .from('who_am_i_rounds')
+    .select('id, status, started_at')
+    .eq('id', opts.roundId)
+    .maybeSingle();
+  if (readError) return { ok: false, reason: 'error' };
+  if (!fresh) return { ok: false, reason: 'missing' };
+  if (fresh.status !== 'active') return { ok: false, reason: 'revealed' };
+  const row = scoreAnswerText(opts.text, opts.storedAnswer, phaseAt(fresh, opts.nowMs, opts.phaseSeconds));
+  const { error } = await client
+    .from('who_am_i_answers')
+    .update(row)
+    .eq('round_id', opts.roundId)
+    .eq('user_id', String(opts.userId));
+  return error ? { ok: false, reason: 'error' } : { ok: true };
 }
 
 // ---------------------------------------------------------------------------
