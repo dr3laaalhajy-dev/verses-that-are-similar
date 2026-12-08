@@ -225,3 +225,26 @@ describe('spaces are ignored (normalize, then remove every space)', () => {
     assert.equal(answerSimilarity(normalizeArabic('عبدال لهبن عمز'), normalizeArabic('عبد الله بن عمر')), 1 - 1 / [...normalizeArabic('عبد الله بن عمر')].length);
   });
 });
+
+describe('digits: ٠-٩ and ۰-۹ are the same as 0-9', () => {
+  test('"جواب تجريبي ١" = "جواب تجريبي 1" (automatic)', () => {
+    assert.equal(isAnswerCorrect('جواب تجريبي 1', 'جواب تجريبي ١'), true);
+    assert.equal(isAnswerCorrect('جواب تجريبي ١', 'جواب تجريبي 1'), true);
+    assert.equal(matchWhoAmIAnswer('جواب تجريبي 1', 'جواب تجريبي ١'), 'auto');
+    assert.equal(isAnswerCorrect('جواب تجريبي ۱', 'جواب تجريبي ١'), true); // Persian ۱
+    assert.equal(isAnswerCorrect('جواب بديل 2', 'جواب تجريبي ٢|جواب بديل ٢'), true);
+    assert.equal(normalizeArabic('٠١٢٣٤٥٦٧٨٩ ۰۱۲۳۴۵۶۷۸۹'), '01234567890123456789');
+  });
+
+  test('the similarity uses the same digits', () => {
+    assert.equal(matchWhoAmIAnswer('جواب تجريبى 1', 'جواب تجريبي ١'), 'auto'); // ى/ي + digit
+    assert.equal(matchWhoAmIAnswer('جواب تجريبز 1', 'جواب تجريبي ١'), 'review'); // one letter off
+    assert.equal(answerSimilarity(normalizeArabic('جواب 12'), normalizeArabic('جواب ١٢')), 1);
+  });
+
+  test('a different number is not the same, and words are never turned into digits', () => {
+    assert.equal(isAnswerCorrect('جواب تجريبي 2', 'جواب تجريبي ١'), false);
+    assert.equal(isAnswerCorrect('جواب تجريبي واحد', 'جواب تجريبي ١'), false);
+    assert.equal(normalizeArabic('واحد'), 'واحد');
+  });
+});

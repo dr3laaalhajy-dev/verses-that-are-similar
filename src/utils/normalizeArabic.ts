@@ -5,6 +5,8 @@ export function normalizeArabicWords(input: string = ''): string[] {
     .replace(/[أإآٱ]/g, 'ا')                       // توحيد الألف
     .replace(/ة/g, 'ه')                            // التاء المربوطة -> هاء
     .replace(/ى/g, 'ي')                            // الألف المقصورة -> ياء
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)) // ٠-٩ -> 0-9
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0)) // ۰-۹ (فارسية) -> 0-9
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')             // إزالة الرموز
     .replace(/\s+/g, ' ')
     .trim();
