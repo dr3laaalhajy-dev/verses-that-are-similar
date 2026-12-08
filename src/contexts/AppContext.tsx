@@ -8,6 +8,7 @@ import {
   Clock, RefreshCw, Globe, Plus, Gamepad2, Trash2, Play, ShoppingBag
 } from 'lucide-react';
 import { presenceWithGrace } from '../lib/leaveGuard';
+import { capWhoAmICounts, fetchWhoAmICategoryCounts } from '../lib/whoAmI';
 import { createSerialQueue, isQuestionTimeUp, postWithRetry, startRoomResync, ROOM_SAFETY_POLL_MS } from '../lib/roomSync';
 import { clearPlayerSession, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
 import { quranData } from '../services/QuranRepository';
@@ -2923,10 +2924,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setV1Error(null);
     try {
       if (v1GameModes.includes('who_am_i')) {
-        const categories_config = selectedWhoAmICategories.map(cat => ({
-          category: cat,
-          count: Math.max(1, Number(whoAmICategoryCounts[cat]) || 1)
-        }));
+        // Never more questions than each chosen category really has (the game cannot invent them).
+        const categories_config = capWhoAmICounts(
+          selectedWhoAmICategories.map(cat => ({ category: cat, count: Math.max(1, Number(whoAmICategoryCounts[cat]) || 1) })),
+          await fetchWhoAmICategoryCounts(supabase, selectedWhoAmICategories)
+        );
+        if (categories_config.length === 0) {
+          toast.error('لا توجد أسئلة متوفرة في الفئات المختارة');
+          return;
+        }
         const totalCount = Math.max(1, categories_config.reduce((sum, c) => sum + c.count, 0));
         const categorySummary = categories_config.map(c => `${c.category} (${c.count})`).join(' + ');
 
@@ -3372,10 +3378,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       let updatePayload: any = {};
 
       if (v1GameModes.includes('who_am_i')) {
-        const categories_config = selectedWhoAmICategories.map(cat => ({
-          category: cat,
-          count: Math.max(1, Number(whoAmICategoryCounts[cat]) || 1)
-        }));
+        // Never more questions than each chosen category really has (the game cannot invent them).
+        const categories_config = capWhoAmICounts(
+          selectedWhoAmICategories.map(cat => ({ category: cat, count: Math.max(1, Number(whoAmICategoryCounts[cat]) || 1) })),
+          await fetchWhoAmICategoryCounts(supabase, selectedWhoAmICategories)
+        );
+        if (categories_config.length === 0) {
+          toast.error('لا توجد أسئلة متوفرة في الفئات المختارة');
+          return false;
+        }
         const totalCount = Math.max(1, categories_config.reduce((sum, c) => sum + c.count, 0));
         const categorySummary = categories_config.map(c => `${c.category} (${c.count})`).join(' + ');
 

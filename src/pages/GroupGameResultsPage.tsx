@@ -319,6 +319,9 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
               (room?.hostUsername && playerUsername && room.hostUsername.toLowerCase() === playerUsername.toLowerCase())
             )}
             leaderId={String(room?.player1Id || room?.hostUsername || room?.hostName || '')}
+            playerId={app?.playerId ?? null}
+            hostId={room?.player1Id ?? null}
+            roomStatus={room?.status}
             players={(room.participants || []).map((p: any) => ({
               id: String(p.username || p.name || p.id),
               name: p.name || p.username || 'لاعب'

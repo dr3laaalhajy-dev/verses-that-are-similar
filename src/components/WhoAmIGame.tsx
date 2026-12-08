@@ -1,6 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../services/supabase';
 import { sendRoomBroadcast } from '../lib/roomChannel';
+import { startRoomResync, ROOM_SAFETY_POLL_MS } from '../lib/roomSync';
+import {
+  UNIQUE_VIOLATION,
+  buildWhoAmIList,
+  decideNextStep,
+  guardedWrite,
+  isRoomFinished,
+  latestRound,
+  nextHostAbsentSince,
+  presencePlayerIds,
+  resolveWhoAmILeader,
+  savedQuestionIds,
+  scoreWhoAmI,
+  totalRoundsFor,
+} from '../lib/whoAmI';
 import { router } from '../services/router';
 import { isAnswerCorrect } from '../utils/normalizeArabic';
 import './WhoAmIGame.css';
@@ -19,8 +34,15 @@ export interface Player {
 export interface WhoAmIGameProps {
   roomId: string;
   currentUser: { id: string; name: string };
+  /** Old name-based host flag: used only when the numeric ids below are missing. */
   isLeader: boolean;
   leaderId?: string;
+  /** This player's numeric id (players.id). With hostId it decides the leader. */
+  playerId?: string | number | null;
+  /** rooms.player1Id: the host, who always leads while present. */
+  hostId?: string | number | null;
+  /** rooms.status when the game opens: a finished room shows the results at once. */
+  roomStatus?: string;
   players: Player[];
   category?: string;
   categoriesConfig?: Array<{ category: string; count: number }>;
@@ -35,6 +57,9 @@ export default function WhoAmIGame({
   currentUser,
   isLeader,
   leaderId,
+  playerId,
+  hostId,
+  roomStatus,
   players,
   category = 'الصحابة',
   categoriesConfig,
@@ -52,15 +77,23 @@ export default function WhoAmIGame({
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [isReconnecting, setIsReconnecting] = useState(false);
-  const [isRoomCompleted, setIsRoomCompleted] = useState(false);
+  const [isRoomCompleted, setIsRoomCompleted] = useState(() => isRoomFinished(roomStatus));
   const [onlinePlayerIds, setOnlinePlayerIds] = useState<Set<string>>(new Set());
+  // Numeric player ids in presence (decides the leader) and whether presence answered yet.
+  const [presencePlayers, setPresencePlayers] = useState<Set<string>>(new Set());
+  const [presenceSynced, setPresenceSynced] = useState(false);
+  const [hostAbsentSince, setHostAbsentSince] = useState<number | null>(null);
+  // The room as the database has it (status, saved question list, question count).
+  const [roomRow, setRoomRow] = useState<any>(null);
   const revealingRef = useRef<string | null>(null);
-  const queueRef = useRef<any[]>([]);
+  const advancingRoundRef = useRef<string | null>(null);
+  const finishingRef = useRef<string | null>(null);
+  const questionListRef = useRef<string[] | null>(null);
 
   // No automatic withdrawal when the player leaves the screen (owner's decision); the manual
   // withdraw button (onWithdraw) is unchanged.
 
-  const round = rounds[rounds.length - 1] || null;
+  const round = latestRound(rounds);
   const roundId = round?.id;
 
   // Pure WebSocket Presence Tracking for "Who Am I" challenge driven directly by Supabase Realtime join, leave, and sync events
@@ -83,6 +116,8 @@ export default function WhoAmIGame({
           }
         });
         setOnlinePlayerIds(online);
+        setPresencePlayers(presencePlayerIds(state));
+        setPresenceSynced(true);
       } catch (e) {
         console.warn('[WhoAmIGame Presence sync error]:', e);
       }
@@ -98,6 +133,7 @@ export default function WhoAmIGame({
             await presenceCh.track({
               id: currentUser.id,
               userId: currentUser.id,
+              playerId: playerId === undefined || playerId === null ? '' : String(playerId),
               name: currentUser.name,
               joinedAt: new Date().toISOString(),
             });
@@ -110,21 +146,32 @@ export default function WhoAmIGame({
         supabase.removeChannel(presenceCh);
       } catch (_) {}
     };
-  }, [roomId, currentUser.id, currentUser.name]);
+  }, [roomId, currentUser.id, currentUser.name, playerId]);
 
   // ---------- تحميل البيانات ----------
-  const refresh = useCallback(async () => {
+  // Reads the game's real state. Returns null when the rounds could not be read (nothing is
+  // replaced by an empty list then).
+  const refresh = useCallback(async (): Promise<{ rounds: any[]; room: any } | null> => {
     try {
-      const [r, a, s] = await Promise.all([
+      const [r, a, s, rm] = await Promise.all([
         supabase.from('who_am_i_rounds').select('*').eq('room_id', roomId).order('round_no'),
         supabase.from('who_am_i_answers').select('*').eq('room_id', roomId),
         supabase.from('who_am_i_submissions').select('*').eq('room_id', roomId),
+        supabase.from('rooms').select('status, challengeIds, questionCount').eq('id', roomId).maybeSingle(),
       ]);
+      if (!a.error) setAnswers(a.data || []);
+      if (!s.error) setSubs(s.data || []);
+      const room = rm && !rm.error ? rm.data : null;
+      if (room) {
+        setRoomRow(room);
+        if (isRoomFinished(room.status)) setIsRoomCompleted(true);
+      }
+      if (r.error) return null;
       setRounds(r.data || []);
-      setAnswers(a.data || []);
-      setSubs(s.data || []);
+      return { rounds: r.data || [], room };
     } catch (err) {
       console.error('[WhoAmIGame] Refresh error:', err);
+      return null;
     }
   }, [roomId]);
 
@@ -195,6 +242,13 @@ export default function WhoAmIGame({
     };
   }, [roomId, refresh]);
 
+  // Safety net for missed realtime events: read again every ROOM_SAFETY_POLL_MS, when the tab is
+  // visible again, and when the network / app comes back.
+  useEffect(
+    () => startRoomResync({ onResync: () => { refresh(); }, intervalMs: ROOM_SAFETY_POLL_MS }),
+    [refresh]
+  );
+
   // السؤال الحالي
   useEffect(() => {
     if (!round?.question_id) {
@@ -231,19 +285,9 @@ export default function WhoAmIGame({
   const myAnswer = roundAnswers.find((a) => String(a.user_id) === String(currentUser.id));
   const iSubmitted = !!myAnswer || roundSubs.some((s) => String(s.user_id) === String(currentUser.id));
 
-  const scores = useMemo(() => {
-    const revealedIds = new Set(rounds.filter((r) => r.status === 'revealed').map((r) => r.id));
-    const map: Record<string, number> = {};
-    answers.forEach((a) => {
-      if (revealedIds.has(a.round_id)) {
-        const uId = String(a.user_id);
-        map[uId] = (map[uId] || 0) + (a.points || 0);
-      }
-    });
-    return players
-      .map((p) => ({ ...p, score: map[String(p.id)] || 0 }))
-      .sort((x, y) => (y.score || 0) - (x.score || 0));
-  }, [answers, rounds, players]);
+  // Points of revealed rounds, read from the answers as they are now (a VAR approval after the
+  // reveal counts, also on the final results).
+  const scores = useMemo(() => scoreWhoAmI(answers, rounds, players), [answers, rounds, players]);
 
   const finished = isRoomCompleted;
 
@@ -264,28 +308,26 @@ export default function WhoAmIGame({
     return list.length > 0 ? list : players;
   }, [players, isPlayerOnline]);
 
-  // التحقق من اتصال المنشئ/القائد الأصلي
-  const originalLeaderOnline = useMemo(() => {
-    if (isLeader) return true;
-    if (onlinePlayerIds.size === 0) return true;
-    if (!leaderId) return true;
-    const lId = leaderId.trim().toLowerCase();
-    return onlinePlayerIds.has(lId);
-  }, [isLeader, onlinePlayerIds, leaderId]);
+  // ---------- القائد: المضيف (rooms.player1Id) بالرقم دائمًا. بديل واحد فقط بعد غياب فعلي ----------
+  const hostOnline = hostId !== undefined && hostId !== null && presencePlayers.has(String(hostId));
+  useEffect(() => {
+    setHostAbsentSince((prev) => nextHostAbsentSince(prev, { synced: presenceSynced, hostOnline, now: Date.now() }));
+  }, [presenceSynced, hostOnline]);
+  const hasNumericIds =
+    playerId !== undefined && playerId !== null && String(playerId) !== '' &&
+    hostId !== undefined && hostId !== null && String(hostId) !== '';
+  const leader = resolveWhoAmILeader({ myPlayerId: playerId, hostId, onlinePlayerIds: presencePlayers, hostAbsentSince, now });
+  // Room data without numeric ids (old screens): keep the old name-based flag.
+  const isEffectiveLeader = hasNumericIds ? leader.isLeader : isLeader;
+  const isSubstitute = hasNumericIds && leader.isSubstitute;
 
-  // القائد الفعلي (Host Migration): إذا غاب المنشئ يتولى أول لاعب متصل
-  const effectiveLeaderPlayer = useMemo(() => {
-    if (isLeader) return currentUser;
-    if (originalLeaderOnline) return null;
-    const lId = (leaderId || '').trim().toLowerCase();
-    return activeOnlinePlayers.find((p) => String(p.id).toLowerCase() !== lId && (p.name || '').toLowerCase() !== lId) || null;
-  }, [isLeader, currentUser, originalLeaderOnline, activeOnlinePlayers, leaderId]);
-
-  const isEffectiveLeader = isLeader || Boolean(
-    effectiveLeaderPlayer &&
-      (String(effectiveLeaderPlayer.id).toLowerCase() === String(currentUser.id).toLowerCase() ||
-        effectiveLeaderPlayer.name.toLowerCase() === currentUser.name.toLowerCase())
+  // Rounds of the game: the saved list's length, else the room's question count.
+  const totalForUi = totalRoundsFor(
+    savedQuestionIds(roomRow?.challengeIds, roomId) ?? questionListRef.current,
+    roomRow?.questionCount ?? totalRounds,
+    totalRounds
   );
+  const isLastRound = (Number(round?.round_no) || 0) >= totalForUi;
 
   // احتساب إجابات اللاعبين المتصلين فقط (Auto-Skip Offline)
   const activeSubsCount = useMemo(() => {
@@ -300,139 +342,141 @@ export default function WhoAmIGame({
 
   const allIn = activeOnlinePlayers.length > 0 && activeSubsCount >= activeOnlinePlayers.length;
 
-  // ---------- الكشف التلقائي (القائد / القائد البديل) ----------
+  // ---------- الكشف التلقائي: القائد فقط (المضيف، أو البديل أثناء غياب المضيف) ----------
   useEffect(() => {
-    if (!round || round.status !== 'active') return;
+    if (!isEffectiveLeader || !round || round.status !== 'active') return;
     if ((allIn || timeUp) && revealingRef.current !== round.id) {
-      // Leader reveals immediately (or 500ms); other active player acts as fallback after 2.5s
-      const delay = isEffectiveLeader ? 500 : 2500;
+      const delay = isSubstitute ? 2500 : 500;
       const timer = setTimeout(() => {
-        if (revealingRef.current === round.id) return;
-        revealingRef.current = round.id;
-        supabase
-          .from('who_am_i_rounds')
-          .update({ status: 'revealed' })
-          .eq('id', round.id)
-          .eq('status', 'active')
-          .then(refresh);
+        guardedWrite(
+          revealingRef,
+          round.id,
+          () => supabase.from('who_am_i_rounds').update({ status: 'revealed' }).eq('id', round.id).eq('status', 'active'),
+          refresh
+        );
       }, delay);
       return () => clearTimeout(timer);
     }
-  }, [isEffectiveLeader, round, allIn, timeUp, refresh]);
+  }, [isEffectiveLeader, isSubstitute, round, allIn, timeUp, refresh]);
 
-  // ---------- الانتقال التلقائي للسؤال التالي عند الكشف (Auto-Advance on Revealed) ----------
-  const advancingRoundRef = useRef<string | null>(null);
-
+  // ---------- الانتقال: المضيف ينقل يدويًا (زر). البديل تلقائيًا فقط أثناء غياب المضيف ----------
   useEffect(() => {
-    if (!round || round.status !== 'revealed') return;
-    if (advancingRoundRef.current === round.id) return;
-
-    // Leader advances after 3.5s; Fallback player advances after 5.5s
-    const delay = isEffectiveLeader ? 3500 : 5500;
+    if (!isSubstitute || !round || round.status !== 'revealed') return;
     const timer = setTimeout(() => {
-      if (advancingRoundRef.current === round.id) return;
-      advancingRoundRef.current = round.id;
-
-      if (rounds.length >= totalRounds) {
-        // إنهاء الغرفة
-        try {
-          supabase
-            .from('rooms')
-            .update({ status: 'completed' })
-            .eq('id', roomId)
-            .then(() => {
-              // No subscribe / remove of the shared room channel just to send one message.
-              sendRoomBroadcast(supabase, roomId, 'room_completed', { roomId });
-            });
-        } catch (_) {}
-        setIsRoomCompleted(true);
-        router.push('/challenge/results');
-      } else {
-        startNext();
-      }
-    }, delay);
-
+      goNext(true); // the substitute may also end the game (the host is away)
+    }, 5500);
     return () => clearTimeout(timer);
-  }, [round?.id, round?.status, isEffectiveLeader, rounds.length, totalRounds, roomId, router]);
+  }, [round?.id, round?.status, isSubstitute]);
 
   // ---------- الإجراءات ----------
-  // تحميل وخلط الأسئلة الموزعة حسب الفئات
-  const loadMixedQueue = async (): Promise<any[]> => {
-    if (queueRef.current.length > 0) return queueRef.current;
-
-    if (categoriesConfig && categoriesConfig.length > 0) {
-      try {
-        const res = await fetch('/api/who-am-i', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'get-mixed-questions', categories_config: categoriesConfig }),
-        });
-        const d = await res.json();
-        if (d.questions && d.questions.length > 0) {
-          queueRef.current = d.questions;
-          return d.questions;
-        }
-      } catch (err) {
-        console.warn('[WhoAmIGame] API get-mixed-questions fallback:', err);
-      }
-
-      // Fallback: Supabase مباشر
-      let collected: any[] = [];
-      for (const item of categoriesConfig) {
-        const { data } = await supabase
-          .from('who_am_i_questions')
-          .select('id, category')
-          .eq('category', item.category);
-        if (data && data.length > 0) {
-          const shuffled = [...data].sort(() => Math.random() - 0.5);
-          collected.push(...shuffled.slice(0, item.count));
-        }
-      }
-      const finalShuffled = collected.sort(() => Math.random() - 0.5);
-      queueRef.current = finalShuffled;
-      return finalShuffled;
+  /** Random questions of the chosen categories only (the leader calls this once per game). */
+  const pickQuestionIds = async (max: number): Promise<string[]> => {
+    const cats = categoriesConfig && categoriesConfig.length > 0 ? categoriesConfig : [{ category, count: max }];
+    try {
+      const res = await fetch('/api/who-am-i', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get-mixed-questions', categories_config: cats }),
+      });
+      const d = await res.json();
+      if (Array.isArray(d.questions) && d.questions.length > 0) return d.questions.map((q: any) => q.id);
+    } catch (err) {
+      console.warn('[WhoAmIGame] API get-mixed-questions fallback:', err);
     }
-    return [];
+    // Fallback: Supabase directly, still only the chosen categories.
+    const picked: string[] = [];
+    for (const item of cats) {
+      const { data } = await supabase.from('who_am_i_questions').select('id').eq('category', item.category);
+      const shuffled = [...(data || [])].sort(() => Math.random() - 0.5);
+      picked.push(...shuffled.slice(0, Math.max(1, Number(item.count) || 1)).map((q: any) => q.id));
+    }
+    return picked.sort(() => Math.random() - 0.5);
   };
 
-  const startNext = async () => {
-    const used = new Set(rounds.map((r) => r.question_id));
-    let nextQuestionId: string | null = null;
-
-    if (categoriesConfig && categoriesConfig.length > 0) {
-      const qList = await loadMixedQueue();
-      const available = qList.find((item) => !used.has(item.id));
-      if (available) {
-        nextQuestionId = available.id;
-      }
+  /**
+   * The room's question list in round order. Chosen once by the leader and saved in the room
+   * (rooms.challengeIds), so every device creates round N with the same question.
+   */
+  const ensureQuestionList = async (room: any): Promise<string[]> => {
+    const saved = savedQuestionIds(room?.challengeIds, roomId);
+    if (saved && saved.length > 0) {
+      questionListRef.current = saved;
+      return saved;
     }
-
-    if (!nextQuestionId) {
-      // تفريغ أو اختيار من الفئة الافتراضية
-      let q = supabase.from('who_am_i_questions').select('id');
-      if (category && (!categoriesConfig || categoriesConfig.length === 0)) {
-        q = q.eq('category', category);
-      }
-      if (used.size > 0) {
-        q = q.not('id', 'in', `(${Array.from(used).join(',')})`);
-      }
-      const { data, error } = await q;
-      if (error) console.error('[WhoAmIGame] Questions query error:', error);
-      if (!data?.length) {
-        alert('لا توجد أسئلة إضافية متاحة');
-        return;
-      }
-      const pick = data[Math.floor(Math.random() * data.length)];
-      nextQuestionId = pick.id;
+    if (questionListRef.current && questionListRef.current.length > 0) return questionListRef.current;
+    const max = Math.floor(Number(room?.questionCount)) || totalRounds;
+    const list = buildWhoAmIList(roomId, await pickQuestionIds(max), max);
+    const ids = list.map((q) => q.questionId);
+    if (ids.length === 0) return ids;
+    questionListRef.current = ids;
+    try {
+      const res = await fetch('/api/1v1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update-settings', roomId, updatePayload: { challengeIds: list } }),
+      });
+      if (!res.ok) console.warn('[WhoAmIGame] question list not saved:', res.status);
+    } catch (err) {
+      console.warn('[WhoAmIGame] question list not saved:', err);
     }
+    return ids;
+  };
 
-    const { error: insErr } = await supabase.from('who_am_i_rounds').insert({
-      room_id: roomId,
-      question_id: nextQuestionId,
-      round_no: rounds.length + 1,
-    });
-    if (insErr) console.error('[WhoAmIGame] Error inserting round:', insErr);
-    refresh();
+  /** Ends the game for everyone (rooms.status = completed) and shows the results. */
+  const finishGame = async () => {
+    const ok = await guardedWrite(
+      finishingRef,
+      'finish',
+      async () => {
+        const [main] = await Promise.allSettled([
+          supabase.from('rooms').update({ status: 'completed' }).eq('id', roomId),
+          supabase.from('Room').update({ status: 'completed' }).eq('id', roomId),
+        ]);
+        return main.status === 'fulfilled' ? main.value : { error: main.reason ?? new Error('update failed') };
+      },
+      refresh
+    );
+    if (!ok) return;
+    // No subscribe / remove of the shared room channel just to send one message.
+    sendRoomBroadcast(supabase, roomId, 'room_completed', { roomId });
+    setIsRoomCompleted(true);
+    router.push('/challenge/results');
+  };
+
+  /**
+   * Starts the game or goes to the next question, decided from the database (refresh first, the
+   * highest round_no): the next round with its saved question, or the end when none is left.
+   */
+  const goNext = async (allowFinish = false) => {
+    const fresh = await refresh();
+    if (!fresh || isRoomFinished(fresh.room?.status)) return;
+    const latest = latestRound(fresh.rounds);
+    if (latest && latest.status === 'active') return; // the round is still running
+    const ids = await ensureQuestionList(fresh.room);
+    const done = Number(latest?.round_no) || 0;
+    if (ids.length === 0 && done === 0) {
+      alert('لا توجد أسئلة متاحة في الفئات المختارة');
+      return;
+    }
+    const step = decideNextStep(done, totalRoundsFor(ids, fresh.room?.questionCount ?? totalRounds, totalRounds), ids);
+    if (step.kind === 'end') {
+      // The host ends only with "إنهاء التحدي وعرض النتائج" (time to approve answers first); the
+      // state was just read again, so that button shows now. Only the substitute ends here.
+      if (allowFinish) await finishGame();
+      return;
+    }
+    await guardedWrite(
+      advancingRoundRef,
+      `round-${step.roundNo}`,
+      () => supabase.from('who_am_i_rounds').insert({ room_id: roomId, question_id: step.questionId, round_no: step.roundNo }),
+      refresh,
+      [UNIQUE_VIOLATION] // another device created this round first: same question, nothing lost
+    );
+  };
+
+  /** Last resort for the leader: end the game now. */
+  const endNow = () => {
+    if (window.confirm('إنهاء التحدي الآن وعرض النتائج؟')) finishGame();
   };
 
   const submit = async () => {
@@ -489,14 +533,14 @@ export default function WhoAmIGame({
         <p className="wai-muted" style={{ marginTop: 4, marginBottom: 12 }}>
           {category ? `الفئات المحددة: ${category}` : 'تحدي التلميحات المتدرجة'}
         </p>
-        {!isLeader && isEffectiveLeader && (
+        {isSubstitute && (
           <div style={{ backgroundColor: '#fef3c7', color: '#92400e', border: '1px solid #fde68a', padding: '6px 12px', borderRadius: '10px', fontSize: '12px', fontWeight: 900, marginBottom: '10px', textAlign: 'center' }}>
             👑 أنت تدير التحدي حالياً لأن القائد غير متصل
           </div>
         )}
         {isEffectiveLeader ? (
           <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', marginTop: '12px' }}>
-            <button className="wai-btn" onClick={startNext}>
+            <button className="wai-btn" onClick={() => goNext()}>
               ابدأ التحدي
             </button>
           </div>
@@ -527,7 +571,7 @@ export default function WhoAmIGame({
 
   return (
     <div className="wai" dir="rtl">
-      {!isLeader && isEffectiveLeader && (
+      {isSubstitute && (
         <div style={{ backgroundColor: '#fef3c7', color: '#92400e', border: '1px solid #fde68a', padding: '6px 12px', borderRadius: '10px', fontSize: '12px', fontWeight: 900, marginBottom: '10px', textAlign: 'center' }}>
           👑 أنت تدير التحدي حالياً لأن القائد غير متصل
         </div>
@@ -535,7 +579,7 @@ export default function WhoAmIGame({
       <div className="wai-head">
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span>
-            السؤال {round.round_no} / {totalRounds}
+            السؤال {round.round_no} / {totalForUi}
           </span>
           {question?.category && (
             <span
@@ -555,6 +599,11 @@ export default function WhoAmIGame({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           {!revealed && <span className={`wai-timer ph${phase}`}>{remaining}s</span>}
+          {isEffectiveLeader && (
+            <button className="wai-var" onClick={endNow} title="إنهاء التحدي وعرض النتائج">
+              إنهاء التحدي
+            </button>
+          )}
         </div>
       </div>
       <div className="wai-bar">
@@ -665,53 +714,11 @@ export default function WhoAmIGame({
               </p>
               <Scoreboard scores={scores} meId={currentUser.id} />
               {isEffectiveLeader ? (
-                <button
-                  className="wai-btn"
-                  onClick={async () => {
-                    if (rounds.length >= totalRounds) {
-                      try {
-                        await Promise.allSettled([
-                          supabase.from('rooms').update({ status: 'completed' }).eq('id', roomId),
-                          supabase.from('Room').update({ status: 'completed' }).eq('id', roomId)
-                        ]);
-                      } catch (_) {}
-                      try {
-                        const existingChannel = supabase.getChannels().find(c => c.topic === `realtime:who-am-i-${roomId}`);
-                        if (existingChannel && existingChannel.state === 'joined') {
-                          existingChannel.send({
-                            type: 'broadcast',
-                            event: 'room_completed',
-                            payload: { roomId }
-                          }).catch(() => {});
-                        } else {
-                          const ch = supabase.channel(`who-am-i-${roomId}`);
-                          ch.subscribe((status) => {
-                            if (status === 'SUBSCRIBED') {
-                              ch.send({
-                                type: 'broadcast',
-                                event: 'room_completed',
-                                payload: { roomId }
-                              }).finally(() => {
-                                try {
-                                  supabase.removeChannel(ch);
-                                } catch (_) {}
-                              });
-                            }
-                          });
-                        }
-                      } catch (_) {}
-                      setIsRoomCompleted(true);
-                      router.push('/challenge/results');
-                    } else {
-                      startNext();
-                    }
-                  }}
-                  style={{ marginTop: 16 }}
-                >
-                  {rounds.length >= totalRounds ? 'إنهاء الغرفة' : 'السؤال التالي'}
+                <button className="wai-btn" onClick={isLastRound ? () => finishGame() : () => goNext()} style={{ marginTop: 16 }}>
+                  {isLastRound ? 'إنهاء التحدي وعرض النتائج' : 'السؤال التالي'}
                 </button>
               ) : (
-                rounds.length >= totalRounds ? (
+                isLastRound ? (
                   <p className="wai-muted" style={{ fontWeight: 800, color: '#d97706', marginTop: 12 }}>
                     في انتظار القائد لإنهاء التحدي
                   </p>
