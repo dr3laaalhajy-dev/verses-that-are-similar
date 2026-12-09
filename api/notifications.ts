@@ -5,7 +5,81 @@ import cronWirdHandler from './_lib/cronWird.js';
 import cronFridayHandler from './_lib/cronFriday.js';
 import cronAdhkarHandler from './_lib/cronAdhkar.js';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
+import { verifyAdminToken } from './_lib/jwt.js';
+import { requirePlayer } from './_lib/playerSession.js';
+import { identifierMatchesPlayer, isEmptyClaim } from './_lib/playerAuth.js';
 const supabase = supabaseAdmin;
+
+// ---------------------------------------------------------------------------
+// Who may touch a notification / device token
+// ---------------------------------------------------------------------------
+
+/** True when the request carries a valid admin token (admin dashboard). */
+function isAdminRequest(req: VercelRequest): boolean {
+  const header = req.headers?.authorization;
+  const value = Array.isArray(header) ? header[0] : header;
+  if (typeof value !== 'string' || !value.startsWith('Bearer ')) return false;
+  try {
+    verifyAdminToken(value.slice(7).trim());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The player of the session token (players row), or null after sending 401. */
+async function requireTokenPlayer(req: VercelRequest, res: VercelResponse): Promise<any | null> {
+  const session = await requirePlayer(req, res);
+  if (!session) return null;
+  const { data: player } = await supabase
+    .from('players')
+    .select('id, name, username, uniquePlayerId')
+    .eq('id', session.playerId)
+    .maybeSingle();
+  if (!player) {
+    res.status(401).json({ code: 'SESSION_INVALID' });
+    return null;
+  }
+  return player;
+}
+
+/**
+ * Loads the notification and checks it belongs to the player (receiver_id or user_id names them).
+ * A broadcast (no receiver) belongs to nobody: allowed only when allowBroadcast (mark-read).
+ * Sends 404 / 403 and returns false otherwise.
+ */
+async function checkNotificationOwner(
+  id: string,
+  player: any,
+  res: VercelResponse,
+  allowBroadcast: boolean
+): Promise<boolean> {
+  const { data: row } = await supabase
+    .from('notifications')
+    .select('id, receiver_id, user_id')
+    .eq('id', id)
+    .maybeSingle();
+  if (!row) {
+    res.status(404).json({ error: 'Notification not found' });
+    return false;
+  }
+  const broadcast = isEmptyClaim(row.receiver_id) && isEmptyClaim(row.user_id);
+  const owns = identifierMatchesPlayer(row.receiver_id, player) || identifierMatchesPlayer(row.user_id, player);
+  if (owns || (broadcast && allowBroadcast)) return true;
+  res.status(403).json({ code: 'FORBIDDEN' });
+  return false;
+}
+
+/**
+ * Admin token: allowed. Otherwise the player token is required and the notification must be
+ * theirs. Returns true when the request may continue (a response was sent otherwise).
+ */
+async function guardNotification(req: VercelRequest, res: VercelResponse, id: string, allowBroadcast: boolean): Promise<boolean> {
+  if (isAdminRequest(req)) return true;
+  const player = await requireTokenPlayer(req, res);
+  if (!player) return false;
+  return checkNotificationOwner(String(id), player, res, allowBroadcast);
+}
 
 const isValidUuid = (val: any): boolean => {
   if (!val || typeof val !== 'string') return false;
@@ -43,6 +117,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!id || id === 'undefined' || id === 'null') {
         return res.status(400).json({ error: 'Missing notification id' });
       }
+      if (!(await guardNotification(req, res, id, true))) return;
       try {
         await supabaseAdmin.from('notifications').update({ is_read: true }).eq('id', id);
         return res.status(200).json({ success: true, message: 'Notification marked as read' });
@@ -82,7 +157,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ error: 'بيانات غير مكتملة', details: 'fcmToken is required' });
       }
 
-      const cleanUser = String(userId || 'guest_user').trim();
+      // The token's player registers their own device; a userId naming someone else is refused.
+      const tokenPlayer = await requireTokenPlayer(req, res);
+      if (!tokenPlayer) return;
+      if (!isEmptyClaim(userId) && !identifierMatchesPlayer(userId, tokenPlayer)) {
+        return res.status(403).json({ code: 'FORBIDDEN' });
+      }
+
+      const cleanUser = String(isEmptyClaim(userId) ? tokenPlayer.id : userId).trim();
       const cleanToken = String(fcmToken).trim();
       const cleanPlatform = String(platform || 'web').trim();
 
@@ -176,6 +258,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!id) {
         return res.status(400).json({ error: 'بيانات غير مكتملة', details: 'Notification ID is required' });
       }
+      if (!(await guardNotification(req, res, id, false))) return;
 
       try {
         const { error: sbErr } = await supabase.from('notifications').delete().eq('id', id);
@@ -203,6 +286,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!title?.trim() || !body?.trim()) {
         return res.status(400).json({ error: 'بيانات غير مكتملة', details: 'Title and body are required' });
       }
+      if (!(await guardNotification(req, res, notificationId, false))) return;
 
       const cleanTitle = title.trim();
       const cleanBody = body.trim();

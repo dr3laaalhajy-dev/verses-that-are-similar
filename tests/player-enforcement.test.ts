@@ -466,9 +466,9 @@ describe('1v1', () => {
   };
   const OWNER_CASES: Record<string, any> = {
     start: POST('start', {}),
-    'update-settings': POST('update-settings', { updatePayload: { roomName: 'New' } }),
-    updateSettings: POST('updateSettings', { updatePayload: { roomName: 'New' } }),
-    'update-room': POST('update-room', { updatePayload: { roomName: 'New' } }),
+    'update-settings': POST('update-settings', { updatePayload: { name: 'New' } }),
+    updateSettings: POST('updateSettings', { updatePayload: { name: 'New' } }),
+    'update-room': POST('update-room', { updatePayload: { name: 'New' } }),
   };
 
   for (const [action, opts] of Object.entries({ ...ACTOR_CASES, ...OWNER_CASES })) {
@@ -500,11 +500,11 @@ describe('1v1', () => {
       const bob = await duel(opts, await tokenFor(2));
       assert.deepEqual([bob.statusCode, bob.body], [403, { code: 'FORBIDDEN' }]);
       assert.equal(room().status, 'WAITING');
-      assert.equal(room().roomName, undefined);
+      assert.equal(room().name, undefined);
       const alice = await duel(opts, await tokenFor(1));
       assert.equal(alice.statusCode, 200, JSON.stringify(alice.body));
       if (action === 'start') assert.equal(room().status, 'PLAYING');
-      else assert.equal(room().roomName, 'New');
+      else assert.equal(room().name, 'New');
     });
   }
 
@@ -551,7 +551,7 @@ describe('1v1', () => {
     assert.equal(room().playersProgress['1'].isOnline, false);
     const s = await duel(OWNER_CASES['update-settings']);
     assert.equal(s.statusCode, 200);
-    assert.equal(room().roomName, 'New');
+    assert.equal(room().name, 'New');
     const st = await duel(OWNER_CASES.start);
     assert.equal(st.statusCode, 200);
     assert.equal(room().status, 'PLAYING');
