@@ -9,6 +9,7 @@
  *   - Cup: +1 to every ranked player with the top room score (a tie at the top gives each one a
  *     cup). Nobody else gets a cup, even when they tie among themselves.
  *     The top score must be above 0: when the best room score is 0 (or less) nobody gets a cup.
+ *     At least 2 players must have finished: a player alone gets no cup.
  *   - With 6 or more ranked players: +30 / +20 / +10 points for the shown places 1 / 2 / 3,
  *     only to a player whose room score is above 0 (places stay the same).
  *   - "من أنا؟" rooms are not ranked here (no cup, no bonus).
@@ -23,6 +24,8 @@ import { streakDayOf } from './streakDay.js';
 export const ROOM_RANK_BONUS = [30, 20, 10] as const;
 /** Ranked (finished) players needed for the rank bonus. */
 export const ROOM_BONUS_MIN_PLAYERS = 6;
+/** Ranked (finished) players needed for any cup. */
+export const ROOM_CUP_MIN_PLAYERS = 2;
 
 /** Leaderboard data of a player, as read from players (points, cups, streak, lastStreakDay). */
 export interface RoomLeaderboardRow {
@@ -133,12 +136,13 @@ export function rankRoomPlayers(
 
   const isEligibleForBonus = finishers.length >= ROOM_BONUS_MIN_PLAYERS;
   const topScore = finishers.length > 0 ? finishers[0].score : 0;
+  const cupsGiven = finishers.length >= ROOM_CUP_MIN_PLAYERS && topScore > 0;
 
   return finishers.map((p, index) => ({
     id: p.id,
     score: p.score,
     rank: index + 1,
-    earnedTrophies: p.score > 0 && p.score === topScore ? 1 : 0,
+    earnedTrophies: cupsGiven && p.score === topScore ? 1 : 0,
     rankBonus: isEligibleForBonus && p.score > 0 && index < ROOM_RANK_BONUS.length ? ROOM_RANK_BONUS[index] : 0,
     isEligibleForBonus,
   }));

@@ -966,13 +966,6 @@ function calculateResults(
 const finalizeRoomScores = calculateResults
 
 /**
- * Gives the room rewards once (shared rules: api/_lib/roomRanking.ts).
- *   - +1 cup to every finisher with the top room score (ties at the top all get one).
- *   - 6+ finishers: +30 / +20 / +10 points for the shown places 1 / 2 / 3.
- * Saves rank, earnedTrophies, rankBonus, isEligibleForBonus in playersProgress so every screen
- * shows exactly what was given. "من أنا؟" rooms get nothing here.
- */
-/**
  * Writes each finisher's place and rewards into playersProgress (no database). Used inside a
  * playersProgress write, so what is saved is exactly what applyRoomTrophies gives.
  */
@@ -991,6 +984,33 @@ function markRoomRanks(room: any, progress: Record<string, any>, leaderboard: Ma
   return ranked;
 }
 
+/**
+ * Claims the room's rewards in the database, once: a versioned playersProgress write sets
+ * __rewardsGiven. Two requests finishing the same room (or a room finished twice) -> only the
+ * request whose write wins gives the rewards. The flag is also set on `progress`, so the caller's
+ * later playersProgress write keeps it.
+ */
+async function claimRoomRewards(room: any, progress: Record<string, any>): Promise<boolean> {
+  if (progress?.__rewardsGiven) return false
+  let claimed = false
+  const saved = await updatePlayersProgress(String(room.id), (current) => {
+    claimed = false // a retried attempt starts again
+    if (current.__rewardsGiven) return false
+    current.__rewardsGiven = true
+    claimed = true
+  })
+  progress.__rewardsGiven = true
+  return claimed && !!saved
+}
+
+/**
+ * Gives the room rewards once (shared rules: api/_lib/roomRanking.ts).
+ *   - +1 cup to every finisher with the top room score, when 2+ players finished and the top
+ *     score is above 0 (ties at the top all get one).
+ *   - 6+ finishers: +30 / +20 / +10 points for the shown places 1 / 2 / 3 (not for a score of 0).
+ * Saves rank, earnedTrophies, rankBonus, isEligibleForBonus in playersProgress so every screen
+ * shows exactly what was given. "من أنا؟" rooms get nothing here.
+ */
 async function applyRoomTrophies(
   _tx: any,
   room: any,
@@ -1001,8 +1021,10 @@ async function applyRoomTrophies(
   if (isWhoAmIRoom(room)) return;
   if (room) room.rewardsDistributed = true;
 
+  // Places are written in every case (a request that loses the claim still saves the same places).
   const board = leaderboard || await loadRoomLeaderboard(progress);
   const ranked = markRoomRanks(room, progress, board);
+  if (!room?.id || !(await claimRoomRewards(room, progress))) return;
 
   for (const player of ranked) {
     const targetId = player.id;

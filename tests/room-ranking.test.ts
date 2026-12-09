@@ -115,7 +115,7 @@ describe('rankRoomPlayers (pure)', () => {
       _firstCorrectUserId: 1,
     }, Q, new Map(), TODAY);
     assert.deepEqual(ids(r), [1]);
-    assert.equal(r[0].earnedTrophies, 1);
+    assert.equal(r[0].earnedTrophies, 0); // a lone finisher gets no cup
     assert.equal(isRoomFinisher({ roundHistory: [1, 2, 3, 4, 5] }, Q), true);
   });
 });
@@ -128,6 +128,8 @@ const clone = (x: any) => JSON.parse(JSON.stringify(x));
 class Db {
   tables: Record<string, Row[]> = {};
   noStreakColumns = false;
+  /** Random delay before every query (to interleave concurrent requests). */
+  delayMs = 0;
   rows(t: string) { return (this.tables[t] ||= []); }
   from(t: string) { return new Qy(this, t); }
 }
@@ -135,12 +137,19 @@ class Qy {
   f: ((r: Row) => boolean)[] = []; op = 'select'; p: any; cols = '*';
   constructor(private db: Db, private t: string) {}
   select(c?: string) { if (this.op === 'select' && c) this.cols = c; return this; }
-  eq(c: string, v: any) { if (!c.includes('->')) this.f.push((r) => String(r[c]) === String(v)); return this; }
+  /** 'col', 'col->key' or 'col->>key' (JSON path, like PostgREST). */
+  static val(r: Row, c: string) {
+    const m = c.match(/^(\w+)->>?(\w+)$/);
+    return m ? r[m[1]]?.[m[2]] : r[c];
+  }
+  eq(c: string, v: any) { this.f.push((r) => String(Qy.val(r, c)) === String(v)); return this; }
+  is(c: string, v: any) { this.f.push((r) => (Qy.val(r, c) ?? null) === v); return this; }
   in(c: string, vs: any[]) { const s = (vs || []).map(String); this.f.push((r) => s.includes(String(r[c]))); return this; }
-  is() { return this; } match() { return this; } ilike() { return this; } limit() { return this; } order() { return this; } or() { return this; } neq() { return this; }
+  match() { return this; } ilike() { return this; } limit() { return this; } order() { return this; } or() { return this; } neq() { return this; }
   update(p: any) { this.op = 'update'; this.p = p; return this; }
   delete() { this.op = 'delete'; return this; }
   async run() {
+    if (this.db.delayMs) await new Promise((r) => setTimeout(r, Math.random() * this.db.delayMs));
     if (this.op === 'select' && this.db.noStreakColumns && /lastStreakDay/.test(this.cols)) {
       return { data: null, error: { code: '42703', message: 'column players.lastStreakDay does not exist' } };
     }
@@ -374,5 +383,159 @@ describe('the results screen shows the server order and rewards', () => {
   test('"من أنا؟": the results page adds no cup and no bonus', () => {
     const page = readFileSync(new URL('../src/pages/GroupGameResultsPage.tsx', import.meta.url), 'utf8');
     assert.match(page, /const isWhoAmIRoom = room\?\.gameMode === 'WHO_AM_I';\s*if \(isWhoAmIRoom\) return;/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Final cup rules: one test per scenario
+// ---------------------------------------------------------------------------
+const cups = (n: number) => Array.from({ length: n }, (_, i) => player(i + 1).cups);
+const pts = (n: number) => Array.from({ length: n }, (_, i) => player(i + 1).points);
+/** Ends an ASYNC room where every player answered all but the last question (finish-room). */
+const seedEndRoom = (scores: number[], extraProgress: Record<number, Row> = {}, players: Row[] = []) => {
+  db = new Db();
+  const pp: any = {};
+  scores.forEach((s, i) => {
+    const id = i + 1;
+    const lb = players.find((p) => p.id === id) || {};
+    db.rows('players').push({ id, name: 'P' + id, username: 'p' + id, points: 0, cups: 0, streak: 0, lastStreakDay: null, ...lb });
+    pp[String(id)] = { name: 'P' + id, basePoints: s, score: s, correctCount: 0, answersCount: Q - 1, ...(extraProgress[id] || {}) };
+  });
+  db.rows('rooms').push({ id: 'r', status: 'PLAYING', transitionMode: 'ASYNC', player1Id: 1, questionCount: Q, currentQuestionIndex: Q - 1, currentAnswers: {}, playersProgress: pp, challengeIds: [] });
+};
+const endRoom = () => call({ action: 'finish-room', roomId: 'r', playerId: 1 });
+
+describe('final cup rules (scenario table)', () => {
+  test('S1 one finisher (one withdrew, one did not finish): no cup', async () => {
+    const scores = [50, 40, 30];
+    seedRoom(scores, [], {}, {
+      1: { isAbandoned: true, status: 'abandoned' },
+      2: { answersCount: 2, progress: 40 }, // has a finishTime but did not answer every question
+    });
+    await finishLast(scores);
+    assert.equal(room().status, 'FINISHED');
+    assert.deepEqual(cups(3), [0, 0, 0]);
+    assert.equal(prog(3).rank, 1);
+    assert.equal(prog(3).earnedTrophies, 0);
+    assert.equal(room().winnerId, 3);
+  });
+
+  test('S2 everybody withdrew / nobody finished: no cup, no winner', async () => {
+    seedEndRoom([30, 20], { 1: { isAbandoned: true, status: 'abandoned' }, 2: { isResigned: true } });
+    const res = await endRoom();
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(cups(2), [0, 0]);
+    assert.deepEqual(pts(2), [0, 0]);
+    assert.equal(room().winnerId ?? null, null);
+  });
+
+  test('S3 a room with one player from the start: no cup', async () => {
+    seedRoom([50]);
+    await finishLast([50]);
+    assert.equal(room().status, 'FINISHED');
+    assert.deepEqual(cups(1), [0]);
+    assert.equal(prog(1).rank, 1);
+    assert.equal(room().winnerId, 1);
+  });
+
+  test('S4 two tied at the top (> 0): a cup each', async () => {
+    seedRoom([40, 40]);
+    await finishLast([40, 40]);
+    assert.deepEqual(cups(2), [1, 1]);
+  });
+
+  test('S5 three tied at the top: a cup each', async () => {
+    seedRoom([20, 20, 20, 10]);
+    await finishLast([20, 20, 20, 10]);
+    assert.deepEqual(cups(4), [1, 1, 1, 0]);
+  });
+
+  test('S6 two tied on second place only: no cup for them', async () => {
+    seedRoom([50, 30, 30]);
+    await finishLast([50, 30, 30]);
+    assert.deepEqual(cups(3), [1, 0, 0]);
+  });
+
+  test('S7 a tie at the top with 0: no cup', async () => {
+    seedRoom([0, 0, 0]);
+    await finishLast([0, 0, 0]);
+    assert.deepEqual(cups(3), [0, 0, 0]);
+    assert.deepEqual([1, 2, 3].map((id) => prog(id).rank), [1, 2, 3]);
+  });
+
+  test('S8 a full tie (room + leaderboard): the id decides the places, both get a cup', async () => {
+    seedRoom([25, 25], [{ id: 1, points: 9, cups: 2, streak: 1 }, { id: 2, points: 9, cups: 2, streak: 1 }]);
+    await finishLast([25, 25]);
+    assert.deepEqual([prog(1).rank, prog(2).rank], [1, 2]);
+    assert.deepEqual(cups(2), [3, 3]);
+  });
+
+  test('S9 a player with no players row (deleted): ranking and rewards still work', async () => {
+    seedRoom([40, 40, 10], [{ id: 3, points: 50 }]);
+    db.tables.players = db.rows('players').filter((p) => p.id !== 2);
+    const res = await finishLast([40, 40, 10]);
+    assert.equal(res.statusCode, 200);
+    assert.equal(player(1).cups, 1);
+    assert.equal(prog(2).earnedTrophies, 1); // saved, but there is no row to give it to
+    assert.equal(db.rows('players').some((p) => p.id === 2), false); // nothing created
+    assert.deepEqual([prog(1).rank, prog(2).rank, prog(3).rank], [1, 2, 3]);
+  });
+
+  test('S10 a player who withdrew after answering some questions: not ranked, nothing given', async () => {
+    seedRoom([90, 30, 20], [], {}, { 1: { answersCount: 3, progress: 60, isAbandoned: true, status: 'abandoned' } });
+    await finishLast([90, 30, 20]);
+    assert.deepEqual(cups(3), [0, 1, 0]);
+    assert.equal(prog(1).rank, undefined);
+    assert.equal(room().winnerId, 2);
+  });
+
+  test('S11a the same room ended by two requests at the same time: rewards once', async () => {
+    seedEndRoom([60, 50, 40, 30, 20, 10]);
+    db.delayMs = 5;
+    const [a, b] = await Promise.all([endRoom(), endRoom()]);
+    db.delayMs = 0;
+    assert.equal(a.statusCode, 200);
+    assert.equal(b.statusCode, 200);
+    assert.deepEqual(cups(6), [1, 0, 0, 0, 0, 0]);
+    assert.deepEqual(pts(6), [30, 20, 10, 0, 0, 0]);
+    assert.equal(room().playersProgress.__rewardsGiven, true);
+    assert.equal(prog(1).rank, 1); // places kept by whichever write came last
+  });
+
+  test('S11b a room ended, then ended again: rewards once', async () => {
+    seedEndRoom([60, 50]);
+    await endRoom();
+    room().status = 'PLAYING'; // as if a late request read the room before it was finished
+    await endRoom();
+    assert.deepEqual(cups(2), [1, 0]);
+  });
+
+  test('S11c two last players finishing at the same time (submit-progress): rewards once', async () => {
+    seedRoom([40, 30, 20]);
+    room().playersProgress['2'] = { name: 'P2', score: 0, correctCount: 0 };
+    db.delayMs = 5;
+    await Promise.all([
+      call({ action: 'submit-progress', roomId: 'r', playerId: 2, progress: 100, isFinished: true, score: 30 }),
+      call({ action: 'submit-progress', roomId: 'r', playerId: 3, progress: 100, isFinished: true, score: 20 }),
+    ]);
+    db.delayMs = 0;
+    assert.equal(room().status, 'FINISHED');
+    assert.deepEqual(cups(3), [1, 0, 0]);
+  });
+
+  test('S12 "من أنا؟": no cup and no bonus', async () => {
+    seedRoom([60, 50, 40, 30, 20, 10], [], { gameMode: 'WHO_AM_I' });
+    await finishLast([60, 50, 40, 30, 20, 10]);
+    assert.deepEqual(cups(6), [0, 0, 0, 0, 0, 0]);
+    assert.deepEqual(pts(6), [0, 0, 0, 0, 0, 0]);
+  });
+
+  test('S13 6 players with ties on places 1-3: bonus by the shown place', async () => {
+    // 1 and 2 tie at 50 (2 leads the leaderboard), 3/4/5 tie at 40 (5 leads, then id)
+    seedRoom([50, 50, 40, 40, 40, 10], [{ id: 2, points: 100 }, { id: 5, points: 100 }]);
+    await finishLast([50, 50, 40, 40, 40, 10]);
+    assert.deepEqual([1, 2, 3, 4, 5, 6].map((id) => prog(id).rank), [2, 1, 4, 5, 3, 6]);
+    assert.deepEqual(cups(6), [1, 1, 0, 0, 0, 0]);
+    assert.deepEqual(pts(6), [20, 130, 0, 0, 110, 0]); // 2: 100+30, 1: +20, 5: 100+10
   });
 });
