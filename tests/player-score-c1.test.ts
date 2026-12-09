@@ -4,7 +4,8 @@
  *   - points 1..5 per request, gift (mystery_gift / daily_gift) up to 50;
  *   - totalPoints / score / cups / totalCups / trophiesCount / ownedCosmetics / powerUps /
  *     equippedNameColor are ignored;
- *   - challengeId gives +1 cup only for an existing, not yet completed challenge;
+ *   - challengeId is added to completedChallengeIds only if it exists and is new; it never gives
+ *     a cup (cups come only from group rooms, /api/1v1). No request to this endpoint raises cups;
  *   - streak only current + 1; certificates false -> true only; quranCompleted needs 100 challenges;
  *   - activeFrame: null or the frame of a certificate the player has;
  *   - room scores (roomId) are never written here;
@@ -162,10 +163,10 @@ describe('1) the ten callers keep working', () => {
     assert.deepEqual(changed(), { streak: 5 });
   });
 
-  test('AppContext addPoint (solo): +points, +1 cup for a new real challenge', async () => {
+  test('AppContext addPoint (solo): +points, new real challenge added, no cup', async () => {
     const res = await post({ ...who, points: 1, totalPoints: 999999, challengeId: 12 });
     assert.equal(res.statusCode, 200);
-    assert.deepEqual(changed(), { points: 101, cups: 4, completedChallengeIds: [11, 12] });
+    assert.deepEqual(changed(), { points: 101, completedChallengeIds: [11, 12] });
   });
 
   test('AppContext addPoint (room): +points, no challengeId, no cup', async () => {
@@ -189,13 +190,13 @@ describe('1) the ten callers keep working', () => {
     assert.deepEqual(changed(), { seerahCompleted: true, activeFrame: 'seerah' });
   });
 
-  test('AppContext saveScore (solo): +1 cup for a new challenge, no points', async () => {
+  test('AppContext saveScore (solo): new challenge added, no cup, no points', async () => {
     const res = await post({
       ...who, totalPoints: 999999, cups: 0, totalCups: 0, challengeId: 13, roomId: undefined, score: 999999,
       seerahCompleted: false, generalCompleted: false, quranCompleted: false,
     });
     assert.equal(res.statusCode, 200);
-    assert.deepEqual(changed(), { cups: 4, completedChallengeIds: [11, 13] });
+    assert.deepEqual(changed(), { completedChallengeIds: [11, 13] });
   });
 
   test('AppContext saveScore (in a room): 400 as before, nothing written', async () => {
@@ -277,13 +278,13 @@ describe('2-5) points and cups', () => {
 // 7) challengeId
 // ---------------------------------------------------------------------------
 describe('7) challengeId', () => {
-  test('existing and new: +1 cup and added to the list; repeated: nothing', async () => {
+  test('existing and new: added to the list, cups unchanged; repeated: nothing', async () => {
     await post({ ...who, challengeId: 12 });
-    assert.equal(alice().cups, 4);
+    assert.equal(alice().cups, 3);
     assert.deepEqual(alice().completedChallengeIds, [11, 12]);
     await post({ ...who, challengeId: 12 });
     await post({ ...who, challengeId: '12' });
-    assert.equal(alice().cups, 4);
+    assert.equal(alice().cups, 3);
     assert.deepEqual(alice().completedChallengeIds, [11, 12]);
   });
 
@@ -299,6 +300,14 @@ describe('7) challengeId', () => {
     }
     assert.equal(alice().cups, 3);
     assert.deepEqual(alice().completedChallengeIds, [11]);
+  });
+
+  test('a new challenge never gives a cup, even many of them with every other field', async () => {
+    for (const id of CHALLENGE_IDS) {
+      await post({ ...who, challengeId: id, cups: 1, totalCups: 50, trophiesCount: 50, points: 1, isReward: true, source: 'mystery_gift' });
+    }
+    assert.equal(alice().cups, 3);
+    assert.deepEqual(alice().completedChallengeIds, [11, 12, 13]);
   });
 });
 
@@ -472,5 +481,33 @@ describe('16) fields sent by the app', () => {
     assert.equal(found.length, 10, `expected the 10 POST callers, found ${found.length}`);
     const unknown = found.map((f) => ({ where: f.where, extra: f.keys.filter((k) => !KNOWN_FIELDS.has(k)) })).filter((f) => f.extra.length);
     assert.deepEqual(unknown, []);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Cups come only from group rooms: no path in player-score writes cups
+// ---------------------------------------------------------------------------
+describe('no player-score path raises cups', () => {
+  test('source: the POST handler never writes cups', () => {
+    const src = readFileSync(join(import.meta.dirname, '..', 'api/player-score.ts'), 'utf8');
+    const post = src.slice(src.indexOf("if (req.method !== 'POST')"));
+    assert.doesNotMatch(post, /updateData\.cups|\bcups\s*:/);
+  });
+
+  test('behaviour: every caller body (and the room branch) leaves cups unchanged', async () => {
+    const bodies = [
+      { ...who, points: 40, rewardPoints: 40, isReward: true, source: 'mystery_gift', totalPoints: 1 },
+      { ...who, streak: 5, streakCount: 5, totalPoints: 1 },
+      { ...who, points: 1, totalPoints: 1, challengeId: 12 },
+      { ...who, score: 1, totalPoints: 1, streak: 6, streakCount: 6, totalCups: 99, trophiesCount: 99, seerahCompleted: true, activeFrame: 'seerah' },
+      { ...who, totalPoints: 1, cups: 1, totalCups: 99, challengeId: 13, score: 1, quranCompleted: true },
+      { roomId: 'room-1', playerId: 1, score: 99 },
+      { ...who, cups: 5 },
+    ];
+    for (const b of bodies) {
+      const res = await post(b);
+      assert.equal(res.statusCode, 200);
+    }
+    assert.equal(alice().cups, 3);
   });
 });

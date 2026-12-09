@@ -11,8 +11,9 @@ import { enforcePlayerActor, type ActorSpec } from './_lib/playerAuth.js';
  * A field that is not allowed is ignored silently (still 200), so old app versions keep working.
  *   points            1..MAX_POINTS_PER_REQUEST per request (whole numbers only).
  *   gift              only source 'mystery_gift' / 'daily_gift'; at most MAX_GIFT_POINTS.
- *   challengeId       +1 cup and added to completedChallengeIds, only if the id exists in
- *                     `challenges` and is not completed yet.
+ *   challengeId       added to completedChallengeIds, only if the id exists in `challenges` and
+ *                     is not completed yet. Never a cup: cups come only from group rooms
+ *                     (/api/1v1, first place).
  *   streak            only current + 1.
  *   seerah/general    false -> true only (a certificate is never taken away).
  *   quranCompleted    true only when the player has >= QURAN_COMPLETED_MIN completed challenges.
@@ -254,7 +255,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       updateData.points = Number(player.points || 0) + award;
     }
 
-    // Cups: only +1 for a real, not yet completed challenge. cups/totalCups/trophiesCount are ignored.
+    // Completed challenges: a real, not yet completed challenge is added (quranCompleted counts them).
+    // No cup here: cups come only from group rooms (/api/1v1). cups/totalCups/trophiesCount are ignored.
     const cId = positiveInt(challengeId);
     if (cId !== null && !completedIds.some(id => String(id) === String(cId))) {
       const { data: challenge } = await supabaseAdmin
@@ -264,7 +266,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .maybeSingle();
       if (challenge) {
         updateData.completedChallengeIds = [...completedIds, cId];
-        updateData.cups = Number(player.cups || 0) + 1;
       }
     }
 
