@@ -431,7 +431,9 @@ const KNOWN_FIELDS = new Set([
   // identity
   'username', 'name', 'playerId',
   // used
-  'points', 'rewardPoints', 'isReward', 'source', 'challengeId', 'streak', 'streakCount',
+  'points', 'rewardPoints', 'isReward', 'source', 'challengeId', 'dailyDone',
+  // old APKs only (the server ignores the number; the body shape marks the daily challenge)
+  'streak', 'streakCount',
   'seerahCompleted', 'generalCompleted', 'quranCompleted', 'activeFrame', 'roomId', 'score',
   // sent but ignored by the server
   'totalPoints', 'cups', 'totalCups', 'trophiesCount',

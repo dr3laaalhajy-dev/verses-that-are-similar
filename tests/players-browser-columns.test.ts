@@ -44,9 +44,6 @@ export const BROWSER_STREAK_COLUMNS = ['lastStreakDay', 'bestStreak'] as const;
 /** The exact columns the browser reads from players (select + filter columns). */
 export const BROWSER_PLAYER_COLUMNS = [...BROWSER_PLAYER_COLUMNS_07, ...BROWSER_STREAK_COLUMNS] as const;
 
-/** Granted by 08 but not read by the app yet (the app starts reading them in the UI stage). */
-const GRANTED_NOT_READ_YET = new Set<string>(BROWSER_STREAK_COLUMNS);
-
 const FORBIDDEN = ['password'];
 
 const ROOT = join(import.meta.dirname, '..');
@@ -451,6 +448,6 @@ describe('browser reads only allow-listed players columns', () => {
 
   test('BROWSER_PLAYER_COLUMNS matches the code exactly (no unused column)', () => {
     const used = new Set(perQuery.flatMap(q => q.columns));
-    assert.deepEqual([...allowed].filter(c => !used.has(c) && !GRANTED_NOT_READ_YET.has(c)), []);
+    assert.deepEqual([...allowed].filter(c => !used.has(c)), []);
   });
 });

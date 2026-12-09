@@ -5,7 +5,7 @@ import { getOrGenerateUniquePlayerId } from './_lib/uniquePlayerId.js';
 import { compareLeaderboardUsers, LeaderboardUser } from './_lib/ranking.js';
 import { findPlayerRow, toSafePlayer } from './_lib/playerSecurity.js';
 import { enforcePlayerActor, type ActorSpec } from './_lib/playerAuth.js';
-import { dailyActivityUpdate, isDailyActivityBody, selectWithStreakColumns, shownStreak } from './_lib/playerStreak.js';
+import { dailyActivityUpdate, hasStreakColumns, isDailyActivityBody, selectWithStreakColumns, shownStreak } from './_lib/playerStreak.js';
 import { streakDayOf } from './_lib/streakDay.js';
 
 /**
@@ -96,6 +96,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               points: pPoints,
               cups: pCups,
               streak: pStreak,
+              ...(hasStreakColumns(player) ? { lastStreakDay: player.lastStreakDay ?? null } : {}),
               seerahCompleted: player.seerahCompleted,
               generalCompleted: player.generalCompleted,
               quranCompleted: player.quranCompleted,

@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Flame, X, Clock, AlertTriangle, ShieldCheck, Zap, ArrowLeft, Sparkles } from 'lucide-react';
-import { StreakInfo } from '../utils/streakManager';
+import { StreakInfo, STREAK_DEADLINE_TEXT } from '../utils/streakManager';
 
 interface StreakModalProps {
   isOpen: boolean;
@@ -112,7 +112,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
             {status === 'warning' && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-800 border border-amber-300 rounded-full text-xs font-black animate-pulse">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                <span>الشعلة طافية مؤقتاً (مهلة الإنقاذ!)</span>
+                <span>لم تُكمل تحدي اليوم بعد • الشعلة في خطر</span>
               </span>
             )}
 
@@ -125,9 +125,9 @@ export const StreakModal: React.FC<StreakModalProps> = ({
 
           {/* Countdown & Rule Box */}
           <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 text-right mb-5 space-y-2.5">
-            {status === 'active' && (
+            {status === 'active' && timeLeftFormatted && (
               <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
-                <span className="text-xs font-bold text-slate-500">ينتهي اليوم خلال:</span>
+                <span className="text-xs font-bold text-slate-500">أنجزت تحدي اليوم • تبقى الشعلة حتى منتصف ليل الغد (دمشق) خلال:</span>
                 <span className="text-base font-black text-orange-600 tabular-nums">
                   {timeLeftFormatted}
                 </span>
@@ -138,7 +138,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
               <div className="flex items-center justify-between pb-2 border-b border-amber-200 bg-amber-50/60 -mx-4 -mt-4 p-3 rounded-t-2xl">
                 <span className="text-xs font-bold text-amber-900 flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5 text-amber-600" />
-                  <span>الوقت المتبقي لإنقاذ الشعلة:</span>
+                  <span>الوقت المتبقي حتى منتصف الليل بتوقيت دمشق:</span>
                 </span>
                 <span className="text-base font-black text-amber-700 tabular-nums">
                   {timeLeftFormatted}
@@ -150,13 +150,13 @@ export const StreakModal: React.FC<StreakModalProps> = ({
               <div className="flex items-start gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong>نظام الاستمرار اليومي:</strong> تدوم الشعلة لمدة <strong>24 ساعة</strong> بعد كل تحدٍ مكتمل.
+                  <strong>نظام الاستمرار اليومي:</strong> كل يوم تُكمل فيه <strong>التحدي اليومي</strong> تزيد سلسلتك يوماً واحداً (مرة واحدة في اليوم).
                 </span>
               </div>
               <div className="flex items-start gap-2">
                 <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong>مهلة الإنقاذ (12 ساعة):</strong> إذا تأخرت أكثر من 24 ساعة، تنطفئ الشعلة مؤقتاً وتمنح مهلة 12 ساعة إضافية. إذا أنجزت التحدي خلالها تعود الشعلة للاشتعال فوراً ولا تفقد تقدمك!
+                  <strong>لا تفوّت يوماً:</strong> {STREAK_DEADLINE_TEXT}. إذا مرّ يوم كامل بلا تحدٍّ تنكسر السلسلة وتبدأ من جديد. اليوم يُحسب بتوقيت دمشق للجميع.
                 </span>
               </div>
             </div>
@@ -174,7 +174,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
               <Zap className="w-4 h-4 text-amber-300" />
               <span>
                 {isGracePeriod
-                  ? 'أنقذ الشعلة الآن عبر التحدي اليومي'
+                  ? 'أكمل تحدي اليوم الآن وحافظ على سلسلتك'
                   : 'الانتقال إلى التحدي اليومي'}
               </span>
               <ArrowLeft className="w-4 h-4" />

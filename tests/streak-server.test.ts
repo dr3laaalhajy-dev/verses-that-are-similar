@@ -224,6 +224,7 @@ describe('10) leaderboard', () => {
     assert.equal(byName.Old.streakCount, 0);
     assert.equal(byName.Manual.streak, 0);
     assert.equal(byName.Active.streak, 2);
+    assert.equal(byName.Active.lastStreakDay, day(-1), 'the app keeps the day to show the countdown');
     assert.equal(res.body.leaderboard[0].name, 'Active');
   });
 });
@@ -316,6 +317,24 @@ describe('13) source checks', () => {
     assert.deepEqual(offenders, []);
   });
 
+  test('the app no longer sends a streak number, and has no 36-hour rule left', () => {
+    const offenders: string[] = [];
+    for (const p of files(join(ROOT, 'src'))) {
+      const src = readFileSync(p, 'utf8');
+      const rel = relative(ROOT, p);
+      // Bodies POSTed to /api/player-score: no streak / streakCount key.
+      for (const m of src.matchAll(/['"`]\/api\/player-score['"`][\s\S]{0,200}?JSON\.stringify\(\{([\s\S]*?)\}\)/g)) {
+        if (/\b(streak|streakCount)\s*:/.test(m[1])) offenders.push(`${rel}: sends streak to player-score`);
+      }
+      if (/36\s*\*\s*60|TOTAL_ALLOWABLE_MS|GRACE_PERIOD_MS|quran_last_played_time['"]\s*,/.test(src) && !/streakManager\.ts$/.test(rel)) {
+        offenders.push(`${rel}: 36-hour rule`);
+      }
+    }
+    const manager = readFileSync(join(ROOT, 'src/utils/streakManager.ts'), 'utf8');
+    assert.doesNotMatch(manager, /GRACE_PERIOD_MS|TOTAL_ALLOWABLE_MS|36 hours/);
+    assert.deepEqual(offenders, []);
+  });
+
   test('player-score never takes the streak number from the body', () => {
     const src = readFileSync(join(ROOT, 'api/player-score.ts'), 'utf8');
     assert.doesNotMatch(src, /body\.(streak|streakCount)\b/);
@@ -347,6 +366,7 @@ describe('14) without the 08 columns nothing breaks', () => {
     const res = await call(scoreHandler, 'GET', { action: 'leaderboard' });
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.leaderboard[0].streak, 4);
+    assert.equal('lastStreakDay' in res.body.leaderboard[0], false);
     assert.ok(db.selects.some((c) => !c.includes('lastStreakDay')), 'second select without the columns');
   });
 

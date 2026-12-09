@@ -35,6 +35,7 @@ import {
 import { usePushNotifications } from '../../hooks/usePushNotifications';
 import { router } from '../../services/router';
 import { supabase } from '../../services/supabase';
+import { clearLocalStreak } from '../../utils/streakManager';
 import { AchievementsMilestoneTracker } from '../AchievementsMilestoneTracker';
 
 interface SettingsViewProps {
@@ -413,9 +414,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         localStorage.removeItem('quran_user_certificates');
         localStorage.removeItem('quran_total_points');
         localStorage.removeItem('quran_cups');
-        localStorage.removeItem('quran_streak');
-        localStorage.removeItem('quran_last_played');
-        localStorage.removeItem('quran_last_played_time');
+        clearLocalStreak();
         localStorage.removeItem('quran_daily_completed');
         localStorage.removeItem('quran_daily_mystery_gift');
       }

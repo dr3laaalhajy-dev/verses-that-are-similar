@@ -17,6 +17,11 @@ function apiServerPlugin(): Plugin {
         if (!req.url?.startsWith('/api/')) {
           return next();
         }
+        // api/_lib/* is never a route (Vercel ignores "_" folders). The app imports the shared
+        // streak rules from there, so Vite must serve those files as modules in dev.
+        if (req.url.startsWith('/api/_lib/')) {
+          return next();
+        }
 
         try {
           const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);

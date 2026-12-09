@@ -6,6 +6,7 @@
  */
 
 import { supabase } from './supabase';
+import { badgeStreak, withStreakColumnsFallback } from '../utils/streakDay';
 
 export interface UserMilestonesStats {
   ayah_100: number;          // إتمام 100 سؤال في تحدي إكمال الآية
@@ -319,12 +320,21 @@ export async function fetchUserMilestones(params?: {
         orParts.push(`name.eq.${target}`);
       });
 
-      const { data } = await supabase
-        .from('players')
-        .select('id, uniquePlayerId, username, name, completedChallengeIds, points, streak, seerahCompleted, generalCompleted, quranCompleted, activeFrame')
-        .or(orParts.join(','))
-        .limit(1)
-        .maybeSingle();
+      // "lastStreakDay" / "bestStreak" (08 SQL) when the database has them; else the old select.
+      const { data } = await withStreakColumnsFallback(
+        () => supabase
+          .from('players')
+          .select('id, uniquePlayerId, username, name, completedChallengeIds, points, streak, lastStreakDay, bestStreak, seerahCompleted, generalCompleted, quranCompleted, activeFrame')
+          .or(orParts.join(','))
+          .limit(1)
+          .maybeSingle(),
+        () => supabase
+          .from('players')
+          .select('id, uniquePlayerId, username, name, completedChallengeIds, points, streak, seerahCompleted, generalCompleted, quranCompleted, activeFrame')
+          .or(orParts.join(','))
+          .limit(1)
+          .maybeSingle()
+      );
 
       dbPlayer = data;
     }
@@ -340,10 +350,11 @@ export async function fetchUserMilestones(params?: {
         }
       }
 
-      if (typeof dbPlayer.streak === 'number') {
+      // The 30-day badge counts the best streak ever (bestStreak): it is not taken away after a break.
+      if (typeof dbPlayer.streak === 'number' || typeof dbPlayer.bestStreak === 'number') {
         stats.daily_streak_30 = isLocalUser
-          ? Math.max(stats.daily_streak_30, dbPlayer.streak)
-          : dbPlayer.streak;
+          ? Math.max(stats.daily_streak_30, badgeStreak(dbPlayer))
+          : badgeStreak(dbPlayer);
       }
       if (typeof dbPlayer.points === 'number') {
         stats.speed_1000 = isLocalUser
