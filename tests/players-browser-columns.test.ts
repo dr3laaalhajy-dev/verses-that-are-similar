@@ -20,8 +20,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-/** The exact columns the browser reads from players (select + filter columns). */
-export const BROWSER_PLAYER_COLUMNS = [
+/** The columns 07-players-lockdown.sql grants for reading (unchanged since 07). */
+export const BROWSER_PLAYER_COLUMNS_07 = [
   'id',
   'uniquePlayerId',
   'name',
@@ -37,6 +37,12 @@ export const BROWSER_PLAYER_COLUMNS = [
   'equippedNameColor',
   'createdAt',
 ] as const;
+
+/** Streak columns added by 08-streak-last-day.sql: the browser reads them, never writes them. */
+export const BROWSER_STREAK_COLUMNS = ['lastStreakDay', 'bestStreak'] as const;
+
+/** The exact columns the browser reads from players (select + filter columns). */
+export const BROWSER_PLAYER_COLUMNS = [...BROWSER_PLAYER_COLUMNS_07, ...BROWSER_STREAK_COLUMNS] as const;
 
 const FORBIDDEN = ['password'];
 
@@ -387,10 +393,26 @@ describe('browser reads only allow-listed players columns', () => {
       const m = sql.match(new RegExp(`GRANT\\s+${priv}\\s*\\(([^)]*)\\)\\s*ON\\s+public\\.players\\s+TO\\s+anon`, 'i'));
       return m ? m[1].split(',').map(c => c.trim().replace(/^"|"$/g, '')).sort() : null;
     };
-    assert.deepEqual(grant('SELECT'), [...BROWSER_PLAYER_COLUMNS].sort());
+    assert.deepEqual(grant('SELECT'), [...BROWSER_PLAYER_COLUMNS_07].sort());
     assert.deepEqual(grant('UPDATE'), [...BROWSER_PLAYER_UPDATE_COLUMNS].sort());
     assert.doesNotMatch(sql, /GRANT[^;]*\b(INSERT|DELETE)\b[^;]*TO\s+anon/i);
     assert.doesNotMatch(sql, /\bPOLICY\b/i);
+  });
+
+  test('08-streak-last-day.sql grants SELECT only on the streak columns, never UPDATE/INSERT', () => {
+    const sql = readFileSync(join(ROOT, 'supabase/hotfix/08-streak-last-day.sql'), 'utf8')
+      .replace(/--.*$/gm, '');
+    const grants = [...sql.matchAll(/GRANT\s+([A-Z, ]+?)\s*\(([^)]*)\)\s*ON\s+public\.players\s+TO\s+anon/gi)]
+      .map(m => ({ priv: m[1].trim().toUpperCase(), cols: m[2].split(',').map(c => c.trim().replace(/^"|"$/g, '')).sort() }));
+    assert.deepEqual(grants, [{ priv: 'SELECT', cols: [...BROWSER_STREAK_COLUMNS].sort() }]);
+    assert.doesNotMatch(sql, /GRANT[^;]*\b(INSERT|UPDATE|DELETE)\b[^;]*TO\s+anon/i);
+    assert.doesNotMatch(sql, /\bPOLICY\b/i);
+    for (const c of BROWSER_STREAK_COLUMNS) {
+      assert.match(sql, new RegExp(`ADD COLUMN IF NOT EXISTS "${c}"`));
+      assert.ok(!(BROWSER_PLAYER_UPDATE_COLUMNS as readonly string[]).includes(c), `${c} must not be writable by the browser`);
+    }
+    const rollback = readFileSync(join(ROOT, 'supabase/hotfix/08-streak-last-day-rollback.sql'), 'utf8');
+    for (const c of BROWSER_STREAK_COLUMNS) assert.match(rollback, new RegExp(`DROP COLUMN IF EXISTS "${c}"`));
   });
 
   test('BROWSER_PLAYER_UPDATE_COLUMNS matches the code exactly (no unused column)', () => {

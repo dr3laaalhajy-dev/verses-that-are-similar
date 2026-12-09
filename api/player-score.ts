@@ -4,6 +4,45 @@ import { handleCors } from './_lib/cors.js';
 import { getOrGenerateUniquePlayerId } from './_lib/uniquePlayerId.js';
 import { compareLeaderboardUsers, LeaderboardUser } from './_lib/ranking.js';
 import { findPlayerRow, toSafePlayer } from './_lib/playerSecurity.js';
+import { enforcePlayerActor, type ActorSpec } from './_lib/playerAuth.js';
+import { dailyActivityUpdate, hasStreakColumns, isDailyActivityBody, selectWithStreakColumns, shownStreak } from './_lib/playerStreak.js';
+import { streakDayOf } from './_lib/streakDay.js';
+
+/**
+ * Security sprint C1a — server rules for POST /api/player-score.
+ * A field that is not allowed is ignored silently (still 200), so old app versions keep working.
+ *   points            1..MAX_POINTS_PER_REQUEST per request (whole numbers only).
+ *   gift              only source 'mystery_gift' / 'daily_gift'; at most MAX_GIFT_POINTS.
+ *   challengeId       added to completedChallengeIds, only if the id exists in `challenges` and
+ *                     is not completed yet. Never a cup: cups come only from group rooms
+ *                     (/api/1v1, first place).
+ *   streak            owned by the server (calendar days in UTC, see _lib/streakDay.ts).
+ *                     Any streak number sent by the app is ignored. The daily challenge
+ *                     (dailyDone: true, or the old incrementStreak body without `score`) adds +1
+ *                     once per day; a missed day breaks it; reads show the effective streak.
+ *   seerah/general    false -> true only (a certificate is never taken away).
+ *   quranCompleted    true only when the player has >= QURAN_COMPLETED_MIN completed challenges.
+ *   activeFrame       null, or the frame of a certificate the player has.
+ *   ignored           totalPoints, score, cups, totalCups, trophiesCount, ownedCosmetics,
+ *                     powerUps, equippedNameColor; room scores (roomId) are saved by /api/1v1.
+ */
+export const MAX_POINTS_PER_REQUEST = 5;
+export const MAX_GIFT_POINTS = 50;
+export const QURAN_COMPLETED_MIN = 100;
+const GIFT_SOURCES = new Set(['mystery_gift', 'daily_gift']);
+
+/** With REQUIRE_PLAYER_TOKEN on, these identity fields must name the token's player. */
+export const SCORE_ACTOR_SPEC: ActorSpec = {
+  fields: { playerId: 'id', username: 'username', name: 'name' },
+};
+
+/** A whole number > 0 (numbers or numeric strings), else null. */
+function positiveInt(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+const isTrue = (v: unknown) => v === true || v === 'true';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (handleCors(req, res)) return;
@@ -21,12 +60,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('Expires', '0');
 
-        const { data: players, error } = await supabaseAdmin
-          .from('players')
-          .select('id, name, username, uniquePlayerId, points, cups, streak, seerahCompleted, generalCompleted, quranCompleted, activeFrame, equippedNameColor, isBlocked')
-          .order('updatedAt', { ascending: false });
+        // lastStreakDay / bestStreak are added when the database has them (08 SQL), so a broken
+        // streak shows (and ranks) as 0; without them the stored streak is used as before.
+        const { data: players, error } = await selectWithStreakColumns(
+          'id, name, username, uniquePlayerId, points, cups, streak, seerahCompleted, generalCompleted, quranCompleted, activeFrame, equippedNameColor, isBlocked',
+          (columns) => supabaseAdmin
+            .from('players')
+            .select(columns)
+            .order('updatedAt', { ascending: false })
+        );
 
         if (error) throw error;
+        const today = streakDayOf();
 
         const playerMap = new Map<string, LeaderboardUser>();
 
@@ -37,7 +82,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
           const pPoints = player.points || 0;
           const pCups = player.cups || 0;
-          const pStreak = player.streak || 0;
+          const pStreak = shownStreak(player, today);
 
           if (!playerMap.has(normalized)) {
             playerMap.set(normalized, {
@@ -51,6 +96,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               points: pPoints,
               cups: pCups,
               streak: pStreak,
+              ...(hasStreakColumns(player) ? { lastStreakDay: player.lastStreakDay ?? null } : {}),
               seerahCompleted: player.seerahCompleted,
               generalCompleted: player.generalCompleted,
               quranCompleted: player.quranCompleted,
@@ -156,61 +202,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ message: 'Method not allowed' });
   }
 
-  const { roomId, playerId, score, points, challengeId, seerahCompleted, generalCompleted, quranCompleted, activeFrame, name, username } = req.body;
+  // No effect while REQUIRE_PLAYER_TOKEN is off; when on, the identity fields must name the token's player.
+  const gate = await enforcePlayerActor(req, res, SCORE_ACTOR_SPEC);
+  if (!gate) return;
 
-  // 1. Handle Room-based Score Update
+  const body: any = req.body && typeof req.body === 'object' ? req.body : {};
+  const { roomId, playerId, score, points, challengeId, name, username } = body;
+
+  // 1. Room scores are saved by /api/1v1 only: nothing is written here.
+  //    Same 400 as before when fields are missing; otherwise 200 with the room as it is.
   if (roomId) {
     if (!playerId || score === undefined) {
       return res.status(400).json({ error: 'Missing required fields: roomId, playerId, or score' });
     }
-
     try {
       const { data: room, error: roomErr } = await supabaseAdmin
         .from('rooms')
         .select('*')
         .eq('id', roomId)
         .maybeSingle();
-
       if (roomErr || !room) return res.status(404).json({ error: 'Room not found' });
-
-      const player = await findPlayerRow(supabaseAdmin, {
-        id: playerId,
-        username: playerId,
-        name: playerId
-      });
-
-      if (!player) return res.status(404).json({ error: 'Player not found' });
-
-      let playersProgress = (room.playersProgress as any) || {};
-      if (!playersProgress[player.id]) {
-        playersProgress[player.id] = { name: player.name, joinedAt: Date.now() };
-      }
-      
-      playersProgress[player.id].score = score;
-      
-      const { data: updatedRoom, error: updateRoomErr } = await supabaseAdmin
-        .from('rooms')
-        .update({ playersProgress })
-        .eq('id', roomId)
-        .select()
-        .single();
-
-      if (updateRoomErr) throw updateRoomErr;
-
-      return res.status(200).json({ 
-        success: true, 
-        message: 'Score updated successfully',
-        room: updatedRoom 
-      });
+      return res.status(200).json({ success: true, message: 'Room scores are saved by /api/1v1', room });
     } catch (err: any) {
-      console.error('Room Score Update Error:', err);
-      return res.status(500).json({ error: 'Failed to update room score', message: err.message });
+      console.error('Room Score Read Error:', err);
+      return res.status(500).json({ error: 'Failed to read room', message: err.message });
     }
   }
 
   // 2. Single-player Score Update
-  const cleanU = (username || '').trim().replace(/^@+/, '');
-  const cleanN = (name || '').trim();
+  const cleanU = (typeof username === 'string' ? username : '').trim().replace(/^@+/, '');
+  const cleanN = (typeof name === 'string' ? name : '').trim();
   const numId = Number(playerId);
 
   if (!cleanU && !cleanN && (!numId || isNaN(numId))) {
@@ -232,74 +253,60 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(403).json({ error: 'تم حظر هذا الحساب من قِبل إدارة التطبيق' });
     }
 
-    let completedIds: number[] = [];
-    if (Array.isArray(player.completedChallengeIds)) {
-      completedIds = player.completedChallengeIds as number[];
-    }
-
+    const completedIds: any[] = Array.isArray(player.completedChallengeIds) ? player.completedChallengeIds : [];
     const updateData: any = {};
 
-    // 1. Points handling: strictly 1 point per correct answer for quizzes, full reward for gifts/chests
-    const isReward = Boolean(
-      req.body.isReward ||
-      req.body.source === 'mystery_gift' ||
-      req.body.source === 'daily_gift' ||
-      req.body.rewardPoints !== undefined ||
-      req.body.action === 'reward'
-    );
-    const rewardPointsVal = Number(req.body.rewardPoints || 0);
-    const addedPoints = Number(points || rewardPointsVal || 0);
-    const explicitTotalPoints = req.body.totalPoints !== undefined ? Number(req.body.totalPoints) : null;
-    const clientScore = req.body.score !== undefined ? Number(req.body.score) : null;
-    const currentPts = Number(player.points || 0);
-
-    if (addedPoints > 0) {
-      const pointsToAward = isReward ? addedPoints : Math.max(1, Math.min(addedPoints, 5));
-      const nextTotal = explicitTotalPoints !== null && !isNaN(explicitTotalPoints)
-        ? Math.max(currentPts + pointsToAward, explicitTotalPoints)
-        : currentPts + pointsToAward;
-      updateData.points = nextTotal;
-    } else if (explicitTotalPoints !== null && !isNaN(explicitTotalPoints)) {
-      updateData.points = Math.max(currentPts, explicitTotalPoints);
-    } else if (clientScore !== null && !isNaN(clientScore)) {
-      updateData.points = Math.max(currentPts, clientScore);
+    // Points: a gift (known source) up to MAX_GIFT_POINTS, otherwise 1..MAX_POINTS_PER_REQUEST.
+    // totalPoints and score are ignored: the server keeps the balance.
+    const isGift = GIFT_SOURCES.has(String(body.source ?? ''));
+    const requested = isGift
+      ? positiveInt(body.rewardPoints) ?? positiveInt(points)
+      : positiveInt(points) ?? positiveInt(body.rewardPoints);
+    if (requested !== null) {
+      const award = Math.min(requested, isGift ? MAX_GIFT_POINTS : MAX_POINTS_PER_REQUEST);
+      updateData.points = Number(player.points || 0) + award;
     }
 
-    // 2. Cups handling
-    const addedCups = req.body.cups !== undefined ? Number(req.body.cups) : 0;
-    const explicitTotalCups = req.body.totalCups !== undefined ? Number(req.body.totalCups) : (req.body.trophiesCount !== undefined ? Number(req.body.trophiesCount) : null);
-
-    let isNewChallenge = false;
-    if (challengeId !== undefined && challengeId !== null) {
-      const cId = Number(challengeId);
-      if (!isNaN(cId) && !completedIds.includes(cId)) {
-        isNewChallenge = true;
+    // Completed challenges: a real, not yet completed challenge is added (quranCompleted counts them).
+    // No cup here: cups come only from group rooms (/api/1v1). cups/totalCups/trophiesCount are ignored.
+    const cId = positiveInt(challengeId);
+    if (cId !== null && !completedIds.some(id => String(id) === String(cId))) {
+      const { data: challenge } = await supabaseAdmin
+        .from('challenges')
+        .select('id')
+        .eq('id', cId)
+        .maybeSingle();
+      if (challenge) {
         updateData.completedChallengeIds = [...completedIds, cId];
       }
     }
 
-    const currentCups = Number(player.cups || 0);
-    if (addedCups > 0) {
-      updateData.cups = currentCups + addedCups;
-    } else if (isNewChallenge) {
-      updateData.cups = currentCups + 1;
-    } else if (explicitTotalCups !== null && !isNaN(explicitTotalCups)) {
-      updateData.cups = explicitTotalCups;
+    // Streak: the number sent by the app is never used. The daily challenge adds +1 once per
+    // calendar day (UTC); a missed day restarts at 1. Nothing changes before the 08 SQL is run.
+    if (isDailyActivityBody(body)) {
+      const streakUpdate = dailyActivityUpdate(player);
+      if (streakUpdate) Object.assign(updateData, streakUpdate);
     }
 
-    // 3. Streak handling
-    const explicitStreak = req.body.streakCount !== undefined ? Number(req.body.streakCount) : (req.body.streak !== undefined ? Number(req.body.streak) : null);
-    if (explicitStreak !== null && !isNaN(explicitStreak)) {
-      updateData.streak = explicitStreak;
+    // Certificates: false -> true only.
+    if (isTrue(body.seerahCompleted) && !player.seerahCompleted) updateData.seerahCompleted = true;
+    if (isTrue(body.generalCompleted) && !player.generalCompleted) updateData.generalCompleted = true;
+    const completedCount = (updateData.completedChallengeIds ?? completedIds).length;
+    if (isTrue(body.quranCompleted) && !player.quranCompleted && completedCount >= QURAN_COMPLETED_MIN) {
+      updateData.quranCompleted = true;
     }
 
-    if (seerahCompleted !== undefined) updateData.seerahCompleted = Boolean(seerahCompleted);
-    if (generalCompleted !== undefined) updateData.generalCompleted = Boolean(generalCompleted);
-    if (quranCompleted !== undefined) updateData.quranCompleted = Boolean(quranCompleted);
-    if (activeFrame !== undefined) updateData.activeFrame = (activeFrame && activeFrame !== 'none' && activeFrame !== '') ? String(activeFrame) : null;
-    if (req.body.equippedNameColor !== undefined) updateData.equippedNameColor = req.body.equippedNameColor ? String(req.body.equippedNameColor) : null;
-    if (req.body.ownedCosmetics !== undefined && Array.isArray(req.body.ownedCosmetics)) updateData.ownedCosmetics = req.body.ownedCosmetics;
-    if (req.body.powerUps !== undefined && typeof req.body.powerUps === 'object') updateData.powerUps = req.body.powerUps;
+    // Frame: none, or the frame of a certificate the player has (after this update).
+    if (body.activeFrame !== undefined) {
+      const frame = body.activeFrame;
+      if (frame === null || frame === '' || frame === 'none') {
+        if (player.activeFrame !== null && player.activeFrame !== undefined) updateData.activeFrame = null;
+      } else if (frame === 'seerah' && (player.seerahCompleted || updateData.seerahCompleted)) {
+        updateData.activeFrame = 'seerah';
+      } else if (frame === 'general' && (player.generalCompleted || updateData.generalCompleted)) {
+        updateData.activeFrame = 'general';
+      }
+    }
 
     if (Object.keys(updateData).length > 0) {
       updateData.updatedAt = new Date().toISOString();

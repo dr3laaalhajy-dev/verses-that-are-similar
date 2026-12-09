@@ -4,6 +4,7 @@ import { getOrGenerateUniquePlayerId } from './_lib/uniquePlayerId.js';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
 import { isUsableLookupValue, escapeLikePattern, searchContains } from './_lib/playerSecurity.js';
 import { enforcePlayerActor, getActingPlayer, rejectUnlistedAction, type ActorSpec } from './_lib/playerAuth.js';
+import { badgeStreak, selectWithStreakColumns, withShownStreak } from './_lib/playerStreak.js';
 import { decideKhatmaPages, khatmaSummary, utcDay, type KhatmaRow } from './_lib/khatma.js';
 
 // Actions that act on behalf of a player (REQUIRE_PLAYER_TOKEN on): the acting player comes from
@@ -266,32 +267,37 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const cleanQ = q.replace(/^@+/, '');
-      const baseQuery = () => {
-        let q0 = supabaseAdmin
-          .from('players')
-          .select('id, name, username, uniquePlayerId, points, cups, streak, activeFrame, equippedNameColor, seerahCompleted, generalCompleted, quranCompleted')
-          .eq('isBlocked', false);
-        if (viewer) q0 = q0.neq('id', viewer.id);
-        return q0;
-      };
-
-      let players: any[] | null = null;
-      let error: any = null;
-      try {
-        if (/^MT-[A-Z0-9]{4}$/i.test(q)) {
-          const r = await baseQuery().ilike('uniquePlayerId', q).limit(15);
-          players = r.data;
-          error = r.error;
-        } else {
+      const searchPlayers = async (columns: string): Promise<{ data: any[] | null; error: any }> => {
+        const baseQuery = () => {
+          let q0 = supabaseAdmin
+            .from('players')
+            .select(columns)
+            .eq('isBlocked', false);
+          if (viewer) q0 = q0.neq('id', viewer.id);
+          return q0;
+        };
+        try {
+          if (/^MT-[A-Z0-9]{4}$/i.test(q)) {
+            const r = await baseQuery().ilike('uniquePlayerId', q).limit(15);
+            return { data: r.data, error: r.error };
+          }
           // Separate escaped .ilike() searches (no string-built .or()); _ ' etc. match literally
           const byUsername = await searchContains(baseQuery, ['username'], cleanQ, 15);
           const byName = await searchContains(baseQuery, ['name'], q, 15);
           const seen = new Set<number>();
-          players = [...byUsername, ...byName].filter(p => (seen.has(p.id) ? false : (seen.add(p.id), true))).slice(0, 15);
+          return { data: [...byUsername, ...byName].filter(p => (seen.has(p.id) ? false : (seen.add(p.id), true))).slice(0, 15), error: null };
+        } catch (e: any) {
+          return { data: null, error: e };
         }
-      } catch (e: any) {
-        error = e;
-      }
+      };
+
+      // Streak columns (08 SQL) when the database has them: a broken streak shows as 0.
+      const found = await selectWithStreakColumns(
+        'id, name, username, uniquePlayerId, points, cups, streak, activeFrame, equippedNameColor, seerahCompleted, generalCompleted, quranCompleted',
+        searchPlayers
+      );
+      const players: any[] | null = found.data ? found.data.map(p => withShownStreak(p)) : null;
+      const error: any = found.error;
       if (error) {
         console.warn('[Friends Search] Error:', error.message);
         return res.status(200).json({ results: [] });
@@ -520,12 +526,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const playerMap = new Map<number, any>();
       if (otherPlayerIds.size > 0) {
-        const { data: players } = await supabaseAdmin
-          .from('players')
-          .select('id, name, username, uniquePlayerId, points, cups, streak, activeFrame, equippedNameColor, seerahCompleted, generalCompleted, quranCompleted, createdAt')
-          .in('id', Array.from(otherPlayerIds));
+        const { data: players } = await selectWithStreakColumns(
+          'id, name, username, uniquePlayerId, points, cups, streak, activeFrame, equippedNameColor, seerahCompleted, generalCompleted, quranCompleted, createdAt',
+          (columns) => supabaseAdmin
+            .from('players')
+            .select(columns)
+            .in('id', Array.from(otherPlayerIds))
+        );
 
-        (players || []).forEach(p => playerMap.set(p.id, p));
+        (players || []).forEach((p: any) => playerMap.set(p.id, withShownStreak(p)));
       }
 
       const friends: any[] = [];
@@ -734,7 +743,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
-      if ((target.streak || 0) >= 30) {
+      // Best streak ever: the badge stays after the streak breaks (bestStreak, 08 SQL).
+      const streakForBadge = badgeStreak(target);
+      if (streakForBadge >= 30) {
         earnedCertificates.push({
           id: 'daily_streak_30',
           title: 'سلسلة 30 يوماً متتالية في التحدي اليومي',
@@ -766,7 +777,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           uniquePlayerId: target.uniquePlayerId,
           points: target.points || 0,
           cups: target.cups || 0,
-          streak: target.streak || 0,
+          streak: withShownStreak(target).streak || 0,
+          bestStreak: streakForBadge,
           activeFrame: target.activeFrame,
           equippedNameColor: target.equippedNameColor,
           seerahCompleted: target.seerahCompleted || false,

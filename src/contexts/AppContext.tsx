@@ -88,7 +88,16 @@ import { createRoomSetter, isCurrentRoom } from '../lib/roomState';
 import { friendsRealtimeService } from '../services/friendsRealtimeService';
 import { getRandomIslamicRoomQuestions, getTargetedIslamicQuestions, getTotalIslamicAvailableCount, getIslamicTopicAvailableCount } from '../utils/islamicChallengeHelper';
 import { islamicCategoriesList } from '../data/islamicCategories';
-import { calculateStreakInfo, StreakInfo, getTodayLocalDateStr } from '../utils/streakManager';
+import {
+  calculateStreakInfo,
+  StreakInfo,
+  getTodayLocalDateStr,
+  readLocalStreak,
+  saveServerStreak,
+  applyLocalDailyActivity,
+  clearLocalStreak,
+} from '../utils/streakManager';
+import { withStreakColumnsFallback } from '../utils/streakDay';
 import { LeaderboardUser, compareLeaderboardUsers, calculateHiddenRankingScore } from '../utils/leaderboardRanking';
 import { generateCompletionChallenges, generateSurahChallenges } from '../services/challengeGenerator';
 import { defaultChallenges } from '../data/defaultChallenges';
@@ -1991,7 +2000,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [streak, setStreak] = useState(0);
   const [lastPlayedDate, setLastPlayedDate] = useState('');
   const [isStreakModalOpen, setIsStreakModalOpen] = useState(false);
-  const [streakInfo, setStreakInfo] = useState<StreakInfo>(() => calculateStreakInfo(0, '', null));
+  const [streakInfo, setStreakInfo] = useState<StreakInfo>(() => {
+    const local = readLocalStreak();
+    return calculateStreakInfo(local.streak, local.lastStreakDay);
+  });
   const [incompleteChallenge, setIncompleteChallenge] = useState<{ index: number, mode: 'daily' | 'normal', surah: string } | null>(null);
   const [motivationalQuote, setMotivationalQuote] = useState(() => {
     return MOTIVATIONAL_HADITHS[Math.floor(Math.random() * MOTIVATIONAL_HADITHS.length)];
@@ -2027,17 +2039,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const savedPoints = localStorage.getItem('quran_total_points');
     if (savedPoints) setTotalPoints(parseInt(savedPoints));
 
+    // Recomputed every second from what the server sent (streak + lastStreakDay): a missed day
+    // shows 0 at UTC midnight, and the countdown moves. Nothing is written here.
     const syncStreak = () => {
-      const savedStreak = parseInt(localStorage.getItem('quran_streak') || '0');
-      const lastPlayed = localStorage.getItem('quran_last_played') || '';
-      const lastPlayedTimeStr = localStorage.getItem('quran_last_played_time');
-      const info = calculateStreakInfo(savedStreak, lastPlayed, lastPlayedTimeStr);
+      const local = readLocalStreak();
+      const info = calculateStreakInfo(local.streak, local.lastStreakDay);
       setStreak(info.streak);
       setLastPlayedDate(info.lastPlayedDate);
       setStreakInfo(info);
-      if (info.streak === 0 && savedStreak > 0) {
-        localStorage.setItem('quran_streak', '0');
-      }
     };
 
     syncStreak();
@@ -2052,41 +2061,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => clearInterval(interval);
   }, []);
 
+  /** Keeps the streak the server sent (stored value + lastStreakDay) and shows it. */
+  const applyStreakFromServer = useCallback((p: any) => {
+    const saved = saveServerStreak(p);
+    if (!saved) return;
+    const info = calculateStreakInfo(saved.streak, saved.lastStreakDay);
+    setStreak(info.streak);
+    setLastPlayedDate(info.lastPlayedDate);
+    setStreakInfo(info);
+  }, []);
+
+  /**
+   * The daily challenge was solved: the server adds +1 once per calendar day (UTC).
+   * The same rule is applied here at once, then replaced by the server's answer.
+   * No streak number is sent: the server ignores it.
+   */
   const incrementStreak = useCallback(() => {
     const today = getTodayLocalDateStr();
-    const nowTime = Date.now();
-    const savedLastPlayed = localStorage.getItem('quran_last_played') || lastPlayedDate || '';
-    const savedLastPlayedTimeStr = localStorage.getItem('quran_last_played_time');
-    const currentStreakVal = parseInt(localStorage.getItem('quran_streak') || String(streak || 0), 10);
+    const next = applyLocalDailyActivity();
 
-    const currentInfo = calculateStreakInfo(currentStreakVal, savedLastPlayed, savedLastPlayedTimeStr);
-
-    let newStreak = currentInfo.streak;
-
-    if (currentInfo.status === 'zero' || newStreak === 0) {
-      newStreak = 1;
-    } else if (currentInfo.status === 'warning') {
-      newStreak = currentInfo.streak + 1;
-    } else if (currentInfo.status === 'active') {
-      if (savedLastPlayed !== today) {
-        newStreak = currentInfo.streak + 1;
-      }
-    } else {
-      newStreak = Math.max(1, currentStreakVal + 1);
-    }
-
-    setStreak(newStreak);
-    setLastPlayedDate(today);
+    setStreak(next.streak);
+    setLastPlayedDate(next.lastStreakDay);
     setDailyCompleted(true);
     setIncompleteChallenge(null);
     localStorage.removeItem('quran_incomplete_challenge');
-    localStorage.setItem('quran_streak', newStreak.toString());
-    localStorage.setItem('quran_last_played', today);
-    localStorage.setItem('quran_last_played_time', nowTime.toString());
     localStorage.setItem('quran_daily_completed', today);
-
-    const updatedInfo = calculateStreakInfo(newStreak, today, nowTime.toString());
-    setStreakInfo(updatedInfo);
+    setStreakInfo(calculateStreakInfo(next.streak, next.lastStreakDay));
 
     if (playerUsername || playerName) {
       fetch('/api/player-score', {
@@ -2095,15 +2095,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         body: JSON.stringify({
           username: playerUsername,
           name: playerName,
-          streak: newStreak,
-          streakCount: newStreak,
-          totalPoints: totalPoints
+          dailyDone: true
         })
-      }).catch(err => console.error('Failed to sync streak to backend:', err));
+      })
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (data) applyStreakFromServer(data?.player || data?.user || data);
+      })
+      .catch(err => console.error('Failed to sync streak to backend:', err));
     }
 
-    return newStreak;
-  }, [streak, lastPlayedDate, playerUsername, playerName, totalPoints]);
+    return next.streak;
+  }, [playerUsername, playerName, applyStreakFromServer]);
 
   /**
    * Centralized point awarding function - strictly +1 point per correct answer across all challenges.
@@ -2150,36 +2153,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return nextVal;
   }, [playerUsername, playerName]);
 
+  // A solo win never touches the streak: only the daily challenge does (incrementStreak).
   const updateStatsAfterWin = useCallback(() => {
-    const today = getTodayLocalDateStr();
-    const nowTime = Date.now();
-    const savedLastPlayedTimeStr = localStorage.getItem('quran_last_played_time');
-    const savedStreak = parseInt(localStorage.getItem('quran_streak') || streak.toString(), 10);
-
-    const currentInfo = calculateStreakInfo(savedStreak, lastPlayedDate, savedLastPlayedTimeStr);
-
-    let newStreak = currentInfo.streak;
-
-    if (currentInfo.status === 'zero' || newStreak === 0) {
-      newStreak = 1;
-    } else if (currentInfo.status === 'warning') {
-      // Completed within the 12-hour grace period! Restores & increases streak!
-      newStreak = currentInfo.streak + 1;
-    } else if (currentInfo.status === 'active') {
-      if (lastPlayedDate !== today) {
-        newStreak = currentInfo.streak + 1;
-      }
-    }
-
-    setStreak(newStreak);
-    setLastPlayedDate(today);
-    localStorage.setItem('quran_streak', newStreak.toString());
-    localStorage.setItem('quran_last_played', today);
-    localStorage.setItem('quran_last_played_time', nowTime.toString());
-
-    const updatedInfo = calculateStreakInfo(newStreak, today, nowTime.toString());
-    setStreakInfo(updatedInfo);
-
     const hasSeerah = userCertificates.some(c => c.category === 'seerah');
     const hasGeneral = userCertificates.some(c => c.category === 'general');
     // Requirement 1: Keep null if user chose "no frame"
@@ -2196,8 +2171,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         name: playerName,
         score: totalPoints,
         totalPoints: totalPoints,
-        streak: newStreak,
-        streakCount: newStreak,
         totalCups: cups,
         trophiesCount: cups,
         seerahCompleted: hasSeerah,
@@ -2627,7 +2600,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             if (data?.user) {
               if (typeof data.user.points === 'number') setTotalPoints(data.user.points);
               if (typeof data.user.cups === 'number') setCups(data.user.cups);
-              if (typeof data.user.streak === 'number') setStreak(data.user.streak);
+              applyStreakFromServer(data.user);
             }
           }).catch(() => {})
         );
@@ -6227,10 +6200,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 setTotalPoints(pData.points);
                 localStorage.setItem('quran_total_points', pData.points.toString());
               }
-              if (typeof pData.streak === 'number') {
-                setStreak(pData.streak);
-                localStorage.setItem('quran_streak', pData.streak.toString());
-              }
+              applyStreakFromServer(pData);
             }
           }
         } catch (err) {
@@ -6338,11 +6308,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             setTotalPoints(myPts);
             localStorage.setItem('quran_total_points', myPts.toString());
           }
-          const myStreak = myEntry.streakCount ?? myEntry.streak;
-          if (typeof myStreak === 'number') {
-            setStreak(myStreak);
-            localStorage.setItem('quran_streak', myStreak.toString());
-          }
+          applyStreakFromServer(myEntry);
         }
       }
     } catch (error) {
@@ -6372,12 +6338,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (pId && /^\d+$/.test(pId)) orParts.push(`id.eq.${pId}`);
 
       if (orParts.length > 0) {
-        const { data, error } = await supabase
-          .from('players')
-          .select('id, name, username, uniquePlayerId, points, cups, streak, seerahCompleted, generalCompleted, quranCompleted, completedChallengeIds, activeFrame, equippedNameColor')
-          .or(orParts.join(','))
-          .limit(1)
-          .maybeSingle();
+        // "lastStreakDay" / "bestStreak" (08 SQL) when the database has them; else the old select.
+        const { data, error } = await withStreakColumnsFallback(
+          () => supabase
+            .from('players')
+            .select('id, name, username, uniquePlayerId, points, cups, streak, lastStreakDay, bestStreak, seerahCompleted, generalCompleted, quranCompleted, completedChallengeIds, activeFrame, equippedNameColor')
+            .or(orParts.join(','))
+            .limit(1)
+            .maybeSingle(),
+          () => supabase
+            .from('players')
+            .select('id, name, username, uniquePlayerId, points, cups, streak, seerahCompleted, generalCompleted, quranCompleted, completedChallengeIds, activeFrame, equippedNameColor')
+            .or(orParts.join(','))
+            .limit(1)
+            .maybeSingle()
+        );
 
         if (!error && data) {
           user = data;
@@ -6439,10 +6414,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         localStorage.setItem('quran_total_cups', String(user.cups));
         localStorage.setItem('quran_cups', String(user.cups));
       }
-      if (typeof user.streak === 'number') {
-        setStreak(user.streak);
-        localStorage.setItem('quran_streak', String(user.streak));
-      }
+      applyStreakFromServer(user);
       if (user.activeFrame !== undefined) {
         const frame = (user.activeFrame === 'seerah' || user.activeFrame === 'general') ? user.activeFrame : null;
         setActiveFrame(frame);
@@ -6661,9 +6633,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.removeItem('quran_user_certificates');
     localStorage.removeItem('quran_total_points');
     localStorage.removeItem('quran_cups');
-    localStorage.removeItem('quran_streak');
-    localStorage.removeItem('quran_last_played');
-    localStorage.removeItem('quran_last_played_time');
+    clearLocalStreak();
     localStorage.removeItem('quran_daily_completed');
     localStorage.removeItem('quran_daily_mystery_gift');
     localStorage.removeItem('quran_quiz_progress_seerah');
@@ -7499,6 +7469,7 @@ ${versesList}
     addPoint,
     streak, setStreak,
     streakInfo,
+    lastPlayedDate,
     motivationalQuote, setMotivationalQuote,
     isStreakModalOpen, setIsStreakModalOpen,
     userAchievement,

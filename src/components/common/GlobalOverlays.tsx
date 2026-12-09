@@ -126,7 +126,7 @@ export const GlobalOverlays: React.FC = () => {
                   )}
                 </div>
                 <span className="text-[7px] md:text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none block mt-0.5">
-                  {app.streakInfo.status === 'active' ? 'أيام متتالية' : app.streakInfo.status === 'warning' ? 'أوشكت على الانطفاء' : 'ابدأ اليوم'}
+                  {app.streakInfo.status === 'active' ? 'أيام متتالية' : app.streakInfo.status === 'warning' ? 'أكمل تحدي اليوم' : 'ابدأ اليوم'}
                 </span>
               </div>
             </div>

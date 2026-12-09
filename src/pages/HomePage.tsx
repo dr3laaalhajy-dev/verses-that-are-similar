@@ -14,6 +14,7 @@ import { getNearestOccasion } from '../services/IslamicOccasionsService';
 import { quranData } from '../services/QuranRepository';
 import { pageBoundaries, juzStartPages } from '../services/PageRepository';
 import { useKhatmaView } from '../hooks/useKhatma';
+import { getTodayStreakDay, STREAK_DEADLINE_TEXT } from '../utils/streakManager';
 
 export interface HomePageProps {
   activeRunningRoom: any;
@@ -864,14 +865,14 @@ export const HomePage: React.FC<HomePageProps> = ({
           آخر نشاط:{' '}
           <strong className="text-slate-600 dark:text-regalGold-200 font-bold">
             {lastPlayedDate
-              ? lastPlayedDate === new Date().toISOString().split('T')[0]
+              ? lastPlayedDate === getTodayStreakDay()
                 ? 'اليوم'
                 : lastPlayedDate
               : 'لم يبدأ بعد'}
           </strong>
         </span>
         <span className="text-[11px] text-emerald-700/80 dark:text-holyEmerald-400 font-bold hidden sm:inline">
-          انقر على شعلة الزاوية لمعرفة نظام الـ 24 ساعة ومهلة الإنقاذ 🔥
+          {STREAK_DEADLINE_TEXT} 🔥
         </span>
       </div>
 
@@ -908,14 +909,14 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] bg-amber-500 text-white font-black px-2 py-0.5 rounded-full animate-pulse">
-                    مهلة إنقاذ الشعلة: متبقي {streakInfo?.timeLeftFormatted}
+                    حتى منتصف الليل بالتوقيت العالمي (UTC): متبقي {streakInfo?.timeLeftFormatted}
                   </span>
                 </div>
                 <h4 className="font-black text-amber-950 dark:text-regalGold-100 text-sm sm:text-base mt-1">
-                  شعلتك انطفأت مؤقتاً! أنقذ سلسلتك الآن
+                  شعلتك في خطر! لم تُكمل تحدي اليوم بعد
                 </h4>
                 <p className="text-xs text-amber-900/80 dark:text-regalGold-300/80 font-bold mt-0.5">
-                  أكمل التحدي اليومي قبل انتهاء المهلة لتعود الشعلة للاشتعال فوراً ولا تفقد تقدمك!
+                  {STREAK_DEADLINE_TEXT}، وإلا تنكسر السلسلة وتبدأ من جديد.
                 </p>
               </div>
             </div>

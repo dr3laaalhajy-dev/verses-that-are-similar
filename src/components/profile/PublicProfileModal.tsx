@@ -8,6 +8,7 @@ import { CertificateModal } from '../CertificateModal';
 import { CompletedAchievement } from '../../services/milestoneProgressService';
 import { useAchievements } from '../../hooks/useAchievements';
 import { supabase } from '../../services/supabase';
+import { badgeStreak, withShownStreak, withStreakColumnsFallback } from '../../utils/streakDay';
 
 export interface PublicProfileModalProps {
   isOpen: boolean;
@@ -107,15 +108,25 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         if (targetPlayer.name) orParts.push(`name.eq.${targetPlayer.name}`);
 
         if (orParts.length > 0) {
-          const { data: dbData, error: dbErr } = await supabase
-            .from('players')
-            .select('id, name, username, uniquePlayerId, points, cups, streak, activeFrame, equippedNameColor, seerahCompleted, generalCompleted, quranCompleted, completedChallengeIds, createdAt')
-            .or(orParts.join(','))
-            .limit(1)
-            .maybeSingle();
+          // "lastStreakDay" / "bestStreak" (08 SQL) when the database has them; else the old select.
+          const { data: dbData, error: dbErr } = await withStreakColumnsFallback(
+            () => supabase
+              .from('players')
+              .select('id, name, username, uniquePlayerId, points, cups, streak, lastStreakDay, bestStreak, activeFrame, equippedNameColor, seerahCompleted, generalCompleted, quranCompleted, completedChallengeIds, createdAt')
+              .or(orParts.join(','))
+              .limit(1)
+              .maybeSingle(),
+            () => supabase
+              .from('players')
+              .select('id, name, username, uniquePlayerId, points, cups, streak, activeFrame, equippedNameColor, seerahCompleted, generalCompleted, quranCompleted, completedChallengeIds, createdAt')
+              .or(orParts.join(','))
+              .limit(1)
+              .maybeSingle()
+          );
 
           if (!dbErr && dbData) {
-            fetchedPlayer = dbData;
+            // A broken streak (a whole day missed) shows as 0.
+            fetchedPlayer = withShownStreak(dbData);
           }
 
           // Fetch dynamic certificates from certificates table
@@ -425,18 +436,19 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         });
       }
 
-      // 4. Daily Streak (30 days)
-      if ((p.streak || 0) >= 30) {
+      // 4. Daily Streak (30 days): from the best streak ever, so the badge stays after a break.
+      const bestStreak = badgeStreak(p);
+      if (bestStreak >= 30) {
         addCert({
           id: 'daily_streak_30',
           title: 'سلسلة 30 يوماً متتالية في التحدي اليومي',
           category: 'المثابرة والهمة',
           scope: 'الشهر القرآني المبارك',
-          score: `${p.streak} يوماً`,
+          score: `${bestStreak} يوماً`,
           icon: '🔥',
           rank: 'فارس المداومة',
           target: 30,
-          userProgress: p.streak,
+          userProgress: bestStreak,
           targetGoal: 30,
           serial: `MTN-DAILY_STREAK_30-${serialSuffix}`
         });

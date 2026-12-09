@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { withShownStreak } from './playerStreak.js';
 
 /**
  * Hotfix helpers: password hashing/verification, safe player serialization,
@@ -78,6 +79,8 @@ export const SAFE_PLAYER_FIELDS = [
   'points',
   'cups',
   'streak',
+  'lastStreakDay',
+  'bestStreak',
   'completedChallengeIds',
   'seerahCompleted',
   'generalCompleted',
@@ -91,11 +94,16 @@ export const SAFE_PLAYER_FIELDS = [
   'updatedAt',
 ] as const;
 
+/**
+ * Safe copy of a player row. `streak` is the effective streak (0 once a whole day was missed)
+ * when the row has "lastStreakDay" (08 SQL); before that the stored value is passed as it is.
+ */
 export function toSafePlayer(row: any): any {
   if (!row || typeof row !== 'object') return row;
+  const source = withShownStreak(row);
   const out: Record<string, unknown> = {};
   for (const key of SAFE_PLAYER_FIELDS) {
-    if (Object.prototype.hasOwnProperty.call(row, key)) out[key] = row[key];
+    if (Object.prototype.hasOwnProperty.call(source, key)) out[key] = source[key];
   }
   return out;
 }
