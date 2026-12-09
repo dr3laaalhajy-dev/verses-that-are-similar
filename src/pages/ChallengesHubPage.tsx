@@ -66,7 +66,7 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
         const data = await res.json();
         if (isMounted && res.ok && data && data.id && (data.status === 'PLAYING' || data.status === 'WAITING' || data.status === 'active')) {
           const myId = String(userId || activeUser);
-          const pProgress = data.playersProgress ? (data.playersProgress[myId] || Object.values(data.playersProgress).find((p: any) => p.name === activeUser || p.username === activeUser)) : null;
+          const pProgress = data.playersProgress ? (data.playersProgress[myId] || Object.entries(data.playersProgress).find(([k, p]: [string, any]) => !k.startsWith('__') && p && typeof p === 'object' && (p.name === activeUser || p.username === activeUser))?.[1]) : null;
           if (pProgress && (pProgress.hasLeft || pProgress.isResigned || pProgress.isAbandoned || pProgress.status === 'abandoned' || pProgress.finishTime)) {
             setQueriedActiveRoom(null);
             return;

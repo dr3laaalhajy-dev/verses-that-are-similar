@@ -130,6 +130,8 @@ class Db {
   noStreakColumns = false;
   /** Random delay before every query (to interleave concurrent requests). */
   delayMs = 0;
+  /** players id -> how many updates of that row fail with a database error. */
+  failUpdates: Record<number, number> = {};
   rows(t: string) { return (this.tables[t] ||= []); }
   from(t: string) { return new Qy(this, t); }
 }
@@ -154,6 +156,10 @@ class Qy {
       return { data: null, error: { code: '42703', message: 'column players.lastStreakDay does not exist' } };
     }
     const m = this.db.rows(this.t).filter((r) => this.f.every((f) => f(r)));
+    if (this.op === 'update' && this.t === 'players' && m.length && (this.db.failUpdates[m[0].id] || 0) > 0) {
+      this.db.failUpdates[m[0].id]--;
+      return { data: null, error: { message: 'network error (test)' } };
+    }
     if (this.op === 'update') m.forEach((r) => Object.assign(r, clone(this.p)));
     return { data: clone(m), error: null };
   }
@@ -171,10 +177,11 @@ before(async () => {
 });
 beforeEach(() => { delete process.env.REQUIRE_PLAYER_TOKEN; });
 
-const call = async (body: any) => {
+const call = async (body: any, method: 'POST' | 'GET' = 'POST') => {
   const res: any = { statusCode: 200, body: null, status(c: number) { this.statusCode = c; return this; }, json(b: any) { this.body = b; return this; }, setHeader() {} };
   const o = console.error, w = console.warn; console.error = console.warn = () => {};
-  try { await handler({ method: 'POST', body, query: {}, headers: {} }, res); } finally { console.error = o; console.warn = w; }
+  const req = method === 'GET' ? { method, body: undefined, query: body, headers: {} } : { method, body, query: {}, headers: {} };
+  try { await handler(req, res); } finally { console.error = o; console.warn = w; }
   return res;
 };
 
@@ -322,7 +329,7 @@ describe('api/1v1.ts gives the rewards by the shared ranking', () => {
 // ---------------------------------------------------------------------------
 /** What GroupGameResultsPage gets: getFullRoom participants + the saved playersProgress. */
 const screenPlayers = async () => {
-  const full = (await call({ action: 'poll', roomId: 'r', playerId: 1 })).body;
+  const full = (await call({ action: 'poll', roomId: 'r', playerId: 1 }, 'GET')).body;
   const progress = full?.playersProgress || room().playersProgress;
   const participants = full?.participants?.length ? full.participants : db.rows('players');
   return participants.map((p: any) => {
@@ -537,5 +544,102 @@ describe('final cup rules (scenario table)', () => {
     assert.deepEqual([1, 2, 3, 4, 5, 6].map((id) => prog(id).rank), [2, 1, 4, 5, 3, 6]);
     assert.deepEqual(cups(6), [1, 1, 0, 0, 0, 0]);
     assert.deepEqual(pts(6), [20, 130, 0, 0, 110, 0]); // 2: 100+30, 1: +20, 5: 100+10
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Room metadata in playersProgress ("__..." keys) is never a player
+// ---------------------------------------------------------------------------
+const META = {
+  __v: 'abc',
+  __rewardsGiven: false,
+  __rewardsFailed: [{ id: 99, cups: 1, points: 0 }],
+  __rematch: { nextRoomId: 'next', playAgainUsers: [{ id: 1 }] },
+  __kicked: [77],
+  __lastReaction: { emoji: '👍', playerId: 1, timestamp: 1 },
+  _firstCorrectUserId: 2,
+};
+
+describe('"__" keys in playersProgress change no ranking, count or display', () => {
+  test('pure ranking: same result with and without the metadata keys', () => {
+    const base = { 1: done(40), 2: done(40), 3: done(10) };
+    const board = toLeaderboardMap([{ id: 2, points: 5 }]);
+    assert.deepEqual(
+      rankRoomPlayers({ ...base, ...META, __rewardsGiven: true } as any, Q, board, TODAY),
+      rankRoomPlayers(base, Q, board, TODAY)
+    );
+  });
+
+  test('server: same ranks, cups, winner and player count with the metadata keys', async () => {
+    const run = async (withMeta: boolean) => {
+      seedRoom([40, 40, 10], [{ id: 2, points: 5 }]);
+      if (withMeta) Object.assign(room().playersProgress, clone({ ...META, __v: undefined }));
+      await finishLast([40, 40, 10]);
+      const full = (await call({ action: 'poll', roomId: 'r', playerId: 1 }, 'GET')).body;
+      return {
+        cups: cups(3),
+        ranks: [1, 2, 3].map((id) => prog(id).rank),
+        winnerId: room().winnerId,
+        participants: (full?.participants || []).map((p: any) => p.id).sort(),
+        totalParticipants: full?.totalParticipants,
+      };
+    };
+    const plain = await run(false);
+    const withMeta = await run(true);
+    assert.deepEqual(withMeta, plain);
+    assert.deepEqual(plain.participants, [1, 2, 3]);
+    assert.equal(plain.totalParticipants, 3);
+  });
+
+  test('server: the rewards flag stays in the room after the rewards', async () => {
+    seedRoom([40, 10]);
+    await finishLast([40, 10]);
+    assert.equal(room().playersProgress.__rewardsGiven, true);
+    assert.deepEqual(cups(2), [1, 0]);
+  });
+
+  test('screen: same order and rewards with the metadata keys', () => {
+    const progress: any = { 1: done(10, { rank: 2 }), 2: done(10, { rank: 1, earnedTrophies: 1 }), ...META, __rewardsGiven: true };
+    const players = [{ id: 1 }, { id: 2 }].map((p) => ({ ...p, score: progress[p.id].score, rank: progress[p.id].rank, ...savedRoomRewards(progress[p.id]) }));
+    assert.deepEqual(sortRoomResultPlayers(players).map((p) => p.id), [2, 1]);
+  });
+
+  test('every loop over playersProgress keys in api/1v1.ts skips the metadata keys (source)', () => {
+    const src = readFileSync(new URL('../api/1v1.ts', import.meta.url), 'utf8');
+    const lines = src.split('\n');
+    lines.forEach((line, i) => {
+      if (!/Object\.(keys|entries|values)\(\(?(room\.)?(updatedProgress|playersProgress|progress)\b/.test(line)) return;
+      const near = lines.slice(i, i + 3).join('\n');
+      assert.match(near, /isRoomPlayerKey/, `line ${i + 1} reads playersProgress without isRoomPlayerKey: ${line.trim()}`);
+    });
+    const hub = readFileSync(new URL('../src/pages/ChallengesHubPage.tsx', import.meta.url), 'utf8');
+    assert.doesNotMatch(hub, /Object\.values\(data\.playersProgress\)/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A reward that fails after the flag was written
+// ---------------------------------------------------------------------------
+describe('rewards that fail after the claim', () => {
+  test('a database error is retried: the reward is given once', async () => {
+    seedRoom([40, 10]);
+    db.failUpdates = { 1: 1 };
+    await finishLast([40, 10]);
+    assert.deepEqual(cups(2), [1, 0]);
+    assert.equal(room().playersProgress.__rewardsFailed, undefined);
+  });
+
+  test('failing every time: the others still get theirs, the failure is recorded, nothing is given twice', async () => {
+    seedEndRoom([50, 50, 10]);
+    db.failUpdates = { 1: Infinity };
+    await endRoom();
+    assert.deepEqual(cups(3), [0, 1, 0]);
+    assert.deepEqual(room().playersProgress.__rewardsFailed, [{ id: 1, cups: 1, points: 0 }]);
+    assert.equal(room().playersProgress.__rewardsGiven, true);
+    // the room is ended again later: still no second reward for player 2
+    db.failUpdates = {};
+    room().status = 'PLAYING';
+    await endRoom();
+    assert.deepEqual(cups(3), [0, 1, 0]);
   });
 });

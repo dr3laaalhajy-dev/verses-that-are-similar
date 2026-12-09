@@ -288,6 +288,7 @@ async function getFullRoom(roomId: string) {
 
   const progress: any = room.playersProgress || {};
   const playerIds: number[] = Object.keys(progress)
+    .filter(isRoomPlayerKey) // __v, __rematch, __rewardsGiven... are not players
     .map(id => parseInt(id))
     .filter(id => !isNaN(id));
 
@@ -1025,6 +1026,7 @@ async function applyRoomTrophies(
   const board = leaderboard || await loadRoomLeaderboard(progress);
   const ranked = markRoomRanks(room, progress, board);
   if (!room?.id || !(await claimRoomRewards(room, progress))) return;
+  const failed: { id: number; cups: number; points: number }[] = [];
 
   for (const player of ranked) {
     const targetId = player.id;
@@ -1032,27 +1034,49 @@ async function applyRoomTrophies(
     const bonusPoints = player.rankBonus;
 
     if (earnedTrophy <= 0 && bonusPoints <= 0) continue;
+    const result = await grantRoomReward(targetId, earnedTrophy, bonusPoints);
+    if (result === 'failed') failed.push({ id: targetId, cups: earnedTrophy, points: bonusPoints });
+  }
+
+  // The claim (__rewardsGiven) is kept: removing it could give the players who did get their
+  // reward a second one. A reward that still failed is recorded in the room for a manual fix.
+  if (failed.length > 0) {
+    console.error(`[applyRoomTrophies] room ${room.id}: rewards not given after retries:`, JSON.stringify(failed));
+    progress.__rewardsFailed = failed;
+    await updatePlayersProgress(String(room.id), (current) => { current.__rewardsFailed = failed }).catch(() => null);
+  }
+}
+
+/** Tries a player's room reward this many times (database / network error). */
+export const ROOM_REWARD_ATTEMPTS = 3;
+
+/**
+ * Adds a room reward to a player: 'ok', 'no-row' (deleted player: nothing to give) or 'failed'
+ * (every attempt hit a database error). Errors returned by Supabase are checked, not only thrown ones.
+ */
+async function grantRoomReward(targetId: number, cups: number, points: number): Promise<'ok' | 'no-row' | 'failed'> {
+  for (let attempt = 1; attempt <= ROOM_REWARD_ATTEMPTS; attempt++) {
     try {
-      const { data: p } = await supabaseAdmin
+      const { data: p, error: readError } = await supabaseAdmin
         .from('players')
         .select('cups, points')
         .eq('id', targetId)
         .maybeSingle();
+      if (readError) throw readError;
+      if (!p) return 'no-row';
 
-      if (p) {
-        const updateData: any = {};
-        if (earnedTrophy > 0) {
-          updateData.cups = (p.cups || 0) + earnedTrophy;
-        }
-        if (bonusPoints > 0) {
-          updateData.points = (p.points || 0) + bonusPoints;
-        }
-        await supabaseAdmin.from('players').update(updateData).eq('id', targetId);
-      }
-    } catch (e) {
-      console.error(`Failed to update rank-based rewards for player ${targetId}:`, e);
+      const updateData: any = {};
+      if (cups > 0) updateData.cups = (p.cups || 0) + cups;
+      if (points > 0) updateData.points = (p.points || 0) + points;
+      const { error: writeError } = await supabaseAdmin.from('players').update(updateData).eq('id', targetId);
+      if (writeError) throw writeError;
+      return 'ok';
+    } catch (e: any) {
+      console.error(`[applyRoomTrophies] reward for player ${targetId}, attempt ${attempt} failed:`, e?.message || e);
+      if (attempt < ROOM_REWARD_ATTEMPTS) await new Promise((r) => setTimeout(r, 100 * attempt));
     }
   }
+  return 'failed';
 }
 
 function evaluateQuestionScores(
@@ -1499,7 +1523,7 @@ async function handleAdvanceQuestion(req: VercelRequest, res: VercelResponse) {
       if (player) {
         const participants = Array.isArray(room.participants) ? room.participants : []
         // rooms has no participants column: players are the keys of playersProgress (and player2Id).
-        const progressKeys = Object.keys((room.playersProgress as any) || {})
+        const progressKeys = Object.keys((room.playersProgress as any) || {}).filter(isRoomPlayerKey)
         const isParticipant = (player.id === room.player1Id) || String(player.id) === String(room.player2Id) ||
           progressKeys.includes(String(player.id)) || participants.some((p: any) =>
           String(p.id) === String(player.id) ||
@@ -1939,6 +1963,7 @@ async function handleResign(req: VercelRequest, res: VercelResponse) {
       await supabaseAdmin.from('room_participants').delete().match({ room_id: room.id, name: player.name })
 
       const remainingGuestIds = Object.keys(playersProgress)
+        .filter(isRoomPlayerKey)
         .map(gid => parseInt(gid))
         .filter(gid => !isNaN(gid) && gid !== player.id)
 
@@ -2174,6 +2199,7 @@ async function handleKickPlayer(req: VercelRequest, res: VercelResponse) {
     let newPlayer2Id = room.player2Id
     if (room.player2Id != null && String(room.player2Id) === String(targetPlayer.id)) {
       const remainingGuestIds = Object.keys(playersProgress)
+        .filter(isRoomPlayerKey)
         .map(gid => parseInt(gid))
         .filter(gid => !isNaN(gid) && String(gid) !== String(room.player1Id))
       newPlayer2Id = remainingGuestIds.length > 0 ? remainingGuestIds[0] : null
