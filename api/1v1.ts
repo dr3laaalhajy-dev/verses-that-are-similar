@@ -300,11 +300,16 @@ async function getFullRoom(roomId: string) {
 
   let players: any[] = [];
   if (playerIds.length > 0) {
-    const { data: pData } = await supabaseAdmin
-      .from('players')
-      .select('id, name, username, activeFrame, seerahCompleted, generalCompleted')
-      .in('id', playerIds);
-    players = pData || [];
+    // points / cups / streak (+ lastStreakDay after the 08 SQL): browser-readable columns, used by
+    // the results screen to order players the server did not rank (same rule as the server).
+    const { data: pData } = await selectWithStreakColumns(
+      'id, name, username, activeFrame, seerahCompleted, generalCompleted, points, cups, streak',
+      columns => supabaseAdmin.from('players').select(columns).in('id', playerIds)
+    );
+    players = (pData || []).map((p: any) => {
+      const { bestStreak: _bestStreak, ...rest } = p;
+      return rest;
+    });
   }
 
   const playerMap = new Map(players.map(p => [p.id, p]));

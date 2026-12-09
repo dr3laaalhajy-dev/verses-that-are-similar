@@ -16,6 +16,7 @@ import {
   ROOM_RANK_BONUS,
 } from '../api/_lib/roomRanking.ts';
 import { streakDayOf } from '../api/_lib/streakDay.ts';
+import { sortRoomResultPlayers, savedRoomRewards } from '../src/lib/roomResults.ts';
 
 const Q = 5;
 const TODAY = '2026-12-10';
@@ -274,5 +275,74 @@ describe('api/1v1.ts gives the rewards by the shared ranking', () => {
     assert.doesNotMatch(apply + calc, /finishTime - b\.finishTime/);
     assert.doesNotMatch(apply, /bonusPoints = 50/);
     assert.equal(typeof streakDayOf(), 'string');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Results screen = server
+// ---------------------------------------------------------------------------
+/** What GroupGameResultsPage gets: getFullRoom participants + the saved playersProgress. */
+const screenPlayers = async () => {
+  const full = (await call({ action: 'poll', roomId: 'r', playerId: 1 })).body;
+  const progress = full?.playersProgress || room().playersProgress;
+  const participants = full?.participants?.length ? full.participants : db.rows('players');
+  return participants.map((p: any) => {
+    const prog = progress[String(p.id)] || {};
+    const isAbandoned = Boolean(prog.isAbandoned || prog.status === 'abandoned' || prog.isResigned || prog.isDisqualified || prog.hasLeft);
+    return {
+      ...p,
+      isAbandoned,
+      score: isAbandoned ? 0 : (prog.finalTotalScore ?? prog.score ?? 0),
+      rank: isAbandoned ? null : (typeof prog.rank === 'number' ? prog.rank : null),
+      ...savedRoomRewards({ ...prog, isAbandoned }),
+    };
+  });
+};
+
+describe('the results screen shows the server order and rewards', () => {
+  test('two tied at the top + 6 players: same order, cups and bonus as the server', async () => {
+    const scores = [40, 40, 30, 20, 10, 40];
+    seedRoom(scores, [{ id: 1, points: 10 }, { id: 2, points: 500 }, { id: 6, cups: 3 }]);
+    await finishLast(scores);
+    const shown = sortRoomResultPlayers(await screenPlayers());
+    assert.equal(shown[0].id, room().winnerId);
+    assert.deepEqual(shown.map((p: any) => p.id), [2, 6, 1, 3, 4, 5]); // 500 points > 3 cups (60) > 10 points
+    assert.deepEqual(shown.map((p: any) => p.earnedTrophies), [1, 1, 1, 0, 0, 0]);
+    assert.deepEqual(shown.map((p: any) => p.rankBonus), [30, 20, 10, 0, 0, 0]);
+    for (const p of shown) {
+      assert.equal(p.earnedTrophies, (player(p.id).cups || 0) - ([6].includes(p.id) ? 3 : 0));
+    }
+  });
+
+  test('a withdrawn player is last on the screen with no reward', async () => {
+    const scores = [99, 10, 5];
+    seedRoom(scores, [], {}, { 1: { isAbandoned: true, status: 'abandoned' } });
+    await finishLast(scores);
+    const shown = sortRoomResultPlayers(await screenPlayers());
+    assert.deepEqual(shown.map((p: any) => p.id), [2, 3, 1]);
+    assert.deepEqual(savedRoomRewards(shown[2]), { earnedTrophies: 0, rankBonus: 0 });
+  });
+
+  test('players without a saved rank follow the same shared rule (room points, leaderboard, id)', () => {
+    const shown = sortRoomResultPlayers([
+      { id: 5, score: 10, points: 0 },
+      { id: 4, score: 10, points: 300 },
+      { id: 2, score: 10, points: 0 },
+      { id: 9, score: 30 },
+    ]);
+    assert.deepEqual(shown.map((p) => p.id), [9, 4, 2, 5]);
+  });
+
+  test('getFullRoom gives only browser-readable leaderboard columns', () => {
+    const src = readFileSync(new URL('../api/1v1.ts', import.meta.url), 'utf8');
+    const fn = src.slice(src.indexOf('async function getFullRoom('), src.indexOf('let orderedChallenges'));
+    assert.match(fn, /'id, name, username, activeFrame, seerahCompleted, generalCompleted, points, cups, streak'/);
+    assert.match(fn, /selectWithStreakColumns\(/);
+    assert.match(fn, /bestStreak: _bestStreak/);
+  });
+
+  test('"من أنا؟": the results page adds no cup and no bonus', () => {
+    const page = readFileSync(new URL('../src/pages/GroupGameResultsPage.tsx', import.meta.url), 'utf8');
+    assert.match(page, /const isWhoAmIRoom = room\?\.gameMode === 'WHO_AM_I';\s*if \(isWhoAmIRoom\) return;/);
   });
 });
