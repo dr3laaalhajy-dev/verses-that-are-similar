@@ -87,6 +87,7 @@ function statementStart(src: string, pos: number): number {
 export interface PlayersQuery {
   file: string;
   line: number;
+  index: number; // offset of .from('players') in the file
   text: string; // the statement, plus later statements that continue the same query variable
 }
 
@@ -106,7 +107,7 @@ export function findPlayersQueries(src: string, file = '<inline>'): PlayersQuery
       const re = new RegExp(`(?:^|[^\\w$.])${v.replace(/\$/g, '\\$')}\\s*\\.[\\s\\S]*?(?:;|$)`, 'g');
       for (const f of follow.matchAll(re)) text += '\n' + f[0];
     }
-    out.push({ file, line: src.slice(0, at).split('\n').length, text });
+    out.push({ file, line: src.slice(0, at).split('\n').length, index: at, text });
   }
   return out;
 }
@@ -169,6 +170,102 @@ export function scanQuery(q: PlayersQuery, fileSrc: string, external: Record<str
   return { columns: [...new Set(columns)], problems };
 }
 
+/** The only columns the browser may UPDATE (the column-level UPDATE grant for anon). */
+export const BROWSER_PLAYER_UPDATE_COLUMNS = [
+  'seerahCompleted',
+  'generalCompleted',
+  'activeFrame',
+  'updatedAt',
+] as const;
+
+/** Keys of an object literal "{ a: 1, 'b': 2, c }"; null if it has a spread or computed key. */
+function objectLiteralKeys(body: string): string[] | null {
+  const parts: string[] = [];
+  let depth = 0;
+  let quote: string | null = null;
+  let cur = '';
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (quote) { cur += ch; if (ch === '\\') { cur += body[++i] ?? ''; } else if (ch === quote) quote = null; continue; }
+    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; cur += ch; continue; }
+    if ('([{'.includes(ch)) depth++;
+    if (')]}'.includes(ch)) depth--;
+    if (ch === ',' && depth === 0) { parts.push(cur); cur = ''; continue; }
+    cur += ch;
+  }
+  if (cur.trim()) parts.push(cur);
+  const keys: string[] = [];
+  for (const p of parts) {
+    const kv = p.match(/^\s*(['"]?)([A-Za-z_$][\w$]*)\1\s*:/);
+    const shorthand = p.match(/^\s*([A-Za-z_$][\w$]*)\s*$/);
+    if (kv) keys.push(kv[2]);
+    else if (shorthand) keys.push(shorthand[1]);
+    else return null; // spread (...x) or [computed]
+  }
+  return keys;
+}
+
+/** Text between the '{' at `open` and its matching '}'. */
+function braceBody(src: string, open: number): string {
+  let depth = 0;
+  for (let i = open; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}' && --depth === 0) return src.slice(open + 1, i);
+  }
+  return src.slice(open + 1);
+}
+
+/**
+ * Keys written by `.update(name)`: the last `const/let name = { ... }` before `at`,
+ * plus `name.key = ...` assignments between that declaration and `at`. null if not found.
+ */
+function resolveObjectVariable(fileSrc: string, name: string, at: number): string[] | null {
+  const decls = [...fileSrc.slice(0, at).matchAll(new RegExp(`\\b(?:const|let|var)\\s+${name}\\b[^=;]*=\\s*\\{`, 'g'))];
+  if (!decls.length) return null;
+  const d = decls[decls.length - 1];
+  const open = d.index! + d[0].length - 1;
+  const keys = objectLiteralKeys(braceBody(fileSrc, open));
+  if (!keys) return null;
+  const between = fileSrc.slice(open, at);
+  for (const m of between.matchAll(new RegExp(`\\b${name}\\.([A-Za-z_$][\\w$]*)\\s*=(?!=)`, 'g'))) keys.push(m[1]);
+  for (const m of between.matchAll(new RegExp(`\\b${name}\\[\\s*(['"])(\\w+)\\1\\s*\\]\\s*=(?!=)`, 'g'))) keys.push(m[2]);
+  if (new RegExp(`\\b${name}\\[(?!\\s*['"])`).test(between)) return null; // name[variable] = ...
+  return [...new Set(keys)];
+}
+
+/** Columns one players query writes with .update(...), and problems (unresolvable payload). */
+export function scanUpdate(q: PlayersQuery, fileSrc: string, external: Record<string, string[]> = {}): ColumnScan {
+  const columns: string[] = [];
+  const problems: string[] = [];
+  const where = `${q.file}:${q.line}`;
+  for (const m of q.text.matchAll(/\.update\(\s*/g)) {
+    const rest = q.text.slice(m.index! + m[0].length);
+    if (rest.startsWith('{')) {
+      const keys = objectLiteralKeys(braceBody(rest, 0));
+      if (keys) columns.push(...keys); else problems.push(`${where}: .update({...}) with spread/computed key`);
+      continue;
+    }
+    const arg = (rest.match(/^([A-Za-z_$][\w$.]*)\s*\)/) ?? [])[1];
+    if (!arg) { problems.push(`${where}: .update(...) argument not understood`); continue; }
+    if (arg in external) { columns.push(...external[arg]); continue; }
+    const keys = arg.includes('.') ? null : resolveObjectVariable(fileSrc, arg, q.index);
+    if (keys) columns.push(...keys); else problems.push(`${where}: cannot resolve .update(${arg})`);
+  }
+  return { columns: [...new Set(columns)], problems };
+}
+
+/**
+ * .update() payloads built in another file (offlineSyncManager replays queued items):
+ *   - item.payload.playerUpdate: the CERTIFICATE item; IslamicQuiz.tsx builds it (const updateData).
+ *   - item.payload.updateData: the PLAYER_CHALLENGE item; nothing queues it today, adds no column.
+ */
+function externalUpdateSources(): Record<string, string[]> {
+  const quiz = readFileSync(join(SRC, 'components/IslamicQuiz.tsx'), 'utf8');
+  const at = quiz.indexOf('playerUpdate: updateData');
+  const cols = resolveObjectVariable(quiz, 'updateData', at) ?? [];
+  return { 'item.payload.playerUpdate': cols, 'item.payload.updateData': [] };
+}
+
 /**
  * .or() arguments built in another file (offlineSyncManager replays queued items):
  *   - item.payload.playerIdFilter: the CERTIFICATE item; IslamicQuiz.tsx builds it
@@ -184,17 +281,28 @@ function externalOrSources(): Record<string, string[]> {
 
 function scanSrc() {
   const external = externalOrSources();
+  const externalUpdates = externalUpdateSources();
   const perQuery: { where: string; columns: string[] }[] = [];
+  const perUpdate: { where: string; columns: string[] }[] = [];
+  const inserts: string[] = [];
   const problems: string[] = [];
+  const updateProblems: string[] = [];
   for (const path of listSourceFiles(SRC)) {
     const src = readFileSync(path, 'utf8');
     for (const q of findPlayersQueries(src, relative(ROOT, path))) {
+      const where = `${q.file}:${q.line}`;
       const r = scanQuery(q, src, external);
-      perQuery.push({ where: `${q.file}:${q.line}`, columns: r.columns });
+      perQuery.push({ where, columns: r.columns });
       problems.push(...r.problems);
+      if (/\.(insert|upsert)\s*\(/.test(q.text)) inserts.push(where);
+      if (/\.update\s*\(/.test(q.text)) {
+        const u = scanUpdate(q, src, externalUpdates);
+        perUpdate.push({ where, columns: u.columns });
+        updateProblems.push(...u.problems);
+      }
     }
   }
-  return { perQuery, problems };
+  return { perQuery, perUpdate, inserts, problems, updateProblems };
 }
 
 describe('scanner self-check (catches the bad cases)', () => {
@@ -231,11 +339,64 @@ describe('scanner self-check (catches the bad cases)', () => {
   test('unknown or() source is a problem', () => {
     assert.ok(scan(`const r = await supabase.from('players').select('id').or(mystery);`).problems.length > 0);
   });
+
+  const upd = (code: string) => {
+    const [q] = findPlayersQueries(code);
+    return scanUpdate(q, code);
+  };
+  test('update with an inline object: its keys', () => {
+    assert.deepEqual(upd(`await supabase.from('players').update({ password: h, 'points': 1 }).eq('id', 1);`).columns, ['password', 'points']);
+  });
+  test('update with a variable: declared keys plus later assignments', () => {
+    const code = `const d: any = { updatedAt: now };
+      if (x) d.cups = 5;
+      await supabase.from('players').update(d).eq('id', 1);`;
+    assert.deepEqual(upd(code).columns.sort(), ['cups', 'updatedAt']);
+  });
+  test('update with a spread or an unknown variable is a problem', () => {
+    assert.ok(upd(`const d = { ...x }; await supabase.from('players').update(d).eq('id', 1);`).problems.length > 0);
+    assert.ok(upd(`await supabase.from('players').update(mystery).eq('id', 1);`).problems.length > 0);
+  });
 });
 
 describe('browser reads only allow-listed players columns', () => {
-  const { perQuery, problems } = scanSrc();
+  const { perQuery, perUpdate, inserts, problems, updateProblems } = scanSrc();
   const allowed = new Set<string>(BROWSER_PLAYER_COLUMNS);
+  const updatable = new Set<string>(BROWSER_PLAYER_UPDATE_COLUMNS);
+
+  test('no INSERT / UPSERT on players from the browser', () => {
+    assert.deepEqual(inserts, []);
+  });
+
+  test('every .update() payload is understood (no spread, no unknown variable)', () => {
+    assert.ok(perUpdate.length >= 10, `found only ${perUpdate.length} updates`);
+    assert.deepEqual(updateProblems, []);
+  });
+
+  test('.update() writes only BROWSER_PLAYER_UPDATE_COLUMNS', () => {
+    const bad = perUpdate
+      .map(u => ({ where: u.where, extra: u.columns.filter(c => !updatable.has(c)) }))
+      .filter(u => u.extra.length > 0);
+    assert.deepEqual(bad, []);
+  });
+
+  test('07-players-lockdown.sql grants exactly these columns', () => {
+    const sql = readFileSync(join(ROOT, 'supabase/hotfix/07-players-lockdown.sql'), 'utf8')
+      .replace(/--.*$/gm, '');
+    const grant = (priv: string) => {
+      const m = sql.match(new RegExp(`GRANT\\s+${priv}\\s*\\(([^)]*)\\)\\s*ON\\s+public\\.players\\s+TO\\s+anon`, 'i'));
+      return m ? m[1].split(',').map(c => c.trim().replace(/^"|"$/g, '')).sort() : null;
+    };
+    assert.deepEqual(grant('SELECT'), [...BROWSER_PLAYER_COLUMNS].sort());
+    assert.deepEqual(grant('UPDATE'), [...BROWSER_PLAYER_UPDATE_COLUMNS].sort());
+    assert.doesNotMatch(sql, /GRANT[^;]*\b(INSERT|DELETE)\b[^;]*TO\s+anon/i);
+    assert.doesNotMatch(sql, /\bPOLICY\b/i);
+  });
+
+  test('BROWSER_PLAYER_UPDATE_COLUMNS matches the code exactly (no unused column)', () => {
+    const used = new Set(perUpdate.flatMap(u => u.columns));
+    assert.deepEqual([...updatable].filter(c => !used.has(c)), []);
+  });
 
   test('the scan found the players queries in src', () => {
     assert.ok(perQuery.length >= 17, `found only ${perQuery.length} queries`);
