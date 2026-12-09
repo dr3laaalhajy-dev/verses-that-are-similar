@@ -4,7 +4,7 @@ import { supabaseAdmin } from './_lib/supabaseAdmin.js'
 import { findPlayerRow, toSafePlayer, selectByAnyEq } from './_lib/playerSecurity.js'
 import { enforcePlayerActor, enforceRoomOwner, getActingPlayer, rejectUnlistedAction, type ActorSpec } from './_lib/playerAuth.js'
 import { ABSENT_WAIT_MS } from './_lib/roomRules.js'
-import { isWhoAmIRoom, rankRoomPlayers, roomQuestionCount, toLeaderboardMap, type RoomLeaderboardRow } from './_lib/roomRanking.js'
+import { isWhoAmIRoom, rankRoomPlayers, roomQuestionCount, roomRewardQuestionCount, toLeaderboardMap, type RoomLeaderboardRow } from './_lib/roomRanking.js'
 import { selectWithStreakColumns } from './_lib/playerStreak.js'
 
 // Actions that act on behalf of a player: with REQUIRE_PLAYER_TOKEN on, the acting player comes
@@ -972,7 +972,8 @@ const finalizeRoomScores = calculateResults
  */
 function markRoomRanks(room: any, progress: Record<string, any>, leaderboard: Map<number, RoomLeaderboardRow>) {
   if (isWhoAmIRoom(room)) return [];
-  const ranked = rankRoomPlayers(progress, roomQuestionCount(room), leaderboard);
+  // Fewer than 10 real questions (challengeIds): places only, no cup and no bonus.
+  const ranked = rankRoomPlayers(progress, roomQuestionCount(room), leaderboard, undefined, roomRewardQuestionCount(room));
   for (const player of ranked) {
     const pKey = String(player.id);
     if (!progress[pKey]) continue;
@@ -1006,8 +1007,8 @@ async function claimRoomRewards(room: any, progress: Record<string, any>): Promi
 
 /**
  * Gives the room rewards once (shared rules: api/_lib/roomRanking.ts).
- *   - +1 cup to every finisher with the top room score, when 2+ players finished and the top
- *     score is above 0 (ties at the top all get one).
+ *   - +1 cup to every finisher with the top room score, when the room has 10+ questions, 2+
+ *     players finished and the top score is above 0 (ties at the top all get one).
  *   - 6+ finishers: +30 / +20 / +10 points for the shown places 1 / 2 / 3 (not for a score of 0).
  * Saves rank, earnedTrophies, rankBonus, isEligibleForBonus in playersProgress so every screen
  * shows exactly what was given. "من أنا؟" rooms get nothing here.

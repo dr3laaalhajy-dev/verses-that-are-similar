@@ -9,6 +9,7 @@ import { useApp } from '../contexts/AppContext';
 import { supabase } from '../services/supabase';
 import { joinRoomChannel } from '../lib/roomChannel';
 import { savedRoomRewards, sortRoomResultPlayers } from '../lib/roomResults';
+import { roomQuestionsAllowRewards } from '../../api/_lib/roomRanking';
 
 export interface GroupGameResultsPageProps {
   room: any;
@@ -82,6 +83,8 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
 
   // The server saves it: 6 or more players who finished every question.
   const isEligibleForBonus = sortedPlayers.some((p: any) => p.isEligibleForBonus === true);
+  // Fewer than 10 questions: no cup / bonus (server rule), a note on the card instead.
+  const tooFewQuestionsForCups = !roomQuestionsAllowRewards(room);
 
   // Smart Verification for Daily Mystery Gift & Rank-based Rewards sync
   useEffect(() => {
@@ -357,6 +360,7 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
             players={sortedPlayers}
             questionCount={room?.questionCount || 0}
             isEligibleForBonus={isEligibleForBonus}
+            tooFewQuestionsForCups={tooFewQuestionsForCups}
             isMe={(p: any) => p.name === playerName || (p.username && p.username === playerUsername)}
             onOpenProfile={(p: any) => app.handleOpenPlayerProfile(p)}
           >

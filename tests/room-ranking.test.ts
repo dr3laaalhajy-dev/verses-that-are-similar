@@ -17,8 +17,19 @@ import {
 } from '../api/_lib/roomRanking.ts';
 import { streakDayOf } from '../api/_lib/streakDay.ts';
 import { sortRoomResultPlayers, savedRoomRewards } from '../src/lib/roomResults.ts';
+import {
+  ROOM_MIN_QUESTIONS_FOR_REWARDS,
+  ROOM_MIN_QUESTIONS_WARNING,
+  ROOM_MIN_QUESTIONS_RESULTS_NOTE,
+  roomRewardQuestionCount,
+  roomQuestionsAllowRewards,
+  showRoomMinQuestionsWarning,
+} from '../api/_lib/roomRanking.ts';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import GroupResultsBoard from '../src/components/GroupResultsBoard.tsx';
 
-const Q = 5;
+const Q = 10; // ROOM_MIN_QUESTIONS_FOR_REWARDS: rooms below it give no reward (S14-S18)
 const TODAY = '2026-12-10';
 const done = (score: number, extra: Record<string, any> = {}) => ({ answersCount: Q, progress: 100, finalTotalScore: score, score, ...extra });
 const ids = (r: { id: number }[]) => r.map((p) => p.id);
@@ -116,7 +127,7 @@ describe('rankRoomPlayers (pure)', () => {
     }, Q, new Map(), TODAY);
     assert.deepEqual(ids(r), [1]);
     assert.equal(r[0].earnedTrophies, 0); // a lone finisher gets no cup
-    assert.equal(isRoomFinisher({ roundHistory: [1, 2, 3, 4, 5] }, Q), true);
+    assert.equal(isRoomFinisher({ roundHistory: Array.from({ length: Q }, (_, i) => i) }, Q), true);
   });
 });
 
@@ -641,5 +652,123 @@ describe('rewards that fail after the claim', () => {
     room().status = 'PLAYING';
     await endRoom();
     assert.deepEqual(cups(3), [0, 1, 0]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Minimum questions for the cup and the rank bonus (S14-S18)
+// ---------------------------------------------------------------------------
+/** Room with `n` questions (n challengeIds), every player finished but the last one. */
+const seedQuestions = (n: number, scores: number[], extraRoom: Row = {}) => {
+  seedRoom(scores, [], { questionCount: n, challengeIds: Array.from({ length: n }, (_, i) => 1000 + i), ...extraRoom });
+  for (const [k, p] of Object.entries(room().playersProgress) as [string, any][]) {
+    if (p && p.answersCount === Q) p.answersCount = n;
+  }
+};
+const finishQ = (n: number, scores: number[]) =>
+  call({ action: 'submit-progress', roomId: 'r', playerId: scores.length, progress: 100, isFinished: true, score: scores[scores.length - 1] });
+
+describe('minimum questions for rewards (S14-S18)', () => {
+  test('one shared constant: 10', () => {
+    assert.equal(ROOM_MIN_QUESTIONS_FOR_REWARDS, 10);
+    for (const f of ['../api/_lib/roomRanking.ts']) {
+      const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+      assert.equal((src.match(/= 10;/g) || []).length, 1);
+    }
+  });
+
+  test('the real count: challengeIds when present, else questionCount', () => {
+    assert.equal(roomRewardQuestionCount({ challengeIds: [1, 2, 3], questionCount: 12 }), 3);
+    assert.equal(roomRewardQuestionCount({ challengeIds: [], questionCount: 12 }), 12);
+    assert.equal(roomRewardQuestionCount({ questionCount: 9 }), 9);
+    assert.equal(roomQuestionsAllowRewards({ challengeIds: Array(10).fill({ id: 1 }) }), true);
+    assert.equal(roomQuestionsAllowRewards({ challengeIds: Array(9).fill(1), questionCount: 15 }), false);
+  });
+
+  test('S14 1 question: no cup, places stay', async () => {
+    seedQuestions(1, [40, 10]);
+    await finishQ(1, [40, 10]);
+    assert.equal(room().status, 'FINISHED');
+    assert.deepEqual(cups(2), [0, 0]);
+    assert.deepEqual([prog(1).rank, prog(2).rank], [1, 2]);
+    assert.equal(prog(1).earnedTrophies, 0);
+    assert.equal(room().winnerId, 1);
+  });
+
+  test('S15 9 questions: no cup', async () => {
+    seedQuestions(9, [40, 40, 10]);
+    await finishQ(9, [40, 40, 10]);
+    assert.deepEqual(cups(3), [0, 0, 0]);
+  });
+
+  test('S16 10 questions: normal rewards (cup to all tied at the top)', async () => {
+    seedQuestions(10, [40, 40, 10]);
+    await finishQ(10, [40, 40, 10]);
+    assert.deepEqual(cups(3), [1, 1, 0]);
+  });
+
+  test('S17 15 questions: normal rewards, 30/20/10 with 6 players', async () => {
+    seedQuestions(15, [60, 50, 40, 30, 20, 10]);
+    await finishQ(15, [60, 50, 40, 30, 20, 10]);
+    assert.deepEqual(cups(6), [1, 0, 0, 0, 0, 0]);
+    assert.deepEqual(pts(6), [30, 20, 10, 0, 0, 0]);
+  });
+
+  test('S18 9 questions with 6 players: no bonus and no cup, places stay', async () => {
+    seedQuestions(9, [60, 50, 40, 30, 20, 10]);
+    await finishQ(9, [60, 50, 40, 30, 20, 10]);
+    assert.deepEqual(cups(6), [0, 0, 0, 0, 0, 0]);
+    assert.deepEqual(pts(6), [0, 0, 0, 0, 0, 0]);
+    assert.deepEqual([1, 2, 3, 4, 5, 6].map((id) => prog(id).rank), [1, 2, 3, 4, 5, 6]);
+    assert.ok([1, 2, 3, 4, 5, 6].every((id) => prog(id).rankBonus === 0 && prog(id).isEligibleForBonus === false));
+  });
+
+  test('pure: fewer than 10 real questions -> no cup / bonus even when the finish count is higher', () => {
+    const p = { 1: done(50), 2: done(40), 3: done(30), 4: done(20), 5: done(10), 6: done(5) };
+    const r9 = rankRoomPlayers(p, Q, new Map(), TODAY, 9);
+    assert.ok(r9.every((x) => x.earnedTrophies === 0 && x.rankBonus === 0));
+    const r10 = rankRoomPlayers(p, Q, new Map(), TODAY, 10);
+    assert.deepEqual(r10.map((x) => x.rankBonus), [30, 20, 10, 0, 0, 0]);
+  });
+
+  test('create / settings warning: below 10 only, never for "من أنا؟", never blocks', () => {
+    assert.equal(ROOM_MIN_QUESTIONS_WARNING, 'جائزة الكأس تحتاج 10 أسئلة أو أكثر في التحدي الجماعي');
+    assert.equal(showRoomMinQuestionsWarning(1, false), true);
+    assert.equal(showRoomMinQuestionsWarning(9, false), true);
+    assert.equal(showRoomMinQuestionsWarning(10, false), false);
+    assert.equal(showRoomMinQuestionsWarning(15, false), false);
+    assert.equal(showRoomMinQuestionsWarning(5, true), false); // "من أنا؟"
+    assert.equal(showRoomMinQuestionsWarning(0, false), false); // nothing chosen yet
+    const page = readFileSync(new URL('../src/pages/GroupCreatePage.tsx', import.meta.url), 'utf8');
+    assert.match(page, /showRoomMinQuestionsWarning\(totalQuestions, isWhoAmISelected\) && \(/);
+    assert.match(page, /\{ROOM_MIN_QUESTIONS_WARNING\}/);
+    // the submit buttons do not depend on it
+    const submit = page.slice(page.indexOf('const isSubmitDisabled'), page.indexOf('const isSubmitDisabled') + 400);
+    assert.doesNotMatch(submit, /ROOM_MIN_QUESTIONS|showRoomMinQuestionsWarning/);
+  });
+
+  test('results card: the note and no "+1 كأس" below 10 questions; normal card at 10+', () => {
+    const players = [
+      { id: 1, name: 'أ', score: 40, correctCount: 4, accuracy: 50, earnedTrophies: 1, rankBonus: 30, isAbandoned: false },
+      { id: 2, name: 'ب', score: 30, correctCount: 3, accuracy: 40, earnedTrophies: 0, rankBonus: 20, isAbandoned: false },
+    ];
+    const html = (props: any) => renderToStaticMarkup(React.createElement(GroupResultsBoard, { mode: 'race', players, questionCount: 9, isMe: () => false, ...props }));
+    const few = html({ tooFewQuestionsForCups: true });
+    assert.match(few, new RegExp(ROOM_MIN_QUESTIONS_RESULTS_NOTE));
+    assert.doesNotMatch(few, /\+1 كأس/);
+    assert.doesNotMatch(few, /بونص المركز/);
+    assert.doesNotMatch(few, /التحديات التي تضم أكثر من 5 لاعبين/);
+    const normal = html({ tooFewQuestionsForCups: false, isEligibleForBonus: true });
+    assert.doesNotMatch(normal, new RegExp(ROOM_MIN_QUESTIONS_RESULTS_NOTE));
+    assert.match(normal, /\+1 كأس/);
+    // "من أنا؟" card: never the note
+    const who = renderToStaticMarkup(React.createElement(GroupResultsBoard, { mode: 'who_am_i', players, questionCount: 3, tooFewQuestionsForCups: true, isMe: () => false } as any));
+    assert.doesNotMatch(who, new RegExp(ROOM_MIN_QUESTIONS_RESULTS_NOTE));
+  });
+
+  test('the results page passes the room rule to the card', () => {
+    const page = readFileSync(new URL('../src/pages/GroupGameResultsPage.tsx', import.meta.url), 'utf8');
+    assert.match(page, /const tooFewQuestionsForCups = !roomQuestionsAllowRewards\(room\);/);
+    assert.match(page, /tooFewQuestionsForCups=\{tooFewQuestionsForCups\}/);
   });
 });

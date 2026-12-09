@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Globe, Lock, Eye, EyeOff, Mic, CheckCircle, BookOpen, Sparkles, HelpCircle,
-  Check, ArrowLeft, Settings, X, AlertTriangle, Plus, Minus, SlidersHorizontal
+  Check, ArrowLeft, Settings, X, AlertTriangle, Plus, Minus, SlidersHorizontal, Trophy
 } from 'lucide-react';
 import { View } from '../types/challenges';
 import { ScopeSelector, JuzSurahSelector } from '../components/challenge/ScopeSelector';
@@ -13,6 +13,7 @@ import { normalizeSurahName } from '../utils/arabic';
 import { islamicCategoriesList } from '../data/islamicCategories';
 import { IslamicInfoSettingsForm } from '../components/challenge/IslamicInfoSettingsForm';
 import { WhoAmISettingsModal } from '../components/WhoAmISettingsModal';
+import { ROOM_MIN_QUESTIONS_WARNING, showRoomMinQuestionsWarning } from '../../api/_lib/roomRanking';
 
 export interface GroupCreatePageProps {
   mode?: 'create' | 'edit';
@@ -1111,6 +1112,18 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Fewer than 10 questions: the room gives no cup (it can still be created) */}
+          {showRoomMinQuestionsWarning(totalQuestions, isWhoAmISelected) && (
+            <div
+              data-testid="room-min-questions-warning"
+              role="note"
+              className="p-3 rounded-2xl bg-amber-500/10 border border-amber-400/40 text-xs md:text-sm text-amber-800 dark:text-amber-200 font-bold flex items-center gap-2"
+            >
+              <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>{ROOM_MIN_QUESTIONS_WARNING}</span>
+            </div>
+          )}
 
           {/* أزرار الحفظ والإنشاء النهائية */}
           <div className="pt-2 space-y-3">

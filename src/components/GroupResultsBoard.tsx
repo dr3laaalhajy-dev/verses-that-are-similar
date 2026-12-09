@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Trophy, Zap, Sparkles } from 'lucide-react';
+import { Trophy, Zap, Sparkles, Info } from 'lucide-react';
+import { ROOM_MIN_QUESTIONS_RESULTS_NOTE } from '../../api/_lib/roomRanking';
 
 /**
  * The "اكتمل السباق!" results card, shared by group challenges and "من أنا؟".
@@ -24,6 +25,8 @@ export interface GroupResultsBoardProps {
   questionCount: number;
   /** Rank bonus applies (race only: more than 5 players). */
   isEligibleForBonus?: boolean;
+  /** Race only: the room has fewer than 10 questions, so no cup and no bonus (a note is shown). */
+  tooFewQuestionsForCups?: boolean;
   /** This device's player ("(أنت)"). */
   isMe: (p: any) => boolean;
   onOpenProfile?: (p: any) => void;
@@ -67,12 +70,14 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
   players,
   questionCount,
   isEligibleForBonus = false,
+  tooFewQuestionsForCups = false,
   isMe,
   onOpenProfile,
   title = 'اكتمل السباق!',
   children,
 }) => {
   const isRace = mode === 'race';
+  const noCupsRoom = isRace && tooFewQuestionsForCups;
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.9 }}
@@ -86,8 +91,8 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
 
         <div className="max-w-lg mx-auto space-y-3 mb-6 text-right">
           {players.map((p: any, idx: number) => {
-            const rankBonus = isRace && !p.isAbandoned ? Math.max(0, Number(p.rankBonus) || 0) : 0;
-            const hasCup = isRace && !p.isAbandoned && Number(p.earnedTrophies) > 0;
+            const rankBonus = isRace && !noCupsRoom && !p.isAbandoned ? Math.max(0, Number(p.rankBonus) || 0) : 0;
+            const hasCup = isRace && !noCupsRoom && !p.isAbandoned && Number(p.earnedTrophies) > 0;
             const finalTotalPoints = p.score + rankBonus;
 
               return (
@@ -234,8 +239,16 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
           })}
         </div>
 
+        {/* Fewer than 10 questions: no cup at all */}
+        {noCupsRoom && (
+          <div data-testid="room-min-questions-note" className="max-w-lg mx-auto mb-6 p-3 rounded-2xl bg-slate-500/10 border border-slate-400/25 text-xs text-slate-700 dark:text-slate-200 font-bold flex items-center justify-center gap-2 text-center">
+            <Info className="w-4 h-4 text-slate-500 shrink-0" />
+            <span>{ROOM_MIN_QUESTIONS_RESULTS_NOTE}</span>
+          </div>
+        )}
+
         {/* Anti-Farming UI Notice when players count is 5 or less */}
-        {isRace && !isEligibleForBonus && (
+        {isRace && !noCupsRoom && !isEligibleForBonus && (
           <div className="max-w-lg mx-auto mb-6 p-3 rounded-2xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-800 dark:text-amber-200 font-bold flex items-center justify-center gap-2 text-center">
             <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
             <span>التحديات التي تضم أكثر من 5 لاعبين تمنح نقاطاً إضافية للمراكز الأولى!</span>

@@ -10,6 +10,8 @@
  *     cup). Nobody else gets a cup, even when they tie among themselves.
  *     The top score must be above 0: when the best room score is 0 (or less) nobody gets a cup.
  *     At least 2 players must have finished: a player alone gets no cup.
+ *   - A room with fewer than ROOM_MIN_QUESTIONS_FOR_REWARDS (10) questions gives no cup and no
+ *     bonus at all (places stay the same).
  *   - With 6 or more ranked players: +30 / +20 / +10 points for the shown places 1 / 2 / 3,
  *     only to a player whose room score is above 0 (places stay the same).
  *   - "من أنا؟" rooms are not ranked here (no cup, no bonus).
@@ -26,6 +28,11 @@ export const ROOM_RANK_BONUS = [30, 20, 10] as const;
 export const ROOM_BONUS_MIN_PLAYERS = 6;
 /** Ranked (finished) players needed for any cup. */
 export const ROOM_CUP_MIN_PLAYERS = 2;
+/** Questions a group room needs for the cup and the rank bonus (server and screens). */
+export const ROOM_MIN_QUESTIONS_FOR_REWARDS = 10;
+/** Arabic texts shown when a group room has fewer questions than that. */
+export const ROOM_MIN_QUESTIONS_WARNING = 'جائزة الكأس تحتاج 10 أسئلة أو أكثر في التحدي الجماعي';
+export const ROOM_MIN_QUESTIONS_RESULTS_NOTE = 'هذا التحدي أقل من 10 أسئلة، لذلك لا يمنح كؤوساً';
 
 /** Leaderboard data of a player, as read from players (points, cups, streak, lastStreakDay). */
 export interface RoomLeaderboardRow {
@@ -75,6 +82,23 @@ export function isRoomFinisher(p: any, totalQuestions: number): boolean {
 /** The room points used for the order. */
 export function roomScoreOf(p: any): number {
   return Number(p?.finalTotalScore || p?.score || 0) || 0;
+}
+
+/** The room's real questions: challengeIds when it has them, else questionCount. */
+export function roomRewardQuestionCount(room: any): number {
+  if (Array.isArray(room?.challengeIds) && room.challengeIds.length > 0) return room.challengeIds.length;
+  return Math.max(0, Number(room?.questionCount) || 0);
+}
+
+/** The room has enough questions for the cup and the rank bonus. */
+export function roomQuestionsAllowRewards(room: any): boolean {
+  return roomRewardQuestionCount(room) >= ROOM_MIN_QUESTIONS_FOR_REWARDS;
+}
+
+/** Show the "10 questions" warning when creating / editing a group room (never for "من أنا؟"). */
+export function showRoomMinQuestionsWarning(totalQuestions: number, isWhoAmI: boolean): boolean {
+  const n = Number(totalQuestions) || 0;
+  return !isWhoAmI && n > 0 && n < ROOM_MIN_QUESTIONS_FOR_REWARDS;
 }
 
 /** The questions of a room. */
@@ -127,16 +151,19 @@ export function rankRoomPlayers(
   progress: Record<string, any> | null | undefined,
   totalQuestions: number,
   leaderboard: Map<number, RoomLeaderboardRow> = new Map(),
-  today: string = streakDayOf()
+  today: string = streakDayOf(),
+  /** The room's real question count for the rewards (roomRewardQuestionCount); default totalQuestions. */
+  rewardQuestions: number = totalQuestions
 ): RoomRankedPlayer[] {
   const finishers = Object.entries(progress || {})
     .filter(([key, p]) => isPlayerKey(key) && isRoomFinisher(p, totalQuestions))
     .map(([key, p]) => ({ id: Number(key), score: roomScoreOf(p) }))
     .sort((a, b) => compareRoomPlayers(a, b, leaderboard, today));
 
-  const isEligibleForBonus = finishers.length >= ROOM_BONUS_MIN_PLAYERS;
+  const enoughQuestions = (Number(rewardQuestions) || 0) >= ROOM_MIN_QUESTIONS_FOR_REWARDS;
+  const isEligibleForBonus = enoughQuestions && finishers.length >= ROOM_BONUS_MIN_PLAYERS;
   const topScore = finishers.length > 0 ? finishers[0].score : 0;
-  const cupsGiven = finishers.length >= ROOM_CUP_MIN_PLAYERS && topScore > 0;
+  const cupsGiven = enoughQuestions && finishers.length >= ROOM_CUP_MIN_PLAYERS && topScore > 0;
 
   return finishers.map((p, index) => ({
     id: p.id,
