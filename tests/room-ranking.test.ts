@@ -24,6 +24,9 @@ import {
   roomRewardQuestionCount,
   roomQuestionsAllowRewards,
   showRoomMinQuestionsWarning,
+  ROOM_MIN_ACCURACY_FOR_CUP,
+  ROOM_CUP_ACCURACY_NOTE,
+  meetsCupAccuracy,
 } from '../api/_lib/roomRanking.ts';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -31,7 +34,9 @@ import GroupResultsBoard from '../src/components/GroupResultsBoard.tsx';
 
 const Q = 10; // ROOM_MIN_QUESTIONS_FOR_REWARDS: rooms below it give no reward (S14-S18)
 const TODAY = '2026-12-10';
-const done = (score: number, extra: Record<string, any> = {}) => ({ answersCount: Q, progress: 100, finalTotalScore: score, score, ...extra });
+/** 80% correct: enough for the cup (ROOM_MIN_ACCURACY_FOR_CUP). */
+const MASTERED = Math.round(Q * 0.8);
+const done = (score: number, extra: Record<string, any> = {}) => ({ answersCount: Q, progress: 100, finalTotalScore: score, score, correctCount: MASTERED, ...extra });
 const ids = (r: { id: number }[]) => r.map((p) => p.id);
 
 describe('rankRoomPlayers (pure)', () => {
@@ -208,9 +213,11 @@ const seedRoom = (scores: number[], players: Row[] = [], extraRoom: Row = {}, ex
     const lb = players.find((p) => p.id === id) || {};
     db.rows('players').push({ id, name: 'P' + id, username: 'p' + id, points: 0, cups: 0, streak: 0, lastStreakDay: null, ...lb });
     if (i < scores.length - 1) {
-      pp[String(id)] = { name: 'P' + id, basePoints: s, score: s, correctCount: 0, answersCount: Q, progress: 100, finishTime: 1000 + id, ...(extraProgress[id] || {}) };
+      // finishTime is not a number: these players are "finished" but outside the +10 early-finish
+      // bonus (which needs > 70% correct and would otherwise change the room scores of the fixture).
+      pp[String(id)] = { name: 'P' + id, basePoints: s, score: s, correctCount: MASTERED, answersCount: Q, progress: 100, finishTime: 'seeded', ...(extraProgress[id] || {}) };
     } else {
-      pp[String(id)] = { name: 'P' + id, score: 0, correctCount: 0, ...(extraProgress[id] || {}) };
+      pp[String(id)] = { name: 'P' + id, score: 0, correctCount: MASTERED, finishTime: 'seeded', ...(extraProgress[id] || {}) };
     }
   });
   db.rows('rooms').push({ id: 'r', status: 'PLAYING', transitionMode: 'ASYNC', player1Id: 1, questionCount: Q, currentQuestionIndex: 0, currentAnswers: {}, playersProgress: pp, challengeIds: [], ...extraRoom });
@@ -417,7 +424,7 @@ const seedEndRoom = (scores: number[], extraProgress: Record<number, Row> = {}, 
     const id = i + 1;
     const lb = players.find((p) => p.id === id) || {};
     db.rows('players').push({ id, name: 'P' + id, username: 'p' + id, points: 0, cups: 0, streak: 0, lastStreakDay: null, ...lb });
-    pp[String(id)] = { name: 'P' + id, basePoints: s, score: s, correctCount: 0, answersCount: Q - 1, ...(extraProgress[id] || {}) };
+    pp[String(id)] = { name: 'P' + id, basePoints: s, score: s, correctCount: MASTERED, answersCount: Q - 1, ...(extraProgress[id] || {}) };
   });
   db.rows('rooms').push({ id: 'r', status: 'PLAYING', transitionMode: 'ASYNC', player1Id: 1, questionCount: Q, currentQuestionIndex: Q - 1, currentAnswers: {}, playersProgress: pp, challengeIds: [] });
 };
@@ -641,17 +648,18 @@ describe('rewards that fail after the claim', () => {
   });
 
   test('failing every time: the others still get theirs, the failure is recorded, nothing is given twice', async () => {
-    seedEndRoom([50, 50, 10]);
-    db.failUpdates = { 1: Infinity };
+    // (P1 finishes first in this path and gets the +10 early-finish bonus: 20)
+    seedEndRoom([10, 50, 50]);
+    db.failUpdates = { 2: Infinity };
     await endRoom();
-    assert.deepEqual(cups(3), [0, 1, 0]);
-    assert.deepEqual(room().playersProgress.__rewardsFailed, [{ id: 1, cups: 1, points: 0 }]);
+    assert.deepEqual(cups(3), [0, 0, 1]);
+    assert.deepEqual(room().playersProgress.__rewardsFailed, [{ id: 2, cups: 1, points: 0 }]);
     assert.equal(room().playersProgress.__rewardsGiven, true);
     // the room is ended again later: still no second reward for player 2
     db.failUpdates = {};
     room().status = 'PLAYING';
     await endRoom();
-    assert.deepEqual(cups(3), [0, 1, 0]);
+    assert.deepEqual(cups(3), [0, 0, 1]);
   });
 });
 
@@ -663,6 +671,7 @@ const seedQuestions = (n: number, scores: number[], extraRoom: Row = {}) => {
   seedRoom(scores, [], { questionCount: n, challengeIds: Array.from({ length: n }, (_, i) => 1000 + i), ...extraRoom });
   for (const [k, p] of Object.entries(room().playersProgress) as [string, any][]) {
     if (p && p.answersCount === Q) p.answersCount = n;
+    if (p) p.correctCount = Math.ceil(n * 0.8); // 80% of this room's questions
   }
 };
 const finishQ = (n: number, scores: number[]) =>
@@ -732,7 +741,7 @@ describe('minimum questions for rewards (S14-S18)', () => {
   });
 
   test('create / settings warning: below 10 only, never for "من أنا؟", never blocks', () => {
-    assert.equal(ROOM_MIN_QUESTIONS_WARNING, 'جائزة الكأس تحتاج 10 أسئلة أو أكثر في التحدي الجماعي');
+    assert.equal(ROOM_MIN_QUESTIONS_WARNING, 'جائزة الكأس تحتاج 10 أسئلة أو أكثر، وأن تجيب 80% على الأقل بشكل صحيح');
     assert.equal(showRoomMinQuestionsWarning(1, false), true);
     assert.equal(showRoomMinQuestionsWarning(9, false), true);
     assert.equal(showRoomMinQuestionsWarning(10, false), false);
@@ -770,5 +779,109 @@ describe('minimum questions for rewards (S14-S18)', () => {
     const page = readFileSync(new URL('../src/pages/GroupGameResultsPage.tsx', import.meta.url), 'utf8');
     assert.match(page, /const tooFewQuestionsForCups = !roomQuestionsAllowRewards\(room\);/);
     assert.match(page, /tooFewQuestionsForCups=\{tooFewQuestionsForCups\}/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Mastery: the cup needs 80% correct answers (S19-S25)
+// correctCount = playersProgress[id].correctCount (counted by the answer handlers)
+// ---------------------------------------------------------------------------
+/** `n` questions; scores[i] and correct[i] per player; the last one finishes through submit-progress. */
+const seedMastery = (n: number, scores: number[], correct: number[], extraRoom: Row = {}) => {
+  const extra: Record<number, Row> = {};
+  correct.forEach((c, i) => { extra[i + 1] = { correctCount: c }; });
+  seedRoom(scores, [], { questionCount: n, challengeIds: Array.from({ length: n }, (_, i) => 2000 + i), ...extraRoom }, extra);
+  for (const p of Object.values(room().playersProgress) as any[]) {
+    if (p && p.answersCount === Q) p.answersCount = n;
+  }
+};
+
+describe('mastery: the cup needs 80% correct (S19-S25)', () => {
+  test('one shared constant 0.8; exact percents (8/10, 12/15)', () => {
+    assert.equal(ROOM_MIN_ACCURACY_FOR_CUP, 0.8);
+    assert.equal(meetsCupAccuracy(8, 10), true);
+    assert.equal(meetsCupAccuracy(7, 10), false);
+    assert.equal(meetsCupAccuracy(12, 15), true); // 0.8 * 15 = 12.000000000000002 in floating point
+    assert.equal(meetsCupAccuracy(11, 15), false);
+    assert.equal(meetsCupAccuracy(5, 0), false);
+  });
+
+  test('S19 exactly 80% (8 of 10): cup', async () => {
+    seedMastery(10, [40, 10], [8, 8]);
+    await finishQ(10, [40, 10]);
+    assert.deepEqual(cups(2), [1, 0]);
+    assert.equal(prog(1).cupNeedsAccuracy, false);
+  });
+
+  test('S20 70% (7 of 10): no cup, saved as cupNeedsAccuracy', async () => {
+    seedMastery(10, [40, 10], [7, 10]);
+    await finishQ(10, [40, 10]);
+    assert.deepEqual(cups(2), [0, 0]);
+    assert.equal(prog(1).rank, 1);
+    assert.equal(prog(1).cupNeedsAccuracy, true);
+    assert.equal(prog(2).cupNeedsAccuracy, false);
+  });
+
+  test('S21 two tied at the top, 90% and 70%: only the 90% one', async () => {
+    seedMastery(10, [40, 40, 10], [9, 7, 10]);
+    await finishQ(10, [40, 40, 10]);
+    assert.deepEqual(cups(3), [1, 0, 0]);
+    assert.equal(prog(2).cupNeedsAccuracy, true);
+  });
+
+  test('S22 top score at 60%, another at 90% with less: no cup for anyone', async () => {
+    seedMastery(10, [40, 30, 10], [6, 9, 9]);
+    await finishQ(10, [40, 30, 10]);
+    assert.deepEqual(cups(3), [0, 0, 0]);
+    assert.deepEqual([1, 2, 3].map((id) => prog(id).rank), [1, 2, 3]);
+  });
+
+  test('S23 15 questions, 12 correct (80%): cup', async () => {
+    seedMastery(15, [40, 10], [12, 15]);
+    await finishQ(15, [40, 10]);
+    assert.deepEqual(cups(2), [1, 0]);
+  });
+
+  test('S24 15 questions, 11 correct: no cup', async () => {
+    seedMastery(15, [40, 10], [11, 15]);
+    await finishQ(15, [40, 10]);
+    assert.deepEqual(cups(2), [0, 0]);
+  });
+
+  test('places and 30/20/10 do not depend on mastery', async () => {
+    seedMastery(10, [60, 50, 40, 30, 20, 10], [1, 1, 1, 1, 1, 1]);
+    await finishQ(10, [60, 50, 40, 30, 20, 10]);
+    assert.deepEqual(cups(6), [0, 0, 0, 0, 0, 0]);
+    assert.deepEqual(pts(6), [30, 20, 10, 0, 0, 0]);
+    assert.deepEqual([1, 2, 3, 4, 5, 6].map((id) => prog(id).rank), [1, 2, 3, 4, 5, 6]);
+  });
+
+  test('S25 "من أنا؟": unchanged (no cup, no note)', async () => {
+    seedMastery(10, [40, 10], [10, 10], { gameMode: 'WHO_AM_I' });
+    await finishQ(10, [40, 10]);
+    assert.deepEqual(cups(2), [0, 0]);
+    assert.equal(prog(1).cupNeedsAccuracy, undefined);
+    const who = renderToStaticMarkup(React.createElement(GroupResultsBoard, {
+      mode: 'who_am_i', questionCount: 10, isMe: () => false,
+      players: [{ id: 1, name: 'أ', score: 4, correctCount: 1, isAbandoned: false, cupNeedsAccuracy: true }],
+    } as any));
+    assert.doesNotMatch(who, new RegExp(ROOM_CUP_ACCURACY_NOTE));
+  });
+
+  test('results card: the note when a top player missed the cup on mastery, no cup badge for them', () => {
+    const players = [
+      { id: 1, name: 'أ', score: 40, correctCount: 9, accuracy: 90, earnedTrophies: 1, cupNeedsAccuracy: false, rankBonus: 0, isAbandoned: false },
+      { id: 2, name: 'ب', score: 40, correctCount: 7, accuracy: 70, earnedTrophies: 0, cupNeedsAccuracy: true, rankBonus: 0, isAbandoned: false },
+    ];
+    const html = renderToStaticMarkup(React.createElement(GroupResultsBoard, { mode: 'race', players, questionCount: 10, isMe: () => false } as any));
+    assert.match(html, new RegExp(ROOM_CUP_ACCURACY_NOTE));
+    assert.equal((html.match(/\+1 كأس الفوز/g) || []).length, 1);
+    const clean = renderToStaticMarkup(React.createElement(GroupResultsBoard, {
+      mode: 'race', questionCount: 10, isMe: () => false,
+      players: players.map((p) => ({ ...p, cupNeedsAccuracy: false })),
+    } as any));
+    assert.doesNotMatch(clean, new RegExp(ROOM_CUP_ACCURACY_NOTE));
+    const page = readFileSync(new URL('../src/pages/GroupGameResultsPage.tsx', import.meta.url), 'utf8');
+    assert.match(page, /cupNeedsAccuracy: !isAbandoned && prog\.cupNeedsAccuracy === true/);
   });
 });

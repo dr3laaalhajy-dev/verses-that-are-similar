@@ -979,6 +979,7 @@ function markRoomRanks(room: any, progress: Record<string, any>, leaderboard: Ma
     if (!progress[pKey]) continue;
     progress[pKey].rank = player.rank;
     progress[pKey].earnedTrophies = player.earnedTrophies;
+    progress[pKey].cupNeedsAccuracy = player.cupNeedsAccuracy;
     progress[pKey].rankBonus = player.rankBonus;
     progress[pKey].isEligibleForBonus = player.isEligibleForBonus;
     progress[pKey].finalTotalPoints = (player.score || 0) + player.rankBonus;

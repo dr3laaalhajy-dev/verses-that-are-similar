@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Trophy, Zap, Sparkles, Info } from 'lucide-react';
-import { ROOM_MIN_QUESTIONS_RESULTS_NOTE } from '../../api/_lib/roomRanking';
+import { ROOM_CUP_ACCURACY_NOTE, ROOM_MIN_QUESTIONS_RESULTS_NOTE } from '../../api/_lib/roomRanking';
 
 /**
  * The "اكتمل السباق!" results card, shared by group challenges and "من أنا؟".
@@ -78,6 +78,8 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
 }) => {
   const isRace = mode === 'race';
   const noCupsRoom = isRace && tooFewQuestionsForCups;
+  // A top-score player got no cup because of the 80% rule (saved by the server).
+  const cupMissedForAccuracy = isRace && !noCupsRoom && players.some((p: any) => !p.isAbandoned && p.cupNeedsAccuracy === true);
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.9 }}
@@ -244,6 +246,13 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
           <div data-testid="room-min-questions-note" className="max-w-lg mx-auto mb-6 p-3 rounded-2xl bg-slate-500/10 border border-slate-400/25 text-xs text-slate-700 dark:text-slate-200 font-bold flex items-center justify-center gap-2 text-center">
             <Info className="w-4 h-4 text-slate-500 shrink-0" />
             <span>{ROOM_MIN_QUESTIONS_RESULTS_NOTE}</span>
+          </div>
+        )}
+
+        {cupMissedForAccuracy && (
+          <div data-testid="room-cup-accuracy-note" className="max-w-lg mx-auto mb-6 p-3 rounded-2xl bg-slate-500/10 border border-slate-400/25 text-xs text-slate-700 dark:text-slate-200 font-bold flex items-center justify-center gap-2 text-center">
+            <Info className="w-4 h-4 text-slate-500 shrink-0" />
+            <span>{ROOM_CUP_ACCURACY_NOTE}</span>
           </div>
         )}
 

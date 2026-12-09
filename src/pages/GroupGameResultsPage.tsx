@@ -66,6 +66,7 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
           rank: isAbandoned ? null : (typeof prog.rank === 'number' ? prog.rank : null),
           earnedTrophies,
           rankBonus,
+          cupNeedsAccuracy: !isAbandoned && prog.cupNeedsAccuracy === true,
           isEligibleForBonus: !isAbandoned && prog.isEligibleForBonus === true,
           finishTime: prog.finishTime,
           score,

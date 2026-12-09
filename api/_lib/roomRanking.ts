@@ -12,6 +12,10 @@
  *     At least 2 players must have finished: a player alone gets no cup.
  *   - A room with fewer than ROOM_MIN_QUESTIONS_FOR_REWARDS (10) questions gives no cup and no
  *     bonus at all (places stay the same).
+ *   - Mastery: a top-score player gets the cup only with correctCount / the room's real questions
+ *     >= ROOM_MIN_ACCURACY_FOR_CUP (80%), checked for each player. A top player below it gets no
+ *     cup and the cup does not move to anyone else. correctCount is the playersProgress field
+ *     counted by the answer handlers (evaluateQuestionScores, ASYNC submit-answer).
  *   - With 6 or more ranked players: +30 / +20 / +10 points for the shown places 1 / 2 / 3,
  *     only to a player whose room score is above 0 (places stay the same).
  *   - "من أنا؟" rooms are not ranked here (no cup, no bonus).
@@ -31,7 +35,10 @@ export const ROOM_CUP_MIN_PLAYERS = 2;
 /** Questions a group room needs for the cup and the rank bonus (server and screens). */
 export const ROOM_MIN_QUESTIONS_FOR_REWARDS = 10;
 /** Arabic texts shown when a group room has fewer questions than that. */
-export const ROOM_MIN_QUESTIONS_WARNING = 'جائزة الكأس تحتاج 10 أسئلة أو أكثر في التحدي الجماعي';
+/** Correct answers / room questions a top player needs for the cup. */
+export const ROOM_MIN_ACCURACY_FOR_CUP = 0.8;
+export const ROOM_MIN_QUESTIONS_WARNING = 'جائزة الكأس تحتاج 10 أسئلة أو أكثر، وأن تجيب 80% على الأقل بشكل صحيح';
+export const ROOM_CUP_ACCURACY_NOTE = 'الكأس يحتاج 80% إجابات صحيحة';
 export const ROOM_MIN_QUESTIONS_RESULTS_NOTE = 'هذا التحدي أقل من 10 أسئلة، لذلك لا يمنح كؤوساً';
 
 /** Leaderboard data of a player, as read from players (points, cups, streak, lastStreakDay). */
@@ -48,6 +55,8 @@ export interface RoomRankedPlayer {
   score: number;
   rank: number;
   earnedTrophies: number;
+  /** Top score and every room condition met, but below 80% correct: no cup for this reason. */
+  cupNeedsAccuracy: boolean;
   rankBonus: number;
   isEligibleForBonus: boolean;
 }
@@ -82,6 +91,19 @@ export function isRoomFinisher(p: any, totalQuestions: number): boolean {
 /** The room points used for the order. */
 export function roomScoreOf(p: any): number {
   return Number(p?.finalTotalScore || p?.score || 0) || 0;
+}
+
+/** The player's correct answers (playersProgress.correctCount). */
+export function roomCorrectCountOf(p: any): number {
+  return Math.max(0, Number(p?.correctCount) || 0);
+}
+
+/** correctCount / the room's real questions reaches 80%. */
+export function meetsCupAccuracy(correctCount: number, roomQuestions: number): boolean {
+  const total = Number(roomQuestions) || 0;
+  if (total <= 0) return false;
+  // whole percents: 12/15 is exactly 80% (0.8 * 15 is 12.000000000000002 in floating point)
+  return (Number(correctCount) || 0) * 100 >= total * Math.round(ROOM_MIN_ACCURACY_FOR_CUP * 100);
 }
 
 /** The room's real questions: challengeIds when it has them, else questionCount. */
@@ -157,7 +179,7 @@ export function rankRoomPlayers(
 ): RoomRankedPlayer[] {
   const finishers = Object.entries(progress || {})
     .filter(([key, p]) => isPlayerKey(key) && isRoomFinisher(p, totalQuestions))
-    .map(([key, p]) => ({ id: Number(key), score: roomScoreOf(p) }))
+    .map(([key, p]) => ({ id: Number(key), score: roomScoreOf(p), correct: roomCorrectCountOf(p) }))
     .sort((a, b) => compareRoomPlayers(a, b, leaderboard, today));
 
   const enoughQuestions = (Number(rewardQuestions) || 0) >= ROOM_MIN_QUESTIONS_FOR_REWARDS;
@@ -165,12 +187,17 @@ export function rankRoomPlayers(
   const topScore = finishers.length > 0 ? finishers[0].score : 0;
   const cupsGiven = enoughQuestions && finishers.length >= ROOM_CUP_MIN_PLAYERS && topScore > 0;
 
-  return finishers.map((p, index) => ({
-    id: p.id,
-    score: p.score,
-    rank: index + 1,
-    earnedTrophies: cupsGiven && p.score === topScore ? 1 : 0,
-    rankBonus: isEligibleForBonus && p.score > 0 && index < ROOM_RANK_BONUS.length ? ROOM_RANK_BONUS[index] : 0,
-    isEligibleForBonus,
-  }));
+  return finishers.map((p, index) => {
+    const isTop = cupsGiven && p.score === topScore;
+    const mastered = meetsCupAccuracy(p.correct, rewardQuestions);
+    return {
+      id: p.id,
+      score: p.score,
+      rank: index + 1,
+      earnedTrophies: isTop && mastered ? 1 : 0,
+      cupNeedsAccuracy: isTop && !mastered,
+      rankBonus: isEligibleForBonus && p.score > 0 && index < ROOM_RANK_BONUS.length ? ROOM_RANK_BONUS[index] : 0,
+      isEligibleForBonus,
+    };
+  });
 }
