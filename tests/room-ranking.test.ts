@@ -79,6 +79,24 @@ describe('rankRoomPlayers (pure)', () => {
     assert.deepEqual([...ROOM_RANK_BONUS], [30, 20, 10]);
   });
 
+  test('top score 0: nobody gets a cup, places stay', () => {
+    const r = rankRoomPlayers({ 1: done(0), 2: done(0), 3: done(0) }, Q, new Map(), TODAY);
+    assert.deepEqual(ids(r), [1, 2, 3]);
+    assert.deepEqual(r.map((p) => p.rank), [1, 2, 3]);
+    assert.ok(r.every((p) => p.earnedTrophies === 0));
+    const neg = rankRoomPlayers({ 1: done(-5), 2: done(-9) }, Q, new Map(), TODAY);
+    assert.ok(neg.every((p) => p.earnedTrophies === 0));
+  });
+
+  test('6 finishers with zero scores: no bonus for a score of 0, the others keep theirs', () => {
+    const r = rankRoomPlayers({ 1: done(20), 2: done(0), 3: done(0), 4: done(0), 5: done(0), 6: done(0) }, Q, new Map(), TODAY);
+    assert.deepEqual(r.map((p) => p.rank), [1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(r.map((p) => p.rankBonus), [30, 0, 0, 0, 0, 0]);
+    assert.deepEqual(r.map((p) => p.earnedTrophies), [1, 0, 0, 0, 0, 0]);
+    const allZero = rankRoomPlayers({ 1: done(0), 2: done(0), 3: done(0), 4: done(0), 5: done(0), 6: done(0) }, Q, new Map(), TODAY);
+    assert.ok(allZero.every((p) => p.rankBonus === 0 && p.earnedTrophies === 0 && p.isEligibleForBonus));
+  });
+
   test('5 finishers (a 6th withdrew): no bonus', () => {
     const r = rankRoomPlayers({ 1: done(50), 2: done(40), 3: done(30), 4: done(20), 5: done(10), 6: done(99, { isAbandoned: true }) }, Q, new Map(), TODAY);
     assert.equal(r.length, 5);
@@ -216,6 +234,18 @@ describe('api/1v1.ts gives the rewards by the shared ranking', () => {
     assert.equal(prog(2).rank, 2);
     assert.equal(player(1).cups, 3);
     assert.equal(player(2).cups, 3);
+  });
+
+  test('top score 0 with 6 players: no cup and no bonus given or saved', async () => {
+    const scores = [0, 0, 0, 0, 0, 0];
+    seedRoom(scores, [{ id: 3, points: 100 }]);
+    await finishLast(scores);
+    assert.equal(room().status, 'FINISHED');
+    assert.ok([1, 2, 3, 4, 5, 6].every((id) => player(id).cups === 0));
+    assert.deepEqual([1, 2, 3, 4, 5, 6].map((id) => player(id).points), [0, 0, 100, 0, 0, 0]);
+    assert.ok([1, 2, 3, 4, 5, 6].every((id) => prog(id).earnedTrophies === 0 && prog(id).rankBonus === 0));
+    assert.equal(prog(3).rank, 1); // places stay: the leaderboard leader is first
+    assert.equal(room().winnerId, 3);
   });
 
   test('6 finishers: +30 / +20 / +10 saved and given by shown place', async () => {

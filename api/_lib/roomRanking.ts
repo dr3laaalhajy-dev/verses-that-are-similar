@@ -8,7 +8,9 @@
  *     finishTime does not change the order (it only decides the +10 completion bonus elsewhere).
  *   - Cup: +1 to every ranked player with the top room score (a tie at the top gives each one a
  *     cup). Nobody else gets a cup, even when they tie among themselves.
- *   - With 6 or more ranked players: +30 / +20 / +10 points for the shown places 1 / 2 / 3.
+ *     The top score must be above 0: when the best room score is 0 (or less) nobody gets a cup.
+ *   - With 6 or more ranked players: +30 / +20 / +10 points for the shown places 1 / 2 / 3,
+ *     only to a player whose room score is above 0 (places stay the same).
  *   - "من أنا؟" rooms are not ranked here (no cup, no bonus).
  *
  * Pure functions, no database: safe for the API (Node) and the app (Vite / Capacitor).
@@ -136,8 +138,8 @@ export function rankRoomPlayers(
     id: p.id,
     score: p.score,
     rank: index + 1,
-    earnedTrophies: p.score === topScore ? 1 : 0,
-    rankBonus: isEligibleForBonus && index < ROOM_RANK_BONUS.length ? ROOM_RANK_BONUS[index] : 0,
+    earnedTrophies: p.score > 0 && p.score === topScore ? 1 : 0,
+    rankBonus: isEligibleForBonus && p.score > 0 && index < ROOM_RANK_BONUS.length ? ROOM_RANK_BONUS[index] : 0,
     isEligibleForBonus,
   }));
 }
