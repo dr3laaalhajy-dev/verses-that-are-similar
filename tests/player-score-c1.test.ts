@@ -6,7 +6,8 @@
  *     equippedNameColor are ignored;
  *   - challengeId is added to completedChallengeIds only if it exists and is new; it never gives
  *     a cup (cups come only from group rooms, /api/1v1). No request to this endpoint raises cups;
- *   - streak only current + 1; certificates false -> true only; quranCompleted needs 100 challenges;
+ *   - streak numbers from the app are ignored (the server owns it: tests/streak-server.test.ts);
+ *     these rows have no "lastStreakDay" (08 SQL not run), so the streak never changes here; certificates false -> true only; quranCompleted needs 100 challenges;
  *   - activeFrame: null or the frame of a certificate the player has;
  *   - room scores (roomId) are never written here;
  *   - enforcePlayerActor runs (only matters when REQUIRE_PLAYER_TOKEN is on).
@@ -157,10 +158,10 @@ describe('1) the ten callers keep working', () => {
     assert.deepEqual(changed(), { points: 140 });
   });
 
-  test('AppContext incrementStreak: streak +1, nothing else', async () => {
+  test('AppContext incrementStreak: nothing else changes (before the 08 SQL the streak stays as it is)', async () => {
     const res = await post({ ...who, streak: 5, streakCount: 5, totalPoints: 999999 });
     assert.equal(res.statusCode, 200);
-    assert.deepEqual(changed(), { streak: 5 });
+    assert.deepEqual(changed(), {});
   });
 
   test('AppContext addPoint (solo): +points, new real challenge added, no cup', async () => {
@@ -175,13 +176,13 @@ describe('1) the ten callers keep working', () => {
     assert.deepEqual(changed(), { points: 103 });
   });
 
-  test('AppContext updateStatsAfterWin: no points/cups change, streak +1', async () => {
+  test('AppContext updateStatsAfterWin: no points/cups/streak change', async () => {
     const res = await post({
       ...who, score: 999999, totalPoints: 999999, streak: 5, streakCount: 5, totalCups: 0, trophiesCount: 0,
       seerahCompleted: false, generalCompleted: false, activeFrame: null,
     });
     assert.equal(res.statusCode, 200);
-    assert.deepEqual(changed(), { streak: 5 });
+    assert.deepEqual(changed(), {});
   });
 
   test('AppContext profile sync (certificates + frame)', async () => {
@@ -314,14 +315,12 @@ describe('7) challengeId', () => {
 // ---------------------------------------------------------------------------
 // Streak (C1a part only)
 // ---------------------------------------------------------------------------
-describe('streak: only current + 1', () => {
-  test('current + 1 accepted; jumps, resets and the same value ignored', async () => {
-    for (const s of [100, 0, 1, 4, -5, 'x']) await post({ ...who, streak: s, streakCount: s });
+describe('streak: numbers from the app are never used', () => {
+  test('before the 08 SQL (no lastStreakDay column): any value, even current + 1, changes nothing', async () => {
+    for (const s of [100, 0, 1, 4, 5, -5, 'x']) await post({ ...who, streak: s, streakCount: s });
+    await post({ ...who, dailyDone: true });
     assert.equal(alice().streak, 4);
-    await post({ ...who, streakCount: 5 });
-    assert.equal(alice().streak, 5);
-    await post({ ...who, streak: 6 });
-    assert.equal(alice().streak, 6);
+    assert.equal('lastStreakDay' in alice(), false);
   });
 });
 

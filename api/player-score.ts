@@ -5,6 +5,8 @@ import { getOrGenerateUniquePlayerId } from './_lib/uniquePlayerId.js';
 import { compareLeaderboardUsers, LeaderboardUser } from './_lib/ranking.js';
 import { findPlayerRow, toSafePlayer } from './_lib/playerSecurity.js';
 import { enforcePlayerActor, type ActorSpec } from './_lib/playerAuth.js';
+import { dailyActivityUpdate, isDailyActivityBody, selectWithStreakColumns, shownStreak } from './_lib/playerStreak.js';
+import { streakDayOf } from './_lib/streakDay.js';
 
 /**
  * Security sprint C1a — server rules for POST /api/player-score.
@@ -14,7 +16,10 @@ import { enforcePlayerActor, type ActorSpec } from './_lib/playerAuth.js';
  *   challengeId       added to completedChallengeIds, only if the id exists in `challenges` and
  *                     is not completed yet. Never a cup: cups come only from group rooms
  *                     (/api/1v1, first place).
- *   streak            only current + 1.
+ *   streak            owned by the server (calendar days at UTC+3, see _lib/streakDay.ts).
+ *                     Any streak number sent by the app is ignored. The daily challenge
+ *                     (dailyDone: true, or the old incrementStreak body without `score`) adds +1
+ *                     once per day; a missed day breaks it; reads show the effective streak.
  *   seerah/general    false -> true only (a certificate is never taken away).
  *   quranCompleted    true only when the player has >= QURAN_COMPLETED_MIN completed challenges.
  *   activeFrame       null, or the frame of a certificate the player has.
@@ -55,12 +60,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('Expires', '0');
 
-        const { data: players, error } = await supabaseAdmin
-          .from('players')
-          .select('id, name, username, uniquePlayerId, points, cups, streak, seerahCompleted, generalCompleted, quranCompleted, activeFrame, equippedNameColor, isBlocked')
-          .order('updatedAt', { ascending: false });
+        // lastStreakDay / bestStreak are added when the database has them (08 SQL), so a broken
+        // streak shows (and ranks) as 0; without them the stored streak is used as before.
+        const { data: players, error } = await selectWithStreakColumns(
+          'id, name, username, uniquePlayerId, points, cups, streak, seerahCompleted, generalCompleted, quranCompleted, activeFrame, equippedNameColor, isBlocked',
+          (columns) => supabaseAdmin
+            .from('players')
+            .select(columns)
+            .order('updatedAt', { ascending: false })
+        );
 
         if (error) throw error;
+        const today = streakDayOf();
 
         const playerMap = new Map<string, LeaderboardUser>();
 
@@ -71,7 +82,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
           const pPoints = player.points || 0;
           const pCups = player.cups || 0;
-          const pStreak = player.streak || 0;
+          const pStreak = shownStreak(player, today);
 
           if (!playerMap.has(normalized)) {
             playerMap.set(normalized, {
@@ -269,11 +280,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
-    // Streak: only the next value (current + 1).
-    const streakIn = body.streakCount !== undefined ? body.streakCount : body.streak;
-    const nextStreak = positiveInt(streakIn);
-    if (nextStreak !== null && nextStreak === Number(player.streak || 0) + 1) {
-      updateData.streak = nextStreak;
+    // Streak: the number sent by the app is never used. The daily challenge adds +1 once per
+    // calendar day (UTC+3); a missed day restarts at 1. Nothing changes before the 08 SQL is run.
+    if (isDailyActivityBody(body)) {
+      const streakUpdate = dailyActivityUpdate(player);
+      if (streakUpdate) Object.assign(updateData, streakUpdate);
     }
 
     // Certificates: false -> true only.
