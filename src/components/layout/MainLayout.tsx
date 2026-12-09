@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Trophy, Sun, Moon, Info, Lock, ArrowRight, BookOpen, LogOut, Trash2,
   UserPlus, Key, User, AtSign, ArrowLeft, LogIn, Home, Zap, Settings,
-  ChevronRight, ChevronLeft, X, Users, ShieldCheck
+  ChevronRight, ChevronLeft, X, Users, ShieldCheck, Eye, EyeOff
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import DailyAyah from '../DailyAyah';
@@ -21,6 +21,14 @@ export interface MainLayoutProps {
 
 export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
   const app = useApp();
+
+  // Show/hide toggle for the player login/register password field (UI only).
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const isAuthModalOpen = !app.playerName && app.view !== 'admin';
+  // Hidden again whenever the form opens again or switches between login and register.
+  useEffect(() => {
+    setShowLoginPassword(false);
+  }, [isAuthModalOpen, app.playerAuthMode]);
 
   // State to hold the count of pending incoming friend requests
   const [pendingFriendRequestsCount, setPendingFriendRequestsCount] = useState<number>(() => app.pendingFriendRequestsCount || 0);
@@ -377,7 +385,13 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 </motion.div>
               )}
 
-              <form onSubmit={app.handlePlayerAuth} className="space-y-4 text-right">
+              <form
+                onSubmit={(e) => {
+                  setShowLoginPassword(false);
+                  return app.handlePlayerAuth(e);
+                }}
+                className="space-y-4 text-right"
+              >
                 {app.playerAuthMode === 'register' && (
                   <div className="space-y-1.5">
                     <label className="text-[11px] font-black uppercase tracking-wider text-slate-500 mr-1 flex items-center gap-1.5">
@@ -428,14 +442,26 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                     <Lock className="w-3.5 h-3.5 text-slate-400" />
                     <span>كلمة المرور</span>
                   </label>
-                  <input
-                    type="password"
-                    required
-                    placeholder="••••••••"
-                    value={app.passwordInput}
-                    onChange={(e) => app.setPasswordInput(e.target.value)}
-                    className="w-full px-5 py-3.5 rounded-2xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-emerald/20 focus:border-brand-emerald transition-all font-bold text-sm text-slate-800"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showLoginPassword ? 'text' : 'password'}
+                      required
+                      placeholder="••••••••"
+                      value={app.passwordInput}
+                      onChange={(e) => app.setPasswordInput(e.target.value)}
+                      className="w-full pr-5 pl-12 py-3.5 rounded-2xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-emerald/20 focus:border-brand-emerald transition-all font-bold text-sm text-slate-800"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLoginPassword((v) => !v)}
+                      aria-label={showLoginPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                      aria-pressed={showLoginPassword}
+                      title={showLoginPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                      className="absolute left-2 top-1/2 -translate-y-1/2 p-2 rounded-xl text-slate-400 hover:text-brand-emerald hover:bg-brand-emerald/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-emerald/30 transition-colors cursor-pointer"
+                    >
+                      {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                   {app.playerAuthMode === 'login' && (
                     <p className="text-[10px] text-slate-400 font-bold mr-1">
                       * كلمة المرور الافتراضية للحسابات السابقة: 1234
