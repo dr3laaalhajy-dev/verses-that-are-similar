@@ -16,7 +16,7 @@ import { streakDayOf } from './_lib/streakDay.js';
  *   challengeId       added to completedChallengeIds, only if the id exists in `challenges` and
  *                     is not completed yet. Never a cup: cups come only from group rooms
  *                     (/api/1v1, first place).
- *   streak            owned by the server (calendar days at UTC+3, see _lib/streakDay.ts).
+ *   streak            owned by the server (calendar days in UTC, see _lib/streakDay.ts).
  *                     Any streak number sent by the app is ignored. The daily challenge
  *                     (dailyDone: true, or the old incrementStreak body without `score`) adds +1
  *                     once per day; a missed day breaks it; reads show the effective streak.
@@ -282,7 +282,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // Streak: the number sent by the app is never used. The daily challenge adds +1 once per
-    // calendar day (UTC+3); a missed day restarts at 1. Nothing changes before the 08 SQL is run.
+    // calendar day (UTC); a missed day restarts at 1. Nothing changes before the 08 SQL is run.
     if (isDailyActivityBody(body)) {
       const streakUpdate = dailyActivityUpdate(player);
       if (streakUpdate) Object.assign(updateData, streakUpdate);

@@ -2040,7 +2040,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (savedPoints) setTotalPoints(parseInt(savedPoints));
 
     // Recomputed every second from what the server sent (streak + lastStreakDay): a missed day
-    // shows 0 at Damascus midnight, and the countdown moves. Nothing is written here.
+    // shows 0 at UTC midnight, and the countdown moves. Nothing is written here.
     const syncStreak = () => {
       const local = readLocalStreak();
       const info = calculateStreakInfo(local.streak, local.lastStreakDay);
@@ -2072,7 +2072,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   /**
-   * The daily challenge was solved: the server adds +1 once per calendar day (UTC+3).
+   * The daily challenge was solved: the server adds +1 once per calendar day (UTC).
    * The same rule is applied here at once, then replaced by the server's answer.
    * No streak number is sent: the server ignores it.
    */

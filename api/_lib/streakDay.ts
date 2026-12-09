@@ -2,7 +2,7 @@
  * Daily streak owned by the server (shared with the app: src/utils/streakDay.ts re-exports this file).
  *
  * Rules:
- *   - A "day" is a calendar day at a fixed UTC+3 (Asia/Damascus, no daylight saving since 2022).
+ *   - A "day" is a calendar day in UTC (offset 0), the same for every player.
  *     Computed with plain arithmetic, so it never depends on the device's time-zone data.
  *   - The daily challenge adds +1 once per day.
  *   - Last activity today or yesterday: the streak stays. A whole calendar day without activity: 0.
@@ -12,7 +12,7 @@
  * Pure functions, no imports: safe for the API (Node) and the app (Vite / Capacitor).
  */
 
-export const STREAK_UTC_OFFSET_HOURS = 3;
+export const STREAK_UTC_OFFSET_HOURS = 0;
 /** The badge "30 days in a row". */
 export const STREAK_BADGE_DAYS = 30;
 
@@ -23,7 +23,7 @@ const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})/;
 
 export type StreakDayStatus = 'active' | 'at_risk' | 'zero';
 
-/** The streak day ("YYYY-MM-DD", UTC+3) of a moment (default: now). */
+/** The streak day ("YYYY-MM-DD", UTC) of a moment (default: now). */
 export function streakDayOf(ms: number = Date.now()): string {
   return new Date(ms + OFFSET_MS).toISOString().slice(0, 10);
 }
@@ -95,7 +95,7 @@ export function applyDailyActivity(streak: unknown, lastDay: unknown, today: str
 
 /**
  * Milliseconds until the streak is lost if no daily challenge is done: the end of tomorrow when
- * done today, the end of today when done yesterday (UTC+3 midnight). 0 when already broken.
+ * done today, the end of today when done yesterday (UTC midnight). 0 when already broken.
  */
 export function msUntilStreakLost(streak: unknown, lastDay: unknown, nowMs: number = Date.now()): number {
   const today = streakDayOf(nowMs);

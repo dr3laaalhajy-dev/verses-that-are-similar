@@ -118,7 +118,7 @@ before(async () => {
 });
 
 const DAY = 24 * 60 * 60 * 1000;
-/** The streak day `n` days from today (UTC+3). */
+/** The streak day `n` days from today (UTC). */
 const day = (n: number) => streakDayOf(Date.now() + n * DAY);
 
 const ORIGINAL_FLAG = process.env.REQUIRE_PLAYER_TOKEN;

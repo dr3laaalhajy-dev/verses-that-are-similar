@@ -4,13 +4,13 @@
 -- ⚠️ يُشغَّل على matin-test أولاً فقط. لا تشغّله على الإنتاج قبل التجربة والموافقة.
 -- ⚠️ يُشغَّل قبل نشر كود فرع streak-server (الكود يعمل بدونه، لكن الستريك لا يزيد حتى يُشغَّل).
 --
--- الهدف: الستريك يملكه الخادم، بالأيام التقويمية بتوقيت ثابت +3 (دمشق).
+-- الهدف: الستريك يملكه الخادم، بالأيام التقويمية بالتوقيت العالمي UTC (إزاحة 0).
 --   1) عمود "lastStreakDay" (date): آخر يوم أُنجز فيه التحدي اليومي. فارغ = منقطع (يظهر 0).
 --   2) عمود "bestStreak" (int): أطول ستريك وصله اللاعب. لا ينقص أبداً.
 --      شارة daily_streak_30 تُحسب منه، فلا تُسحب شارة حصل عليها لاعب عندما ينقطع الستريك.
 --   3) المتصفح (anon) يقرأ العمودين فقط. الكتابة عليهما من الخادم وحده (/api بـ service_role).
 --   4) تعبئة لمرة واحدة للصفوف الحالية:
---        streak > 0  ->  "lastStreakDay" = تاريخ ("updatedAt" + 3 ساعات)
+--        streak > 0  ->  "lastStreakDay" = تاريخ "updatedAt" بتوقيت UTC
 --        "bestStreak" = streak الحالي
 --      والباقي يبقى فارغاً = 0.
 --
@@ -31,9 +31,9 @@ ALTER TABLE public.players ADD COLUMN IF NOT EXISTS "bestStreak" integer NOT NUL
 -- 2) القراءة فقط للمتصفح (لا UPDATE ولا INSERT)
 GRANT SELECT ("lastStreakDay", "bestStreak") ON public.players TO anon;
 
--- 3) التعبئة لمرة واحدة (اليوم بتوقيت +3 ثابت، مستقل عن منطقة الجلسة الزمنية)
+-- 3) التعبئة لمرة واحدة (اليوم بتوقيت UTC، مستقل عن منطقة الجلسة الزمنية)
 UPDATE public.players
-SET "lastStreakDay" = (("updatedAt" AT TIME ZONE 'UTC') + interval '3 hours')::date
+SET "lastStreakDay" = ("updatedAt" AT TIME ZONE 'UTC')::date
 WHERE COALESCE(streak, 0) > 0
   AND "lastStreakDay" IS NULL
   AND "updatedAt" IS NOT NULL;

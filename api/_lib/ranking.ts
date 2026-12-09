@@ -27,7 +27,7 @@ export interface LeaderboardUser {
   points?: number;
   cups?: number;
   streak?: number;
-  /** Last day the daily challenge counted (UTC+3), when the database has it (08 SQL). */
+  /** Last day the daily challenge counted (UTC), when the database has it (08 SQL). */
   lastStreakDay?: string | null;
   activeFrame?: string | null;
   equippedNameColor?: string | null;

@@ -50,13 +50,19 @@ for (const [label, S] of [['api', apiStreak], ['app (src re-export)', appStreak]
       }
     });
 
-    test('7) day limits at UTC+3: 20:59 UTC and 21:00 UTC are two different days', () => {
-      assert.equal(S.streakDayOf(utc('2026-12-08T20:59:59Z')), '2026-12-08');
-      assert.equal(S.streakDayOf(utc('2026-12-08T21:00:00Z')), '2026-12-09');
-      // 23:59 then 00:01 in Damascus (= 20:59 / 21:01 UTC): a new day, so +1.
-      const d1 = S.streakDayOf(utc('2026-12-08T20:59:00Z'));
-      const d2 = S.streakDayOf(utc('2026-12-08T21:01:00Z'));
+    test('7) day limits in UTC: 23:59 UTC and 00:00 UTC are two different days', () => {
+      assert.equal(S.STREAK_UTC_OFFSET_HOURS, 0);
+      assert.equal(S.streakDayOf(utc('2026-12-08T23:59:59Z')), '2026-12-08');
+      assert.equal(S.streakDayOf(utc('2026-12-09T00:00:00Z')), '2026-12-09');
+      // 21:00 UTC is still the same day (no +3 any more).
+      assert.equal(S.streakDayOf(utc('2026-12-08T21:00:00Z')), '2026-12-08');
+      // 23:59 then 00:00 UTC: a new day, so +1.
+      const d1 = S.streakDayOf(utc('2026-12-08T23:59:00Z'));
+      const d2 = S.streakDayOf(utc('2026-12-09T00:00:00Z'));
       assert.equal(S.applyDailyActivity(1, d1, d2).streak, 2);
+      // twice before midnight UTC: the same day, no second +1.
+      const d3 = S.streakDayOf(utc('2026-12-08T21:30:00Z'));
+      assert.equal(S.applyDailyActivity(2, d1, d3).changed, false);
     });
 
     test('8) end of month / year / 29 February', () => {
@@ -74,11 +80,11 @@ for (const [label, S] of [['api', apiStreak], ['app (src re-export)', appStreak]
     });
 
     test('time left: end of tomorrow when done today, end of today when done yesterday, 0 when broken', () => {
-      const now = utc('2026-12-09T09:00:00Z'); // 12:00 in Damascus, day 2026-12-09
-      // done today -> lost at 2026-12-11 00:00 Damascus = 2026-12-10T21:00Z
-      assert.equal(S.msUntilStreakLost(2, '2026-12-09', now), utc('2026-12-10T21:00:00Z') - now);
-      // done yesterday -> lost at 2026-12-10 00:00 Damascus = 2026-12-09T21:00Z
-      assert.equal(S.msUntilStreakLost(2, '2026-12-08', now), utc('2026-12-09T21:00:00Z') - now);
+      const now = utc('2026-12-09T09:00:00Z'); // day 2026-12-09 (UTC)
+      // done today -> lost at 2026-12-11 00:00 UTC
+      assert.equal(S.msUntilStreakLost(2, '2026-12-09', now), utc('2026-12-11T00:00:00Z') - now);
+      // done yesterday -> lost at 2026-12-10 00:00 UTC
+      assert.equal(S.msUntilStreakLost(2, '2026-12-08', now), utc('2026-12-10T00:00:00Z') - now);
       assert.equal(S.msUntilStreakLost(2, '2026-12-01', now), 0);
     });
 

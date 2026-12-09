@@ -1,12 +1,12 @@
 /**
  * Daily streak in the app: the server owns it (api/_lib/streakDay.ts, shared via ./streakDay).
  *   - +1 once per calendar day when the daily challenge is done; a missed day breaks it (0).
- *   - Days are counted at a fixed UTC+3 (Damascus), not with the device's clock zone.
+ *   - Days are counted in UTC (offset 0), not with the device's clock zone.
  *   - The app keeps the server's stored streak and "lastStreakDay", and computes what to show.
  *
  * Status:
- *   active  = done today, kept until midnight Damascus time tomorrow.
- *   warning = done yesterday: do today's challenge before midnight Damascus time.
+ *   active  = done today, kept until midnight UTC tomorrow.
+ *   warning = done yesterday: do today's challenge before midnight UTC.
  *   zero    = broken (or never started).
  */
 import {
@@ -27,7 +27,7 @@ export interface StreakInfo {
   hoursRemaining: number;
   /** Time until the streak is lost (HH:MM:SS). */
   timeLeftFormatted: string;
-  /** The last day (UTC+3, "YYYY-MM-DD") the daily challenge counted, '' if none. */
+  /** The last day (UTC, "YYYY-MM-DD") the daily challenge counted, '' if none. */
   lastPlayedDate: string;
   message: string;
 }
@@ -38,7 +38,7 @@ export const STREAK_DAY_KEY = 'quran_last_streak_day';
 /** Old keys of the 36-hour rule: no longer used, removed when read. */
 const OLD_KEYS = ['quran_last_played', 'quran_last_played_time'];
 
-export const STREAK_DEADLINE_TEXT = 'أكمل تحدي اليوم قبل منتصف الليل بتوقيت دمشق';
+export const STREAK_DEADLINE_TEXT = 'أكمل تحدي اليوم قبل منتصف الليل بالتوقيت العالمي (UTC)';
 
 /** The device's local date "YYYY-MM-DD" (used for the "daily challenge done today" flag, not the streak). */
 export const getTodayLocalDateStr = (): string => {
@@ -46,7 +46,7 @@ export const getTodayLocalDateStr = (): string => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** Today's streak day (UTC+3). */
+/** Today's streak day (UTC). */
 export const getTodayStreakDay = (): string => streakDayOf();
 
 /**

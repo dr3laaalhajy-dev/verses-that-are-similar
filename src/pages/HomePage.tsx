@@ -909,7 +909,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] bg-amber-500 text-white font-black px-2 py-0.5 rounded-full animate-pulse">
-                    حتى منتصف الليل بتوقيت دمشق: متبقي {streakInfo?.timeLeftFormatted}
+                    حتى منتصف الليل بالتوقيت العالمي (UTC): متبقي {streakInfo?.timeLeftFormatted}
                   </span>
                 </div>
                 <h4 className="font-black text-amber-950 dark:text-regalGold-100 text-sm sm:text-base mt-1">

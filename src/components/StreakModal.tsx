@@ -127,7 +127,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
           <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 text-right mb-5 space-y-2.5">
             {status === 'active' && timeLeftFormatted && (
               <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
-                <span className="text-xs font-bold text-slate-500">أنجزت تحدي اليوم • تبقى الشعلة حتى منتصف ليل الغد (دمشق) خلال:</span>
+                <span className="text-xs font-bold text-slate-500">أنجزت تحدي اليوم • تبقى الشعلة حتى منتصف ليل الغد (UTC) خلال:</span>
                 <span className="text-base font-black text-orange-600 tabular-nums">
                   {timeLeftFormatted}
                 </span>
@@ -138,7 +138,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
               <div className="flex items-center justify-between pb-2 border-b border-amber-200 bg-amber-50/60 -mx-4 -mt-4 p-3 rounded-t-2xl">
                 <span className="text-xs font-bold text-amber-900 flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5 text-amber-600" />
-                  <span>الوقت المتبقي حتى منتصف الليل بتوقيت دمشق:</span>
+                  <span>الوقت المتبقي حتى منتصف الليل بالتوقيت العالمي (UTC):</span>
                 </span>
                 <span className="text-base font-black text-amber-700 tabular-nums">
                   {timeLeftFormatted}
@@ -156,7 +156,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
               <div className="flex items-start gap-2">
                 <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong>لا تفوّت يوماً:</strong> {STREAK_DEADLINE_TEXT}. إذا مرّ يوم كامل بلا تحدٍّ تنكسر السلسلة وتبدأ من جديد. اليوم يُحسب بتوقيت دمشق للجميع.
+                  <strong>لا تفوّت يوماً:</strong> {STREAK_DEADLINE_TEXT}. إذا مرّ يوم كامل بلا تحدٍّ تنكسر السلسلة وتبدأ من جديد. اليوم يُحسب بالتوقيت العالمي (UTC) للجميع.
                 </span>
               </div>
             </div>
