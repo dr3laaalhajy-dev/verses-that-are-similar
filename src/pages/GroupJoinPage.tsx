@@ -4,7 +4,7 @@ import {
   ArrowRight, RefreshCw, Plus, Zap, Users, Lock, Globe, Clock, Play
 } from 'lucide-react';
 import { View } from '../types/challenges';
-import { GroupGuideButton } from '../components/GroupGuideModal';
+import { GroupGuideHeaderButton } from '../components/GroupGuideModal';
 
 export interface GroupJoinPageProps {
   setView: (view: View) => void;
@@ -57,21 +57,24 @@ export const GroupJoinPage: React.FC<GroupJoinPageProps> = ({
           <span>الرئيسية</span>
         </button>
 
-        <div className="text-center">
+        <div className="text-center flex-1 min-w-0">
           <h2 className="text-lg sm:text-2xl font-black text-slate-800">التحدي الجماعي</h2>
           <p className="text-slate-400 font-bold text-[11px] sm:text-xs">قائمة الغرف المتاحة للتحدي المباشر</p>
-          <div className="pt-1.5"><GroupGuideButton /></div>
         </div>
 
-        <button
-          onClick={() => fetchAvailableRooms(true)}
-          disabled={isLoadingRooms}
-          className="p-2 sm:p-2.5 rounded-xl bg-white/60 hover:bg-white transition-all text-slate-600 font-bold flex items-center gap-1.5 text-xs sm:text-sm border border-slate-100 shadow-xs cursor-pointer disabled:opacity-60"
-          title="تحديث قائمة الغرف"
-        >
-          <RefreshCw className={`w-4 h-4 ${isLoadingRooms ? 'animate-spin text-orange-500' : ''}`} />
-          <span className="hidden sm:inline">تحديث</span>
-        </button>
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Group challenge guide: rules, points, how to play */}
+          <GroupGuideHeaderButton />
+          <button
+            onClick={() => fetchAvailableRooms(true)}
+            disabled={isLoadingRooms}
+            className="p-2 sm:p-2.5 rounded-xl bg-white/60 hover:bg-white transition-all text-slate-600 font-bold flex items-center gap-1.5 text-xs sm:text-sm border border-slate-100 shadow-xs cursor-pointer disabled:opacity-60"
+            title="تحديث قائمة الغرف"
+          >
+            <RefreshCw className={`w-4 h-4 ${isLoadingRooms ? 'animate-spin text-orange-500' : ''}`} />
+            <span className="hidden sm:inline">تحديث</span>
+          </button>
+        </div>
       </div>
 
       {isRefreshing ? (

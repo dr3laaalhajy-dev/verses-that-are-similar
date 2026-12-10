@@ -83,11 +83,26 @@ describe('group guide content', () => {
 describe('group screens', () => {
   test('the guide button is on the rooms list, create, waiting and results screens', () => {
     const list = read('src/pages/GroupJoinPage.tsx');
-    // at the top: in the page header, next to the "التحدي الجماعي" title, before the rooms
-    const btn = list.indexOf('<GroupGuideButton');
-    assert.ok(btn > list.indexOf('>التحدي الجماعي</h2>'), 'under the title');
-    assert.ok(btn < list.indexOf('{isRefreshing ?'), 'before the rooms list');
-    for (const page of ['src/pages/GroupJoinPage.tsx', 'src/pages/GroupCreatePage.tsx', 'src/pages/GroupWaitingPage.tsx', 'src/pages/GroupGameResultsPage.tsx']) {
+    // rooms list: in the header row, between the title and "تحديث", before the rooms list
+    const btn = list.indexOf('<GroupGuideHeaderButton');
+    const header = list.slice(list.indexOf('{/* Header with Back and Refresh */}'), list.indexOf('{isRefreshing ?'));
+    assert.ok(header.includes('<GroupGuideHeaderButton />'), 'in the header row');
+    assert.ok(btn > list.indexOf('>التحدي الجماعي</h2>'), 'after the title');
+    assert.ok(btn < list.indexOf('fetchAvailableRooms(true)'), 'next to "تحديث"');
+    assert.ok(!list.includes('<GroupGuideButton') && !list.includes('GroupGuideBanner'), 'only the header button on the list page');
+    const guideSrc = read('src/components/GroupGuideModal.tsx');
+    const btnSrc = guideSrc.slice(guideSrc.indexOf('export const GroupGuideHeaderButton'), guideSrc.indexOf('export default'));
+    // same size and corners as the header buttons, solid brand emerald, white text, no motion
+    assert.match(btnSrc, /p-2 sm:p-2\.5 rounded-xl/);
+    assert.match(btnSrc, /bg-brand-emerald text-white/);
+    assert.match(btnSrc, /hover:bg-emerald-800/);
+    assert.match(btnSrc, /active:bg-emerald-950/);
+    assert.doesNotMatch(btnSrc, /bg-gradient|animate-|whileHover|scale-/);
+    assert.match(btnSrc, /<BookOpen/);
+    assert.match(btnSrc, /<span>دليل<\/span>/);
+    assert.match(btnSrc, /aria-label=\{GROUP_GUIDE_TITLE\}/);
+    assert.match(btnSrc, /<GroupGuideModal /);
+    for (const page of ['src/pages/GroupCreatePage.tsx', 'src/pages/GroupWaitingPage.tsx', 'src/pages/GroupGameResultsPage.tsx']) {
       assert.match(read(page), /<GroupGuideButton\b/, page);
     }
     const modal = read('src/components/GroupGuideModal.tsx');
