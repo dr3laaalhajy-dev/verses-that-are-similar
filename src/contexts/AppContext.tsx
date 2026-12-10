@@ -115,6 +115,8 @@ import { View, VALID_VIEWS, Difficulty, Verse, VerseCardProps } from "../types/c
 import { getBestSubsequenceMatch, getSpeedQuestionDuration } from "../utils/challengeHelpers";
 import { correctOptionIndexes, isChosenOptionCorrect, optionText } from '../../api/_lib/optionMatch';
 import { deleteTwoOptions, deleteTwoTargets, mergeRoomRow, roomQuestionList, roomQuestionMode, roomResumeIndex, sendRoomAnswer } from '../lib/roomUi';
+import { shuffled as shuffleList } from '../lib/shuffle';
+import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
 import { achievementStyles } from "../constants/appConstants";
 import {
   getDailyChallengeConfigForDate,
@@ -2980,6 +2982,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const count = totalConfiguredQuestions;
 
       let customChallenges: any[] = [];
+      // The creator's own "last seen" history: questions not seen lately come first.
+      const seenStore = readSeenQuestions();
       // A type that does not have enough questions is reported, never filled with another type.
       const shortages: string[] = [];
 
@@ -2991,7 +2995,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const t = (c.type || '').toUpperCase();
             return t === 'STANDARD' || t === 'AUDIO' || t === '';
           });
-          const picked = [...pool].sort(() => Math.random() - 0.5).slice(0, audioCount);
+          const picked = pickUnseen(pool, audioCount, seenStore.audio);
           if (picked.length < audioCount) shortages.push(`التحدي الصوتي: المتاح ${picked.length} من ${audioCount}`);
           customChallenges.push(...picked);
         }
@@ -3019,7 +3023,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             });
             if (filtered.length >= Math.min(3, completeCount)) pool = filtered;
           }
-          const picked = [...pool].sort(() => Math.random() - 0.5).slice(0, completeCount);
+          const picked = pickUnseen(pool, completeCount, seenStore.complete);
           if (picked.length < completeCount) {
             const needed = completeCount - picked.length;
             const gen = generateCompletionChallenges(needed, {
@@ -3028,6 +3032,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             });
             const mappedGen = gen.map((g, idx) => ({
               id: 98000 + picked.length + idx,
+              sourceKey: g.sourceKey,
               type: 'COMPLETION',
               keyword: g.prompt,
               verseText: g.prompt,
@@ -3066,7 +3071,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             selectedJuzs: sJuzs,
             selectedSurahs: sSurahs
           });
-          const picked = [...available].sort(() => Math.random() - 0.5).slice(0, surahCount);
+          const picked = pickUnseen(available, surahCount, seenStore.surah);
           if (picked.length < surahCount) {
             const needed = surahCount - picked.length;
             const extra = generateSurahChallenges(needed, {
@@ -3105,7 +3110,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             allocations[t] = Math.max(0, Number(effectiveIslamicTopicCounts[t]) || 0);
           });
         }
-        const islamicQs = getTargetedIslamicQuestions(allocations, effectiveIslamicLevels, effectiveIslamicCategories);
+        const islamicQs = getTargetedIslamicQuestions(allocations, effectiveIslamicLevels, effectiveIslamicCategories, (pool, n) => pickUnseen(pool, n, seenStore.islamic));
         const islamicWanted = Object.values(allocations).reduce((a, b) => a + b, 0);
         if (islamicQs.length < islamicWanted) shortages.push(`الأسئلة الإسلامية: المتاح ${islamicQs.length} من ${islamicWanted}`);
         customChallenges.push(...islamicQs);
@@ -3119,7 +3124,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       // 5. Shuffle all questions randomly
-      const finalCustomChallenges = [...customChallenges].sort(() => Math.random() - 0.5);
+      const finalCustomChallenges = shuffleList(customChallenges);
 
       const requestBody = {
         action: 'create',
@@ -3407,6 +3412,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         const isIslamicIncluded = effectiveGameModes.includes('islamic');
         let customChallenges: any[] = [];
+        // The creator's own "last seen" history: questions not seen lately come first.
+        const seenStore = readSeenQuestions();
         // A type that does not have enough questions is reported, never filled with another type.
         const shortages: string[] = [];
 
@@ -3418,7 +3425,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const t = (c.type || '').toUpperCase();
               return t === 'STANDARD' || t === 'AUDIO' || t === '';
             });
-            const picked = [...pool].sort(() => Math.random() - 0.5).slice(0, audioCount);
+            const picked = pickUnseen(pool, audioCount, seenStore.audio);
           if (picked.length < audioCount) shortages.push(`التحدي الصوتي: المتاح ${picked.length} من ${audioCount}`);
             customChallenges.push(...picked);
           }
@@ -3446,7 +3453,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               });
               if (filtered.length >= Math.min(3, completeCount)) pool = filtered;
             }
-            const picked = [...pool].sort(() => Math.random() - 0.5).slice(0, completeCount);
+            const picked = pickUnseen(pool, completeCount, seenStore.complete);
             if (picked.length < completeCount) {
               const needed = completeCount - picked.length;
               const gen = generateCompletionChallenges(needed, {
@@ -3455,6 +3462,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               });
               const mappedGen = gen.map((g, idx) => ({
                 id: 98000 + picked.length + idx,
+                sourceKey: g.sourceKey,
                 type: 'COMPLETION',
                 keyword: g.prompt,
                 verseText: g.prompt,
@@ -3493,7 +3501,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               selectedJuzs: sJuzs,
               selectedSurahs: sSurahs
             });
-            const picked = [...available].sort(() => Math.random() - 0.5).slice(0, surahCount);
+            const picked = pickUnseen(available, surahCount, seenStore.surah);
             if (picked.length < surahCount) {
               const needed = surahCount - picked.length;
               const extra = generateSurahChallenges(needed, {
@@ -3532,7 +3540,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               allocations[t] = Math.max(0, Number(effectiveIslamicTopicCounts[t]) || 0);
             });
           }
-          const islamicQs = getTargetedIslamicQuestions(allocations, effectiveIslamicLevels, effectiveIslamicCategories);
+          const islamicQs = getTargetedIslamicQuestions(allocations, effectiveIslamicLevels, effectiveIslamicCategories, (pool, n) => pickUnseen(pool, n, seenStore.islamic));
           const islamicWanted = Object.values(allocations).reduce((a, b) => a + b, 0);
           if (islamicQs.length < islamicWanted) shortages.push(`الأسئلة الإسلامية: المتاح ${islamicQs.length} من ${islamicWanted}`);
           customChallenges.push(...islamicQs);
@@ -3544,7 +3552,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         // Shuffle
-        const finalCustomChallenges = [...customChallenges].sort(() => Math.random() - 0.5);
+        const finalCustomChallenges = shuffleList(customChallenges);
 
         updatePayload = {
           name: v1RoomName.trim() || 'غرفة التحدي',
@@ -3657,6 +3665,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // Initialize Game State
         const mapped = (data.challenges || []).map((q: any) => ({ ...q, verseText: q.verseText || q.keyword || q.text }));
         setChallenges(mapped);
+        recordSeenQuestions(mapped);
         setCurrentChallengeIndex(0);
         setSessionCorrect(0);
         setSessionScore(0);
