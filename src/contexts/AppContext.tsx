@@ -114,6 +114,7 @@ import { useWindowSize } from "../hooks/useWindowSize";
 import { View, VALID_VIEWS, Difficulty, Verse, VerseCardProps } from "../types/challenges";
 import { getBestSubsequenceMatch, getSpeedQuestionDuration } from "../utils/challengeHelpers";
 import { correctOptionIndexes, isChosenOptionCorrect, optionText } from '../../api/_lib/optionMatch';
+import { roomResumeIndex } from '../lib/roomUi';
 import { achievementStyles } from "../constants/appConstants";
 import {
   getDailyChallengeConfigForDate,
@@ -4449,9 +4450,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             verseText: q.verseText || q.keyword || q.text
           }));
           setChallenges(mapped);
-          setCurrentChallengeIndex(data.currentQuestionIndex || 0);
+          // ASYNC: the player's own question (the room's currentQuestionIndex stays 0 there), as on resume.
+          const reloadIndex = roomResumeIndex(data, playerName, playerUsername, mapped.length);
+          setCurrentChallengeIndex(reloadIndex);
+          if (data.transitionMode === 'ASYNC') {
+            fetch('/api/1v1', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'presence', roomId: data.id, playerId: playerUsername || playerName, isOnline: true })
+            }).catch(err => console.error('Error sending presence on reload:', err));
+          }
 
-          const curQ = mapped[data.currentQuestionIndex || 0] || mapped[0];
+          const curQ = mapped[reloadIndex] || mapped[0];
           let detectedMode: 'audio' | 'complete' | 'surah' | null = null;
           if (curQ?.type === 'SURAH') detectedMode = 'surah';
           else if (curQ?.type === 'STANDARD' || curQ?.type === 'AUDIO') detectedMode = 'audio';
