@@ -2,6 +2,8 @@
  * Small pure rules for the group room screen (used by src/contexts/AppContext.tsx and the game pages):
  *  - roomResumeIndex: which question a player returns to after a reload
  *  - sendRoomAnswer: a SYNC answer sent with retries; any refusal re-syncs the room quietly
+ *  - roomQuestionList / roomQuestionMode / mergeRoomRow: realtime moves to the next question with
+ *    the room's own question list, never another list
  */
 import type { PostResult } from './postWithRetry';
 
@@ -59,4 +61,40 @@ export async function sendRoomAnswer(
   }
   deps.resync();
   return outcome;
+}
+
+// ── 3. Realtime: the room's own questions ──
+
+/** The screen for a question: same rule as resetQuestionUIState. */
+export function roomQuestionMode(q: any): 'surah' | 'audio' | 'complete' {
+  return q?.type === 'SURAH' ? 'surah' : (q?.type === 'STANDARD' || q?.type === 'AUDIO') ? 'audio' : 'complete';
+}
+
+const isQuestionList = (list: any) => Array.isArray(list) && list.length > 0 && list.every((q) => q && typeof q === 'object');
+
+/**
+ * The room's question list: the full room's challenges, else the raw row's challengeIds when they are
+ * question objects, else the list of the room this device is in (same room id). Never another list
+ * (such as the general challenges list): empty when none is known.
+ */
+export function roomQuestionList(roomData: any, currentRoom: any): any[] {
+  if (isQuestionList(roomData?.challenges)) return roomData.challenges;
+  if (isQuestionList(roomData?.challengeIds)) return roomData.challengeIds;
+  if (currentRoom && roomData?.id !== undefined && String(currentRoom.id) === String(roomData.id) && isQuestionList(currentRoom.challenges)) {
+    return currentRoom.challenges;
+  }
+  return [];
+}
+
+/**
+ * A realtime row (rooms table, no challenges / participants as the API serves them) applied to the
+ * room the device holds: only the fields that change during the game; another room's row is ignored.
+ */
+export function mergeRoomRow(prev: any, row: any): any {
+  if (!prev || !row || String(prev.id) !== String(row.id)) return prev;
+  const next = { ...prev };
+  for (const k of ['status', 'currentQuestionIndex', 'questionStartTime', 'currentAnswers', 'playersProgress', 'winnerId']) {
+    if (row[k] !== undefined) next[k] = row[k];
+  }
+  return next;
 }

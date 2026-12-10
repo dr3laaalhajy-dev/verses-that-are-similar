@@ -114,7 +114,7 @@ import { useWindowSize } from "../hooks/useWindowSize";
 import { View, VALID_VIEWS, Difficulty, Verse, VerseCardProps } from "../types/challenges";
 import { getBestSubsequenceMatch, getSpeedQuestionDuration } from "../utils/challengeHelpers";
 import { correctOptionIndexes, isChosenOptionCorrect, optionText } from '../../api/_lib/optionMatch';
-import { roomResumeIndex, sendRoomAnswer } from '../lib/roomUi';
+import { mergeRoomRow, roomQuestionList, roomQuestionMode, roomResumeIndex, sendRoomAnswer } from '../lib/roomUi';
 import { achievementStyles } from "../constants/appConstants";
 import {
   getDailyChallengeConfigForDate,
@@ -3725,13 +3725,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setSpeedTimeLeft(roomTime);
     }
 
-    const currentChallengesList = (challenges && challenges.length > 0) ? challenges : (currentRoomData?.challenges || []);
-    const nextQ = currentChallengesList[newIndex] || currentRoomData?.challenges?.[newIndex];
-    if (nextQ) {
-      const mode = nextQ.type === 'SURAH' ? 'surah' : (nextQ.type === 'STANDARD' || nextQ.type === 'AUDIO') ? 'audio' : 'complete';
-      setSkillsType(mode);
-    }
+    // The room's own questions only (its challenges, else the raw row's challengeIds, else the room on
+    // screen): never the general challenges list an old closure may still hold.
+    const nextQ = roomQuestionList(currentRoomData || roomRef.current, roomRef.current)[newIndex];
+    if (nextQ) setSkillsType(roomQuestionMode(nextQ));
   }, [challenges, room?.timePerQuestion]);
+  // The realtime subscription is created once per room: it calls the latest resetQuestionUIState.
+  const resetQuestionUIStateRef = useRef(resetQuestionUIState);
+  resetQuestionUIStateRef.current = resetQuestionUIState;
 
   // Read the room's real state from the server and catch up (missed realtime events, late answer,
   // tab back, network back, app resumed, periodic check). Only while playing in a room.
@@ -4539,8 +4540,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         } else if (payload?.new?.currentQuestionIndex !== undefined && payload.new.currentQuestionIndex > currentChallengeIndexRef.current) {
           // Only a real new question resets the question UI. (With the subscribe-time index, every
           // room update, such as another player's answer, cleared this player's choice.)
-          resetQuestionUIState(payload.new.currentQuestionIndex, payload.new);
-          setRoom(payload.new);
+          resetQuestionUIStateRef.current(payload.new.currentQuestionIndex, payload.new);
+          setRoom((prev: any) => mergeRoomRow(prev, payload.new)); // raw row: keep the room's challenges
         }
       },
       onBroadcast: (event: string, message: any) => {
@@ -4559,8 +4560,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               return;
             }
             if (payload.currentQuestionIndex !== undefined && payload.currentQuestionIndex > currentChallengeIndexRef.current) {
-              resetQuestionUIState(payload.currentQuestionIndex, payload.room);
-              if (payload.room) setRoom(payload.room);
+              resetQuestionUIStateRef.current(payload.currentQuestionIndex, payload.room);
+              if (payload.room) setRoom((prev: any) => mergeRoomRow(prev, payload.room)); // raw row: keep the room's challenges
             }
           })(payload);
         } else if (event === 'player_kicked') {
