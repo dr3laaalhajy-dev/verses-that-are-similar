@@ -41,8 +41,11 @@ export const BROWSER_PLAYER_COLUMNS_07 = [
 /** Streak columns added by 08-streak-last-day.sql: the browser reads them, never writes them. */
 export const BROWSER_STREAK_COLUMNS = ['lastStreakDay', 'bestStreak'] as const;
 
+/** The preset picture column added by 09-avatar-id.sql: the browser reads it, never writes it. */
+export const BROWSER_AVATAR_COLUMNS = ['avatarId'] as const;
+
 /** The exact columns the browser reads from players (select + filter columns). */
-export const BROWSER_PLAYER_COLUMNS = [...BROWSER_PLAYER_COLUMNS_07, ...BROWSER_STREAK_COLUMNS] as const;
+export const BROWSER_PLAYER_COLUMNS = [...BROWSER_PLAYER_COLUMNS_07, ...BROWSER_STREAK_COLUMNS, ...BROWSER_AVATAR_COLUMNS] as const;
 
 const FORBIDDEN = ['password'];
 
@@ -413,6 +416,26 @@ describe('browser reads only allow-listed players columns', () => {
     }
     const rollback = readFileSync(join(ROOT, 'supabase/hotfix/08-streak-last-day-rollback.sql'), 'utf8');
     for (const c of BROWSER_STREAK_COLUMNS) assert.match(rollback, new RegExp(`DROP COLUMN IF EXISTS "${c}"`));
+  });
+
+  test('09-avatar-id.sql grants SELECT only on avatarId, never UPDATE/INSERT; rollback drops it', () => {
+    const sql = readFileSync(join(ROOT, 'supabase/hotfix/09-avatar-id.sql'), 'utf8')
+      .replace(/--.*$/gm, '');
+    const grants = [...sql.matchAll(/GRANT\s+([A-Z, ]+?)\s*\(([^)]*)\)\s*ON\s+public\.players\s+TO\s+anon/gi)]
+      .map(m => ({ priv: m[1].trim().toUpperCase(), cols: m[2].split(',').map(c => c.trim().replace(/^"|"$/g, '')).sort() }));
+    assert.deepEqual(grants, [{ priv: 'SELECT', cols: [...BROWSER_AVATAR_COLUMNS].sort() }]);
+    assert.doesNotMatch(sql, /GRANT[^;]*\b(INSERT|UPDATE|DELETE)\b[^;]*TO\s+anon/i);
+    assert.doesNotMatch(sql, /\bPOLICY\b/i);
+    for (const c of BROWSER_AVATAR_COLUMNS) {
+      assert.match(sql, new RegExp(`ADD COLUMN IF NOT EXISTS "${c}" text DEFAULT NULL`));
+      assert.ok(!(BROWSER_PLAYER_UPDATE_COLUMNS as readonly string[]).includes(c), `${c} must not be writable by the browser`);
+    }
+    assert.match(sql, /CHECK \("avatarId" IS NULL OR "avatarId" ~ '\^avatar-\[0-9\]\{2\}\$'\)/);
+    const rollback = readFileSync(join(ROOT, 'supabase/hotfix/09-avatar-id-rollback.sql'), 'utf8');
+    for (const c of BROWSER_AVATAR_COLUMNS) {
+      assert.match(rollback, new RegExp(`DROP COLUMN IF EXISTS "${c}"`));
+      assert.match(rollback, new RegExp(`REVOKE SELECT \\("${c}"\\) ON public\\.players FROM anon`));
+    }
   });
 
   test('BROWSER_PLAYER_UPDATE_COLUMNS matches the code exactly (no unused column)', () => {
