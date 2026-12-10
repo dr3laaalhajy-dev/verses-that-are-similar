@@ -116,7 +116,7 @@ import { getBestSubsequenceMatch, getSpeedQuestionDuration } from "../utils/chal
 import { correctOptionIndexes, isChosenOptionCorrect, optionText } from '../../api/_lib/optionMatch';
 import { deleteTwoOptions, deleteTwoTargets, mergeRoomRow, roomQuestionList, roomQuestionMode, roomResumeIndex, sendRoomAnswer } from '../lib/roomUi';
 import { shuffled as shuffleList } from '../lib/shuffle';
-import { choiceAnswer } from '../lib/roomAnswer';
+import { choiceAnswer, surahAnswer } from '../lib/roomAnswer';
 import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
 import { achievementStyles } from "../constants/appConstants";
 import {
@@ -5977,12 +5977,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           roomId: room.id,
           playerId: playerUsername || playerName,
           questionIndex: currentChallengeIndex,
-          isCorrect: isFullyCorrect,
+          answer: surahAnswer(surahInputs, surahBonusInput), // the server judges; no verdict or points sent
           awayFlag: away,
-          pointsEarned: questionScore,
-          basePoints: basePoints,
-          bonusPoints: bonusPoints,
-          score: newCumulativeScore,
           timestamp: Date.now()
         })).then(({ data }) => {
           if (data && data.status && isCurrentRoomResponse(data)) {
@@ -6006,12 +6002,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           roomId: room.id,
           playerId: playerUsername || playerName,
           questionIndex: room.currentQuestionIndex ?? currentChallengeIndex,
-          isCorrect: isFullyCorrect,
+          answer: surahAnswer(surahInputs, surahBonusInput), // the server judges; no verdict or points sent
           awayFlag: away,
-          pointsEarned: questionScore,
-          basePoints: basePoints,
-          bonusPoints: bonusPoints,
-          score: newCumulativeScore,
           timestamp: Date.now()
       }, (data) => {
         if (data && data.status && isCurrentRoomResponse(data)) {

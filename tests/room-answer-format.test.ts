@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { choiceAnswer } from '../src/lib/roomAnswer.ts';
+import { choiceAnswer, surahAnswer } from '../src/lib/roomAnswer.ts';
 import { scoreAnswer } from '../api/_lib/answerJudge.ts';
 import { correctOptionIndexes, optionText } from '../api/_lib/optionMatch.ts';
 import { getTargetedIslamicQuestions } from '../src/utils/islamicChallengeHelper.ts';
@@ -68,5 +68,36 @@ describe('choice questions (complete the verse, Islamic): answer = the chosen op
     const q = { type: 'COMPLETION', correctText: 'وَهُوَ الْعَلِيمُ', options: ['وَهُوَ الْعَلِيمُ', 'وَهُوَ الْعَلِيمُ الْحَكِيمُ', 'لا يَعْلَمُونَ'] };
     assert.equal(scoreAnswer(q, ROOM, { answer: choiceAnswer({ text: 'وَهُوَ الْعَلِيمُ' }) }).isCorrect, true);
     assert.equal(scoreAnswer(q, ROOM, { answer: choiceAnswer({ text: 'وَهُوَ الْعَلِيمُ الْحَكِيمُ' }) }).isCorrect, false);
+  });
+});
+
+describe('surah name: answer = the names as the player typed them', () => {
+  test('surahAnswer keeps the typed text; the bonus box only when filled', () => {
+    assert.deepEqual(surahAnswer(['سورة البقره ', ''], ''), { surahs: ['سورة البقره ', ''] });
+    assert.deepEqual(surahAnswer(['يس'], ' الملك'), { surahs: ['يس'], bonusSurah: ' الملك' });
+    assert.deepEqual(surahAnswer(undefined), { surahs: [] });
+  });
+
+  test('handleSubmitSurah sends answer and no verdict / points (ASYNC and SYNC)', () => {
+    const bodies = submitBodies(fnSource('handleSubmitSurah'));
+    assert.equal(bodies.length, 2);
+    for (const b of bodies) {
+      assert.ok(b.includes('answer: surahAnswer(surahInputs, surahBonusInput)'), b);
+      assert.ok(!VERDICT_FIELDS.test(b), b);
+    }
+  });
+
+  test('the server judges the typed names like the app (required + bonus out of the room range)', () => {
+    // يس (juz 22-23), الملك (juz 29), البقرة (juz 1-3); room limited to juz 29.
+    const q = { type: 'SURAH', correctText: JSON.stringify(['يس', 'الملك', 'البقرة']) };
+    const room = { selected_juz: [29] };
+    const right = scoreAnswer(q, room, { answer: surahAnswer(['سورة المُلك']) });
+    assert.equal(right.isCorrect, true);
+    assert.equal(right.pointsEarned, 1);
+    const withBonus = scoreAnswer(q, room, { answer: surahAnswer(['الملك'], 'يس') });
+    assert.equal(withBonus.pointsEarned, 3); // 1 + 2 for a surah outside the range
+    const wrong = scoreAnswer(q, room, { answer: surahAnswer(['الكهف']) });
+    assert.equal(wrong.isCorrect, false);
+    assert.equal(wrong.pointsEarned, 0);
   });
 });
