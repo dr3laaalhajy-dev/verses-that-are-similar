@@ -15,6 +15,7 @@ import { router } from '../../services/router';
 import { supabase } from '../../services/supabase';
 import { isImmersiveRoomView } from '../../lib/immersiveView';
 import { PlayerAvatar } from '../common/PlayerAvatar';
+import { showRoomExitButtons } from '../../lib/roomExitButtons';
 
 export interface MainLayoutProps {
   children: React.ReactNode;
@@ -303,8 +304,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         </header>
       )}
 
-      {/* Multiplayer Cancel / Resign Button if in a room (excluded during active in-game challenge where it is integrated into the header dropdown) */}
-      {app.room && (app.view === 'group_waiting' || app.view === 'group_game') && (
+      {/* Multiplayer Cancel / Resign Button if in a room (excluded during active in-game challenge where it is integrated into the header dropdown).
+          Hidden once the room is finished: the results screen has nothing to leave or cancel. */}
+      {showRoomExitButtons(app.room, app.view) && (
         <div className="w-full max-w-6xl mx-auto px-4 sm:px-8 pt-3 pb-1 flex justify-end items-center gap-2">
           {app.isRoomLeader ? (
             <>
