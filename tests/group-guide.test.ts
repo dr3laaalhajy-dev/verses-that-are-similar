@@ -5,7 +5,7 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { GROUP_GUIDE_SECTIONS, GROUP_GUIDE_TITLE } from '../src/content/groupGuide.ts';
 import {
   ROOM_BONUS_MIN_PLAYERS,
@@ -30,8 +30,9 @@ describe('group guide content', () => {
       'idea', 'create', 'join', 'play', 'points', 'tie', 'cup',
       'connection', 'host-left', 'time-up', 'kicked', 'play-again', 'faq',
     ]);
+    const icons = ['users', 'settings', 'invite', 'play', 'points', 'tie', 'cup', 'connection', 'host', 'timer', 'kicked', 'again', 'faq'];
     for (const s of GROUP_GUIDE_SECTIONS) {
-      assert.ok(s.title.trim() && s.icon.trim(), s.id);
+      assert.ok(s.title.trim() && icons.includes(s.icon), s.id);
       assert.ok(s.items.length > 0 && s.items.every((i) => i.trim().length > 5), s.id);
     }
   });
@@ -66,6 +67,13 @@ describe('group guide content', () => {
     }
   });
 
+  test('no emoji anywhere in the guide (text, component, button)', () => {
+    const emoji = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{FE0F}\u{200D}]/u;
+    assert.doesNotMatch(allText(), emoji);
+    for (const s of GROUP_GUIDE_SECTIONS) assert.doesNotMatch(s.icon, emoji, s.id);
+    assert.doesNotMatch(read('src/components/GroupGuideModal.tsx'), emoji);
+  });
+
   test('speed bonus: the first correct answer only (as the server)', () => {
     assert.match(section('points'), /\+1 لأول لاعب يجيب إجابة صحيحة/);
     assert.doesNotMatch(allText(), /أول 4/);
@@ -81,6 +89,27 @@ describe('group screens', () => {
     assert.match(modal, /GROUP_GUIDE_SECTIONS/);
     assert.match(modal, /dir="rtl"/);
     assert.match(modal, /aria-expanded/);
+  });
+
+  test('a centered dialog above every layer, with an icon per section', () => {
+    const modal = read('src/components/GroupGuideModal.tsx');
+    assert.match(modal, /fixed inset-0 z-\[100050\] flex items-center justify-center/);
+    assert.doesNotMatch(modal, /items-end|rounded-t-3xl|bg-gradient/);
+    assert.match(modal, /max-h-\[85vh\]/);
+    assert.match(modal, /overflow-y-auto/);
+    assert.match(modal, /aria-modal="true"/);
+    assert.match(modal, /e\.key === 'Escape'/);
+    assert.match(modal, /style\.overflow = 'hidden'/);
+    assert.match(modal, /from 'lucide-react'/);
+    // higher than every other z-index in the app (header, floating buttons, banners)
+    const files = (readdirSync(new URL('../src', import.meta.url), { recursive: true }) as string[])
+      .filter((f) => /\.(tsx?|css)$/.test(f) && !f.endsWith('GroupGuideModal.tsx'));
+    const zs = files.flatMap((f) => [...read(`src/${f}`).matchAll(/z-\[(\d+)\]|zIndex: ?(\d+)/g)].map((m) => Number(m[1] || m[2])));
+    assert.ok(zs.length > 0);
+    assert.ok(zs.every((z) => z < 100050), String(Math.max(...zs)));
+    for (const icon of ['users', 'settings', 'invite', 'play', 'points', 'tie', 'cup', 'connection', 'host', 'timer', 'kicked', 'again', 'faq']) {
+      assert.match(modal, new RegExp(`\\b${icon}: [A-Z]`), icon);
+    }
   });
 
   test('screen texts match the server', () => {

@@ -1,12 +1,31 @@
 /**
- * "دليل التحدي الجماعي": a "؟ دليل" button and the guide window (collapsible sections, RTL).
- * The text is in src/content/groupGuide.ts.
+ * "دليل التحدي الجماعي": a "دليل" button and the guide window (a centered dialog above every
+ * layer, collapsible sections, RTL). The text is in src/content/groupGuide.ts.
  */
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { BookOpen, ChevronDown, X } from 'lucide-react';
-import { GROUP_GUIDE_SECTIONS, GROUP_GUIDE_TITLE } from '../content/groupGuide';
+import {
+  BookOpen, ChevronDown, CircleHelp, Crown, Gamepad2, RotateCcw, Scale, SlidersHorizontal,
+  Star, Timer, Trophy, UserPlus, Users, UserX, WifiOff, X, type LucideIcon,
+} from 'lucide-react';
+import { GROUP_GUIDE_SECTIONS, GROUP_GUIDE_TITLE, type GroupGuideIcon } from '../content/groupGuide';
+
+const SECTION_ICONS: Record<GroupGuideIcon, LucideIcon> = {
+  users: Users,
+  settings: SlidersHorizontal,
+  invite: UserPlus,
+  play: Gamepad2,
+  points: Star,
+  tie: Scale,
+  cup: Trophy,
+  connection: WifiOff,
+  host: Crown,
+  timer: Timer,
+  kicked: UserX,
+  again: RotateCcw,
+  faq: CircleHelp,
+};
 
 interface GroupGuideModalProps {
   isOpen: boolean;
@@ -16,13 +35,19 @@ interface GroupGuideModalProps {
 export const GroupGuideModal: React.FC<GroupGuideModalProps> = ({ isOpen, onClose }) => {
   const [openId, setOpenId] = useState<string | null>(GROUP_GUIDE_SECTIONS[0]?.id ?? null);
 
+  // Esc closes; the page behind does not scroll while the guide is open.
   useEffect(() => {
     if (!isOpen) return;
-    document.body.classList.add('overflow-hidden');
+    const html = document.documentElement;
+    const prevHtml = html.style.overflow;
+    const prevBody = document.body.style.overflow;
+    html.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.classList.remove('overflow-hidden');
+      html.style.overflow = prevHtml;
+      document.body.style.overflow = prevBody;
       window.removeEventListener('keydown', onKey);
     };
   }, [isOpen, onClose]);
@@ -31,55 +56,62 @@ export const GroupGuideModal: React.FC<GroupGuideModalProps> = ({ isOpen, onClos
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-[100050] flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] px-4 py-6"
       onClick={onClose}
     >
       <motion.div
         dir="rtl"
         role="dialog"
         aria-modal="true"
-        aria-label={GROUP_GUIDE_TITLE}
-        initial={{ opacity: 0, y: 30 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2 }}
-        className="relative w-full sm:max-w-xl max-h-[92vh] sm:max-h-[88vh] bg-slate-50 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden border border-emerald-100 flex flex-col text-right"
+        aria-labelledby="group-guide-title"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.16 }}
+        style={{ maxHeight: '85dvh' }}
+        className="w-full max-w-lg max-h-[85vh] bg-white rounded-3xl shadow-2xl flex flex-col overflow-hidden text-right font-sans"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="relative p-4 sm:p-5 bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-800 text-white shrink-0">
+        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-brand-emerald/10 text-brand-emerald flex items-center justify-center shrink-0">
+              <BookOpen className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h3 id="group-guide-title" className="text-base sm:text-lg font-black text-slate-800 truncate">{GROUP_GUIDE_TITLE}</h3>
+              <p className="text-xs text-slate-400 font-bold">كل ما تحتاج معرفته قبل أن تبدأ</p>
+            </div>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="absolute top-3.5 left-3.5 p-2 text-white/80 hover:text-white rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0"
             title="إغلاق"
             aria-label="إغلاق"
           >
             <X className="w-5 h-5" />
           </button>
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
-              <BookOpen className="w-5 h-5 text-brand-gold" />
-            </div>
-            <div>
-              <h3 className="text-lg sm:text-xl font-black">{GROUP_GUIDE_TITLE}</h3>
-              <p className="text-[11px] sm:text-xs text-emerald-100 font-bold mt-0.5">كل ما تحتاج معرفته قبل أن تبدأ</p>
-            </div>
-          </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-4 py-3 space-y-1">
           {GROUP_GUIDE_SECTIONS.map((section) => {
             const isOpenSection = openId === section.id;
+            const Icon = SECTION_ICONS[section.icon] ?? CircleHelp;
             return (
-              <div key={section.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <div
+                key={section.id}
+                className={`rounded-2xl transition-colors ${isOpenSection ? 'bg-slate-50' : ''}`}
+              >
                 <button
                   type="button"
                   onClick={() => setOpenId(isOpenSection ? null : section.id)}
                   aria-expanded={isOpenSection}
                   aria-controls={`group-guide-${section.id}`}
-                  className="w-full flex items-center justify-between gap-3 px-4 py-3 text-right cursor-pointer hover:bg-slate-50 transition-colors"
+                  className="w-full flex items-center gap-3 px-3 py-3 text-right rounded-2xl hover:bg-slate-50 transition-colors cursor-pointer"
                 >
-                  <span className="flex items-center gap-2.5 text-sm font-black text-slate-800">
-                    <span className="text-base" aria-hidden="true">{section.icon}</span>
+                  <span className="w-8 h-8 rounded-xl bg-brand-emerald/10 text-brand-emerald flex items-center justify-center shrink-0">
+                    <Icon className="w-4 h-4" strokeWidth={2.2} />
+                  </span>
+                  <span className={`flex-1 text-sm sm:text-[15px] ${isOpenSection ? 'font-black text-brand-emerald' : 'font-bold text-slate-700'}`}>
                     {section.title}
                   </span>
                   <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${isOpenSection ? 'rotate-180' : ''}`} />
@@ -91,14 +123,14 @@ export const GroupGuideModal: React.FC<GroupGuideModalProps> = ({ isOpen, onClos
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: 'auto', opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.18 }}
+                      transition={{ duration: 0.16 }}
                       className="overflow-hidden"
                     >
-                      <ul className="px-4 pb-4 pt-1 space-y-2 border-t border-slate-100">
+                      <ul className="pr-14 pl-4 pb-4 space-y-2.5">
                         {section.items.map((item, i) => (
-                          <li key={i} className="flex items-start gap-2 text-xs sm:text-sm text-slate-600 font-bold leading-relaxed">
-                            <span className="mt-2 w-1.5 h-1.5 rounded-full bg-brand-emerald shrink-0" aria-hidden="true" />
-                            <span>{item}</span>
+                          <li key={i} className="relative text-[13px] sm:text-sm text-slate-600 font-medium leading-7">
+                            <span className="absolute -right-3 top-3 w-1 h-1 rounded-full bg-slate-400" aria-hidden="true" />
+                            {item}
                           </li>
                         ))}
                       </ul>
@@ -115,7 +147,7 @@ export const GroupGuideModal: React.FC<GroupGuideModalProps> = ({ isOpen, onClos
   );
 };
 
-/** The "؟ دليل" button; opens the guide. */
+/** The "دليل" button; opens the guide. */
 export const GroupGuideButton: React.FC<{ className?: string }> = ({ className = '' }) => {
   const [isOpen, setIsOpen] = useState(false);
   return (
@@ -123,10 +155,10 @@ export const GroupGuideButton: React.FC<{ className?: string }> = ({ className =
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-brand-emerald border border-emerald-200 hover:bg-emerald-100 text-xs font-black transition-all active:scale-95 cursor-pointer shrink-0 ${className}`}
-        title="دليل التحدي الجماعي"
+        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-brand-emerald/10 text-brand-emerald hover:bg-brand-emerald/15 text-xs font-black transition-colors active:scale-95 cursor-pointer shrink-0 ${className}`}
+        title={GROUP_GUIDE_TITLE}
       >
-        <span className="w-4 h-4 rounded-full bg-brand-emerald text-white text-[10px] leading-4 text-center font-black" aria-hidden="true">؟</span>
+        <CircleHelp className="w-4 h-4" />
         <span>دليل</span>
       </button>
       <GroupGuideModal isOpen={isOpen} onClose={() => setIsOpen(false)} />
