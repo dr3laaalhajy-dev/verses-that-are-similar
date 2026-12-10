@@ -278,78 +278,35 @@ describe('scoreAnswer: new format vs legacy', () => {
 // ---------------------------------------------------------------------------
 // The api/_lib copies give the same results as the app's functions
 // ---------------------------------------------------------------------------
-describe('api/_lib copies = the app functions', () => {
-  const names = serverScope.ALL_QURAN_SURAHS.map((s) => s.name);
-  const texts = [
-    ...names, ...names.map((n) => 'سورة ' + n), 'البقره', 'ال عمران', 'أل عمران', 'الإسراء', 'الاسراء',
-    'يَٰبَنِيٓ إِسْرَٰٓءِيلَ', 'الصَّلَوٰةَ', 'هَٰٓؤُلَآءِ', 'غَفُورٌ رَّحِيمٌ', 'لَٰكِنَّ', '  ', '', 'abc ١٢٣',
-  ];
+describe('one copy: the app uses the api/_lib functions the server judges with', () => {
+  const scopeNames = ['juzBoundaries', 'JUZ_NAMES_AR', 'ALL_QURAN_SURAHS', 'getJuzsForSurah', 'formatJuzsDescription', 'getJuzForVerse',
+    'getTrueJuzForPosition', 'getActiveScope', 'splitSurahAnswersByScope', 'getChallengeSurahsList'] as const;
 
-  test('data tables are identical', () => {
-    assert.deepEqual(serverScope.ALL_QURAN_SURAHS, appScope.ALL_QURAN_SURAHS);
-    assert.deepEqual(serverScope.juzBoundaries, appScope.juzBoundaries);
-    assert.deepEqual(serverScope.JUZ_NAMES_AR, appScope.JUZ_NAMES_AR);
+  test('JuzRepository re-exports the very same data and functions as api/_lib/quranScope', () => {
+    for (const n of scopeNames) assert.equal((appScope as any)[n], (serverScope as any)[n], n);
   });
 
-  test('text normalization: same output for every surah name and sample texts', () => {
-    for (const t of texts) {
-      assert.equal(serverText.normalizeArabicText(t), appArabic.normalizeArabicText(t), t);
-      assert.equal(serverText.normalizeSurahName(t), appArabic.normalizeSurahName(t), t);
-      assert.equal(serverText.superNormalizeArabic(t), appSuperNormalize(t), t);
+  test('normalizeArabicText / normalizeSurahName / superNormalizeArabic are the api/_lib/arabicText ones', () => {
+    assert.equal(appArabic.normalizeArabicText, serverText.normalizeArabicText);
+    assert.equal(appArabic.normalizeSurahName, serverText.normalizeSurahName);
+    assert.equal(appSuperNormalize, serverText.superNormalizeArabic);
+  });
+
+  test('no copy left in src: these functions are defined only in api/_lib', () => {
+    const app = ['src/services/JuzRepository.ts', 'src/utils/arabic.ts', 'src/utils/challengeHelpers.ts']
+      .map((f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8')).join('\n');
+    for (const n of [...scopeNames, 'normalizeArabicText', 'normalizeSurahName', 'superNormalizeArabic']) {
+      assert.ok(!new RegExp(`export (const|function) ${n}\\b`).test(app), n);
     }
   });
 
-  test('juz of every surah and of sample verses', () => {
-    for (const s of serverScope.ALL_QURAN_SURAHS) {
-      assert.deepEqual(serverScope.getJuzsForSurah(s.name), appScope.getJuzsForSurah(s.name));
-      for (const v of [1, 7, 50, 141, 142, 200, 286]) {
-        assert.deepEqual(serverScope.getJuzForVerse(s.name, v), appScope.getJuzForVerse(s.name, v));
-        assert.deepEqual(serverScope.getTrueJuzForPosition(s.name, v, 3), appScope.getTrueJuzForPosition(s.name, v, 3));
-      }
-    }
-  });
-
-  test('room range and the required / bonus split', () => {
-    const rooms = [
-      {}, JUZ1_ROOM, OPEN_ROOM, { selected_juz: [3, 4] }, { selected_surahs: ['البقرة'] },
-      { surahFilters: { scopeMode: 'surah', surahs: ['آل عمران'] } }, { categoryFilter: 'الجزء الأول' },
-      { room_settings: { surahName: { isSelected: true, scopeMode: 'juz', selectedJuzRange: [2] } } },
-      { room_settings: { ayahCompletion: { isSelected: true, scopeMode: 'surah', selectedSurahs: ['يس'] } } },
-    ];
-    const questions = [
-      SURAH_Q,
-      { type: 'SURAH', correctText: 'الفاتحة' },
-      { type: 'SURAH', correctText: JSON.stringify(['يس', 'الملك', 'البقرة']), surah: 'الكهف', verses: [{ surah: 'الكهف', number: 10 }] },
-    ];
-    for (const room of rooms) {
-      for (const type of ['SURAH', 'COMPLETION']) {
-        assert.deepEqual(serverScope.getActiveScope(room, null, null, null, type), appScope.getActiveScope(room, null, null, null, type));
-      }
-      for (const q of questions) {
-        assert.deepEqual(serverScope.getChallengeSurahsList(q), appScope.getChallengeSurahsList(q));
-        const scope = appScope.getActiveScope(room, null, null, null, 'SURAH');
-        assert.deepEqual(
-          serverScope.splitSurahAnswersByScope(serverScope.getChallengeSurahsList(q), scope, (q as any).verses || []),
-          appScope.splitSurahAnswersByScope(appScope.getChallengeSurahsList(q), scope, (q as any).verses || [])
-        );
-      }
-    }
-  });
-
-  test('the copied function sources are the same text as in src', () => {
-    const app = readFileSync(new URL('../src/services/JuzRepository.ts', import.meta.url), 'utf8');
-    const server = readFileSync(new URL('../api/_lib/quranScope.ts', import.meta.url), 'utf8');
-    const block = (src: string, name: string) => {
-      const start = src.indexOf(`export const ${name}`);
-      assert.ok(start >= 0, name);
-      const end = src.indexOf('\n};\n', start);
-      const endArr = src.indexOf('\n];\n', start);
-      const stop = [end, endArr].filter((i) => i > 0).sort((a, b) => a - b)[0];
-      return src.slice(start, stop);
-    };
-    for (const n of ['juzBoundaries', 'JUZ_NAMES_AR', 'ALL_QURAN_SURAHS', 'getJuzsForSurah', 'getJuzForVerse', 'getTrueJuzForPosition', 'getActiveScope', 'splitSurahAnswersByScope', 'getChallengeSurahsList']) {
-      assert.equal(block(server, n), block(app, n), n);
-    }
+  test('the shared functions still give the expected results (sample surah names and ranges)', () => {
+    assert.equal(appArabic.normalizeSurahName('سورة البقره'), appArabic.normalizeSurahName('البقرة'));
+    assert.equal(appSuperNormalize('غَفُورٌ رَّحِيمٌ'), appSuperNormalize('غفور رحيم'));
+    assert.deepEqual(appScope.getJuzsForSurah('البقرة'), [1, 2, 3]);
+    const scope = appScope.getActiveScope(JUZ1_ROOM, null, null, null, 'SURAH');
+    const split = appScope.splitSurahAnswersByScope(appScope.getChallengeSurahsList(SURAH_Q), scope, (SURAH_Q as any).verses || []);
+    assert.ok(split.inRangeAnswers.length + split.outOfRangeAnswers.length > 0);
   });
 });
 

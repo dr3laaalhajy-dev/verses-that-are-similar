@@ -1,11 +1,6 @@
 /**
- * Quran surah / juz data and the "surah name" range rules, for the server (answer judging in
- * api/1v1.ts) and later the app.
- *
- * Exact copy of src/services/JuzRepository.ts (juz data, getJuzsForSurah, getJuzForVerse,
- * getTrueJuzForPosition, getActiveScope, splitSurahAnswersByScope, getChallengeSurahsList).
- * The app keeps its own copy until phase B (the app is not changed in phase A);
- * tests/server-judges.test.ts checks both give the same results for every surah.
+ * Quran surah / juz data and the "surah name" range rules: the only copy, used by the server
+ * (answer judging in api/1v1.ts) and by the app (src/services/JuzRepository.ts re-exports it).
  *
  * Pure functions, no database, no imports.
  */
