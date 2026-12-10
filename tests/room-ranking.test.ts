@@ -203,7 +203,9 @@ const call = async (body: any, method: 'POST' | 'GET' = 'POST') => {
 
 /**
  * A room where every player but the last already finished with `scores[i]` points; the last one
- * then finishes through submit-progress with its own score. Players rows: given leaderboard data.
+ * has `scores[last]` points judged by the server (basePoints) and then finishes through
+ * submit-progress (the score it sends is not trusted any more: tests/server-judges.test.ts).
+ * Players rows: given leaderboard data.
  */
 const seedRoom = (scores: number[], players: Row[] = [], extraRoom: Row = {}, extraProgress: Record<number, Row> = {}) => {
   db = new Db();
@@ -217,7 +219,7 @@ const seedRoom = (scores: number[], players: Row[] = [], extraRoom: Row = {}, ex
       // bonus (which needs > 70% correct and would otherwise change the room scores of the fixture).
       pp[String(id)] = { name: 'P' + id, basePoints: s, score: s, correctCount: MASTERED, answersCount: Q, progress: 100, finishTime: 'seeded', ...(extraProgress[id] || {}) };
     } else {
-      pp[String(id)] = { name: 'P' + id, score: 0, correctCount: MASTERED, finishTime: 'seeded', ...(extraProgress[id] || {}) };
+      pp[String(id)] = { name: 'P' + id, basePoints: s, score: s, correctCount: MASTERED, finishTime: 'seeded', ...(extraProgress[id] || {}) };
     }
   });
   db.rows('rooms').push({ id: 'r', status: 'PLAYING', transitionMode: 'ASYNC', player1Id: 1, questionCount: Q, currentQuestionIndex: 0, currentAnswers: {}, playersProgress: pp, challengeIds: [], ...extraRoom });
