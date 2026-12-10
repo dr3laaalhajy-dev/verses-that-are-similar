@@ -37,6 +37,8 @@ import { router } from '../../services/router';
 import { supabase } from '../../services/supabase';
 import { clearLocalStreak } from '../../utils/streakManager';
 import { AchievementsMilestoneTracker } from '../AchievementsMilestoneTracker';
+import { PlayerAvatar } from '../common/PlayerAvatar';
+import { AvatarPicker } from './AvatarPicker';
 
 interface SettingsViewProps {
   playerName: string | null;
@@ -755,6 +757,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </AnimatePresence>
         </div>
 
+        {/* Preset profile picture */}
+        <AvatarPicker playerName={playerName} />
+
         {/* ================================================= */}
         {/* SECTION 3: AVATAR FRAMES SHOWCASE & SELECTOR      */}
         {/* ================================================= */}
@@ -822,8 +827,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div>
                 {/* Avatar Preview with Frame */}
                 <div className="w-24 h-24 mx-auto relative flex items-center justify-center my-2">
-                  <div className="relative z-10 w-14 h-14 rounded-full flex items-center justify-center text-white font-black text-xl bg-gradient-to-br from-brand-emerald to-emerald-700 border-2 border-white/40 shadow-md">
-                    {(playerName || '').trim().charAt(0).toUpperCase() || 'ع'}
+                  <div className="relative z-10 w-14 h-14 rounded-full overflow-hidden flex items-center justify-center text-white font-black text-xl bg-gradient-to-br from-brand-emerald to-emerald-700 border-2 border-white/40 shadow-md">
+                    <PlayerAvatar avatarId={app.avatarId} name={playerName} fallback="ع" />
                   </div>
 
                   {/* Frame Image */}
@@ -916,8 +921,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div>
                 {/* Avatar Preview with Frame */}
                 <div className="w-24 h-24 mx-auto relative flex items-center justify-center my-2">
-                  <div className="relative z-10 w-14 h-14 rounded-full flex items-center justify-center text-white font-black text-xl bg-gradient-to-br from-brand-emerald to-emerald-700 border-2 border-white/40 shadow-md">
-                    {(playerName || '').trim().charAt(0).toUpperCase() || 'ع'}
+                  <div className="relative z-10 w-14 h-14 rounded-full overflow-hidden flex items-center justify-center text-white font-black text-xl bg-gradient-to-br from-brand-emerald to-emerald-700 border-2 border-white/40 shadow-md">
+                    <PlayerAvatar avatarId={app.avatarId} name={playerName} fallback="ع" />
                   </div>
 
                   {/* Frame Image */}
@@ -1008,8 +1013,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div>
                 {/* Avatar Preview without Frame */}
                 <div className="w-24 h-24 mx-auto relative flex items-center justify-center my-2">
-                  <div className="relative z-10 w-14 h-14 rounded-full flex items-center justify-center text-white font-black text-xl bg-gradient-to-br from-brand-emerald to-emerald-700 border-2 border-white/40 shadow-md">
-                    {(playerName || '').trim().charAt(0).toUpperCase() || 'ع'}
+                  <div className="relative z-10 w-14 h-14 rounded-full overflow-hidden flex items-center justify-center text-white font-black text-xl bg-gradient-to-br from-brand-emerald to-emerald-700 border-2 border-white/40 shadow-md">
+                    <PlayerAvatar avatarId={app.avatarId} name={playerName} fallback="ع" />
                   </div>
                 </div>
 
