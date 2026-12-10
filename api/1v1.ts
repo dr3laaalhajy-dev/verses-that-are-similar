@@ -160,6 +160,25 @@ export function playerFreezeExtraMs(room: any, playerKey: string, qIndex: number
 
 const isActiveRoomPlayer = (p: any) => !p.hasLeft && !p.isResigned && !p.isAbandoned && p.status !== 'abandoned'
 
+/**
+ * The current SYNC question's time is over for the room: the question's time is over and no present
+ * player who froze it (and has not answered) is still inside their extra time. At most FREEZE_EXTRA_MS
+ * later than isQuestionTimeUp.
+ */
+export function roomQuestionTimeIsOver(room: any, now: number = Date.now()): boolean {
+  if (!isQuestionTimeUp(room, now)) return false
+  if (room?.transitionMode === 'ASYNC') return true
+  const curQ = room?.currentQuestionIndex || 0
+  const answers: Record<string, any> = (room?.currentAnswers as any) || {}
+  return !roomPlayerEntries(room?.playersProgress).some(([id, p]: [string, any]) => {
+    if (!isActiveRoomPlayer(p) || p.isOnline === false) return false
+    const a = answers[id]
+    if (a && (a.questionIndex === undefined || a.questionIndex === curQ)) return false
+    const extra = playerFreezeExtraMs(room, id, curQ)
+    return extra > 0 && !isQuestionTimeUp(room, now, extra)
+  })
+}
+
 /** Why a freeze is refused (null: allowed). The room is a fresh copy read inside the versioned write. */
 export function freezeRefusal(room: any, playerKey: string, qIndex: number, now: number = Date.now()): string | null {
   if (!room || room.status !== 'PLAYING') return 'NOT_PLAYING'
@@ -1337,8 +1356,9 @@ async function handlePoll(req: VercelRequest, res: VercelResponse) {
     // In SYNC mode: Check if timer expired on server side OR all online players answered
     if (room.status === 'PLAYING' && (room as any).transitionMode !== 'ASYNC') {
       const curQ = room.currentQuestionIndex || 0
-      const isTimerExpired = room.timePerQuestion > 0 && room.questionStartTime &&
-        ((Date.now() - Number(room.questionStartTime)) / 1000 >= (room.timePerQuestion + 1.5))
+      // Same rule as advance-question: the question's time (+ slack), and a player who froze it and
+      // has not answered is waited for until their extra time is over.
+      const isTimerExpired = room.timePerQuestion > 0 && room.questionStartTime && roomQuestionTimeIsOver(room)
 
       // Per player, not a count: currentAnswers also holds '_firstCorrectUserId', which used to be
       // counted as an answer (2 players, the first correct answer => "everyone answered").
@@ -1654,8 +1674,9 @@ async function handleAdvanceQuestion(req: VercelRequest, res: VercelResponse) {
     }
 
     // SYNC: any player may ask, but only once everyone answered or the question's time is over
-    // (server clock). Nobody is skipped earlier because they look offline.
-    if ((room as any).transitionMode !== 'ASYNC' && !isQuestionTimeUp(room) && !haveAllActivePlayersAnswered(room) && !absentWaitIsOver(room)) {
+    // (server clock). Nobody is skipped earlier because they look offline. A present player who froze
+    // the question and has not answered is waited for until their extra time is over (max FREEZE_EXTRA_MS).
+    if ((room as any).transitionMode !== 'ASYNC' && !roomQuestionTimeIsOver(room) && !haveAllActivePlayersAnswered(room) && !absentWaitIsOver(room)) {
       const fullRoom = await getFullRoom(roomId as string)
       return res.status(409).json({ accepted: false, code: 'TOO_EARLY', room: fullRoom })
     }
@@ -1710,7 +1731,7 @@ async function handleEndRoom(req: VercelRequest, res: VercelResponse) {
 
     // SYNC: the room only ends once every non-withdrawn player answered or the question's time is
     // over (server clock), like advance-question.
-    if (room.status === 'PLAYING' && (room as any).transitionMode !== 'ASYNC' && !isQuestionTimeUp(room) && !haveAllActivePlayersAnswered(room)) {
+    if (room.status === 'PLAYING' && (room as any).transitionMode !== 'ASYNC' && !roomQuestionTimeIsOver(room) && !haveAllActivePlayersAnswered(room)) {
       const fullRoom = await getFullRoom(room.id)
       return res.status(409).json({ accepted: false, code: 'TOO_EARLY', room: fullRoom })
     }
