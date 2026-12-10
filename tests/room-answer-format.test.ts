@@ -1,0 +1,72 @@
+/**
+ * Phase B of "the server judges": the app sends the player's own answer (`answer`), never a verdict
+ * or points, and the server (api/_lib/answerJudge.ts scoreAnswer) judges it.
+ *   node --import tsx --experimental-test-module-mocks --test tests/room-answer-format.test.ts
+ */
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { choiceAnswer } from '../src/lib/roomAnswer.ts';
+import { scoreAnswer } from '../api/_lib/answerJudge.ts';
+import { correctOptionIndexes, optionText } from '../api/_lib/optionMatch.ts';
+import { getTargetedIslamicQuestions } from '../src/utils/islamicChallengeHelper.ts';
+
+const APP = readFileSync('src/contexts/AppContext.tsx', 'utf8');
+/** Source of `const <name> = ...` up to the next top-level handler. */
+export const fnSource = (name: string) => {
+  const start = APP.indexOf(`const ${name} = `);
+  assert.ok(start > 0, name);
+  const next = APP.slice(start + 10).search(/\n  const [a-zA-Z]+ = /);
+  return APP.slice(start, start + 10 + next);
+};
+/** Every submit-answer request body written in a function (from the action line to its timestamp). */
+export const submitBodies = (src: string) => {
+  const out: string[] = [];
+  let i = src.indexOf("action: 'submit-answer'");
+  while (i >= 0) {
+    const end = src.indexOf('timestamp: Date.now()', i);
+    out.push(src.slice(i, end));
+    i = src.indexOf("action: 'submit-answer'", end);
+  }
+  return out;
+};
+export const VERDICT_FIELDS = /\b(isCorrect|pointsEarned|basePoints|bonusPoints|score)\s*[:,]/;
+const ROOM = { gameMode: 'MIXED' };
+
+describe('choice questions (complete the verse, Islamic): answer = the chosen option text', () => {
+  test('choiceAnswer takes the option text as listed', () => {
+    assert.deepEqual(choiceAnswer({ text: 'يَعْلَمُونَ', isCorrect: true }), { optionText: 'يَعْلَمُونَ' });
+    assert.deepEqual(choiceAnswer('  نص  '), { optionText: '  نص  ' });
+    assert.equal(choiceAnswer(null), null);
+    assert.equal(choiceAnswer({ text: '' }), null);
+  });
+
+  test('handleConfirmAnswer sends answer and no verdict / points (ASYNC and SYNC)', () => {
+    const bodies = submitBodies(fnSource('handleConfirmAnswer'));
+    assert.equal(bodies.length, 2);
+    for (const b of bodies) {
+      assert.ok(b.includes('answer: choiceAnswer(selectedOption)'), b);
+      assert.ok(!VERDICT_FIELDS.test(b), b);
+    }
+  });
+
+  test('the server judges what the app sends: every option of real Islamic questions', () => {
+    const qs = getTargetedIslamicQuestions({ all: 200 }, [1, 2, 3], ['akida', 'figh', 'general']);
+    for (const q of qs) {
+      const shown = q.options.map((o) => ({ text: optionText(o) })); // as generateOptions lists them
+      const right = correctOptionIndexes(q.options, q.correctText);
+      shown.forEach((opt, i) => {
+        const r = scoreAnswer(q, ROOM, { answer: choiceAnswer(opt) });
+        assert.equal(r.format, 'server');
+        assert.equal(r.isCorrect, right.includes(i), `${q.keyword} / ${opt.text}`);
+        assert.equal(r.pointsEarned, right.includes(i) ? 1 : 0);
+      });
+    }
+  });
+
+  test('complete-the-verse question with diacritics: only the exact right option counts', () => {
+    const q = { type: 'COMPLETION', correctText: 'وَهُوَ الْعَلِيمُ', options: ['وَهُوَ الْعَلِيمُ', 'وَهُوَ الْعَلِيمُ الْحَكِيمُ', 'لا يَعْلَمُونَ'] };
+    assert.equal(scoreAnswer(q, ROOM, { answer: choiceAnswer({ text: 'وَهُوَ الْعَلِيمُ' }) }).isCorrect, true);
+    assert.equal(scoreAnswer(q, ROOM, { answer: choiceAnswer({ text: 'وَهُوَ الْعَلِيمُ الْحَكِيمُ' }) }).isCorrect, false);
+  });
+});

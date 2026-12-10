@@ -116,6 +116,7 @@ import { getBestSubsequenceMatch, getSpeedQuestionDuration } from "../utils/chal
 import { correctOptionIndexes, isChosenOptionCorrect, optionText } from '../../api/_lib/optionMatch';
 import { deleteTwoOptions, deleteTwoTargets, mergeRoomRow, roomQuestionList, roomQuestionMode, roomResumeIndex, sendRoomAnswer } from '../lib/roomUi';
 import { shuffled as shuffleList } from '../lib/shuffle';
+import { choiceAnswer } from '../lib/roomAnswer';
 import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
 import { achievementStyles } from "../constants/appConstants";
 import {
@@ -5768,7 +5769,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             roomId: room.id,
             playerId: playerUsername || playerName,
             questionIndex: currentChallengeIndex,
-            isCorrect,
+            answer: choiceAnswer(selectedOption), // the server judges; no verdict or points sent
             awayFlag: away,
             timestamp: Date.now()
           })).then(({ data }) => {
@@ -5792,7 +5793,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             roomId: room.id,
             playerId: playerUsername || playerName,
             questionIndex: room.currentQuestionIndex ?? currentChallengeIndex,
-            isCorrect,
+            answer: choiceAnswer(selectedOption), // the server judges; no verdict or points sent
             awayFlag: away,
             timestamp: Date.now()
         }, (data) => {
