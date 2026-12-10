@@ -1,5 +1,6 @@
 import { islamicCategoriesData, islamicCategoriesList } from '../data/islamicCategories';
 import { quizQuestions } from '../data/quizQuestionsData';
+import { shuffled as shuffleList } from '../lib/shuffle';
 
 export const CATEGORY_NAME_TO_ID: Record<string, string> = {
   'العقيدة': 'akida',
@@ -96,7 +97,7 @@ export function getRandomIslamicRoomQuestions(
   });
 
   // Shuffle pool randomly
-  const shuffled = [...uniquePool].sort(() => Math.random() - 0.5);
+  const shuffled = shuffleList(uniquePool);
   const selected = shuffled.slice(0, Math.max(1, count));
 
   return selected.map((q, idx) => ({
@@ -229,7 +230,7 @@ export function getTargetedIslamicQuestions(
       }
     }
 
-    const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, reqCount);
+    const shuffled = shuffleList(pool).slice(0, reqCount);
     shuffled.forEach(q => {
       result.push({
         id: 990000 + result.length,

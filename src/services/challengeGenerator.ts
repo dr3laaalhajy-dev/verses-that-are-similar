@@ -1,6 +1,7 @@
 import quranDataRaw from 'quran-json/dist/quran.json';
 import { juzBoundaries } from './JuzRepository';
 import { normalizeOptionText } from '../../api/_lib/optionMatch';
+import { shuffled as shuffleList } from '../lib/shuffle';
 const quranData = quranDataRaw as any[];
 
 /**
@@ -86,7 +87,7 @@ export function generateCompletionChallenges(
     selectedVerses = [...selectedVerses, ...additional];
   }
 
-  selectedVerses = selectedVerses.sort(() => 0.5 - Math.random()).slice(0, count);
+  selectedVerses = shuffleList(selectedVerses).slice(0, count);
 
   selectedVerses.forEach(v => {
     const words = v.text.split(' ');
@@ -208,7 +209,7 @@ export function generateSurahChallenges(
     });
   });
 
-  const shuffled = [...allVerses].sort(() => 0.5 - Math.random()).slice(0, count);
+  const shuffled = shuffleList(allVerses).slice(0, count);
 
   return shuffled.map((v, idx) => ({
     id: 85000 + idx,

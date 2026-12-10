@@ -115,6 +115,7 @@ import { View, VALID_VIEWS, Difficulty, Verse, VerseCardProps } from "../types/c
 import { getBestSubsequenceMatch, getSpeedQuestionDuration } from "../utils/challengeHelpers";
 import { correctOptionIndexes, isChosenOptionCorrect, optionText } from '../../api/_lib/optionMatch';
 import { deleteTwoOptions, deleteTwoTargets, mergeRoomRow, roomQuestionList, roomQuestionMode, roomResumeIndex, sendRoomAnswer } from '../lib/roomUi';
+import { shuffled as shuffleList } from '../lib/shuffle';
 import { achievementStyles } from "../constants/appConstants";
 import {
   getDailyChallengeConfigForDate,
@@ -2991,7 +2992,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const t = (c.type || '').toUpperCase();
             return t === 'STANDARD' || t === 'AUDIO' || t === '';
           });
-          const picked = [...pool].sort(() => Math.random() - 0.5).slice(0, audioCount);
+          const picked = shuffleList(pool).slice(0, audioCount);
           if (picked.length < audioCount) shortages.push(`التحدي الصوتي: المتاح ${picked.length} من ${audioCount}`);
           customChallenges.push(...picked);
         }
@@ -3019,7 +3020,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             });
             if (filtered.length >= Math.min(3, completeCount)) pool = filtered;
           }
-          const picked = [...pool].sort(() => Math.random() - 0.5).slice(0, completeCount);
+          const picked = shuffleList(pool).slice(0, completeCount);
           if (picked.length < completeCount) {
             const needed = completeCount - picked.length;
             const gen = generateCompletionChallenges(needed, {
@@ -3066,7 +3067,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             selectedJuzs: sJuzs,
             selectedSurahs: sSurahs
           });
-          const picked = [...available].sort(() => Math.random() - 0.5).slice(0, surahCount);
+          const picked = shuffleList(available).slice(0, surahCount);
           if (picked.length < surahCount) {
             const needed = surahCount - picked.length;
             const extra = generateSurahChallenges(needed, {
@@ -3119,7 +3120,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       // 5. Shuffle all questions randomly
-      const finalCustomChallenges = [...customChallenges].sort(() => Math.random() - 0.5);
+      const finalCustomChallenges = shuffleList(customChallenges);
 
       const requestBody = {
         action: 'create',
@@ -3418,7 +3419,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const t = (c.type || '').toUpperCase();
               return t === 'STANDARD' || t === 'AUDIO' || t === '';
             });
-            const picked = [...pool].sort(() => Math.random() - 0.5).slice(0, audioCount);
+            const picked = shuffleList(pool).slice(0, audioCount);
           if (picked.length < audioCount) shortages.push(`التحدي الصوتي: المتاح ${picked.length} من ${audioCount}`);
             customChallenges.push(...picked);
           }
@@ -3446,7 +3447,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               });
               if (filtered.length >= Math.min(3, completeCount)) pool = filtered;
             }
-            const picked = [...pool].sort(() => Math.random() - 0.5).slice(0, completeCount);
+            const picked = shuffleList(pool).slice(0, completeCount);
             if (picked.length < completeCount) {
               const needed = completeCount - picked.length;
               const gen = generateCompletionChallenges(needed, {
@@ -3493,7 +3494,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               selectedJuzs: sJuzs,
               selectedSurahs: sSurahs
             });
-            const picked = [...available].sort(() => Math.random() - 0.5).slice(0, surahCount);
+            const picked = shuffleList(available).slice(0, surahCount);
             if (picked.length < surahCount) {
               const needed = surahCount - picked.length;
               const extra = generateSurahChallenges(needed, {
@@ -3544,7 +3545,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         // Shuffle
-        const finalCustomChallenges = [...customChallenges].sort(() => Math.random() - 0.5);
+        const finalCustomChallenges = shuffleList(customChallenges);
 
         updatePayload = {
           name: v1RoomName.trim() || 'غرفة التحدي',
