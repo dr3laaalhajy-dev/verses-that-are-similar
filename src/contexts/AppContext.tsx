@@ -112,7 +112,8 @@ import {
 
 import { useWindowSize } from "../hooks/useWindowSize";
 import { View, VALID_VIEWS, Difficulty, Verse, VerseCardProps } from "../types/challenges";
-import { getBestSubsequenceMatch, superNormalizeArabic, getSpeedQuestionDuration } from "../utils/challengeHelpers";
+import { getBestSubsequenceMatch, getSpeedQuestionDuration } from "../utils/challengeHelpers";
+import { correctOptionIndexes, isChosenOptionCorrect, optionText } from '../../api/_lib/optionMatch';
 import { achievementStyles } from "../constants/appConstants";
 import {
   getDailyChallengeConfigForDate,
@@ -5262,16 +5263,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const rawCorrect = currentChallenge?.correctText || skillsCorrectAnswer || "";
-    let correctIdx = -1;
-    currentOpts.forEach((o: any, idx: number) => {
-      if (o.isCorrect || (rawCorrect && superNormalizeArabic(typeof o === 'object' ? o.text : o) === superNormalizeArabic(rawCorrect))) {
-        correctIdx = idx;
-      }
-    });
+    // Same rule as the answer check: a right option is never removed.
+    const rightIdx = correctOptionIndexes(currentOpts, rawCorrect);
 
     const wrongIndices: number[] = [];
     currentOpts.forEach((_, idx) => {
-      if (idx !== correctIdx) wrongIndices.push(idx);
+      if (!rightIdx.includes(idx)) wrongIndices.push(idx);
     });
 
     wrongIndices.sort(() => Math.random() - 0.5);
@@ -5537,37 +5534,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    // Convert to objects and flag the correct one using Identity or Aggressive Normalization
-    const normalizedCorrect = superNormalizeArabic(correctValue);
-    const mappedOptions = rawOptions.filter((opt): opt is NonNullable<typeof opt> => opt !== null).map(opt => {
-      // 1. Check if option is already an identity-based object from DB
-      if (typeof opt === 'object' && (opt as any) !== null && 'isCorrect' in (opt as any)) {
-        const o = opt as { text: string; isCorrect: boolean };
-        return {
-          text: o.text,
-          isCorrect: !!o.isCorrect
-        };
-      }
-
-      // 2. Legacy Fallback: Use Aggressive Normalization for string options
-      const optText = typeof opt === 'string' ? opt : ((opt as any).text || '');
-      const isCorrect = superNormalizeArabic(optText) === normalizedCorrect;
-
-      // Keep debug logs for any cases that rely on text comparison
-      if (isCorrect || superNormalizeArabic(optText).length > 0) {
-        console.log('--- DEBUG MATCH (Legacy Fallback) ---');
-        console.log('Selected Raw:', optText, 'Type:', typeof optText);
-        console.log('Correct Raw:', correctValue, 'Type:', typeof correctValue);
-        console.log('Selected Clean:', superNormalizeArabic(optText));
-        console.log('Correct Clean:', normalizedCorrect);
-        console.log('MATCH RESULT:', isCorrect);
-      }
-
-      return {
-        text: optText,
-        isCorrect: isCorrect
-      };
-    });
+    // Flag the right option with the shared rule (api/_lib/optionMatch.ts): the option flagged
+    // isCorrect, else the exact answer, else the only option equal to it after normalization.
+    const presentOptions = rawOptions.filter((opt): opt is NonNullable<typeof opt> => opt !== null && opt !== undefined);
+    const rightIndexes = correctOptionIndexes(presentOptions, correctValue);
+    const mappedOptions = presentOptions.map((opt, idx) => ({
+      text: optionText(opt),
+      isCorrect: rightIndexes.includes(idx)
+    }));
 
     const shuffled = [...mappedOptions].sort(() => Math.random() - 0.5);
     setSkillsOptions(shuffled);
@@ -5673,13 +5647,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (correctOpt) rawCorrect = typeof correctOpt === 'object' ? correctOpt.text : correctOpt;
       }
 
-      const isObjectCorrect = selectedOption && typeof selectedOption === 'object' && selectedOption.isCorrect === true;
-      const isTextMatch = !!(
-        (rawSelected && rawCorrect && superNormalizeArabic(rawSelected) === superNormalizeArabic(rawCorrect)) ||
-        (rawSelected && rawCorrect && String(rawSelected).trim().includes(String(rawCorrect).trim()))
+      // Shared rule (api/_lib/optionMatch.ts): the chosen option itself must be the right one.
+      // An option that only contains the answer ("لا يجوز ..." for "يجوز ...") is wrong.
+      const isCorrect = isChosenOptionCorrect(
+        Array.isArray(skillsOptions) && skillsOptions.length > 0 ? skillsOptions : (Array.isArray(currentQuestion.options) ? currentQuestion.options : []),
+        selectedOption,
+        rawCorrect
       );
-
-      const isCorrect = isObjectCorrect || isTextMatch;
       const answer = rawSelected || "لم يتم اختيار إجابة (انتهى الوقت)";
       // Room: page hidden too long during this question -> it scores zero (only this one).
       const away = isAwayThisQuestion();
