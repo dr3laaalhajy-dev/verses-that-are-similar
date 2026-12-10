@@ -182,3 +182,57 @@ describe('generated questions: no wrong option equal to / containing the answer,
     assert.equal(completionOptionKey('إِلَىٰ رَبِّهِۦ سَبِيلًا'), completionOptionKey('إِلَىٰ رَبِّهِۦ سَبِيلٗا'));
   });
 });
+
+// ---------------------------------------------------------------------------
+// Every Islamic question of the app (room "Islamic questions" and the quiz banks)
+// ---------------------------------------------------------------------------
+import { quizQuestions } from '../src/data/quizQuestionsData.ts';
+
+const allIslamic = () => {
+  const out: { src: string; options: string[]; answer: string }[] = [];
+  for (const cat of Object.values(islamicCategoriesData) as any[]) {
+    for (const t of cat.topics) for (const lvl of [1, 2, 3]) for (const q of t.levels[lvl] || []) {
+      out.push({ src: `${cat.id}/${t.slug}/L${lvl}#${q.id}`, options: q.options, answer: q.answer });
+    }
+  }
+  for (const [i, q] of (quizQuestions as any[]).entries()) out.push({ src: `quizQuestionsData#${i}`, options: q.options, answer: q.answer });
+  return out;
+};
+
+describe('every Islamic question: exactly the stored answer is right', () => {
+  test('the empty option of arabia/al-insha/L1#12 is gone (two real options left)', () => {
+    const q = findIslamic('arabia', 'al-insha', 1, 12);
+    assert.equal(q.options.length, 2);
+    assert.ok(q.options.every((o) => o.trim().length > 10));
+    assert.equal(q.answer, q.options[0]);
+    assert.match(q.options[1], /الخُطبَةِ/);
+  });
+
+  test('no empty option anywhere', () => {
+    const empty = allIslamic().filter((q) => q.options.some((o) => typeof o !== 'string' || !o.trim()));
+    assert.deepEqual(empty.map((q) => q.src), []);
+  });
+
+  test('room format (flagged options) and plain options + answer: one right option, the answer', () => {
+    const all = allIslamic();
+    assert.ok(all.length > 6000, `${all.length} questions`);
+    const problems: string[] = [];
+    for (const q of all) {
+      const expected = q.options.map((o) => o === q.answer);
+      if (expected.filter(Boolean).length !== 1) { problems.push(`${q.src}: the answer is ${expected.filter(Boolean).length} options`); continue; }
+      const room = judgeAll(asRoomQuestion(q.options, q.answer));
+      const plain = q.options.map((o) => isChosenOptionCorrect(q.options, o, q.answer));
+      if (JSON.stringify(room) !== JSON.stringify(expected)) problems.push(`${q.src}: room ${JSON.stringify(room)}`);
+      if (JSON.stringify(plain) !== JSON.stringify(expected)) problems.push(`${q.src}: plain ${JSON.stringify(plain)}`);
+      if (correctOptionIndexes(q.options, q.answer).length !== 1) problems.push(`${q.src}: right options ${correctOptionIndexes(q.options, q.answer).length}`);
+    }
+    assert.deepEqual(problems, []);
+  });
+
+  test('before the fix 122 of these had a wrong option counted right (still present in the data)', () => {
+    const oldRule = (o: string, a: string) => o === a || superNormalizeArabic(o) === superNormalizeArabic(a) || o.trim().includes(a.trim());
+    const affected = allIslamic().filter((q) => q.options.some((o) => o !== q.answer && oldRule(o, q.answer)));
+    assert.equal(affected.length, 122);
+    for (const q of affected) assert.equal(judgeAll(asRoomQuestion(q.options, q.answer)).filter(Boolean).length, 1, q.src);
+  });
+});
