@@ -1091,7 +1091,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                 >
                   <span className="text-xs font-black">متزامن للجميع ⏳</span>
                   <p className="text-[10px] text-slate-500 font-bold leading-relaxed">
-                    ينتظر الجميع نهاية وقت السؤال لينتقلوا سوياً.
+                    ينتقل الجميع سوياً عندما يجيب كل الحاضرين أو ينتهي الوقت.
                   </p>
                 </button>
 
