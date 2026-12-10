@@ -5,6 +5,8 @@
  * superNormalizeArabic (src/utils/challengeHelpers.ts): the server must judge exactly like the
  * app. tests/server-judges.test.ts checks they give the same results.
  */
+import { normalizeOptionText } from './optionMatch.js';
+
 export const normalizeArabicText = (text: string): string => {
   if (!text) return '';
   let t = text;
@@ -100,13 +102,6 @@ export const normalizeSurahName = (name?: string | null): string => {
   return normalizeArabicText(cleaned).trim();
 };
 
-export const superNormalizeArabic = (text: any): string => {
-  if (!text || typeof text !== 'string') return '';
-  return text
-    .replace(/[\u0610-\u061A\u064B-\u065F\u0670]/g, '') // حذف التشكيل
-    .replace(/[أإآ]/g, 'ا') // توحيد الألف
-    .replace(/ة/g, 'ه') // توحيد التاء المربوطة والهاء
-    .replace(/ي/g, 'ى') // توحيد الياء
-    .replace(/\s+/g, '') // حذف جميع المسافات العادية
-    .replace(/[\u200B-\u200D\uFEFF\u200E\u200F]/g, ''); // حذف المسافات والرموز المخفية
-};
+// One copy: the option-match rule's normalization (api/_lib/optionMatch.ts), identical to the app's
+// superNormalizeArabic (src/utils/challengeHelpers.ts).
+export const superNormalizeArabic = (text: any): string => normalizeOptionText(text);

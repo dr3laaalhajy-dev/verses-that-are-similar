@@ -21,7 +21,8 @@
  *
  * Pure functions, no database.
  */
-import { superNormalizeArabic, normalizeSurahName } from './arabicText.js';
+import { normalizeSurahName } from './arabicText.js';
+import { correctOptionIndexes, isChosenOptionCorrect, normalizeOptionText, optionText as optionShownText } from './optionMatch.js';
 import { getActiveScope, getChallengeSurahsList, splitSurahAnswersByScope } from './quranScope.js';
 
 export type QuestionKind = 'choice' | 'surah' | 'audio';
@@ -75,35 +76,31 @@ export function choiceCorrectText(question: any): string | null {
 }
 
 /**
- * Judges a choice question like the app does (handleConfirmAnswer + generateOptions):
- *   right = the chosen option is flagged right (an option object's isCorrect, else its text equals
- *   the right answer after superNormalizeArabic), or the chosen text equals / contains the right answer.
- * The chosen text must be one of the question's options (when it has options): sending several
- * answers in one text is wrong. Null when the question's right answer is unknown.
+ * Judges a choice question with the app's rule (api/_lib/optionMatch.ts, used by handleConfirmAnswer):
+ *   the chosen option is right when it is flagged isCorrect, else when its text is exactly the right
+ *   answer; normalization (diacritics, hamza, spaces) is only a fallback when exactly one option matches.
+ *   An option that merely contains the right answer is wrong.
+ * The chosen text must be one of the question's options (exactly, else the single option equal to it
+ * after normalization): sending several answers in one text is wrong. Null when the right answer is unknown.
  */
 export function judgeChoice(question: any, optionText: unknown): boolean | null {
   const correct = choiceCorrectText(question);
   if (correct === null) return null;
   const chosen = text(optionText);
   if (!chosen.trim()) return false;
-  const normCorrect = superNormalizeArabic(correct);
   const opts: any[] = Array.isArray(question?.options) ? question.options.filter((o: any) => o !== null && o !== undefined) : [];
 
-  if (opts.length === 0) {
-    // No options stored (the app adds random words): only the right answer itself counts.
-    return superNormalizeArabic(chosen) === normCorrect;
+  // No options stored (the app adds random words): only the right answer itself counts.
+  if (opts.length === 0) return isChosenOptionCorrect([], chosen, correct);
+
+  let idx = opts.findIndex((o) => optionShownText(o) === chosen);
+  if (idx < 0) {
+    const norm = normalizeOptionText(chosen);
+    const loose = opts.map((o, i) => (norm && normalizeOptionText(optionShownText(o)) === norm ? i : -1)).filter((i) => i >= 0);
+    if (loose.length !== 1) return false; // not one of the options, or several options look the same
+    idx = loose[0];
   }
-
-  const optText = (o: any) => (typeof o === 'string' ? o : String(o?.text ?? ''));
-  let matches = opts.filter((o) => optText(o) === chosen);
-  if (matches.length === 0) matches = opts.filter((o) => superNormalizeArabic(optText(o)) === superNormalizeArabic(chosen));
-  if (matches.length === 0) return false; // not one of the options
-
-  const flaggedRight = matches.some((o) =>
-    typeof o === 'object' && 'isCorrect' in o ? !!o.isCorrect : superNormalizeArabic(optText(o)) === normCorrect
-  );
-  const textMatch = superNormalizeArabic(chosen) === normCorrect || chosen.trim().includes(correct.trim());
-  return flaggedRight || textMatch;
+  return correctOptionIndexes(opts, correct).includes(idx);
 }
 
 /** The surahs of a surah-name question split by the room's range (same as the app). */

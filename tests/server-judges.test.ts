@@ -26,6 +26,8 @@ import {
 import * as serverScope from '../api/_lib/quranScope.ts';
 import * as serverText from '../api/_lib/arabicText.ts';
 import * as appScope from '../src/services/JuzRepository.ts';
+import { isChosenOptionCorrect } from '../api/_lib/optionMatch.ts';
+import { islamicCategoriesData } from '../src/data/islamicCategories/index.ts';
 import * as appArabic from '../src/utils/arabic.ts';
 import { superNormalizeArabic as appSuperNormalize } from '../src/utils/challengeHelpers.ts';
 
@@ -115,9 +117,10 @@ describe('choice questions judged by the server', () => {
     assert.equal(judgeChoice({ type: 'COMPLETION', options: ['أ', 'ب'] }, 'أ'), null);
   });
 
-  test('an option containing the right answer counts, like the app (text "includes" rule)', () => {
+  test('an option containing the right answer is wrong (no "includes" rule, same as the app optionMatch)', () => {
     const q = { type: 'COMPLETION', correctText: 'يعلمون', options: ['يعلمون', 'لا يعلمون', 'يفقهون'] };
-    assert.equal(judgeChoice(q, 'لا يعلمون'), true); // same as handleConfirmAnswer today
+    assert.equal(judgeChoice(q, 'لا يعلمون'), false);
+    assert.equal(judgeChoice(q, 'يعلمون'), true);
   });
 });
 
@@ -983,5 +986,80 @@ describe('legacy cannot inflate past the server cap', () => {
     for (let i = 0; i < 10; i++) await send(2, i, { isCorrect: true, pointsEarned: 1000, basePoints: 1000, bonusPoints: 1000, score: 1e6 });
     assert.deepEqual([prog(2).basePoints, prog(2).bonusPoints, prog(2).score], [10, 0, 10]);
     assert.equal(prog(2).finalTotalScore, 10 + 10 + 15 + 10);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The option-match rule (api/_lib/optionMatch.ts) on the server: same cases as tests/option-match.test.ts
+// ---------------------------------------------------------------------------
+const islamicQ = (cat: string, slug: string, level: 1 | 2 | 3, id: number) => {
+  const topic = (islamicCategoriesData as any)[cat].topics.find((t: any) => t.slug === slug);
+  const q = topic.levels[level].find((x: any) => x.id === id);
+  assert.ok(q, `${cat}/${slug}/L${level}#${id}`);
+  return q as { question: string; options: string[]; answer: string };
+};
+/** As a room stores an Islamic / generated question: option objects flagged by text, correctText. */
+const roomQ = (options: string[], answer: string, id = 990001) => ({
+  id, type: 'COMPLETION', keyword: 'س', correctText: answer, options: options.map((text) => ({ text, isCorrect: text === answer })),
+});
+const FIVE: { label: string; options: string[]; answer: string }[] = [
+  ...([['figh', 'tahara', 1, 14], ['akida', 'e-nawagid', 2, 14], ['figh', 'tahara', 2, 8]] as const).map(([c, sl, l, id]) => {
+    const r = islamicQ(c, sl, l, id);
+    return { label: `${c}/${sl}/L${l}#${id}`, options: r.options, answer: r.answer };
+  }),
+  ...['عَلَيۡهِمۡ وَلَا ٱلضَّآلِّينَ', 'فِيهِۛ هُدٗى لِّلۡمُتَّقِينَ'].map((a, i) => ({ label: `verse ending ${i + 1} + " غفور"`, options: [a, a + ' غفور', 'عليم حكيم'], answer: a })),
+];
+const SEVEN = ([['al-srf', 1, 2], ['al-srf', 2, 8], ['al-imla', 1, 3], ['al-imla', 3, 2], ['al-imla', 3, 7], ['al-imla', 3, 14], ['al-imla', 3, 20]] as const)
+  .map(([sl, l, id]) => ({ label: `arabia/${sl}/L${l}#${id}`, ...islamicQ('arabia', sl, l, id) }));
+
+describe('server judge = the app option-match rule (no "contains")', () => {
+  test('the five examples: a wrong option containing the answer is wrong; only the answer is right', () => {
+    for (const ex of FIVE) {
+      const containing = ex.options.filter((o) => o !== ex.answer && o.includes(ex.answer));
+      assert.ok(containing.length > 0, `${ex.label} has an option containing the answer`);
+      for (const q of [roomQ(ex.options, ex.answer), { type: 'COMPLETION', correctText: ex.answer, options: ex.options }]) {
+        assert.deepEqual(ex.options.map((o) => judgeChoice(q, o)), ex.options.map((o) => o === ex.answer), ex.label);
+      }
+    }
+  });
+
+  test('the seven diacritics questions: only the exact stored answer is right', () => {
+    for (const ex of SEVEN) {
+      const twins = ex.options.filter((o) => o !== ex.answer && serverText.superNormalizeArabic(o) === serverText.superNormalizeArabic(ex.answer));
+      assert.ok(twins.length > 0, `${ex.label} has diacritic-only twins`);
+      for (const q of [roomQ(ex.options, ex.answer), { type: 'COMPLETION', correctText: ex.answer, options: ex.options }]) {
+        assert.deepEqual(ex.options.map((o) => judgeChoice(q, o)), ex.options.map((o) => o === ex.answer), ex.label);
+      }
+      // the twin sent without its diacritics matches several options: not one option, wrong
+      const plain = serverText.superNormalizeArabic(ex.answer);
+      if (!ex.options.includes(plain)) assert.equal(judgeChoice(roomQ(ex.options, ex.answer), plain), false, ex.label);
+    }
+  });
+
+  test('server and app agree on every option of these questions', () => {
+    for (const ex of [...FIVE, ...SEVEN]) {
+      const q = roomQ(ex.options, ex.answer);
+      assert.deepEqual(q.options.map((o) => judgeChoice(q, o.text)), q.options.map((o) => isChosenOptionCorrect(q.options, o, q.correctText)), ex.label);
+    }
+  });
+
+  test('the right option sent exactly is right; without diacritics it is still right when only one option matches', () => {
+    assert.equal(judgeChoice(GEN_COMPLETION, 'غَفُورٌ رَحِيمٌ'), true);
+    assert.equal(judgeChoice(GEN_COMPLETION, 'غفور رحيم'), true);
+    assert.equal(judgeChoice(DB_COMPLETION, 'الصلاة'), true);
+    assert.equal(judgeChoice(ISLAMIC, 'أبو بكر الصديق'), true);
+  });
+
+  test('submit-answer (new format): the containing option scores 0, the exact right option scores 1', async () => {
+    for (const ex of [...FIVE, ...SEVEN]) {
+      const q = roomQ(ex.options, ex.answer);
+      seedQuestions('SYNC', ex.options.length + 1, [q]); // one player never answers: the question stays open
+      for (let i = 0; i < ex.options.length; i++) {
+        const r = await send(i + 1, 0, { answer: { optionText: ex.options[i] }, isCorrect: true, pointsEarned: 5 });
+        assert.equal(r.statusCode, 200, ex.label);
+      }
+      const got = ex.options.map((_, i) => [room().currentAnswers[String(i + 1)].isCorrect, room().currentAnswers[String(i + 1)].pointsEarned]);
+      assert.deepEqual(got, ex.options.map((o) => (o === ex.answer ? [true, 1] : [false, 0])), ex.label);
+    }
   });
 });
