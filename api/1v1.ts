@@ -41,6 +41,7 @@ export const ACTOR_SPECS: Record<string, ActorSpec> = (() => {
   for (const a of ['invite', 'send-invite', 'check-invite']) specs[a] = { fields: { senderId: 'id' } }
   for (const a of ['rematch', 'play-again', 'playAgain']) specs[a] = player
   for (const a of ['purchase-powerup', 'buy-powerup', 'purchasePowerup', 'buyPowerup']) specs[a] = player
+  specs['use-powerup'] = player
   return specs
 })()
 
@@ -111,6 +112,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     case 'purchasePowerup':
     case 'buyPowerup':
       return handlePurchasePowerup(req, res)
+    case 'use-powerup': return handleUsePowerup(req, res)
     default:
       return res.status(400).json({ message: 'Invalid action' })
   }
@@ -127,13 +129,52 @@ const mapChallenges = (challenges: any[]) =>
 // Margin for network delay before a question counts as timed out on the server.
 export const QUESTION_EXPIRY_SLACK_MS = 1500
 
-/** True when the current SYNC question's time is over (server clock). Rooms without a timer: always true. */
-export function isQuestionTimeUp(room: any, now: number = Date.now()): boolean {
+/**
+ * True when the current SYNC question's time is over (server clock). Rooms without a timer: always true.
+ * extraMs: a player's own extra time (the freeze power-up, see playerFreezeExtraMs).
+ */
+export function isQuestionTimeUp(room: any, now: number = Date.now(), extraMs: number = 0): boolean {
   const seconds = Number(room?.timePerQuestion) || 0
   if (seconds <= 0) return true
   const startedAt = Number(room?.questionStartTime) || 0
   if (!startedAt) return true
-  return now - startedAt >= seconds * 1000 + QUESTION_EXPIRY_SLACK_MS
+  return now - startedAt >= seconds * 1000 + QUESTION_EXPIRY_SLACK_MS + extraMs
+}
+
+// ── Freeze power-up (SYNC rooms) ──
+// The app stops its own timer; the server records the use (use-powerup) and gives that player, on that
+// question only, a fixed extra time. The amount is the server's, never taken from the request.
+export const FREEZE_EXTRA_MS = 10_000
+export const FREEZE_LIMIT_PER_ROOM = 3
+
+/** The freezes a player used in this room: { [questionIndex]: serverTime }. */
+function playerFreezes(room: any, playerKey: string): Record<string, number> {
+  const f = ((room?.playersProgress as any) || {})[playerKey]?.freezes
+  return f && typeof f === 'object' && !Array.isArray(f) ? f : {}
+}
+
+/** The player's extra time on this question: FREEZE_EXTRA_MS when the server recorded a freeze, else 0. */
+export function playerFreezeExtraMs(room: any, playerKey: string, qIndex: number): number {
+  return playerFreezes(room, String(playerKey))[String(qIndex)] ? FREEZE_EXTRA_MS : 0
+}
+
+const isActiveRoomPlayer = (p: any) => !p.hasLeft && !p.isResigned && !p.isAbandoned && p.status !== 'abandoned'
+
+/** Why a freeze is refused (null: allowed). The room is a fresh copy read inside the versioned write. */
+export function freezeRefusal(room: any, playerKey: string, qIndex: number, now: number = Date.now()): string | null {
+  if (!room || room.status !== 'PLAYING') return 'NOT_PLAYING'
+  if (room.transitionMode === 'ASYNC') return 'NOT_SYNC'
+  if (!(Number(room.timePerQuestion) > 0)) return 'NO_TIMER'
+  if (!Number.isInteger(qIndex) || qIndex !== (room.currentQuestionIndex ?? 0)) return 'STALE_QUESTION'
+  if (isQuestionTimeUp(room, now)) return 'TIME_UP'
+  const p = ((room.playersProgress as any) || {})[playerKey]
+  if (!p || typeof p !== 'object' || !isActiveRoomPlayer(p)) return 'NOT_IN_ROOM'
+  const a = ((room.currentAnswers as any) || {})[playerKey]
+  if (a && (a.questionIndex === undefined || a.questionIndex === qIndex)) return 'ALREADY_ANSWERED'
+  const used = playerFreezes(room, playerKey)
+  if (used[String(qIndex)]) return 'ALREADY_USED'
+  if (Object.keys(used).length >= FREEZE_LIMIT_PER_ROOM) return 'LIMIT_REACHED'
+  return null
 }
 
 /**
@@ -1499,7 +1540,8 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
         if (fresh.status !== 'PLAYING') { outcome = 'ended'; return false }
         if (qIndex !== (fresh.currentQuestionIndex ?? 0)) { outcome = 'stale'; return false }
         const now = Date.now()
-        if (Number(fresh.timePerQuestion) > 0 && isQuestionTimeUp(fresh, now)) { outcome = 'timeup'; return false }
+        // A player who froze this question (recorded by use-powerup) has FREEZE_EXTRA_MS more.
+        if (Number(fresh.timePerQuestion) > 0 && isQuestionTimeUp(fresh, now, playerFreezeExtraMs(fresh, pIdStr, qIndex))) { outcome = 'timeup'; return false }
         const answers = JSON.parse(JSON.stringify(fresh.currentAnswers || {}))
         if (answers[pIdStr]) { outcome = 'duplicate'; return false }
 
@@ -3116,5 +3158,51 @@ async function handlePurchasePowerup(req: VercelRequest, res: VercelResponse) {
       message: 'حدث خطأ في الخادم أثناء الشراء',
       error: err.message
     });
+  }
+}
+
+/**
+ * Freeze power-up in a SYNC room: { roomId, playerId, questionIndex, type: 'freeze' }. Accepted only for
+ * the room's current question before its time is over, once per player and question, at most
+ * FREEZE_LIMIT_PER_ROOM per player in the room, and not after the player answered. Recorded as
+ * playersProgress[player].freezes[questionIndex] = server time, in the versioned write (__v). That
+ * player's time on that question is then FREEZE_EXTRA_MS longer (submit-answer, moving on).
+ * Refused: 409 { accepted: false, code } and nothing is written. Apps that never send it are unchanged.
+ */
+async function handleUsePowerup(req: VercelRequest, res: VercelResponse) {
+  const { roomId, playerId, questionIndex, type } = req.body || {}
+  if (type !== 'freeze') return res.status(400).json({ accepted: false, code: 'BAD_TYPE' })
+  if (!roomId || !playerId || questionIndex === undefined) return res.status(400).json({ accepted: false, code: 'MISSING_FIELDS' })
+
+  try {
+    const player = await findPlayer(playerId)
+    if (!player) return res.status(404).json({ accepted: false, code: 'PLAYER_NOT_FOUND' })
+    const pIdStr = String(player.id)
+    const qIndex = Number(questionIndex)
+
+    let outcome = 'ROOM_NOT_FOUND' as string // set inside the write
+    let used = 0
+    const saved = await updatePlayersProgress(String(roomId), (progress, fresh) => {
+      const now = Date.now()
+      outcome = freezeRefusal(fresh, pIdStr, qIndex, now) || 'ok'
+      if (outcome !== 'ok') return false
+      const p = progress[pIdStr]
+      p.freezes = { ...(p.freezes && typeof p.freezes === 'object' ? p.freezes : {}), [String(qIndex)]: now }
+      used = Object.keys(p.freezes).length
+    })
+
+    if (outcome === 'ROOM_NOT_FOUND') return res.status(404).json({ accepted: false, code: outcome })
+    if (outcome !== 'ok') return res.status(409).json({ accepted: false, code: outcome })
+    if (!saved) return res.status(503).json({ accepted: false, code: 'BUSY' })
+    return res.status(200).json({
+      accepted: true,
+      type: 'freeze',
+      questionIndex: qIndex,
+      extraSeconds: FREEZE_EXTRA_MS / 1000,
+      freezesLeft: Math.max(0, FREEZE_LIMIT_PER_ROOM - used),
+    })
+  } catch (error: any) {
+    console.error('Error in handleUsePowerup:', error)
+    return res.status(500).json({ accepted: false, code: 'SERVER_ERROR' })
   }
 }
