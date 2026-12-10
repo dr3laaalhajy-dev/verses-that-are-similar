@@ -1,6 +1,18 @@
 import quranDataRaw from 'quran-json/dist/quran.json';
 import { juzBoundaries } from './JuzRepository';
+import { normalizeOptionText } from '../../api/_lib/optionMatch';
 const quranData = quranDataRaw as any[];
+
+/**
+ * How two "complete the verse" options are compared when generating them: without diacritics,
+ * hamza forms, spaces (normalizeOptionText), Quranic stop marks and small signs, alif wasla, tatweel.
+ * Two options with the same key look the same to the player.
+ */
+export const completionOptionKey = (text: string): string =>
+  normalizeOptionText(String(text || '')
+    .replace(/[\u06D6-\u06ED]/g, '')
+    .replace(/\u0671/g, 'ا')
+    .replace(/ـ/g, ''));
 
 const getJuzForVerse = (surahId: number, verseNum: number): number => {
   for (const b of juzBoundaries) {
@@ -83,16 +95,25 @@ export function generateCompletionChallenges(
     const prompt = words.slice(0, splitPoint).join(' ') + ' ...';
     const correctText = words.slice(splitPoint).join(' ');
 
-    // Generate Distractors
+    // Generate Distractors: never the answer again, never the whole answer with something added,
+    // never twice the same option (compared without diacritics / Quranic marks).
     const distractors: string[] = [];
+    const seen = [completionOptionKey(correctText)];
+    const answerKey = seen[0];
+    const addDistractor = (d: string) => {
+      const key = completionOptionKey(d);
+      if (distractors.length >= 3 || !key || seen.includes(key) || key.includes(answerKey)) return;
+      seen.push(key);
+      distractors.push(d);
+    };
 
     // 1. Missing word
-    distractors.push(words.slice(splitPoint, words.length - 1).join(' '));
+    addDistractor(words.slice(splitPoint, words.length - 1).join(' '));
 
-    // 2. Extra word (fake ending)
+    // 2. Fake ending: the answer's last word replaced by a common ending
     const holyEndings = ["غفور رحيم", "عليم حكيم", "على كل شيء قدير", "بما تعملون بصير"];
     const randomEnding = holyEndings[Math.floor(Math.random() * holyEndings.length)];
-    distractors.push(correctText + ' ' + randomEnding.split(' ')[0]);
+    addDistractor([...correctText.split(' ').slice(0, -1), randomEnding.split(' ')[0]].join(' '));
 
     // 3. Similar start, different ending
     const identicalStart = allVerses.find(other => 
@@ -102,18 +123,18 @@ export function generateCompletionChallenges(
     );
     if (identicalStart) {
       const otherWords = identicalStart.text.split(' ');
-      distractors.push(otherWords.slice(splitPoint).join(' '));
-    } else {
-      // Fallback: another random ending
-      distractors.push(correctText.split(' ').reverse().join(' ')); // just jumbled for now if no match
+      addDistractor(otherWords.slice(splitPoint).join(' '));
+    }
+    // Fallback: the answer jumbled
+    addDistractor(correctText.split(' ').reverse().join(' '));
+    // Still missing: the endings of other verses (never the answer, see addDistractor)
+    for (let tries = 0; distractors.length < 3 && tries < 50; tries++) {
+      const other = allVerses[Math.floor(Math.random() * allVerses.length)];
+      const otherWords = String(other?.text || '').split(' ');
+      addDistractor(otherWords.slice(Math.floor(otherWords.length * 0.7)).join(' '));
     }
 
-    // Prepare and randomize options
-    const options = [correctText, ...distractors.slice(0, 3)];
-    // Fill if distractors failed
-    while (options.length < 4) {
-        options.push(correctText + " (خطأ)");
-    }
+    const options = [correctText, ...distractors];
 
     // Shuffle options and find new correct index
     const shuffled = options

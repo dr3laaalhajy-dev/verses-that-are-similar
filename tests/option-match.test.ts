@@ -123,3 +123,62 @@ describe('the app uses the shared rule', () => {
     assert.match(ctx, /const rightIdx = correctOptionIndexes\(currentOpts, rawCorrect\)/);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Generated "complete the verse" questions (src/services/challengeGenerator.ts)
+// ---------------------------------------------------------------------------
+import { generateCompletionChallenges, completionOptionKey } from '../src/services/challengeGenerator.ts';
+
+/** Every verse the generator can pick (a juz filter opens the >= 6 words pool). */
+const generateAll = () => [
+  ...generateCompletionChallenges(100000, { juzs: Array.from({ length: 29 }, (_, i) => i + 1) }),
+  ...generateCompletionChallenges(100000, { juzs: [30] }),
+];
+/** As the room stores it (AppContext: isCorrect = option === options[correctIndex]). */
+const roomOf = (g: { options: string[]; correctIndex: number }) => asRoomQuestion(g.options, g.options[g.correctIndex]);
+
+describe('generated questions: no wrong option equal to / containing the answer, no duplicates', () => {
+  test('every verse, 3 runs (random endings): one right option, valid wrong options', () => {
+    for (let run = 0; run < 3; run++) {
+      const all = generateAll();
+      assert.ok(all.length > 4000, `generated ${all.length}`);
+      let short = 0;
+      for (const g of all) {
+        const answer = g.options[g.correctIndex];
+        assert.ok(g.correctIndex >= 0 && answer, g.verseSource);
+        const keys = g.options.map(completionOptionKey);
+        assert.equal(new Set(keys).size, keys.length, `duplicate option: ${g.verseSource} ${JSON.stringify(g.options)}`);
+        for (const [i, o] of g.options.entries()) {
+          if (i === g.correctIndex) continue;
+          assert.ok(o.trim(), `empty option: ${g.verseSource}`);
+          assert.ok(!keys[i].includes(keys[g.correctIndex]), `wrong option contains the answer: ${g.verseSource} «${o}»`);
+          assert.ok(!o.includes(answer), `wrong option contains the answer (raw): ${g.verseSource}`);
+        }
+        assert.deepEqual(judgeAll(roomOf(g)), g.options.map((_, i) => i === g.correctIndex), g.verseSource);
+        if (g.options.length < 4) short++;
+      }
+      assert.ok(short / all.length < 0.01, `questions with fewer than 4 options: ${short}`);
+    }
+  });
+
+  test('the 56 verses whose wrong option was the answer itself (e.g. Al-Baqarah 134, 141, 162)', () => {
+    const baqarah = generateCompletionChallenges(100000, { surahs: ['البقرة'] });
+    for (const n of [134, 141, 162]) {
+      const g = baqarah.find((x) => x.verseSource.endsWith(`(آية ${n})`));
+      assert.ok(g, `Al-Baqarah ${n}`);
+      const answer = g!.options[g!.correctIndex];
+      assert.equal(g!.options.filter((o) => o === answer).length, 1);
+      assert.equal(g!.options.filter((o) => completionOptionKey(o) === completionOptionKey(answer)).length, 1);
+    }
+    // all of them: no option repeats the answer once marks and diacritics are removed
+    const dup = generateAll().filter((g) => g.options.filter((o) => completionOptionKey(o) === completionOptionKey(g.options[g.correctIndex])).length > 1);
+    assert.equal(dup.length, 0);
+  });
+
+  test('near-identical endings (stop mark / tanween form only) are not offered as wrong options', () => {
+    const qalam = generateCompletionChallenges(100000, { surahs: ['القلم'] }).find((x) => x.verseSource.endsWith('(آية 7)'))!;
+    assert.equal(new Set(qalam.options.map(completionOptionKey)).size, qalam.options.length);
+    assert.equal(completionOptionKey('سَبِيلِهِۦ وَهُوَ'), completionOptionKey('سَبِيلِهِۦۖ وَهُوَ'));
+    assert.equal(completionOptionKey('إِلَىٰ رَبِّهِۦ سَبِيلًا'), completionOptionKey('إِلَىٰ رَبِّهِۦ سَبِيلٗا'));
+  });
+});
