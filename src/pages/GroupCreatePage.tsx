@@ -14,6 +14,7 @@ import { islamicCategoriesList } from '../data/islamicCategories';
 import { IslamicInfoSettingsForm } from '../components/challenge/IslamicInfoSettingsForm';
 import { WhoAmISettingsModal } from '../components/WhoAmISettingsModal';
 import { ROOM_MIN_QUESTIONS_WARNING, showRoomMinQuestionsWarning } from '../../api/_lib/roomRanking';
+import { GroupGuideButton } from '../components/GroupGuideModal';
 
 export interface GroupCreatePageProps {
   mode?: 'create' | 'edit';
@@ -516,6 +517,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
           <div className="text-center space-y-1">
             <h2 className="text-xl sm:text-2xl font-black text-slate-800">إنشاء غرفة تحدي جماعية</h2>
             <p className="text-xs text-slate-400 font-bold">اختر المهارات واضبط إعدادات ونطاق كل مهارة بشكل مستقل</p>
+            <div className="pt-1.5"><GroupGuideButton /></div>
           </div>
         )}
 

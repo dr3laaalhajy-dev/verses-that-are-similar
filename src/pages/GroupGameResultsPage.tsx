@@ -10,6 +10,7 @@ import { supabase } from '../services/supabase';
 import { joinRoomChannel } from '../lib/roomChannel';
 import { savedRoomRewards, sortRoomResultPlayers } from '../lib/roomResults';
 import { roomQuestionsAllowRewards } from '../../api/_lib/roomRanking';
+import { GroupGuideButton } from '../components/GroupGuideModal';
 
 export interface GroupGameResultsPageProps {
   room: any;
@@ -366,6 +367,7 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
             onOpenProfile={(p: any) => app.handleOpenPlayerProfile(p)}
           >
             <div className="flex flex-col items-center gap-3 w-full max-w-md mx-auto">
+              <GroupGuideButton />
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full">
                 {/* Rematch / Play Again Button */}
                 <button
@@ -441,7 +443,8 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
         ) : (
           <div className="flex flex-col items-center justify-center p-5 md:p-6 bg-slate-50 min-h-[45vh] rounded-2xl md:rounded-3xl">
             <h2 className="text-2xl md:text-3xl font-black text-brand-emerald mb-2">أنهيت التحدي! 🎉</h2>
-            <p className="text-slate-500 font-bold mb-6 text-xs md:text-sm">راقب نتائج أصدقائك مباشرة...</p>
+            <p className="text-slate-500 font-bold mb-4 text-xs md:text-sm">راقب نتائج أصدقائك مباشرة...</p>
+            <GroupGuideButton className="mb-5" />
 
             <div className="w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-100 overflow-hidden">
               {/* قائمة اللاعبين الحية */}
