@@ -34,9 +34,15 @@ class Q {
   f: ((r: Row) => boolean)[] = []; op = 'select'; p: any;
   constructor(private db: Db, private t: string) {}
   select() { return this; }
-  eq(c: string, v: any) { this.f.push((r) => String(r[c]) === String(v)); return this; }
+  /** 'col', 'col->key' or 'col->>key' (JSON path, like PostgREST: the versioned playersProgress writes). */
+  static val(r: Row, c: string) {
+    const m = c.match(/^(\w+)->>?(\w+)$/);
+    return m ? r[m[1]]?.[m[2]] : r[c];
+  }
+  eq(c: string, v: any) { this.f.push((r) => String(Q.val(r, c)) === String(v)); return this; }
+  is(c: string, v: any) { this.f.push((r) => (Q.val(r, c) ?? null) === v); return this; }
   in(c: string, vs: any[]) { const s = (vs || []).map(String); this.f.push((r) => s.includes(String(r[c]))); return this; }
-  ilike() { return this; } limit() { return this; } order() { return this; } or() { return this; } neq() { return this; } is() { return this; }
+  ilike() { return this; } limit() { return this; } order() { return this; } or() { return this; } neq() { return this; }
   update(p: any) { this.op = 'update'; this.p = p; return this; }
   async run() {
     if (maxDelay) await sleep(Math.random() * maxDelay);

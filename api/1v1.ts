@@ -6,6 +6,7 @@ import { enforcePlayerActor, enforceRoomOwner, getActingPlayer, rejectUnlistedAc
 import { ABSENT_WAIT_MS } from './_lib/roomRules.js'
 import { isWhoAmIRoom, rankRoomPlayers, roomQuestionCount, roomRewardQuestionCount, toLeaderboardMap, type RoomLeaderboardRow } from './_lib/roomRanking.js'
 import { selectWithStreakColumns } from './_lib/playerStreak.js'
+import { scoreAnswer, recordAnswerFormat, roomAudioCap } from './_lib/answerJudge.js'
 
 // Actions that act on behalf of a player: with REQUIRE_PLAYER_TOKEN on, the acting player comes
 // from the token; these fields (naming the actor, never another player) must match it.
@@ -381,6 +382,23 @@ async function getFullRoom(roomId: string) {
     nextRoomId: (room as any).nextRoomId || progress.__rematch?.nextRoomId || null,
     playAgainUsers: (room as any).playAgainUsers || progress.__rematch?.playAgainUsers || []
   };
+}
+
+/** The room's questions in order: the stored objects, or rows of the challenges table (null when missing). */
+async function loadRoomQuestions(room: any): Promise<any[]> {
+  const ids: any[] = Array.isArray(room?.challengeIds) ? room.challengeIds : []
+  if (ids.length === 0) return []
+  if (typeof ids[0] === 'object') return ids
+  const { data } = await supabaseAdmin.from('challenges').select('*').in('id', ids as number[])
+  const byId = new Map((data || []).map((c: any) => [String(c.id), c]))
+  return ids.map((id) => byId.get(String(id)) || null)
+}
+
+/** A room's question count: questionCount, else its stored questions. */
+function roomTotalQuestions(room: any): number {
+  const n = Number(room?.questionCount)
+  if (Number.isFinite(n) && n > 0) return n
+  return Array.isArray(room?.challengeIds) ? room.challengeIds.length : 0
 }
 
 async function handleCreate(req: VercelRequest, res: VercelResponse) {
@@ -1089,7 +1107,7 @@ function evaluateQuestionScores(
   // 1. Filter only correct answers and sort by timestamp ascending (fastest first)
   const correctSubmissions = Object.values(currentAnswers)
     .filter(ans => ans && (ans as any).isCorrect === true && typeof (ans as any).playerId === 'number')
-    .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
+    .sort((a, b) => (Number((a as any).serverTime ?? a.timestamp) || 0) - (Number((b as any).serverTime ?? b.timestamp) || 0))
 
   // The speed bonus is strictly awarded ONLY to the single first player who answered correctly
   const effectiveFirstCorrectUserId = firstCorrectUserId ?? (correctSubmissions.length > 0 ? correctSubmissions[0].playerId : null)
@@ -1112,12 +1130,12 @@ function evaluateQuestionScores(
     let roundPoints = 0
     let earnedSpeedBonus = false
 
-    if (ans && (ans.isCorrect || (typeof ans.pointsEarned === 'number' && ans.pointsEarned > 0))) {
-      const qBasePoints = typeof ans.basePoints === 'number' ? ans.basePoints : (ans.isCorrect ? 1 : 0)
-      const qBonusPoints = typeof ans.bonusPoints === 'number' ? ans.bonusPoints : 0
-      const qPointsEarned = typeof ans.pointsEarned === 'number' ? ans.pointsEarned : (qBasePoints + qBonusPoints)
-
-      roundPoints = qPointsEarned
+    // Points are the ones submit-answer saved (judged or capped by the server): base + bonus.
+    // pointsEarned is not read on its own any more.
+    const qBasePoints = ans && typeof ans.basePoints === 'number' ? ans.basePoints : (ans?.isCorrect ? 1 : 0)
+    const qBonusPoints = ans && typeof ans.bonusPoints === 'number' ? ans.bonusPoints : 0
+    if (ans && (ans.isCorrect || qBasePoints + qBonusPoints > 0)) {
+      roundPoints = qBasePoints + qBonusPoints
       if (ans.isCorrect) {
         pData.correctCount += 1
       }
@@ -1131,7 +1149,8 @@ function evaluateQuestionScores(
       }
     }
 
-    pData.score += roundPoints
+    // The room score is always base + bonus (the live score set while answering is replaced here).
+    pData.score = (pData.basePoints || 0) + (pData.bonusPoints || 0)
     pData.lastRoundPoints = roundPoints
     pData.lastRoundBonus = earnedSpeedBonus
     pData.roundHistory.push({
@@ -1195,14 +1214,21 @@ async function advanceRoomToNextQuestionTx(_tx: any, room: any, currentAnswers: 
     await applyRoomTrophies(null, room, finalProgress, leaderboard)
   }
 
-  const { data: updatedRoom } = await supabaseAdmin.from('rooms').update({
+  // A new __v: an answer that read the room before this write cannot be saved over it (its
+  // versioned write fails, re-reads and finds the next question). Only from the question it read:
+  // two requests advancing at once move the room one question, not two.
+  finalProgress.__v = randomUUID()
+  let advanceWrite = supabaseAdmin.from('rooms').update({
     currentQuestionIndex: nextIndex,
     questionStartTime: Date.now(),
     currentAnswers: {}, // Clear answers for new question
     playersProgress: finalProgress,
     status: isFinished ? 'completed' : 'PLAYING',
     winnerId
-  }).eq('id', room.id).select().single()
+  }).eq('id', room.id)
+  if (typeof room.currentQuestionIndex === 'number') advanceWrite = advanceWrite.eq('currentQuestionIndex', room.currentQuestionIndex)
+  const { data: updatedRoom } = await advanceWrite.select().maybeSingle()
+  if (!updatedRoom) return room // another request already moved the room on
 
   // Broadcast question_advanced to all players in the room immediately
   try {
@@ -1302,29 +1328,33 @@ async function handleStart(req: VercelRequest, res: VercelResponse) {
   }
 }
 
+/**
+ * One answer of a player to one room question.
+ *   - New format (body.answer): the server judges it (api/_lib/answerJudge.ts); isCorrect / points /
+ *     score sent by the app are ignored.
+ *   - Legacy format (no answer: the current app, old APKs): isCorrect accepted with limits (1 point
+ *     for a choice question; surah points capped by the question's surahs); pointsEarned, basePoints,
+ *     bonusPoints and score are never trusted as sent. Stored with legacy: true.
+ *   - One answer per (player, question): a second one changes nothing (200, the room as it is).
+ *   - Times come from the server clock (timestamp / serverTime / finishTime); the app's timestamp is
+ *     kept as clientTimestamp only.
+ *   - SYNC: only the room's current question, and not after its time (isQuestionTimeUp + slack):
+ *     409 STALE_QUESTION (reason TIME_UP when late). ASYNC: questionIndex below the room's count and
+ *     never behind the player's next question: 409 OUT_OF_ORDER. (Forward only, not "equal": audio
+ *     questions send no answer, so the player's next question may be further on.)
+ *   - Answers and playersProgress are saved in one versioned write (__v): concurrent requests never
+ *     erase each other.
+ */
 async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
-  const { roomId, playerId, questionIndex, timestamp, score } = req.body
+  const { roomId, playerId, questionIndex, timestamp } = req.body
   if (!roomId || !playerId || questionIndex === undefined) {
     return res.status(400).json({ message: 'Missing fields' })
   }
-  // The page stayed hidden longer than AWAY_NO_SCORE_MS during this question: it scores zero
-  // (no points, not correct, no speed bonus). Nothing else happens; the next questions count.
-  const away = req.body?.awayFlag === true
-  const isCorrect = away ? false : req.body?.isCorrect
-  const pointsEarned = away ? 0 : req.body?.pointsEarned
-  const basePoints = away ? 0 : req.body?.basePoints
-  const bonusPoints = away ? 0 : req.body?.bonusPoints
 
   try {
     const player = await findPlayer(playerId)
     if (!player) return res.status(404).json({ message: 'Player not found' })
-
     const pIdStr = String(player.id)
-    const subTime = Number(timestamp) || Date.now()
-
-    const qBase = typeof basePoints === 'number' ? basePoints : (typeof pointsEarned === 'number' ? pointsEarned : (Boolean(isCorrect) ? 1 : 0))
-    const qBonus = typeof bonusPoints === 'number' ? bonusPoints : 0
-    const qTotal = typeof pointsEarned === 'number' ? pointsEarned : (qBase + qBonus)
 
     const { data: room } = await supabaseAdmin.from('rooms').select('*').eq('id', roomId as string).maybeSingle()
     if (!room || room.status !== 'PLAYING') {
@@ -1333,168 +1363,189 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
     }
 
     const isAsync = (room as any).transitionMode === 'ASYNC'
+    const refuse = async (code: string, reason?: string) => {
+      const fullRoom = await getFullRoom(roomId as string)
+      return res.status(409).json({ accepted: false, code, ...(reason ? { reason } : {}), room: fullRoom })
+    }
+
+    const qIndex = Number(questionIndex)
+    const total = roomTotalQuestions(room)
+    if (!Number.isInteger(qIndex) || qIndex < 0 || (total > 0 && qIndex >= total)) {
+      return refuse(isAsync ? 'BAD_QUESTION' : 'STALE_QUESTION', 'BAD_QUESTION')
+    }
+
+    const questions = await loadRoomQuestions(room)
+    const question = questions[qIndex] || null
+    const sentId = req.body?.questionId
+    if (sentId !== undefined && sentId !== null && question && question.id !== undefined && String(question.id) !== String(sentId)) {
+      return refuse('STALE_QUESTION', 'QUESTION_MISMATCH')
+    }
+
+    const scored = scoreAnswer(question, room, req.body)
+    console.info(recordAnswerFormat(scored.format, scored.kind))
+    const away = req.body?.awayFlag === true
+    const clientTs = Number(timestamp)
+    const makeRecord = (now: number) => ({
+      playerId: player.id,
+      name: player.name,
+      isCorrect: scored.isCorrect,
+      timestamp: now,
+      serverTime: now,
+      ...(Number.isFinite(clientTs) && clientTs > 0 ? { clientTimestamp: clientTs } : {}),
+      questionIndex: qIndex,
+      pointsEarned: scored.pointsEarned,
+      basePoints: scored.basePoints,
+      bonusPoints: scored.bonusPoints,
+      format: scored.format,
+      ...(scored.format === 'legacy' ? { legacy: true } : {}),
+      ...(scored.discoveredBonusSurahs && scored.discoveredBonusSurahs.length > 0 ? { discoveredBonusSurahs: scored.discoveredBonusSurahs } : {}),
+      ...(away ? { away: true, wasCorrect: scored.wasCorrect } : {}),
+    })
 
     if (isAsync) {
-      // ASYNC MODE
-      const currentAnswers = (room.currentAnswers as any) || {}
-      const qKey = String(questionIndex)
-      currentAnswers[qKey] = currentAnswers[qKey] || {}
+      // The leaderboard (tie order) is read before the write when this answer can end the room.
+      const before = ((room.playersProgress as any) || {})[pIdStr] || {}
+      const mayFinish = qIndex + 1 >= total || Boolean(before.finishTime)
+      const leaderboard = mayFinish ? await loadRoomLeaderboard({ ...((room.playersProgress as any) || {}), [pIdStr]: {} }) : undefined
 
-      const playersProgress = (room.playersProgress as any) || {}
-      if (!playersProgress[pIdStr]) {
-        playersProgress[pIdStr] = { name: player.name, score: 0, correctCount: 0, speedBonusCount: 0, basePoints: 0, bonusPoints: 0 }
-      }
-      const pData = playersProgress[pIdStr]
+      let outcome = 'ok' as 'ok' | 'duplicate' | 'order' | 'ended' // set inside the write
+      let nextAnswers: any = null
+      let finishedNow = false
+      let winner: any = null
+      const saved = await updatePlayersProgress(room.id, (progress, fresh) => {
+        outcome = 'ok'
+        nextAnswers = null
+        finishedNow = false
+        winner = null
+        if (fresh.status !== 'PLAYING') { outcome = 'ended'; return false }
+        const answers = JSON.parse(JSON.stringify(fresh.currentAnswers || {}))
+        const qKey = String(qIndex)
+        if (answers[qKey] && answers[qKey][pIdStr]) { outcome = 'duplicate'; return false }
 
-      if (!currentAnswers[qKey][pIdStr]) {
-        currentAnswers[qKey][pIdStr] = {
-          playerId: player.id,
-          name: player.name,
-          isCorrect: Boolean(isCorrect),
-          timestamp: subTime,
-          questionIndex: Number(questionIndex),
-          pointsEarned: qTotal,
-          basePoints: qBase,
-          bonusPoints: qBonus,
-          ...(away ? { away: true, wasCorrect: Boolean(req.body?.isCorrect) } : {}),
-          serverTime: Date.now()
+        if (!progress[pIdStr]) {
+          progress[pIdStr] = { name: player.name, score: 0, correctCount: 0, speedBonusCount: 0, basePoints: 0, bonusPoints: 0 }
         }
+        const pData = progress[pIdStr]
+        if (qIndex < (Number(pData.playerCurrentQuestionIndex) || 0)) { outcome = 'order'; return false }
 
-        if (Boolean(isCorrect) || qTotal > 0) {
-          if (Boolean(isCorrect)) {
-            pData.correctCount = (pData.correctCount || 0) + 1
-          }
-          pData.basePoints = (pData.basePoints || 0) + qBase
-          pData.bonusPoints = (pData.bonusPoints || 0) + qBonus
-          pData.score = typeof score === 'number' ? score : ((pData.basePoints || 0) + (pData.bonusPoints || 0))
+        const now = Date.now()
+        answers[qKey] = answers[qKey] || {}
+        answers[qKey][pIdStr] = makeRecord(now)
 
-          // Track firstCorrectUserId per question on server
-          if (Boolean(isCorrect) && !currentAnswers[qKey]._firstCorrectUserId) {
-            currentAnswers[qKey]._firstCorrectUserId = player.id;
-            pData.speedBonusCount = (pData.speedBonusCount || 0) + 1;
+        pData.basePoints = (pData.basePoints || 0) + scored.basePoints
+        pData.bonusPoints = (pData.bonusPoints || 0) + scored.bonusPoints
+        if (scored.isCorrect) {
+          pData.correctCount = (pData.correctCount || 0) + 1
+          // Speed bonus: the first right answer to reach the server for this question
+          if (!answers[qKey]._firstCorrectUserId) {
+            answers[qKey]._firstCorrectUserId = player.id
+            pData.speedBonusCount = (pData.speedBonusCount || 0) + 1
           }
-        } else {
-          pData.basePoints = pData.basePoints || 0
-          pData.bonusPoints = pData.bonusPoints || 0
-          pData.score = typeof score === 'number' ? score : ((pData.basePoints || 0) + (pData.bonusPoints || 0))
         }
-
-        const qNum = Number(questionIndex)
+        pData.score = (pData.basePoints || 0) + (pData.bonusPoints || 0)
         pData.answersCount = (pData.answersCount || 0) + 1
-        pData.progress = Math.round(((qNum + 1) / room.questionCount) * 100)
-        pData.playerCurrentQuestionIndex = qNum + 1
-        pData.lastSeen = Date.now()
+        pData.progress = Math.round(((qIndex + 1) / (Number(fresh.questionCount) || total || 1)) * 100)
+        pData.playerCurrentQuestionIndex = qIndex + 1
+        pData.lastSeen = now
         pData.isOnline = true
-
-        if (qNum + 1 >= room.questionCount) {
-          pData.finishTime = pData.finishTime || subTime
+        if (qIndex + 1 >= (Number(fresh.questionCount) || total)) {
+          pData.finishTime = pData.finishTime || now
           pData.progress = 100
         }
+        nextAnswers = answers
+
+        const players = roomPlayerEntries(progress)
+        const allFinished = players.length > 0 &&
+          players.every(([, p]: [string, any]) => p.finishTime || p.isAbandoned || p.status === 'abandoned' || p.isResigned)
+        const { updatedProgress, winnerId } = finalizeRoomScores(fresh, progress, leaderboard)
+        Object.assign(progress, updatedProgress)
+        if (allFinished) {
+          finishedNow = true
+          winner = winnerId
+          // Saved with this write: the results screen reads the places from here.
+          markRoomRanks(fresh, progress, leaderboard || new Map())
+        }
+      }, (fresh) => ({
+        currentAnswers: nextAnswers,
+        status: finishedNow ? 'FINISHED' : 'PLAYING',
+        winnerId: finishedNow ? winner : fresh.winnerId,
+      }))
+
+      if (!saved) return res.status(503).json({ message: 'Room busy, try again' })
+      if (outcome === 'order') return refuse('OUT_OF_ORDER')
+      if (outcome === 'ok' && finishedNow) {
+        await applyRoomTrophies(null, saved.room, saved.progress, leaderboard)
       }
-
-      const asyncPlayers = roomPlayerEntries(playersProgress)
-      const allFinished = asyncPlayers.length > 0 &&
-        asyncPlayers.every(([, p]: [string, any]) => p.finishTime || p.isAbandoned || p.status === 'abandoned' || p.isResigned)
-
-      // The leaderboard is read only when the room ends (it only matters for the final order).
-      const leaderboard = allFinished ? await loadRoomLeaderboard(playersProgress) : undefined
-      const { updatedProgress, winnerId } = finalizeRoomScores(room, playersProgress, leaderboard)
-
-      if (allFinished) {
-        await applyRoomTrophies(null, room, updatedProgress, leaderboard)
-      }
-
-      await supabaseAdmin.from('rooms').update({
-        currentAnswers,
-        playersProgress: updatedProgress,
-        status: allFinished ? 'FINISHED' : 'PLAYING',
-        winnerId: allFinished ? winnerId : room.winnerId
-      }).eq('id', room.id)
     } else {
-      // SYNC MODE:
-      // Only accept answers for the active question. A late answer is refused explicitly so the
-      // client re-syncs to the room's real question (it used to be dropped silently).
-      if (Number(questionIndex) !== room.currentQuestionIndex) {
-        const fullRoom = await getFullRoom(roomId as string)
-        return res.status(409).json({ accepted: false, code: 'STALE_QUESTION', room: fullRoom })
-      }
+      // SYNC MODE
+      let outcome = 'ok' as 'ok' | 'duplicate' | 'stale' | 'timeup' | 'ended' // set inside the write
+      let nextAnswers: any = null
+      const saved = await updatePlayersProgress(room.id, (progress, fresh) => {
+        outcome = 'ok'
+        nextAnswers = null
+        if (fresh.status !== 'PLAYING') { outcome = 'ended'; return false }
+        if (qIndex !== (fresh.currentQuestionIndex ?? 0)) { outcome = 'stale'; return false }
+        const now = Date.now()
+        if (Number(fresh.timePerQuestion) > 0 && isQuestionTimeUp(fresh, now)) { outcome = 'timeup'; return false }
+        const answers = JSON.parse(JSON.stringify(fresh.currentAnswers || {}))
+        if (answers[pIdStr]) { outcome = 'duplicate'; return false }
 
-      const currentAnswers: Record<string, any> = (room.currentAnswers as any) || {}
-      if (!currentAnswers[pIdStr]) {
-        currentAnswers[pIdStr] = {
-          playerId: player.id,
-          name: player.name,
-          isCorrect: Boolean(isCorrect),
-          timestamp: subTime,
-          questionIndex: Number(questionIndex),
-          pointsEarned: qTotal,
-          basePoints: qBase,
-          bonusPoints: qBonus,
-          ...(away ? { away: true, wasCorrect: Boolean(req.body?.isCorrect) } : {}),
-          serverTime: Date.now()
+        answers[pIdStr] = makeRecord(now)
+        // Speed bonus (given when the question is scored): the first right answer to reach the server
+        if (scored.isCorrect && !answers._firstCorrectUserId) answers._firstCorrectUserId = player.id
+
+        if (!progress[pIdStr]) progress[pIdStr] = { name: player.name, score: 0, basePoints: 0, bonusPoints: 0 }
+        const p = progress[pIdStr]
+        // Shown during the question; the question's points are added for good when it is scored.
+        p.score = (p.basePoints || 0) + (p.bonusPoints || 0) + scored.pointsEarned
+        p.isOnline = true
+        p.lastSeen = now
+        nextAnswers = answers
+      }, () => ({ currentAnswers: nextAnswers }))
+
+      if (!saved) return res.status(503).json({ message: 'Room busy, try again' })
+      // A late answer is refused explicitly so the app re-syncs to the room's real question.
+      if (outcome === 'stale') return refuse('STALE_QUESTION')
+      if (outcome === 'timeup') return refuse('STALE_QUESTION', 'TIME_UP')
+
+      if (outcome === 'ok') {
+        const currentAnswers = nextAnswers
+        const playersProgress = saved.progress
+        // Broadcast player_answered so all players in the room update answers immediately
+        try {
+          supabaseAdmin.channel(`room_sync_${room.id}`).send({
+            type: 'broadcast',
+            event: 'player_answered',
+            payload: {
+              roomId: room.id,
+              playerId: player.id,
+              pIdStr,
+              questionIndex: qIndex,
+              isCorrect: scored.isCorrect,
+              pointsEarned: scored.pointsEarned,
+              basePoints: scored.basePoints,
+              bonusPoints: scored.bonusPoints,
+              score: playersProgress[pIdStr]?.score,
+              currentAnswers,
+              playersProgress
+            }
+          }).catch(e => console.warn('[SubmitAnswer] Broadcast error:', e))
+        } catch (_) {}
+
+        // Check if all active online players have now answered the current question
+        const validAnswers = Object.entries(currentAnswers).filter(([k, a]: [string, any]) => {
+          if (!isRoomPlayerKey(k)) return false
+          return a && (a.questionIndex === undefined || a.questionIndex === qIndex)
+        })
+        const activePlayers = roomPlayerEntries(playersProgress).filter(([, p]: [string, any]) => {
+          return !p.hasLeft && !p.isResigned && !p.isAbandoned && p.status !== 'abandoned'
+        })
+        const allActiveAnswered = activePlayers.length > 0 && validAnswers.length >= activePlayers.length
+
+        if (allActiveAnswered) {
+          // Automatically advance to next question OR finalize room if it's the last question
+          await advanceRoomToNextQuestionTx(null, { ...saved.room, currentAnswers, playersProgress }, currentAnswers)
         }
-
-        if (Boolean(isCorrect) && !currentAnswers._firstCorrectUserId) {
-          currentAnswers._firstCorrectUserId = player.id;
-        }
-      }
-
-      const playersProgress = (room.playersProgress as any) || {}
-      if (!playersProgress[pIdStr]) {
-        playersProgress[pIdStr] = { name: player.name, score: 0, basePoints: 0, bonusPoints: 0 }
-      }
-      if (typeof score === 'number') {
-        playersProgress[pIdStr].score = score
-      }
-      playersProgress[pIdStr].isOnline = true
-      playersProgress[pIdStr].lastSeen = Date.now()
-
-      await supabaseAdmin.from('rooms').update({
-        currentAnswers,
-        playersProgress
-      }).eq('id', room.id)
-
-      // Broadcast player_answered so all players in the room update answers immediately
-      try {
-        supabaseAdmin.channel(`room_sync_${room.id}`).send({
-          type: 'broadcast',
-          event: 'player_answered',
-          payload: {
-            roomId: room.id,
-            playerId: player.id,
-            pIdStr,
-            questionIndex: Number(questionIndex),
-            isCorrect: Boolean(isCorrect),
-            pointsEarned: qTotal,
-            basePoints: qBase,
-            bonusPoints: qBonus,
-            score: playersProgress[pIdStr]?.score,
-            currentAnswers,
-            playersProgress
-          }
-        }).catch(e => console.warn('[SubmitAnswer] Broadcast error:', e))
-      } catch (_) {}
-
-      // Check if all active online players have now answered the current question
-      const curQ = Number(questionIndex)
-      const validAnswers = Object.entries(currentAnswers).filter(([k, a]: [string, any]) => {
-        if (!isRoomPlayerKey(k)) return false
-        return a && (a.questionIndex === undefined || a.questionIndex === curQ)
-      })
-
-      const activePlayers = roomPlayerEntries(playersProgress).filter(([, p]: [string, any]) => {
-        return !p.hasLeft && !p.isResigned && !p.isAbandoned && p.status !== 'abandoned'
-      })
-
-      const allActiveAnswered = activePlayers.length > 0 && validAnswers.length >= activePlayers.length
-
-      if (allActiveAnswered) {
-        // Automatically advance to next question OR finalize room if it's the last question
-        await advanceRoomToNextQuestionTx(
-          null,
-          { ...room, currentAnswers, playersProgress },
-          currentAnswers
-        )
       }
     }
 
@@ -1646,6 +1697,7 @@ async function handleEndRoom(req: VercelRequest, res: VercelResponse) {
     const winnerId = finalized.winnerId
 
     await applyRoomTrophies(null, room, finalProgress, leaderboard)
+    finalProgress.__v = randomUUID() // a late answer that read the room before cannot overwrite the results
     await supabaseAdmin.from('rooms').update({
       playersProgress: finalProgress,
       status: 'completed',

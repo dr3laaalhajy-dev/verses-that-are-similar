@@ -333,3 +333,293 @@ describe('api/_lib copies = the app functions', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// Server: api/1v1.ts submit-answer with a fake database
+// ---------------------------------------------------------------------------
+import { mock, before, beforeEach } from 'node:test';
+
+type Row = Record<string, any>;
+const clone = (x: any) => JSON.parse(JSON.stringify(x));
+class Db {
+  tables: Record<string, Row[]> = {};
+  /** Random delay before every query (to interleave concurrent requests). */
+  delayMs = 0;
+  rows(t: string) { return (this.tables[t] ||= []); }
+  from(t: string) { return new Qy(this, t); }
+}
+class Qy {
+  f: ((r: Row) => boolean)[] = []; op = 'select'; p: any;
+  constructor(private db: Db, private t: string) {}
+  select() { return this; }
+  /** 'col', 'col->key' or 'col->>key' (JSON path, like PostgREST). */
+  static val(r: Row, c: string) {
+    const m = c.match(/^(\w+)->>?(\w+)$/);
+    return m ? r[m[1]]?.[m[2]] : r[c];
+  }
+  eq(c: string, v: any) { this.f.push((r) => String(Qy.val(r, c)) === String(v)); return this; }
+  is(c: string, v: any) { this.f.push((r) => (Qy.val(r, c) ?? null) === v); return this; }
+  in(c: string, vs: any[]) { const s = (vs || []).map(String); this.f.push((r) => s.includes(String(r[c]))); return this; }
+  match() { return this; } ilike() { return this; } limit() { return this; } order() { return this; } or() { return this; } neq() { return this; }
+  update(p: any) { this.op = 'update'; this.p = p; return this; }
+  async run() {
+    if (this.db.delayMs) await new Promise((r) => setTimeout(r, Math.random() * this.db.delayMs));
+    const m = this.db.rows(this.t).filter((r) => this.f.every((f) => f(r)));
+    if (this.op === 'update') m.forEach((r) => Object.assign(r, clone(this.p)));
+    return { data: clone(m), error: null };
+  }
+  async maybeSingle() { const r = await this.run(); return { data: r.data?.[0] ?? null, error: r.error }; }
+  async single() { return this.maybeSingle(); }
+  then(a: any, b: any) { return this.run().then(a, b); }
+}
+let db = new Db();
+const proxy = { from: (t: string) => db.from(t), channel: () => ({ send: async () => ({}) }) };
+let handler: any;
+let server: any;
+
+before(async () => {
+  mock.module(new URL('../api/_lib/supabaseAdmin.ts', import.meta.url).href, { namedExports: { supabaseAdmin: proxy }, defaultExport: proxy });
+  server = await import('../api/1v1.ts');
+  handler = server.default;
+});
+beforeEach(() => { delete process.env.REQUIRE_PLAYER_TOKEN; });
+
+const call = async (body: any, method: 'POST' | 'GET' = 'POST') => {
+  const res: any = { statusCode: 200, body: null, status(c: number) { this.statusCode = c; return this; }, json(b: any) { this.body = b; return this; }, setHeader() {} };
+  const o = console.error, w = console.warn, i = console.info; console.error = console.warn = console.info = () => {};
+  const req = method === 'GET' ? { method, body: undefined, query: body, headers: {} } : { method, body, query: {}, headers: {} };
+  try { await handler(req, res); } finally { console.error = o; console.warn = w; console.info = i; }
+  return res;
+};
+
+/** Room 'r' with `players` players and these questions (objects, as the app stores them). */
+export const seedQuestions = (mode: 'SYNC' | 'ASYNC', players: number, questions: any[], extra: Row = {}) => {
+  db = new Db();
+  const pp: any = {};
+  for (let i = 1; i <= players; i++) {
+    db.rows('players').push({ id: i, name: 'P' + i, username: 'p' + i, points: 0, cups: 0, streak: 0 });
+    pp[String(i)] = { name: 'P' + i, score: 0 };
+  }
+  db.rows('rooms').push({ id: 'r', status: 'PLAYING', transitionMode: mode, player1Id: 1, questionCount: questions.length,
+    currentQuestionIndex: 0, currentAnswers: {}, playersProgress: pp, challengeIds: clone(questions), ...extra });
+};
+const room = () => db.rows('rooms')[0];
+const prog = (id: number) => room().playersProgress[String(id)];
+const send = (pid: number, q: number, extra: Row) => call({ action: 'submit-answer', roomId: 'r', playerId: pid, questionIndex: q, ...extra });
+const QS = [DB_COMPLETION, GEN_COMPLETION, ISLAMIC, SURAH_Q];
+
+describe('submit-answer: new format judged by the server', () => {
+  test('SYNC: the right option wins whatever isCorrect says; a wrong one gets 0 even with points sent', async () => {
+    seedQuestions('SYNC', 2, QS);
+    await send(1, 0, { answer: { optionText: 'الصلاة' }, isCorrect: false });
+    let a = room().currentAnswers['1'];
+    assert.deepEqual([a.isCorrect, a.basePoints, a.pointsEarned, a.format, a.legacy], [true, 1, 1, 'server', undefined]);
+    await send(2, 0, { answer: { optionText: 'الزكاة' }, isCorrect: true, pointsEarned: 50, basePoints: 50, score: 999 });
+    // both answered -> question scored, room on question 1
+    assert.equal(room().currentQuestionIndex, 1);
+    assert.deepEqual([prog(1).basePoints, prog(1).score, prog(1).correctCount, prog(1).speedBonusCount], [1, 1, 1, 1]);
+    assert.deepEqual([prog(2).basePoints, prog(2).score, prog(2).correctCount, prog(2).speedBonusCount], [0, 0, 0, 0]);
+  });
+
+  test('ASYNC: generated, Islamic and surah questions with diacritics / hamza; bonus from the bonus box', async () => {
+    seedQuestions('ASYNC', 1, QS, { selected_juz: [1] });
+    await send(1, 0, { answer: { optionText: 'الصلاة' } });
+    await send(1, 1, { answer: { optionText: 'غفور رحيم' } });
+    await send(1, 2, { answer: { optionText: 'ابو بكر الصديق' } });
+    await send(1, 3, { answer: { surahs: ['سورة البقره'], bonusSurah: 'أل عمران' } });
+    const p = prog(1);
+    assert.deepEqual([p.correctCount, p.basePoints, p.bonusPoints, p.score], [4, 4, 2, 6]);
+    assert.deepEqual(room().currentAnswers['3']['1'].discoveredBonusSurahs, ['آل عمران']);
+    assert.equal(room().status, 'FINISHED');
+  });
+
+  test('away: 0 points, not right, wasCorrect kept, no speed bonus', async () => {
+    seedQuestions('SYNC', 2, QS);
+    await send(1, 0, { answer: { optionText: 'الصلاة' }, awayFlag: true });
+    const a = room().currentAnswers['1'];
+    assert.deepEqual([a.isCorrect, a.pointsEarned, a.away, a.wasCorrect], [false, 0, true, true]);
+    assert.equal(room().currentAnswers._firstCorrectUserId, undefined);
+  });
+
+  test('a questionId that is not the question at that index -> 409, nothing stored', async () => {
+    seedQuestions('SYNC', 2, QS);
+    const r = await send(1, 0, { questionId: 98000, answer: { optionText: 'الصلاة' } });
+    assert.equal(r.statusCode, 409);
+    assert.equal(r.body.code, 'STALE_QUESTION');
+    assert.equal(r.body.reason, 'QUESTION_MISMATCH');
+    assert.deepEqual(room().currentAnswers, {});
+    assert.equal((await send(1, 0, { questionId: 501, answer: { optionText: 'الصلاة' } })).statusCode, 200);
+  });
+
+  test('questions stored as ids are read from the challenges table', async () => {
+    seedQuestions('SYNC', 2, []);
+    db.rows('challenges').push({ ...DB_COMPLETION });
+    Object.assign(room(), { challengeIds: [501], questionCount: 1 });
+    await send(1, 0, { answer: { optionText: 'الصلاة' } });
+    assert.deepEqual([room().currentAnswers['1'].isCorrect, room().currentAnswers['1'].format], [true, 'server']);
+  });
+});
+
+describe('submit-answer: legacy format (current app) with limits', () => {
+  test('choice: isCorrect accepted, 1 point, pointsEarned / basePoints / score ignored, marked legacy', async () => {
+    seedQuestions('ASYNC', 1, QS);
+    await send(1, 0, { isCorrect: true, pointsEarned: 50, basePoints: 40, bonusPoints: 10, score: 999 });
+    const a = room().currentAnswers['0']['1'];
+    assert.deepEqual([a.isCorrect, a.basePoints, a.bonusPoints, a.pointsEarned, a.legacy, a.format], [true, 1, 0, 1, true, 'legacy']);
+    assert.deepEqual([prog(1).basePoints, prog(1).bonusPoints, prog(1).score], [1, 0, 1]);
+  });
+
+  test('surah: the app real answer is kept (1 + bonus 2); inflated points are capped', async () => {
+    seedQuestions('ASYNC', 1, [SURAH_Q, SURAH_Q], { selected_juz: [1] });
+    await send(1, 0, { isCorrect: true, basePoints: 1, bonusPoints: 2, pointsEarned: 3 });
+    await send(1, 1, { isCorrect: true, basePoints: 9, bonusPoints: 10, pointsEarned: 99, score: 500 });
+    assert.deepEqual([prog(1).basePoints, prog(1).bonusPoints, prog(1).score], [1 + 2, 2 + 0, 5]);
+  });
+
+  test('SYNC legacy: scored at the end of the question with the capped points', async () => {
+    seedQuestions('SYNC', 2, QS);
+    await send(1, 0, { isCorrect: true, pointsEarned: 50, basePoints: 50 });
+    await send(2, 0, { isCorrect: false });
+    assert.deepEqual([prog(1).basePoints, prog(1).score, prog(1).correctCount], [1, 1, 1]);
+  });
+
+  test('the format of each answer is written to the server log', async () => {
+    seedQuestions('SYNC', 2, QS);
+    const lines: string[] = [];
+    const o = console.info;
+    const res: any = { statusCode: 200, status(c: number) { this.statusCode = c; return this; }, json() { return this; }, setHeader() {} };
+    console.info = (l: string) => { lines.push(l); };
+    try {
+      await handler({ method: 'POST', body: { action: 'submit-answer', roomId: 'r', playerId: 1, questionIndex: 0, isCorrect: true }, query: {}, headers: {} }, res);
+      await handler({ method: 'POST', body: { action: 'submit-answer', roomId: 'r', playerId: 2, questionIndex: 0, answer: { optionText: 'الزكاة' } }, query: {}, headers: {} }, res);
+    } finally { console.info = o; }
+    assert.match(lines[0], /format=legacy kind=choice/);
+    assert.match(lines[1], /format=server kind=choice/);
+    assert.match(lines[1], /% legacy\)$/);
+  });
+});
+
+describe('one answer per (player, question); concurrent requests', () => {
+  test('SYNC: a second answer to the same question changes nothing', async () => {
+    seedQuestions('SYNC', 2, QS);
+    await send(1, 0, { answer: { optionText: 'الزكاة' } });
+    const r = await send(1, 0, { answer: { optionText: 'الصلاة' } });
+    assert.equal(r.statusCode, 200);
+    assert.equal(room().currentAnswers['1'].isCorrect, false);
+  });
+
+  test('ASYNC: a second answer (or a retry) to the same question changes nothing', async () => {
+    seedQuestions('ASYNC', 1, QS);
+    await send(1, 0, { isCorrect: true });
+    await send(1, 0, { isCorrect: true });
+    assert.deepEqual([prog(1).correctCount, prog(1).answersCount, prog(1).basePoints], [1, 1, 1]);
+  });
+
+  test('ASYNC: the same answer sent twice at the same time is counted once', async () => {
+    for (let i = 0; i < 10; i++) {
+      seedQuestions('ASYNC', 1, QS);
+      db.delayMs = 8;
+      await Promise.all([send(1, 0, { isCorrect: true }), send(1, 0, { isCorrect: true })]);
+      db.delayMs = 0;
+      assert.deepEqual([prog(1).correctCount, prog(1).answersCount, prog(1).basePoints], [1, 1, 1]);
+    }
+  });
+
+  test('SYNC: 4 players answering at the same time: no answer lost, the room moves on once', async () => {
+    for (let i = 0; i < 10; i++) {
+      seedQuestions('SYNC', 4, QS);
+      db.delayMs = 8;
+      await Promise.all([1, 2, 3, 4].map((pid) => send(pid, 0, { answer: { optionText: pid % 2 ? 'الصلاة' : 'الحج' } })));
+      db.delayMs = 0;
+      assert.equal(room().currentQuestionIndex, 1, 'moved on exactly once');
+      assert.deepEqual([1, 2, 3, 4].map((id) => prog(id).correctCount), [1, 0, 1, 0]);
+      assert.equal([1, 3].map((id) => prog(id).speedBonusCount).reduce((a, b) => a + b, 0), 1, 'one speed bonus');
+    }
+  });
+
+  test('ASYNC: 4 players answering at the same time: every answer kept', async () => {
+    for (let i = 0; i < 10; i++) {
+      seedQuestions('ASYNC', 4, QS);
+      db.delayMs = 8;
+      await Promise.all([1, 2, 3, 4].map((pid) => send(pid, 0, { answer: { optionText: 'الصلاة' } })));
+      db.delayMs = 0;
+      assert.deepEqual([1, 2, 3, 4].map((id) => prog(id).correctCount), [1, 1, 1, 1]);
+      assert.equal(Object.keys(room().currentAnswers['0']).filter((k) => !k.startsWith('_')).length, 4);
+      assert.equal([1, 2, 3, 4].map((id) => prog(id).speedBonusCount || 0).reduce((a, b) => a + b, 0), 1, 'one speed bonus');
+    }
+  });
+
+  test('SYNC: an answer that read the room before it moved on cannot be saved over the next question', async () => {
+    for (let i = 0; i < 10; i++) {
+      seedQuestions('SYNC', 2, QS, { timePerQuestion: 20, questionStartTime: Date.now() - (20_000 + server.QUESTION_EXPIRY_SLACK_MS + 100) });
+      room().questionStartTime = Date.now() - 1_000; // P1 still in time
+      db.delayMs = 8;
+      const late = send(1, 0, { answer: { optionText: 'الصلاة' } });
+      const adv = (async () => {
+        room().questionStartTime = Date.now() - (20_000 + server.QUESTION_EXPIRY_SLACK_MS + 100);
+        return call({ action: 'advance-question', roomId: 'r', playerId: 2, questionIndex: 0 });
+      })();
+      await Promise.all([late, adv]);
+      db.delayMs = 0;
+      assert.equal(room().currentQuestionIndex, 1);
+      const a = room().currentAnswers['1'];
+      assert.ok(!a || a.questionIndex === 1, 'no answer of question 0 left on question 1');
+    }
+  });
+});
+
+describe('timing (server clock) and question order', () => {
+  const late = () => Date.now() - (20_000 + server.QUESTION_EXPIRY_SLACK_MS + 100);
+
+  test('SYNC: after the question time (+ slack) -> 409 STALE_QUESTION / TIME_UP, nothing stored', async () => {
+    seedQuestions('SYNC', 2, QS, { timePerQuestion: 20, questionStartTime: late() });
+    const r = await send(1, 0, { answer: { optionText: 'الصلاة' } });
+    assert.equal(r.statusCode, 409);
+    assert.deepEqual([r.body.code, r.body.reason, r.body.accepted], ['STALE_QUESTION', 'TIME_UP', false]);
+    assert.deepEqual(room().currentAnswers, {});
+    // legacy too
+    assert.equal((await send(1, 0, { isCorrect: true })).statusCode, 409);
+  });
+
+  test('SYNC: within the time (and the slack) the answer counts; a room without a timer always counts', async () => {
+    seedQuestions('SYNC', 2, QS, { timePerQuestion: 20, questionStartTime: Date.now() - 20_500 });
+    assert.equal((await send(1, 0, { answer: { optionText: 'الصلاة' } })).statusCode, 200);
+    seedQuestions('SYNC', 2, QS, { timePerQuestion: 0, questionStartTime: Date.now() - 999_999 });
+    assert.equal((await send(1, 0, { answer: { optionText: 'الصلاة' } })).statusCode, 200);
+  });
+
+  test('times are the server clock; the app timestamp is only kept as clientTimestamp', async () => {
+    seedQuestions('ASYNC', 1, [DB_COMPLETION]);
+    const t0 = Date.now();
+    await send(1, 0, { answer: { optionText: 'الصلاة' }, timestamp: 1 });
+    const a = room().currentAnswers['0']['1'];
+    assert.ok(a.timestamp >= t0 && a.serverTime >= t0);
+    assert.equal(a.clientTimestamp, 1);
+    assert.ok(prog(1).finishTime >= t0, 'finishTime from the server clock, not 1');
+  });
+
+  test('ASYNC: index at or beyond the count, negative or not a number -> 409 BAD_QUESTION', async () => {
+    seedQuestions('ASYNC', 1, QS);
+    for (const q of [4, 99, -1, 1.5, 'x']) {
+      const r = await send(1, q as any, { isCorrect: true });
+      assert.equal(r.statusCode, 409, String(q));
+      assert.equal(r.body.code, 'BAD_QUESTION');
+    }
+    assert.equal(prog(1).answersCount, undefined);
+  });
+
+  test('ASYNC: never behind the next question (409 OUT_OF_ORDER); skipping ahead is allowed (audio sends nothing)', async () => {
+    seedQuestions('ASYNC', 1, QS);
+    assert.equal((await send(1, 2, { isCorrect: true })).statusCode, 200);
+    const back = await send(1, 1, { isCorrect: true });
+    assert.equal(back.statusCode, 409);
+    assert.equal(back.body.code, 'OUT_OF_ORDER');
+    assert.deepEqual([prog(1).correctCount, prog(1).playerCurrentQuestionIndex], [1, 3]);
+  });
+
+  test('ASYNC: body.score is never stored (score = base + bonus)', async () => {
+    seedQuestions('ASYNC', 1, QS);
+    await send(1, 0, { isCorrect: false, score: 999 });
+    assert.equal(prog(1).score, 0);
+  });
+});
