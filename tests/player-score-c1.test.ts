@@ -380,9 +380,29 @@ describe('13-15) rooms, blocked, token', () => {
     assert.deepEqual(db.writes, []);
   });
 
-  test('13) roomId alone: 400 as before; unknown room: 404', async () => {
+  test('13) roomId alone: 400 as before; unknown room: 200 success (the room is not read any more)', async () => {
     assert.equal((await post({ roomId: 'room-1' })).statusCode, 400);
-    assert.equal((await post({ roomId: 'nope', playerId: 1, score: 1 })).statusCode, 404);
+    const unknown = await post({ roomId: 'nope', playerId: 1, score: 1 });
+    assert.equal(unknown.statusCode, 200);
+    assert.deepEqual(unknown.body, { success: true, message: 'Room scores are saved by /api/1v1' });
+    assert.deepEqual(db.writes, []);
+  });
+
+  test('13) no response to a roomId request ever holds the room (its questions and answers)', async () => {
+    db.rows('rooms')[0].challengeIds = [{ id: 1, correctText: 'السر', options: [{ text: 'السر', isCorrect: true }] }];
+    const bodies = [
+      { roomId: 'room-1', playerId: 1, score: 999 },
+      { roomId: 'room-1', playerId: 'alice', score: 0 },
+      { roomId: 'nope', playerId: 1, score: 1 },
+      { ...who, roomId: 'room-1', playerId: 1, score: 3, points: 1 },
+    ];
+    for (const b of bodies) {
+      const res = await post(b);
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(Object.keys(res.body).sort(), ['message', 'success']);
+      const raw = JSON.stringify(res.body);
+      assert.doesNotMatch(raw, /challengeIds|playersProgress|currentAnswers|correctText|السر/);
+    }
     assert.deepEqual(db.writes, []);
   });
 

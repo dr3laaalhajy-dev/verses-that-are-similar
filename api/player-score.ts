@@ -209,24 +209,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const body: any = req.body && typeof req.body === 'object' ? req.body : {};
   const { roomId, playerId, score, points, challengeId, name, username } = body;
 
-  // 1. Room scores are saved by /api/1v1 only: nothing is written here.
-  //    Same 400 as before when fields are missing; otherwise 200 with the room as it is.
+  // 1. Room scores are saved by /api/1v1 only: nothing is written or read here.
+  //    Same 400 as before when fields are missing; otherwise 200 { success } and never the room
+  //    (its row holds every question's right answer).
   if (roomId) {
     if (!playerId || score === undefined) {
       return res.status(400).json({ error: 'Missing required fields: roomId, playerId, or score' });
     }
-    try {
-      const { data: room, error: roomErr } = await supabaseAdmin
-        .from('rooms')
-        .select('*')
-        .eq('id', roomId)
-        .maybeSingle();
-      if (roomErr || !room) return res.status(404).json({ error: 'Room not found' });
-      return res.status(200).json({ success: true, message: 'Room scores are saved by /api/1v1', room });
-    } catch (err: any) {
-      console.error('Room Score Read Error:', err);
-      return res.status(500).json({ error: 'Failed to read room', message: err.message });
-    }
+    return res.status(200).json({ success: true, message: 'Room scores are saved by /api/1v1' });
   }
 
   // 2. Single-player Score Update
