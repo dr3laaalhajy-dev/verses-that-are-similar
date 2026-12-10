@@ -5,6 +5,7 @@ import { supabaseAdmin } from './_lib/supabaseAdmin.js';
 import { isUsableLookupValue, escapeLikePattern, searchContains } from './_lib/playerSecurity.js';
 import { enforcePlayerActor, getActingPlayer, rejectUnlistedAction, type ActorSpec } from './_lib/playerAuth.js';
 import { badgeStreak, selectWithStreakColumns, withShownStreak } from './_lib/playerStreak.js';
+import { attachAvatarIds } from './_lib/playerAvatar.js';
 import { decideKhatmaPages, khatmaSummary, utcDay, type KhatmaRow } from './_lib/khatma.js';
 
 // Actions that act on behalf of a player (REQUIRE_PLAYER_TOKEN on): the acting player comes from
@@ -296,7 +297,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         'id, name, username, uniquePlayerId, points, cups, streak, activeFrame, equippedNameColor, seerahCompleted, generalCompleted, quranCompleted',
         searchPlayers
       );
-      const players: any[] | null = found.data ? found.data.map(p => withShownStreak(p)) : null;
+      const players: any[] | null = found.data ? await attachAvatarIds(supabaseAdmin, found.data.map(p => withShownStreak(p))) : null;
       const error: any = found.error;
       if (error) {
         console.warn('[Friends Search] Error:', error.message);
@@ -534,7 +535,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .in('id', Array.from(otherPlayerIds))
         );
 
-        (players || []).forEach((p: any) => playerMap.set(p.id, withShownStreak(p)));
+        (await attachAvatarIds(supabaseAdmin, players)).forEach((p: any) => playerMap.set(p.id, withShownStreak(p)));
       }
 
       const friends: any[] = [];

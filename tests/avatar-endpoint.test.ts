@@ -124,6 +124,7 @@ let S: typeof import('../api/_lib/playerSession.ts');
 let PA: typeof import('../api/_lib/playerAvatar.ts');
 let SEC: typeof import('../api/_lib/playerSecurity.ts');
 let registerHandler: any;
+let scoreHandler: any;
 
 before(async () => {
   const supaUrl = new URL('../api/_lib/supabaseAdmin.ts', import.meta.url).href;
@@ -134,6 +135,7 @@ before(async () => {
   PA = await import('../api/_lib/playerAvatar.ts');
   SEC = await import('../api/_lib/playerSecurity.ts');
   registerHandler = (await import('../api/player-register.ts')).default;
+  scoreHandler = (await import('../api/player-score.ts')).default;
 });
 
 const ORIGINAL_FLAG = process.env.REQUIRE_PLAYER_TOKEN;
@@ -282,5 +284,27 @@ describe('attachAvatarIds and toSafePlayer', () => {
   test('toSafePlayer keeps avatarId (login, profile replies)', () => {
     assert.equal(SEC.toSafePlayer({ id: 1, avatarId: 'avatar-04', password: 'h' }).avatarId, 'avatar-04');
     assert.equal('password' in SEC.toSafePlayer({ id: 1, avatarId: 'avatar-04', password: 'h' }), false);
+  });
+});
+
+describe('leaderboard replies carry avatarId', () => {
+  const board = async () => {
+    const res = mockRes();
+    await scoreHandler({ method: 'GET', query: { action: 'leaderboard' }, body: {}, headers: {} } as any, res);
+    assert.equal(res.statusCode, 200);
+    const list = Array.isArray(res.body) ? res.body : res.body.leaderboard || res.body.players || res.body.data;
+    return new Map((list as any[]).map((u) => [u.name, u]));
+  };
+  test('the chosen picture, null for none', async () => {
+    const m = await board();
+    assert.equal(m.get('Bob').avatarId, 'avatar-05');
+    assert.equal(m.get('Alice').avatarId, null);
+  });
+  test('column missing: the leaderboard still works (first letters)', async () => {
+    db.missingAvatar = true;
+    for (const r of db.rows('players')) delete r.avatarId; // the rows have no such column
+    const { out: m } = await captureWarn(board);
+    assert.equal(m.size, 2);
+    assert.equal(m.get('Bob').avatarId ?? null, null);
   });
 });
