@@ -6,7 +6,7 @@ import { enforcePlayerActor, enforceRoomOwner, getActingPlayer, rejectUnlistedAc
 import { ABSENT_WAIT_MS } from './_lib/roomRules.js'
 import { isWhoAmIRoom, rankRoomPlayers, roomQuestionCount, roomRewardQuestionCount, toLeaderboardMap, type RoomLeaderboardRow } from './_lib/roomRanking.js'
 import { selectWithStreakColumns } from './_lib/playerStreak.js'
-import { scoreAnswer, recordAnswerFormat, roomAudioCap } from './_lib/answerJudge.js'
+import { scoreAnswer, answerFormatLogLine, roomAudioCap } from './_lib/answerJudge.js'
 
 // Actions that act on behalf of a player: with REQUIRE_PLAYER_TOKEN on, the acting player comes
 // from the token; these fields (naming the actor, never another player) must match it.
@@ -1456,7 +1456,8 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
     }
 
     const scored = scoreAnswer(question, room, req.body)
-    console.info(recordAnswerFormat(scored.format, scored.kind))
+    const formatLine = answerFormatLogLine(scored.format, scored.kind) // once every 50 answers
+    if (formatLine) console.info(formatLine)
     const away = req.body?.awayFlag === true
     const clientTs = Number(timestamp)
     const makeRecord = (now: number) => ({

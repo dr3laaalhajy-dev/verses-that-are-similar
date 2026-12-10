@@ -245,6 +245,15 @@ export function recordAnswerFormat(format: AnswerFormat, kind: string): string {
   return `[submit-answer] format=${format} kind=${kind} | this instance: server=${formatCounts.server} legacy=${formatCounts.legacy} (${legacyPct}% legacy)`;
 }
 
+/** The format line is written once every ANSWER_FORMAT_LOG_EVERY answers (per server instance), not per answer. */
+export const ANSWER_FORMAT_LOG_EVERY = 50;
+
+/** Counts the answer's format; returns the log line only on every ANSWER_FORMAT_LOG_EVERY-th answer, else null. */
+export function answerFormatLogLine(format: AnswerFormat, kind: string): string | null {
+  const line = recordAnswerFormat(format, kind);
+  return (formatCounts.server + formatCounts.legacy) % ANSWER_FORMAT_LOG_EVERY === 0 ? line : null;
+}
+
 /** Test helper: the counts so far. */
 export function answerFormatCounts(): Record<AnswerFormat, number> {
   return { ...formatCounts };

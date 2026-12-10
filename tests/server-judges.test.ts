@@ -19,6 +19,8 @@ import {
   surahAnswerLists,
   recordAnswerFormat,
   answerFormatCounts,
+  answerFormatLogLine,
+  ANSWER_FORMAT_LOG_EVERY,
   AUDIO_VERSES_FALLBACK,
 } from '../api/_lib/answerJudge.ts';
 import * as serverScope from '../api/_lib/quranScope.ts';
@@ -254,6 +256,20 @@ describe('scoreAnswer: new format vs legacy', () => {
     assert.equal(after.server, before.server + 1);
     assert.match(line, /^\[submit-answer\] format=legacy kind=choice \| this instance: server=\d+ legacy=\d+ \(\d+% legacy\)$/);
   });
+
+  test('the format line is logged once every 50 answers, not per answer (every answer is still counted)', () => {
+    assert.equal(ANSWER_FORMAT_LOG_EVERY, 50);
+    const start = answerFormatCounts();
+    const lines: string[] = [];
+    for (let i = 0; i < 100; i++) {
+      const l = answerFormatLogLine(i % 2 ? 'server' : 'legacy', 'choice');
+      if (l) lines.push(l);
+    }
+    assert.equal(lines.length, 2);
+    const end = answerFormatCounts();
+    assert.equal(end.server + end.legacy, start.server + start.legacy + 100);
+    assert.match(lines[0], /^\[submit-answer\] format=\w+ kind=choice \| this instance: /);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -483,8 +499,9 @@ describe('submit-answer: legacy format (current app) with limits', () => {
     assert.deepEqual([prog(1).basePoints, prog(1).score, prog(1).correctCount], [1, 1, 1]);
   });
 
-  test('the format of each answer is written to the server log', async () => {
+  test('the format of each answer is counted; the log line comes once every 50 answers', async () => {
     seedQuestions('SYNC', 2, QS);
+    const before = answerFormatCounts();
     const lines: string[] = [];
     const o = console.info;
     const res: any = { statusCode: 200, status(c: number) { this.statusCode = c; return this; }, json() { return this; }, setHeader() {} };
@@ -493,9 +510,12 @@ describe('submit-answer: legacy format (current app) with limits', () => {
       await handler({ method: 'POST', body: { action: 'submit-answer', roomId: 'r', playerId: 1, questionIndex: 0, isCorrect: true }, query: {}, headers: {} }, res);
       await handler({ method: 'POST', body: { action: 'submit-answer', roomId: 'r', playerId: 2, questionIndex: 0, answer: { optionText: 'الزكاة' } }, query: {}, headers: {} }, res);
     } finally { console.info = o; }
-    assert.match(lines[0], /format=legacy kind=choice/);
-    assert.match(lines[1], /format=server kind=choice/);
-    assert.match(lines[1], /% legacy\)$/);
+    const after = answerFormatCounts();
+    assert.equal(after.legacy, before.legacy + 1);
+    assert.equal(after.server, before.server + 1);
+    const total = (c: any) => c.server + c.legacy;
+    const crossed = Math.floor(total(after) / ANSWER_FORMAT_LOG_EVERY) - Math.floor(total(before) / ANSWER_FORMAT_LOG_EVERY);
+    assert.equal(lines.filter((l) => l.startsWith('[submit-answer] format=')).length, crossed);
   });
 });
 
