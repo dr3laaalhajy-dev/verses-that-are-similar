@@ -27,6 +27,8 @@ import {
   type IssuedPlayerSession
 } from './_lib/playerSession.js';
 import { enforcePlayerActor, rejectUnlistedAction, type ActorSpec } from './_lib/playerAuth.js';
+import { isValidAvatarId } from './_lib/avatars.js';
+import { isMissingAvatarColumn, logMissingAvatarColumn } from './_lib/playerAvatar.js';
 
 // POST actions that act for a player (REQUIRE_PLAYER_TOKEN on): the account is the token's
 // player and these fields (the CURRENT identity) must match it. For update-profile,
@@ -35,6 +37,7 @@ export const ACTOR_SPECS: Record<string, ActorSpec> = {
   'change-password': { fields: { username: 'username', name: 'name', currentUsername: 'username' } },
   'update-profile': { fields: { currentUsername: 'username', currentName: 'name' } },
   'delete-account': { fields: { username: 'username', name: 'name', currentUsername: 'username' } },
+  'set-avatar': { fields: { username: 'username', name: 'name', currentUsername: 'username', playerId: 'id' } },
 };
 
 // POST actions that need no player token (GET is always public). A request without an action
@@ -422,6 +425,58 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         message: 'تم تحديث بيانات الحساب بنجاح',
         player: toSafePlayer(updated)
       });
+    }
+
+    // ==========================================
+    // 3b. SET AVATAR (صورة البروفايل الجاهزة)
+    // ==========================================
+    // avatarId: one of api/_lib/avatars.ts, or null to go back to the first letter.
+    if (action === 'set-avatar') {
+      const gate = await enforcePlayerActor(req, res, ACTOR_SPECS['set-avatar']);
+      if (!gate) return;
+
+      const raw = req.body?.avatarId;
+      const avatarId = raw === null || raw === undefined || raw === '' ? null : raw;
+      if (avatarId !== null && !isValidAvatarId(avatarId)) {
+        return res.status(400).json({ error: 'هذه الصورة غير متاحة', code: 'INVALID_AVATAR' });
+      }
+
+      let player: any = null;
+      if (gate.enforced) {
+        player = gate.actor.row;
+      } else {
+        const targetUser = String(currentUsername || username || name || '').trim();
+        if (!stripAt(targetUser)) {
+          return res.status(400).json({ error: 'بيانات الحساب الحالي مطلوبة' });
+        }
+        player = await findPlayerByIdentifier(targetUser);
+        if (!player) {
+          return res.status(404).json({ error: 'لم يتم العثور على حساب اللاعب' });
+        }
+        // Even with REQUIRE_PLAYER_TOKEN off: a request that carries a valid player token may only
+        // change its own picture.
+        if (req.headers?.authorization) {
+          const check = await verifyPlayerSession(req);
+          if (check.ok && Number(check.session.playerId) !== Number(player.id)) {
+            return res.status(403).json({ code: 'FORBIDDEN' });
+          }
+        }
+      }
+
+      const { error: avatarErr } = await supabaseAdmin
+        .from('players')
+        .update({ avatarId, updatedAt: new Date().toISOString() })
+        .eq('id', player.id);
+
+      if (avatarErr) {
+        if (isMissingAvatarColumn(avatarErr)) {
+          // 09 SQL not run yet: nothing breaks, the picture is simply not kept.
+          logMissingAvatarColumn('set-avatar');
+          return res.status(200).json({ success: true, saved: false, avatarId });
+        }
+        throw avatarErr;
+      }
+      return res.status(200).json({ success: true, saved: true, avatarId });
     }
 
     // ==========================================
