@@ -81,8 +81,13 @@ describe('group guide content', () => {
 });
 
 describe('group screens', () => {
-  test('the guide button is on the create, waiting and results screens', () => {
-    for (const page of ['src/pages/GroupCreatePage.tsx', 'src/pages/GroupWaitingPage.tsx', 'src/pages/GroupGameResultsPage.tsx']) {
+  test('the guide button is on the rooms list, create, waiting and results screens', () => {
+    const list = read('src/pages/GroupJoinPage.tsx');
+    // at the top: in the page header, next to the "التحدي الجماعي" title, before the rooms
+    const btn = list.indexOf('<GroupGuideButton');
+    assert.ok(btn > list.indexOf('>التحدي الجماعي</h2>'), 'under the title');
+    assert.ok(btn < list.indexOf('{isRefreshing ?'), 'before the rooms list');
+    for (const page of ['src/pages/GroupJoinPage.tsx', 'src/pages/GroupCreatePage.tsx', 'src/pages/GroupWaitingPage.tsx', 'src/pages/GroupGameResultsPage.tsx']) {
       assert.match(read(page), /<GroupGuideButton\b/, page);
     }
     const modal = read('src/components/GroupGuideModal.tsx');

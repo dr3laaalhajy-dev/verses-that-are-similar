@@ -4,6 +4,7 @@ import {
   ArrowRight, RefreshCw, Plus, Zap, Users, Lock, Globe, Clock, Play
 } from 'lucide-react';
 import { View } from '../types/challenges';
+import { GroupGuideButton } from '../components/GroupGuideModal';
 
 export interface GroupJoinPageProps {
   setView: (view: View) => void;
@@ -59,6 +60,7 @@ export const GroupJoinPage: React.FC<GroupJoinPageProps> = ({
         <div className="text-center">
           <h2 className="text-lg sm:text-2xl font-black text-slate-800">التحدي الجماعي</h2>
           <p className="text-slate-400 font-bold text-[11px] sm:text-xs">قائمة الغرف المتاحة للتحدي المباشر</p>
+          <div className="pt-1.5"><GroupGuideButton /></div>
         </div>
 
         <button
