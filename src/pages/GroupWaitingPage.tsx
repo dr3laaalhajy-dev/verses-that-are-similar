@@ -12,6 +12,7 @@ import { GroupCreatePage } from './GroupCreatePage';
 import { friendsRealtimeService } from '../services/friendsRealtimeService';
 import { supabase } from '../services/supabase';
 import { joinRoomChannel } from '../lib/roomChannel';
+import { GroupGuideButton } from '../components/GroupGuideModal';
 import { useApp, toast } from '../contexts/AppContext';
 
 export interface FriendInviteStateItem {
@@ -669,7 +670,8 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
       className="w-full max-w-lg mx-auto py-4 sm:py-6 md:py-8 px-3 sm:px-4 min-h-screen pb-36 sm:pb-40"
     >
       <div className="glass p-4 sm:p-6 md:p-8 rounded-3xl border-orange-100 shadow-xl text-center relative flex flex-col">
-        <div className="flex items-center justify-end mb-4 sm:mb-6">
+        <div className="flex items-center justify-between gap-2 mb-4 sm:mb-6">
+          <GroupGuideButton />
           <div className="flex items-center gap-2.5 sm:gap-3">
             <div className="text-right">
               <h2 className="text-lg sm:text-2xl font-black text-slate-800">قاعة الانتظار</h2>

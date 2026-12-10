@@ -1017,7 +1017,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
 
           <div className="flex items-center gap-1.5 bg-amber-500/20 text-amber-300 px-3 py-1 rounded-xl border border-amber-400/30 text-[11px] font-black">
             <Zap className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-            <span>أول 4 إجابات صحيحة تنال بونص سرعة (+1) ⚡</span>
+            <span>أول إجابة صحيحة تنال بونص سرعة (+1) ⚡</span>
           </div>
         </motion.div>
       )}
@@ -1037,7 +1037,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
 
           <div className="flex items-center gap-1.5 bg-amber-500/20 text-amber-300 px-3 py-1 rounded-xl border border-amber-400/30 text-[11px] font-black">
             <Zap className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-            <span>أول 4 إجابات صحيحة تنال بونص سرعة (+1) ⚡</span>
+            <span>أول إجابة صحيحة تنال بونص سرعة (+1) ⚡</span>
           </div>
         </motion.div>
       )}
