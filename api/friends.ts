@@ -6,6 +6,7 @@ import { isUsableLookupValue, escapeLikePattern, searchContains } from './_lib/p
 import { enforcePlayerActor, getActingPlayer, rejectUnlistedAction, type ActorSpec } from './_lib/playerAuth.js';
 import { badgeStreak, selectWithStreakColumns, withShownStreak } from './_lib/playerStreak.js';
 import { attachAvatarIds } from './_lib/playerAvatar.js';
+import { isValidAvatarId } from './_lib/avatars.js';
 import { decideKhatmaPages, khatmaSummary, utcDay, type KhatmaRow } from './_lib/khatma.js';
 
 // Actions that act on behalf of a player (REQUIRE_PLAYER_TOKEN on): the acting player comes from
@@ -782,6 +783,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           bestStreak: streakForBadge,
           activeFrame: target.activeFrame,
           equippedNameColor: target.equippedNameColor,
+          avatarId: isValidAvatarId(target.avatarId) ? target.avatarId : null,
           seerahCompleted: target.seerahCompleted || false,
           generalCompleted: target.generalCompleted || false,
           quranCompleted: target.quranCompleted || false,

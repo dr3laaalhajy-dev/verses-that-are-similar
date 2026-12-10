@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { friendsRealtimeService } from '../../services/friendsRealtimeService';
+import { PlayerAvatar } from '../common/PlayerAvatar';
 
 export interface FriendsModalProps {
   isOpen: boolean;
@@ -345,8 +346,8 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                             className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer"
                           >
                             <div className="relative shrink-0">
-                              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-sm flex items-center justify-center shadow-xs">
-                                {(player.name || 'ل').charAt(0).toUpperCase()}
+                              <div className="w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-sm flex items-center justify-center shadow-xs">
+                                <PlayerAvatar avatarId={player.avatarId} name={player.name} />
                               </div>
                               {/* Online Presence Indicator */}
                               <span
@@ -435,8 +436,8 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                             className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer"
                           >
                             <div className="relative shrink-0">
-                              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-sm flex items-center justify-center shadow-xs">
-                                {(friend.name || 'ل').charAt(0).toUpperCase()}
+                              <div className="w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-sm flex items-center justify-center shadow-xs">
+                                <PlayerAvatar avatarId={friend.avatarId} name={friend.name} />
                               </div>
                               <span
                                 className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 ${
@@ -519,8 +520,8 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                             onClick={() => onOpenPlayerProfile(req)}
                             className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer"
                           >
-                            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-sm flex items-center justify-center shadow-xs shrink-0">
-                              {(req.name || 'ل').charAt(0).toUpperCase()}
+                            <div className="w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-sm flex items-center justify-center shadow-xs shrink-0">
+                              <PlayerAvatar avatarId={req.avatarId} name={req.name} />
                             </div>
                             <div className="text-right min-w-0">
                               <span className="font-black text-xs sm:text-sm text-slate-800 dark:text-slate-100 truncate block">

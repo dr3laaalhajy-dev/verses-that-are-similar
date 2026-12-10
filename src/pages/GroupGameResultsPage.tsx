@@ -11,6 +11,7 @@ import { joinRoomChannel } from '../lib/roomChannel';
 import { savedRoomRewards, sortRoomResultPlayers } from '../lib/roomResults';
 import { roomQuestionsAllowRewards } from '../../api/_lib/roomRanking';
 import { GroupGuideButton } from '../components/GroupGuideModal';
+import { PlayerAvatar } from '../components/common/PlayerAvatar';
 
 export interface GroupGameResultsPageProps {
   room: any;
@@ -416,14 +417,13 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
                   {/* Avatars Stack */}
                   <div className="flex items-center -space-x-1.5 space-x-reverse">
                     {playAgainUsers.slice(0, 5).map((u: any, i: number) => {
-                      const initial = (u.name || 'ل').trim().charAt(0);
                       return (
                         <div
                           key={u.id || i}
-                          className="w-6 h-6 rounded-full bg-emerald-600 border-2 border-white text-white text-[10px] font-black flex items-center justify-center shadow-xs"
+                          className="w-6 h-6 rounded-full overflow-hidden bg-emerald-600 border-2 border-white text-white text-[10px] font-black flex items-center justify-center shadow-xs"
                           title={u.name}
                         >
-                          {initial}
+                          <PlayerAvatar avatarId={u.avatarId} name={u.name} upper={false} />
                         </div>
                       );
                     })}

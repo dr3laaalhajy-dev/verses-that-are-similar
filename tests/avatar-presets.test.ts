@@ -49,3 +49,35 @@ describe('files', () => {
     assert.equal(new Set(texts).size, 24);
   });
 });
+
+describe('PlayerAvatar (one component everywhere a player is shown)', () => {
+  test('picture for a listed id, first letter otherwise, no emoji', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { PlayerAvatar } = await import('../src/components/common/PlayerAvatar.tsx');
+    const html = (p: any) => renderToStaticMarkup(React.createElement(PlayerAvatar, p));
+    assert.match(html({ avatarId: 'avatar-03', name: 'Ali' }), /<img[^>]+src="\/avatars\/avatar-03\.svg"/);
+    assert.equal(html({ avatarId: null, name: 'ali' }), '<span class="">A</span>');
+    assert.equal(html({ avatarId: 'avatar-99', name: 'عمر' }), '<span class="">ع</span>');
+    assert.equal(html({ avatarId: 'javascript:x', name: '' }), '<span class="">ل</span>');
+    assert.equal(html({ name: '  ', fallback: 'ع' }), '<span class="">ع</span>');
+  });
+
+  test('player screens no longer draw the letter themselves', () => {
+    const files = [
+      'src/components/Settings/SettingsView.tsx',
+      'src/components/layout/MainLayout.tsx',
+      'src/components/profile/PublicProfileModal.tsx',
+      'src/components/friends/FriendsModal.tsx',
+      'src/components/room/RoomGameChrome.tsx',
+      'src/pages/LeaderboardPage.tsx',
+      'src/pages/GroupWaitingPage.tsx',
+      'src/pages/GroupGameResultsPage.tsx',
+    ];
+    for (const f of files) {
+      const src = readFileSync(join(import.meta.dirname, '..', f), 'utf8');
+      assert.doesNotMatch(src, /\.name[^\n]{0,20}\.charAt\(0\)|playerName[^\n]{0,20}\.charAt\(0\)/, f);
+      assert.match(src, /<PlayerAvatar\b/, f);
+    }
+  });
+});

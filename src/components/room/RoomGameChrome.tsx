@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Settings, X, LogOut, Trash2 } from 'lucide-react';
 import { LiveReactionsOverlay } from '../LiveReactionsOverlay';
+import { PlayerAvatar } from '../common/PlayerAvatar';
 
 /**
  * Pieces of the full-screen group game (ChallengeGamePage's room view), shared with "من أنا؟"
@@ -111,11 +112,12 @@ export interface RoomPlayerAvatarProps {
    * badge instead of ✓ / ✕. Default false: the room challenge looks exactly as before.
    */
   resultHidden?: boolean;
+  /** Preset picture (public/avatars); none = the first letter. */
+  avatarId?: string | null;
 }
 
 /** One player in the bottom bar: initial, ring for "me", corner badge ✓ / ✕ / ⏳. */
-export function RoomPlayerAvatar({ name, isMe, isWithdrawn, hasAns, isAnsCorrect, isAway, resultHidden = false }: RoomPlayerAvatarProps) {
-  const initial = (name || 'ل').trim().charAt(0);
+export function RoomPlayerAvatar({ name, isMe, isWithdrawn, hasAns, isAnsCorrect, isAway, resultHidden = false, avatarId = null }: RoomPlayerAvatarProps) {
   return (
     <div
       className="relative flex flex-col items-center shrink-0"
@@ -137,7 +139,9 @@ export function RoomPlayerAvatar({ name, isMe, isWithdrawn, hasAns, isAnsCorrect
             : 'bg-slate-700 text-slate-200'
         }`}
       >
-        <span>{initial}</span>
+        <span className={avatarId ? 'absolute inset-0 rounded-full overflow-hidden' : ''}>
+          <PlayerAvatar avatarId={avatarId} name={name} upper={false} className={avatarId && isWithdrawn ? 'grayscale' : ''} />
+        </span>
 
         {/* Status Badge in corner */}
         <span

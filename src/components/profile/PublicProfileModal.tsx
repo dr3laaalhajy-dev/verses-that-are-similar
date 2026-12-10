@@ -8,6 +8,8 @@ import { CertificateModal } from '../CertificateModal';
 import { CompletedAchievement } from '../../services/milestoneProgressService';
 import { useAchievements } from '../../hooks/useAchievements';
 import { supabase } from '../../services/supabase';
+import { PlayerAvatar } from '../common/PlayerAvatar';
+import { fetchPlayerAvatarId } from '../../lib/playerAvatar';
 import { badgeStreak, withShownStreak, withStreakColumnsFallback } from '../../utils/streakDay';
 
 export interface PublicProfileModalProps {
@@ -184,6 +186,11 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         }
       } catch (apiErr) {
         console.warn('[PublicProfileModal] Profile API fallback to direct data:', apiErr);
+      }
+
+      // Preset picture: the profile API sends it; else one small direct read (null if 09 SQL not run).
+      if (fetchedPlayer && fetchedPlayer.avatarId === undefined) {
+        fetchedPlayer = { ...fetchedPlayer, avatarId: (await fetchPlayerAvatarId(fetchedPlayer.id)) ?? (targetPlayer as any).avatarId ?? null };
       }
 
       // Merge and set profile data
@@ -517,15 +524,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
             {/* Perfectly centered circular avatar with thick white border & soft shadow */}
             <div className="relative w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center mb-2">
               <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-br from-emerald-600 via-teal-700 to-emerald-900 text-white font-black text-3xl sm:text-4xl flex items-center justify-center border-4 border-white dark:border-slate-800 shadow-md relative overflow-hidden">
-                {player?.avatarUrl || player?.image ? (
-                  <img
-                    src={player.avatarUrl || player.image}
-                    alt={player?.name || 'صورة اللاعب'}
-                    className="w-full h-full object-cover rounded-full"
-                  />
-                ) : (
-                  <span>{(player?.name || 'ل').charAt(0).toUpperCase()}</span>
-                )}
+                <PlayerAvatar avatarId={player?.avatarId ?? (targetPlayer as any)?.avatarId} name={player?.name} />
               </div>
 
               {/* Achievement Frame Overlay (Scaled to fit without clipping) */}
