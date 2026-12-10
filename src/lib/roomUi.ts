@@ -4,7 +4,9 @@
  *  - sendRoomAnswer: a SYNC answer sent with retries; any refusal re-syncs the room quietly
  *  - roomQuestionList / roomQuestionMode / mergeRoomRow: realtime moves to the next question with
  *    the room's own question list, never another list
+ *  - deleteTwoTargets: the 50/50 power-up never leaves a single option
  */
+import { correctOptionIndexes } from '../../api/_lib/optionMatch';
 import type { PostResult } from './postWithRetry';
 
 // ── 1. Reload ──
@@ -97,4 +99,32 @@ export function mergeRoomRow(prev: any, row: any): any {
     if (row[k] !== undefined) next[k] = row[k];
   }
   return next;
+}
+
+// ── 4. 50/50 ──
+
+/**
+ * Wrong options to remove: 2 when there are 4 options or more, 1 when there are 3 (two stay),
+ * none (null: refused, nothing deducted) with 2 options or fewer or when no wrong option is known.
+ */
+export function deleteTwoTargets(options: unknown[], correctText: string | null | undefined, random: () => number = Math.random): number[] | null {
+  const list = Array.isArray(options) ? options : [];
+  const removeCount = list.length >= 4 ? 2 : list.length === 3 ? 1 : 0;
+  if (removeCount === 0) return null;
+  const right = correctOptionIndexes(list, correctText ?? '');
+  const wrong = list.map((_, i) => i).filter((i) => !right.includes(i));
+  if (wrong.length === 0) return null;
+  const shuffled = [...wrong].sort(() => random() - 0.5);
+  return shuffled.slice(0, Math.min(removeCount, wrong.length));
+}
+
+/** The options the 50/50 works on (same choice as handleExecuteDeleteTwo). */
+export function deleteTwoOptions(skillsOptions: unknown, challengeOptions: unknown): unknown[] {
+  const list = (skillsOptions as any) || (challengeOptions as any) || [];
+  return Array.isArray(list) ? list : [];
+}
+
+/** The 50/50 button can work on this question (3 options or more). */
+export function canDeleteOptions(skillsOptions: unknown, challengeOptions: unknown): boolean {
+  return deleteTwoOptions(skillsOptions, challengeOptions).length >= 3;
 }

@@ -1,4 +1,5 @@
 import React from 'react';
+import { canDeleteOptions } from '../lib/roomUi';
 import { motion } from 'framer-motion';
 import { Zap, AlertCircle, RotateCcw, Loader2, Users, Plus, ShoppingBag } from 'lucide-react';
 import { View } from '../types/challenges';
@@ -295,7 +296,8 @@ export const SpeedChallengePage: React.FC<SpeedChallengePageProps> = ({
                   disabled={
                     isPowerUpUsedThisQuestion ||
                     hasAnsweredCurrentQuestion ||
-                    eliminatedOptionIndices.length > 0
+                    eliminatedOptionIndices.length > 0 ||
+                    !canDeleteOptions(skillsOptions, currentChallenge?.options)
                   }
                   title={
                     (powerups.fiftyFifty || 0) <= 0

@@ -114,7 +114,7 @@ import { useWindowSize } from "../hooks/useWindowSize";
 import { View, VALID_VIEWS, Difficulty, Verse, VerseCardProps } from "../types/challenges";
 import { getBestSubsequenceMatch, getSpeedQuestionDuration } from "../utils/challengeHelpers";
 import { correctOptionIndexes, isChosenOptionCorrect, optionText } from '../../api/_lib/optionMatch';
-import { mergeRoomRow, roomQuestionList, roomQuestionMode, roomResumeIndex, sendRoomAnswer } from '../lib/roomUi';
+import { deleteTwoOptions, deleteTwoTargets, mergeRoomRow, roomQuestionList, roomQuestionMode, roomResumeIndex, sendRoomAnswer } from '../lib/roomUi';
 import { achievementStyles } from "../constants/appConstants";
 import {
   getDailyChallengeConfigForDate,
@@ -5266,8 +5266,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (eliminatedOptionIndices.length > 0) {
       return;
     }
-    const currentOpts = skillsOptions || currentChallenge?.options || [];
-    if (!Array.isArray(currentOpts) || currentOpts.length <= 2) {
+    const currentOpts = deleteTwoOptions(skillsOptions, currentChallenge?.options);
+    const rawCorrect = currentChallenge?.correctText || skillsCorrectAnswer || "";
+    // 4 options or more: 2 wrong ones go; 3 options: 1 (two stay); 2 or fewer: refused, nothing deducted.
+    // A right option is never removed (same rule as the answer check).
+    const toEliminate = deleteTwoTargets(currentOpts, rawCorrect);
+    if (!toEliminate) {
       toast.error('لا يمكن حذف إجابات لهذا السؤال');
       return;
     }
@@ -5276,18 +5280,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toast.error('رصيدك من حذف الإجابات صفر! قم بالشراء من المتجر أولاً 🛒');
       return;
     }
-
-    const rawCorrect = currentChallenge?.correctText || skillsCorrectAnswer || "";
-    // Same rule as the answer check: a right option is never removed.
-    const rightIdx = correctOptionIndexes(currentOpts, rawCorrect);
-
-    const wrongIndices: number[] = [];
-    currentOpts.forEach((_, idx) => {
-      if (!rightIdx.includes(idx)) wrongIndices.push(idx);
-    });
-
-    wrongIndices.sort(() => Math.random() - 0.5);
-    const toEliminate = wrongIndices.slice(0, 2);
 
     // Deduct -1 from inventory
     setPowerups(prev => {
@@ -5298,7 +5290,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setEliminatedOptionIndices(toEliminate);
     setIsPowerUpUsedThisQuestion(true);
-    toast.success('تم حذف إجابتين خاطئتين! ✂️');
+    toast.success(toEliminate.length >= 2 ? 'تم حذف إجابتين خاطئتين! ✂️' : 'تم حذف إجابة خاطئة! ✂️');
   };
 
   // Reset Speed timer on each match
