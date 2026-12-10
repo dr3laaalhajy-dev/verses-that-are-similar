@@ -28,20 +28,25 @@ const racePlayers = (n: number) =>
     completionBonus: 0,
     accuracyBonus: 0,
     isAbandoned: false,
+    // saved by the server (api/1v1.ts): cup to the top score, 30/20/10 with 6+ finishers
+    earnedTrophies: i === 0 ? 1 : 0,
+    rankBonus: n >= 6 ? ([30, 20, 10][i] || 0) : 0,
   }));
 
 const render = (props: any) =>
   text(renderToStaticMarkup(React.createElement(GroupResultsBoard, props, React.createElement('button', null, 'زر-التحكم'))));
 
 describe('group challenges: the card is unchanged', () => {
-  test('6+ players: cup, rank bonus 50/30/15, accuracy, base points, speed badge', () => {
+  test('6+ players: cup, rank bonus 30/20/10 (saved by the server), accuracy, base points, speed badge', () => {
     const t = render({ mode: 'race', players: racePlayers(6), questionCount: 10, isEligibleForBonus: true, isMe: (p: any) => p.id === 2 });
     assert.match(t, /اكتمل السباق!/);
     assert.match(t, /\+1 كأس الفوز/);
-    assert.match(t, /🥇 \+50 نقطة بونص المركز الأول/);
-    assert.match(t, /🥈 \+30 نقطة بونص المركز الثاني/);
-    assert.match(t, /🥉 \+15 نقطة بونص المركز الثالث/);
-    assert.match(t, /150 نقطة/); // 100 + 50
+    assert.match(t, /🥇 \+30 نقطة بونص المركز الأول/);
+    assert.match(t, /🥈 \+20 نقطة بونص المركز الثاني/);
+    assert.match(t, /🥉 \+10 نقطة بونص المركز الثالث/);
+    assert.doesNotMatch(t, /\+50|\+15 نقطة/);
+    assert.match(t, /130 نقطة/); // 100 + 30
+    assert.match(t, /110 نقطة/); // 90 + 20
     assert.match(t, /الأساسية: 100/);
     assert.match(t, /9\/10 صحيحة/);
     assert.match(t, /دقة 95%/);
@@ -60,6 +65,19 @@ describe('group challenges: the card is unchanged', () => {
     assert.match(t, /التحديات التي تضم أكثر من 5 لاعبين/);
   });
 
+  test('two tied at the top: both show the cup; a tie below shows none', () => {
+    const players = racePlayers(4).map((p, i) => ({ ...p, score: [50, 50, 20, 20][i], earnedTrophies: i < 2 ? 1 : 0 }));
+    const html = renderToStaticMarkup(React.createElement(GroupResultsBoard, { mode: 'race', players, questionCount: 10, isMe: () => false } as any));
+    assert.equal((text(html).match(/\+1 كأس الفوز/g) || []).length, 2);
+    assert.equal((html.match(/title="الفائز بالمركز الأول"/g) || []).length, 2);
+  });
+
+  test('no cup on the card unless the server gave it', () => {
+    const players = racePlayers(2).map((p) => ({ ...p, earnedTrophies: 0, rankBonus: 0 }));
+    const t = render({ mode: 'race', players, questionCount: 10, isEligibleForBonus: false, isMe: () => false });
+    assert.doesNotMatch(t, /\+1 كأس الفوز/);
+  });
+
   test('a player who withdrew is excluded with no reward', () => {
     const players = racePlayers(2);
     players[1] = { ...players[1], isAbandoned: true };
@@ -73,7 +91,10 @@ describe('group challenges: the card is unchanged', () => {
     assert.match(page, /<GroupResultsBoard\s+mode="race"\s+players=\{sortedPlayers\}\s+questionCount=\{room\?\.questionCount \|\| 0\}\s+isEligibleForBonus=\{isEligibleForBonus\}/);
     assert.match(page, /isMe=\{\(p: any\) => p\.name === playerName \|\| \(p\.username && p\.username === playerUsername\)\}/);
     assert.match(page, /onOpenProfile=\{\(p: any\) => app\.handleOpenPlayerProfile\(p\)\}/);
-    assert.match(page, /const isEligibleForBonus = totalPlayers > 5;/);
+    assert.match(page, /const isEligibleForBonus = sortedPlayers\.some\(\(p: any\) => p\.isEligibleForBonus === true\);/);
+    assert.match(page, /sortRoomResultPlayers\(/);
+    assert.match(page, /savedRoomRewards\(sortedPlayers\[myIndex\]\)/);
+    assert.doesNotMatch(page, /bonusPoints = 50|finishTime \|\| Infinity\) - \(b\.finishTime/);
     // play again / home stay in the page, under the card
     assert.match(page, /onClick=\{handlePlayAgain\}/);
     assert.match(page, /العودة للرئيسية/);

@@ -8,6 +8,8 @@ import { LiveReactionsOverlay } from '../components/LiveReactionsOverlay';
 import { useApp } from '../contexts/AppContext';
 import { supabase } from '../services/supabase';
 import { joinRoomChannel } from '../lib/roomChannel';
+import { savedRoomRewards, sortRoomResultPlayers } from '../lib/roomResults';
+import { roomQuestionsAllowRewards } from '../../api/_lib/roomRanking';
 
 export interface GroupGameResultsPageProps {
   room: any;
@@ -33,9 +35,9 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
 }) => {
   const app = useApp();
 
-  // Calculate sorted rankings for rewards and UI
+  // Order of the server (saved rank), the same shared rule for the rest (src/lib/roomResults.ts)
   const sortedPlayers = React.useMemo(() => {
-    return (room?.participants || [])
+    return sortRoomResultPlayers((room?.participants || [])
       .map((p: any) => {
         const prog = room?.playersProgress?.[p.id] || {};
         const totalQ = room?.questionCount || 1;
@@ -55,10 +57,17 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
         const completionBonus = isAbandoned ? 0 : (prog.completionBonus || 0);
         const accuracyBonus = isAbandoned ? 0 : (prog.accuracyBonus || 0);
         const isFinished = !isAbandoned && !!prog.finishTime;
+        // Place and rewards decided by the server (api/1v1.ts applyRoomTrophies).
+        const { earnedTrophies, rankBonus } = savedRoomRewards({ ...prog, isAbandoned });
 
         return {
           ...p,
           isAbandoned,
+          rank: isAbandoned ? null : (typeof prog.rank === 'number' ? prog.rank : null),
+          earnedTrophies,
+          rankBonus,
+          cupNeedsAccuracy: !isAbandoned && prog.cupNeedsAccuracy === true,
+          isEligibleForBonus: !isAbandoned && prog.isEligibleForBonus === true,
           finishTime: prog.finishTime,
           score,
           basePoints,
@@ -70,16 +79,13 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
           accuracy,
           isFinished
         };
-      })
-      .sort((a: any, b: any) => {
-        if (a.isAbandoned !== b.isAbandoned) return a.isAbandoned ? 1 : -1;
-        if (b.score !== a.score) return b.score - a.score;
-        return (a.finishTime || Infinity) - (b.finishTime || Infinity);
-      });
+      }));
   }, [room?.participants, room?.playersProgress, room?.questionCount]);
 
-  const totalPlayers = sortedPlayers.length;
-  const isEligibleForBonus = totalPlayers > 5; // الغرفة مؤهلة للبونص فقط إذا كان فيها 6 لاعبين أو أكثر
+  // The server saves it: 6 or more players who finished every question.
+  const isEligibleForBonus = sortedPlayers.some((p: any) => p.isEligibleForBonus === true);
+  // Fewer than 10 questions: no cup / bonus (server rule), a note on the card instead.
+  const tooFewQuestionsForCups = !roomQuestionsAllowRewards(room);
 
   // Smart Verification for Daily Mystery Gift & Rank-based Rewards sync
   useEffect(() => {
@@ -102,17 +108,8 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
           );
 
           if (myIndex !== -1 && !sortedPlayers[myIndex].isAbandoned) {
-            let earnedTrophy = 0;
-            let bonusPoints = 0;
-
-            if (myIndex === 0) {
-              earnedTrophy = 1; // الكأس للمركز الأول دائماً
-              if (isEligibleForBonus) bonusPoints = 50;
-            } else if (myIndex === 1 && isEligibleForBonus) {
-              bonusPoints = 30;
-            } else if (myIndex === 2 && isEligibleForBonus) {
-              bonusPoints = 15;
-            }
+            // Exactly what the server gave (cup to all tied at the top, 30/20/10 with 6+ finishers).
+            const { earnedTrophies: earnedTrophy, rankBonus: bonusPoints } = savedRoomRewards(sortedPlayers[myIndex]);
 
             if (earnedTrophy > 0 && typeof app?.setCups === 'function') {
               app.setCups((prev: number) => {
@@ -135,7 +132,7 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
         }
       }
     }
-  }, [room?.status, room?.id, room?.gameMode, app, playerName, playerUsername, sortedPlayers, isEligibleForBonus]);
+  }, [room?.status, room?.id, room?.gameMode, app, playerName, playerUsername, sortedPlayers]);
 
   // Rematch / Play Again States
   const [playAgainUsers, setPlayAgainUsers] = useState<any[]>(() => {
@@ -364,6 +361,7 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
             players={sortedPlayers}
             questionCount={room?.questionCount || 0}
             isEligibleForBonus={isEligibleForBonus}
+            tooFewQuestionsForCups={tooFewQuestionsForCups}
             isMe={(p: any) => p.name === playerName || (p.username && p.username === playerUsername)}
             onOpenProfile={(p: any) => app.handleOpenPlayerProfile(p)}
           >

@@ -4,6 +4,8 @@ import { supabaseAdmin } from './_lib/supabaseAdmin.js'
 import { findPlayerRow, toSafePlayer, selectByAnyEq } from './_lib/playerSecurity.js'
 import { enforcePlayerActor, enforceRoomOwner, getActingPlayer, rejectUnlistedAction, type ActorSpec } from './_lib/playerAuth.js'
 import { ABSENT_WAIT_MS } from './_lib/roomRules.js'
+import { isWhoAmIRoom, rankRoomPlayers, roomQuestionCount, roomRewardQuestionCount, toLeaderboardMap, type RoomLeaderboardRow } from './_lib/roomRanking.js'
+import { selectWithStreakColumns } from './_lib/playerStreak.js'
 
 // Actions that act on behalf of a player: with REQUIRE_PLAYER_TOKEN on, the acting player comes
 // from the token; these fields (naming the actor, never another player) must match it.
@@ -286,6 +288,7 @@ async function getFullRoom(roomId: string) {
 
   const progress: any = room.playersProgress || {};
   const playerIds: number[] = Object.keys(progress)
+    .filter(isRoomPlayerKey) // __v, __rematch, __rewardsGiven... are not players
     .map(id => parseInt(id))
     .filter(id => !isNaN(id));
 
@@ -298,11 +301,16 @@ async function getFullRoom(roomId: string) {
 
   let players: any[] = [];
   if (playerIds.length > 0) {
-    const { data: pData } = await supabaseAdmin
-      .from('players')
-      .select('id, name, username, activeFrame, seerahCompleted, generalCompleted')
-      .in('id', playerIds);
-    players = pData || [];
+    // points / cups / streak (+ lastStreakDay after the 08 SQL): browser-readable columns, used by
+    // the results screen to order players the server did not rank (same rule as the server).
+    const { data: pData } = await selectWithStreakColumns(
+      'id, name, username, activeFrame, seerahCompleted, generalCompleted, points, cups, streak',
+      columns => supabaseAdmin.from('players').select(columns).in('id', playerIds)
+    );
+    players = (pData || []).map((p: any) => {
+      const { bestStreak: _bestStreak, ...rest } = p;
+      return rest;
+    });
   }
 
   const playerMap = new Map(players.map(p => [p.id, p]));
@@ -811,7 +819,34 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-function calculateResults(room: any, playersProgress: Record<string, any>) {
+/**
+ * Reads the players' global leaderboard data (points, cups, streak + lastStreakDay when the 08 SQL
+ * was run) with service_role, before any room reward is given: it breaks room-score ties.
+ * A failed read gives an empty map (ties then fall back to the player id).
+ */
+async function loadRoomLeaderboard(progress: Record<string, any>): Promise<Map<number, RoomLeaderboardRow>> {
+  const ids = roomPlayerEntries(progress).map(([k]) => Number(k)).filter(id => Number.isInteger(id) && id > 0)
+  if (ids.length === 0) return new Map()
+  try {
+    const { data, error } = await selectWithStreakColumns('id, points, cups, streak', columns =>
+      supabaseAdmin.from('players').select(columns).in('id', ids)
+    )
+    if (error) {
+      console.warn('[loadRoomLeaderboard] read failed:', error.message || error)
+      return new Map()
+    }
+    return toLeaderboardMap(data)
+  } catch (e: any) {
+    console.warn('[loadRoomLeaderboard] read failed:', e?.message || e)
+    return new Map()
+  }
+}
+
+function calculateResults(
+  room: any,
+  playersProgress: Record<string, any>,
+  leaderboard: Map<number, RoomLeaderboardRow> = new Map()
+) {
   const totalQuestions = room.questionCount || room.totalQuestions || 1
   const updatedProgress: Record<string, any> = { ...playersProgress }
 
@@ -899,15 +934,9 @@ function calculateResults(room: any, playersProgress: Record<string, any>) {
     pData.finalTotalScore = basePts + bonusPts + (pData.speedBonusCount || 0) + (pData.accuracyBonus || 0) + (pData.completionBonus || 0)
   }
 
-  // 4. Determine winner by highest final total score among qualified players only!
-  const ranked = Object.entries(updatedProgress)
-    .filter(([pIdStr, p]) => isRoomPlayerKey(pIdStr) && p && !p.isDisqualified && !p.isAbandoned && p.status !== 'abandoned')
-    .map(([id, p]: [string, any]) => ({
-      id: parseInt(id),
-      score: p.finalTotalScore || p.score || 0,
-      finishTime: p.finishTime || Infinity
-    }))
-    .sort((a, b) => b.score - a.score || a.finishTime - b.finishTime)
+  // 4. Winner = first of the shared room ranking (same finishers and order as applyRoomTrophies):
+  //    room points, then the global leaderboard, then the id. finishTime no longer breaks ties.
+  const ranked = rankRoomPlayers(updatedProgress, totalQuestions, leaderboard)
 
   const winnerId = ranked.length > 0 ? ranked[0].id : null
 
@@ -937,92 +966,119 @@ function calculateResults(room: any, playersProgress: Record<string, any>) {
 
 const finalizeRoomScores = calculateResults
 
-async function applyRoomTrophies(_tx: any, room: any, progress: Record<string, any>) {
+/**
+ * Writes each finisher's place and rewards into playersProgress (no database). Used inside a
+ * playersProgress write, so what is saved is exactly what applyRoomTrophies gives.
+ */
+function markRoomRanks(room: any, progress: Record<string, any>, leaderboard: Map<number, RoomLeaderboardRow>) {
+  if (isWhoAmIRoom(room)) return [];
+  // Fewer than 10 real questions (challengeIds): places only, no cup and no bonus.
+  const ranked = rankRoomPlayers(progress, roomQuestionCount(room), leaderboard, undefined, roomRewardQuestionCount(room));
+  for (const player of ranked) {
+    const pKey = String(player.id);
+    if (!progress[pKey]) continue;
+    progress[pKey].rank = player.rank;
+    progress[pKey].earnedTrophies = player.earnedTrophies;
+    progress[pKey].cupNeedsAccuracy = player.cupNeedsAccuracy;
+    progress[pKey].rankBonus = player.rankBonus;
+    progress[pKey].isEligibleForBonus = player.isEligibleForBonus;
+    progress[pKey].finalTotalPoints = (player.score || 0) + player.rankBonus;
+  }
+  return ranked;
+}
+
+/**
+ * Claims the room's rewards in the database, once: a versioned playersProgress write sets
+ * __rewardsGiven. Two requests finishing the same room (or a room finished twice) -> only the
+ * request whose write wins gives the rewards. The flag is also set on `progress`, so the caller's
+ * later playersProgress write keeps it.
+ */
+async function claimRoomRewards(room: any, progress: Record<string, any>): Promise<boolean> {
+  if (progress?.__rewardsGiven) return false
+  let claimed = false
+  const saved = await updatePlayersProgress(String(room.id), (current) => {
+    claimed = false // a retried attempt starts again
+    if (current.__rewardsGiven) return false
+    current.__rewardsGiven = true
+    claimed = true
+  })
+  progress.__rewardsGiven = true
+  return claimed && !!saved
+}
+
+/**
+ * Gives the room rewards once (shared rules: api/_lib/roomRanking.ts).
+ *   - +1 cup to every finisher with the top room score, when the room has 10+ questions, 2+
+ *     players finished and the top score is above 0 (ties at the top all get one).
+ *   - 6+ finishers: +30 / +20 / +10 points for the shown places 1 / 2 / 3 (not for a score of 0).
+ * Saves rank, earnedTrophies, rankBonus, isEligibleForBonus in playersProgress so every screen
+ * shows exactly what was given. "من أنا؟" rooms get nothing here.
+ */
+async function applyRoomTrophies(
+  _tx: any,
+  room: any,
+  progress: Record<string, any>,
+  leaderboard?: Map<number, RoomLeaderboardRow>
+) {
   if (room && (room.rewardsDistributed || room.isRewardsApplied)) return;
+  if (isWhoAmIRoom(room)) return;
   if (room) room.rewardsDistributed = true;
 
-  const totalQuestions = room.questionCount || room.totalQuestions || 1;
-  const ranked = Object.entries(progress)
-    .filter(([id, p]: [string, any]) => {
-      if (!isRoomPlayerKey(id) || !p || typeof p !== 'object') return false;
-      const isAbandoned = Boolean(
-        p.status === 'abandoned' ||
-        p.isAbandoned === true ||
-        p.isResigned === true ||
-        p.hasLeft === true ||
-        p.isDisqualified === true
-      );
-      if (isAbandoned) return false;
-      const answersCount = typeof p.answersCount === 'number'
-        ? p.answersCount
-        : (Array.isArray(p.roundHistory) ? p.roundHistory.length : (p.progress === 100 ? totalQuestions : 0));
-      return answersCount >= totalQuestions || p.progress === 100;
-    })
-    .map(([id, p]: [string, any]) => ({
-      id: parseInt(id),
-      score: p.finalTotalScore || p.score || 0,
-      finishTime: p.finishTime || Infinity
-    }))
-    .filter(p => !isNaN(p.id) && p.id > 0)
-    .sort((a, b) => b.score - a.score || a.finishTime - b.finishTime);
+  // Places are written in every case (a request that loses the claim still saves the same places).
+  const board = leaderboard || await loadRoomLeaderboard(progress);
+  const ranked = markRoomRanks(room, progress, board);
+  if (!room?.id || !(await claimRoomRewards(room, progress))) return;
+  const failed: { id: number; cups: number; points: number }[] = [];
 
-  // Anti-Farming Condition & Rank-based Rewards Distribution:
-  // Total players check: Rooms are eligible for bonus points ONLY if total players > 5 (6+ players)
-  // Rank 1 (Index 0): Trophy (+1) + Base Points + 50 Bonus Points (if totalPlayers > 5)
-  // Rank 2 (Index 1): Trophy (0)  + Base Points + 30 Bonus Points (if totalPlayers > 5)
-  // Rank 3 (Index 2): Trophy (0)  + Base Points + 15 Bonus Points (if totalPlayers > 5)
-  // Rank 4+ (Index 3+): Trophy (0) + Base Points only (0 Bonus Points)
-  // Note: 1st place always earns the Trophy (+1) regardless of player count
-  const totalPlayers = ranked.length;
-  const isEligibleForBonus = totalPlayers > 5;
-
-  for (let index = 0; index < ranked.length; index++) {
-    const player = ranked[index];
+  for (const player of ranked) {
     const targetId = player.id;
-    let earnedTrophy = 0;
-    let bonusPoints = 0;
+    const earnedTrophy = player.earnedTrophies;
+    const bonusPoints = player.rankBonus;
 
-    if (index === 0) {
-      earnedTrophy = 1; // الكأس للمركز الأول دائماً
-      if (isEligibleForBonus) bonusPoints = 50;
-    } else if (index === 1 && isEligibleForBonus) {
-      bonusPoints = 30;
-    } else if (index === 2 && isEligibleForBonus) {
-      bonusPoints = 15;
-    }
+    if (earnedTrophy <= 0 && bonusPoints <= 0) continue;
+    const result = await grantRoomReward(targetId, earnedTrophy, bonusPoints);
+    if (result === 'failed') failed.push({ id: targetId, cups: earnedTrophy, points: bonusPoints });
+  }
 
-    const pKey = String(targetId);
-    if (progress[pKey]) {
-      progress[pKey].rank = index + 1;
-      progress[pKey].earnedTrophies = earnedTrophy;
-      progress[pKey].rankBonus = bonusPoints;
-      progress[pKey].isEligibleForBonus = isEligibleForBonus;
-      progress[pKey].finalTotalPoints = (player.score || 0) + bonusPoints;
-    }
+  // The claim (__rewardsGiven) is kept: removing it could give the players who did get their
+  // reward a second one. A reward that still failed is recorded in the room for a manual fix.
+  if (failed.length > 0) {
+    console.error(`[applyRoomTrophies] room ${room.id}: rewards not given after retries:`, JSON.stringify(failed));
+    progress.__rewardsFailed = failed;
+    await updatePlayersProgress(String(room.id), (current) => { current.__rewardsFailed = failed }).catch(() => null);
+  }
+}
 
+/** Tries a player's room reward this many times (database / network error). */
+export const ROOM_REWARD_ATTEMPTS = 3;
+
+/**
+ * Adds a room reward to a player: 'ok', 'no-row' (deleted player: nothing to give) or 'failed'
+ * (every attempt hit a database error). Errors returned by Supabase are checked, not only thrown ones.
+ */
+async function grantRoomReward(targetId: number, cups: number, points: number): Promise<'ok' | 'no-row' | 'failed'> {
+  for (let attempt = 1; attempt <= ROOM_REWARD_ATTEMPTS; attempt++) {
     try {
-      const { data: p } = await supabaseAdmin
+      const { data: p, error: readError } = await supabaseAdmin
         .from('players')
         .select('cups, points')
         .eq('id', targetId)
         .maybeSingle();
+      if (readError) throw readError;
+      if (!p) return 'no-row';
 
-      if (p) {
-        const updateData: any = {};
-        if (earnedTrophy > 0) {
-          updateData.cups = (p.cups || 0) + earnedTrophy;
-        }
-        if (bonusPoints > 0) {
-          updateData.points = (p.points || 0) + bonusPoints;
-        }
-        if (Object.keys(updateData).length > 0) {
-          await supabaseAdmin.from('players').update(updateData).eq('id', targetId);
-        }
-      }
-    } catch (e) {
-      console.error(`Failed to update rank-based rewards for player ${targetId}:`, e);
+      const updateData: any = {};
+      if (cups > 0) updateData.cups = (p.cups || 0) + cups;
+      if (points > 0) updateData.points = (p.points || 0) + points;
+      const { error: writeError } = await supabaseAdmin.from('players').update(updateData).eq('id', targetId);
+      if (writeError) throw writeError;
+      return 'ok';
+    } catch (e: any) {
+      console.error(`[applyRoomTrophies] reward for player ${targetId}, attempt ${attempt} failed:`, e?.message || e);
+      if (attempt < ROOM_REWARD_ATTEMPTS) await new Promise((r) => setTimeout(r, 100 * attempt));
     }
   }
+  return 'failed';
 }
 
 function evaluateQuestionScores(
@@ -1131,11 +1187,12 @@ async function advanceRoomToNextQuestionTx(_tx: any, room: any, currentAnswers: 
         finalProgress[pIdStr].progress = 100
       }
     }
-    const finalized = finalizeRoomScores(room, finalProgress)
+    const leaderboard = await loadRoomLeaderboard(finalProgress)
+    const finalized = finalizeRoomScores(room, finalProgress, leaderboard)
     finalProgress = finalized.updatedProgress
     winnerId = finalized.winnerId
 
-    await applyRoomTrophies(null, room, finalProgress)
+    await applyRoomTrophies(null, room, finalProgress, leaderboard)
   }
 
   const { data: updatedRoom } = await supabaseAdmin.from('rooms').update({
@@ -1339,10 +1396,12 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
       const allFinished = asyncPlayers.length > 0 &&
         asyncPlayers.every(([, p]: [string, any]) => p.finishTime || p.isAbandoned || p.status === 'abandoned' || p.isResigned)
 
-      const { updatedProgress, winnerId } = finalizeRoomScores(room, playersProgress)
+      // The leaderboard is read only when the room ends (it only matters for the final order).
+      const leaderboard = allFinished ? await loadRoomLeaderboard(playersProgress) : undefined
+      const { updatedProgress, winnerId } = finalizeRoomScores(room, playersProgress, leaderboard)
 
       if (allFinished) {
-        await applyRoomTrophies(null, room, updatedProgress)
+        await applyRoomTrophies(null, room, updatedProgress, leaderboard)
       }
 
       await supabaseAdmin.from('rooms').update({
@@ -1466,7 +1525,7 @@ async function handleAdvanceQuestion(req: VercelRequest, res: VercelResponse) {
       if (player) {
         const participants = Array.isArray(room.participants) ? room.participants : []
         // rooms has no participants column: players are the keys of playersProgress (and player2Id).
-        const progressKeys = Object.keys((room.playersProgress as any) || {})
+        const progressKeys = Object.keys((room.playersProgress as any) || {}).filter(isRoomPlayerKey)
         const isParticipant = (player.id === room.player1Id) || String(player.id) === String(room.player2Id) ||
           progressKeys.includes(String(player.id)) || participants.some((p: any) =>
           String(p.id) === String(player.id) ||
@@ -1581,11 +1640,12 @@ async function handleEndRoom(req: VercelRequest, res: VercelResponse) {
       }
     }
 
-    const finalized = finalizeRoomScores(room, updatedProgress)
+    const leaderboard = await loadRoomLeaderboard(updatedProgress)
+    const finalized = finalizeRoomScores(room, updatedProgress, leaderboard)
     const finalProgress = finalized.updatedProgress
     const winnerId = finalized.winnerId
 
-    await applyRoomTrophies(null, room, finalProgress)
+    await applyRoomTrophies(null, room, finalProgress, leaderboard)
     await supabaseAdmin.from('rooms').update({
       playersProgress: finalProgress,
       status: 'completed',
@@ -1623,6 +1683,10 @@ async function handleSubmitProgress(req: VercelRequest, res: VercelResponse) {
     // Safe read-modify-write: never erases other keys written meanwhile (__rematch, answers...).
     let finishedNow = false
     let winner: any = null
+    // Read before the write: the mutator below cannot wait for the database.
+    const leaderboard = isFinished
+      ? await loadRoomLeaderboard({ ...((room.playersProgress as any) || {}), [String(player.id)]: {} })
+      : undefined
     const saved = await updatePlayersProgress(room.id, (playersProgress, fresh) => {
       if (!playersProgress[player.id]) playersProgress[player.id] = { name: player.name }
       playersProgress[player.id].progress = progress
@@ -1635,18 +1699,21 @@ async function handleSubmitProgress(req: VercelRequest, res: VercelResponse) {
         playersProgress[player.id].finishTime = playersProgress[player.id].finishTime || Date.now()
         playersProgress[player.id].progress = 100
         playersProgress[player.id].answersCount = fresh.questionCount || 5
-        finishedNow = roomPlayerEntries(playersProgress)
+        // A room another request already finished is not finished (and rewarded) a second time.
+        finishedNow = fresh.status !== 'FINISHED' && roomPlayerEntries(playersProgress)
           .every(([_, p]: [string, any]) => p && (p.finishTime || p.isAbandoned || p.status === 'abandoned' || p.isResigned))
-        const { updatedProgress, winnerId } = calculateResults(fresh, playersProgress)
+        const { updatedProgress, winnerId } = calculateResults(fresh, playersProgress, leaderboard)
         Object.assign(playersProgress, updatedProgress)
         winner = winnerId
+        // Saved with this write: the results screen reads the places from here.
+        if (finishedNow && leaderboard) markRoomRanks(fresh, playersProgress, leaderboard)
       }
     }, () => ({
       ...(finishedNow ? { status: 'FINISHED' } : {}),
       ...(winner ? { winnerId: winner } : {})
     }))
     if (saved && finishedNow) {
-      await applyRoomTrophies(null, saved.room, saved.progress)
+      await applyRoomTrophies(null, saved.room, saved.progress, leaderboard)
     }
 
     const fullRoom = await getFullRoom(room.id)
@@ -1898,6 +1965,7 @@ async function handleResign(req: VercelRequest, res: VercelResponse) {
       await supabaseAdmin.from('room_participants').delete().match({ room_id: room.id, name: player.name })
 
       const remainingGuestIds = Object.keys(playersProgress)
+        .filter(isRoomPlayerKey)
         .map(gid => parseInt(gid))
         .filter(gid => !isNaN(gid) && gid !== player.id)
 
@@ -2133,6 +2201,7 @@ async function handleKickPlayer(req: VercelRequest, res: VercelResponse) {
     let newPlayer2Id = room.player2Id
     if (room.player2Id != null && String(room.player2Id) === String(targetPlayer.id)) {
       const remainingGuestIds = Object.keys(playersProgress)
+        .filter(isRoomPlayerKey)
         .map(gid => parseInt(gid))
         .filter(gid => !isNaN(gid) && String(gid) !== String(room.player1Id))
       newPlayer2Id = remainingGuestIds.length > 0 ? remainingGuestIds[0] : null

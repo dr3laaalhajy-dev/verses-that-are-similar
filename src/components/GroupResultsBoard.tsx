@@ -1,12 +1,14 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Trophy, Zap, Sparkles } from 'lucide-react';
+import { Trophy, Zap, Sparkles, Info } from 'lucide-react';
+import { ROOM_CUP_ACCURACY_NOTE, ROOM_MIN_QUESTIONS_RESULTS_NOTE } from '../../api/_lib/roomRanking';
 
 /**
  * The "اكتمل السباق!" results card, shared by group challenges and "من أنا؟".
  *
- * - mode 'race' (group challenges): exactly the card GroupGameResultsPage had (trophy +1, rank
- *   bonus 50/30/15 with 6+ players, speed / completion / accuracy badges, anti-farming notice).
+ * - mode 'race' (group challenges): the cup and the rank bonus each player was given by the server
+ *   (p.earnedTrophies, p.rankBonus: cup to everyone tied at the top, 30/20/10 with 6+ finishers),
+ *   speed / completion / accuracy badges, anti-farming notice.
  * - mode 'who_am_i': ranking, points, correct answers, how many at the first / second hint and
  *   how many the leader approved. The winner gets a medal shown only: no "+1 كأس" and no bonus,
  *   because "من أنا؟" rewards are not granted by the server yet.
@@ -23,6 +25,8 @@ export interface GroupResultsBoardProps {
   questionCount: number;
   /** Rank bonus applies (race only: more than 5 players). */
   isEligibleForBonus?: boolean;
+  /** Race only: the room has fewer than 10 questions, so no cup and no bonus (a note is shown). */
+  tooFewQuestionsForCups?: boolean;
   /** This device's player ("(أنت)"). */
   isMe: (p: any) => boolean;
   onOpenProfile?: (p: any) => void;
@@ -66,12 +70,16 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
   players,
   questionCount,
   isEligibleForBonus = false,
+  tooFewQuestionsForCups = false,
   isMe,
   onOpenProfile,
   title = 'اكتمل السباق!',
   children,
 }) => {
   const isRace = mode === 'race';
+  const noCupsRoom = isRace && tooFewQuestionsForCups;
+  // A top-score player got no cup because of the 80% rule (saved by the server).
+  const cupMissedForAccuracy = isRace && !noCupsRoom && players.some((p: any) => !p.isAbandoned && p.cupNeedsAccuracy === true);
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.9 }}
@@ -85,12 +93,8 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
 
         <div className="max-w-lg mx-auto space-y-3 mb-6 text-right">
           {players.map((p: any, idx: number) => {
-            let rankBonus = 0;
-            if (isRace && !p.isAbandoned && isEligibleForBonus) {
-              if (idx === 0) rankBonus = 50;
-              else if (idx === 1) rankBonus = 30;
-              else if (idx === 2) rankBonus = 15;
-            }
+            const rankBonus = isRace && !noCupsRoom && !p.isAbandoned ? Math.max(0, Number(p.rankBonus) || 0) : 0;
+            const hasCup = isRace && !noCupsRoom && !p.isAbandoned && Number(p.earnedTrophies) > 0;
             const finalTotalPoints = p.score + rankBonus;
 
               return (
@@ -123,7 +127,7 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
                       >
                         <span className="font-black text-slate-800 text-sm flex items-center gap-1.5">
                           {p.name} {isMe(p) && '(أنت)'}
-                          {idx === 0 && !p.isAbandoned && (
+                          {(isRace ? hasCup : idx === 0 && !p.isAbandoned) && (
                             <span className="text-amber-500" title="الفائز بالمركز الأول">🏆</span>
                           )}
                         </span>
@@ -180,30 +184,30 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
                       <WhoAmIBadges p={p} isWinner={idx === 0} />
                     ) : (
                       <>
-                        {/* Trophy badge ONLY for 1st place */}
-                        {idx === 0 && (
+                        {/* Cup given by the server (everyone tied at the top score) */}
+                        {hasCup && (
                           <span className="bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-md flex items-center gap-1 border border-amber-300 shadow-xs font-black">
                             <Trophy className="w-3.5 h-3.5 text-amber-600 fill-amber-600" />
                             <span>+1 كأس الفوز 🏆</span>
                           </span>
                         )}
 
-                        {/* Rank Bonus Badge for Top 3 (Only if room has > 5 players) */}
-                        {isEligibleForBonus && (
+                        {/* Rank bonus given by the server (6+ finishers: places 1 / 2 / 3) */}
+                        {rankBonus > 0 && (
                           <>
                             {idx === 0 && (
                               <span className="bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md flex items-center gap-1 border border-amber-300 shadow-xs">
-                                <span>🥇 +50 نقطة بونص المركز الأول</span>
+                                <span>🥇 +{rankBonus} نقطة بونص المركز الأول</span>
                               </span>
                             )}
                             {idx === 1 && (
                               <span className="bg-slate-100 text-slate-800 px-2 py-0.5 rounded-md flex items-center gap-1 border border-slate-300 shadow-xs">
-                                <span>🥈 +30 نقطة بونص المركز الثاني</span>
+                                <span>🥈 +{rankBonus} نقطة بونص المركز الثاني</span>
                               </span>
                             )}
                             {idx === 2 && (
                               <span className="bg-amber-50 text-amber-900 px-2 py-0.5 rounded-md flex items-center gap-1 border border-amber-200 shadow-xs">
-                                <span>🥉 +15 نقطة بونص المركز الثالث</span>
+                                <span>🥉 +{rankBonus} نقطة بونص المركز الثالث</span>
                               </span>
                             )}
                           </>
@@ -237,8 +241,23 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
           })}
         </div>
 
+        {/* Fewer than 10 questions: no cup at all */}
+        {noCupsRoom && (
+          <div data-testid="room-min-questions-note" className="max-w-lg mx-auto mb-6 p-3 rounded-2xl bg-slate-500/10 border border-slate-400/25 text-xs text-slate-700 dark:text-slate-200 font-bold flex items-center justify-center gap-2 text-center">
+            <Info className="w-4 h-4 text-slate-500 shrink-0" />
+            <span>{ROOM_MIN_QUESTIONS_RESULTS_NOTE}</span>
+          </div>
+        )}
+
+        {cupMissedForAccuracy && (
+          <div data-testid="room-cup-accuracy-note" className="max-w-lg mx-auto mb-6 p-3 rounded-2xl bg-slate-500/10 border border-slate-400/25 text-xs text-slate-700 dark:text-slate-200 font-bold flex items-center justify-center gap-2 text-center">
+            <Info className="w-4 h-4 text-slate-500 shrink-0" />
+            <span>{ROOM_CUP_ACCURACY_NOTE}</span>
+          </div>
+        )}
+
         {/* Anti-Farming UI Notice when players count is 5 or less */}
-        {isRace && !isEligibleForBonus && (
+        {isRace && !noCupsRoom && !isEligibleForBonus && (
           <div className="max-w-lg mx-auto mb-6 p-3 rounded-2xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-800 dark:text-amber-200 font-bold flex items-center justify-center gap-2 text-center">
             <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
             <span>التحديات التي تضم أكثر من 5 لاعبين تمنح نقاطاً إضافية للمراكز الأولى!</span>
