@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { canDeleteOptions } from '../lib/roomUi';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Zap, Loader2, Users, AlertCircle, Trophy, CheckCircle2, XCircle, Plus, ShoppingBag, X } from 'lucide-react';
 import { View } from '../types/challenges';
@@ -763,7 +764,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
               <button
                 type="button"
                 onClick={handleExecuteDeleteTwo}
-                disabled={isPowerUpUsedThisQuestion || hasAnsweredCurrentQuestion || eliminatedOptionIndices.length > 0 || (powerups.fiftyFifty || 0) <= 0}
+                disabled={isPowerUpUsedThisQuestion || hasAnsweredCurrentQuestion || eliminatedOptionIndices.length > 0 || (powerups.fiftyFifty || 0) <= 0 || !canDeleteOptions(skillsOptions, currentChallenge?.options)}
                 title="حذف إجابتين (50/50)"
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-black shadow-xs transition-all active:scale-95 cursor-pointer ${
                   eliminatedOptionIndices.length > 0
@@ -1115,7 +1116,8 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
                 disabled={
                   isPowerUpUsedThisQuestion ||
                   hasAnsweredCurrentQuestion ||
-                  eliminatedOptionIndices.length > 0
+                  eliminatedOptionIndices.length > 0 ||
+                  !canDeleteOptions(skillsOptions, currentChallenge?.options)
                 }
                 title={
                   (powerups.fiftyFifty || 0) <= 0

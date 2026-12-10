@@ -392,9 +392,11 @@ describe('wiring', () => {
     assert.match(ctx, /resetQuestionUIState\(data\.currentQuestionIndex, data\);/);
   });
 
-  test('every SYNC answer response handles STALE_QUESTION by resyncing', async () => {
+  test('every SYNC answer is refused / failed into a re-sync (STALE_QUESTION and the other 409s)', async () => {
     const ctx = await read('../src/contexts/AppContext.tsx');
-    assert.equal((ctx.match(/STALE_QUESTION'\) \{? ?roomResyncRef\.current\('stale'\)/g) || []).length, 4);
+    // the 4 SYNC answers go through sendSyncRoomAnswer, whose refusals re-sync (tests/room-ui-answer.test.ts)
+    assert.equal((ctx.match(/sendSyncRoomAnswer\(\{\s*action: 'submit-answer'/g) || []).length, 4);
+    assert.match(ctx, /resync: \(\) => roomResyncRef\.current\('stale'\)/);
   });
 
   test('ASYNC answers and progress go through the per-player queue (no direct fetch)', async () => {

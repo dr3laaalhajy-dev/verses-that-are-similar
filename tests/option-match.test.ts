@@ -120,7 +120,10 @@ describe('the app uses the shared rule', () => {
     const gen = ctx.slice(ctx.indexOf('const generateOptions = useCallback('), ctx.indexOf('setSkillsOptions(shuffled);'));
     assert.match(gen, /correctOptionIndexes\(presentOptions, correctValue\)/);
     assert.doesNotMatch(gen, /superNormalizeArabic/);
-    assert.match(ctx, /const rightIdx = correctOptionIndexes\(currentOpts, rawCorrect\)/);
+    // the 50/50 goes through deleteTwoTargets (src/lib/roomUi.ts), which uses correctOptionIndexes
+    assert.match(ctx, /const toEliminate = deleteTwoTargets\(currentOpts, rawCorrect\)/);
+    const roomUi = readFileSync(new URL('../src/lib/roomUi.ts', import.meta.url), 'utf8');
+    assert.match(roomUi, /const right = correctOptionIndexes\(list, correctText \?\? ''\);/);
   });
 });
 

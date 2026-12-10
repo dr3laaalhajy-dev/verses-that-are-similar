@@ -114,6 +114,7 @@ import { useWindowSize } from "../hooks/useWindowSize";
 import { View, VALID_VIEWS, Difficulty, Verse, VerseCardProps } from "../types/challenges";
 import { getBestSubsequenceMatch, getSpeedQuestionDuration } from "../utils/challengeHelpers";
 import { correctOptionIndexes, isChosenOptionCorrect, optionText } from '../../api/_lib/optionMatch';
+import { deleteTwoOptions, deleteTwoTargets, mergeRoomRow, roomQuestionList, roomQuestionMode, roomResumeIndex, sendRoomAnswer } from '../lib/roomUi';
 import { achievementStyles } from "../constants/appConstants";
 import {
   getDailyChallengeConfigForDate,
@@ -977,6 +978,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const isAwayThisQuestion = () => Boolean(roomRef.current?.id && awayTrackerRef.current?.isAway());
   const notifyAwayNoScore = () => toast.info(`لم تُحتسب نقاط هذا السؤال لأنك غادرت الشاشة أكثر من ${Math.round(AWAY_NO_SCORE_MS / 1000)} ثوانٍ`);
   const roomResyncRef = useRef<(reason: string) => void>(() => {});
+  // SYNC answers: one request at a time per player (the ASYNC queue), retried on network errors / 5xx.
+  // Any refusal (409 STALE_QUESTION / TIME_UP / OUT_OF_ORDER / BAD_QUESTION) or a failure after the
+  // retries re-syncs the room quietly (src/lib/roomUi.ts sendRoomAnswer); no error is shown.
+  const sendSyncRoomAnswer = (body: Record<string, any>, onAccepted: (data: any) => void) => {
+    roomSendQueueRef.current(() => sendRoomAnswer(body, {
+      post: (b) => postWithRetry('/api/1v1', b),
+      onAccepted,
+      resync: () => roomResyncRef.current('stale'),
+    }));
+  };
   const roomResyncInFlightRef = useRef(false);
   const prevParticipantsCount = useRef<number>(0);
   const prevRoomStatus = useRef<string>('WAITING');
@@ -3714,13 +3725,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setSpeedTimeLeft(roomTime);
     }
 
-    const currentChallengesList = (challenges && challenges.length > 0) ? challenges : (currentRoomData?.challenges || []);
-    const nextQ = currentChallengesList[newIndex] || currentRoomData?.challenges?.[newIndex];
-    if (nextQ) {
-      const mode = nextQ.type === 'SURAH' ? 'surah' : (nextQ.type === 'STANDARD' || nextQ.type === 'AUDIO') ? 'audio' : 'complete';
-      setSkillsType(mode);
-    }
+    // The room's own questions only (its challenges, else the raw row's challengeIds, else the room on
+    // screen): never the general challenges list an old closure may still hold.
+    const nextQ = roomQuestionList(currentRoomData || roomRef.current, roomRef.current)[newIndex];
+    if (nextQ) setSkillsType(roomQuestionMode(nextQ));
   }, [challenges, room?.timePerQuestion]);
+  // The realtime subscription is created once per room: it calls the latest resetQuestionUIState.
+  const resetQuestionUIStateRef = useRef(resetQuestionUIState);
+  resetQuestionUIStateRef.current = resetQuestionUIState;
 
   // Read the room's real state from the server and catch up (missed realtime events, late answer,
   // tab back, network back, app resumed, periodic check). Only while playing in a room.
@@ -3826,20 +3838,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!hasAnsweredCurrentQuestion) {
       setHasAnsweredCurrentQuestion(true);
       setSkillsFeedback(true);
-      fetch('/api/1v1', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      sendSyncRoomAnswer({
           action: 'submit-answer',
           roomId: room.id,
           playerId: playerUsername || playerName,
           questionIndex: room.currentQuestionIndex ?? currentChallengeIndex,
           isCorrect: false,
           timestamp: Date.now()
-        })
-      }).then(res => res.json()).then(data => {
-        if (data?.code === 'STALE_QUESTION') roomResyncRef.current('stale'); // late answer: re-sync
-      }).catch(err => console.error('Error submitting timeout answer:', err));
+      }, () => {}); // refusals / failures: quiet re-sync
     }
 
     // Requirement 1 & 2: Only Host triggers advance-question on timeout, and NEVER auto-advance on the last question!
@@ -4449,9 +4455,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             verseText: q.verseText || q.keyword || q.text
           }));
           setChallenges(mapped);
-          setCurrentChallengeIndex(data.currentQuestionIndex || 0);
+          // ASYNC: the player's own question (the room's currentQuestionIndex stays 0 there), as on resume.
+          const reloadIndex = roomResumeIndex(data, playerName, playerUsername, mapped.length);
+          setCurrentChallengeIndex(reloadIndex);
+          if (data.transitionMode === 'ASYNC') {
+            fetch('/api/1v1', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'presence', roomId: data.id, playerId: playerUsername || playerName, isOnline: true })
+            }).catch(err => console.error('Error sending presence on reload:', err));
+          }
 
-          const curQ = mapped[data.currentQuestionIndex || 0] || mapped[0];
+          const curQ = mapped[reloadIndex] || mapped[0];
           let detectedMode: 'audio' | 'complete' | 'surah' | null = null;
           if (curQ?.type === 'SURAH') detectedMode = 'surah';
           else if (curQ?.type === 'STANDARD' || curQ?.type === 'AUDIO') detectedMode = 'audio';
@@ -4525,8 +4540,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         } else if (payload?.new?.currentQuestionIndex !== undefined && payload.new.currentQuestionIndex > currentChallengeIndexRef.current) {
           // Only a real new question resets the question UI. (With the subscribe-time index, every
           // room update, such as another player's answer, cleared this player's choice.)
-          resetQuestionUIState(payload.new.currentQuestionIndex, payload.new);
-          setRoom(payload.new);
+          resetQuestionUIStateRef.current(payload.new.currentQuestionIndex, payload.new);
+          setRoom((prev: any) => mergeRoomRow(prev, payload.new)); // raw row: keep the room's challenges
         }
       },
       onBroadcast: (event: string, message: any) => {
@@ -4545,8 +4560,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               return;
             }
             if (payload.currentQuestionIndex !== undefined && payload.currentQuestionIndex > currentChallengeIndexRef.current) {
-              resetQuestionUIState(payload.currentQuestionIndex, payload.room);
-              if (payload.room) setRoom(payload.room);
+              resetQuestionUIStateRef.current(payload.currentQuestionIndex, payload.room);
+              if (payload.room) setRoom((prev: any) => mergeRoomRow(prev, payload.room)); // raw row: keep the room's challenges
             }
           })(payload);
         } else if (event === 'player_kicked') {
@@ -5251,8 +5266,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (eliminatedOptionIndices.length > 0) {
       return;
     }
-    const currentOpts = skillsOptions || currentChallenge?.options || [];
-    if (!Array.isArray(currentOpts) || currentOpts.length <= 2) {
+    const currentOpts = deleteTwoOptions(skillsOptions, currentChallenge?.options);
+    const rawCorrect = currentChallenge?.correctText || skillsCorrectAnswer || "";
+    // 4 options or more: 2 wrong ones go; 3 options: 1 (two stay); 2 or fewer: refused, nothing deducted.
+    // A right option is never removed (same rule as the answer check).
+    const toEliminate = deleteTwoTargets(currentOpts, rawCorrect);
+    if (!toEliminate) {
       toast.error('لا يمكن حذف إجابات لهذا السؤال');
       return;
     }
@@ -5261,18 +5280,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toast.error('رصيدك من حذف الإجابات صفر! قم بالشراء من المتجر أولاً 🛒');
       return;
     }
-
-    const rawCorrect = currentChallenge?.correctText || skillsCorrectAnswer || "";
-    // Same rule as the answer check: a right option is never removed.
-    const rightIdx = correctOptionIndexes(currentOpts, rawCorrect);
-
-    const wrongIndices: number[] = [];
-    currentOpts.forEach((_, idx) => {
-      if (!rightIdx.includes(idx)) wrongIndices.push(idx);
-    });
-
-    wrongIndices.sort(() => Math.random() - 0.5);
-    const toEliminate = wrongIndices.slice(0, 2);
 
     // Deduct -1 from inventory
     setPowerups(prev => {
@@ -5283,7 +5290,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setEliminatedOptionIndices(toEliminate);
     setIsPowerUpUsedThisQuestion(true);
-    toast.success('تم حذف إجابتين خاطئتين! ✂️');
+    toast.success(toEliminate.length >= 2 ? 'تم حذف إجابتين خاطئتين! ✂️' : 'تم حذف إجابة خاطئة! ✂️');
   };
 
   // Reset Speed timer on each match
@@ -5771,10 +5778,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         setHasAnsweredCurrentQuestion(true);
-        fetch('/api/1v1', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        sendSyncRoomAnswer({
             action: 'submit-answer',
             roomId: room.id,
             playerId: playerUsername || playerName,
@@ -5782,9 +5786,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             isCorrect,
             awayFlag: away,
             timestamp: Date.now()
-          })
-        }).then(res => res.json()).then(data => {
-          if (data?.code === 'STALE_QUESTION') { roomResyncRef.current('stale'); return; } // late answer: re-sync
+        }, (data) => {
           if (data && data.status && isCurrentRoomResponse(data)) {
             setRoom(data);
             if (!isLastQ && data.currentQuestionIndex !== undefined && data.currentQuestionIndex > currentChallengeIndex) {
@@ -5796,7 +5798,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               setView('group_game');
             }
           }
-        }).catch(err => console.error('Error submitting room answer:', err));
+        });
         return;
       }
 
@@ -5989,10 +5991,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       setHasAnsweredCurrentQuestion(true);
-      fetch('/api/1v1', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      sendSyncRoomAnswer({
           action: 'submit-answer',
           roomId: room.id,
           playerId: playerUsername || playerName,
@@ -6004,9 +6003,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           bonusPoints: bonusPoints,
           score: newCumulativeScore,
           timestamp: Date.now()
-        })
-      }).then(res => res.json()).then(data => {
-        if (data?.code === 'STALE_QUESTION') { roomResyncRef.current('stale'); return; } // late answer: re-sync
+      }, (data) => {
         if (data && data.status && isCurrentRoomResponse(data)) {
           setRoom(data);
           if (!isLastQ && data.currentQuestionIndex !== undefined && data.currentQuestionIndex > currentChallengeIndex) {
@@ -6018,7 +6015,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             setView('group_game');
           }
         }
-      }).catch(err => console.error('Error submitting room surah answer:', err));
+      });
       return;
     }
 
@@ -6111,19 +6108,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // A. Submit answer as incorrect (0 points) to server
       setHasAnsweredCurrentQuestion(true);
       setSkillsFeedback(true);
-      fetch('/api/1v1', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      sendSyncRoomAnswer({
           action: 'submit-answer',
           roomId: room.id,
           playerId: playerUsername || playerName,
           questionIndex: room.currentQuestionIndex ?? currentChallengeIndex,
           isCorrect: false,
           timestamp: Date.now()
-        })
-      }).then(res => res.json()).then(data => {
-        if (data?.code === 'STALE_QUESTION') { roomResyncRef.current('stale'); return; } // late answer: re-sync
+      }, (data) => {
         if (data && data.status && isCurrentRoomResponse(data)) {
           setRoom(data);
           if (!isLastQ && data.currentQuestionIndex !== undefined && data.currentQuestionIndex > currentChallengeIndex) {
@@ -6135,7 +6127,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             setView('group_game');
           }
         }
-      }).catch(err => console.error('Error submitting SYNC skip:', err));
+      });
 
       // B. Do NOT call moveToNextQuestion() locally; wait for room sync / listener
       return;
