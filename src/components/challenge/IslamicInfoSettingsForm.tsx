@@ -18,6 +18,7 @@ import { islamicCategoriesData, islamicCategoriesList } from '../../data/islamic
 import { quizQuestions } from '../../data/quizQuestionsData';
 import {
   getIslamicTopicAvailableCount,
+  splitQuestionCount,
   CATEGORY_NAME_TO_ID,
   normalizeCategoryId
 } from '../../utils/islamicChallengeHelper';
@@ -736,9 +737,9 @@ export const IslamicInfoSettingsForm: React.FC<IslamicInfoSettingsFormProps> = (
                 mergedTopicsList.push(tName);
               }
             });
-            const perTopic = Math.max(1, Math.floor(catCount / Math.max(1, catTopics.length)));
+            const perTopicCounts = splitQuestionCount(catCount, catTopics.length);
             catTopics.forEach((tName, idx) => {
-              mergedTopicCounts[tName] = (idx === 0) ? (catCount - perTopic * (catTopics.length - 1)) : perTopic;
+              mergedTopicCounts[tName] = perTopicCounts[idx];
             });
           }
         }

@@ -29,6 +29,19 @@ export const normalizeCategoryId = (cat: string): string => {
   return CATEGORY_NAME_TO_ID[trimmed] || trimmed;
 };
 
+/**
+ * Splits `total` questions over `parts` topics: the sum is exactly `total`, no part is below 0,
+ * and parts differ by at most 1 (the first ones get the remainder).
+ */
+export function splitQuestionCount(total: number, parts: number): number[] {
+  const n = Math.max(0, Math.floor(parts));
+  const t = Math.max(0, Math.floor(Number(total) || 0));
+  if (n === 0) return [];
+  const base = Math.floor(t / n);
+  const extra = t % n;
+  return Array.from({ length: n }, (_, i) => base + (i < extra ? 1 : 0));
+}
+
 export interface RoomCustomChallenge {
   id: number;
   keyword: string;
