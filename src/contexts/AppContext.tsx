@@ -5176,7 +5176,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const handleExecuteFreezeTime = () => {
+  const freezeRequestRef = useRef(false);
+  const handleExecuteFreezeTime = async () => {
     if (isPowerUpUsedThisQuestion) {
       toast.error('يمكنك استخدام مساعدة واحدة فقط في هذا السؤال');
       return;
@@ -5188,6 +5189,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if ((powerups.freeze || 0) <= 0) {
       toast.error('رصيدك من تجميد الوقت صفر! قم بالشراء من المتجر أولاً 🛒');
       return;
+    }
+
+    // SYNC room with a timer: the server records the freeze first (it gives this player 10 s more on
+    // this question). Refused or no answer: nothing is deducted and the timer keeps running.
+    if (room?.id && room.transitionMode !== 'ASYNC' && room.status === 'PLAYING' && Number(room.timePerQuestion) > 0) {
+      if (freezeRequestRef.current) return;
+      freezeRequestRef.current = true;
+      let data: any = null;
+      let ok = false;
+      try {
+        const res = await fetch('/api/1v1', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'use-powerup',
+            type: 'freeze',
+            roomId: room.id,
+            playerId: playerUsername || playerName,
+            questionIndex: room.currentQuestionIndex ?? currentChallengeIndex
+          })
+        });
+        data = await res.json().catch(() => null);
+        ok = res.ok && data?.accepted === true;
+      } catch (err) {
+        console.error('[PowerUps] use-powerup error:', err);
+      } finally {
+        freezeRequestRef.current = false;
+      }
+      if (!ok) {
+        const code = data?.code;
+        toast.error(
+          code === 'LIMIT_REACHED' ? 'استعملت الحد الأقصى من تجميد الوقت في هذه الغرفة'
+            : code === 'TIME_UP' || code === 'STALE_QUESTION' ? 'انتهى وقت هذا السؤال'
+              : code === 'ALREADY_USED' ? 'يمكنك استخدام مساعدة واحدة فقط في هذا السؤال'
+                : 'تعذر تفعيل تجميد الوقت، حاول مرة أخرى'
+        );
+        return;
+      }
     }
 
     // Deduct -1 from inventory
