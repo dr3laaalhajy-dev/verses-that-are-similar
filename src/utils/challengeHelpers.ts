@@ -47,16 +47,8 @@ export function getBestSubsequenceMatch(transcriptWords: string[], targetWords: 
   return { matches: maxMatches, consecutiveMatches: maxConsecutive };
 }
 
-export const superNormalizeArabic = (text: any): string => {
-  if (!text || typeof text !== 'string') return '';
-  return text
-    .replace(/[\u0610-\u061A\u064B-\u065F\u0670]/g, '') // حذف التشكيل
-    .replace(/[أإآ]/g, 'ا') // توحيد الألف
-    .replace(/ة/g, 'ه') // توحيد التاء المربوطة والهاء
-    .replace(/ي/g, 'ى') // توحيد الياء
-    .replace(/\s+/g, '') // حذف جميع المسافات العادية
-    .replace(/[\u200B-\u200D\uFEFF\u200E\u200F]/g, ''); // حذف المسافات والرموز المخفية
-};
+// One copy, shared with the server: api/_lib/arabicText.ts (the option-match normalization).
+export { superNormalizeArabic } from '../../api/_lib/arabicText';
 
 // Helper to determine question time in Speed Challenge based on admin level:
 // صعب = 20s, سهل = 10s, متوسط = 15s (default)
