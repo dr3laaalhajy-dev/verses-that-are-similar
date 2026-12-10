@@ -37,13 +37,28 @@ export interface RoomCustomChallenge {
   type: string;
   options: Array<{ text: string; isCorrect: boolean }>;
   correctText: string;
+  /** Stable key for the "last seen" history: category/topic/level#n. */
+  sourceKey?: string;
 }
+
+type PoolQuestion = { question: string; options: string[]; answer: string; sourceKey?: string };
+/** Picks `count` of `pool`; the default is a fair random pick. */
+export type RoomQuestionPicker = (pool: PoolQuestion[], count: number) => PoolQuestion[];
+const randomPick: RoomQuestionPicker = (pool, count) => shuffleList(pool).slice(0, count);
+
+/** Questions of the general / seerah list, keyed by their place in quizQuestions. */
+const keyedQuiz = (qs: typeof quizQuestions): PoolQuestion[] =>
+  qs.map(q => ({ ...q, sourceKey: `${q.category || 'general'}/all/${q.difficulty}#${quizQuestions.indexOf(q)}` }));
+/** Questions of one topic level, keyed category/topic/level#n. */
+const keyedTopic = (catId: string, topic: { name: string; slug?: string }, lvl: number, qs: PoolQuestion[] = []): PoolQuestion[] =>
+  qs.map((q, i) => ({ ...q, sourceKey: `${catId}/${topic.slug || topic.name}/${lvl}#${i}` }));
 
 export function getRandomIslamicRoomQuestions(
   categoriesInput: string[] | string,
   levelsInput: (1 | 2 | 3)[] | (1 | 2 | 3) | number[] | number,
   topicsInput: string[] | string,
-  count: number
+  count: number,
+  pick: RoomQuestionPicker = randomPick
 ): RoomCustomChallenge[] {
   const rawCategories = Array.isArray(categoriesInput)
     ? (categoriesInput.length > 0 ? categoriesInput : ['akida'])
@@ -59,25 +74,25 @@ export function getRandomIslamicRoomQuestions(
     ? (topicsInput.length > 0 ? topicsInput : ['all'])
     : [topicsInput || 'all'];
 
-  let pool: Array<{ question: string; options: string[]; answer: string }> = [];
+  let pool: PoolQuestion[] = [];
 
   for (const categoryId of categories) {
     if (categoryId === 'general') {
       for (const lvl of levels) {
         const diff = lvl === 1 ? 'easy' : 'hard';
         const qs = quizQuestions.filter(q => (q.category || 'general') === 'general' && q.difficulty === diff);
-        pool.push(...qs);
+        pool.push(...keyedQuiz(qs));
       }
     } else if (categoryId === 'seerah') {
       const qs = quizQuestions.filter(q => q.category === 'seerah');
-      pool.push(...qs);
+      pool.push(...keyedQuiz(qs));
     } else if (islamicCategoriesData[categoryId]) {
       const cat = islamicCategoriesData[categoryId];
       cat.topics.forEach(t => {
         if (topics.length > 0 && !topics.includes('all') && !topics.includes(t.name)) return;
         for (const lvl of levels) {
           const levelQuestions = t.levels[lvl as (1 | 2 | 3)] || [];
-          pool.push(...levelQuestions);
+          pool.push(...keyedTopic(categoryId, t, lvl, levelQuestions));
         }
       });
     }
@@ -85,7 +100,7 @@ export function getRandomIslamicRoomQuestions(
 
   // Fallback if pool is empty
   if (pool.length === 0) {
-    pool = quizQuestions;
+    pool = keyedQuiz(quizQuestions);
   }
 
   // Deduplicate questions by question text
@@ -97,8 +112,7 @@ export function getRandomIslamicRoomQuestions(
   });
 
   // Shuffle pool randomly
-  const shuffled = shuffleList(uniquePool);
-  const selected = shuffled.slice(0, Math.max(1, count));
+  const selected = pick(uniquePool, Math.max(1, count));
 
   return selected.map((q, idx) => ({
     id: 990000 + idx,
@@ -110,7 +124,8 @@ export function getRandomIslamicRoomQuestions(
       text: opt,
       isCorrect: opt === q.answer
     })),
-    correctText: q.answer
+    correctText: q.answer,
+    sourceKey: q.sourceKey
   }));
 }
 
@@ -187,7 +202,8 @@ export function getTotalIslamicAvailableCount(
 export function getTargetedIslamicQuestions(
   topicAllocations: Record<string, number | { count: number; categoryId?: string }>,
   levels: (1 | 2 | 3)[] = [1, 2, 3],
-  categoriesInput: string[] = ['akida']
+  categoriesInput: string[] = ['akida'],
+  pick: RoomQuestionPicker = randomPick
 ): RoomCustomChallenge[] {
   const categories = (categoriesInput || []).map(normalizeCategoryId);
   const result: RoomCustomChallenge[] = [];
@@ -198,40 +214,40 @@ export function getTargetedIslamicQuestions(
     if (reqCount <= 0) continue;
 
     if (topicName === 'all') {
-      const allQs = getRandomIslamicRoomQuestions(categories, levels, ['all'], reqCount);
+      const allQs = getRandomIslamicRoomQuestions(categories, levels, ['all'], reqCount, pick);
       result.push(...allQs);
       continue;
     }
 
-    let pool: Array<{ question: string; options: string[]; answer: string }> = [];
+    let pool: PoolQuestion[] = [];
 
     if (topicName === 'seerah' || catId === 'seerah') {
-      pool = quizQuestions.filter(q => q.category === 'seerah');
+      pool = keyedQuiz(quizQuestions.filter(q => q.category === 'seerah'));
     } else if (topicName === 'general' || catId === 'general') {
-      pool = quizQuestions.filter(q => (q.category || 'general') === 'general');
+      pool = keyedQuiz(quizQuestions.filter(q => (q.category || 'general') === 'general'));
     } else {
       let found = false;
       if (catId && islamicCategoriesData[catId]) {
         const cat = islamicCategoriesData[catId];
         const topic = cat.topics.find(t => t.name === topicName || t.slug === topicName);
         if (topic) {
-          levels.forEach(lvl => pool.push(...(topic.levels[lvl] || [])));
+          levels.forEach(lvl => pool.push(...keyedTopic(catId, topic, lvl, topic.levels[lvl])));
           found = true;
         }
       }
       if (!found) {
-        for (const cat of Object.values(islamicCategoriesData)) {
+        for (const [otherCatId, cat] of Object.entries(islamicCategoriesData)) {
           const topic = cat.topics.find(t => t.name === topicName || t.slug === topicName);
           if (topic) {
-            levels.forEach(lvl => pool.push(...(topic.levels[lvl] || [])));
+            levels.forEach(lvl => pool.push(...keyedTopic(otherCatId, topic, lvl, topic.levels[lvl])));
             break;
           }
         }
       }
     }
 
-    const shuffled = shuffleList(pool).slice(0, reqCount);
-    shuffled.forEach(q => {
+    const picked = pick(pool, reqCount);
+    picked.forEach(q => {
       result.push({
         id: 990000 + result.length,
         keyword: q.question,
@@ -242,7 +258,8 @@ export function getTargetedIslamicQuestions(
           text: opt,
           isCorrect: opt === q.answer
         })),
-        correctText: q.answer
+        correctText: q.answer,
+        sourceKey: q.sourceKey
       });
     });
   }

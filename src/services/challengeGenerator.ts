@@ -34,6 +34,8 @@ interface GeneratedChallenge {
   verseSource: string;
   surah?: string;
   juz?: number;
+  /** Stable key for the room "last seen" history. */
+  sourceKey?: string;
 }
 
 /**
@@ -151,7 +153,8 @@ export function generateCompletionChallenges(
       correctIndex,
       verseSource: `سورة ${v.surahName} - الجزء ${v.juzNum || 1} (آية ${v.id})`,
       surah: v.surahName,
-      juz: v.juzNum || 1
+      juz: v.juzNum || 1,
+      sourceKey: `ayah:${v.surahId}:${v.id}`
     });
   });
 
@@ -168,6 +171,8 @@ export interface GeneratedSurahChallenge {
   surah: string;
   category: string;
   level: string;
+  /** Stable key for the room "last seen" history. */
+  sourceKey?: string;
   inRangeAnswers: Array<{ surah: string; juzText: string; verseText: string }>;
   outOfRangeAnswers: Array<{ surah: string; juzText: string; verseText: string }>;
   verses: Array<{
@@ -221,6 +226,7 @@ export function generateSurahChallenges(
     surah: v.surahName,
     category: `سورة ${v.surahName}`,
     level: 'medium',
+    sourceKey: `ayah:${v.surahId}:${v.id}`,
     inRangeAnswers: [{ surah: v.surahName, juzText: `الجزء ${v.juzNum}`, verseText: v.text }],
     outOfRangeAnswers: [],
     verses: [{
