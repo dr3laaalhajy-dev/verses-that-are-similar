@@ -3829,7 +3829,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           roomId: room.id,
           playerId: playerUsername || playerName,
           questionIndex: currentChallengeIndex,
-          isCorrect: false,
+          answer: null, // skipped / time over: the server gives 0
           timestamp: Date.now()
         }));
         if (!isLastQuestion) {
@@ -3853,7 +3853,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           roomId: room.id,
           playerId: playerUsername || playerName,
           questionIndex: room.currentQuestionIndex ?? currentChallengeIndex,
-          isCorrect: false,
+          answer: null, // skipped / time over: the server gives 0
           timestamp: Date.now()
       }, () => {}); // refusals / failures: quiet re-sync
     }
@@ -6092,7 +6092,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           roomId: room.id,
           playerId: playerUsername || playerName,
           questionIndex: currentChallengeIndex,
-          isCorrect: false,
+          answer: null, // skipped / time over: the server gives 0
           timestamp: Date.now()
         })).then(({ data }) => {
           if (data && data.status && isCurrentRoomResponse(data)) {
@@ -6115,7 +6115,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           roomId: room.id,
           playerId: playerUsername || playerName,
           questionIndex: room.currentQuestionIndex ?? currentChallengeIndex,
-          isCorrect: false,
+          answer: null, // skipped / time over: the server gives 0
           timestamp: Date.now()
       }, (data) => {
         if (data && data.status && isCurrentRoomResponse(data)) {

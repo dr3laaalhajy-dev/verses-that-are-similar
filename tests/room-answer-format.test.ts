@@ -101,3 +101,25 @@ describe('surah name: answer = the names as the player typed them', () => {
     assert.equal(wrong.pointsEarned, 0);
   });
 });
+
+describe('skip and time over: answer null (server format), no wrong answer with points', () => {
+  for (const fn of ['handleRoomTimeout', 'handleSkip']) {
+    test(`${fn} sends answer: null and no verdict / points (ASYNC and SYNC)`, () => {
+      const bodies = submitBodies(fnSource(fn));
+      assert.equal(bodies.length, 2);
+      for (const b of bodies) {
+        assert.ok(/answer: null\b/.test(b), b);
+        assert.ok(!VERDICT_FIELDS.test(b), b);
+      }
+    });
+  }
+
+  test('the server scores answer: null as 0 for every kind', () => {
+    for (const q of [{ type: 'COMPLETION', correctText: 'أ', options: ['أ', 'ب'] }, { type: 'SURAH', correctText: 'يس' }, { type: 'STANDARD', verses: [{}, {}] }]) {
+      const r = scoreAnswer(q, ROOM, { answer: null });
+      assert.equal(r.format, 'server');
+      assert.equal(r.isCorrect, false);
+      assert.equal(r.pointsEarned, 0);
+    }
+  });
+});
