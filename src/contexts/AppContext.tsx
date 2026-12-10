@@ -118,6 +118,8 @@ import { deleteTwoOptions, deleteTwoTargets, mergeRoomRow, roomQuestionList, roo
 import { shuffled as shuffleList } from '../lib/shuffle';
 import { choiceAnswer, progressScoreField, serverAnswerVerdict, surahAnswer, verdictCorrection } from '../lib/roomAnswer';
 import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
+import { fetchPlayerAvatarId } from '../lib/playerAvatar';
+import { isValidAvatarId } from '../../api/_lib/avatars';
 import { achievementStyles } from "../constants/appConstants";
 import {
   getDailyChallengeConfigForDate,
@@ -800,6 +802,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeFrame, setActiveFrame] = useState<string | null>(() => localStorage.getItem('quran_active_frame'));
   const [isNameDecorated, setIsNameDecorated] = useState(() => localStorage.getItem('quran_name_decorated') === 'true');
 
+  // Preset profile picture (public/avatars, players."avatarId"); null = first letter.
+  const [avatarId, setAvatarIdState] = useState<string | null>(() => {
+    const v = localStorage.getItem('quran_avatar_id');
+    return isValidAvatarId(v) ? v : null;
+  });
+  const applyAvatarId = useCallback((value: unknown) => {
+    const id = isValidAvatarId(value) ? value : null;
+    setAvatarIdState(id);
+    if (id) localStorage.setItem('quran_avatar_id', id);
+    else localStorage.removeItem('quran_avatar_id');
+  }, []);
+
   // Determine user's active achievement
   const getActiveAchievement = () => {
     // 1. Check Seerah (Full Completion: 3 groups / 60 questions)
@@ -1358,6 +1372,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         const p = data.player;
         replacePlayerSession(data);
+        applyAvatarId(p.avatarId);
         setPlayerName(p.name);
         setPlayerUsername(p.username);
         localStorage.setItem('quran_player_name', p.name);
@@ -1406,6 +1421,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         const p = data.player;
         replacePlayerSession(data);
+        applyAvatarId(p.avatarId);
         setPlayerName(p.name);
         setPlayerUsername(p.username);
         localStorage.setItem('quran_player_name', p.name);
@@ -6446,6 +6462,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         localStorage.setItem('quran_cups', String(user.cups));
       }
       applyStreakFromServer(user);
+      if (user.avatarId !== undefined) applyAvatarId(user.avatarId);
+      else if (user.id) fetchPlayerAvatarId(user.id).then(applyAvatarId);
       if (user.activeFrame !== undefined) {
         const frame = (user.activeFrame === 'seerah' || user.activeFrame === 'general') ? user.activeFrame : null;
         setActiveFrame(frame);
@@ -6567,6 +6585,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setPlayerUsername(null);
       setUniquePlayerId(null);
       setActiveFrame(null);
+      applyAvatarId(null);
       setIsNameDecorated(false);
       setShowProfileDecoration(false);
       setUserCertificates([]);
@@ -6645,6 +6664,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPlayerName(null);
     setPlayerUsername(null);
     setActiveFrame(null);
+    applyAvatarId(null);
     setIsNameDecorated(false);
     setShowProfileDecoration(false);
     setUserCertificates([]);
@@ -7280,7 +7300,36 @@ ${versesList}
   const reconnectSecondsLeft = 3;
   const handleForceReconnect = () => window.location.reload();
 
+  /**
+   * Saves the player's preset picture (null removes it). saved:false = the server does not keep
+   * pictures yet (09 SQL not run): nothing changes.
+   */
+  const savePlayerAvatar = useCallback(async (next: string | null): Promise<{ ok: boolean; saved?: boolean; error?: string }> => {
+    if (next !== null && !isValidAvatarId(next)) return { ok: false, error: 'هذه الصورة غير متاحة' };
+    try {
+      const res = await fetch('/api/player-register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'set-avatar',
+          avatarId: next,
+          currentUsername: playerUsername || undefined,
+          name: playerUsername ? undefined : playerName || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      // Only the server's own 400 message is shown; anything else gets a fixed text.
+      if (!res.ok) return { ok: false, error: res.status === 400 && typeof data?.error === 'string' ? data.error : 'تعذّر حفظ الصورة، حاول لاحقاً.' };
+      const saved = data?.saved !== false;
+      if (saved) applyAvatarId(next);
+      return { ok: true, saved };
+    } catch {
+      return { ok: false, error: 'حدث خطأ في الاتصال بالخادم، يرجى المحاولة لاحقاً.' };
+    }
+  }, [playerUsername, playerName, applyAvatarId]);
+
   const value = {
+    avatarId, savePlayerAvatar,
     // Navigation & Views
     view, setView,
     showScores, setShowScores,

@@ -6,6 +6,8 @@ import { enforcePlayerActor, enforceRoomOwner, getActingPlayer, rejectUnlistedAc
 import { ABSENT_WAIT_MS } from './_lib/roomRules.js'
 import { isWhoAmIRoom, rankRoomPlayers, roomQuestionCount, roomRewardQuestionCount, toLeaderboardMap, type RoomLeaderboardRow } from './_lib/roomRanking.js'
 import { selectWithStreakColumns } from './_lib/playerStreak.js'
+import { attachAvatarIds } from './_lib/playerAvatar.js'
+import { isValidAvatarId } from './_lib/avatars.js'
 import { scoreAnswer, answerFormatLogLine, roomAudioCap } from './_lib/answerJudge.js'
 
 // Actions that act on behalf of a player: with REQUIRE_PLAYER_TOKEN on, the acting player comes
@@ -372,6 +374,8 @@ async function getFullRoom(roomId: string) {
       const { bestStreak: _bestStreak, ...rest } = p;
       return rest;
     });
+    // Preset pictures (09 SQL); unchanged rows when the column is missing.
+    players = await attachAvatarIds(supabaseAdmin, players);
   }
 
   const playerMap = new Map(players.map(p => [p.id, p]));
@@ -2687,6 +2691,7 @@ async function handleRematch(req: VercelRequest, res: VercelResponse) {
       name: player.name,
       username: player.username || null,
       avatar: (player as any).avatar || null,
+      avatarId: isValidAvatarId((player as any).avatarId) ? (player as any).avatarId : null,
       timestamp: Date.now()
     };
 

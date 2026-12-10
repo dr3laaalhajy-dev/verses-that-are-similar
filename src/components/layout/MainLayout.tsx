@@ -14,6 +14,7 @@ import { Link } from '../common/Link';
 import { router } from '../../services/router';
 import { supabase } from '../../services/supabase';
 import { isImmersiveRoomView } from '../../lib/immersiveView';
+import { PlayerAvatar } from '../common/PlayerAvatar';
 
 export interface MainLayoutProps {
   children: React.ReactNode;
@@ -260,8 +261,8 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                   title="ملفي الشخصي"
                 >
                   <div className="relative shrink-0 flex items-center justify-center p-0.5">
-                    <div className="relative z-10 w-8 h-8 sm:w-9 sm:h-9 md:w-9 md:h-9 rounded-full flex items-center justify-center text-white font-black text-xs sm:text-sm bg-gradient-to-br from-brand-emerald to-emerald-700 border-2 border-white/30 shadow-md group-hover:scale-105 transition-transform">
-                      {(app.playerName || '').trim().charAt(0).toUpperCase()}
+                    <div className="relative z-10 w-8 h-8 sm:w-9 sm:h-9 md:w-9 md:h-9 rounded-full overflow-hidden flex items-center justify-center text-white font-black text-xs sm:text-sm bg-gradient-to-br from-brand-emerald to-emerald-700 border-2 border-white/30 shadow-md group-hover:scale-105 transition-transform">
+                      <PlayerAvatar avatarId={app.avatarId} name={app.playerName} fallback="" />
                     </div>
                     {app.isElite && (
                       app.safeAchievement === 'seerah' ? (
