@@ -116,7 +116,7 @@ import { getBestSubsequenceMatch, getSpeedQuestionDuration } from "../utils/chal
 import { correctOptionIndexes, isChosenOptionCorrect, optionText } from '../../api/_lib/optionMatch';
 import { deleteTwoOptions, deleteTwoTargets, mergeRoomRow, roomQuestionList, roomQuestionMode, roomResumeIndex, sendRoomAnswer } from '../lib/roomUi';
 import { shuffled as shuffleList } from '../lib/shuffle';
-import { choiceAnswer, surahAnswer } from '../lib/roomAnswer';
+import { choiceAnswer, progressScoreField, surahAnswer } from '../lib/roomAnswer';
 import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
 import { achievementStyles } from "../constants/appConstants";
 import {
@@ -4976,7 +4976,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       roomId: room.id,
       playerId: playerUsername || playerName,
       progress,
-      score: forcedScore !== undefined ? forcedScore : sessionScore,
+      // No points: the server judged every answer. Only audio points (not sent per answer) still ride here.
+      ...progressScoreField(challenges, room, forcedScore !== undefined ? forcedScore : sessionScore),
       isFinished
     }));
     if (ok && data) setRoom(data);

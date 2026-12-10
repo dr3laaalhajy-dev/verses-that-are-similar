@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { choiceAnswer, surahAnswer } from '../src/lib/roomAnswer.ts';
+import { choiceAnswer, progressScoreField, surahAnswer } from '../src/lib/roomAnswer.ts';
 import { scoreAnswer } from '../api/_lib/answerJudge.ts';
 import { correctOptionIndexes, optionText } from '../api/_lib/optionMatch.ts';
 import { getTargetedIslamicQuestions } from '../src/utils/islamicChallengeHelper.ts';
@@ -121,5 +121,28 @@ describe('skip and time over: answer null (server format), no wrong answer with 
       assert.equal(r.isCorrect, false);
       assert.equal(r.pointsEarned, 0);
     }
+  });
+});
+
+describe('syncGroupProgress: no points sent (audio rooms excepted)', () => {
+  test('the submit-progress body has no score key; only progressScoreField may add one', () => {
+    const src = fnSource('syncGroupProgress');
+    const body = src.slice(src.indexOf("action: 'submit-progress'"), src.indexOf('isFinished\n'));
+    assert.ok(!/\bscore\s*:/.test(body), body);
+    assert.ok(!/\b(isCorrect|pointsEarned|basePoints|bonusPoints)\s*:/.test(body), body);
+    assert.ok(body.includes('...progressScoreField(challenges, room,'), body);
+  });
+
+  test('rooms without audio questions never send a score', () => {
+    const islamic = getTargetedIslamicQuestions({ all: 5 }, [1], ['akida']);
+    assert.deepEqual(progressScoreField(islamic, { gameMode: 'ISLAMIC' }, 99), {});
+    assert.deepEqual(progressScoreField([{ type: 'SURAH' }, { type: 'COMPLETION' }], { gameMode: 'MIXED' }, 7), {});
+    assert.deepEqual(progressScoreField([], {}, 7), {});
+    assert.deepEqual(progressScoreField(undefined, {}, 7), {});
+  });
+
+  test('a room with an audio question still sends it (the server limits it to its verses)', () => {
+    assert.deepEqual(progressScoreField([{ type: 'COMPLETION' }, { type: 'STANDARD', verses: [{}] }], { gameMode: 'MIXED' }, 4), { score: 4 });
+    assert.deepEqual(progressScoreField([{ type: 'AUDIO' }], {}, 0), { score: 0 });
   });
 });
