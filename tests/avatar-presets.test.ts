@@ -1,12 +1,13 @@
 /**
- * Preset profile pictures: the allowed list (api/_lib/avatars.ts) and the files in public/avatars.
+ * Preset profile pictures (the owner's designs): the allowed list (api/_lib/avatars.ts) and the
+ * WebP files in public/avatars.
  *   node --import tsx --experimental-test-module-mocks --test tests/avatar-presets.test.ts
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { AVATAR_IDS, avatarSrc, isValidAvatarId } from '../api/_lib/avatars.ts';
+import { AVATAR_COUNT, AVATAR_IDS, avatarSrc, isValidAvatarId } from '../api/_lib/avatars.ts';
 
 const DIR = join(import.meta.dirname, '..', 'public', 'avatars');
 
@@ -19,34 +20,45 @@ describe('allowed list', () => {
   });
   test('only listed ids are valid; anything else is refused', () => {
     for (const id of AVATAR_IDS) assert.equal(isValidAvatarId(id), true);
-    for (const bad of ['avatar-00', 'avatar-25', 'avatar-1', 'AVATAR-01', ' avatar-01', '../avatar-01', 'avatar-01.svg', '', null, undefined, 1, {}, ['avatar-01']]) {
+    for (const bad of ['avatar-00', 'avatar-25', 'avatar-1', 'AVATAR-01', ' avatar-01', '../avatar-01', 'avatar-01.svg', 'avatar-01.webp', '', null, undefined, 1, {}, ['avatar-01']]) {
       assert.equal(isValidAvatarId(bad), false, String(bad));
     }
   });
   test('avatarSrc: the file path for a listed id, else null', () => {
-    assert.equal(avatarSrc('avatar-07'), '/avatars/avatar-07.svg');
+    assert.equal(avatarSrc('avatar-07'), '/avatars/avatar-07.webp');
     assert.equal(avatarSrc('javascript:alert(1)'), null);
     assert.equal(avatarSrc(null), null);
   });
 });
 
+/** Width and height of a WebP file (VP8X, VP8 or VP8L), or null if it is not WebP. */
+function webpSize(b: Buffer): { w: number; h: number } | null {
+  if (b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WEBP') return null;
+  const kind = b.toString('ascii', 12, 16);
+  if (kind === 'VP8X') return { w: 1 + b.readUIntLE(24, 3), h: 1 + b.readUIntLE(27, 3) };
+  if (kind === 'VP8 ') return { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff };
+  if (kind === 'VP8L') { const v = b.readUInt32LE(21); return { w: 1 + (v & 0x3fff), h: 1 + ((v >> 14) & 0x3fff) }; }
+  return null;
+}
+
 describe('files', () => {
-  test('exactly one SVG per id, nothing else in public/avatars', () => {
-    assert.deepEqual(readdirSync(DIR).sort(), AVATAR_IDS.map((id) => `${id}.svg`));
+  test('exactly one WebP per id, nothing else in public/avatars (no old SVGs)', () => {
+    assert.deepEqual(readdirSync(DIR).sort(), AVATAR_IDS.map((id) => `${id}.webp`));
   });
-  test('small, self-contained SVG: no script, no external image or link, no text, no emoji', () => {
+  test('each picture is a 256x256 WebP under 30 KB', () => {
     for (const id of AVATAR_IDS) {
-      const p = join(DIR, `${id}.svg`);
-      const svg = readFileSync(p, 'utf8');
-      assert.ok(statSync(p).size < 4096, `${id} is ${statSync(p).size} bytes`);
-      assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 96 96">/);
-      assert.doesNotMatch(svg, /<script|<image|<text|<foreignObject|href=|on\w+=/i, id);
-      assert.doesNotMatch(svg, /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u, id);
+      const p = join(DIR, `${id}.webp`);
+      const size = statSync(p).size;
+      assert.ok(size < 30 * 1024, `${id} is ${size} bytes`);
+      assert.deepEqual(webpSize(readFileSync(p)), { w: 256, h: 256 }, id);
     }
   });
   test('no two pictures are the same', () => {
-    const texts = AVATAR_IDS.map((id) => readFileSync(join(DIR, `${id}.svg`), 'utf8'));
-    assert.equal(new Set(texts).size, 24);
+    const files = AVATAR_IDS.map((id) => readFileSync(join(DIR, `${id}.webp`)).toString('base64'));
+    assert.equal(new Set(files).size, AVATAR_IDS.length);
+  });
+  test('the list matches the files: AVATAR_COUNT is the real number of pictures', () => {
+    assert.equal(AVATAR_COUNT, readdirSync(DIR).filter((f) => f.endsWith('.webp')).length);
   });
 });
 
@@ -56,7 +68,7 @@ describe('PlayerAvatar (one component everywhere a player is shown)', () => {
     const { renderToStaticMarkup } = await import('react-dom/server');
     const { PlayerAvatar } = await import('../src/components/common/PlayerAvatar.tsx');
     const html = (p: any) => renderToStaticMarkup(React.createElement(PlayerAvatar, p));
-    assert.match(html({ avatarId: 'avatar-03', name: 'Ali' }), /<img[^>]+src="\/avatars\/avatar-03\.svg"/);
+    assert.match(html({ avatarId: 'avatar-03', name: 'Ali' }), /<img[^>]+src="\/avatars\/avatar-03\.webp"/);
     assert.equal(html({ avatarId: null, name: 'ali' }), '<span class="">A</span>');
     assert.equal(html({ avatarId: 'avatar-99', name: 'عمر' }), '<span class="">ع</span>');
     assert.equal(html({ avatarId: 'javascript:x', name: '' }), '<span class="">ل</span>');
