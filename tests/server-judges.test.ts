@@ -623,3 +623,88 @@ describe('timing (server clock) and question order', () => {
     assert.equal(prog(1).score, 0);
   });
 });
+
+describe('submit-progress: the sent score is limited', () => {
+  const progressCall = (pid: number, score: any, extra: Row = {}) =>
+    call({ action: 'submit-progress', roomId: 'r', playerId: pid, progress: 50, score, ...extra });
+
+  test('no audio question: the sent score is ignored, the judged points are kept', async () => {
+    seedQuestions('ASYNC', 2, QS);
+    await send(1, 0, { answer: { optionText: 'الصلاة' } });
+    await progressCall(1, 999);
+    assert.equal(prog(1).score, 1);
+    await progressCall(2, 50);
+    assert.equal(prog(2).score, 0);
+  });
+
+  test('audio questions: at most the judged points + the audio verses (3 + fallback 10)', async () => {
+    seedQuestions('ASYNC', 2, [AUDIO_Q, { type: 'STANDARD', keyword: 'x' }, DB_COMPLETION]); // P2 keeps the room open
+    await send(1, 2, { answer: { optionText: 'الصلاة' } });
+    await progressCall(1, 999);
+    assert.equal(prog(1).score, 1 + 3 + AUDIO_VERSES_FALLBACK);
+    await progressCall(1, 5);
+    assert.equal(prog(1).score, 5);
+    await progressCall(1, -40);
+    assert.equal(prog(1).score, 0);
+  });
+
+  test('audio-only ASYNC room: the finished score is capped by the audio verses', async () => {
+    seedQuestions('ASYNC', 1, [AUDIO_Q, AUDIO_Q]);
+    await call({ action: 'submit-progress', roomId: 'r', playerId: 1, progress: 100, isFinished: true, score: 500 });
+    assert.ok(prog(1).score <= 6);
+    assert.ok(prog(1).finalTotalScore <= 6 + 15 + 10);
+  });
+
+  test('SYNC: the answer to the current question (not scored yet) counts in the live score', async () => {
+    seedQuestions('SYNC', 2, QS);
+    await send(1, 0, { answer: { optionText: 'الصلاة' } });
+    await progressCall(1, 999);
+    assert.equal(prog(1).score, 1);
+    assert.equal(server.judgedLiveScore(room(), prog(1), '1'), 1);
+  });
+});
+
+describe('finishTime and the +10 completion bonus use the server clock', () => {
+  test('ASYNC: the first to finish on the server gets +10, not the one whose app claims an early time', async () => {
+    seedQuestions('ASYNC', 2, [DB_COMPLETION]);
+    await send(2, 0, { answer: { optionText: 'الصلاة' }, timestamp: Date.now() });
+    await new Promise((r) => setTimeout(r, 5));
+    await send(1, 0, { answer: { optionText: 'الصلاة' }, timestamp: 1 }); // claims it finished in 1970
+    assert.ok(prog(2).finishTime < prog(1).finishTime);
+    assert.deepEqual([prog(1).completionBonus, prog(2).completionBonus], [0, 10]);
+  });
+
+  test('SYNC last question: finishTime = when the server saved each answer', async () => {
+    seedQuestions('SYNC', 2, [DB_COMPLETION]);
+    const t0 = Date.now();
+    await send(1, 0, { answer: { optionText: 'الصلاة' }, timestamp: 1 });
+    await send(2, 0, { answer: { optionText: 'الحج' }, timestamp: 2 });
+    assert.equal(room().status, 'completed');
+    assert.ok(prog(1).finishTime >= t0 && prog(2).finishTime >= t0);
+  });
+
+  test('end-room: finishTime from the saved answers (server time), never the app timestamp', async () => {
+    seedQuestions('SYNC', 2, [DB_COMPLETION]);
+    room().currentAnswers = { '1': { playerId: 1, isCorrect: true, basePoints: 1, timestamp: 1, serverTime: 5_000, questionIndex: 0 } };
+    room().timePerQuestion = 0;
+    await call({ action: 'end-room', roomId: 'r', playerId: 1 });
+    assert.equal(prog(1).finishTime, 5_000);
+    assert.ok(prog(2).finishTime > 5_000); // no answer: now
+  });
+
+  test('the advance and end-room writes change __v', async () => {
+    seedQuestions('SYNC', 2, QS);
+    room().playersProgress.__v = 'old';
+    await send(1, 0, { answer: { optionText: 'الصلاة' } });
+    const afterAnswer = room().playersProgress.__v;
+    assert.notEqual(afterAnswer, 'old');
+    await send(2, 0, { answer: { optionText: 'الصلاة' } });
+    assert.equal(room().currentQuestionIndex, 1);
+    assert.notEqual(room().playersProgress.__v, afterAnswer);
+    const beforeEnd = room().playersProgress.__v;
+    room().currentQuestionIndex = 3;
+    room().timePerQuestion = 0;
+    await call({ action: 'end-room', roomId: 'r', playerId: 1 });
+    assert.notEqual(room().playersProgress.__v, beforeEnd);
+  });
+});

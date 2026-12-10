@@ -394,6 +394,18 @@ async function loadRoomQuestions(room: any): Promise<any[]> {
   return ids.map((id) => byId.get(String(id)) || null)
 }
 
+/**
+ * A player's room points as judged by the server so far: base + bonus, plus (SYNC) the answer to the
+ * current question that is not scored yet.
+ */
+export function judgedLiveScore(room: any, p: any, pIdStr: string): number {
+  const judged = (Number(p?.basePoints) || 0) + (Number(p?.bonusPoints) || 0)
+  if ((room as any)?.transitionMode === 'ASYNC') return judged
+  const pending = ((room?.currentAnswers as any) || {})[pIdStr]
+  const current = room?.currentQuestionIndex ?? 0
+  return judged + (pending && pending.questionIndex === current ? Number(pending.pointsEarned) || 0 : 0)
+}
+
 /** A room's question count: questionCount, else its stored questions. */
 function roomTotalQuestions(room: any): number {
   const n = Number(room?.questionCount)
@@ -1202,7 +1214,8 @@ async function advanceRoomToNextQuestionTx(_tx: any, room: any, currentAnswers: 
   if (isFinished) {
     for (const [pIdStr, ans] of Object.entries(completeAnswers)) {
       if (isRoomPlayerKey(pIdStr) && finalProgress[pIdStr]) {
-        finalProgress[pIdStr].finishTime = Number(ans?.timestamp) || now
+        // Server clock (when the server saved the answer), never the app's timestamp
+        finalProgress[pIdStr].finishTime = Number(ans?.serverTime) || now
         finalProgress[pIdStr].progress = 100
       }
     }
@@ -1686,7 +1699,8 @@ async function handleEndRoom(req: VercelRequest, res: VercelResponse) {
     for (const [pIdStr, ans] of Object.entries(completeAnswers)) {
       if (!isRoomPlayerKey(pIdStr)) continue
       if (updatedProgress[pIdStr]) {
-        updatedProgress[pIdStr].finishTime = Number(ans?.timestamp) || now
+        // Server clock (when the server saved the answer), never the app's timestamp
+        updatedProgress[pIdStr].finishTime = Number(ans?.serverTime) || now
         updatedProgress[pIdStr].progress = 100
       }
     }
@@ -1739,11 +1753,16 @@ async function handleSubmitProgress(req: VercelRequest, res: VercelResponse) {
     const leaderboard = isFinished
       ? await loadRoomLeaderboard({ ...((room.playersProgress as any) || {}), [String(player.id)]: {} })
       : undefined
+    // The score sent by the app is not trusted: it may only add the room's audio questions (whose
+    // verses the app checks) to the points the server judged, up to their verses.
+    const sentScore = typeof score === 'number' && Number.isFinite(score) ? Math.floor(score) : null
+    const audioCap = sentScore !== null ? roomAudioCap(await loadRoomQuestions(room), room) : 0
     const saved = await updatePlayersProgress(room.id, (playersProgress, fresh) => {
       if (!playersProgress[player.id]) playersProgress[player.id] = { name: player.name }
       playersProgress[player.id].progress = progress
-      if (typeof score === 'number') {
-        playersProgress[player.id].score = score
+      if (sentScore !== null) {
+        const judged = judgedLiveScore(fresh, playersProgress[player.id], String(player.id))
+        playersProgress[player.id].score = audioCap > 0 ? Math.max(0, Math.min(sentScore, judged + audioCap)) : judged
       }
       finishedNow = false
       winner = null
