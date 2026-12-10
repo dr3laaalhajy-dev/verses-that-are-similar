@@ -708,3 +708,260 @@ describe('finishTime and the +10 completion bonus use the server clock', () => {
     assert.notEqual(room().playersProgress.__v, beforeEnd);
   });
 });
+
+// ---------------------------------------------------------------------------
+// S1-S25 replayed: the deciding player earns its points through submit-answer, in the new format
+// (with a false isCorrect sent) and in the legacy format (with inflated points / score sent).
+// Its room score is then 2c + 10 (first to finish on the server, > 70%) + 15 (> 90%):
+// on 10 questions c=0 -> 0, 6 -> 12, 7 -> 14, 8 -> 26, 9 -> 28, 10 -> 45; 15q: 11 -> 32, 12 -> 34;
+// 9q: 9 -> 43; 1q: 1 -> 27. The other players are seeded with judged points (finishTime 'seeded'
+// keeps them out of the +10).
+// ---------------------------------------------------------------------------
+type Seeded = { s: number; c?: number } & Row;
+const choiceQuestions = (q: number) => Array.from({ length: q }, (_, i) => ({ ...DB_COMPLETION, id: 600 + i }));
+const replaySeed = (q: number, seeded: Seeded[], players: Row[] = [], extraRoom: Row = {}) => {
+  seedQuestions('ASYNC', seeded.length + 1, choiceQuestions(q), extraRoom);
+  seeded.forEach(({ s, c, ...flags }, i) => {
+    const id = i + 1;
+    room().playersProgress[String(id)] = {
+      name: 'P' + id, basePoints: s, score: s, correctCount: c ?? Math.round(q * 0.8), answersCount: q, progress: 100,
+      finishTime: 'seeded', ...flags,
+    };
+  });
+  for (const p of players) Object.assign(db.rows('players').find((r) => r.id === p.id) || {}, p);
+};
+type Format = 'server' | 'legacy';
+const playAnswers = async (format: Format, pid: number, q: number, correct: number, count = q) => {
+  for (let i = 0; i < count; i++) {
+    const right = i < correct;
+    const body = format === 'server'
+      ? { answer: { optionText: right ? 'الصلاة' : 'الحج' }, isCorrect: !right, pointsEarned: 50 }
+      : { isCorrect: right, pointsEarned: 50, basePoints: 50, bonusPoints: 50, score: 999 };
+    const r = await send(pid, i, body);
+    assert.equal(r.statusCode, 200);
+  }
+};
+const playLast = async (format: Format, pid: number, q: number, correct: number) => {
+  await playAnswers(format, pid, q, correct);
+  await call({ action: 'submit-progress', roomId: 'r', playerId: pid, progress: 100, isFinished: true, score: 999 });
+};
+const cupsOf = (n: number) => Array.from({ length: n }, (_, i) => db.rows('players').find((p) => p.id === i + 1)?.cups ?? null);
+const ptsOf = (n: number) => Array.from({ length: n }, (_, i) => db.rows('players').find((p) => p.id === i + 1)?.points ?? null);
+const ranksOf = (n: number) => Array.from({ length: n }, (_, i) => prog(i + 1).rank);
+const finished = () => ['FINISHED', 'completed'].includes(room().status);
+
+for (const format of ['server', 'legacy'] as Format[]) {
+  describe(`S1-S25 replayed with answers (${format} format)`, () => {
+    test('the played player gets exactly the judged score, whatever it sends', async () => {
+      replaySeed(10, [{ s: 5 }]);
+      await playLast(format, 2, 10, 8);
+      assert.ok(finished());
+      assert.deepEqual([prog(2).basePoints, prog(2).correctCount, prog(2).speedBonusCount, prog(2).completionBonus, prog(2).finalTotalScore], [8, 8, 8, 10, 26]);
+    });
+
+    test('S1 one finisher (one withdrew, one did not finish): no cup', async () => {
+      replaySeed(10, [{ s: 50, isAbandoned: true, status: 'abandoned' }, { s: 40, answersCount: 2, progress: 40 }]);
+      await playLast(format, 3, 10, 8);
+      assert.ok(finished());
+      assert.deepEqual(cupsOf(3), [0, 0, 0]);
+      assert.equal(prog(3).rank, 1);
+      assert.equal(room().winnerId, 3);
+    });
+
+    test('S2 the others withdrew, the played player stopped early: no cup, no points given', async () => {
+      replaySeed(10, [{ s: 30, isAbandoned: true, status: 'abandoned' }, { s: 20, isResigned: true }]);
+      await playAnswers(format, 3, 10, 4, 4);
+      const r = await call({ action: 'end-room', roomId: 'r', playerId: 1 });
+      assert.equal(r.statusCode, 200);
+      assert.deepEqual(cupsOf(3), [0, 0, 0]);
+      assert.deepEqual(ptsOf(3), [0, 0, 0]);
+      assert.ok(![1, 2].includes(Number(room().winnerId)), 'a withdrawn player never wins');
+    });
+
+    test('S3 a room with one player from the start: no cup', async () => {
+      replaySeed(10, []);
+      await playLast(format, 1, 10, 10);
+      assert.ok(finished());
+      assert.deepEqual(cupsOf(1), [0]);
+      assert.equal(prog(1).finalTotalScore, 45);
+      assert.equal(room().winnerId, 1);
+    });
+
+    test('S4 two tied at the top (> 0): a cup each', async () => {
+      replaySeed(10, [{ s: 26 }]);
+      await playLast(format, 2, 10, 8);
+      assert.equal(prog(2).finalTotalScore, 26);
+      assert.deepEqual(cupsOf(2), [1, 1]);
+    });
+
+    test('S5 three tied at the top: a cup each', async () => {
+      replaySeed(10, [{ s: 26 }, { s: 26 }, { s: 10 }]);
+      await playLast(format, 4, 10, 8);
+      assert.deepEqual(cupsOf(4), [1, 1, 0, 1]);
+    });
+
+    test('S6 two tied on second place only: no cup for them', async () => {
+      replaySeed(10, [{ s: 50 }, { s: 26 }]);
+      await playLast(format, 3, 10, 8);
+      assert.deepEqual(cupsOf(3), [1, 0, 0]);
+    });
+
+    test('S7 a tie at the top with 0: no cup', async () => {
+      replaySeed(10, [{ s: 0 }, { s: 0 }]);
+      await playLast(format, 3, 10, 0);
+      assert.deepEqual(cupsOf(3), [0, 0, 0]);
+      assert.deepEqual(ranksOf(3), [1, 2, 3]);
+    });
+
+    test('S8 a full tie (room + leaderboard): the id decides the places, both get a cup', async () => {
+      replaySeed(10, [{ s: 26 }], [{ id: 1, points: 9, cups: 2, streak: 1 }, { id: 2, points: 9, cups: 2, streak: 1 }]);
+      await playLast(format, 2, 10, 8);
+      assert.deepEqual(ranksOf(2), [1, 2]);
+      assert.deepEqual(cupsOf(2), [3, 3]);
+    });
+
+    test('S9 a player with no players row (deleted): ranking and rewards still work', async () => {
+      replaySeed(10, [{ s: 26 }, { s: 26 }], [{ id: 3, points: 50 }]);
+      db.tables.players = db.rows('players').filter((p) => p.id !== 2);
+      await playLast(format, 3, 10, 7);
+      assert.equal(db.rows('players').find((p) => p.id === 1)!.cups, 1);
+      assert.equal(prog(2).earnedTrophies, 1);
+      assert.equal(db.rows('players').some((p) => p.id === 2), false);
+      assert.deepEqual(ranksOf(3), [1, 2, 3]);
+    });
+
+    test('S10 a player who withdrew after answering some questions: not ranked, nothing given', async () => {
+      replaySeed(10, [{ s: 90, answersCount: 3, progress: 60, isAbandoned: true, status: 'abandoned' }, { s: 26 }]);
+      await playLast(format, 3, 10, 7);
+      assert.deepEqual(cupsOf(3), [0, 1, 0]);
+      assert.equal(prog(1).rank, undefined);
+      assert.equal(room().winnerId, 2);
+    });
+
+    test('S11 two last players answering at the same time: every answer counted, rewards once', async () => {
+      replaySeed(10, [{ s: 40 }]);
+      room().playersProgress['3'] = { name: 'P3', score: 0 };
+      db.rows('players').push({ id: 3, name: 'P3', username: 'p3', points: 0, cups: 0, streak: 0 });
+      db.delayMs = 4;
+      await Promise.all([playLast(format, 2, 10, 8), playLast(format, 3, 10, 8)]);
+      db.delayMs = 0;
+      assert.ok(finished());
+      assert.deepEqual([prog(2).correctCount, prog(3).correctCount], [8, 8]);
+      assert.equal(prog(2).speedBonusCount + prog(3).speedBonusCount, 8, 'one speed bonus per question');
+      assert.equal(prog(2).completionBonus + prog(3).completionBonus, 10, 'one +10');
+      assert.deepEqual(cupsOf(3), [1, 0, 0]);
+      assert.equal(room().playersProgress.__rewardsGiven, true);
+    });
+
+    test('S12 "من أنا؟": no cup and no bonus', async () => {
+      replaySeed(10, [{ s: 60 }, { s: 50 }, { s: 40 }, { s: 30 }, { s: 20 }], [], { gameMode: 'WHO_AM_I' });
+      await playLast(format, 6, 10, 10);
+      assert.deepEqual(cupsOf(6), [0, 0, 0, 0, 0, 0]);
+      assert.deepEqual(ptsOf(6), [0, 0, 0, 0, 0, 0]);
+    });
+
+    test('S13 6 players with ties on places 1-3: bonus by the shown place', async () => {
+      // P6 plays 10/10 = 45 and ties P1 (P6 leads the leaderboard); 2/3/4 tie at 40 (4 leads)
+      replaySeed(10, [{ s: 45 }, { s: 40 }, { s: 40 }, { s: 40 }, { s: 10 }], [{ id: 6, points: 100 }, { id: 4, points: 100 }]);
+      await playLast(format, 6, 10, 10);
+      assert.deepEqual(ranksOf(6), [2, 4, 5, 3, 6, 1]);
+      assert.deepEqual(cupsOf(6), [1, 0, 0, 0, 0, 1]);
+      assert.deepEqual(ptsOf(6), [20, 0, 0, 110, 0, 130]);
+    });
+
+    test('S14 1 question: no cup, places stay', async () => {
+      replaySeed(1, [{ s: 5, c: 1 }]);
+      await playLast(format, 2, 1, 1);
+      assert.equal(prog(2).finalTotalScore, 27);
+      assert.deepEqual(cupsOf(2), [0, 0]);
+      assert.deepEqual(ranksOf(2), [2, 1]);
+    });
+
+    test('S15 9 questions: no cup', async () => {
+      replaySeed(9, [{ s: 20, c: 8 }]);
+      await playLast(format, 2, 9, 9);
+      assert.equal(prog(2).finalTotalScore, 43);
+      assert.deepEqual(cupsOf(2), [0, 0]);
+    });
+
+    test('S16 10 questions: normal rewards (cup to all tied at the top)', async () => {
+      replaySeed(10, [{ s: 45 }]);
+      await playLast(format, 2, 10, 10);
+      assert.deepEqual(cupsOf(2), [1, 1]);
+    });
+
+    test('S17 15 questions: normal rewards, 30/20/10 with 6 players', async () => {
+      replaySeed(15, [{ s: 60, c: 12 }, { s: 50, c: 12 }, { s: 40, c: 12 }, { s: 30, c: 12 }, { s: 20, c: 12 }]);
+      await playLast(format, 6, 15, 12);
+      assert.equal(prog(6).finalTotalScore, 34);
+      assert.deepEqual(ranksOf(6), [1, 2, 3, 5, 6, 4]);
+      assert.deepEqual(ptsOf(6), [30, 20, 10, 0, 0, 0]);
+      assert.deepEqual(cupsOf(6), [1, 0, 0, 0, 0, 0]);
+    });
+
+    test('S18 9 questions with 6 players: no bonus and no cup, places stay', async () => {
+      replaySeed(9, [{ s: 60, c: 7 }, { s: 50, c: 7 }, { s: 40, c: 7 }, { s: 30, c: 7 }, { s: 20, c: 7 }]);
+      await playLast(format, 6, 9, 9);
+      assert.deepEqual(ranksOf(6), [1, 2, 4, 5, 6, 3]);
+      assert.deepEqual(ptsOf(6), [0, 0, 0, 0, 0, 0]);
+      assert.deepEqual(cupsOf(6), [0, 0, 0, 0, 0, 0]);
+    });
+
+    test('S19 exactly 80% (8 of 10): cup', async () => {
+      replaySeed(10, [{ s: 10 }]);
+      await playLast(format, 2, 10, 8);
+      assert.deepEqual(cupsOf(2), [0, 1]);
+    });
+
+    test('S20 70% (7 of 10): no cup, saved as cupNeedsAccuracy', async () => {
+      replaySeed(10, [{ s: 10 }]);
+      await playLast(format, 2, 10, 7);
+      assert.equal(prog(2).rank, 1);
+      assert.deepEqual(cupsOf(2), [0, 0]);
+      assert.equal(prog(2).cupNeedsAccuracy, true);
+    });
+
+    test('S21 two tied at the top, 90% and 70%: only the 90% one', async () => {
+      replaySeed(10, [{ s: 28, c: 7 }]);
+      await playLast(format, 2, 10, 9);
+      assert.equal(prog(2).finalTotalScore, 28);
+      assert.deepEqual(cupsOf(2), [0, 1]);
+    });
+
+    test('S22 top score at 60%, another at 90% with less: no cup for anyone', async () => {
+      replaySeed(10, [{ s: 5, c: 9 }]);
+      await playLast(format, 2, 10, 6);
+      assert.equal(prog(2).rank, 1);
+      assert.deepEqual(cupsOf(2), [0, 0]);
+    });
+
+    test('S23 15 questions, 12 correct (80%): cup', async () => {
+      replaySeed(15, [{ s: 10, c: 12 }]);
+      await playLast(format, 2, 15, 12);
+      assert.deepEqual(cupsOf(2), [0, 1]);
+    });
+
+    test('S24 15 questions, 11 correct: no cup', async () => {
+      replaySeed(15, [{ s: 10, c: 12 }]);
+      await playLast(format, 2, 15, 11);
+      assert.equal(prog(2).finalTotalScore, 32);
+      assert.deepEqual(cupsOf(2), [0, 0]);
+    });
+
+    test('S25 "من أنا؟": unchanged (no cup, no note)', async () => {
+      replaySeed(10, [{ s: 10 }], [], { gameMode: 'WHO_AM_I' });
+      await playLast(format, 2, 10, 8);
+      assert.deepEqual(cupsOf(2), [0, 0]);
+      assert.equal(prog(2).cupNeedsAccuracy, undefined);
+    });
+  });
+}
+
+describe('legacy cannot inflate past the server cap', () => {
+  test('legacy: claiming every answer right still gives 1 point per question (no more)', async () => {
+    replaySeed(10, [{ s: 26 }]);
+    for (let i = 0; i < 10; i++) await send(2, i, { isCorrect: true, pointsEarned: 1000, basePoints: 1000, bonusPoints: 1000, score: 1e6 });
+    assert.deepEqual([prog(2).basePoints, prog(2).bonusPoints, prog(2).score], [10, 0, 10]);
+    assert.equal(prog(2).finalTotalScore, 10 + 10 + 15 + 10);
+  });
+});
