@@ -116,7 +116,7 @@ import { getBestSubsequenceMatch, getSpeedQuestionDuration } from "../utils/chal
 import { correctOptionIndexes, isChosenOptionCorrect, optionText } from '../../api/_lib/optionMatch';
 import { deleteTwoOptions, deleteTwoTargets, mergeRoomRow, roomQuestionList, roomQuestionMode, roomResumeIndex, sendRoomAnswer } from '../lib/roomUi';
 import { shuffled as shuffleList } from '../lib/shuffle';
-import { choiceAnswer, progressScoreField, surahAnswer } from '../lib/roomAnswer';
+import { choiceAnswer, progressScoreField, serverAnswerVerdict, surahAnswer, verdictCorrection } from '../lib/roomAnswer';
 import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
 import { achievementStyles } from "../constants/appConstants";
 import {
@@ -990,6 +990,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       onAccepted,
       resync: () => roomResyncRef.current('stale'),
     }));
+  };
+
+  /**
+   * The server is the judge: when its reply holds its verdict on this answer, the session tallies
+   * (score, right / wrong, the answer's line in the review) follow it. The immediate right / wrong
+   * shown on screen stays the local one; without a verdict in the reply nothing changes.
+   */
+  const applyServerVerdict = (data: any, qIndex: number, question: any, local: { isCorrect: boolean; points: number }) => {
+    const verdict = serverAnswerVerdict(data, playerName, playerUsername, qIndex);
+    const fix = verdictCorrection(verdict, local);
+    if (!fix || !verdict) return;
+    if (fix.points) setSessionScore(prev => Math.max(0, prev + fix.points));
+    if (fix.correct) {
+      setSessionCorrect(prev => Math.max(0, prev + fix.correct));
+      setSessionWrong(prev => Math.max(0, prev - fix.correct));
+    }
+    setSessionMistakes(prev => prev.map(m => (m?.challenge === question
+      ? { ...m, isFullyCorrect: verdict.isCorrect, pointsEarned: verdict.pointsEarned }
+      : m)));
   };
   const roomResyncInFlightRef = useRef(false);
   const prevParticipantsCount = useRef<number>(0);
@@ -5776,6 +5795,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           })).then(({ data }) => {
             if (data && data.status && isCurrentRoomResponse(data)) {
               setRoom(data);
+              applyServerVerdict(data, currentChallengeIndex, currentQuestion, { isCorrect, points: isCorrect && !away ? 1 : 0 });
             }
           });
 
@@ -5800,6 +5820,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }, (data) => {
           if (data && data.status && isCurrentRoomResponse(data)) {
             setRoom(data);
+            applyServerVerdict(data, room.currentQuestionIndex ?? currentChallengeIndex, currentQuestion, { isCorrect, points: isCorrect && !away ? 1 : 0 });
             if (!isLastQ && data.currentQuestionIndex !== undefined && data.currentQuestionIndex > currentChallengeIndex) {
               resetQuestionUIState(data.currentQuestionIndex, data);
             }
@@ -5984,6 +6005,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         })).then(({ data }) => {
           if (data && data.status && isCurrentRoomResponse(data)) {
             setRoom(data);
+            applyServerVerdict(data, currentChallengeIndex, currentQuestion, { isCorrect: isFullyCorrect, points: questionScore });
           }
         });
 
@@ -6009,6 +6031,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }, (data) => {
         if (data && data.status && isCurrentRoomResponse(data)) {
           setRoom(data);
+          applyServerVerdict(data, room.currentQuestionIndex ?? currentChallengeIndex, currentQuestion, { isCorrect: isFullyCorrect, points: questionScore });
           if (!isLastQ && data.currentQuestionIndex !== undefined && data.currentQuestionIndex > currentChallengeIndex) {
             resetQuestionUIState(data.currentQuestionIndex, data);
           }

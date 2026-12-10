@@ -146,3 +146,15 @@ describe('syncGroupProgress: no points sent (audio rooms excepted)', () => {
     assert.deepEqual(progressScoreField([{ type: 'AUDIO' }], {}, 0), { score: 0 });
   });
 });
+
+describe('the server verdict in the reply is used when present', () => {
+  test('choice and surah answers apply it after the room reply (ASYNC and SYNC)', () => {
+    for (const fn of ['handleConfirmAnswer', 'handleSubmitSurah']) {
+      const calls = fnSource(fn).match(/applyServerVerdict\(data, /g) || [];
+      assert.equal(calls.length, 2, fn);
+    }
+    const helper = fnSource('applyServerVerdict');
+    assert.ok(helper.includes('serverAnswerVerdict(data, playerName, playerUsername, qIndex)'));
+    assert.ok(helper.includes('if (!fix || !verdict) return;'));
+  });
+});
