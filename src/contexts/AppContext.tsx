@@ -80,7 +80,6 @@ import { router } from '../services/router';
 import { normalizeArabicText, normalizeSurahName, getSimilarity, convertArabicNumbersToEnglish } from '../utils/arabic';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
 import { motion, AnimatePresence } from 'framer-motion';
-import { GoogleGenAI } from '@google/genai';
 import { supabase } from '../services/supabase';
 import { joinRoomChannel, sendRoomBroadcast } from '../lib/roomChannel';
 import { createAwayTracker, AWAY_NO_SCORE_MS, ABSENT_WAIT_MS, type AwayTracker } from '../lib/roomRules';
@@ -2002,11 +2001,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [bestScores, setBestScores] = useState<Record<string, number>>({});
   const [selectedOption, setSelectedOption] = useState<any>(null);
   const [difficulty, setDifficulty] = useState<Difficulty>((localStorage.getItem('quran_game_difficulty') as Difficulty) || 'medium');
-
-  // AI Explanation State
-  const [showExplanation, setShowExplanation] = useState(false);
-  const [isExplaining, setIsExplaining] = useState(false);
-  const [explanationText, setExplanationText] = useState('');
 
   const { width, height } = useWindowSize();
 
@@ -7162,38 +7156,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return pageVerses[0]?.surahName || '...';
   }, [pageVerses]);
 
-  const handleExplain = async () => {
-    setShowExplanation(true);
-    if (explanationText) return;
-
-    setIsExplaining(true);
-    try {
-      const ai = new GoogleGenAI((import.meta as any).env.VITE_GEMINI_API_KEY || '');
-
-      const versesList = targetVerses.map(v => `- سورة ${v.surah}: ${v.text}`).join('\n');
-      const prompt = `أنا أقوم ببناء تطبيق لحفظ القرآن الكريم وتحديداً المتشابهات.
-الآيات التالية تبدأ جميعها بـ "${KEYWORD}":
-${versesList}
-
-يرجى تقديم شرح مختصر ومفيد (في حدود 3-4 فقرات) يوضح:
-1. لماذا تتشابه هذه الآيات (السياق العام).
-2. كيف يمكن للحافظ التمييز بينها (الضوابط أو العلامات المميزة لكل سورة).
-استخدم لغة عربية فصحى مبسطة ومشجعة.`;
-
-      const response = await ai.models.generateContent({
-        model: "gemini-3-flash-preview",
-        contents: prompt,
-      });
-
-      setExplanationText(response.text || "عذراً، لم أتمكن من توليد الشرح.");
-    } catch (error) {
-      console.error("Error generating explanation:", error);
-      setExplanationText("حدث خطأ أثناء الاتصال بالذكاء الاصطناعي. يرجى المحاولة لاحقاً.");
-    } finally {
-      setIsExplaining(false);
-    }
-  };
-
   // Helpers for modals and sub-components
   const [selectedActionAyah, setSelectedActionAyah] = useState<any>(null);
   const [actionSheetPosition, setActionSheetPosition] = useState<{ x: number; y: number } | null>(null);
@@ -7364,10 +7326,6 @@ ${versesList}
     bestScores, setBestScores,
     difficulty, setDifficulty,
     handleDifficultyChange,
-    showExplanation, setShowExplanation,
-    explanationText, setExplanationText,
-    isExplaining, setIsExplaining,
-    handleExplain,
     isSpeedMode, setIsSpeedMode,
     speedTimeLeft, setSpeedTimeLeft,
     speedQuestionTime: speedTimeLeft, setSpeedQuestionTime: setSpeedTimeLeft,
