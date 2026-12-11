@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import fs from 'fs';
-import { defineConfig, loadEnv, Plugin } from 'vite';
+import { defineConfig, Plugin } from 'vite';
 import dotenv from 'dotenv';
 
 // npm run dev:test (scripts/dev-test.mjs) sets MATIN_DEV_TEST=1 and passes the checked matin-test
@@ -158,15 +158,11 @@ function apiServerPlugin(): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
-  const env = DEV_TEST ? {} as Record<string, string> : loadEnv(mode, '.', '');
+export default defineConfig(() => {
   return {
     // dev:test: the browser gets VITE_* only from the checked environment, never from .env files.
     ...(DEV_TEST ? { envDir: path.resolve(__dirname, 'scripts/dev-test') } : {}),
     plugins: [react(), tailwindcss(), apiServerPlugin()],
-    define: {
-      'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
-    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
