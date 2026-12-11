@@ -8,7 +8,7 @@ import type { GuideTopic } from './types';
 
 export const START_GUIDE: GuideTopic = {
   id: 'start',
-  icon: 'home',
+  icon: 'rocket',
   title: 'البداية',
   subtitle: 'الحساب والتنقل داخل التطبيق',
   sections: [
