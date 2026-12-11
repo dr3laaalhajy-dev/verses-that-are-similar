@@ -1,6 +1,7 @@
 /**
- * "دليل التحدي الجماعي" (src/content/groupGuide.ts): sections, numbers from the server rules,
- * no audio challenge, and the guide button on the three group screens.
+ * "دليل التحدي الجماعي" (src/content/guide/group.ts, the group topic of "دليل متين"): sections,
+ * numbers from the server rules, no audio challenge, and the guide button on the group screens.
+ * The shared window (src/components/guide/GuideModal.tsx) is checked in tests/app-guide.test.ts.
  *   node --import tsx --experimental-test-module-mocks --test tests/group-guide.test.ts
  */
 import { describe, test } from 'node:test';
@@ -49,8 +50,8 @@ describe('group guide content', () => {
   });
 
   test('the source imports the constants instead of writing them', () => {
-    const src = read('src/content/groupGuide.ts');
-    assert.match(src, /from '\.\.\/\.\.\/api\/_lib\/roomRanking'/);
+    const src = read('src/content/guide/group.ts');
+    assert.match(src, /from '\.\.\/\.\.\/\.\.\/api\/_lib\/roomRanking'/);
     for (const name of ['ROOM_MIN_QUESTIONS_FOR_REWARDS', 'ROOM_MIN_ACCURACY_FOR_CUP', 'ROOM_RANK_BONUS', 'ROOM_BONUS_MIN_PLAYERS']) {
       assert.match(src, new RegExp(`\\b${name}\\b`));
     }
@@ -72,6 +73,7 @@ describe('group guide content', () => {
     assert.doesNotMatch(allText(), emoji);
     for (const s of GROUP_GUIDE_SECTIONS) assert.doesNotMatch(s.icon, emoji, s.id);
     assert.doesNotMatch(read('src/components/GroupGuideModal.tsx'), emoji);
+    assert.doesNotMatch(read('src/components/guide/GuideModal.tsx'), emoji);
   });
 
   test('speed bonus: the first correct answer only (as the server)', () => {
@@ -105,14 +107,16 @@ describe('group screens', () => {
     for (const page of ['src/pages/GroupCreatePage.tsx', 'src/pages/GroupWaitingPage.tsx', 'src/pages/GroupGameResultsPage.tsx']) {
       assert.match(read(page), /<GroupGuideButton\b/, page);
     }
-    const modal = read('src/components/GroupGuideModal.tsx');
-    assert.match(modal, /GROUP_GUIDE_SECTIONS/);
+    // the group window is the shared guide window on the group topic
+    assert.match(guideSrc, /<GuideModal isOpen=\{isOpen\} onClose=\{onClose\} topicId="group" \/>/);
+    assert.match(guideSrc, /<GuideButton topicId="group"/);
+    const modal = read('src/components/guide/GuideModal.tsx');
     assert.match(modal, /dir="rtl"/);
     assert.match(modal, /aria-expanded/);
   });
 
   test('a centered dialog above every layer, with an icon per section', () => {
-    const modal = read('src/components/GroupGuideModal.tsx');
+    const modal = read('src/components/guide/GuideModal.tsx');
     assert.match(modal, /fixed inset-0 z-\[100050\] flex items-center justify-center/);
     assert.doesNotMatch(modal, /items-end|rounded-t-3xl|bg-gradient/);
     assert.match(modal, /max-h-\[85vh\]/);
@@ -123,7 +127,7 @@ describe('group screens', () => {
     assert.match(modal, /from 'lucide-react'/);
     // higher than every other z-index in the app (header, floating buttons, banners)
     const files = (readdirSync(new URL('../src', import.meta.url), { recursive: true }) as string[])
-      .filter((f) => /\.(tsx?|css)$/.test(f) && !f.endsWith('GroupGuideModal.tsx'));
+      .filter((f) => /\.(tsx?|css)$/.test(f) && !f.endsWith('GuideModal.tsx'));
     const zs = files.flatMap((f) => [...read(`src/${f}`).matchAll(/z-\[(\d+)\]|zIndex: ?(\d+)/g)].map((m) => Number(m[1] || m[2])));
     assert.ok(zs.length > 0);
     assert.ok(zs.every((z) => z < 100050), String(Math.max(...zs)));
