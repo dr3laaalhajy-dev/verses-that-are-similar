@@ -11,7 +11,8 @@ export type GuideIcon =
   | 'connection' | 'host' | 'timer' | 'kicked' | 'again' | 'faq'
   | 'home' | 'login' | 'compass' | 'device' | 'search' | 'requests' | 'profile' | 'mail'
   | 'user' | 'key' | 'image' | 'frame' | 'bell' | 'shield' | 'trash'
-  | 'flame' | 'gift' | 'calendar' | 'medal' | 'mushaf' | 'pages';
+  | 'flame' | 'gift' | 'calendar' | 'medal' | 'mushaf' | 'pages'
+  | 'speed' | 'freeze' | 'quiz' | 'store' | 'coins' | 'ranking' | 'target';
 
 /** One collapsible section: a title and its lines. */
 export interface GuideSection {
