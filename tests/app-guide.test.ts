@@ -221,9 +221,28 @@ describe('phase 4 topics: solo challenges, points', () => {
 
   test('room rewards: answer points and place bonus reach the balance, other bonuses do not', () => {
     const text = topicText(POINTS_GUIDE);
+    const ctx = read('src/contexts/AppContext.tsx');
+    const score = read('api/player-score.ts');
+    // Answer points: sent per answer by addPoint without roomId, so player-score adds them.
+    assert.ok(text.includes('نقاط إجاباتك الصحيحة تُضاف إلى رصيدك أثناء اللعب'));
+    assert.match(ctx, /addPoint\(\{ challengeId: currentQuestion\?\.id, roomId: room\?\.id \}\);/);
+    assert.match(ctx, /addPoint\(\{ challengeId: currentQuestion\?\.id, roomId: room\?\.id, points: questionScore \}\);/);
+    assert.match(ctx, /fetch\('\/api\/player-score', \{[\s\S]{0,200}?points: pts,[\s\S]{0,400}?challengeId: metadata\?\.roomId \? undefined : metadata\?\.challengeId\s*\}\)/);
+    assert.doesNotMatch(ctx.slice(ctx.indexOf('const addPoint = useCallback'), ctx.indexOf('const addPoint = useCallback') + 1500), /roomId: metadata/);
+    assert.match(score, /if \(roomId\) \{[\s\S]{0,300}?Room scores are saved by \/api\/1v1/);
+    assert.match(score, /updateData\.points = Number\(player\.points \|\| 0\) \+ award;/);
+    // Place bonus: written to players.points by the server.
     for (const b of ROOM_RANK_BONUS) assert.ok(text.includes(`+${b}`), String(b));
+    assert.ok(text.includes('تُضاف إلى رصيدك إذا أنهى'));
     assert.match(one, /grantRoomReward\(targetId, earnedTrophy, bonusPoints\)/);
     assert.match(one, /const bonusPoints = player\.rankBonus;/);
+    assert.match(one, /if \(points > 0\) updateData\.points = \(p\.points \|\| 0\) \+ points;/);
+    // Speed / first finish / mastery: only in the room's progress (finalTotalScore), never players.points.
+    assert.match(one, /pData\.finalTotalScore = basePts \+ bonusPts \+ \(pData\.speedBonusCount \|\| 0\) \+ \(pData\.accuracyBonus \|\| 0\) \+ \(pData\.completionBonus \|\| 0\)/);
+    // The only writes of players.points in 1v1: the room reward (place bonus) and the power-up price.
+    assert.deepEqual(one.match(/updateData\.points = [^;]+;/g), ['updateData.points = (p.points || 0) + points;']);
+    assert.deepEqual(one.match(/\.update\(\{[^}]*\bpoints\b[^}]*\}\)/g), ['.update({ points: remainingPoints })']);
+    assert.doesNotMatch(ctx, /addPoint\([^)]*(speedBonus|accuracyBonus|completionBonus)/);
     assert.ok(text.includes('تُحسب في ترتيب الغرفة فقط'));
   });
 
@@ -236,10 +255,12 @@ describe('phase 4 topics: solo challenges, points', () => {
     for (const literal of ['80%', '+30', '10 أسئلة']) assert.ok(!src.includes(literal), literal);
   });
 
-  test('leaderboard: weights in words only, never the hidden score or its numbers', () => {
+  test('leaderboard: what the order depends on, never the weights or the hidden score', () => {
     assert.ok(TROPHY_WEIGHT > 1 && STREAK_WEIGHT > 1);
     const text = topicText(POINTS_GUIDE);
-    assert.ok(text.includes('وزن أكبر من النقطة الواحدة'));
+    assert.ok(text.includes('الترتيب يعتمد على نقاطك وكؤوسك وسلسلتك.'));
+    assert.ok(!text.includes('وزن'));
+    assert.ok(text.includes('عند التساوي يتقدّم الأكثر كؤوساً، ثم الأطول سلسلة، ثم الأكثر نقاطاً.'));
     assert.ok(!text.includes(`${TROPHY_WEIGHT} نقطة`) && !text.includes(`× ${STREAK_WEIGHT}`));
     assert.ok(text.includes('أفضل 10 لاعبين'));
     assert.match(read('api/player-score.ts'), /allSorted\.slice\(0, 10\)/);
@@ -262,16 +283,17 @@ describe('phase 5 topic: achievements', () => {
     assert.ok(text.includes('يُحفظ على جهازك'), 'says that some progress is local');
   });
 
-  test('quiz pass mark and groups per certificate are the quiz numbers', () => {
-    assert.match(quiz, /const isPassed = finalScore >= 12;/);
-    assert.match(quiz, /const wrongAnswers = Math\.max\(0, 20 - finalScore\);/);
-    assert.match(quiz, /const maxGroups = isSeerah \? 3 : 5;/);
+  test('seerah / general certificates: where they come from and that they stay, no pass rule', () => {
+    const section = ACHIEVEMENTS_GUIDE.sections.find((s) => s.id === 'quiz-certificates')!;
+    assert.deepEqual(section.items, [
+      'تُكسبان من «تحدي معلومات إسلامية».',
+      'الشهادة لا تُسحب منك بعد الحصول عليها.',
+    ]);
     const text = topicText(ACHIEVEMENTS_GUIDE);
-    assert.ok(text.includes('كل مجموعة 20 سؤالاً، وتنجح فيها إذا أجبت 12 إجابة صحيحة أو أكثر'));
-    assert.ok(text.includes('المجموعات الثلاث') && text.includes('المجموعات الخمس'));
-    // the frame flag path agrees with the certificate path (after the last group)
-    assert.match(quiz, /if \(isSeerah && newProgress\.easy > 3\) updateData\.seerahCompleted = true;/);
-    assert.match(quiz, /if \(isGeneral && newProgress\.easy > 5\) updateData\.generalCompleted = true;/);
+    for (const word of ['12 إجابة', 'المجموعات الثلاث', 'المجموعات الخمس', 'تنجح فيها']) assert.ok(!text.includes(word), word);
+    // "never taken away": the server only turns the flags on.
+    assert.match(read('api/player-score.ts'), /seerah\/general\s+false -> true only/);
+    assert.ok(quiz.length > 0);
   });
 
   test('frames: the names shown in settings, and only a certificate the player has', () => {
@@ -289,8 +311,8 @@ describe('phase 6 topics: home, library', () => {
     assert.deepEqual(LIBRARY_GUIDE.sections.map((s) => s.id), ['mushaf', 'adhkar', 'hadith', 'book', 'encyclopedia']);
   });
 
-  test('no visual library yet (its videos do not play)', () => {
-    const text = [HOME_GUIDE, LIBRARY_GUIDE].map((t) => [t.title, t.subtitle, topicText(t)].join('\n')).join('\n');
+  test('no visual library anywhere in the guide (its videos do not play)', () => {
+    const text = GUIDE_TOPICS.map((t) => [t.title, t.subtitle, topicText(t)].join('\n')).join('\n');
     for (const word of ['المرئية', 'فيديو', 'مقاطع', 'المرئيات']) assert.ok(!text.includes(word), word);
   });
 
@@ -381,5 +403,18 @@ describe('guide window', () => {
     assert.match(modal, /setPickedId\(null\)/);
     assert.match(modal, /aria-expanded/);
     assert.match(modal, /aria-modal="true"/);
+  });
+});
+
+describe('fix-guide-text', () => {
+  test('notifications: no wird reminder (its settings window has no button)', () => {
+    const section = ACCOUNT_GUIDE.sections.find((s) => s.id === 'notifications')!;
+    assert.deepEqual(section.items, ['فعّل الإشعارات على جهازك ليصلك التذكير بالأذكار والمسابقات.']);
+    assert.ok(!section.items.join(' ').includes('الورد'));
+  });
+
+  test('the start topic lists the library without the visual library', () => {
+    const nav = START_GUIDE.sections.find((s) => s.id === 'navigation')!.items.join(' ');
+    assert.ok(nav.includes('المكتبة: المصحف، حصن المسلم، الأربعون النووية، كتاب المتشابهات، الموسوعة.'));
   });
 });
