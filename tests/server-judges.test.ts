@@ -846,7 +846,9 @@ for (const format of ['server', 'legacy'] as Format[]) {
       await playLast(format, 6, 10, 10);
       assert.deepEqual(ranksOf(6), [2, 4, 5, 3, 6, 1]);
       assert.deepEqual(cupsOf(6), [1, 0, 0, 0, 0, 1]);
-      assert.deepEqual(ptsOf(6), [20, 0, 0, 110, 0, 130]);
+      // P6 (100 before): +30 place, +35 to the balance (10 speed, +10 first finish, +15 mastery)
+      assert.equal(prog(6).balanceBonus, 35);
+      assert.deepEqual(ptsOf(6), [20, 0, 0, 110, 0, 165]);
     });
 
     test('S14 1 question: no cup, places stay', async () => {
@@ -875,7 +877,9 @@ for (const format of ['server', 'legacy'] as Format[]) {
       await playLast(format, 6, 15, 12);
       assert.equal(prog(6).finalTotalScore, 34);
       assert.deepEqual(ranksOf(6), [1, 2, 3, 5, 6, 4]);
-      assert.deepEqual(ptsOf(6), [30, 20, 10, 0, 0, 0]);
+      // P6 is 4th (no place bonus) but its 12 speed + 10 first finish reach the balance
+      assert.equal(prog(6).balanceBonus, 22);
+      assert.deepEqual(ptsOf(6), [30, 20, 10, 0, 0, 22]);
       assert.deepEqual(cupsOf(6), [1, 0, 0, 0, 0, 0]);
     });
 

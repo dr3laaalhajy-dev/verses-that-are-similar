@@ -1075,6 +1075,7 @@ function markRoomRanks(room: any, progress: Record<string, any>, leaderboard: Ma
     progress[pKey].earnedTrophies = player.earnedTrophies;
     progress[pKey].cupNeedsAccuracy = player.cupNeedsAccuracy;
     progress[pKey].rankBonus = player.rankBonus;
+    progress[pKey].balanceBonus = player.balanceBonus;
     progress[pKey].isEligibleForBonus = player.isEligibleForBonus;
     progress[pKey].finalTotalPoints = (player.score || 0) + player.rankBonus;
   }
@@ -1105,7 +1106,9 @@ async function claimRoomRewards(room: any, progress: Record<string, any>): Promi
  *   - +1 cup to every finisher with the top room score, when the room has 10+ questions, 2+
  *     players finished and the top score is above 0 (ties at the top all get one).
  *   - 6+ finishers: +30 / +20 / +10 points for the shown places 1 / 2 / 3 (not for a score of 0).
- * Saves rank, earnedTrophies, rankBonus, isEligibleForBonus in playersProgress so every screen
+ *   - Same condition: every finisher's speed + first finish + mastery bonuses (balanceBonus), in
+ *     the same write as the place bonus.
+ * Saves rank, earnedTrophies, rankBonus, balanceBonus, isEligibleForBonus in playersProgress so every screen
  * shows exactly what was given. "من أنا؟" rooms get nothing here.
  */
 async function applyRoomTrophies(
@@ -1127,7 +1130,7 @@ async function applyRoomTrophies(
   for (const player of ranked) {
     const targetId = player.id;
     const earnedTrophy = player.earnedTrophies;
-    const bonusPoints = player.rankBonus;
+    const bonusPoints = player.rankBonus + player.balanceBonus;
 
     if (earnedTrophy <= 0 && bonusPoints <= 0) continue;
     const result = await grantRoomReward(targetId, earnedTrophy, bonusPoints);

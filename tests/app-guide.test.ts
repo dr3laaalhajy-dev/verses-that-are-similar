@@ -23,7 +23,7 @@ import { LIBRARY_GUIDE } from '../src/content/guide/library.ts';
 import { MILESTONES_CONFIG } from '../src/services/milestoneProgressService.ts';
 import { getSpeedQuestionDuration } from '../src/utils/challengeHelpers.ts';
 import {
-  ROOM_CUP_MIN_PLAYERS, ROOM_MIN_ACCURACY_FOR_CUP, ROOM_MIN_QUESTIONS_FOR_REWARDS, ROOM_RANK_BONUS,
+  ROOM_BONUS_MIN_PLAYERS, ROOM_CUP_MIN_PLAYERS, ROOM_MIN_ACCURACY_FOR_CUP, ROOM_MIN_QUESTIONS_FOR_REWARDS, ROOM_RANK_BONUS,
 } from '../api/_lib/roomRanking.ts';
 import { STREAK_WEIGHT, TROPHY_WEIGHT } from '../api/_lib/ranking.ts';
 import { STREAK_BADGE_DAYS, STREAK_UTC_OFFSET_HOURS } from '../api/_lib/streakDay.ts';
@@ -219,7 +219,7 @@ describe('phase 4 topics: solo challenges, points', () => {
     assert.doesNotMatch(read('src/components/IslamicQuiz.tsx'), /addPoint|points:/);
   });
 
-  test('room rewards: answer points and place bonus reach the balance, other bonuses do not', () => {
+  test('room rewards: answer points, place bonus and (same condition) speed / finish / mastery reach the balance', () => {
     const text = topicText(POINTS_GUIDE);
     const ctx = read('src/contexts/AppContext.tsx');
     const score = read('api/player-score.ts');
@@ -235,15 +235,19 @@ describe('phase 4 topics: solo challenges, points', () => {
     for (const b of ROOM_RANK_BONUS) assert.ok(text.includes(`+${b}`), String(b));
     assert.ok(text.includes('تُضاف إلى رصيدك إذا أنهى'));
     assert.match(one, /grantRoomReward\(targetId, earnedTrophy, bonusPoints\)/);
-    assert.match(one, /const bonusPoints = player\.rankBonus;/);
+    assert.match(one, /const bonusPoints = player\.rankBonus \+ player\.balanceBonus;/);
     assert.match(one, /if \(points > 0\) updateData\.points = \(p\.points \|\| 0\) \+ points;/);
-    // Speed / first finish / mastery: only in the room's progress (finalTotalScore), never players.points.
+    // Speed / first finish / mastery: in finalTotalScore (unchanged) and, with the place bonus
+    // condition, in players.points through balanceBonus (same write as the place bonus).
     assert.match(one, /pData\.finalTotalScore = basePts \+ bonusPts \+ \(pData\.speedBonusCount \|\| 0\) \+ \(pData\.accuracyBonus \|\| 0\) \+ \(pData\.completionBonus \|\| 0\)/);
-    // The only writes of players.points in 1v1: the room reward (place bonus) and the power-up price.
+    // The only writes of players.points in 1v1: the room reward and the power-up price.
     assert.deepEqual(one.match(/updateData\.points = [^;]+;/g), ['updateData.points = (p.points || 0) + points;']);
     assert.deepEqual(one.match(/\.update\(\{[^}]*\bpoints\b[^}]*\}\)/g), ['.update({ points: remainingPoints })']);
     assert.doesNotMatch(ctx, /addPoint\([^)]*(speedBonus|accuracyBonus|completionBonus)/);
-    assert.ok(text.includes('تُحسب في ترتيب الغرفة فقط'));
+    assert.match(read('api/_lib/roomRanking.ts'), /balanceBonus: isEligibleForBonus \? p\.extra : 0,/);
+    assert.ok(text.includes(`تُضاف إلى رصيدك أيضاً مع مكافأة المراكز وبشرطها: أن يُنهي ${ROOM_BONUS_MIN_PLAYERS} لاعبين أو أكثر، وأن يكون في الغرفة ${ROOM_MIN_QUESTIONS_FOR_REWARDS} أسئلة أو أكثر`));
+    assert.ok(!text.includes('ولا تُضاف إلى رصيدك'));
+    assert.ok(topicText(GROUP_GUIDE).includes('هذه البونصات الثلاثة تُضاف إلى رصيدك'));
   });
 
   test('cup conditions come from the room rules', () => {

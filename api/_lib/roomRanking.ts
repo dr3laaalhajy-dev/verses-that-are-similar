@@ -58,6 +58,8 @@ export interface RoomRankedPlayer {
   /** Top score and every room condition met, but below 80% correct: no cup for this reason. */
   cupNeedsAccuracy: boolean;
   rankBonus: number;
+  /** Speed + first finish + mastery bonuses added to the balance (0 unless isEligibleForBonus). */
+  balanceBonus: number;
   isEligibleForBonus: boolean;
 }
 
@@ -91,6 +93,17 @@ export function isRoomFinisher(p: any, totalQuestions: number): boolean {
 /** The room points used for the order. */
 export function roomScoreOf(p: any): number {
   return Number(p?.finalTotalScore || p?.score || 0) || 0;
+}
+
+/**
+ * The room bonuses that also go to the balance: speed (+1 each), first finish (+10) and mastery
+ * (+15), read from what the server saved in playersProgress (calculateResults). Not a number the
+ * app sends: submit-progress never writes these fields. Each part is a whole number >= 0.
+ */
+export function roomBalanceBonus(p: any): number {
+  if (!p || typeof p !== 'object' || isRoomPlayerOut(p)) return 0;
+  const part = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
+  return part(p.speedBonusCount) + part(p.completionBonus) + part(p.accuracyBonus);
 }
 
 /** The player's correct answers (playersProgress.correctCount). */
@@ -179,7 +192,7 @@ export function rankRoomPlayers(
 ): RoomRankedPlayer[] {
   const finishers = Object.entries(progress || {})
     .filter(([key, p]) => isPlayerKey(key) && isRoomFinisher(p, totalQuestions))
-    .map(([key, p]) => ({ id: Number(key), score: roomScoreOf(p), correct: roomCorrectCountOf(p) }))
+    .map(([key, p]) => ({ id: Number(key), score: roomScoreOf(p), correct: roomCorrectCountOf(p), extra: roomBalanceBonus(p) }))
     .sort((a, b) => compareRoomPlayers(a, b, leaderboard, today));
 
   const enoughQuestions = (Number(rewardQuestions) || 0) >= ROOM_MIN_QUESTIONS_FOR_REWARDS;
@@ -197,6 +210,7 @@ export function rankRoomPlayers(
       earnedTrophies: isTop && mastered ? 1 : 0,
       cupNeedsAccuracy: isTop && !mastered,
       rankBonus: isEligibleForBonus && p.score > 0 && index < ROOM_RANK_BONUS.length ? ROOM_RANK_BONUS[index] : 0,
+      balanceBonus: isEligibleForBonus ? p.extra : 0,
       isEligibleForBonus,
     };
   });

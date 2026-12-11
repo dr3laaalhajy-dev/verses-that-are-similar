@@ -60,7 +60,7 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
         const accuracyBonus = isAbandoned ? 0 : (prog.accuracyBonus || 0);
         const isFinished = !isAbandoned && !!prog.finishTime;
         // Place and rewards decided by the server (api/1v1.ts applyRoomTrophies).
-        const { earnedTrophies, rankBonus } = savedRoomRewards({ ...prog, isAbandoned });
+        const { earnedTrophies, rankBonus, balanceBonus } = savedRoomRewards({ ...prog, isAbandoned });
 
         return {
           ...p,
@@ -68,6 +68,7 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
           rank: isAbandoned ? null : (typeof prog.rank === 'number' ? prog.rank : null),
           earnedTrophies,
           rankBonus,
+          balanceBonus,
           cupNeedsAccuracy: !isAbandoned && prog.cupNeedsAccuracy === true,
           isEligibleForBonus: !isAbandoned && prog.isEligibleForBonus === true,
           finishTime: prog.finishTime,
@@ -110,8 +111,9 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
           );
 
           if (myIndex !== -1 && !sortedPlayers[myIndex].isAbandoned) {
-            // Exactly what the server gave (cup to all tied at the top, 30/20/10 with 6+ finishers).
-            const { earnedTrophies: earnedTrophy, rankBonus: bonusPoints } = savedRoomRewards(sortedPlayers[myIndex]);
+            // Exactly what the server gave (cup to all tied at the top; with 6+ finishers 30/20/10 plus
+            // the speed, first finish and mastery bonuses). syncLeaderboard then sets the server's balance.
+            const { earnedTrophies: earnedTrophy, balancePoints: bonusPoints } = savedRoomRewards(sortedPlayers[myIndex]);
 
             if (earnedTrophy > 0 && typeof app?.setCups === 'function') {
               app.setCups((prev: number) => {
@@ -124,7 +126,7 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
             if (bonusPoints > 0 && typeof app?.setTotalPoints === 'function') {
               app.setTotalPoints((prev: number) => {
                 const updated = (prev || 0) + bonusPoints;
-                localStorage.setItem('quran_points', updated.toString());
+                localStorage.setItem('quran_total_points', updated.toString());
                 return updated;
               });
             }
