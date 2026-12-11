@@ -2,13 +2,53 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Lock, UserPlus, Key, User, AtSign, ArrowLeft, LogIn, ShieldCheck, Eye, EyeOff,
-  ArrowRight, BookOpen, DoorOpen
+  ArrowRight, BookOpen, DoorOpen, MessageCircle
 } from 'lucide-react';
+import { Browser } from '@capacitor/browser';
+import { Capacitor } from '@capacitor/core';
 import { useApp } from '../../contexts/AppContext';
 import { router } from '../../services/router';
 import { GuideModal } from '../guide/GuideModal';
 import { APP_GUIDE_TITLE, VISITOR_GUIDE_TOPIC_IDS } from '../../content/guide';
 import { peekPendingRoomCode } from '../../lib/roomLink';
+import { contactLinks, type ContactLink } from '../../constants/contact';
+
+/**
+ * Background of the full-screen gate: a light at the top, a thin diagonal line grid, and the
+ * green from top to bottom (no hexagon or star shapes).
+ */
+const GATE_BACKGROUND: React.CSSProperties = {
+  backgroundColor: '#064e3b',
+  backgroundImage: [
+    'radial-gradient(circle at 50% 18%, rgba(52,211,153,0.28), transparent 55%)',
+    'repeating-linear-gradient(45deg, rgba(255,255,255,0.04) 0 1px, transparent 1px 30px)',
+    'repeating-linear-gradient(-45deg, rgba(255,255,255,0.04) 0 1px, transparent 1px 30px)',
+    'linear-gradient(180deg, #065f46 0%, #022c22 100%)',
+  ].join(', '),
+};
+
+/** Full height (dvh where supported) with room for the notch and the home bar. */
+const screenStyle = (top: string, bottom: string): React.CSSProperties => ({
+  minHeight: '100dvh',
+  paddingTop: `calc(env(safe-area-inset-top, 0px) + ${top})`,
+  paddingBottom: `calc(env(safe-area-inset-bottom, 0px) + ${bottom})`,
+});
+
+const CONTACT_LINKS = contactLinks();
+
+async function openContactLink(link: ContactLink) {
+  if (link.href.startsWith('mailto:')) {
+    window.location.href = link.href;
+    return;
+  }
+  try {
+    if (Capacitor.isNativePlatform()) {
+      await Browser.open({ url: link.href, toolbarColor: '#064e3b' });
+      return;
+    }
+  } catch {}
+  window.open(link.href, '_blank', 'noopener,noreferrer');
+}
 
 /**
  * Shown over the app while no player is logged in (not in the admin screen):
@@ -99,131 +139,171 @@ export const WelcomeGate: React.FC = () => {
   // A room invite link opened before login (kept by fix-room-links, joined after login).
   const hasRoomInvite = isAuthModalOpen && !!peekPendingRoomCode();
 
+  // "تواصل معنا": one link opens directly; several show a choice.
+  const [showContactChoice, setShowContactChoice] = useState(false);
+  const onContact = () => {
+    if (CONTACT_LINKS.length === 1) void openContactLink(CONTACT_LINKS[0]);
+    else setShowContactChoice((v) => !v);
+  };
+
   return (
     <>
-    {/* Auth Modal for New/Returning Player */}
+    {/* Login gate for a visitor: full screen, the welcome step then the form */}
     <AnimatePresence>
       {!app.playerName && app.view !== 'admin' && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[1000] flex items-center justify-center p-4 sm:p-6 bg-slate-900/60 backdrop-blur-xl overflow-y-auto"
+          dir="rtl"
+          className="fixed inset-0 z-[1000] overflow-y-auto overscroll-contain text-white"
+          style={GATE_BACKGROUND}
         >
           {step === 'welcome' ? (
           <motion.div
             key="welcome"
-            initial={{ scale: 0.95, y: 16 }}
-            animate={{ scale: 1, y: 0 }}
-            className="max-w-md w-full shadow-2xl relative my-auto bg-white rounded-3xl md:rounded-[2.5rem] overflow-hidden text-center"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="min-h-screen w-full max-w-md mx-auto flex flex-col px-7"
+            style={screenStyle('clamp(24px, 7.5vh, 64px)', '28px')}
           >
-            <div className="bg-[#064e3b] px-6 pt-8 pb-7 text-white relative overflow-hidden">
-              <div className="absolute -top-16 -left-16 w-48 h-48 bg-white/5 rounded-full blur-2xl pointer-events-none" />
-              <div className="w-20 h-20 bg-white rounded-3xl shadow-xl flex items-center justify-center mx-auto mb-4">
-                <img src="/logo.webp" className="w-14 h-14 object-contain" alt="شعار متين" />
+            <div className="flex flex-col items-center gap-3.5">
+              <div className="w-24 h-24 rounded-[26px] bg-white flex items-center justify-center shadow-[0_12px_32px_rgba(0,0,0,0.35)]">
+                <img src="/logo.webp" className="w-16 h-16 object-contain" alt="شعار متين" />
               </div>
-              <img src="/matin-title-light.webp" className="h-9 w-auto mx-auto object-contain drop-shadow-md" alt="متين" />
-              <p className="mt-2 text-xs font-bold text-emerald-100/80">لعلوم القرآن الكريم</p>
+              <img src="/matin-title-light.webp" className="h-[66px] w-auto object-contain mt-1" alt="متين" />
+              <p className="text-base font-semibold text-[#a7f3d0]">لعلوم القرآن الكريم</p>
             </div>
 
-            <div className="px-6 sm:px-8 pt-6 pb-6">
-              <h2 className="text-xl md:text-2xl font-black text-brand-emerald mb-2">أهلاً بك في متين</h2>
-              <p className="text-slate-500 font-bold text-xs md:text-sm leading-relaxed mb-6">
-                تحديات المتشابهات، والختمة، والأذكار، والمكتبة، في تطبيق واحد.
-              </p>
+            <p className="mt-7 px-2 text-center text-base leading-[1.7] font-semibold text-[#d1fae5]">
+              تحديات المتشابهات، والختمة، والأذكار، والمكتبة، في تطبيق واحد.
+            </p>
 
-              {hasRoomInvite && (
-                <div className="mb-5 p-3.5 rounded-2xl bg-brand-emerald/10 text-brand-emerald text-xs md:text-sm font-bold flex items-center gap-2.5 text-right">
-                  <DoorOpen className="w-5 h-5 shrink-0" />
-                  <span>لديك دعوة إلى غرفة تحدٍّ. سجّل الدخول أو أنشئ حساباً لتنضم إليها.</span>
-                </div>
-              )}
+            <div className="flex-grow min-h-6" />
 
-              <div className="space-y-3">
-                <button
-                  type="button"
-                  onClick={() => openForm('login')}
-                  className="w-full py-4 bg-brand-emerald text-white rounded-2xl font-black shadow-lg shadow-brand-emerald/20 hover:bg-brand-emerald/90 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm cursor-pointer"
-                >
-                  <LogIn className="w-5 h-5" />
-                  <span>تسجيل الدخول</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openForm('register')}
-                  className="w-full py-4 bg-white text-brand-emerald border-2 border-brand-emerald/30 rounded-2xl font-black hover:bg-brand-emerald/5 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm cursor-pointer"
-                >
-                  <UserPlus className="w-5 h-5" />
-                  <span>إنشاء حساب جديد</span>
-                </button>
+            {hasRoomInvite && (
+              <div className="mb-3 px-4 py-3 rounded-2xl bg-white/10 border border-white/15 text-[#ecfdf5] text-sm font-semibold leading-relaxed flex items-center gap-3 text-right">
+                <DoorOpen className="w-5 h-5 shrink-0 text-[#6ee7b7]" />
+                <span>لديك دعوة إلى غرفة تحدٍّ. سجّل الدخول أو أنشئ حساباً لتنضم إليها.</span>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-3">
+              <button
+                type="button"
+                onClick={() => openForm('login')}
+                className="h-14 rounded-2xl bg-[#f7f3e8] text-[#064e3b] text-lg font-extrabold flex items-center justify-center gap-2.5 shadow-[0_8px_20px_rgba(0,0,0,0.3)] active:scale-[0.98] transition-transform cursor-pointer"
+              >
+                <LogIn size={22} />
+                <span>تسجيل الدخول</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openForm('register')}
+                className="h-14 rounded-2xl border-[1.5px] border-white/55 bg-transparent text-white text-lg font-bold flex items-center justify-center gap-2.5 hover:bg-white/5 active:scale-[0.98] transition cursor-pointer"
+              >
+                <UserPlus size={22} />
+                <span>إنشاء حساب جديد</span>
+              </button>
+              <div className="flex gap-2.5 mt-1">
                 <button
                   type="button"
                   onClick={() => setIsGuideOpen(true)}
-                  className="w-full py-3 rounded-2xl bg-slate-50 text-slate-600 hover:bg-slate-100 font-black transition-all active:scale-95 flex items-center justify-center gap-2 text-sm cursor-pointer"
+                  className="flex-1 min-w-0 h-12 rounded-[14px] bg-white/10 hover:bg-white/15 text-[#ecfdf5] text-[15px] font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
-                  <BookOpen className="w-5 h-5 text-brand-emerald" />
+                  <BookOpen size={20} />
                   <span>{APP_GUIDE_TITLE}</span>
                 </button>
+                {CONTACT_LINKS.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onContact}
+                    aria-expanded={CONTACT_LINKS.length > 1 ? showContactChoice : undefined}
+                    className="flex-1 min-w-0 h-12 rounded-[14px] bg-white/10 hover:bg-white/15 text-[#ecfdf5] text-[15px] font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <MessageCircle size={20} />
+                    <span>تواصل معنا</span>
+                  </button>
+                )}
               </div>
+              {showContactChoice && CONTACT_LINKS.length > 1 && (
+                <div className="flex gap-2 justify-center">
+                  {CONTACT_LINKS.map((link) => (
+                    <button
+                      key={link.id}
+                      type="button"
+                      onClick={() => void openContactLink(link)}
+                      className="px-4 h-10 rounded-xl bg-white/10 hover:bg-white/15 text-[#ecfdf5] text-sm font-bold cursor-pointer"
+                    >
+                      {link.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
-              <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-center gap-2 text-[11px] sm:text-xs font-bold text-slate-500">
-                <button type="button" onClick={() => openPolicy('privacy')} className="hover:text-brand-emerald hover:underline cursor-pointer py-1">
+            <div className="mt-[22px] flex flex-col items-center gap-2.5 text-[13px] font-semibold">
+              <div className="flex gap-3.5 items-center text-[#a7f3d0]">
+                <button type="button" onClick={() => openPolicy('privacy')} className="hover:text-white hover:underline cursor-pointer py-1">
                   سياسة الخصوصية
                 </button>
-                <span className="text-slate-300" aria-hidden="true">|</span>
-                <button type="button" onClick={() => openPolicy('terms')} className="hover:text-brand-emerald hover:underline cursor-pointer py-1">
+                <span className="opacity-50" aria-hidden="true">|</span>
+                <button type="button" onClick={() => openPolicy('terms')} className="hover:text-white hover:underline cursor-pointer py-1">
                   شروط الاستخدام
                 </button>
               </div>
-
-              <div className="mt-2 flex items-center justify-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    router.push('/admin');
-                    app.setView('admin');
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black text-slate-400 hover:text-brand-emerald hover:bg-slate-50 transition-all cursor-pointer group"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 group-hover:text-brand-emerald transition-colors" />
-                  <span>دخول الإدارة</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  router.push('/admin');
+                  app.setView('admin');
+                }}
+                className="flex items-center gap-1.5 text-xs text-[#6ee7b7] hover:text-white cursor-pointer py-1"
+              >
+                <ShieldCheck size={14} />
+                <span>دخول الإدارة</span>
+              </button>
             </div>
           </motion.div>
           ) : (
           <motion.div
             key="form"
-            initial={{ scale: 0.9, y: 20 }}
-            animate={{ scale: 1, y: 0 }}
-            className="glass p-6 sm:p-10 md:p-12 rounded-3xl md:rounded-[3.5rem] max-w-md w-full shadow-2xl text-center relative my-auto bg-white/95 max-h-[90vh] overflow-y-auto"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="min-h-screen w-full max-w-md mx-auto flex flex-col px-5"
+            style={screenStyle('16px', '24px')}
           >
-            <button
-              type="button"
-              onClick={backToWelcome}
-              className="absolute top-4 right-4 md:top-6 md:right-6 w-9 h-9 rounded-full text-slate-400 hover:text-brand-emerald hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
-              title="رجوع"
-              aria-label="رجوع إلى شاشة الترحيب"
-            >
-              <ArrowRight className="w-5 h-5" />
-            </button>
-            <div className="w-16 h-16 md:w-20 md:h-20 bg-brand-emerald rounded-2xl md:rounded-3xl flex items-center justify-center mx-auto mb-5 md:mb-6 shadow-xl shadow-brand-emerald/20 text-white">
-              {app.playerAuthMode === 'register' ? (
-                <UserPlus className="w-8 h-8 md:w-10 md:h-10 text-white" />
-              ) : (
-                <Key className="w-8 h-8 md:w-10 md:h-10 text-white" />
-              )}
+            <div className="flex items-center">
+              <button
+                type="button"
+                onClick={backToWelcome}
+                className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/15 text-white flex items-center justify-center transition-colors cursor-pointer"
+                title="رجوع"
+                aria-label="رجوع إلى شاشة الترحيب"
+              >
+                <ArrowRight className="w-5 h-5" />
+              </button>
             </div>
 
-            <h2 className="text-xl md:text-3xl font-black text-brand-emerald mb-2">
-              {app.playerAuthMode === 'register' ? 'أهلاً بك في تطبيق متين' : 'تسجيل الدخول'}
-            </h2>
-            <p className="text-slate-500 font-bold text-xs md:text-sm mb-6">
-              {app.playerAuthMode === 'register'
-                ? 'أنشئ حسابك لحفظ تقدمك والتنافس في لوحة المتصدرين'
-                : 'أدخل بيانات حسابك لمتابعة التحدي وحفظ نقاطك'}
-            </p>
+            <div className="flex flex-col items-center text-center mt-2 mb-6">
+              <div className="w-16 h-16 rounded-[20px] bg-white flex items-center justify-center shadow-[0_10px_24px_rgba(0,0,0,0.3)] mb-4 text-[#064e3b]">
+                {app.playerAuthMode === 'register' ? (
+                  <UserPlus className="w-8 h-8" />
+                ) : (
+                  <Key className="w-8 h-8" />
+                )}
+              </div>
+              <h2 className="text-2xl font-extrabold text-white mb-1.5">
+                {app.playerAuthMode === 'register' ? 'أهلاً بك في تطبيق متين' : 'تسجيل الدخول'}
+              </h2>
+              <p className="text-sm font-semibold text-[#a7f3d0]">
+                {app.playerAuthMode === 'register'
+                  ? 'أنشئ حسابك لحفظ تقدمك والتنافس في لوحة المتصدرين'
+                  : 'أدخل بيانات حسابك لمتابعة التحدي وحفظ نقاطك'}
+              </p>
+            </div>
 
+            <div className="bg-white text-slate-800 rounded-3xl p-5 sm:p-6 shadow-[0_12px_32px_rgba(0,0,0,0.3)] text-center">
             {app.registrationError && (
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
@@ -432,6 +512,7 @@ export const WelcomeGate: React.FC = () => {
                 <ShieldCheck className="w-4 h-4 text-slate-400 group-hover:text-brand-emerald transition-colors" />
                 <span>الدخول كأدمن (Admin Auth)</span>
               </button>
+            </div>
             </div>
           </motion.div>
           )}
