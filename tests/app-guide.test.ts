@@ -18,6 +18,8 @@ import { READING_GUIDE } from '../src/content/guide/reading.ts';
 import { SOLO_GUIDE } from '../src/content/guide/solo.ts';
 import { POINTS_GUIDE } from '../src/content/guide/points.ts';
 import { ACHIEVEMENTS_GUIDE } from '../src/content/guide/achievements.ts';
+import { HOME_GUIDE } from '../src/content/guide/home.ts';
+import { LIBRARY_GUIDE } from '../src/content/guide/library.ts';
 import { MILESTONES_CONFIG } from '../src/services/milestoneProgressService.ts';
 import { getSpeedQuestionDuration } from '../src/utils/challengeHelpers.ts';
 import {
@@ -76,7 +78,7 @@ const topicText = (t: { sections: { items: string[] }[] }) => t.sections.flatMap
 
 describe('phase 2 topics: start, friends, account', () => {
   test('listed in reading order', () => {
-    assert.deepEqual(GUIDE_TOPICS.map((t) => t.id), ['start', 'reading', 'daily', 'solo', 'group', 'points', 'achievements', 'friends', 'account']);
+    assert.deepEqual(GUIDE_TOPICS.map((t) => t.id), ['start', 'home', 'reading', 'library', 'daily', 'solo', 'group', 'points', 'achievements', 'friends', 'account']);
     assert.deepEqual(START_GUIDE.sections.map((s) => s.id), ['register', 'navigation', 'device']);
     assert.deepEqual(FRIENDS_GUIDE.sections.map((s) => s.id), ['add', 'requests', 'list', 'invite']);
     assert.deepEqual(ACCOUNT_GUIDE.sections.map((s) => s.id), ['name', 'password', 'avatar', 'frames', 'notifications', 'privacy', 'delete']);
@@ -281,7 +283,50 @@ describe('phase 5 topic: achievements', () => {
   });
 });
 
+describe('phase 6 topics: home, library', () => {
+  test('sections', () => {
+    assert.deepEqual(HOME_GUIDE.sections.map((s) => s.id), ['daily-ayah', 'prayer', 'tasbih', 'occasions', 'cards']);
+    assert.deepEqual(LIBRARY_GUIDE.sections.map((s) => s.id), ['mushaf', 'adhkar', 'hadith', 'book', 'encyclopedia']);
+  });
+
+  test('no visual library yet (its videos do not play)', () => {
+    const text = [HOME_GUIDE, LIBRARY_GUIDE].map((t) => [t.title, t.subtitle, topicText(t)].join('\n')).join('\n');
+    for (const word of ['المرئية', 'فيديو', 'مقاطع', 'المرئيات']) assert.ok(!text.includes(word), word);
+  });
+
+  test('the names in the guide are the names on the screens', () => {
+    const hub = read('src/pages/LibraryHubPage.tsx');
+    for (const name of ['المصحف الشريف', 'حصن المسلم', 'الأربعون النووية', 'كتاب المتشابهات', 'الموسوعة']) {
+      assert.ok(hub.includes(name), name);
+      assert.ok(LIBRARY_GUIDE.sections.some((s) => s.title === name), name);
+    }
+    const adhkar = read('src/pages/AdhkarPage.tsx');
+    for (const cat of ['أذكار اليوم', 'الصلاة والمساجد', 'التحصين والأدعية']) assert.ok(adhkar.includes(cat), cat);
+    assert.match(read('src/components/Encyclopedia.tsx'), /QuranPedia/);
+    const ayah = read('src/components/DailyAyah.tsx');
+    for (const label of ['آية أخرى', 'إخفاء لهذا اليوم', 'عرض آية اليوم']) assert.ok(ayah.includes(label), label);
+    const dash = read('src/components/Dashboard.tsx');
+    for (const label of ['اختيار الدولة والمدينة', 'استعادة أوقات المدينة الافتراضية', 'اتجاه القبلة المشرفة']) assert.ok(dash.includes(label), label);
+    assert.ok(read('src/pages/HomePage.tsx').includes('/ ١٠٠'));
+  });
+});
+
 describe('entry points', () => {
+  test('library page: a "دليل" button in the header', () => {
+    assert.match(read('src/pages/LibraryHubPage.tsx'), /<\/h2>[\s\S]{0,400}<GuideButton topicId="library" \/>/);
+  });
+
+  test('every topic has a page button or is reached from the full guide', () => {
+    const files = ['src/pages/HomePage.tsx', 'src/pages/ChallengesHubPage.tsx', 'src/pages/LeaderboardPage.tsx',
+      'src/pages/LibraryHubPage.tsx', 'src/pages/MushafPage.tsx', 'src/components/StreakModal.tsx',
+      'src/components/Settings/SettingsView.tsx', 'src/components/GroupGuideModal.tsx'];
+    const all = files.map(read).join('\n');
+    const withButton = new Set([...all.matchAll(/topicId="([a-z-]+)"/g)].map((m) => m[1]));
+    for (const id of ['reading', 'library', 'daily', 'solo', 'group', 'points', 'achievements']) {
+      assert.ok(withButton.has(id), id);
+    }
+  });
+
   test('settings certificates section: a "دليل" button above the tracker', () => {
     const view = read('src/components/Settings/SettingsView.tsx');
     assert.match(view, /<GuideButton topicId="achievements" \/>\s*<\/div>\s*<AchievementsMilestoneTracker/);
