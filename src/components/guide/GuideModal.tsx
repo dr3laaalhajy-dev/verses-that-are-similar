@@ -76,6 +76,8 @@ interface GuideModalProps {
   onClose: () => void;
   /** Open this topic directly; without it the full guide opens on the topics list. */
   topicId?: string;
+  /** Full guide only: list just these topics (e.g. the visitor's guide). Default: all. */
+  topicIds?: readonly string[];
 }
 
 /** The collapsible sections of one topic (the first one open). */
@@ -132,8 +134,9 @@ const TopicSections: React.FC<{ topic: GuideTopic }> = ({ topic }) => {
   );
 };
 
-export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, topicId }) => {
+export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, topicId, topicIds }) => {
   const fixedTopic = findGuideTopic(topicId);
+  const listedTopics = topicIds ? GUIDE_TOPICS.filter((t) => topicIds.includes(t.id)) : GUIDE_TOPICS;
   // Full guide: the topic chosen from the list (null = the list).
   const [pickedId, setPickedId] = useState<string | null>(null);
   const topic = fixedTopic ?? findGuideTopic(pickedId);
@@ -216,7 +219,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, topicId
           {topic ? (
             <TopicSections key={topic.id} topic={topic} />
           ) : (
-            GUIDE_TOPICS.map((t) => {
+            listedTopics.map((t) => {
               const Icon = GUIDE_ICONS[t.icon] ?? CircleHelp;
               return (
                 <button

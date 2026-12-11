@@ -376,7 +376,8 @@ describe('guide window', () => {
     const modal = read('src/components/guide/GuideModal.tsx');
     assert.match(modal, /topicId\?: string/);
     assert.match(modal, /findGuideTopic\(topicId\)/);
-    assert.match(modal, /GUIDE_TOPICS\.map/);
+    // The list is all topics, or only topicIds (the visitor guide on the welcome screen).
+    assert.match(modal, /listedTopics\.map/);
     assert.match(modal, /setPickedId\(null\)/);
     assert.match(modal, /aria-expanded/);
     assert.match(modal, /aria-modal="true"/);
