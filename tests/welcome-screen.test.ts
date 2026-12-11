@@ -114,3 +114,47 @@ describe('the guide describes the welcome screen', () => {
     assert.ok(GATE.includes('<span>تسجيل الدخول</span>'));
   });
 });
+
+describe('welcome-fullscreen', () => {
+  test('the gate is a full screen with the design background, not a floating card', () => {
+    assert.match(GATE, /className="fixed inset-0 z-\[1000\] overflow-y-auto overscroll-contain text-white"\s*style=\{GATE_BACKGROUND\}/);
+    assert.ok(!GATE.includes('backdrop-blur-xl'), 'no dimmed backdrop behind a card');
+    for (const part of [
+      "radial-gradient(circle at 50% 18%, rgba(52,211,153,0.28), transparent 55%)",
+      "repeating-linear-gradient(45deg, rgba(255,255,255,0.04) 0 1px, transparent 1px 30px)",
+      "repeating-linear-gradient(-45deg, rgba(255,255,255,0.04) 0 1px, transparent 1px 30px)",
+      "linear-gradient(180deg, #065f46 0%, #022c22 100%)",
+    ]) assert.ok(GATE.includes(part), part);
+    assert.match(GATE, /backgroundColor: '#064e3b'/);
+  });
+
+  test('full height with the safe areas; both steps scroll on a short screen', () => {
+    assert.match(GATE, /minHeight: '100dvh'/);
+    assert.match(GATE, /env\(safe-area-inset-top, 0px\)/);
+    assert.match(GATE, /env\(safe-area-inset-bottom, 0px\)/);
+    assert.equal((GATE.match(/className="min-h-screen w-full max-w-md mx-auto flex flex-col/g) || []).length, 2);
+    assert.ok(!/height:\s*844|h-\[844px\]/.test(GATE));
+  });
+
+  test('the real logo and title images, lucide icons, no Cairo font', () => {
+    assert.match(GATE, /<img src="\/logo\.webp" className="w-16 h-16 object-contain" alt="شعار متين" \/>/);
+    assert.match(GATE, /w-24 h-24 rounded-\[26px\] bg-white/);
+    assert.match(GATE, /<img src="\/matin-title-light\.webp"/);
+    assert.ok(!GATE.includes('<svg'));
+    assert.ok(!/Cairo/.test(GATE));
+    for (const icon of ['LogIn', 'UserPlus', 'BookOpen', 'MessageCircle', 'ShieldCheck']) {
+      assert.match(GATE, new RegExp(`<${icon} size=\\{\\d+\\} />`), icon);
+    }
+  });
+
+  test('"تواصل معنا" only with a contact link; otherwise the guide takes the whole row', () => {
+    assert.match(GATE, /\{CONTACT_LINKS\.length > 0 && \(\s*<button[\s\S]*?<span>تواصل معنا<\/span>/);
+    assert.match(GATE, /className="flex-1 min-w-0 h-12 rounded-\[14px\][^"]*"\s*>\s*<BookOpen size=\{20\} \/>/);
+  });
+
+  test('the form step is full screen too, with the back button at the top', () => {
+    const form = GATE.slice(GATE.indexOf('key="form"'));
+    assert.ok(form.indexOf('aria-label="رجوع إلى شاشة الترحيب"') < form.indexOf('<form'));
+    assert.match(form, /style=\{screenStyle\('16px', '24px'\)\}/);
+  });
+});
