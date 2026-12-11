@@ -25,6 +25,14 @@ export const GUIDE_TOPICS: GuideTopic[] = [
   POINTS_GUIDE, ACHIEVEMENTS_GUIDE, FRIENDS_GUIDE, ACCOUNT_GUIDE,
 ];
 
+/**
+ * The guide shown on the welcome screen to a visitor (not logged in): the topics that describe
+ * the app. "الأصدقاء" and "الحساب والإعدادات" are about one's own account, so they are left out.
+ */
+export const VISITOR_GUIDE_TOPIC_IDS: readonly string[] = [
+  'start', 'home', 'reading', 'library', 'daily', 'solo', 'group', 'points', 'achievements',
+];
+
 export function findGuideTopic(id: string | null | undefined): GuideTopic | null {
   return GUIDE_TOPICS.find((t) => t.id === id) ?? null;
 }
