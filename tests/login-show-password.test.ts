@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
-const LAYOUT = read('../src/components/layout/MainLayout.tsx');
+// The form moved from MainLayout to WelcomeGate (welcome-screen).
+const LAYOUT = read('../src/components/auth/WelcomeGate.tsx');
 
 describe('show/hide password in the player login form', () => {
   test('the field switches between password and text', () => {
