@@ -5,6 +5,7 @@ import { View } from '../types/challenges';
 import { supabase } from '../services/supabase';
 import { useApp } from '../contexts/AppContext';
 import { router } from '../services/router';
+import { GuideButton } from '../components/guide/GuideModal';
 import {
   GroupChallengeEmblem,
   DailyChallengeEmblem,
@@ -220,6 +221,7 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
             </p>
           </div>
         </div>
+        <GuideButton topicId="solo" />
       </div>
 
       {/* 1. لافتة 'يوجد تحدي جماعي قيد التشغيل - العودة للتحدي' */}

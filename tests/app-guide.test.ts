@@ -15,6 +15,13 @@ import { FRIENDS_GUIDE } from '../src/content/guide/friends.ts';
 import { AVATAR_COUNT } from '../api/_lib/avatars.ts';
 import { DAILY_GUIDE } from '../src/content/guide/daily.ts';
 import { READING_GUIDE } from '../src/content/guide/reading.ts';
+import { SOLO_GUIDE } from '../src/content/guide/solo.ts';
+import { POINTS_GUIDE } from '../src/content/guide/points.ts';
+import { getSpeedQuestionDuration } from '../src/utils/challengeHelpers.ts';
+import {
+  ROOM_CUP_MIN_PLAYERS, ROOM_MIN_ACCURACY_FOR_CUP, ROOM_MIN_QUESTIONS_FOR_REWARDS, ROOM_RANK_BONUS,
+} from '../api/_lib/roomRanking.ts';
+import { STREAK_WEIGHT, TROPHY_WEIGHT } from '../api/_lib/ranking.ts';
 import { STREAK_BADGE_DAYS, STREAK_UTC_OFFSET_HOURS } from '../api/_lib/streakDay.ts';
 import {
   KHATMA_DAILY_CAP, PAGE_READ_SECONDS, SHORT_PAGE_READ_SECONDS, SHORT_PAGES, TOTAL_PAGES,
@@ -67,7 +74,7 @@ const topicText = (t: { sections: { items: string[] }[] }) => t.sections.flatMap
 
 describe('phase 2 topics: start, friends, account', () => {
   test('listed in reading order', () => {
-    assert.deepEqual(GUIDE_TOPICS.map((t) => t.id), ['start', 'reading', 'daily', 'group', 'friends', 'account']);
+    assert.deepEqual(GUIDE_TOPICS.map((t) => t.id), ['start', 'reading', 'daily', 'solo', 'group', 'points', 'friends', 'account']);
     assert.deepEqual(START_GUIDE.sections.map((s) => s.id), ['register', 'navigation', 'device']);
     assert.deepEqual(FRIENDS_GUIDE.sections.map((s) => s.id), ['add', 'requests', 'list', 'invite']);
     assert.deepEqual(ACCOUNT_GUIDE.sections.map((s) => s.id), ['name', 'password', 'avatar', 'frames', 'notifications', 'privacy', 'delete']);
@@ -160,7 +167,89 @@ describe('phase 3 topics: reading, daily', () => {
   });
 });
 
+describe('phase 4 topics: solo challenges, points', () => {
+  const one = read('api/1v1.ts');
+
+  test('sections', () => {
+    assert.deepEqual(SOLO_GUIDE.sections.map((s) => s.id), ['skills', 'speed', 'quiz', 'powerups']);
+    assert.deepEqual(POINTS_GUIDE.sections.map((s) => s.id), ['earn', 'spend', 'cups', 'leaderboard']);
+  });
+
+  test('no audio challenge (hidden by the founder setting)', () => {
+    const text = [SOLO_GUIDE, POINTS_GUIDE].map(topicText).join('\n');
+    for (const word of ['الصوتي', 'صوت', 'تلاوة']) assert.ok(!text.includes(word), word);
+    assert.match(read('src/contexts/AppContext.tsx'), /hideAudioChallenge: true, \/\/ Hidden by founder default/);
+  });
+
+  test('surah points: 1 per surah, capped by the server per question, no solo bonus', () => {
+    const text = topicText(SOLO_GUIDE);
+    const cap = read('api/player-score.ts').match(/export const MAX_POINTS_PER_REQUEST = (\d+);/);
+    assert.ok(cap);
+    assert.ok(text.includes(`حتى ${cap![1]} نقاط في السؤال الواحد`));
+    assert.match(read('src/contexts/AppContext.tsx'), /const bonusPoints = away \? 0 : \(isMultiplayer \? newlyDiscoveredBonusCount \* 2 : 0\);/);
+  });
+
+  test('speed times are the game times', () => {
+    const text = topicText(SOLO_GUIDE);
+    for (const level of ['easy', 'medium', 'hard']) {
+      assert.ok(text.includes(`${getSpeedQuestionDuration({ level })} ث`), level);
+    }
+    assert.match(read('src/content/guide/solo.ts'), /import \{ getSpeedQuestionDuration \}/);
+  });
+
+  test('power-up prices, freeze time and room limit are the server numbers', () => {
+    const text = topicText(SOLO_GUIDE);
+    assert.match(one, /const cost = powerupType === 'freeze' \? 30 : 50/);
+    assert.match(read('src/contexts/AppContext.tsx'), /const cost = type === 'freeze' \? 30 : 50/);
+    assert.ok(text.includes('تجميد الوقت بـ 30 نقطة، وحذف إجابتين بـ 50 نقطة'));
+    assert.match(one, /export const FREEZE_EXTRA_MS = 10_000/);
+    assert.match(read('src/contexts/AppContext.tsx'), /setFreezeSecondsLeft\(10\);/);
+    assert.ok(text.includes('يوقف العدّاد 10 ثوانٍ'));
+    assert.match(one, /export const FREEZE_LIMIT_PER_ROOM = 3/);
+    assert.ok(text.includes('في الغرفة الجماعية 3 مرات على الأكثر'));
+  });
+
+  test('Islamic quiz adds no points (the server ignores the score it sends)', () => {
+    assert.ok(topicText(SOLO_GUIDE).includes('لا يضيف نقاطاً إلى رصيدك'));
+    assert.match(read('api/player-score.ts'), /ignored\s+totalPoints, score, cups/);
+    assert.doesNotMatch(read('src/components/IslamicQuiz.tsx'), /addPoint|points:/);
+  });
+
+  test('room rewards: answer points and place bonus reach the balance, other bonuses do not', () => {
+    const text = topicText(POINTS_GUIDE);
+    for (const b of ROOM_RANK_BONUS) assert.ok(text.includes(`+${b}`), String(b));
+    assert.match(one, /grantRoomReward\(targetId, earnedTrophy, bonusPoints\)/);
+    assert.match(one, /const bonusPoints = player\.rankBonus;/);
+    assert.ok(text.includes('تُحسب في ترتيب الغرفة فقط'));
+  });
+
+  test('cup conditions come from the room rules', () => {
+    const text = topicText(POINTS_GUIDE);
+    assert.ok(text.includes(`${ROOM_MIN_QUESTIONS_FOR_REWARDS} أسئلة أو أكثر`));
+    assert.ok(text.includes(`عن ${ROOM_CUP_MIN_PLAYERS}`));
+    assert.ok(text.includes(`${Math.round(ROOM_MIN_ACCURACY_FOR_CUP * 100)}%`));
+    const src = read('src/content/guide/points.ts');
+    for (const literal of ['80%', '+30', '10 أسئلة']) assert.ok(!src.includes(literal), literal);
+  });
+
+  test('leaderboard: weights in words only, never the hidden score or its numbers', () => {
+    assert.ok(TROPHY_WEIGHT > 1 && STREAK_WEIGHT > 1);
+    const text = topicText(POINTS_GUIDE);
+    assert.ok(text.includes('وزن أكبر من النقطة الواحدة'));
+    assert.ok(!text.includes(`${TROPHY_WEIGHT} نقطة`) && !text.includes(`× ${STREAK_WEIGHT}`));
+    assert.ok(text.includes('أفضل 10 لاعبين'));
+    assert.match(read('api/player-score.ts'), /allSorted\.slice\(0, 10\)/);
+  });
+});
+
 describe('entry points', () => {
+  test('challenges page and leaderboard: a "دليل" button for their topic', () => {
+    const hub = read('src/pages/ChallengesHubPage.tsx');
+    assert.match(hub, /<\/h2>[\s\S]{0,400}<GuideButton topicId="solo" \/>/);
+    const board = read('src/pages/LeaderboardPage.tsx');
+    assert.match(board, /<GuideButton topicId="points" \/>\s*<button\s*onClick=\{\(\) => syncLeaderboard\(\)\}/);
+  });
+
   test('streak window: "اعرف المزيد" opens the daily topic', () => {
     const modal = read('src/components/StreakModal.tsx');
     assert.match(modal, /<GuideButton topicId="daily" text="اعرف المزيد" \/>/);

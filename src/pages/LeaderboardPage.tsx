@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import { motion } from "framer-motion";
 import { Trophy, RotateCcw, Users, Sparkles } from "lucide-react";
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
+import { GuideButton } from '../components/guide/GuideModal';
 
 export interface LeaderboardPageProps {
   setShowCosmeticStore?: (show: boolean) => void;
@@ -69,6 +70,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
                       </div>
 
                       <div className="flex items-center gap-2">
+                        <GuideButton topicId="points" />
                         <button
                           onClick={() => syncLeaderboard()}
                           disabled={isSyncing}
