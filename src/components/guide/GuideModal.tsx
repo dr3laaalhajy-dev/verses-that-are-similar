@@ -8,8 +8,8 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ArrowRight, Bell, BookOpen, ChevronDown, ChevronLeft, CircleHelp, Compass, Crown, Frame, Gamepad2,
-  House, IdCard, Image, KeyRound, LogIn, Mail, RotateCcw, Scale, Search, ShieldCheck,
+  ArrowRight, Bell, BookOpen, BookOpenText, CalendarCheck, ChevronDown, ChevronLeft, CircleHelp,
+  Compass, Crown, Files, Flame, Frame, Gamepad2, Gift, House, IdCard, Medal, Image, KeyRound, LogIn, Mail, RotateCcw, Scale, Search, ShieldCheck,
   SlidersHorizontal, Smartphone, Star, Timer, Trash2, Trophy, User, UserCheck, UserPlus, Users,
   UserX, WifiOff, X, type LucideIcon,
 } from 'lucide-react';
@@ -48,6 +48,12 @@ export const GUIDE_ICONS: Record<GuideIcon, LucideIcon> = {
   bell: Bell,
   shield: ShieldCheck,
   trash: Trash2,
+  flame: Flame,
+  gift: Gift,
+  calendar: CalendarCheck,
+  medal: Medal,
+  mushaf: BookOpenText,
+  pages: Files,
 };
 
 interface GuideModalProps {

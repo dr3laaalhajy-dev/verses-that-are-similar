@@ -12,6 +12,7 @@ import { juzStartPages, surahStartPages, pageBoundaries } from "../services/Page
 import QuranZoomViewer from "../components/QuranZoomViewer";
 import AyahActionSheet from "../components/AyahActionSheet";
 import UserWirdModal from "../components/UserWirdModal";
+import { GuideButton } from "../components/guide/GuideModal";
 import { useApp } from "../contexts/AppContext";
 import { useKhatmaReading } from "../hooks/useKhatma";
 import { router } from "../services/router";
@@ -1182,6 +1183,7 @@ export const MushafPage: React.FC<MushafPageProps> = ({
 
                             {/* أزرار أسفل النافذة */}
                             <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+                              <GuideButton topicId="reading" text="دليل الختمة" className="me-auto" />
                               <button
                                 onClick={() => setFeaturesOpen(false)}
                                 className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
