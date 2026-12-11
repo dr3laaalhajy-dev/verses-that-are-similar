@@ -119,6 +119,7 @@ import { shuffled as shuffleList } from '../lib/shuffle';
 import { choiceAnswer, progressScoreField, serverAnswerVerdict, surahAnswer, verdictCorrection } from '../lib/roomAnswer';
 import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
 import { fetchPlayerAvatarId } from '../lib/playerAvatar';
+import { saveRoomCodeFromLocation, takePendingRoomCode } from '../lib/roomLink';
 import { isValidAvatarId } from '../../api/_lib/avatars';
 import { achievementStyles } from "../constants/appConstants";
 import {
@@ -194,6 +195,9 @@ export const MOTIVATIONAL_HADITHS = [
 ];
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  // Keep a room invite code from the address (/room/<code> or ?code=) before the view sync below
+  // rewrites the address to "/". It is joined once the player is logged in (joinPendingRoom).
+  useState(() => saveRoomCodeFromLocation());
   const [view, setViewState] = useState<View>(() => {
     try {
       const saved = sessionStorage.getItem('current_app_view');
@@ -2267,14 +2271,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [view]);
 
-  // Check for 1v1 room ID in URL on mount
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const targetRoomId = params.get('roomId') || params.get('room') || params.get('code');
+  // Join the room of an invite link (kept at start, see saveRoomCodeFromLocation) once the player
+  // is logged in. The code is taken (removed) first, so it is joined once.
+  const joinPendingRoom = () => {
+    if (!playerName) return;
+    const code = takePendingRoomCode();
+    if (code) handleJoinV1(code);
+  };
 
-    if (targetRoomId && playerName) {
-      handleJoinV1(targetRoomId);
-    }
+  useEffect(() => {
+    joinPendingRoom();
   }, [playerName]);
 
   // Deep Linking: Check for /mushaf, /challenges, /library, or other routes on mount and handle Service Worker messages
@@ -2470,6 +2476,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       if (rootSegment === 'room') {
+        if (typeof urlOrParams !== 'string') {
+          // Read from the address itself (start / back): keep the code and join it once,
+          // after login for a visitor.
+          saveRoomCodeFromLocation();
+          setIsMushafFullscreen(false);
+          setShowScores(false);
+          joinPendingRoom();
+          return;
+        }
         const targetRoomId = (cleanPath || '').split('/')[1] || params.get('roomId') || params.get('room') || params.get('code');
         if (targetRoomId) {
           setIsMushafFullscreen(false);
