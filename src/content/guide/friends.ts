@@ -3,7 +3,7 @@ import type { GuideTopic } from './types';
 
 export const FRIENDS_GUIDE: GuideTopic = {
   id: 'friends',
-  icon: 'users',
+  icon: 'invite',
   title: 'الأصدقاء',
   subtitle: 'أضف أصدقاءك وتحدَّهم',
   sections: [

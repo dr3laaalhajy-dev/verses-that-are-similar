@@ -8,7 +8,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ArrowRight, Bell, BookOpen, BookOpenText, CalendarCheck, ChartNoAxesColumn, ChevronDown, ChevronLeft,
+  ArrowRight, Bell, BookOpen, BookOpenText, CalendarCheck, ChartNoAxesColumn, ChevronLeft, Minus, Plus, Rocket,
   CircleDot, CircleHelp, Clock, Coins, Compass, Crown, Files, Flame, Frame, Gamepad2, Gift, Globe,
   House, IdCard, Library, ListChecks, Medal, Quote, ScrollText, ShoppingBag, Snowflake, Sun, Target, Zap, Image, KeyRound, LogIn, Mail, RotateCcw, Scale, Search, ShieldCheck,
   SlidersHorizontal, Smartphone, Star, Timer, Trash2, Trophy, User, UserCheck, UserPlus, Users,
@@ -69,7 +69,17 @@ export const GUIDE_ICONS: Record<GuideIcon, LucideIcon> = {
   hadith: ScrollText,
   globe: Globe,
   quote: Quote,
+  rocket: Rocket,
 };
+
+/** Calm icon colors of the topics list, in turn: green, amber, blue, violet, orange. */
+const TOPIC_COLORS = [
+  { bg: '#d1fae5', fg: '#065f46' },
+  { bg: '#fef3c7', fg: '#92400e' },
+  { bg: '#dbeafe', fg: '#1e3a8a' },
+  { bg: '#ede9fe', fg: '#4c1d95' },
+  { bg: '#ffedd5', fg: '#9a3412' },
+] as const;
 
 interface GuideModalProps {
   isOpen: boolean;
@@ -80,31 +90,31 @@ interface GuideModalProps {
   topicIds?: readonly string[];
 }
 
-/** The collapsible sections of one topic (the first one open). */
+/** The sections of one topic: plain numbered rows, all closed at first, one open at a time. */
 const TopicSections: React.FC<{ topic: GuideTopic }> = ({ topic }) => {
-  const [openId, setOpenId] = useState<string | null>(topic.sections[0]?.id ?? null);
+  const [openId, setOpenId] = useState<string | null>(null);
   return (
-    <>
-      {topic.sections.map((section) => {
+    <div className="divide-y-[0.5px] divide-[#e7e5e4]">
+      {topic.sections.map((section, index) => {
         const isOpenSection = openId === section.id;
-        const Icon = GUIDE_ICONS[section.icon] ?? CircleHelp;
         const panelId = `guide-${topic.id}-${section.id}`;
+        const Sign = isOpenSection ? Minus : Plus;
         return (
-          <div key={section.id} className={`rounded-2xl transition-colors ${isOpenSection ? 'bg-slate-50' : ''}`}>
+          <div key={section.id}>
             <button
               type="button"
               onClick={() => setOpenId(isOpenSection ? null : section.id)}
               aria-expanded={isOpenSection}
               aria-controls={panelId}
-              className="w-full flex items-center gap-3 px-3 py-3 text-right rounded-2xl hover:bg-slate-50 transition-colors cursor-pointer"
+              className="w-full flex items-center gap-3 py-3.5 text-right cursor-pointer outline-none focus-visible:bg-[#faf8f2]"
             >
-              <span className="w-8 h-8 rounded-xl bg-brand-emerald/10 text-brand-emerald flex items-center justify-center shrink-0">
-                <Icon className="w-4 h-4" strokeWidth={2.2} />
+              <span className="w-6 h-6 rounded-full bg-[#f0efe9] text-[#57534e] text-xs font-bold flex items-center justify-center shrink-0">
+                {(index + 1).toLocaleString('ar-EG')}
               </span>
-              <span className={`flex-1 text-sm sm:text-[15px] ${isOpenSection ? 'font-black text-brand-emerald' : 'font-bold text-slate-700'}`}>
+              <span className={`flex-1 text-[15px] font-bold ${isOpenSection ? 'text-[#064e3b]' : 'text-[#292524]'}`}>
                 {section.title}
               </span>
-              <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${isOpenSection ? 'rotate-180' : ''}`} />
+              <Sign className={`w-[18px] h-[18px] shrink-0 ${isOpenSection ? 'text-[#064e3b]' : 'text-[#a8a29e]'}`} aria-hidden="true" />
             </button>
             <AnimatePresence initial={false}>
               {isOpenSection && (
@@ -116,10 +126,10 @@ const TopicSections: React.FC<{ topic: GuideTopic }> = ({ topic }) => {
                   transition={{ duration: 0.16 }}
                   className="overflow-hidden"
                 >
-                  <ul className="pr-14 pl-4 pb-4 space-y-2.5">
+                  <ul className="pr-9 pl-1 pb-4 space-y-2">
                     {section.items.map((item, i) => (
-                      <li key={i} className="relative text-[13px] sm:text-sm text-slate-600 font-medium leading-7">
-                        <span className="absolute -right-3 top-3 w-1 h-1 rounded-full bg-slate-400" aria-hidden="true" />
+                      <li key={i} className="relative text-sm leading-[1.9] text-[#44403c]">
+                        <span className="absolute -right-3 top-[0.8em] w-1 h-1 rounded-full bg-[#a8a29e]" aria-hidden="true" />
                         {item}
                       </li>
                     ))}
@@ -130,7 +140,7 @@ const TopicSections: React.FC<{ topic: GuideTopic }> = ({ topic }) => {
           </div>
         );
       })}
-    </>
+    </div>
   );
 };
 
@@ -162,9 +172,19 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, topicId
 
   if (!isOpen || typeof document === 'undefined') return null;
 
-  const title = topic ? topic.title : APP_GUIDE_TITLE;
-  const subtitle = topic ? topic.subtitle : APP_GUIDE_SUBTITLE;
-  const HeaderIcon = topic && !fixedTopic ? GUIDE_ICONS[topic.icon] ?? BookOpen : BookOpen;
+  const closeButton = (light: boolean) => (
+    <button
+      type="button"
+      onClick={onClose}
+      className={`w-[34px] h-[34px] rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+        light ? 'bg-white/[0.16] hover:bg-white/25 text-white' : 'bg-[#f0efe9] hover:bg-[#e7e5e4] text-[#57534e]'
+      }`}
+      title="إغلاق"
+      aria-label="إغلاق"
+    >
+      <X className="w-[18px] h-[18px]" />
+    </button>
+  );
 
   return createPortal(
     <div
@@ -183,64 +203,75 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, topicId
         className="w-full max-w-lg max-h-[85vh] bg-white rounded-3xl shadow-2xl flex flex-col overflow-hidden text-right font-sans"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            {topic && !fixedTopic && (
-              <button
-                type="button"
-                onClick={() => setPickedId(null)}
-                className="w-9 h-9 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                title={APP_GUIDE_TITLE}
-                aria-label={`رجوع إلى ${APP_GUIDE_TITLE}`}
-              >
-                <ArrowRight className="w-5 h-5" />
-              </button>
-            )}
-            <div className="w-10 h-10 rounded-2xl bg-brand-emerald/10 text-brand-emerald flex items-center justify-center shrink-0">
-              <HeaderIcon className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h3 id="guide-title" className="text-base sm:text-lg font-black text-slate-800 truncate">{title}</h3>
-              <p className="text-xs text-slate-400 font-bold">{subtitle}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-9 h-9 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            title="إغلاق"
-            aria-label="إغلاق"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-4 py-3 space-y-1">
-          {topic ? (
-            <TopicSections key={topic.id} topic={topic} />
-          ) : (
-            listedTopics.map((t) => {
-              const Icon = GUIDE_ICONS[t.icon] ?? CircleHelp;
-              return (
+        {topic ? (
+          <>
+            {/* Inside a topic: a green bar, then where you are */}
+            <div className="bg-[#064e3b] text-white px-4 py-3.5 flex items-center gap-3 shrink-0">
+              {!fixedTopic && (
                 <button
-                  key={t.id}
                   type="button"
-                  onClick={() => setPickedId(t.id)}
-                  className="w-full flex items-center gap-3 px-3 py-3 text-right rounded-2xl hover:bg-slate-50 transition-colors cursor-pointer"
+                  onClick={() => setPickedId(null)}
+                  className="w-[34px] h-[34px] rounded-full bg-white/[0.16] hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                  title={APP_GUIDE_TITLE}
+                  aria-label={`رجوع إلى ${APP_GUIDE_TITLE}`}
                 >
-                  <span className="w-8 h-8 rounded-xl bg-brand-emerald/10 text-brand-emerald flex items-center justify-center shrink-0">
-                    <Icon className="w-4 h-4" strokeWidth={2.2} />
-                  </span>
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-sm sm:text-[15px] font-bold text-slate-700">{t.title}</span>
-                    <span className="block text-xs text-slate-400 font-bold">{t.subtitle}</span>
-                  </span>
-                  <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                  <ArrowRight className="w-[18px] h-[18px]" />
                 </button>
-              );
-            })
-          )}
-        </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <h3 id="guide-title" className="text-[17px] font-bold truncate">{topic.title}</h3>
+                <p className="text-xs text-[#a7f3d0] font-semibold truncate">{topic.subtitle}</p>
+              </div>
+              {closeButton(true)}
+            </div>
+            <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-3">
+              <p className="text-xs text-[#78716c] font-semibold pt-3 pb-1">
+                {APP_GUIDE_TITLE} / {topic.title}
+              </p>
+              <TopicSections key={topic.id} topic={topic} />
+            </div>
+          </>
+        ) : (
+          <>
+            {/* The topics list */}
+            <div className="px-5 pt-4 pb-2 shrink-0">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 id="guide-title" className="text-[19px] font-extrabold text-[#1c1917]">{APP_GUIDE_TITLE}</h3>
+                  <p className="text-xs text-[#78716c] font-semibold">{APP_GUIDE_SUBTITLE}</p>
+                </div>
+                {closeButton(false)}
+              </div>
+              <p className="text-xs text-[#a8a29e] font-semibold mt-3">اختر قسماً لتفتحه</p>
+            </div>
+            <div className="flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
+              {listedTopics.map((t, index) => {
+                const Icon = GUIDE_ICONS[t.icon] ?? CircleHelp;
+                const color = TOPIC_COLORS[index % TOPIC_COLORS.length];
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setPickedId(t.id)}
+                    className="w-full flex items-center gap-3.5 px-3 py-2.5 text-right rounded-2xl hover:bg-[#faf8f2] active:bg-[#faf8f2] focus-visible:bg-[#faf8f2] outline-none transition-colors cursor-pointer"
+                  >
+                    <span
+                      className="w-[50px] h-[50px] rounded-full flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: color.bg, color: color.fg }}
+                    >
+                      <Icon className="w-6 h-6" strokeWidth={2} />
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-base font-bold text-[#1c1917]">{t.title}</span>
+                      <span className="block text-xs text-[#78716c] font-semibold leading-5 line-clamp-2">{t.subtitle}</span>
+                    </span>
+                    <ChevronLeft className="w-5 h-5 text-[#a8a29e] shrink-0" aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
       </motion.div>
     </div>,
     document.body

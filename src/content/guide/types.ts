@@ -13,7 +13,7 @@ export type GuideIcon =
   | 'user' | 'key' | 'image' | 'frame' | 'bell' | 'shield' | 'trash'
   | 'flame' | 'gift' | 'calendar' | 'medal' | 'mushaf' | 'pages'
   | 'speed' | 'freeze' | 'quiz' | 'store' | 'coins' | 'ranking' | 'target'
-  | 'library' | 'clock' | 'tasbih' | 'sun' | 'hadith' | 'globe' | 'quote';
+  | 'library' | 'clock' | 'tasbih' | 'sun' | 'hadith' | 'globe' | 'quote' | 'rocket';
 
 /** One collapsible section: a title and its lines. */
 export interface GuideSection {

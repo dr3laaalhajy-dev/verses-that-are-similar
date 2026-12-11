@@ -434,3 +434,56 @@ describe('fix-guide-withdraw', () => {
     assert.deepEqual(read('api/1v1.ts').match(/\.update\(\{[^}]*\bpoints\b[^}]*\}\)/g), ['.update({ points: remainingPoints })']);
   });
 });
+
+describe('guide-layout', () => {
+  const modal = read('src/components/guide/GuideModal.tsx');
+  const list = modal.slice(modal.indexOf('{/* The topics list */}'));
+  const inside = modal.slice(modal.indexOf('{/* Inside a topic'), modal.indexOf('{/* The topics list */}'));
+
+  test('topics list: title, subtitle, hint, round close button', () => {
+    assert.match(list, /text-\[19px\][^>]*>\{APP_GUIDE_TITLE\}/);
+    assert.match(list, /text-xs[^>]*>\{APP_GUIDE_SUBTITLE\}/);
+    assert.match(list, />اختر قسماً لتفتحه</);
+    assert.match(modal, /w-\[34px\] h-\[34px\] rounded-full[\s\S]{0,400}aria-label="إغلاق"/);
+  });
+
+  test('topics list: full-width rows, 50px colored circle, 2-line description, chevron, no card', () => {
+    assert.match(list, /w-\[50px\] h-\[50px\] rounded-full/);
+    assert.match(list, /TOPIC_COLORS\[index % TOPIC_COLORS\.length\]/);
+    for (const c of ['#d1fae5', '#065f46', '#fef3c7', '#92400e', '#dbeafe', '#1e3a8a', '#ede9fe', '#4c1d95', '#ffedd5', '#9a3412']) {
+      assert.ok(modal.includes(`'${c}'`), c);
+    }
+    assert.match(list, /text-base font-bold[^>]*>\{t\.title\}/);
+    assert.match(list, /line-clamp-2">\{t\.subtitle\}/);
+    assert.match(list, /<ChevronLeft className="w-5 h-5 text-\[#a8a29e\]/);
+    assert.match(list, /hover:bg-\[#faf8f2\] active:bg-\[#faf8f2\]/);
+    assert.doesNotMatch(list, /\bborder\b|shadow/);
+  });
+
+  test('no two topics share an icon (البداية: rocket, الرئيسية: home)', () => {
+    const icons = GUIDE_TOPICS.map((t) => t.icon);
+    assert.equal(new Set(icons).size, icons.length);
+    assert.equal(findGuideTopic('start')!.icon, 'rocket');
+    assert.equal(findGuideTopic('home')!.icon, 'home');
+    assert.match(modal, /rocket: Rocket/);
+  });
+
+  test('inside a topic: green bar with back button, title and subtitle, then the path', () => {
+    assert.match(inside, /bg-\[#064e3b\] text-white/);
+    assert.match(inside, /onClick=\{\(\) => setPickedId\(null\)\}\s*className="w-\[34px\] h-\[34px\] rounded-full bg-white\/\[0\.16\]/);
+    assert.match(inside, /text-\[17px\][^>]*>\{topic\.title\}/);
+    assert.match(inside, /text-xs text-\[#a7f3d0\][^>]*>\{topic\.subtitle\}/);
+    assert.match(inside, /\{APP_GUIDE_TITLE\} \/ \{topic\.title\}/);
+  });
+
+  test('sections: plain numbered rows with plus / minus, thin dividers, all closed at first', () => {
+    assert.match(modal, /useState<string \| null>\(null\)/);
+    assert.ok(!modal.includes('sections[0]'), 'no section opens by itself');
+    assert.match(modal, /divide-y-\[0\.5px\] divide-\[#e7e5e4\]/);
+    assert.match(modal, /w-6 h-6 rounded-full bg-\[#f0efe9\]/);
+    assert.match(modal, /const Sign = isOpenSection \? Minus : Plus;/);
+    assert.match(modal, /text-\[15px\] font-bold \$\{isOpenSection \? 'text-\[#064e3b\]'/);
+    assert.match(modal, /text-sm leading-\[1\.9\] text-\[#44403c\]/);
+    assert.doesNotMatch(modal.slice(modal.indexOf('const TopicSections'), modal.indexOf('export const GuideModal')), /GUIDE_ICONS\[section\.icon\]/);
+  });
+});
