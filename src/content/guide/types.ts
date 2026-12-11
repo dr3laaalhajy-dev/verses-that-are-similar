@@ -1,0 +1,29 @@
+/**
+ * "دليل متين": the shape of the guide content. One file per topic in src/content/guide/,
+ * gathered in index.ts, drawn by src/components/guide/GuideModal.tsx.
+ * Numbers in the texts are imported from the server rules (api/_lib) wherever they exist.
+ * No emoji anywhere: icons are names, drawn with lucide-react by the component.
+ */
+
+/** Icon names (GuideModal maps each to a lucide-react icon). */
+export type GuideIcon =
+  | 'book' | 'users' | 'settings' | 'invite' | 'play' | 'points' | 'tie' | 'cup'
+  | 'connection' | 'host' | 'timer' | 'kicked' | 'again' | 'faq';
+
+/** One collapsible section: a title and its lines. */
+export interface GuideSection {
+  id: string;
+  icon: GuideIcon;
+  title: string;
+  items: string[];
+}
+
+/** One topic of the guide (opened alone by its "دليل" button, or from the full guide). */
+export interface GuideTopic {
+  id: string;
+  icon: GuideIcon;
+  title: string;
+  /** Short line under the title. */
+  subtitle: string;
+  sections: GuideSection[];
+}
