@@ -418,3 +418,15 @@ describe('fix-guide-text', () => {
     assert.ok(nav.includes('المكتبة: المصحف، حصن المسلم، الأربعون النووية، كتاب المتشابهات، الموسوعة.'));
   });
 });
+
+describe('fix-guide-withdraw', () => {
+  test('withdrawing: out of the room ranking, but the answer points already given stay', () => {
+    const text = topicText(GROUP_GUIDE);
+    assert.ok(text.includes('من ينسحب أثناء التحدي لا يدخل ترتيب الغرفة، فلا كأس له ولا مكافأة مراكز، وتبقى في رصيده نقاط إجاباته قبل الانسحاب.'));
+    assert.ok(!text.includes('لا نقاط له من الغرفة'));
+    // Out of the ranking (no cup, no place bonus): withdrew / left / excluded.
+    assert.match(read('api/_lib/roomRanking.ts'), /p\.hasLeft === true \|\| p\.isDisqualified === true/);
+    // Answer points were added during play; 1v1 never takes points back (only the power-up price).
+    assert.deepEqual(read('api/1v1.ts').match(/\.update\(\{[^}]*\bpoints\b[^}]*\}\)/g), ['.update({ points: remainingPoints })']);
+  });
+});
