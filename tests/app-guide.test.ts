@@ -17,6 +17,8 @@ import { DAILY_GUIDE } from '../src/content/guide/daily.ts';
 import { READING_GUIDE } from '../src/content/guide/reading.ts';
 import { SOLO_GUIDE } from '../src/content/guide/solo.ts';
 import { POINTS_GUIDE } from '../src/content/guide/points.ts';
+import { ACHIEVEMENTS_GUIDE } from '../src/content/guide/achievements.ts';
+import { MILESTONES_CONFIG } from '../src/services/milestoneProgressService.ts';
 import { getSpeedQuestionDuration } from '../src/utils/challengeHelpers.ts';
 import {
   ROOM_CUP_MIN_PLAYERS, ROOM_MIN_ACCURACY_FOR_CUP, ROOM_MIN_QUESTIONS_FOR_REWARDS, ROOM_RANK_BONUS,
@@ -74,7 +76,7 @@ const topicText = (t: { sections: { items: string[] }[] }) => t.sections.flatMap
 
 describe('phase 2 topics: start, friends, account', () => {
   test('listed in reading order', () => {
-    assert.deepEqual(GUIDE_TOPICS.map((t) => t.id), ['start', 'reading', 'daily', 'solo', 'group', 'points', 'friends', 'account']);
+    assert.deepEqual(GUIDE_TOPICS.map((t) => t.id), ['start', 'reading', 'daily', 'solo', 'group', 'points', 'achievements', 'friends', 'account']);
     assert.deepEqual(START_GUIDE.sections.map((s) => s.id), ['register', 'navigation', 'device']);
     assert.deepEqual(FRIENDS_GUIDE.sections.map((s) => s.id), ['add', 'requests', 'list', 'invite']);
     assert.deepEqual(ACCOUNT_GUIDE.sections.map((s) => s.id), ['name', 'password', 'avatar', 'frames', 'notifications', 'privacy', 'delete']);
@@ -242,7 +244,49 @@ describe('phase 4 topics: solo challenges, points', () => {
   });
 });
 
+describe('phase 5 topic: achievements', () => {
+  const quiz = read('src/components/IslamicQuiz.tsx');
+
+  test('sections', () => {
+    assert.deepEqual(ACHIEVEMENTS_GUIDE.sections.map((s) => s.id), ['certificates', 'quiz-certificates', 'frames']);
+  });
+
+  test('the certificates count and examples come from the list', () => {
+    const text = topicText(ACHIEVEMENTS_GUIDE);
+    assert.ok(text.includes(`فيها ${MILESTONES_CONFIG.length} شهادة`));
+    for (const id of ['ayah_100', 'surah_50', 'daily_streak_30']) {
+      assert.ok(text.includes(MILESTONES_CONFIG.find((m) => m.id === id)!.title), id);
+    }
+    assert.ok(text.includes('يُحفظ على جهازك'), 'says that some progress is local');
+  });
+
+  test('quiz pass mark and groups per certificate are the quiz numbers', () => {
+    assert.match(quiz, /const isPassed = finalScore >= 12;/);
+    assert.match(quiz, /const wrongAnswers = Math\.max\(0, 20 - finalScore\);/);
+    assert.match(quiz, /const maxGroups = isSeerah \? 3 : 5;/);
+    const text = topicText(ACHIEVEMENTS_GUIDE);
+    assert.ok(text.includes('كل مجموعة 20 سؤالاً، وتنجح فيها إذا أجبت 12 إجابة صحيحة أو أكثر'));
+    assert.ok(text.includes('المجموعات الثلاث') && text.includes('المجموعات الخمس'));
+    // the frame flag path agrees with the certificate path (after the last group)
+    assert.match(quiz, /if \(isSeerah && newProgress\.easy > 3\) updateData\.seerahCompleted = true;/);
+    assert.match(quiz, /if \(isGeneral && newProgress\.easy > 5\) updateData\.generalCompleted = true;/);
+  });
+
+  test('frames: the names shown in settings, and only a certificate the player has', () => {
+    const view = read('src/components/Settings/SettingsView.tsx');
+    for (const name of ['إطار السيرة النبوية الذهبي', 'إطار الأسئلة العامة الملكي', 'بدون إطار']) {
+      assert.ok(view.includes(name) && topicText(ACHIEVEMENTS_GUIDE).includes(name), name);
+    }
+    assert.match(read('api/player-score.ts'), /frame === 'seerah' && \(player\.seerahCompleted \|\| updateData\.seerahCompleted\)/);
+  });
+});
+
 describe('entry points', () => {
+  test('settings certificates section: a "دليل" button above the tracker', () => {
+    const view = read('src/components/Settings/SettingsView.tsx');
+    assert.match(view, /<GuideButton topicId="achievements" \/>\s*<\/div>\s*<AchievementsMilestoneTracker/);
+  });
+
   test('challenges page and leaderboard: a "دليل" button for their topic', () => {
     const hub = read('src/pages/ChallengesHubPage.tsx');
     assert.match(hub, /<\/h2>[\s\S]{0,400}<GuideButton topicId="solo" \/>/);

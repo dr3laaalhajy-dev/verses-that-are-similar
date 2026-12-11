@@ -40,7 +40,7 @@ import { clearLocalStreak } from '../../utils/streakManager';
 import { AchievementsMilestoneTracker } from '../AchievementsMilestoneTracker';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { AvatarPicker } from './AvatarPicker';
-import { GuideModal } from '../guide/GuideModal';
+import { GuideButton, GuideModal } from '../guide/GuideModal';
 import { APP_GUIDE_SUBTITLE, APP_GUIDE_TITLE } from '../../content/guide';
 
 interface SettingsViewProps {
@@ -1132,6 +1132,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="overflow-hidden border-t border-slate-100"
               >
                 <div className="p-4 sm:p-6 bg-slate-50/30">
+                  <div className="flex justify-end mb-3">
+                    <GuideButton topicId="achievements" />
+                  </div>
                   <AchievementsMilestoneTracker
                     playerName={playerName}
                     playerUsername={playerUsername}
