@@ -10,7 +10,8 @@ export type GuideIcon =
   | 'book' | 'users' | 'settings' | 'invite' | 'play' | 'points' | 'tie' | 'cup'
   | 'connection' | 'host' | 'timer' | 'kicked' | 'again' | 'faq'
   | 'home' | 'login' | 'compass' | 'device' | 'search' | 'requests' | 'profile' | 'mail'
-  | 'user' | 'key' | 'image' | 'frame' | 'bell' | 'shield' | 'trash';
+  | 'user' | 'key' | 'image' | 'frame' | 'bell' | 'shield' | 'trash'
+  | 'flame' | 'gift' | 'calendar' | 'medal' | 'mushaf' | 'pages';
 
 /** One collapsible section: a title and its lines. */
 export interface GuideSection {

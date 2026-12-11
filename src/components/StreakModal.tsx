@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Flame, X, Clock, AlertTriangle, ShieldCheck, Zap, ArrowLeft, Sparkles } from 'lucide-react';
 import { StreakInfo, STREAK_DEADLINE_TEXT } from '../utils/streakManager';
+import { GuideButton } from './guide/GuideModal';
 
 interface StreakModalProps {
   isOpen: boolean;
@@ -158,6 +159,9 @@ export const StreakModal: React.FC<StreakModalProps> = ({
                 <span>
                   <strong>لا تفوّت يوماً:</strong> {STREAK_DEADLINE_TEXT}. إذا مرّ يوم كامل بلا تحدٍّ تنكسر السلسلة وتبدأ من جديد. اليوم يُحسب بالتوقيت العالمي (UTC) للجميع.
                 </span>
+              </div>
+              <div className="flex justify-center pt-1">
+                <GuideButton topicId="daily" text="اعرف المزيد" />
               </div>
             </div>
           </div>

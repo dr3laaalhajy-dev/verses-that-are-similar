@@ -1,0 +1,65 @@
+/**
+ * "التحدي اليومي والسلسلة والهدية": the daily topic of "دليل متين".
+ * Numbers come from the rules: api/_lib/streakDay.ts (UTC days, the 30-day badge) and
+ * src/utils/dailyChestChallenge.ts (gift points, lives, tasks).
+ */
+import { STREAK_BADGE_DAYS } from '../../../api/_lib/streakDay';
+import {
+  DAILY_CHEST_PRESETS, MAX_POINTS, MIN_POINTS, PENALTY_PER_RETRY,
+} from '../../utils/dailyChestChallenge';
+import type { GuideTopic } from './types';
+
+const GIFT_LIVES = DAILY_CHEST_PRESETS[0]?.maxLives ?? 3;
+const GIFT_EXAMPLE = DAILY_CHEST_PRESETS[0]?.title ?? '';
+
+export const DAILY_GUIDE: GuideTopic = {
+  id: 'daily',
+  icon: 'flame',
+  title: 'التحدي اليومي والسلسلة',
+  subtitle: 'الشعلة اليومية والهدية اليومية',
+  sections: [
+    {
+      id: 'daily-challenge',
+      icon: 'calendar',
+      title: 'التحدي اليومي',
+      items: [
+        'سؤال واحد من نوع إكمال الآية، تجده في الرئيسية وفي التحديات.',
+        'إذا أخطأت يُستبدل السؤال بسؤال جديد، وتحاول مرة أخرى بلا عقوبة.',
+        'إذا أجبت صحيحاً تأخذ نقطة، وتزيد سلسلتك يوماً.',
+        'تحدٍّ واحد في اليوم، وبعد حلّه يظهر لك موعد التحدي القادم.',
+      ],
+    },
+    {
+      id: 'streak',
+      icon: 'flame',
+      title: 'السلسلة (الشعلة)',
+      items: [
+        'كل يوم تحل فيه التحدي اليومي تزيد سلسلتك يوماً واحداً، مرة واحدة في اليوم.',
+        'اليوم يبدأ وينتهي عند منتصف الليل بالتوقيت العالمي (UTC)، وهو نفس الموعد لكل اللاعبين.',
+        'إذا حللت تحدي الأمس ولم تحل تحدي اليوم بعد، فالشعلة في خطر: حلّه قبل منتصف الليل لتحافظ عليها.',
+        'إذا مرّ يوم كامل دون أن تحل التحدي، تنكسر السلسلة وتبدأ من الصفر.',
+        'اضغط على الشعلة لترى حالتها والوقت المتبقي.',
+      ],
+    },
+    {
+      id: 'streak-badge',
+      icon: 'medal',
+      title: `وسام ${STREAK_BADGE_DAYS} يوماً`,
+      items: [
+        `يُمنح الوسام إذا وصلت سلسلتك إلى ${STREAK_BADGE_DAYS} يوماً متتالية.`,
+        'يُحسب من أطول سلسلة وصلت إليها، فلا يضيع إذا انكسرت السلسلة بعد ذلك.',
+      ],
+    },
+    {
+      id: 'gift',
+      icon: 'gift',
+      title: 'الهدية اليومية',
+      items: [
+        `في الرئيسية صندوق «الهدية اليومية» فيه مهمة جديدة كل يوم، مثل: ${GIFT_EXAMPLE}.`,
+        `لديك ${GIFT_LIVES} أرواح، وكل إجابة خاطئة تُفقدك روحاً. أكمل العدد المطلوب لتفتح الصندوق.`,
+        `جائزة المحاولة الأولى ${MAX_POINTS} نقطة، وتنقص ${PENALTY_PER_RETRY} مع كل محاولة جديدة حتى ${MIN_POINTS} نقطة.`,
+        'إذا نفدت أرواحك تستطيع إعادة المحاولة فوراً.',
+      ],
+    },
+  ],
+};

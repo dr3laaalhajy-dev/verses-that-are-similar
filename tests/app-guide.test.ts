@@ -13,6 +13,15 @@ import { START_GUIDE } from '../src/content/guide/start.ts';
 import { ACCOUNT_GUIDE } from '../src/content/guide/account.ts';
 import { FRIENDS_GUIDE } from '../src/content/guide/friends.ts';
 import { AVATAR_COUNT } from '../api/_lib/avatars.ts';
+import { DAILY_GUIDE } from '../src/content/guide/daily.ts';
+import { READING_GUIDE } from '../src/content/guide/reading.ts';
+import { STREAK_BADGE_DAYS, STREAK_UTC_OFFSET_HOURS } from '../api/_lib/streakDay.ts';
+import {
+  KHATMA_DAILY_CAP, PAGE_READ_SECONDS, SHORT_PAGE_READ_SECONDS, SHORT_PAGES, TOTAL_PAGES,
+} from '../api/_lib/khatma.ts';
+import {
+  DAILY_CHEST_PRESETS, MAX_POINTS, MIN_POINTS, PENALTY_PER_RETRY,
+} from '../src/utils/dailyChestChallenge.ts';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const emoji = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{FE0F}\u{200D}]/u;
@@ -58,7 +67,7 @@ const topicText = (t: { sections: { items: string[] }[] }) => t.sections.flatMap
 
 describe('phase 2 topics: start, friends, account', () => {
   test('listed in reading order', () => {
-    assert.deepEqual(GUIDE_TOPICS.map((t) => t.id), ['start', 'group', 'friends', 'account']);
+    assert.deepEqual(GUIDE_TOPICS.map((t) => t.id), ['start', 'reading', 'daily', 'group', 'friends', 'account']);
     assert.deepEqual(START_GUIDE.sections.map((s) => s.id), ['register', 'navigation', 'device']);
     assert.deepEqual(FRIENDS_GUIDE.sections.map((s) => s.id), ['add', 'requests', 'list', 'invite']);
     assert.deepEqual(ACCOUNT_GUIDE.sections.map((s) => s.id), ['name', 'password', 'avatar', 'frames', 'notifications', 'privacy', 'delete']);
@@ -104,7 +113,67 @@ describe('phase 2 topics: start, friends, account', () => {
   });
 });
 
+describe('phase 3 topics: reading, daily', () => {
+  test('sections', () => {
+    assert.deepEqual(READING_GUIDE.sections.map((s) => s.id), ['mushaf', 'khatma', 'finish']);
+    assert.deepEqual(DAILY_GUIDE.sections.map((s) => s.id), ['daily-challenge', 'streak', 'streak-badge', 'gift']);
+  });
+
+  test('khatma numbers are the server rules, imported', () => {
+    const text = topicText(READING_GUIDE);
+    assert.ok(text.includes(`من ${TOTAL_PAGES} صفحة`));
+    assert.ok(text.includes(`${PAGE_READ_SECONDS} ثانية (${SHORT_PAGE_READ_SECONDS} ثانية لأول صفحتين)`));
+    assert.equal(SHORT_PAGES.length, 2);
+    assert.ok(text.includes(`الحد ${KHATMA_DAILY_CAP} صفحة جديدة في اليوم`));
+    const src = read('src/content/guide/reading.ts');
+    assert.match(src, /from '\.\.\/\.\.\/\.\.\/api\/_lib\/khatma'/);
+    for (const literal of ['604', '45 ثانية', '300 صفحة']) assert.ok(!src.includes(literal), literal);
+  });
+
+  test('a finished khatma starts a new one (the SQL does it)', () => {
+    const sql = read('supabase/hotfix/04-player-khatma.sql');
+    assert.match(sql, /r\.completed_count := r\.completed_count \+ 1;/);
+    assert.match(sql, /r\.cycle := r\.cycle \+ 1;/);
+  });
+
+  test('streak: UTC days, badge from the best streak', () => {
+    assert.equal(STREAK_UTC_OFFSET_HOURS, 0);
+    const text = topicText(DAILY_GUIDE);
+    assert.ok(text.includes('بالتوقيت العالمي (UTC)'));
+    assert.ok(text.includes(`${STREAK_BADGE_DAYS} يوماً متتالية`));
+    assert.match(read('api/_lib/playerStreak.ts'), /export function badgeStreak/);
+    assert.match(read('src/content/guide/daily.ts'), /import \{ STREAK_BADGE_DAYS \} from '\.\.\/\.\.\/\.\.\/api\/_lib\/streakDay'/);
+  });
+
+  test('daily challenge: a wrong answer swaps the question, a right one counts the day', () => {
+    const ctx = read('src/contexts/AppContext.tsx');
+    assert.match(ctx, /setDailyChallengeOffset\(prev => prev \+ 1\);\s*toast\.error\('إجابة غير صحيحة! تم استبدال السؤال/);
+    assert.match(ctx, /if \(challengeMode === 'daily' && !room\?\.id && view !== 'group_game'\) \{\s*\/\/[^\n]*\n\s*incrementStreak\(\);/);
+  });
+
+  test('gift numbers come from the gift rules', () => {
+    const text = topicText(DAILY_GUIDE);
+    assert.ok(text.includes(`${MAX_POINTS} نقطة، وتنقص ${PENALTY_PER_RETRY} مع كل محاولة جديدة حتى ${MIN_POINTS} نقطة`));
+    assert.ok(DAILY_CHEST_PRESETS.every((p) => p.maxLives === DAILY_CHEST_PRESETS[0].maxLives), 'same lives for every task');
+    assert.ok(text.includes(`لديك ${DAILY_CHEST_PRESETS[0].maxLives} أرواح`));
+    assert.ok(text.includes(DAILY_CHEST_PRESETS[0].title));
+  });
+});
+
 describe('entry points', () => {
+  test('streak window: "اعرف المزيد" opens the daily topic', () => {
+    const modal = read('src/components/StreakModal.tsx');
+    assert.match(modal, /<GuideButton topicId="daily" text="اعرف المزيد" \/>/);
+  });
+
+  test('mushaf: the guide button is in the features window, not the crowded header', () => {
+    const page = read('src/pages/MushafPage.tsx');
+    const btn = page.indexOf('<GuideButton topicId="reading"');
+    assert.ok(btn > page.indexOf('{/* نافذة مميزات وخصائص المصحف الشريف العالمية */}'));
+    assert.ok(btn > page.indexOf('{/* أزرار أسفل النافذة */}'));
+    assert.equal(page.split('<GuideButton').length, 2);
+  });
+
   test('home: a "دليل متين" button opening the full guide, under the greeting', () => {
     const home = read('src/pages/HomePage.tsx');
     assert.match(home, /import \{ GuideButton \} from '\.\.\/components\/guide\/GuideModal'/);
