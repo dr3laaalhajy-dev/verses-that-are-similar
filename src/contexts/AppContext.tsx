@@ -6649,13 +6649,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error('تعذر تحديد الحساب الحالي.');
     }
 
+    const deviceToken = localStorage.getItem('fcm_device_token');
     const res = await fetch('/api/player-register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action: 'delete-account',
         username: identifier,
-        password: password.trim()
+        password: password.trim(),
+        // This device's push token, so the server removes it by exact match.
+        ...(deviceToken ? { deviceToken } : {})
       })
     });
 
@@ -6672,6 +6675,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Complete cleanup from state and storage
     clearPlayerSession();
+    localStorage.removeItem('fcm_device_token');
     setPlayerName(null);
     setPlayerUsername(null);
     setActiveFrame(null);

@@ -390,13 +390,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       if (app?.handleDeletePlayerAccount) {
         await app.handleDeletePlayerAccount(deletePasswordInput.trim());
       } else {
+        const deviceToken = localStorage.getItem('fcm_device_token');
         const res = await fetch('/api/player-register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: 'delete-account',
             username: identifier,
-            password: deletePasswordInput.trim()
+            password: deletePasswordInput.trim(),
+            // This device's push token, so the server removes it by exact match.
+            ...(deviceToken ? { deviceToken } : {})
           })
         });
 
@@ -409,6 +412,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         // The server revoked every session of the deleted account.
         clearPlayerSession();
+        localStorage.removeItem('fcm_device_token');
 
         localStorage.removeItem('quran_player_name');
         localStorage.removeItem('quran_player_username');
