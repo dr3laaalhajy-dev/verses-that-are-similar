@@ -33,7 +33,7 @@ describe('the gate', () => {
     for (const text of [
       'لدي حساب بالفعل؟ تسجيل الدخول',
       'ليس لدي حساب، إنشاء حساب جديد',
-      'return app.handlePlayerAuth(e);',
+      'await app.handlePlayerAuth(e);',
     ]) {
       assert.ok(GATE.includes(text), text);
     }

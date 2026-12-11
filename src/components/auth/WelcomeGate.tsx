@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Lock, UserPlus, User, AtSign, ArrowLeft, LogIn, ShieldCheck, Eye, EyeOff,
-  ArrowRight, BookOpen, DoorOpen, MessageCircle
+  ArrowRight, BookOpen, DoorOpen, MessageCircle, Loader2
 } from 'lucide-react';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
@@ -13,6 +13,9 @@ import { APP_GUIDE_TITLE, VISITOR_GUIDE_TOPIC_IDS } from '../../content/guide';
 import { peekPendingRoomCode } from '../../lib/roomLink';
 import { contactLinks, type ContactLink } from '../../constants/contact';
 import { BRAND_BACKGROUND } from '../../constants/brandBackground';
+
+/** Shown under the terms checkbox when the form is sent without it. */
+export const TERMS_REQUIRED_MESSAGE = 'وافق على الشروط وسياسة الخصوصية للمتابعة';
 
 /** Background of the full-screen gate: shared with the privacy / terms header. */
 const GATE_BACKGROUND = BRAND_BACKGROUND;
@@ -53,10 +56,35 @@ export const WelcomeGate: React.FC = () => {
   // Show/hide toggle for the player login/register password field (UI only).
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const isAuthModalOpen = !app.playerName && app.view !== 'admin';
+  // Shown under the terms checkbox after a send without it; nothing is sent then.
+  const [termsError, setTermsError] = useState(false);
+  // Blocks a second send before the busy state reaches the button (fast double tap).
+  const sendingRef = useRef(false);
   // Hidden again whenever the form opens again or switches between login and register.
   useEffect(() => {
     setShowLoginPassword(false);
+    setTermsError(false);
   }, [isAuthModalOpen, app.playerAuthMode]);
+
+  const isRegisterMode = app.playerAuthMode === 'register';
+  const isSending = Boolean(app.isRegistering);
+
+  const onSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (sendingRef.current || isSending) return;
+    if (!app.hasAgreedToPrivacy) {
+      setTermsError(true);
+      return;
+    }
+    setTermsError(false);
+    setShowLoginPassword(false);
+    sendingRef.current = true;
+    try {
+      await app.handlePlayerAuth(e);
+    } finally {
+      sendingRef.current = false;
+    }
+  };
 
   // The page behind does not scroll while the gate is open. An inline style (kept and put back)
   // and not the shared 'overflow-hidden' class, which other windows remove when they close.
@@ -301,10 +329,8 @@ export const WelcomeGate: React.FC = () => {
             )}
 
             <form
-              onSubmit={(e) => {
-                setShowLoginPassword(false);
-                return app.handlePlayerAuth(e);
-              }}
+              onSubmit={onSubmit}
+              aria-busy={isSending}
               className="space-y-4 text-right"
             >
               {app.playerAuthMode === 'register' && (
@@ -316,6 +342,7 @@ export const WelcomeGate: React.FC = () => {
                   <input
                     type="text"
                     required
+                    autoComplete="name"
                     placeholder="مثال: أحمد محمد"
                     value={app.nameInput}
                     onChange={(e) => app.setNameInput(e.target.value)}
@@ -325,14 +352,9 @@ export const WelcomeGate: React.FC = () => {
               )}
 
               <div className="space-y-1.5">
-                <label className="text-[11px] font-black uppercase tracking-wider text-slate-500 mr-1 flex items-center justify-between">
-                  <span className="flex items-center gap-1.5">
-                    <AtSign className="w-3.5 h-3.5 text-brand-emerald" />
-                    <span>{app.playerAuthMode === 'register' ? 'اسم المستخدم' : 'اسم المستخدم أو الاسم'}</span>
-                  </span>
-                  <span className="text-[9px] text-brand-emerald font-bold bg-brand-emerald/10 px-2 py-0.5 rounded-md">
-                    تبدأ بـ @ تلقائياً
-                  </span>
+                <label className="text-[11px] font-black uppercase tracking-wider text-slate-500 mr-1 flex items-center gap-1.5">
+                  <AtSign className="w-3.5 h-3.5 text-brand-emerald" />
+                  <span>{app.playerAuthMode === 'register' ? 'اسم المستخدم' : 'اسم المستخدم أو الاسم'}</span>
                 </label>
                 <div className="relative flex items-center bg-slate-50 border border-slate-200 focus-within:ring-2 focus-within:ring-brand-emerald/20 focus-within:border-brand-emerald rounded-2xl transition-all overflow-hidden">
                   <span className="pr-4 pl-1 text-brand-emerald font-black text-lg select-none shrink-0 pointer-events-none">
@@ -341,6 +363,9 @@ export const WelcomeGate: React.FC = () => {
                   <input
                     type="text"
                     required
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     placeholder="username"
                     value={app.usernameInput}
                     onChange={(e) => {
@@ -361,6 +386,7 @@ export const WelcomeGate: React.FC = () => {
                   <input
                     type={showLoginPassword ? 'text' : 'password'}
                     required
+                    autoComplete={isRegisterMode ? 'new-password' : 'current-password'}
                     placeholder="••••••••"
                     value={app.passwordInput}
                     onChange={(e) => app.setPasswordInput(e.target.value)}
@@ -377,20 +403,23 @@ export const WelcomeGate: React.FC = () => {
                     {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-                {app.playerAuthMode === 'login' && (
-                  <p className="text-[10px] text-slate-400 font-bold mr-1">
-                    * كلمة المرور الافتراضية للحسابات السابقة: 1234
-                  </p>
-                )}
               </div>
 
               <div className="pt-1 pb-1">
-                <label className="flex items-start gap-2.5 cursor-pointer select-none text-right group">
+                <label
+                  data-terms-box
+                  className={`flex items-start gap-2.5 cursor-pointer select-none text-right group rounded-xl px-3 py-2.5 border-[1.5px] transition-colors ${
+                    termsError ? 'border-red-400 bg-red-50' : 'border-transparent'
+                  }`}
+                >
                   <input
                     type="checkbox"
                     checked={app.hasAgreedToPrivacy}
+                    aria-invalid={termsError}
+                    aria-describedby={termsError ? 'terms-required-error' : undefined}
                     onChange={(e) => {
                       app.setHasAgreedToPrivacy(e.target.checked);
+                      if (e.target.checked) setTermsError(false);
                       if (app.registrationError && e.target.checked) {
                         app.setRegistrationError(null);
                       }
@@ -436,15 +465,24 @@ export const WelcomeGate: React.FC = () => {
                     </button>
                   </span>
                 </label>
+                {termsError && (
+                  <p id="terms-required-error" role="alert" className="mt-1.5 mr-1 text-xs font-bold text-red-600">
+                    {TERMS_REQUIRED_MESSAGE}
+                  </p>
+                )}
               </div>
 
               <button
                 type="submit"
-                disabled={app.isRegistering}
-                className="w-full py-4 mt-2 bg-brand-emerald text-white rounded-2xl font-black shadow-lg shadow-brand-emerald/20 hover:bg-brand-emerald/90 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm"
+                disabled={isSending}
+                aria-busy={isSending}
+                className="w-full py-4 mt-2 bg-brand-emerald text-white rounded-2xl font-black shadow-lg shadow-brand-emerald/20 hover:bg-brand-emerald/90 transition-all active:scale-95 disabled:opacity-80 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2 text-sm"
               >
-                {app.isRegistering ? (
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                {isSending ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+                    <span>{isRegisterMode ? 'جارٍ إنشاء الحساب...' : 'جارٍ تسجيل الدخول...'}</span>
+                  </>
                 ) : app.playerAuthMode === 'register' ? (
                   <>
                     <span>ابدأ التحدي</span>
