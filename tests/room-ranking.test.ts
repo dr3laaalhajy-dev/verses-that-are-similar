@@ -14,6 +14,7 @@ import {
   toLeaderboardMap,
   isRoomFinisher,
   ROOM_RANK_BONUS,
+  roomBalanceBonus,
 } from '../api/_lib/roomRanking.ts';
 import { streakDayOf } from '../api/_lib/streakDay.ts';
 import { sortRoomResultPlayers, savedRoomRewards } from '../src/lib/roomResults.ts';
@@ -386,7 +387,7 @@ describe('the results screen shows the server order and rewards', () => {
     await finishLast(scores);
     const shown = sortRoomResultPlayers(await screenPlayers());
     assert.deepEqual(shown.map((p: any) => p.id), [2, 3, 1]);
-    assert.deepEqual(savedRoomRewards(shown[2]), { earnedTrophies: 0, rankBonus: 0 });
+    assert.deepEqual(savedRoomRewards(shown[2]), { earnedTrophies: 0, rankBonus: 0, balanceBonus: 0, balancePoints: 0 });
   });
 
   test('players without a saved rank follow the same shared rule (room points, leaderboard, id)', () => {
@@ -524,7 +525,9 @@ describe('final cup rules (scenario table)', () => {
     assert.equal(a.statusCode, 200);
     assert.equal(b.statusCode, 200);
     assert.deepEqual(cups(6), [1, 0, 0, 0, 0, 0]);
-    assert.deepEqual(pts(6), [30, 20, 10, 0, 0, 0]);
+    // Place bonus + balanceBonus, once: player 1 also has the first-finish +10 (6 finishers, 10 questions).
+    assert.deepEqual(pts(6), [40, 20, 10, 0, 0, 0]);
+    assert.deepEqual(pts(6), [1, 2, 3, 4, 5, 6].map((id) => prog(id).rankBonus + prog(id).balanceBonus));
     assert.equal(room().playersProgress.__rewardsGiven, true);
     assert.equal(prog(1).rank, 1); // places kept by whichever write came last
   });
@@ -885,5 +888,106 @@ describe('mastery: the cup needs 80% correct (S19-S25)', () => {
     assert.doesNotMatch(clean, new RegExp(ROOM_CUP_ACCURACY_NOTE));
     const page = readFileSync(new URL('../src/pages/GroupGameResultsPage.tsx', import.meta.url), 'utf8');
     assert.match(page, /cupNeedsAccuracy: !isAbandoned && prog\.cupNeedsAccuracy === true/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// bonuses-to-balance: speed + first finish + mastery go to players.points with the place bonus
+// ---------------------------------------------------------------------------
+describe('room bonuses to the balance (balanceBonus)', () => {
+  const SIX = [60, 50, 40, 30, 20, 10];
+  // P1: 3 speed, 100% correct (+15 mastery) and first finisher (+10); P2: 2 speed; others none.
+  // correctCount 7 (70%) for the others: no first-finish bonus and no mastery.
+  const bonusProgress = (n: number): Record<number, Row> => {
+    const extra: Record<number, Row> = { 1: { speedBonusCount: 3, correctCount: Q }, 2: { speedBonusCount: 2, correctCount: 7 } };
+    for (let id = 3; id <= n; id++) extra[id] = { correctCount: 7 };
+    return extra;
+  };
+
+  test('roomBalanceBonus: server fields only, whole numbers >= 0, nothing for a player who is out', () => {
+    assert.equal(roomBalanceBonus({ speedBonusCount: 3, completionBonus: 10, accuracyBonus: 15 }), 28);
+    assert.equal(roomBalanceBonus({ speedBonusCount: -4, completionBonus: '10', accuracyBonus: 'x' }), 10);
+    assert.equal(roomBalanceBonus({ speedBonusCount: 2.9 }), 2);
+    assert.equal(roomBalanceBonus({ balanceBonus: 99, finalTotalScore: 99, score: 99 }), 0);
+    assert.equal(roomBalanceBonus({ speedBonusCount: 3, isAbandoned: true }), 0);
+    assert.equal(roomBalanceBonus(null), 0);
+  });
+
+  test('6 finishers: place bonus + speed + first finish + mastery reach the balance, once', async () => {
+    seedEndRoom(SIX, bonusProgress(6));
+    await endRoom();
+    assert.equal(prog(1).balanceBonus, 3 + 10 + 15);
+    assert.equal(prog(2).balanceBonus, 2);
+    assert.deepEqual(pts(6), [30 + 28, 20 + 2, 10, 0, 0, 0]);
+    // finalTotalScore and the room order are unchanged by this
+    assert.equal(prog(1).finalTotalScore, 60 + 3 + 10 + 15);
+    assert.deepEqual([1, 2, 3, 4, 5, 6].map((id) => prog(id).rank), [1, 2, 3, 4, 5, 6]);
+  });
+
+  test('the room ended a second time: nothing is given twice', async () => {
+    seedEndRoom(SIX, bonusProgress(6));
+    await endRoom();
+    const first = pts(6);
+    room().status = 'PLAYING';
+    await endRoom();
+    await call({ action: 'submit-progress', roomId: 'r', playerId: 1, progress: 100, isFinished: true, score: 999 });
+    assert.deepEqual(pts(6), first);
+    assert.deepEqual(first, [58, 22, 10, 0, 0, 0]);
+  });
+
+  test('fewer than 6 finishers: no bonus reaches the balance (it stays in the room score)', async () => {
+    seedEndRoom([60, 50, 40, 30, 20], bonusProgress(5));
+    await endRoom();
+    assert.deepEqual(pts(5), [0, 0, 0, 0, 0]);
+    assert.equal(prog(1).balanceBonus, 0);
+    assert.equal(prog(1).finalTotalScore, 60 + 3 + 10 + 15);
+  });
+
+  test('a withdrawn player gets nothing; the 6 finishers still get theirs', async () => {
+    const extra = bonusProgress(7);
+    extra[7] = { speedBonusCount: 5, correctCount: Q, isAbandoned: true, status: 'abandoned' };
+    seedEndRoom([...SIX, 90], extra);
+    await endRoom();
+    assert.equal(player(7).points, 0);
+    assert.equal(prog(7).balanceBonus, undefined);
+    assert.deepEqual(pts(6), [58, 22, 10, 0, 0, 0]);
+  });
+
+  test('zero bonuses: only the place bonus, balanceBonus 0', async () => {
+    seedEndRoom(SIX, Object.fromEntries([1, 2, 3, 4, 5, 6].map((id) => [id, { correctCount: 7 }])));
+    await endRoom();
+    assert.deepEqual([1, 2, 3, 4, 5, 6].map((id) => prog(id).balanceBonus), [0, 0, 0, 0, 0, 0]);
+    assert.deepEqual(pts(6), [30, 20, 10, 0, 0, 0]);
+  });
+
+  test('numbers sent by the app change nothing: balanceBonus comes from the saved progress', async () => {
+    seedRoom(SIX);
+    await call({
+      action: 'submit-progress', roomId: 'r', playerId: 6, progress: 100, isFinished: true, score: 10,
+      speedBonusCount: 99, completionBonus: 99, accuracyBonus: 99, balanceBonus: 99, rankBonus: 99, finalTotalScore: 999,
+    });
+    for (let id = 1; id <= 6; id++) {
+      assert.equal(prog(id).balanceBonus, roomBalanceBonus(prog(id)), String(id));
+      assert.ok(prog(id).balanceBonus < 99, String(id));
+      assert.equal(player(id).points, prog(id).rankBonus + prog(id).balanceBonus, String(id));
+    }
+    assert.notEqual(prog(6).speedBonusCount, 99);
+  });
+
+  test('a reward that keeps failing is recorded with place bonus + balanceBonus', async () => {
+    seedEndRoom(SIX, bonusProgress(6));
+    db.failUpdates = { 1: Infinity };
+    await endRoom();
+    assert.deepEqual(room().playersProgress.__rewardsFailed, [{ id: 1, cups: 1, points: 30 + 28 }]);
+    assert.deepEqual(pts(6), [0, 22, 10, 0, 0, 0]);
+  });
+
+  test('the results screen adds locally exactly what the server added (then syncLeaderboard sets it)', () => {
+    assert.deepEqual(savedRoomRewards({ earnedTrophies: 1, rankBonus: 30, balanceBonus: 28 }), { earnedTrophies: 1, rankBonus: 30, balanceBonus: 28, balancePoints: 58 });
+    assert.deepEqual(savedRoomRewards({ rankBonus: 30, balanceBonus: 28, isAbandoned: true }), { earnedTrophies: 0, rankBonus: 0, balanceBonus: 0, balancePoints: 0 });
+    const page = readFileSync(new URL('../src/pages/GroupGameResultsPage.tsx', import.meta.url), 'utf8');
+    assert.match(page, /balancePoints: bonusPoints \} = savedRoomRewards\(sortedPlayers\[myIndex\]\)/);
+    assert.match(page, /localStorage\.setItem\('quran_total_points', updated\.toString\(\)\)/);
+    assert.doesNotMatch(page, /'quran_points'/);
   });
 });

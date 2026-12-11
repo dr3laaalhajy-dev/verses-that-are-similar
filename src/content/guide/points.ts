@@ -3,7 +3,8 @@
  * Cup numbers are imported from api/_lib/roomRanking.ts. The leaderboard weights
  * (api/_lib/ranking.ts) are not described: only what the order depends on.
  * Room answer points reach the balance through addPoint (AppContext) -> /api/player-score;
- * the place bonus through grantRoomReward (api/1v1.ts); the other room bonuses stay in the room.
+ * the place bonus and, with the same condition, the speed / first finish / mastery bonuses
+ * (balanceBonus) through grantRoomReward (api/1v1.ts).
  */
 import {
   ROOM_BONUS_MIN_PLAYERS, ROOM_CUP_MIN_PLAYERS, ROOM_MIN_ACCURACY_FOR_CUP,
@@ -31,7 +32,7 @@ export const POINTS_GUIDE: GuideTopic = {
         `الهدية اليومية: حتى ${GIFT_MAX_POINTS} نقطة.`,
         'التحدي الجماعي: نقاط إجاباتك الصحيحة تُضاف إلى رصيدك أثناء اللعب.',
         `مكافأة المراكز في التحدي الجماعي +${BONUS_1} و+${BONUS_2} و+${BONUS_3} تُضاف إلى رصيدك إذا أنهى ${ROOM_BONUS_MIN_PLAYERS} لاعبين أو أكثر.`,
-        'بونص السرعة والإنهاء الأول والتمكّن في الغرفة تُحسب في ترتيب الغرفة فقط، ولا تُضاف إلى رصيدك.',
+        `بونص السرعة والإنهاء الأول والتمكّن في الغرفة تُضاف إلى رصيدك أيضاً مع مكافأة المراكز وبشرطها: أن يُنهي ${ROOM_BONUS_MIN_PLAYERS} لاعبين أو أكثر، وأن يكون في الغرفة ${ROOM_MIN_QUESTIONS_FOR_REWARDS} أسئلة أو أكثر. دون ذلك تُحسب في ترتيب الغرفة فقط.`,
         'تحدي المعلومات الإسلامية لا يضيف نقاطاً.',
       ],
     },
