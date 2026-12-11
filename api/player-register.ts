@@ -29,6 +29,7 @@ import {
 import { enforcePlayerActor, rejectUnlistedAction, type ActorSpec } from './_lib/playerAuth.js';
 import { isValidAvatarId } from './_lib/avatars.js';
 import { isMissingAvatarColumn, logMissingAvatarColumn } from './_lib/playerAvatar.js';
+import { cleanupPlayerData } from './_lib/accountDeletion.js';
 
 // POST actions that act for a player (REQUIRE_PLAYER_TOKEN on): the account is the token's
 // player and these fields (the CURRENT identity) must match it. For update-profile,
@@ -135,7 +136,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     currentName,
     password,
     currentPassword,
-    newPassword
+    newPassword,
+    deviceToken
   } = req.body || {};
 
   if (rejectUnlistedAction(action === undefined || action === null || action === '' ? 'register' : action, ACTOR_SPECS, PUBLIC_ACTIONS, res)) return;
@@ -519,20 +521,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         console.error('[player-register] revoke before account deletion failed:', e?.message ?? 'unknown');
       }
 
-      // Delete associated records
-      try {
-        await supabaseAdmin
-          .from('rooms')
-          .delete()
-          .or(`player1Id.eq.${player.id},player2Id.eq.${player.id},winnerId.eq.${player.id}`);
-      } catch (_) {}
+      // Remove or anonymize what the player left in other tables (unique identities
+      // only, never the display name). Group rooms are kept: only this player's entry
+      // is anonymized. A failed table does not stop the account from being deleted.
+      // deviceToken (optional): this device's FCM token, removed by exact match only.
+      const { failedTables } = await cleanupPlayerData(supabaseAdmin, player, { deviceToken });
 
-      try {
-        await supabaseAdmin.from('challenge_progress').delete().eq('user_id', player.id);
-        await supabaseAdmin.from('certificates').delete().eq('user_id', player.id);
-      } catch (_) {}
-
-      // Delete player
+      // Delete player (always, even after a partial cleanup, so the account is not left behind)
       const { error: delErr } = await supabaseAdmin
         .from('players')
         .delete()
@@ -542,7 +537,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(200).json({
         success: true,
-        message: 'تم حذف حسابك وكافة البيانات المرتبطة به نهائياً وبنجاح'
+        message: 'تم حذف حسابك وكافة البيانات المرتبطة به نهائياً وبنجاح',
+        ...(failedTables.length ? { partial: true, failedTables } : {})
       });
     }
 
