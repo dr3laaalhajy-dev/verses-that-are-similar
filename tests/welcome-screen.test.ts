@@ -164,24 +164,71 @@ describe('auth-polish', () => {
   const PRIVACY = read('src/components/PrivacyModal.tsx');
   const form = GATE.slice(GATE.indexOf('key="form"'));
 
-  test('privacy / terms header: the welcome green, the real logo, a clear close button', () => {
-    assert.match(PRIVACY, /text-white shrink-0" style=\{BRAND_BACKGROUND\}/);
-    assert.match(PRIVACY, /<img src="\/logo\.webp"[^>]*alt="شعار متين" \/>/);
-    assert.ok(!PRIVACY.includes('from-emerald-800 via-emerald-700'), 'old header gradient');
-    assert.match(PRIVACY, /aria-label="إغلاق"/);
+  test('privacy / terms window: cream body, thin green header, logo, title, close button', () => {
+    assert.match(PRIVACY, /bg-\[#f7f3e8\] rounded-\[24px\]/);
+    assert.match(PRIVACY, /dir="rtl"/);
+    assert.match(PRIVACY, /bg-\[#064e3b\] text-white shrink-0 px-4 pt-\[13px\] pb-\[34px\]/);
+    assert.match(PRIVACY, /w-\[38px\] h-\[38px\] rounded-\[11px\] bg-white[\s\S]{0,120}<img src="\/logo\.webp"/);
+    assert.match(PRIVACY, />الشروط والخصوصية<\/h3>/);
+    assert.match(PRIVACY, /w-\[34px\] h-\[34px\] rounded-full bg-white\/\[0\.14\][^"]*"[\s\S]{0,80}aria-label="إغلاق"/);
   });
 
-  test('privacy / terms tabs: no browser focus outline, a ring only for keyboard focus', () => {
-    const tabs = PRIVACY.match(/role="tab"[\s\S]*?className=\{`[^`]*/g) || [];
-    assert.equal(tabs.length, 2);
-    for (const t of tabs) assert.match(t, /outline-none focus-visible:ring-2 focus-visible:ring-white\/70/);
+  test('pill switch: two options, a sliding indicator with the springy easing, keyboard and swipe', () => {
+    assert.match(PRIVACY, /-mt-\[22px\]/);
+    assert.match(PRIVACY, /h-\[46px\] p-1 rounded-full bg-white/);
+    assert.match(PRIVACY, /\{ id: 'terms', label: 'شروط الاستخدام', Icon: FileText \}/);
+    assert.match(PRIVACY, /\{ id: 'privacy', label: 'سياسة الخصوصية', Icon: ShieldCheck \}/);
+    assert.match(PRIVACY, /transition: 'transform 280ms cubic-bezier\(\.3,1\.3,\.5,1\)'/);
+    assert.match(PRIVACY, /translateX\(\$\{indexOfActive === 0 \? '0%' : '-100%'\}\)/);
+    assert.match(PRIVACY, /role="tab"[\s\S]*?aria-selected=\{selected\}[\s\S]*?onKeyDown=\{onTabKeyDown\}/);
+    assert.match(PRIVACY, /e\.key === 'ArrowLeft'[\s\S]*?selectTab\('privacy', true\)/);
+    assert.match(PRIVACY, /onTouchEnd=\{onTouchEnd\}/);
+    assert.match(PRIVACY, /Math\.abs\(dx\) < Math\.abs\(dy\) \* 1\.5\) return;/);
+    assert.ok(!PRIVACY.includes('BRAND_BACKGROUND'));
   });
 
-  test('the intro cards of the policy and the terms have no star icon; no emoji', () => {
-    for (const f of ['src/components/PrivacyPolicy.tsx', 'src/components/TermsOfUse.tsx']) {
-      assert.ok(!read(f).includes('Sparkles'), f);
+  test('body: two small badges only; no Google Play / encryption badges, no big intro card', () => {
+    assert.match(PRIVACY, /bg-\[#d1fae5\] text-\[#064e3b\]">مجاني</);
+    assert.match(PRIVACY, /bg-\[#d1fae5\] text-\[#064e3b\]">بلا إعلانات</);
+    const policy = read('src/components/PrivacyPolicy.tsx');
+    const terms = read('src/components/TermsOfUse.tsx');
+    for (const src of [PRIVACY, policy, terms]) {
+      assert.ok(!src.includes('معتمد من Google Play'));
+      assert.ok(!src.includes('تشفير سحابي متقدم'));
+      assert.ok(!src.includes('from-amber-50') && !src.includes('from-emerald-50'), 'no big intro card');
     }
-    assert.ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(PRIVACY));
+  });
+
+  test('every item is a card that opens; only the first is open at start', () => {
+    const section = read('src/components/policy/PolicySection.tsx');
+    assert.match(section, /bg-white rounded-2xl border-\[0\.5px\] border-\[#e7e0cc\]/);
+    assert.match(section, /aria-expanded=\{open\}/);
+    assert.match(section, /w-7 h-7 rounded-full bg-\[#d1fae5\]/);
+    assert.match(section, /text-\[15px\]/);
+    assert.match(section, /<ChevronDown[\s\S]*?\$\{open \? 'rotate-180' : ''\}/);
+    assert.match(section, /text-sm leading-\[1\.8\] text-\[#44403c\]/);
+    const policy = read('src/components/PrivacyPolicy.tsx');
+    const terms = read('src/components/TermsOfUse.tsx');
+    assert.equal((policy.match(/<PolicySection /g) || []).length, 10);
+    assert.equal((terms.match(/<PolicySection /g) || []).length, 6);
+    for (const src of [policy, terms]) {
+      assert.equal((src.match(/defaultOpen/g) || []).length, 1);
+      assert.match(src, /<PolicySection num="١" title="[^"]+" defaultOpen>/);
+    }
+  });
+
+  test('fixed footer: 50px agree button that closes, then the full page link', () => {
+    assert.match(PRIVACY, /onClick=\{onClose\}\s*className="w-full h-\[50px\] rounded-2xl bg-\[#064e3b\] text-white/);
+    assert.match(PRIVACY, /<span>فهمت وموافق<\/span>/);
+    assert.match(PRIVACY, /href="\/privacy\.html"[\s\S]*?text-xs[\s\S]*?<span>فتح الصفحة الكاملة في المتصفح<\/span>/);
+  });
+
+  test('no star icon in the policy / terms; no emoji', () => {
+    for (const f of ['src/components/PrivacyPolicy.tsx', 'src/components/TermsOfUse.tsx', 'src/components/PrivacyModal.tsx', 'src/components/policy/PolicySection.tsx']) {
+      const src = read(f);
+      assert.ok(!src.includes('Sparkles') && !/\bStar\b/.test(src), f);
+      assert.ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(src), f);
+    }
   });
 
   test('login and register: the logo above the title, roomy white panel', () => {
