@@ -6,6 +6,7 @@ import { Link } from '../components/common/Link';
 import { ErrorBoundary } from '../components/common/ErrorBoundary';
 import { useApp } from '../contexts/AppContext';
 import { router } from '../services/router';
+import { GuideButton } from '../components/guide/GuideModal';
 import {
   MushafLibraryIcon,
   AdhkarLibraryIcon,
@@ -82,6 +83,7 @@ export const LibraryHubPage: React.FC<LibraryHubPageProps> = ({
               </p>
             </div>
           </div>
+          <GuideButton topicId="library" />
         </div>
 
         {/* Clean & Beautiful Library Grid using standard Link with absolute paths */}

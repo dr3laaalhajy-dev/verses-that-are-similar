@@ -8,6 +8,8 @@ import { ACHIEVEMENTS_GUIDE } from './achievements';
 import { DAILY_GUIDE } from './daily';
 import { FRIENDS_GUIDE } from './friends';
 import { GROUP_GUIDE } from './group';
+import { HOME_GUIDE } from './home';
+import { LIBRARY_GUIDE } from './library';
 import { POINTS_GUIDE } from './points';
 import { READING_GUIDE } from './reading';
 import { SOLO_GUIDE } from './solo';
@@ -18,10 +20,9 @@ export type { GuideIcon, GuideSection, GuideTopic } from './types';
 export const APP_GUIDE_TITLE = 'دليل متين';
 export const APP_GUIDE_SUBTITLE = 'شرح التطبيق وقواعده خطوة بخطوة';
 
-/** Phases add the other topics (daily, solo challenges, points, achievements, library) in place. */
 export const GUIDE_TOPICS: GuideTopic[] = [
-  START_GUIDE, READING_GUIDE, DAILY_GUIDE, SOLO_GUIDE, GROUP_GUIDE, POINTS_GUIDE,
-  ACHIEVEMENTS_GUIDE, FRIENDS_GUIDE, ACCOUNT_GUIDE,
+  START_GUIDE, HOME_GUIDE, READING_GUIDE, LIBRARY_GUIDE, DAILY_GUIDE, SOLO_GUIDE, GROUP_GUIDE,
+  POINTS_GUIDE, ACHIEVEMENTS_GUIDE, FRIENDS_GUIDE, ACCOUNT_GUIDE,
 ];
 
 export function findGuideTopic(id: string | null | undefined): GuideTopic | null {
