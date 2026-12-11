@@ -11,7 +11,14 @@ export const PENDING_ROOM_CODE_KEY = 'matin_pending_room_code';
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-const CODE_RE = /^[A-Za-z0-9_-]{1,64}$/;
+// A room's join code (6 letters / digits today) or a room id (UUID, used by in-app links).
+const ROOM_CODE_RE = /^[A-Za-z0-9]{4,12}$/;
+const ROOM_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** True for a room id (UUID); false for a join code. The server finds them differently. */
+export function isRoomId(value: string): boolean {
+  return ROOM_ID_RE.test(value);
+}
 
 function clean(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -22,7 +29,7 @@ function clean(raw: string | null | undefined): string | null {
     return null;
   }
   value = value.trim();
-  return CODE_RE.test(value) ? value : null;
+  return ROOM_CODE_RE.test(value) || ROOM_ID_RE.test(value) ? value : null;
 }
 
 /** The room code in a link, or null. */

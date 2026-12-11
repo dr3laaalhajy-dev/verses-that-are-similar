@@ -119,7 +119,7 @@ import { shuffled as shuffleList } from '../lib/shuffle';
 import { choiceAnswer, progressScoreField, serverAnswerVerdict, surahAnswer, verdictCorrection } from '../lib/roomAnswer';
 import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
 import { fetchPlayerAvatarId } from '../lib/playerAvatar';
-import { saveRoomCodeFromLocation, takePendingRoomCode } from '../lib/roomLink';
+import { isRoomId, saveRoomCodeFromLocation, takePendingRoomCode } from '../lib/roomLink';
 import { isValidAvatarId } from '../../api/_lib/avatars';
 import { achievementStyles } from "../constants/appConstants";
 import {
@@ -2276,7 +2276,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const joinPendingRoom = () => {
     if (!playerName) return;
     const code = takePendingRoomCode();
-    if (code) handleJoinV1(code);
+    // A join code (6 letters / digits) is looked up by code; a room id (UUID) by id.
+    if (code) handleJoinV1(code, undefined, { byCode: !isRoomId(code) });
   };
 
   useEffect(() => {
@@ -2853,7 +2854,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     systemSettings
   ]);
 
-  const handleJoinV1 = async (roomId: string, password?: string) => {
+  // byCode: roomId is a join code (from an invite link), not a room id. The server looks a room
+  // up by id whenever roomId is sent, so a code is sent alone.
+  const handleJoinV1 = async (roomId: string, password?: string, opts?: { byCode?: boolean }) => {
     // Entering a group room: leave daily mode first (a daily challenge left open must not turn
     // room answers into the daily completion, nor make the daily guards clear this room).
     setChallengeMode('normal');
@@ -2872,8 +2875,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'join',
-          roomId,
-          code: roomId,
+          ...(opts?.byCode ? { code: roomId } : { roomId, code: roomId }),
           player2Id: playerUsername || playerName,
           password: password ? password.trim() : undefined
         })
