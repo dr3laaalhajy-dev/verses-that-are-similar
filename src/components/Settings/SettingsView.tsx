@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useApp } from '../../contexts/AppContext';
 import { clearPlayerSession, logoutPlayerSession, savePlayerSession } from '../../lib/playerSession';
 import {
+  BookOpen,
   ChevronRight,
   ChevronLeft,
   ChevronDown,
@@ -39,6 +40,8 @@ import { clearLocalStreak } from '../../utils/streakManager';
 import { AchievementsMilestoneTracker } from '../AchievementsMilestoneTracker';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { AvatarPicker } from './AvatarPicker';
+import { GuideModal } from '../guide/GuideModal';
+import { APP_GUIDE_SUBTITLE, APP_GUIDE_TITLE } from '../../content/guide';
 
 interface SettingsViewProps {
   playerName: string | null;
@@ -141,6 +144,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [profileMsg, setProfileMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Collapsible Accordion Sections ("برداية")
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     profile: false,
     password: false,
@@ -759,6 +763,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* Preset profile picture */}
         <AvatarPicker playerName={playerName} />
+
+        {/* "دليل متين": opens the full guide */}
+        <div className="bg-white rounded-2xl border border-slate-150 shadow-xs overflow-hidden transition-all duration-200 hover:border-emerald-300">
+          <button
+            type="button"
+            onClick={() => setIsGuideOpen(true)}
+            className="w-full flex items-center justify-between p-4 sm:p-5 text-right cursor-pointer hover:bg-slate-50/70 transition-colors"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <BookOpen className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-black text-slate-800 text-sm sm:text-base">{APP_GUIDE_TITLE}</h3>
+                <p className="text-xs text-slate-400 font-bold mt-0.5">{APP_GUIDE_SUBTITLE}</p>
+              </div>
+            </div>
+            <ChevronLeft className="w-5 h-5 text-slate-400" />
+          </button>
+        </div>
+        <GuideModal isOpen={isGuideOpen} onClose={() => setIsGuideOpen(false)} />
 
         {/* ================================================= */}
         {/* SECTION 3: AVATAR FRAMES SHOWCASE & SELECTOR      */}

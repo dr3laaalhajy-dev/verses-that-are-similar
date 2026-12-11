@@ -8,6 +8,7 @@ import { View } from '../types/challenges';
 import Dashboard from '../components/Dashboard';
 import { DailyChallengeEmblem, VideoLibraryIcon } from '../components/IslamicChallengeEmblems';
 import { GooglePlayButton } from '../components/GooglePlayTesterModal';
+import { GuideButton } from '../components/guide/GuideModal';
 import { DailyMysteryBox } from '../components/DailyMysteryBox';
 import { useApp } from '../contexts/AppContext';
 import { getNearestOccasion } from '../services/IslamicOccasionsService';
@@ -512,6 +513,9 @@ export const HomePage: React.FC<HomePageProps> = ({
         )}
 
         <div className="h-1 w-20 bg-brand-gold/30 dark:bg-regalGold-500/40 rounded-full mx-auto mt-2" />
+        <div className="flex justify-center mt-3">
+          <GuideButton text="دليل متين" className="dark:bg-regalGold-500/10 dark:text-regalGold-300 dark:hover:bg-regalGold-500/15" />
+        </div>
       </motion.div>
 
       {/* Bento Grid: Full-Width Panoramic Prayer Times + 4 Square/Compact Cards Below */}
