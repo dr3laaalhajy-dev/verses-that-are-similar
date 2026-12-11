@@ -1,0 +1,145 @@
+/**
+ * legal-text: the privacy and terms wording, the same in the in-app window
+ * (PrivacyPolicy.tsx, TermsOfUse.tsx) and on the full page (public/privacy.html,
+ * the Arabic privacy and terms tabs).
+ */
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const page = read('public/privacy.html');
+const pane = (id: string) => {
+  const i = page.indexOf(`<div id="tab-${id}"`);
+  return page.slice(i, page.indexOf('<!-- Tab', i + 10));
+};
+const SOURCES = {
+  privacy: { window: read('src/components/PrivacyPolicy.tsx'), page: pane('ar-privacy') },
+  terms: { window: read('src/components/TermsOfUse.tsx'), page: pane('ar-terms') },
+};
+const both = (kind: 'privacy' | 'terms') => Object.entries(SOURCES[kind]);
+const AR = '٠١٢٣٤٥٦٧٨٩';
+const arabic = (n: number) => String(n).split('').map((d) => AR[Number(d)]).join('');
+
+describe('legal-text: privacy corrections', () => {
+  const removed = [
+    'مشفرة بالكامل', 'لحظياً ومحلياً', 'إرساله إلى أي خوادم خارجية', 'التطبيق آمن تماماً',
+    'أي أطراف ثالثة', 'على الإطلاق', 'أحدث تقنيات التشفير', 'COPPA', 'إرشادات عائلات',
+  ];
+  const added = [
+    'تُخزَّن بصيغة مشفّرة لحماية حسابك',
+    'نستخدم خدمة التعرف على الكلام المتوفرة في جهازك أو متصفحك، وقد تعالج هذه الخدمة الصوت عبر خوادم Google بحسب جهازك. نحن لا نسجّل صوتك ولا نخزّنه ولا يصل إلى خوادمنا.',
+    'نحن لا نطلب ولا نصل بأي شكل من الأشكال إلى موقعك الجغرافي (GPS)',
+    'المدينة التي تختارها لمواقيت الصلاة تختارها بنفسك من قائمة ولا نستخدم GPS.',
+    'نحن لا نبيع ولا نؤجر بيانات المستخدمين، ولا نشاركها مع جهات تسويقية.',
+    'لإرسال الإشعارات (FCM) وإحصائيات استخدام مجمّعة لتحسين التطبيق (Analytics).',
+    'اسمك ونقاطك وكؤوسك تظهر للاعبين الآخرين في لوحة المتصدرين والغرف.',
+    'نطبّق اتصالاً مشفّراً لضمان سرية البيانات',
+    'التطبيق لا يحتوي على أي محتوى غير لائق أو إعلانات، ونوصي الأهل بالإشراف على استخدام أبنائهم.',
+  ];
+  for (const [where, src] of both('privacy')) {
+    test(`${where}: old claims gone, corrected wording in place`, () => {
+      for (const t of removed) assert.ok(!src.includes(t), t);
+      for (const t of added) assert.ok(src.includes(t), t);
+    });
+  }
+
+  test('no trust badges in the window or the page', () => {
+    for (const src of [read('src/components/PrivacyModal.tsx'), SOURCES.privacy.window, SOURCES.terms.window, pane('ar-privacy'), pane('ar-terms'), page.slice(0, page.indexOf('<div class="container">'))]) {
+      for (const t of ['معتمد من Google Play', 'تشفير سحابي متقدم', 'آمن 100%', 'معتمد لجميع الأعمار']) assert.ok(!src.includes(t), t);
+    }
+  });
+});
+
+describe('legal-text: privacy additions', () => {
+  const items = [
+    'معرّف الجهاز:</strong> لمنع تعدد الحسابات وحماية الحساب.',
+    'الأصدقاء والإشعارات:</strong> طلبات الصداقة وحالتها، والإشعارات الموجّهة إليك.',
+    'رمز الإشعارات:</strong> لتحديد جهازك وإرسال التنبيهات إليه.',
+    'إجابات وتفاعلات الغرف:</strong> ما تجيب به وتتفاعل داخل الغرف الجماعية.',
+    'إحصائيات الاستخدام:</strong> إحصاءات مجمّعة عبر Firebase Analytics لتحسين التطبيق.',
+    '<li>إرسال الإشعارات التي طلبتها.</li>',
+    'يمكنك أيضاً طلب الحذف من خارج التطبيق عبر صفحة حذف الحساب (',
+    '/delete-account</a>). نحتفظ ببياناتك ما دام حسابك قائماً.',
+    'يحق لك طلب الاطلاع على بياناتك أو تصحيحها أو حذفها، عبر الإعدادات أو بالتواصل معنا.',
+    'قد نحدّث هذه السياسة، وسنبلغك بأي تغيير جوهري داخل التطبيق.',
+    'آخر تحديث: 11 ديسمبر 2026',
+  ];
+  for (const [where, src] of both('privacy')) {
+    test(`${where}: new items, rights, changes, last update`, () => {
+      for (const t of items) assert.ok(src.includes(t), t);
+      // The deletion sentence stays as it is for now.
+      assert.ok(src.includes('بمسح كافة بياناتك'));
+    });
+  }
+});
+
+describe('legal-text: terms', () => {
+  const IP = 'كافة محتويات التطبيق، نصوص التحديات، قواعد بيانات المتشابهات، والبرمجيات الخاصة بتطبيق "متين" محفوظة للمطور';
+  for (const [where, src] of both('terms')) {
+    test(`${where}: conduct, account ending, disclaimer limit, IP untouched, last update`, () => {
+      assert.ok(src.includes('الأسماء والإجابات والتفاعلات داخل الغرف تظهر للاعبين الآخرين. يُمنع استخدام التطبيق للإساءة لأي لاعب أو مضايقته أو نشر ما يخالف الأخلاق أو الأحكام الشرعية أو القانون.'));
+      assert.ok(src.includes('يحق لك حذف حسابك في أي وقت من الإعدادات. ويحق للإدارة إيقاف أي حساب يخالف هذه الشروط.'));
+      assert.ok(src.includes('عن أي فقدان مؤقت أو دائم للبيانات في الحدود التي يسمح بها القانون.'));
+      assert.ok(src.includes(IP));
+      assert.ok(src.includes('تُتاح هذه المحتويات مجاناً كوقف رقمي لنفع أمة الإسلام، ويُمنع نسخها أو إعادة استخدامها لأغراض تجارية.'));
+      assert.ok(src.includes('آخر تحديث: 11 ديسمبر 2026'));
+      assert.ok(!/إبلاغ|الإبلاغ/.test(src));
+    });
+  }
+});
+
+describe('legal-text: numbering', () => {
+  const PRIVACY = ['مقدمة ونبذة عن التطبيق', 'المعلومات والبيانات التي نجمعها', 'أذونات الجهاز المطلوبة',
+    'ما لا نطلبه ولا نصل إليه مطلقاً', 'كيف نستخدم المعلومات؟', 'مشاركة البيانات والإعلانات', 'حذف الحساب والبيانات',
+    'أمان وحماية البيانات', 'خصوصية الأطفال وسياسة العائلة', 'حقوقك', 'تغييرات السياسة', 'التواصل مع المطور'];
+  const TERMS = ['قدسية المحتوى', 'الحسابات والأسماء اللائقة', 'اللعب النزيه وقواعد التنافس (Fair Play)',
+    'السلوك داخل الغرف', 'حقوق الملكية الفكرية', 'إخلاء المسؤولية وتوافر الخدمة', 'إنهاء الحساب', 'تحديث الشروط'];
+  const check = (kind: 'privacy' | 'terms', titles: string[]) => {
+    const [, win] = both(kind)[0];
+    const [, pg] = both(kind)[1];
+    const winList = [...win.matchAll(/<PolicySection num="([^"]+)" title="([^"]+)"/g)].map((m) => `${m[1]}. ${m[2]}`);
+    const pgList = [...pg.matchAll(/<span>([٠-٩]+\. [^<]+)<\/span>/g)].map((m) => m[1]);
+    const want = titles.map((t, i) => `${arabic(i + 1)}. ${t}`);
+    assert.deepEqual(winList, want);
+    assert.deepEqual(pgList, want);
+  };
+  test('privacy: 12 sections, numbered in order, same in window and page', () => check('privacy', PRIVACY));
+  test('terms: 8 sections, numbered in order, same in window and page', () => check('terms', TERMS));
+});
+
+describe('legal-text: English tab', () => {
+  const en = (() => {
+    const i = page.indexOf('<div id="tab-en-policy"');
+    return page.slice(i, page.indexOf('<footer', i));
+  })();
+
+  test('old claims gone', () => {
+    for (const t of ['Google Play Compliant', 'COPPA', 'Google Play Families Policy', 'locally', 'on-the-fly',
+      'never shared with any third party', 'trade your personal data', 'November 2026']) {
+      assert.ok(!en.includes(t), t);
+    }
+  });
+
+  test('same corrections and additions as the Arabic text', () => {
+    for (const t of [
+      '<strong>Last Updated:</strong> December 11, 2026',
+      'Stored in encrypted form to protect your account',
+      'may process the audio through Google servers depending on your device. We do not record or store your voice, and it does not reach our servers.',
+      'We do not sell or rent user data, and we do not share it with marketing parties.',
+      '<strong>Google Firebase:</strong> Sending notifications (FCM) and aggregated usage statistics to improve the app (Analytics).',
+      'Your name, points, and cups are visible to other players on the leaderboard and in rooms.',
+      '<strong>Device ID:</strong>', '<strong>Friends & Notifications:</strong>', '<strong>Notification Token:</strong>',
+      '<strong>Room Answers & Interactions:</strong>', '<strong>Usage Statistics:</strong>',
+      'You choose the city for prayer times yourself from a list; we do not use GPS.',
+      '<li>Send the notifications you asked for.</li>',
+      'We keep your data as long as your account exists.',
+      'We recommend that parents supervise their children\'s use of the app.',
+      '7. Your Rights</h3>', '8. Changes to This Policy</h3>', '9. Developer Contact</h3>',
+    ]) assert.ok(en.includes(t), t);
+  });
+
+  test('section 8 of the Arabic privacy reads correctly', () => {
+    for (const [, src] of both('privacy')) assert.ok(src.includes('نطبّق اتصالاً مشفّراً لضمان سرية البيانات'));
+  });
+});

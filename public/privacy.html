@@ -283,6 +283,17 @@
       padding-right: 0;
     }
 
+    .last-updated {
+      font-size: 13px;
+      color: #78716c;
+      font-weight: 600;
+      margin: 0 4px 10px;
+    }
+
+    .card .last-updated {
+      margin: -4px 0 10px;
+    }
+
     .hidden {
       display: none;
     }
@@ -314,6 +325,7 @@
 
     <!-- Tab 1: Arabic Privacy Policy -->
     <div id="tab-ar-privacy" class="tab-pane" role="tabpanel" aria-labelledby="btn-ar-privacy">
+      <p class="last-updated">آخر تحديث: 11 ديسمبر 2026</p>
       <div class="card">
         <h2 class="section-title">
           <span>١. مقدمة ونبذة عن التطبيق</span>
@@ -332,8 +344,13 @@
         </h2>
         <ul>
           <li><strong>الاسم واسم المستخدم:</strong> لحفظ حسابك، سجل إنجازاتك، نقاطك، والتنافس الشريف في لوحة المتصدرين.</li>
-          <li><strong>كلمة المرور:</strong> مشفرة بالكامل لحماية حسابك وتمكينك من تسجيل الدخول والمتابعة من أجهزتك المختلفة.</li>
+          <li><strong>كلمة المرور:</strong> تُخزَّن بصيغة مشفّرة لحماية حسابك وتمكينك من تسجيل الدخول والمتابعة من أجهزتك المختلفة.</li>
           <li><strong>بيانات التحديات والإنجازات:</strong> عدد النقاط، الكؤوس المكتسبة، الاختبارات المكتملة، وشهادات الإنجاز الصادرة باسمك.</li>
+          <li><strong>معرّف الجهاز:</strong> لمنع تعدد الحسابات وحماية الحساب.</li>
+          <li><strong>الأصدقاء والإشعارات:</strong> طلبات الصداقة وحالتها، والإشعارات الموجّهة إليك.</li>
+          <li><strong>رمز الإشعارات:</strong> لتحديد جهازك وإرسال التنبيهات إليه.</li>
+          <li><strong>إجابات وتفاعلات الغرف:</strong> ما تجيب به وتتفاعل داخل الغرف الجماعية.</li>
+          <li><strong>إحصائيات الاستخدام:</strong> إحصاءات مجمّعة عبر Firebase Analytics لتحسين التطبيق.</li>
         </ul>
       </div>
 
@@ -346,7 +363,7 @@
         </p>
         <div class="highlight-box">
           <ul>
-            <li><strong>الميكروفون (Microphone):</strong> يُطلب بشكل اختياري فقط عند خوض "التحدي الصوتي" لمطابقة تلاوتك للآيات الكريمة عبر تقنية التعرف على الكلام (Speech-to-Text). تتم معالجة الصوت لحظياً ومحلياً، ولا يتم تسجيله، أو تخزينه، أو إرساله إلى أي خوادم خارجية أبداً.</li>
+            <li><strong>الميكروفون (Microphone):</strong> يُطلب بشكل اختياري فقط عند خوض "التحدي الصوتي" لمطابقة تلاوتك للآيات الكريمة عبر تقنية التعرف على الكلام (Speech-to-Text). نستخدم خدمة التعرف على الكلام المتوفرة في جهازك أو متصفحك، وقد تعالج هذه الخدمة الصوت عبر خوادم Google بحسب جهازك. نحن لا نسجّل صوتك ولا نخزّنه ولا يصل إلى خوادمنا.</li>
             <li><strong>الإشعارات (Notifications):</strong> يُطلب هذا الإذن لتذكيرك بالورد القرآني، وتنبيهك بالتحديات الجديدة، ودعوات غرف التنافس الجماعي، ومتابعة تقدمك التعليمي.</li>
           </ul>
         </div>
@@ -358,9 +375,12 @@
         </h2>
         <div class="highlight-box warning">
           <p style="margin: 0; color: #92400e; font-weight: 600;">
-            التطبيق آمن تماماً؛ فنحن لا نطلب ولا نصل بأي شكل من الأشكال إلى موقعك الجغرافي (GPS)، الكاميرا، جهات الاتصال، الصور والملفات الشخصية، أو أي بيانات مالية وبنكية.
+            نحن لا نطلب ولا نصل بأي شكل من الأشكال إلى موقعك الجغرافي (GPS)، الكاميرا، جهات الاتصال، الصور والملفات الشخصية، أو أي بيانات مالية وبنكية.
           </p>
         </div>
+        <p>
+          المدينة التي تختارها لمواقيت الصلاة تختارها بنفسك من قائمة ولا نستخدم GPS.
+        </p>
       </div>
 
       <div class="card">
@@ -372,6 +392,7 @@
           <li>مزامنة النتائج وعرض قائمة المتصدرين في التحديات الفردية والجماعية.</li>
           <li>إصدار شهادات الإنجاز في مسابقات السيرة والقرآن الكريم.</li>
           <li>تحسين أداء واستقرار التطبيق التقني وحل أي أعطال.</li>
+          <li>إرسال الإشعارات التي طلبتها.</li>
         </ul>
       </div>
 
@@ -380,7 +401,7 @@
           <span>٦. مشاركة البيانات والإعلانات</span>
         </h2>
         <p>
-          <strong>التطبيق خالٍ تماماً من الإعلانات.</strong> نحن لا نبيع، أو نؤجر، أو نشارك بيانات المستخدمين مع أي أطراف ثالثة أو جهات تسويقية على الإطلاق.
+          <strong>التطبيق خالٍ تماماً من الإعلانات.</strong> نحن لا نبيع ولا نؤجر بيانات المستخدمين، ولا نشاركها مع جهات تسويقية.
         </p>
         <p>
           تتم معالجة البيانات فقط عبر بنية تحتية سحابية مشفرة وموثوقة عالمياً لضمان عمل التطبيق:
@@ -388,7 +409,11 @@
         <ul>
           <li><strong>Vercel Cloud:</strong> لاستضافة الخوادم بواجهات آمنة (HTTPS/SSL).</li>
           <li><strong>Supabase PostgreSQL:</strong> كقاعدة بيانات مشفرة وآمنة وفقاً لمعايير الأمان العالمية.</li>
+          <li><strong>Google Firebase:</strong> لإرسال الإشعارات (FCM) وإحصائيات استخدام مجمّعة لتحسين التطبيق (Analytics).</li>
         </ul>
+        <p>
+          اسمك ونقاطك وكؤوسك تظهر للاعبين الآخرين في لوحة المتصدرين والغرف.
+        </p>
       </div>
 
       <div class="card">
@@ -400,6 +425,9 @@
             يحق لك التحكم الكامل في بياناتك. يوفر التطبيق ميزة "حذف الحساب" مباشرة من داخل إعدادات التطبيق. عند طلبك حذف الحساب، يقوم النظام فوراً وبشكل تلقائي بمسح كافة بياناتك، نقاطك، وإنجازاتك من قواعد بياناتنا بشكل نهائي، ولا يمكن استرجاعها.
           </p>
         </div>
+        <p>
+          يمكنك أيضاً طلب الحذف من خارج التطبيق عبر صفحة حذف الحساب (<a href="/delete-account" dir="ltr">/delete-account</a>). نحتفظ ببياناتك ما دام حسابك قائماً.
+        </p>
       </div>
 
       <div class="card">
@@ -407,7 +435,7 @@
           <span>٨. أمان وحماية البيانات</span>
         </h2>
         <p>
-          نطبق أحدث تقنيات التشفير لضمان سرية البيانات أثناء النقل عبر بروتوكول (HTTPS / TLS) وأثناء التخزين، ونبذل قصارى جهدنا لمنع أي وصول غير مصرح به.
+          نطبّق اتصالاً مشفّراً لضمان سرية البيانات أثناء النقل عبر بروتوكول (HTTPS / TLS) وأثناء التخزين، ونبذل قصارى جهدنا لمنع أي وصول غير مصرح به.
         </p>
       </div>
 
@@ -416,13 +444,31 @@
           <span>٩. خصوصية الأطفال وسياسة العائلة</span>
         </h2>
         <p>
-          تطبيق "متين" موجه لجميع أفراد الأسرة ولجميع الفئات العمرية. التطبيق لا يحتوي على أي محتوى غير لائق أو إعلانات، ويتوافق تماماً مع إرشادات عائلات (Google Play) وقانون حماية خصوصية الأطفال على الإنترنت (COPPA).
+          تطبيق "متين" موجه لجميع أفراد الأسرة ولجميع الفئات العمرية. التطبيق لا يحتوي على أي محتوى غير لائق أو إعلانات، ونوصي الأهل بالإشراف على استخدام أبنائهم.
         </p>
       </div>
 
       <div class="card">
         <h2 class="section-title">
-          <span>١٠. التواصل مع المطور</span>
+          <span>١٠. حقوقك</span>
+        </h2>
+        <p>
+          يحق لك طلب الاطلاع على بياناتك أو تصحيحها أو حذفها، عبر الإعدادات أو بالتواصل معنا.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2 class="section-title">
+          <span>١١. تغييرات السياسة</span>
+        </h2>
+        <p>
+          قد نحدّث هذه السياسة، وسنبلغك بأي تغيير جوهري داخل التطبيق.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2 class="section-title">
+          <span>١٢. التواصل مع المطور</span>
         </h2>
         <div class="contact-section">
           <h3>لأي استفسارات أو ملاحظات، يمكنكم التواصل المباشر مع مطور التطبيق:</h3>
@@ -441,6 +487,7 @@
         <h2 class="section-title">
           <span>شروط وأحكام استخدام تطبيق متين (Mateen)</span>
         </h2>
+        <p class="last-updated">آخر تحديث: 11 ديسمبر 2026</p>
         <p>
           تطبيق "متين" هو عمل دعوي ووقف رقمي (صدقة جارية) يهدف إلى خدمة كتاب الله تعالى وسنة نبيه ﷺ. باستخدامك لهذا التطبيق، فإنك توافق تماماً على الالتزام بالشروط والأحكام التالية:
         </p>
@@ -482,7 +529,16 @@
 
       <div class="card">
         <h2 class="section-title">
-          <span>٤. حقوق الملكية الفكرية</span>
+          <span>٤. السلوك داخل الغرف</span>
+        </h2>
+        <p>
+          الأسماء والإجابات والتفاعلات داخل الغرف تظهر للاعبين الآخرين. يُمنع استخدام التطبيق للإساءة لأي لاعب أو مضايقته أو نشر ما يخالف الأخلاق أو الأحكام الشرعية أو القانون.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2 class="section-title">
+          <span>٥. حقوق الملكية الفكرية</span>
         </h2>
         <p>
           كافة محتويات التطبيق، نصوص التحديات، قواعد بيانات المتشابهات، والبرمجيات الخاصة بتطبيق "متين" محفوظة للمطور <strong>د. علاء الدين الحجي</strong> وفريق العمل. تُتاح هذه المحتويات مجاناً كوقف رقمي لنفع أمة الإسلام، ويُمنع نسخها أو إعادة استخدامها لأغراض تجارية.
@@ -491,16 +547,25 @@
 
       <div class="card">
         <h2 class="section-title">
-          <span>٥. إخلاء المسؤولية وتوافر الخدمة</span>
+          <span>٦. إخلاء المسؤولية وتوافر الخدمة</span>
         </h2>
         <p>
-          يُقدم التطبيق مجاناً لوجه الله. رغم سعينا الدائم لضمان استقرار التطبيق وحفظ بياناتك السحابية، إلا أننا لا نضمن خلوه التام من الانقطاعات أو الأخطاء التقنية الخارجة عن إرادتنا، ولا نتحمل أي مسؤولية قانونية عن أي فقدان مؤقت أو دائم للبيانات.
+          يُقدم التطبيق مجاناً لوجه الله. رغم سعينا الدائم لضمان استقرار التطبيق وحفظ بياناتك السحابية، إلا أننا لا نضمن خلوه التام من الانقطاعات أو الأخطاء التقنية الخارجة عن إرادتنا، ولا نتحمل أي مسؤولية قانونية عن أي فقدان مؤقت أو دائم للبيانات في الحدود التي يسمح بها القانون.
         </p>
       </div>
 
       <div class="card">
         <h2 class="section-title">
-          <span>٦. تحديث الشروط</span>
+          <span>٧. إنهاء الحساب</span>
+        </h2>
+        <p>
+          يحق لك حذف حسابك في أي وقت من الإعدادات. ويحق للإدارة إيقاف أي حساب يخالف هذه الشروط.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2 class="section-title">
+          <span>٨. تحديث الشروط</span>
         </h2>
         <p>
           نحتفظ بحق تعديل أو تحديث هذه الشروط عند الضرورة لمواكبة التطورات التقنية أو قوانين المتاجر. سيتم إشعار المستخدمين بأي تغييرات جوهرية داخل التطبيق، واستمرارك في الاستخدام يعني موافقتك على هذه التحديثات.
@@ -541,8 +606,8 @@
     <!-- Tab 4: English Policy (Google Play Console Compliance) -->
     <div id="tab-en-policy" class="tab-pane en-section hidden" role="tabpanel" aria-labelledby="btn-en-policy">
       <div class="card">
-        <h2 class="section-title">Mateen App - Privacy Policy (Google Play Compliant)</h2>
-        <p><strong>Last Updated:</strong> November 2026</p>
+        <h2 class="section-title">Mateen App - Privacy Policy</h2>
+        <p><strong>Last Updated:</strong> December 11, 2026</p>
         <p>
           This Privacy Policy applies to the <strong>"Mateen" (متين)</strong> mobile and web application (Package ID: <code>com.mateen.game</code>), created and maintained by developer <strong>Dr. Alaa Alhajy</strong>.
         </p>
@@ -551,15 +616,21 @@
         <p>We only collect the minimal information necessary to deliver core features and leaderboard competition:</p>
         <ul>
           <li><strong>Display Name & Username:</strong> Provided by the user during registration to track quiz progress and leaderboard rankings.</li>
-          <li><strong>Password:</strong> Encrypted securely to protect your account and sync progress across devices.</li>
+          <li><strong>Password:</strong> Stored in encrypted form to protect your account and sync progress across devices.</li>
           <li><strong>Gameplay & Challenge Statistics:</strong> Points earned, cups, completed quizzes, and certificates awarded.</li>
+          <li><strong>Device ID:</strong> To prevent multiple accounts and protect your account.</li>
+          <li><strong>Friends & Notifications:</strong> Friend requests and their status, and the notifications sent to you.</li>
+          <li><strong>Notification Token:</strong> To identify your device and send notifications to it.</li>
+          <li><strong>Room Answers & Interactions:</strong> What you answer and how you interact inside group rooms.</li>
+          <li><strong>Usage Statistics:</strong> Aggregated statistics through Firebase Analytics to improve the app.</li>
         </ul>
 
         <h3 style="margin: 18px 0 8px; color: var(--primary);">2. Device Permissions</h3>
         <ul>
-          <li><strong>Microphone Permission:</strong> Requested optionally only when you use the interactive <em>"Voice Challenge"</em> feature for real-time speech-to-text recitation recognition. Audio is processed on-the-fly and locally, is never recorded, never stored on our servers, and never shared with any third party.</li>
+          <li><strong>Microphone Permission:</strong> Requested optionally only when you use the interactive <em>"Voice Challenge"</em> feature for real-time speech-to-text recitation recognition. We use the speech recognition service available on your device or browser, and this service may process the audio through Google servers depending on your device. We do not record or store your voice, and it does not reach our servers.</li>
           <li><strong>Notifications:</strong> Used optionally to remind you of Quranic wird, new challenges, and multiplayer rooms.</li>
           <li><strong>Information We DO NOT Access:</strong> Mateen does <strong>NOT</strong> request or access your Camera, precise GPS location, contacts, media files, or financial details.</li>
+          <li><strong>Prayer Times City:</strong> You choose the city for prayer times yourself from a list; we do not use GPS.</li>
         </ul>
 
         <h3 style="margin: 18px 0 8px; color: var(--primary);">3. How We Use Information</h3>
@@ -568,28 +639,46 @@
           <li>Sync competitive leaderboards and multiplayer challenges.</li>
           <li>Generate achievement certificates in Islamic Studies and Seerah.</li>
           <li>Improve technical app performance and fix bugs.</li>
+          <li>Send the notifications you asked for.</li>
         </ul>
 
         <h3 style="margin: 18px 0 8px; color: var(--primary);">4. Third-Party Sharing & No Ads</h3>
         <p>
-          <strong>Mateen is 100% ad-free.</strong> We do not sell, rent, or trade your personal data with third-party advertisers or data brokers. Data is processed exclusively via secure cloud infrastructure:
+          <strong>Mateen is 100% ad-free.</strong> We do not sell or rent user data, and we do not share it with marketing parties. Data is processed exclusively via secure cloud infrastructure:
         </p>
         <ul>
           <li><strong>Vercel Cloud:</strong> Hosting API endpoints via secure HTTPS/SSL.</li>
           <li><strong>Supabase PostgreSQL:</strong> Encrypted relational database for secure storage.</li>
+          <li><strong>Google Firebase:</strong> Sending notifications (FCM) and aggregated usage statistics to improve the app (Analytics).</li>
         </ul>
+        <p>
+          Your name, points, and cups are visible to other players on the leaderboard and in rooms.
+        </p>
 
         <h3 style="margin: 18px 0 8px; color: var(--primary);">5. Children and Families Policy</h3>
         <p>
-          Mateen is an educational Quranic app suitable for users of all ages, including children and families. We comply strictly with Google Play Families Policy and COPPA.
+          Mateen is an educational Quranic app suitable for users of all ages, including children and families. We recommend that parents supervise their children's use of the app.
         </p>
 
         <h3 style="margin: 18px 0 8px; color: var(--primary);">6. Account and Data Deletion</h3>
         <p>
           Users may delete their account directly within the app settings or by emailing <a href="mailto:dr3laaalhajy@gmail.com" style="color: var(--primary-light); font-weight: bold;">dr3laaalhajy@gmail.com</a> with their username. All records are permanently and automatically deleted.
         </p>
+        <p>
+          You can also request deletion from outside the app on the account deletion page (<a href="/delete-account" style="color: var(--primary-light); font-weight: bold;">/delete-account</a>). We keep your data as long as your account exists.
+        </p>
 
-        <h3 style="margin: 18px 0 8px; color: var(--primary);">7. Developer Contact</h3>
+        <h3 style="margin: 18px 0 8px; color: var(--primary);">7. Your Rights</h3>
+        <p>
+          You may request to see, correct, or delete your data, through the settings or by contacting us.
+        </p>
+
+        <h3 style="margin: 18px 0 8px; color: var(--primary);">8. Changes to This Policy</h3>
+        <p>
+          We may update this policy, and we will tell you about any important change inside the app.
+        </p>
+
+        <h3 style="margin: 18px 0 8px; color: var(--primary);">9. Developer Contact</h3>
         <p>
           <strong>Developer:</strong> Dr. Alaa Alhajy<br>
           <strong>Email:</strong> dr3laaalhajy@gmail.com<br>
