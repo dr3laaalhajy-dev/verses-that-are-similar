@@ -11,6 +11,7 @@ import { presenceWithGrace } from '../lib/leaveGuard';
 import { NO_WHO_AM_I_QUESTIONS_MESSAGE, capWhoAmICounts, fetchWhoAmICategoryCounts, resolveWhoAmIConfig } from '../lib/whoAmI';
 import { createSerialQueue, isQuestionTimeUp, postWithRetry, startRoomResync, ROOM_SAFETY_POLL_MS } from '../lib/roomSync';
 import { clearPlayerSession, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
+import { clearLocalStorageKeepingLoginDevice, loginDeviceField } from '../lib/loginDevice';
 import { quranData } from '../services/QuranRepository';
 import { HADITHS, Hadith } from '../services/HadithRepository';
 import {
@@ -1406,7 +1407,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           body: JSON.stringify({
             action: 'login',
             username: cleanIdentifier,
-            password: cleanPassword
+            password: cleanPassword,
+            ...loginDeviceField()
           })
         });
 
@@ -6624,7 +6626,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // 2. التنظيف اليدوي العنيف (Manual Storage Clearing)
     try {
-      localStorage.clear();
+      // Keeps this device's login id (matin_login_device).
+      clearLocalStorageKeepingLoginDevice();
       sessionStorage.clear();
     } catch (storageError) {
       console.error('[Hard Reset] Storage clearing error:', storageError);

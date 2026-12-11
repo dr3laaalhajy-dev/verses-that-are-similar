@@ -30,6 +30,17 @@ import { enforcePlayerActor, rejectUnlistedAction, type ActorSpec } from './_lib
 import { isValidAvatarId } from './_lib/avatars.js';
 import { isMissingAvatarColumn, logMissingAvatarColumn } from './_lib/playerAvatar.js';
 import { cleanupPlayerData } from './_lib/accountDeletion.js';
+import {
+  beginLoginAttempt,
+  recordLoginFailure,
+  recordLoginSuccess,
+  loginAccountKey,
+  cleanLoginDeviceId,
+  clientIp,
+  lockedMessage,
+  dummyPasswordHash,
+  LOGIN_FAILED_MESSAGE
+} from './_lib/loginThrottle.js';
 
 // POST actions that act for a player (REQUIRE_PLAYER_TOKEN on): the account is the token's
 // player and these fields (the CURRENT identity) must match it. For update-profile,
@@ -191,29 +202,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const player = await findPlayerByIdentifier(rawIdentifier);
 
-      if (!player) {
-        return res.status(401).json({
-          error: 'لم يتم العثور على حساب بهذا الاسم أو اسم المستخدم'
+      // Repeated wrong logins are locked (api/_lib/loginThrottle.ts). Fail-open: if the
+      // login_attempts table is missing or fails, the login goes on as before.
+      const attempt = await beginLoginAttempt(supabaseAdmin, {
+        area: 'player',
+        account: loginAccountKey(player?.id, rawIdentifier),
+        ip: clientIp(req.headers as any),
+        deviceId: cleanLoginDeviceId(req.body?.loginDeviceId)
+      });
+      if (attempt.blocked) {
+        res.setHeader('Retry-After', String(attempt.retryAfterSeconds));
+        return res.status(429).json({
+          error: lockedMessage(attempt.retryAfterSeconds),
+          retryAfterSeconds: attempt.retryAfterSeconds
         });
       }
 
+      // The same check and the same answer whether the account exists, has no password
+      // or the password is wrong, so the answer never tells whether an account exists.
+      const check = await verifyPassword(inputPass, player?.password);
+      if (!player || check.noPassword) {
+        await verifyPassword(inputPass, await dummyPasswordHash());
+      }
+      if (!player || !check.ok) {
+        await recordLoginFailure(supabaseAdmin, attempt);
+        return res.status(401).json({ error: LOGIN_FAILED_MESSAGE });
+      }
+
+      // Only told to someone who knows the password.
       if (isPlayerBlocked(player)) {
         return res.status(403).json({
           error: 'تم حظر هذا الحساب من تسجيل الدخول من قِبل إدارة التطبيق'
         });
       }
 
-      const check = await verifyPassword(inputPass, player.password);
-
-      if (check.noPassword) {
-        return res.status(401).json({ error: NO_PASSWORD_MESSAGE });
-      }
-
-      if (!check.ok) {
-        return res.status(401).json({
-          error: 'كلمة المرور غير صحيحة'
-        });
-      }
+      await recordLoginSuccess(supabaseAdmin, attempt);
 
       // Progressive upgrade: legacy plaintext password matched -> re-save as bcrypt hash
       if (check.needsUpgrade) {
