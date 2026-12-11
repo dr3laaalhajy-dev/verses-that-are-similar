@@ -302,7 +302,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
 
                                 {/* 3. Streak Count (🔥) */}
                                 <div
-                                  title="عدد الشعلات / أيام الدخول المتتالية"
+                                  title="عدد الشعلات / أيام حل التحدي اليومي المتتالية"
                                   className="flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg sm:rounded-xl bg-orange-50 dark:bg-orange-950/40 border border-orange-200/80 dark:border-orange-800/60 text-orange-800 dark:text-orange-200 shadow-xs"
                                 >
                                   <span className="text-xs sm:text-sm leading-none">🔥</span>
