@@ -9,6 +9,10 @@ import { readFileSync } from 'node:fs';
 import { APP_GUIDE_TITLE, GUIDE_TOPICS, findGuideTopic } from '../src/content/guide/index.ts';
 import { GROUP_GUIDE, GROUP_GUIDE_SECTIONS, GROUP_GUIDE_TITLE } from '../src/content/guide/group.ts';
 import * as oldPath from '../src/content/groupGuide.ts';
+import { START_GUIDE } from '../src/content/guide/start.ts';
+import { ACCOUNT_GUIDE } from '../src/content/guide/account.ts';
+import { FRIENDS_GUIDE } from '../src/content/guide/friends.ts';
+import { AVATAR_COUNT } from '../api/_lib/avatars.ts';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const emoji = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{FE0F}\u{200D}]/u;
@@ -47,6 +51,76 @@ describe('guide topics', () => {
   test('the old import path still gives the group guide', () => {
     assert.equal(oldPath.GROUP_GUIDE_SECTIONS, GROUP_GUIDE_SECTIONS);
     assert.equal(oldPath.GROUP_GUIDE_TITLE, GROUP_GUIDE_TITLE);
+  });
+});
+
+const topicText = (t: { sections: { items: string[] }[] }) => t.sections.flatMap((s) => s.items).join('\n');
+
+describe('phase 2 topics: start, friends, account', () => {
+  test('listed in reading order', () => {
+    assert.deepEqual(GUIDE_TOPICS.map((t) => t.id), ['start', 'group', 'friends', 'account']);
+    assert.deepEqual(START_GUIDE.sections.map((s) => s.id), ['register', 'navigation', 'device']);
+    assert.deepEqual(FRIENDS_GUIDE.sections.map((s) => s.id), ['add', 'requests', 'list', 'invite']);
+    assert.deepEqual(ACCOUNT_GUIDE.sections.map((s) => s.id), ['name', 'password', 'avatar', 'frames', 'notifications', 'privacy', 'delete']);
+  });
+
+  test('password length is the server rule', () => {
+    const m = read('api/_lib/playerSecurity.ts').match(/export const MIN_NEW_PASSWORD_LENGTH = (\d+);/);
+    assert.ok(m);
+    for (const t of [START_GUIDE, ACCOUNT_GUIDE]) {
+      assert.ok(topicText(t).includes(`${m![1]} أحرف على الأقل`), t.id);
+    }
+    // registration and the password change both use it
+    const reg = read('api/player-register.ts');
+    assert.match(reg, /userPass\.length < MIN_NEW_PASSWORD_LENGTH/);
+    assert.match(reg, /newPass\.length < MIN_NEW_PASSWORD_LENGTH/);
+  });
+
+  test('one device per account is the server rule', () => {
+    assert.match(read('api/_lib/playerSession.ts'), /export const MAX_ACTIVE_PLAYER_SESSIONS = 1;/);
+    assert.match(topicText(START_GUIDE), /من جهاز آخر، يُسجَّل خروجك من الجهاز الأول/);
+  });
+
+  test('username change every 30 days, as the server', () => {
+    const reg = read('api/player-register.ts');
+    assert.match(reg, /const thirtyDaysMs = 30 \* 24 \* 60 \* 60 \* 1000;/);
+    assert.match(topicText(ACCOUNT_GUIDE), /مرة كل 30 يوماً/);
+  });
+
+  test('pictures count comes from the server list', () => {
+    assert.ok(topicText(ACCOUNT_GUIDE).includes(`من ${AVATAR_COUNT} صورة`));
+    const src = read('src/content/guide/account.ts');
+    assert.match(src, /import \{ AVATAR_COUNT \} from '\.\.\/\.\.\/\.\.\/api\/_lib\/avatars'/);
+    assert.ok(!src.includes('24 صورة'));
+  });
+
+  test('the bottom bar in the guide is the real one', () => {
+    const nav = START_GUIDE.sections.find((s) => s.id === 'navigation')!.items[0];
+    const layout = read('src/components/layout/MainLayout.tsx');
+    for (const tab of ['الرئيسية', 'التحديات', 'المتصدرين', 'المكتبة', 'الإعدادات']) {
+      assert.ok(nav.includes(tab), tab);
+      assert.ok(layout.includes(tab), tab);
+    }
+  });
+});
+
+describe('entry points', () => {
+  test('home: a "دليل متين" button opening the full guide, under the greeting', () => {
+    const home = read('src/pages/HomePage.tsx');
+    assert.match(home, /import \{ GuideButton \} from '\.\.\/components\/guide\/GuideModal'/);
+    const btn = home.match(/<GuideButton [^>]*\/>/g) ?? [];
+    assert.equal(btn.length, 1);
+    assert.match(btn[0], /text="دليل متين"/);
+    assert.doesNotMatch(btn[0], /topicId/);
+  });
+
+  test('settings: a "دليل متين" card after the picture picker, before the frames', () => {
+    const view = read('src/components/Settings/SettingsView.tsx');
+    const picker = view.indexOf('<AvatarPicker');
+    const card = view.indexOf('{APP_GUIDE_TITLE}');
+    const frames = view.indexOf('SECTION 3: AVATAR FRAMES');
+    assert.ok(picker > 0 && picker < card && card < frames);
+    assert.match(view, /<GuideModal isOpen=\{isGuideOpen\} onClose=\{\(\) => setIsGuideOpen\(false\)\} \/>/);
   });
 });
 

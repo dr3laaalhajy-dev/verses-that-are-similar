@@ -8,8 +8,10 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ArrowRight, BookOpen, ChevronDown, ChevronLeft, CircleHelp, Crown, Gamepad2, RotateCcw, Scale,
-  SlidersHorizontal, Star, Timer, Trophy, UserPlus, Users, UserX, WifiOff, X, type LucideIcon,
+  ArrowRight, Bell, BookOpen, ChevronDown, ChevronLeft, CircleHelp, Compass, Crown, Frame, Gamepad2,
+  House, IdCard, Image, KeyRound, LogIn, Mail, RotateCcw, Scale, Search, ShieldCheck,
+  SlidersHorizontal, Smartphone, Star, Timer, Trash2, Trophy, User, UserCheck, UserPlus, Users,
+  UserX, WifiOff, X, type LucideIcon,
 } from 'lucide-react';
 import {
   APP_GUIDE_SUBTITLE, APP_GUIDE_TITLE, GUIDE_TOPICS, findGuideTopic,
@@ -31,6 +33,21 @@ export const GUIDE_ICONS: Record<GuideIcon, LucideIcon> = {
   kicked: UserX,
   again: RotateCcw,
   faq: CircleHelp,
+  home: House,
+  login: LogIn,
+  compass: Compass,
+  device: Smartphone,
+  search: Search,
+  requests: UserCheck,
+  profile: IdCard,
+  mail: Mail,
+  user: User,
+  key: KeyRound,
+  image: Image,
+  frame: Frame,
+  bell: Bell,
+  shield: ShieldCheck,
+  trash: Trash2,
 };
 
 interface GuideModalProps {
@@ -207,7 +224,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, topicId
 };
 
 /** Small "دليل" button that opens one topic (or the full guide without topicId). */
-export const GuideButton: React.FC<{ topicId?: string; className?: string }> = ({ topicId, className = '' }) => {
+export const GuideButton: React.FC<{ topicId?: string; className?: string; text?: string }> = ({ topicId, className = '', text = 'دليل' }) => {
   const [isOpen, setIsOpen] = useState(false);
   const label = findGuideTopic(topicId)?.title ?? APP_GUIDE_TITLE;
   return (
@@ -219,7 +236,7 @@ export const GuideButton: React.FC<{ topicId?: string; className?: string }> = (
         title={label}
       >
         <CircleHelp className="w-4 h-4" />
-        <span>دليل</span>
+        <span>{text}</span>
       </button>
       <GuideModal isOpen={isOpen} onClose={() => setIsOpen(false)} topicId={topicId} />
     </>
