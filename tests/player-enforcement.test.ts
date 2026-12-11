@@ -850,7 +850,7 @@ describe('daily left open, then a group room (fix 7)', () => {
   };
 
   for (const sig of [
-    'const handleJoinV1 = async (roomId: string, password?: string) => {',
+    'const handleJoinV1 = async (roomId: string, password?: string, opts?: { byCode?: boolean }) => {',
     'const handleCreateV1 = async () => {',
     'const handleStartRoomV1 = async () => {',
     'const handleResumeActiveRoom = (targetRoom: any) => {',

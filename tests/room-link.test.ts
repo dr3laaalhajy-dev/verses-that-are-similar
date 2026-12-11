@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   PENDING_ROOM_CODE_KEY,
+  isRoomId,
   peekPendingRoomCode,
   readRoomCode,
   saveRoomCodeFromLocation,
@@ -31,7 +32,9 @@ describe('readRoomCode', () => {
     assert.equal(readRoomCode('/room/AB12CD/', ''), 'AB12CD');
     assert.equal(readRoomCode('/', '?code=XY99'), 'XY99');
     assert.equal(readRoomCode('/', '?room=XY99'), 'XY99');
-    assert.equal(readRoomCode('/', '?roomId=0f8a-11c2'), '0f8a-11c2');
+    const uuid = '8124fceb-53a9-4955-816a-6f0b83f83284';
+    assert.equal(readRoomCode('/', `?roomId=${uuid}`), uuid);
+    assert.equal(readRoomCode(`/room/${uuid}`, ''), uuid);
     assert.equal(readRoomCode('/room', '?code=XY99'), 'XY99');
   });
 
@@ -42,7 +45,19 @@ describe('readRoomCode', () => {
     assert.equal(readRoomCode('/', '?code='), null);
     assert.equal(readRoomCode('/', '?code=%3Cscript%3E'), null);
     assert.equal(readRoomCode('/room/a%20b', ''), null);
-    assert.equal(readRoomCode('/', `?code=${'A'.repeat(65)}`), null);
+    assert.equal(readRoomCode('/', `?code=${'A'.repeat(13)}`), null, 'too long for a code');
+    assert.equal(readRoomCode('/', '?code=AB1'), null, 'too short for a code');
+    assert.equal(readRoomCode('/', '?code=AB_12'), null, 'letters and digits only');
+    assert.equal(readRoomCode('/', '?code=AB-12'), null, 'a dash only inside a full room id');
+    assert.equal(readRoomCode('/', '?code=بسم'), null);
+  });
+});
+
+describe('isRoomId', () => {
+  test('a room id (UUID) is joined by id, a code by code', () => {
+    assert.equal(isRoomId('8124fceb-53a9-4955-816a-6f0b83f83284'), true);
+    assert.equal(isRoomId('BYNYOL'), false);
+    assert.equal(isRoomId('AB12CD'), false);
   });
 });
 
@@ -82,10 +97,17 @@ describe('AppContext uses the kept code', () => {
   });
 
   test('joined once, after login', () => {
-    assert.match(src, /const joinPendingRoom = \(\) => \{\s*if \(!playerName\) return;\s*const code = takePendingRoomCode\(\);\s*if \(code\) handleJoinV1\(code\);/);
+    assert.match(src, /const joinPendingRoom = \(\) => \{\s*if \(!playerName\) return;\s*const code = takePendingRoomCode\(\);[\s\S]{0,120}?if \(code\) handleJoinV1\(code, undefined, \{ byCode: !isRoomId\(code\) \}\);/);
     assert.match(src, /useEffect\(\(\) => \{\s*joinPendingRoom\(\);\s*\}, \[playerName\]\);/);
     // The old effect read the (already rewritten) address directly.
     assert.ok(!src.includes("// Check for 1v1 room ID in URL on mount"));
+  });
+
+  test('a join code is sent alone: the server looks up by id whenever roomId is sent', () => {
+    assert.match(src, /const handleJoinV1 = async \(roomId: string, password\?: string, opts\?: \{ byCode\?: boolean \}\) => \{/);
+    assert.match(src, /\.\.\.\(opts\?\.byCode \? \{ code: roomId \} : \{ roomId, code: roomId \}\),/);
+    const api = read('api/1v1.ts');
+    assert.match(api, /if \(targetId\) \{\s*query = query\.eq\('id', targetId\);\s*\} else \{\s*query = query\.ilike\('code', cleanCode\);/);
   });
 
   test('a /room/ address read at start goes through the kept code (no second join)', () => {
