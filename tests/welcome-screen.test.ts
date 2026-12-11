@@ -220,7 +220,7 @@ describe('auth-polish', () => {
   test('fixed footer: 50px agree button that closes, then the full page link', () => {
     assert.match(PRIVACY, /onClick=\{onClose\}\s*className="w-full h-\[50px\] rounded-2xl bg-\[#064e3b\] text-white/);
     assert.match(PRIVACY, /<span>فهمت وموافق<\/span>/);
-    assert.match(PRIVACY, /href="\/privacy\.html"[\s\S]*?text-xs[\s\S]*?<span>فتح الصفحة الكاملة في المتصفح<\/span>/);
+    assert.match(PRIVACY, /href=\{activeTab === 'terms' \? '\/privacy\.html#terms' : '\/privacy\.html#privacy'\}[\s\S]*?text-xs[\s\S]*?<span>فتح الصفحة الكاملة في المتصفح<\/span>/);
   });
 
   test('no star icon in the policy / terms; no emoji', () => {
