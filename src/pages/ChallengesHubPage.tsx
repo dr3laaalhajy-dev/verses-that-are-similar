@@ -6,6 +6,8 @@ import { supabase } from '../services/supabase';
 import { useApp } from '../contexts/AppContext';
 import { router } from '../services/router';
 import { GuideButton } from '../components/guide/GuideModal';
+import { getSpeedQuestionDuration } from '../utils/challengeHelpers';
+
 import {
   GroupChallengeEmblem,
   DailyChallengeEmblem,
@@ -13,6 +15,10 @@ import {
   SpeedChallengeEmblem,
   IslamicQuizEmblem
 } from '../components/IslamicChallengeEmblems';
+
+/** Speed challenge time per question: easy .. hard (the game's own rule). */
+const SPEED_MIN_SECONDS = getSpeedQuestionDuration({ level: 'easy' });
+const SPEED_MAX_SECONDS = getSpeedQuestionDuration({ level: 'hard' });
 
 export interface ChallengesHubPageProps {
   setView: (view: View) => void;
@@ -452,7 +458,7 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
             <SpeedChallengeEmblem className="w-12 h-12 shrink-0 transition-transform duration-200 group-hover:scale-105" />
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200/40">
-                30 ثانية
+                {SPEED_MIN_SECONDS}–{SPEED_MAX_SECONDS} ثانية للسؤال
               </span>
               <ArrowLeft className="w-5 h-5 text-slate-300 group-hover:text-rose-600 group-hover:-translate-x-1 transition-all" />
             </div>

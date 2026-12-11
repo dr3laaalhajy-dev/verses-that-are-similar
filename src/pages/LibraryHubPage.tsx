@@ -197,7 +197,7 @@ export const LibraryHubPage: React.FC<LibraryHubPageProps> = ({
                 كتاب المتشابهات
               </h3>
               <p className="text-slate-400 font-bold text-xs mt-1 leading-relaxed">
-                كتاب اللؤلؤ والمرجان في ضبط متشابهات القرآن الكريم
+                كتاب آيات متشابهات الألفاظ للشيخ عبد المحسن بن حمد العباد البدر
               </p>
             </div>
           </Link>
