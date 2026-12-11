@@ -1,7 +1,9 @@
 /**
  * "النقاط والكؤوس والترتيب": where points and cups come from and how the leaderboard is ordered.
  * Cup numbers are imported from api/_lib/roomRanking.ts. The leaderboard weights
- * (api/_lib/ranking.ts) are described in words only: the hidden score is never shown.
+ * (api/_lib/ranking.ts) are not described: only what the order depends on.
+ * Room answer points reach the balance through addPoint (AppContext) -> /api/player-score;
+ * the place bonus through grantRoomReward (api/1v1.ts); the other room bonuses stay in the room.
  */
 import {
   ROOM_BONUS_MIN_PLAYERS, ROOM_CUP_MIN_PLAYERS, ROOM_MIN_ACCURACY_FOR_CUP,
@@ -27,7 +29,8 @@ export const POINTS_GUIDE: GuideTopic = {
         'التحدي اليومي: نقطة عند الحل.',
         'تحدي المهارات وتحدي السرعة: حسب نوع السؤال (انظر «التحديات الفردية»).',
         `الهدية اليومية: حتى ${GIFT_MAX_POINTS} نقطة.`,
-        `التحدي الجماعي: نقاط إجاباتك، ومكافأة المراكز +${BONUS_1} و+${BONUS_2} و+${BONUS_3} إذا أنهى ${ROOM_BONUS_MIN_PLAYERS} لاعبين أو أكثر.`,
+        'التحدي الجماعي: نقاط إجاباتك الصحيحة تُضاف إلى رصيدك أثناء اللعب.',
+        `مكافأة المراكز في التحدي الجماعي +${BONUS_1} و+${BONUS_2} و+${BONUS_3} تُضاف إلى رصيدك إذا أنهى ${ROOM_BONUS_MIN_PLAYERS} لاعبين أو أكثر.`,
         'بونص السرعة والإنهاء الأول والتمكّن في الغرفة تُحسب في ترتيب الغرفة فقط، ولا تُضاف إلى رصيدك.',
         'تحدي المعلومات الإسلامية لا يضيف نقاطاً.',
       ],
@@ -56,7 +59,7 @@ export const POINTS_GUIDE: GuideTopic = {
       title: 'لوحة المتصدرين',
       items: [
         'تعرض أفضل 10 لاعبين: النقاط والكؤوس والشعلات، وترى ترتيبك أنت أيضاً.',
-        'الترتيب يجمع نقاطك وكؤوسك وسلسلتك، والكأس ويوم السلسلة لكلٍّ منهما وزن أكبر من النقطة الواحدة.',
+        'الترتيب يعتمد على نقاطك وكؤوسك وسلسلتك.',
         'عند التساوي يتقدّم الأكثر كؤوساً، ثم الأطول سلسلة، ثم الأكثر نقاطاً.',
       ],
     },

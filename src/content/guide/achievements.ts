@@ -1,8 +1,8 @@
 /**
  * "الشهادات والإطارات": the achievements topic of "دليل متين".
  * The certificates list comes from src/services/milestoneProgressService.ts (MILESTONES_CONFIG).
- * The quiz pass mark (12 of 20) and the groups per certificate (3 seerah, 5 general) live in
- * src/components/IslamicQuiz.tsx: tests/app-guide.test.ts checks the numbers below against it.
+ * The seerah / general certificates: only where they come from and that they are kept. Their
+ * pass rule is not stated, because the code has more than one path to it (fix-guide-text).
  */
 import { MILESTONES_CONFIG } from '../../services/milestoneProgressService';
 import type { GuideTopic } from './types';
@@ -32,9 +32,7 @@ export const ACHIEVEMENTS_GUIDE: GuideTopic = {
       icon: 'quiz',
       title: 'شهادتا السيرة والمعلومات العامة',
       items: [
-        'تُكسبان من «تحدي معلومات إسلامية». كل مجموعة 20 سؤالاً، وتنجح فيها إذا أجبت 12 إجابة صحيحة أو أكثر.',
-        'السيرة النبوية: أنجح في المجموعات الثلاث.',
-        'المعلومات العامة: أنجح في المجموعات الخمس.',
+        'تُكسبان من «تحدي معلومات إسلامية».',
         'الشهادة لا تُسحب منك بعد الحصول عليها.',
       ],
     },
