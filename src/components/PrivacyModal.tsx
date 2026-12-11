@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShieldCheck, FileText, X, ExternalLink, Check } from 'lucide-react';
+import { BRAND_BACKGROUND } from '../constants/brandBackground';
 import { PrivacyPolicy } from './PrivacyPolicy';
 import { TermsOfUse } from './TermsOfUse';
 
@@ -53,39 +54,43 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
           className="relative w-full max-w-2xl max-h-[90vh] bg-slate-50 rounded-3xl shadow-2xl overflow-hidden border border-emerald-100 flex flex-col"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Header */}
-          <div className="relative p-5 sm:p-6 bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-800 text-white shrink-0">
+          {/* Header: the welcome screen's green, the real logo, a clear close button */}
+          <div className="relative px-5 pt-5 pb-4 sm:px-6 sm:pt-6 text-white shrink-0" style={BRAND_BACKGROUND}>
             <button
+              type="button"
               onClick={onClose}
-              className="absolute top-4 left-4 p-2 text-white/80 hover:text-white rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
+              className="absolute top-4 left-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-white/70"
               title="إغلاق"
+              aria-label="إغلاق"
             >
               <X className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0 shadow-inner">
-                <ShieldCheck className="w-6 h-6 text-brand-gold" />
+            <div className="flex items-center gap-3 pl-12">
+              <div className="w-12 h-12 rounded-[14px] bg-white flex items-center justify-center shrink-0 shadow-[0_8px_20px_rgba(0,0,0,0.3)]">
+                <img src="/logo.webp" className="w-9 h-9 object-contain" alt="شعار متين" />
               </div>
-              <div className="text-right">
-                <h3 className="text-lg sm:text-xl font-black">
+              <div className="text-right min-w-0">
+                <h3 className="text-lg sm:text-xl font-extrabold">
                   {activeTab === 'privacy' ? 'سياسة الخصوصية' : 'شروط وأحكام الاستخدام'}
                 </h3>
-                <p className="text-xs text-emerald-100 font-semibold mt-0.5">
+                <p className="text-xs text-[#a7f3d0] font-semibold mt-0.5">
                   تطبيق متين - رفيقك في ضبط المتشابهات القرآنية
                 </p>
               </div>
             </div>
 
             {/* Tab switch */}
-            <div className="grid grid-cols-2 gap-2 mt-4 bg-black/20 p-1.5 rounded-2xl border border-white/10">
+            <div className="grid grid-cols-2 gap-1 mt-4 bg-white/10 p-1 rounded-2xl" role="tablist">
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === 'privacy'}
                 onClick={() => setActiveTab('privacy')}
-                className={`py-2 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                className={`h-10 px-2 rounded-xl font-bold text-xs sm:text-sm whitespace-nowrap flex items-center justify-center gap-1.5 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   activeTab === 'privacy'
-                    ? 'bg-white text-emerald-900 shadow-md scale-[1.01]'
-                    : 'text-white/80 hover:text-white hover:bg-white/10'
+                    ? 'bg-[#f7f3e8] text-[#064e3b] shadow-sm'
+                    : 'text-emerald-50/80 hover:text-white hover:bg-white/10'
                 }`}
               >
                 <ShieldCheck className="w-4 h-4" />
@@ -93,11 +98,13 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === 'terms'}
                 onClick={() => setActiveTab('terms')}
-                className={`py-2 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                className={`h-10 px-2 rounded-xl font-bold text-xs sm:text-sm whitespace-nowrap flex items-center justify-center gap-1.5 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   activeTab === 'terms'
-                    ? 'bg-white text-emerald-900 shadow-md scale-[1.01]'
-                    : 'text-white/80 hover:text-white hover:bg-white/10'
+                    ? 'bg-[#f7f3e8] text-[#064e3b] shadow-sm'
+                    : 'text-emerald-50/80 hover:text-white hover:bg-white/10'
                 }`}
               >
                 <FileText className="w-4 h-4" />

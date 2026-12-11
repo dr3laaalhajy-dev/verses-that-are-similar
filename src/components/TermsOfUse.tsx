@@ -6,7 +6,6 @@ import {
   Scale,
   AlertCircle,
   RefreshCw,
-  Sparkles,
 } from 'lucide-react';
 
 export const TermsOfUse: React.FC = () => {
@@ -15,7 +14,6 @@ export const TermsOfUse: React.FC = () => {
       {/* Title & Introduction Banner */}
       <div className="p-4 sm:p-5 bg-gradient-to-br from-amber-50 via-amber-100/50 to-orange-50 rounded-2xl border border-amber-200/80 shadow-xs">
         <div className="flex items-center gap-2.5 text-amber-900 mb-2">
-          <Sparkles className="w-5 h-5 text-amber-600" />
           <h3 className="text-base sm:text-lg font-black text-amber-950">
             شروط وأحكام استخدام تطبيق متين (Mateen)
           </h3>

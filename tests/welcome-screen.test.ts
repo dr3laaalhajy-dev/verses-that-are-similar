@@ -10,6 +10,7 @@ import { GUIDE_TOPICS, VISITOR_GUIDE_TOPIC_IDS } from '../src/content/guide/inde
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const GATE = read('src/components/auth/WelcomeGate.tsx');
 const LAYOUT = read('src/components/layout/MainLayout.tsx');
+const BG = read('src/constants/brandBackground.ts');
 
 describe('the gate', () => {
   test('MainLayout renders WelcomeGate; the form is no longer in MainLayout', () => {
@@ -33,7 +34,6 @@ describe('the gate', () => {
       'لدي حساب بالفعل؟ تسجيل الدخول',
       'ليس لدي حساب، إنشاء حساب جديد',
       'return app.handlePlayerAuth(e);',
-      'الدخول كأدمن (Admin Auth)',
     ]) {
       assert.ok(GATE.includes(text), text);
     }
@@ -124,8 +124,9 @@ describe('welcome-fullscreen', () => {
       "repeating-linear-gradient(45deg, rgba(255,255,255,0.04) 0 1px, transparent 1px 30px)",
       "repeating-linear-gradient(-45deg, rgba(255,255,255,0.04) 0 1px, transparent 1px 30px)",
       "linear-gradient(180deg, #065f46 0%, #022c22 100%)",
-    ]) assert.ok(GATE.includes(part), part);
-    assert.match(GATE, /backgroundColor: '#064e3b'/);
+    ]) assert.ok(BG.includes(part), part);
+    assert.match(BG, /backgroundColor: '#064e3b'/);
+    assert.match(GATE, /const GATE_BACKGROUND = BRAND_BACKGROUND;/);
   });
 
   test('full height with the safe areas; both steps scroll on a short screen', () => {
@@ -156,5 +157,43 @@ describe('welcome-fullscreen', () => {
     const form = GATE.slice(GATE.indexOf('key="form"'));
     assert.ok(form.indexOf('aria-label="رجوع إلى شاشة الترحيب"') < form.indexOf('<form'));
     assert.match(form, /style=\{screenStyle\('16px', '24px'\)\}/);
+  });
+});
+
+describe('auth-polish', () => {
+  const PRIVACY = read('src/components/PrivacyModal.tsx');
+  const form = GATE.slice(GATE.indexOf('key="form"'));
+
+  test('privacy / terms header: the welcome green, the real logo, a clear close button', () => {
+    assert.match(PRIVACY, /text-white shrink-0" style=\{BRAND_BACKGROUND\}/);
+    assert.match(PRIVACY, /<img src="\/logo\.webp"[^>]*alt="شعار متين" \/>/);
+    assert.ok(!PRIVACY.includes('from-emerald-800 via-emerald-700'), 'old header gradient');
+    assert.match(PRIVACY, /aria-label="إغلاق"/);
+  });
+
+  test('privacy / terms tabs: no browser focus outline, a ring only for keyboard focus', () => {
+    const tabs = PRIVACY.match(/role="tab"[\s\S]*?className=\{`[^`]*/g) || [];
+    assert.equal(tabs.length, 2);
+    for (const t of tabs) assert.match(t, /outline-none focus-visible:ring-2 focus-visible:ring-white\/70/);
+  });
+
+  test('the intro cards of the policy and the terms have no star icon; no emoji', () => {
+    for (const f of ['src/components/PrivacyPolicy.tsx', 'src/components/TermsOfUse.tsx']) {
+      assert.ok(!read(f).includes('Sparkles'), f);
+    }
+    assert.ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(PRIVACY));
+  });
+
+  test('login and register: the logo above the title, roomy white panel', () => {
+    assert.match(form, /<img src="\/logo\.webp" className="w-14 h-14 object-contain" alt="شعار متين" \/>/);
+    assert.ok(!/<Key\b/.test(GATE), 'no key icon');
+    assert.match(form, /bg-white text-slate-800 rounded-3xl px-5 pt-7 pb-7/);
+  });
+
+  test('no admin link in the forms; the welcome step keeps "دخول الإدارة"', () => {
+    assert.ok(!GATE.includes('Admin Auth'));
+    assert.ok(!form.includes("router.push('/admin')"));
+    const welcome = GATE.slice(GATE.indexOf('key="welcome"'), GATE.indexOf('key="form"'));
+    assert.match(welcome, /router\.push\('\/admin'\);\s*app\.setView\('admin'\);[\s\S]*?<span>دخول الإدارة<\/span>/);
   });
 });
