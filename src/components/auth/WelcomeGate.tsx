@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Lock, UserPlus, Key, User, AtSign, ArrowLeft, LogIn, ShieldCheck, Eye, EyeOff,
+  Lock, UserPlus, User, AtSign, ArrowLeft, LogIn, ShieldCheck, Eye, EyeOff,
   ArrowRight, BookOpen, DoorOpen, MessageCircle
 } from 'lucide-react';
 import { Browser } from '@capacitor/browser';
@@ -12,20 +12,10 @@ import { GuideModal } from '../guide/GuideModal';
 import { APP_GUIDE_TITLE, VISITOR_GUIDE_TOPIC_IDS } from '../../content/guide';
 import { peekPendingRoomCode } from '../../lib/roomLink';
 import { contactLinks, type ContactLink } from '../../constants/contact';
+import { BRAND_BACKGROUND } from '../../constants/brandBackground';
 
-/**
- * Background of the full-screen gate: a light at the top, a thin diagonal line grid, and the
- * green from top to bottom (no hexagon or star shapes).
- */
-const GATE_BACKGROUND: React.CSSProperties = {
-  backgroundColor: '#064e3b',
-  backgroundImage: [
-    'radial-gradient(circle at 50% 18%, rgba(52,211,153,0.28), transparent 55%)',
-    'repeating-linear-gradient(45deg, rgba(255,255,255,0.04) 0 1px, transparent 1px 30px)',
-    'repeating-linear-gradient(-45deg, rgba(255,255,255,0.04) 0 1px, transparent 1px 30px)',
-    'linear-gradient(180deg, #065f46 0%, #022c22 100%)',
-  ].join(', '),
-};
+/** Background of the full-screen gate: shared with the privacy / terms header. */
+const GATE_BACKGROUND = BRAND_BACKGROUND;
 
 /** Full height (dvh where supported) with room for the notch and the home bar. */
 const screenStyle = (top: string, bottom: string): React.CSSProperties => ({
@@ -286,12 +276,8 @@ export const WelcomeGate: React.FC = () => {
             </div>
 
             <div className="flex flex-col items-center text-center mt-2 mb-6">
-              <div className="w-16 h-16 rounded-[20px] bg-white flex items-center justify-center shadow-[0_10px_24px_rgba(0,0,0,0.3)] mb-4 text-[#064e3b]">
-                {app.playerAuthMode === 'register' ? (
-                  <UserPlus className="w-8 h-8" />
-                ) : (
-                  <Key className="w-8 h-8" />
-                )}
+              <div className="w-20 h-20 rounded-[22px] bg-white flex items-center justify-center shadow-[0_10px_24px_rgba(0,0,0,0.3)] mb-4">
+                <img src="/logo.webp" className="w-14 h-14 object-contain" alt="شعار متين" />
               </div>
               <h2 className="text-2xl font-extrabold text-white mb-1.5">
                 {app.playerAuthMode === 'register' ? 'أهلاً بك في تطبيق متين' : 'تسجيل الدخول'}
@@ -303,7 +289,7 @@ export const WelcomeGate: React.FC = () => {
               </p>
             </div>
 
-            <div className="bg-white text-slate-800 rounded-3xl p-5 sm:p-6 shadow-[0_12px_32px_rgba(0,0,0,0.3)] text-center">
+            <div className="bg-white text-slate-800 rounded-3xl px-5 pt-7 pb-7 sm:px-6 shadow-[0_12px_32px_rgba(0,0,0,0.3)] text-center">
             {app.registrationError && (
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
@@ -499,20 +485,6 @@ export const WelcomeGate: React.FC = () => {
               )}
             </div>
 
-            {/* رابط الدخول كأدمن (Admin Auth) */}
-            <div className="mt-3 pt-3 border-t border-slate-100/80 flex items-center justify-center">
-              <button
-                type="button"
-                onClick={() => {
-                  router.push('/admin');
-                  app.setView('admin');
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black text-slate-500 hover:text-brand-emerald hover:bg-slate-50 transition-all cursor-pointer group"
-              >
-                <ShieldCheck className="w-4 h-4 text-slate-400 group-hover:text-brand-emerald transition-colors" />
-                <span>الدخول كأدمن (Admin Auth)</span>
-              </button>
-            </div>
             </div>
           </motion.div>
           )}

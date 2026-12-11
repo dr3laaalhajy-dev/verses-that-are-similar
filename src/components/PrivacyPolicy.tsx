@@ -11,7 +11,6 @@ import {
   Lock,
   HeartHandshake,
   Mail,
-  Sparkles,
 } from 'lucide-react';
 
 export const PrivacyPolicy: React.FC = () => {
@@ -20,7 +19,6 @@ export const PrivacyPolicy: React.FC = () => {
       {/* Title & Introduction Banner */}
       <div className="p-4 sm:p-5 bg-gradient-to-br from-emerald-50 via-teal-50 to-emerald-100/60 rounded-2xl border border-emerald-200/80 shadow-xs">
         <div className="flex items-center gap-2.5 text-brand-emerald mb-2">
-          <Sparkles className="w-5 h-5" />
           <h3 className="text-base sm:text-lg font-black text-emerald-950">
             سياسة خصوصية تطبيق متين (Mateen)
           </h3>
