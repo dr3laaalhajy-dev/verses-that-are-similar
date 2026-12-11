@@ -14,7 +14,7 @@ import {
  * Columns listed in `uuidColumns` refuse values that are not uuids (22P02), as a
  * uuid column would; tables in `failing` answer every call with a real error.
  */
-function fakeDb(tables: Record<string, any[]>, opts: { uuidColumns?: string[]; failing?: string[] } = {}) {
+function fakeDb(tables: Record<string, any[]>, opts: { uuidColumns?: string[]; failing?: string[]; missingTables?: string[]; missingColumns?: string[] } = {}) {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const calls: { table: string; op: string; column: string; value: unknown }[] = [];
 
@@ -25,6 +25,7 @@ function fakeDb(tables: Record<string, any[]>, opts: { uuidColumns?: string[]; f
     let lastColumn = '';
     let lastValue: unknown = null;
     let typeError = false;
+    let missingColumn = false;
 
     const builder: any = {
       select() { op = op === 'select' ? 'select' : op; return builder; },
@@ -33,6 +34,7 @@ function fakeDb(tables: Record<string, any[]>, opts: { uuidColumns?: string[]; f
       eq(column: string, value: unknown) {
         lastColumn = column; lastValue = value;
         if (opts.uuidColumns?.includes(`${table}.${column}`) && !uuid.test(String(value))) typeError = true;
+        if (opts.missingColumns?.includes(`${table}.${column}`)) missingColumn = true;
         conds.push(r => r[column] === value);
         return builder;
       },
@@ -47,6 +49,8 @@ function fakeDb(tables: Record<string, any[]>, opts: { uuidColumns?: string[]; f
         calls.push({ table, op, column: lastColumn, value: lastValue });
         let result: any;
         if (opts.failing?.includes(table)) result = { data: null, error: { code: '500X', message: 'boom' } };
+        else if (opts.missingTables?.includes(table)) result = { data: null, error: { code: 'PGRST205', message: 'table not found' } };
+        else if (missingColumn) result = { data: null, error: { code: '42703', message: 'column does not exist' } };
         else if (typeError) result = { data: null, error: { code: '22P02', message: 'invalid input syntax for type uuid' } };
         else {
           const rows = tables[table] ?? [];
@@ -92,28 +96,25 @@ describe('account deletion: each table keeps the other player with the same name
     assert.deepEqual(f.tables.friendships.map(x => x.id), [4, 5]);
   });
 
-  it('notifications: by receiver_id and user_id, not by name', async () => {
+  it('notifications: by receiver_id only (user_id is a uuid column), not by name', async () => {
     const f = fakeDb({ notifications: [
       { id: 1, receiver_id: 12 },
-      { id: 2, user_id: '12' },
-      { id: 3, receiver_id: 34, sender_name: 'علي' },
-      { id: 4, user_id: 'علي' },
+      { id: 2, receiver_id: 34, sender_name: 'علي' },
+      { id: 3, receiver_id: 34, user_id: null },
     ] });
     await cleanupPlayerData(f.db, ME);
-    assert.deepEqual(f.tables.notifications.map(x => x.id), [3, 4]);
+    assert.deepEqual(f.tables.notifications.map(x => x.id), [2, 3]);
+    assert.ok(!f.calls.some(c => c.table === 'notifications' && c.column !== 'receiver_id'));
   });
 
-  it('device_tokens: by every unique identity, not by name', async () => {
+  it('device_tokens: user_id is never used (uuid column, not tied to the player)', async () => {
     const f = fakeDb({ device_tokens: [
-      { id: 1, user_id: '12', token: 'a' },
-      { id: 2, user_id: 'ali', token: 'b' },
-      { id: 3, user_id: '@ali', token: 'c' },
-      { id: 4, user_id: 'MAT-ABC123', token: 'd' },
-      { id: 5, user_id: 'علي', token: 'e' },
-      { id: 6, user_id: '34', token: 'f' },
+      { id: 1, user_id: null, token: 'a' },
+      { id: 2, user_id: null, token: 'b' },
     ] });
     await cleanupPlayerData(f.db, ME);
-    assert.deepEqual(f.tables.device_tokens.map(x => x.id), [5, 6]);
+    assert.equal(f.tables.device_tokens.length, 2, 'nothing removed without this device token');
+    assert.ok(!f.calls.some(c => c.table === 'device_tokens' && c.column === 'user_id'));
   });
 
   it('user_wird: by unique identities, a wird saved under the name stays', async () => {
@@ -179,10 +180,10 @@ describe('account deletion: each table keeps the other player with the same name
 describe('account deletion: this device token', () => {
   it('removes only rows whose token or fcm_token is exactly the sent token', async () => {
     const f = fakeDb({ device_tokens: [
-      { id: 1, user_id: 'old-uuid', token: 'tok-mine' },
-      { id: 2, user_id: 'x', fcm_token: 'tok-mine' },
-      { id: 3, user_id: '34', token: 'tok-other' },
-      { id: 4, user_id: '56', token: 'tok-mine-2' },
+      { id: 1, user_id: null, token: 'tok-mine' },
+      { id: 2, user_id: null, fcm_token: 'tok-mine' },
+      { id: 3, user_id: null, token: 'tok-other' },
+      { id: 4, user_id: null, token: 'tok-mine-2' },
     ] });
     await cleanupPlayerData(f.db, ME, { deviceToken: '  tok-mine ' });
     assert.deepEqual(f.tables.device_tokens.map(x => x.id), [3, 4]);
@@ -263,12 +264,21 @@ describe('account deletion: rooms', () => {
 describe('account deletion: column types and failures', () => {
   it('a uuid column that refuses text ids is not a failure', async () => {
     const f = fakeDb(
-      { device_tokens: [{ id: 1, user_id: '12' }], notifications: [{ id: 1, receiver_id: 12 }] },
-      { uuidColumns: ['device_tokens.user_id', 'notifications.user_id'] },
+      { user_wird: [{ id: 1, user_id: '12' }], notifications: [{ id: 1, receiver_id: 12 }] },
+      { uuidColumns: ['user_wird.user_id'] },
     );
     const r = await cleanupPlayerData(f.db, ME);
     assert.deepEqual(r.failedTables, []);
     assert.deepEqual(f.tables.notifications, [], 'receiver_id still works');
+  });
+
+  it('room_participants missing (table or its columns) is ignored and the rest still runs', async () => {
+    for (const opts of [{ missingTables: ['room_participants'] }, { missingColumns: ['room_participants.user_id', 'room_participants.player_id'] }]) {
+      const f = fakeDb({ room_participants: [{ id: 1, user_id: '12' }], reactions: [{ id: 1, sender_id: '12' }] }, opts);
+      const r = await cleanupPlayerData(f.db, ME);
+      assert.deepEqual(r.failedTables, []);
+      assert.deepEqual(f.tables.reactions, []);
+    }
   });
 
   it('a failing table is reported by name, the other tables still run, nothing personal is logged', async () => {

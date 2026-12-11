@@ -16,6 +16,11 @@
  *   deleted is a room this player created that never started (status WAITING).
  * - A device token sent by the app removes only the device_tokens rows whose token
  *   (or fcm_token) is exactly that value.
+ * - In production notifications.user_id and device_tokens.user_id are uuid columns
+ *   (they hold no player id), so they are not used: notifications go by receiver_id,
+ *   and device_tokens has no column tied to the player, only this device's token.
+ * - room_participants is legacy (nothing inserts into it); a missing table or column
+ *   there is "nothing to remove", like everywhere else.
  */
 
 export const DELETED_PLAYER_NAME = 'لاعب محذوف';
@@ -155,12 +160,8 @@ export async function cleanupPlayerData(db: any, player: DeletablePlayer, option
       await deleteEach(db, 'friendships', 'requesterId', numericId);
       await deleteEach(db, 'friendships', 'addresseeId', numericId);
     }],
-    ['notifications', async () => {
-      await deleteEach(db, 'notifications', 'receiver_id', numericId);
-      await deleteEach(db, 'notifications', 'user_id', ids);
-    }],
+    ['notifications', () => deleteEach(db, 'notifications', 'receiver_id', numericId)],
     ['device_tokens', async () => {
-      await deleteEach(db, 'device_tokens', 'user_id', ids);
       await deleteEach(db, 'device_tokens', 'token', tokenValues);
       await deleteEach(db, 'device_tokens', 'fcm_token', tokenValues);
     }],
