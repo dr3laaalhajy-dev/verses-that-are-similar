@@ -198,7 +198,7 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
               <span>فهمت وموافق</span>
             </button>
             <a
-              href="/privacy.html"
+              href={activeTab === 'terms' ? '/privacy.html#terms' : '/privacy.html#privacy'}
               target="_blank"
               rel="noopener noreferrer"
               className="text-xs font-semibold text-[#78716c] hover:text-[#064e3b] flex items-center gap-1 py-1"

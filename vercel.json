@@ -17,6 +17,9 @@
       "schedule": "0 14 * * *"
     }
   ],
+  "redirects": [
+    { "source": "/terms", "destination": "/privacy.html#terms", "permanent": false }
+  ],
   "rewrites": [
     { "source": "/login", "destination": "/" },
     { "source": "/api/users/me", "destination": "/api/player-register" },
@@ -33,7 +36,6 @@
     { "source": "/api/cron/:job*", "destination": "/api/notifications?job=:job*" },
     { "source": "/api/cron", "destination": "/api/notifications?job=adhkar" },
     { "source": "/privacy", "destination": "/privacy.html" },
-    { "source": "/terms", "destination": "/privacy.html" },
     { "source": "/delete-account", "destination": "/delete-account.html" },
     { "source": "/data-deletion", "destination": "/delete-account.html" },
     { "source": "/((?!api/).*)", "destination": "/" }
