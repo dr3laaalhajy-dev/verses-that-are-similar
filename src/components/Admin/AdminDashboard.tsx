@@ -767,16 +767,16 @@ export default function AdminDashboard({
   }, [canManageUsers]);
 
   // Permissions
-  const isCurrentUserFounder = adminRole === 'FOUNDER' || currentUsername?.toLowerCase() === 'alaa' || currentUsername === 'علاء';
+  // Founder by role only (the server reads the role from the admins table).
+  const isCurrentUserFounder = adminRole === 'FOUNDER';
   const isCurrentUserCoFounder = adminRole === 'CO_FOUNDER';
   const isRegularAdmin = adminRole === 'ADMIN' || (!isCurrentUserFounder && !isCurrentUserCoFounder);
   const canSeeAdminsTab = !isRegularAdmin && (isCurrentUserFounder || isCurrentUserCoFounder);
   const canManageUsersTab = isCurrentUserFounder || (isCurrentUserCoFounder && !!activeCanManageUsers);
   const canManageTestersTab = isCurrentUserFounder || isCurrentUserCoFounder;
 
-  // Strict check for Founder Alaa (ID: 5)
-  const isFounderAlaa = currentAdminId === 5 || 
-    (isCurrentUserFounder && (currentUsername?.toLowerCase() === 'alaa' || currentUsername === 'علاء'));
+  // Founder-only controls (challenge visibility): the FOUNDER role, not a name or an id.
+  const isFounderAlaa = isCurrentUserFounder;
 
   // Google Play Testers state
   const [testersList, setTestersList] = useState<{
@@ -1152,25 +1152,27 @@ export default function AdminDashboard({
     }
   }, [correctSurahs, type]);
 
+  // The parent passes new onLogout / onPermissionsUpdated functions on every render. Kept in a
+  // ref so checkMyPermissions (and the effect below) depend on the token only; before, each
+  // render restarted the effect, which sent one more "me" request every time.
+  const onPermissionsUpdatedRef = React.useRef(onPermissionsUpdated);
+  onPermissionsUpdatedRef.current = onPermissionsUpdated;
+
   const checkMyPermissions = useCallback(async () => {
     if (!token) return;
     try {
       const res = await fetch('/api/admin?action=me', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
-      if (res.status === 401) {
-        onLogout();
-        return;
-      }
+      // 401: the admin-session guard (AppContext) clears the session and opens the settings.
+      if (res.status === 401) return;
       if (res.ok) {
         const data = await res.json();
         const serverCanManage = Boolean(data.canManageUsers);
         setActiveCanManageUsers(prev => {
           if (prev !== serverCanManage) {
             localStorage.setItem('quran_admin_can_manage_users', String(serverCanManage));
-            if (onPermissionsUpdated) {
-              onPermissionsUpdated(serverCanManage);
-            }
+            onPermissionsUpdatedRef.current?.(serverCanManage);
           }
           return serverCanManage;
         });
@@ -1178,7 +1180,7 @@ export default function AdminDashboard({
     } catch {
       // ignore network errors
     }
-  }, [token, onLogout, onPermissionsUpdated]);
+  }, [token]);
 
   useEffect(() => {
     // 1. Check immediately on mount/refresh
@@ -3541,7 +3543,7 @@ export default function AdminDashboard({
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-base md:text-lg font-black text-slate-800">إدارة ظهور التحديات للعامة</h3>
                         <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-black border border-amber-200">
-                          خاص بالمؤسس علاء (ID: 5)
+                          خاص بالمؤسس
                         </span>
                       </div>
                       <p className="text-[11px] md:text-xs text-slate-500 font-bold mt-0.5">
@@ -4600,12 +4602,12 @@ export default function AdminDashboard({
                   .filter(admin => {
                     // Admins granted to a player account are managed in the section above.
                     if (/^player-\d+$/i.test(admin.username || '')) return false;
-                    const isThisFounder = admin.role === 'FOUNDER' || admin.username.toLowerCase() === 'alaa' || admin.username === 'علاء';
+                    const isThisFounder = admin.role === 'FOUNDER';
                     if (isThisFounder && !isCurrentUserFounder) return false;
                     return true;
                   })
                   .map(admin => {
-                const isThisFounder = admin.role === 'FOUNDER' || admin.username.toLowerCase() === 'alaa' || admin.username === 'علاء';
+                const isThisFounder = admin.role === 'FOUNDER';
                 const isThisCoFounder = admin.role === 'CO_FOUNDER';
                 
                 // Permission checks

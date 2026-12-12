@@ -313,13 +313,14 @@ describe('source rules', () => {
     }
   });
 
-  test('the old login is unchanged: username + password, 7-day token', async () => {
+  test('the old login: username + password, 12-hour token (stage 5)', async () => {
     assert.match(src, /async function handleLogin\(req: VercelRequest, res: VercelResponse\) \{\s*const \{ username, password \} = req\.body \|\| \{\};/);
-    assert.match(src, /\{ adminId: admin\.id, username: admin\.username, isSuperAdmin: isSuper, role: effectiveRole \},\s*'7d'/);
+    assert.match(src, /\{ adminId: admin\.id, username: admin\.username, isSuperAdmin: isSuper, role: effectiveRole \},\s*ADMIN_LOGIN_TOKEN_TTL/);
+    assert.match(src, /export const ADMIN_LOGIN_TOKEN_TTL = '12h';/);
     const res = mockRes();
     await adminHandler({ method: 'POST', query: { action: 'login' }, body: { action: 'login', username: 'founder', password: PIN }, headers: headers(null) } as any, res);
     assert.equal(res.statusCode, 200);
-    assert.equal(verifyAdminToken(res.body.token).exp - verifyAdminToken(res.body.token).iat, 7 * 24 * 60 * 60);
+    assert.equal(verifyAdminToken(res.body.token).exp - verifyAdminToken(res.body.token).iat, 12 * 60 * 60);
   });
 
   test('still one api file: no new top-level function', () => {

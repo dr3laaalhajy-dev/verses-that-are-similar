@@ -12,6 +12,7 @@ import { NO_WHO_AM_I_QUESTIONS_MESSAGE, capWhoAmICounts, fetchWhoAmICategoryCoun
 import { createSerialQueue, isQuestionTimeUp, postWithRetry, startRoomResync, ROOM_SAFETY_POLL_MS } from '../lib/roomSync';
 import { clearPlayerSession, hasPlayerToken, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
 import { NOT_ADMIN, clearStoredAdminSession, fetchPlayerAdminStatus, isPlayerAdminToken, readTokenClaims, type PlayerAdminStatus } from '../lib/adminAccess';
+import { ADMIN_SESSION_ENDED_MESSAGE, installAdminSessionGuard } from '../lib/adminSessionGuard';
 import { clearLocalStorageKeepingLoginDevice, loginDeviceField } from '../lib/loginDevice';
 import { loginRetryUntil as retryUntilFromAnswer } from '../lib/loginCountdown';
 import { quranData } from '../services/QuranRepository';
@@ -1332,6 +1333,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     refreshPlayerAdminStatus();
   }, [playerId, clearAdminSession, refreshPlayerAdminStatus]);
 
+  // Stage 5: any admin request answered 401 (revoked, deleted, PIN changed, reactivated) ends
+  // the admin session once: cleared, back to the settings, short message. No retry.
+  const adminSessionEndedRef = useRef<() => void>(() => {});
+  adminSessionEndedRef.current = () => {
+    clearAdminSession();
+    setView('settings');
+    toast.error(ADMIN_SESSION_ENDED_MESSAGE);
+  };
+  useEffect(
+    () => installAdminSessionGuard(() => localStorage.getItem('quran_admin_token'), () => adminSessionEndedRef.current()),
+    []
+  );
+
   useEffect(() => {
     if (!adminToken) return;
     const verifyAdmin = async () => {
@@ -1340,7 +1354,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           headers: { 'Authorization': `Bearer ${adminToken}` }
         });
         if (res.status === 401) {
-          handleAdminLogout();
+          // Handled by the admin-session guard above.
+          return;
         } else if (res.ok) {
           const data = await res.json();
           const serverCanManage = Boolean(data.canManageUsers);

@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { verifyAdminToken } from './_lib/jwt.js'
+import { authenticateAdminRequest } from './_lib/adminAuth.js'
 import { supabaseAdmin } from './_lib/supabaseAdmin.js'
 import testersHandler from './_lib/testersHandler.js'
 import versionControlHandler from './_lib/versionControlHandler.js'
@@ -47,30 +47,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  // Protected POST / PUT / PATCH: ONLY Founder Alaa (ID: 5) can update settings
+  // Protected POST / PUT / PATCH: only the FOUNDER (role read from the admins table)
   if (['POST', 'PUT', 'PATCH'].includes(req.method || '')) {
-    const authHeader = req.headers.authorization
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ message: 'غير مصرح: يجب تسجيل الدخول كمؤسس' })
-    }
-
-    const token = authHeader.split(' ')[1]
-    let decoded: any
-    try {
-      decoded = verifyAdminToken(token)
-    } catch (err) {
+    const auth = await authenticateAdminRequest(req)
+    if (!auth.ok) {
       return res.status(401).json({ message: 'جلسة تسجيل الدخول غير صالحة' })
     }
-
-    const { data: currentAdmin } = await supabaseAdmin
-      .from('admins')
-      .select('id, username, role')
-      .eq('id', decoded.adminId)
-      .maybeSingle()
-
-    if (!currentAdmin) {
-      return res.status(401).json({ message: 'المشرف غير موجود' })
-    }
+    const currentAdmin = auth.admin
 
     // Restriction: Founder check based strictly on database role
     const isFounder = currentAdmin.role === 'FOUNDER'

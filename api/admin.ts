@@ -1,7 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
 import bcrypt from 'bcryptjs';
-import { getAdminJwtSecret, signAdminToken, verifyAdminToken } from './_lib/jwt.js';
+import { getAdminJwtSecret, signAdminToken } from './_lib/jwt.js';
+import { authenticateAdminRequest } from './_lib/adminAuth.js';
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
 import {
@@ -95,30 +96,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return handleLinkedAdmins(res);
   }
 
-  // Authorization check for all other actions
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  // Authorization check for all other actions: the token, then the admin row read now
+  // (not revoked, current token_version). Role and permissions come from the row.
+  const auth = await authenticateAdminRequest(req);
+  if (!auth.ok) {
     return res.status(401).json({ message: 'Unauthorized' });
   }
-
-  const token = authHeader.split(' ')[1];
-  let decoded: any;
-  try {
-    decoded = verifyAdminToken(token);
-  } catch (err) {
-    return res.status(401).json({ message: 'Invalid token' });
-  }
-
-  // Fetch current admin directly from Supabase
-  const { data: currentAdmin, error: adminErr } = await supabaseAdmin
-    .from('admins')
-    .select('id, username, name, role, isSuperAdmin, canManageUsers')
-    .eq('id', decoded.adminId)
-    .maybeSingle();
-
-  if (adminErr || !currentAdmin) {
-    return res.status(401).json({ message: 'حساب المشرف غير موجود' });
-  }
+  const currentAdmin = auth.admin;
 
   const isFounder = currentAdmin.role === 'FOUNDER';
   const isPrivileged = isFounder || currentAdmin.role === 'CO_FOUNDER';
@@ -176,6 +160,8 @@ export const PLAYER_ADMIN_LOGIN_FAILED = 'بيانات الدخول غير صح�
 export const PLAYER_ADMIN_NEEDS_UPDATE = 'حدّث التطبيق';
 /** Lifetime of an admin token issued by player-login. */
 export const PLAYER_ADMIN_TOKEN_TTL = '12h';
+/** Lifetime of an admin token issued by the old username/password login (was 7 days). */
+export const ADMIN_LOGIN_TOKEN_TTL = '12h';
 
 /**
  * The admin row linked to this player and not revoked, or null.
@@ -340,34 +326,16 @@ function issuePlayerAdminToken(admin: any, playerId: number) {
  * FOUNDER and not revoked. Otherwise sends 401 / 403 and returns null.
  */
 async function requireFounder(req: VercelRequest, res: VercelResponse): Promise<{ id: number; player_id: number | null } | null> {
-  const header = req.headers.authorization;
-  const value = Array.isArray(header) ? header[0] : header;
-  if (!value || !value.startsWith('Bearer ')) {
+  const auth = await authenticateAdminRequest(req);
+  if (!auth.ok) {
     res.status(401).json({ message: 'Unauthorized' });
     return null;
   }
-  let decoded: any;
-  try {
-    decoded = verifyAdminToken(value.slice(7).trim());
-  } catch {
-    res.status(401).json({ message: 'Invalid token' });
-    return null;
-  }
-  const { data, error } = await supabaseAdmin
-    .from('admins')
-    .select('id, role, revoked_at, player_id')
-    .eq('id', Number(decoded?.adminId))
-    .maybeSingle();
-  if (error) {
-    console.warn(`[admin] founder check failed (code ${String(error.code || 'unknown')})`);
-    res.status(401).json({ message: 'Unauthorized' });
-    return null;
-  }
-  if (!data || data.role !== 'FOUNDER' || data.revoked_at) {
+  if (auth.admin.role !== 'FOUNDER') {
     res.status(403).json({ message: 'هذا الإجراء للمؤسس فقط' });
     return null;
   }
-  return { id: Number(data.id), player_id: data.player_id ?? null };
+  return { id: auth.admin.id, player_id: auth.admin.player_id };
 }
 
 /** The admin row by id, with only what the founder routes need. */
@@ -739,7 +707,7 @@ async function handleLogin(req: VercelRequest, res: VercelResponse) {
 
     const token = signAdminToken(
       { adminId: admin.id, username: admin.username, isSuperAdmin: isSuper, role: effectiveRole },
-      '7d'
+      ADMIN_LOGIN_TOKEN_TTL
     );
 
     return res.status(200).json({

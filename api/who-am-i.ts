@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin as supabase } from './_lib/supabaseAdmin.js';
-import { verifyAdminToken } from './_lib/jwt.js';
+import { authenticateAdminRequest } from './_lib/adminAuth.js';
 
 /** Question-bank changes: admin only (Bearer admin token). Reading and get-mixed-questions stay public. */
 export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
@@ -12,17 +12,9 @@ export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
   'delete-question',
 ]);
 
-/** True when the request carries a valid admin token. */
-function hasAdminToken(req: VercelRequest): boolean {
-  const header = req.headers?.authorization;
-  const value = Array.isArray(header) ? header[0] : header;
-  if (typeof value !== 'string' || !value.startsWith('Bearer ')) return false;
-  try {
-    verifyAdminToken(value.slice(7).trim());
-    return true;
-  } catch {
-    return false;
-  }
+/** True when the request carries an admin token that the admins table still accepts. */
+async function hasAdminToken(req: VercelRequest): Promise<boolean> {
+  return (await authenticateAdminRequest(req)).ok;
 }
 
 // Fisher-Yates Shuffle
@@ -133,7 +125,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === 'POST') {
       const { action } = req.body || {};
 
-      if (ADMIN_ACTIONS.has(action) && !hasAdminToken(req)) {
+      if (ADMIN_ACTIONS.has(action) && !(await hasAdminToken(req))) {
         return res.status(401).json({ error: 'غير مصرح: يجب تسجيل الدخول كمشرف لتعديل بنك الأسئلة' });
       }
 

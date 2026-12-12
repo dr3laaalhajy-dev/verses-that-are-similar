@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { handleCors } from '../_lib/cors.js';
 import { broadcastNotification, resolveFullUrl } from '../_lib/broadcastNotification.js';
 import { supabaseAdmin } from '../_lib/supabaseAdmin.js';
-import { verifyAdminToken } from './jwt.js';
+import { authenticateAdminRequest } from './adminAuth.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -14,45 +14,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(405).json({ error: 'الطريقة غير مسموحة', details: 'Method Not Allowed' });
     }
 
-    // 1. Authorization: Verify Admin JWT Token
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ error: 'غير مصرح', details: 'يجب تسجيل الدخول كمشرف' });
-    }
-
-    const token = authHeader.split(' ')[1];
-    let decoded: any;
-    try {
-      decoded = verifyAdminToken(token);
-    } catch (err: any) {
+    // 1. Authorization: the admin token, then the admin row read now (no fallback to the
+    // token's own claims: a missing, revoked or outdated admin is refused).
+    const auth = await authenticateAdminRequest(req);
+    if (!auth.ok) {
       return res.status(401).json({ error: 'غير مصرح', details: 'رمز الجلسة غير صالح أو منتهي الصلاحية' });
     }
+    const currentAdmin = auth.admin;
 
-    // 2. Fetch authoritative admin record from Supabase (with fallback to decoded token)
-    let currentAdmin: any = null;
-    try {
-      const { data: adminRecord } = await supabaseAdmin
-        .from('admins')
-        .select('*')
-        .eq('id', decoded.adminId)
-        .maybeSingle();
-      if (adminRecord) {
-        currentAdmin = adminRecord;
-      }
-    } catch (dbErr: any) {
-      console.warn('[sendNotification] Supabase admin lookup warning, falling back to token claims:', dbErr?.message);
-    }
-
-    if (!currentAdmin) {
-      if (decoded.role === 'FOUNDER' || decoded.role === 'CO_FOUNDER' || decoded.username?.toLowerCase() === 'alaa' || decoded.username === 'علاء') {
-        currentAdmin = decoded;
-      } else {
-        return res.status(401).json({ error: 'غير مصرح', details: 'حساب المشرف غير موجود أو لا يملك صلاحيات' });
-      }
-    }
-
-    // Check if founder or co-founder
-    const isFounder = currentAdmin.role === 'FOUNDER' || currentAdmin.username?.toLowerCase() === 'alaa' || currentAdmin.username === 'علاء';
+    // Founder or co-founder, by the role in the admins table
+    const isFounder = currentAdmin.role === 'FOUNDER';
     const isCoFounder = currentAdmin.role === 'CO_FOUNDER';
 
     if (!isFounder && !isCoFounder) {
@@ -162,7 +133,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       metadata: {
         ...(metadata || {}),
         fullUrl: fullTargetUrl,
-        sentByAdminId: currentAdmin.id || decoded.adminId,
+        sentByAdminId: currentAdmin.id,
         receiverIds: targetReceiverIds,
         sentAt: new Date().toISOString()
       }
