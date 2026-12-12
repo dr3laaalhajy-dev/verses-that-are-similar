@@ -5,6 +5,7 @@ import {
   Trophy, Star, Clock, AlertCircle, Loader2, CheckCircle2, UserX
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
+import { withoutBlocked } from '../../lib/playerBlocks';
 import { friendsRealtimeService } from '../../services/friendsRealtimeService';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 
@@ -37,6 +38,11 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   const [isSearching, setIsSearching] = useState(false);
   const [friendsList, setFriendsList] = useState<any[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<any[]>([]);
+  // Blocked players are not shown (the server already refuses requests between them).
+  const blockedPlayers = app?.blockedPlayers || [];
+  const shownSearchResults = withoutBlocked(searchResults, blockedPlayers);
+  const shownFriends = withoutBlocked(friendsList, blockedPlayers);
+  const shownIncoming = withoutBlocked(incomingRequests, blockedPlayers);
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<string | number | null>(null);
   const [copiedMyId, setCopiedMyId] = useState(false);
@@ -299,7 +305,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
             >
               <span>أصدقائي</span>
               <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
-                {friendsList.length}
+                {shownFriends.length}
               </span>
             </button>
 
@@ -312,9 +318,9 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
               }`}
             >
               <span>الطلبات الواردة</span>
-              {incomingRequests.length > 0 && (
+              {shownIncoming.length > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-red-500 text-white font-black animate-pulse">
-                  {incomingRequests.length}
+                  {shownIncoming.length}
                 </span>
               )}
             </button>
@@ -325,14 +331,14 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
             {/* 1. If actively searching, show search results */}
             {searchQuery.trim().length > 0 ? (
               <div>
-                <div className="text-[11px] font-bold text-slate-400 mb-2">نتائج البحث ({searchResults.length})</div>
-                {searchResults.length === 0 ? (
+                <div className="text-[11px] font-bold text-slate-400 mb-2">نتائج البحث ({shownSearchResults.length})</div>
+                {shownSearchResults.length === 0 ? (
                   <div className="py-8 text-center text-slate-400 text-xs font-bold">
                     لم يتم العثور على لاعبين مطابقين للبحث
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {searchResults.map((player) => {
+                    {shownSearchResults.map((player) => {
                       const isOnline = isPlayerOnline(player);
                       const isActioning = actionLoadingId === player.id;
                       return (
@@ -415,7 +421,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                     <Loader2 className="w-7 h-7 text-emerald-600 animate-spin mx-auto mb-2" />
                     <p className="text-xs text-slate-400 font-bold">جاري تحميل قائمة الأصدقاء...</p>
                   </div>
-                ) : friendsList.length === 0 ? (
+                ) : shownFriends.length === 0 ? (
                   <div className="py-10 text-center space-y-2">
                     <Users className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
                     <p className="text-xs sm:text-sm text-slate-400 font-bold">لا يوجد لديك أصدقاء مضافون بعد</p>
@@ -423,7 +429,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {friendsList.map((friend) => {
+                    {shownFriends.map((friend) => {
                       const isOnline = isPlayerOnline(friend);
                       return (
                         <div
@@ -502,14 +508,14 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
             ) : (
               // 3. Incoming Requests Tab
               <div>
-                {incomingRequests.length === 0 ? (
+                {shownIncoming.length === 0 ? (
                   <div className="py-10 text-center space-y-2">
                     <UserCheck className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
                     <p className="text-xs sm:text-sm text-slate-400 font-bold">لا توجد طلبات صداقة واردة جديدة</p>
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {incomingRequests.map((req) => {
+                    {shownIncoming.map((req) => {
                       const isActioning = actionLoadingId === (req.friendshipId || req.id);
                       return (
                         <div

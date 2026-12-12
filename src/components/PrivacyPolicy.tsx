@@ -6,7 +6,7 @@ const S = 'text-[#1c1917] font-bold';
 export const PrivacyPolicy: React.FC = () => {
   return (
     <div className="space-y-3 text-right" dir="rtl">
-      <p className="text-xs font-semibold text-[#78716c] px-1">آخر تحديث: 11 ديسمبر 2026</p>
+      <p className="text-xs font-semibold text-[#78716c] px-1">آخر تحديث: 12 ديسمبر 2026</p>
       <p className="text-sm leading-[1.8] text-[#44403c] px-1">
         نحن نحترم خصوصيتكم التامة ونلتزم بأعلى معايير حماية البيانات الشخصية وفقاً لسياسات Google Play الرسمية ومعايير حماية الخصوصية العالمية.
       </p>
@@ -26,6 +26,9 @@ export const PrivacyPolicy: React.FC = () => {
         </p>
         <p>
           <strong className={S}>كلمة المرور:</strong> تُخزَّن بصيغة مشفّرة لحماية حسابك وتمكينك من تسجيل الدخول والمتابعة من أجهزتك المختلفة.
+        </p>
+        <p>
+          <strong className={S}>البلاغات والحظر:</strong> عند إبلاغك عن لاعب نحفظ معرّفك ومعرّف اللاعب المُبلَّغ عنه وسبب البلاغ والملاحظة التي تكتبها ووقت البلاغ، ونحفظ قائمة اللاعبين الذين حظرتهم. تُستعمل هذه البيانات للإشراف فقط، ولا يُعرض شيء منها للاعب المُبلَّغ عنه.
         </p>
         <p>
           <strong className={S}>بيانات التحديات والإنجازات:</strong> عدد النقاط، الكؤوس المكتسبة، الاختبارات المكتملة، وشهادات الإنجاز الصادرة باسمك.
@@ -94,6 +97,7 @@ export const PrivacyPolicy: React.FC = () => {
         <p>
           يمكنك أيضاً طلب الحذف من خارج التطبيق عبر صفحة حذف الحساب (<a href="/delete-account" target="_blank" rel="noopener noreferrer" className="text-[#064e3b] font-bold underline" dir="ltr">/delete-account</a>). نحتفظ ببياناتك ما دام حسابك قائماً.
         </p>
+        <p>وعند حذف الحساب تُحذف قائمة الحظر الخاصة بك والبلاغات المقدَّمة عنك، ويُحذف معرّفك من البلاغات التي أرسلتها.</p>
       </PolicySection>
 
       <PolicySection num="٨" title="أمان وحماية البيانات">

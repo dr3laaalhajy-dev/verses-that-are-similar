@@ -65,7 +65,7 @@ describe('settings main list', () => {
   test('the groups and rows, in order', () => {
     const { props } = makeProps();
     assert.deepEqual(rowIds(props), [
-      'profile', 'password',
+      'profile', 'password', 'blocked',
       'frames', 'certificates',
       'notifications', 'guide',
       'privacy', 'terms',
@@ -143,8 +143,8 @@ describe('every row opens its page, and the page goes back to the list', () => {
     assert.doesNotMatch(bar.props.className, /rounded|#064e3b/);
   });
 
-  test('the five inner pages', () => {
-    assert.deepEqual(pages, ['profile', 'password', 'avatar', 'frames', 'certificates']);
+  test('the inner pages', () => {
+    assert.deepEqual(pages, ['profile', 'password', 'blocked', 'avatar', 'frames', 'certificates']);
   });
 
   for (const page of pages) {
@@ -200,7 +200,7 @@ describe('administration', () => {
 
   test('the admin row for an admin session opens the admin screen', () => {
     const { props, calls } = makeProps({ showAdminRow: true });
-    assert.deepEqual(rowIds(props).slice(4, 7), ['notifications', 'guide', 'admin']);
+    assert.deepEqual(rowIds(props).slice(5, 8), ['notifications', 'guide', 'admin']);
     assert.ok(html(props).includes('لوحة الإدارة'));
     byAttr(SettingsMenu(props), 'data-settings-row', 'admin')[0].props.onClick();
     assert.deepEqual(calls, ['admin']);

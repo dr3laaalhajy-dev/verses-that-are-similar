@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MessageCircle } from 'lucide-react';
 import { supabase } from '../services/supabase';
+import { useApp } from '../contexts/AppContext';
+import { isBlockedPlayer, type BlockedPlayer } from '../lib/playerBlocks';
 
 export type ReactionType = 'hurry' | 'forgive' | 'knowledge' | 'royal' | 'crescent' | 'spirit';
 
@@ -185,6 +187,11 @@ export const LiveReactionsOverlay: React.FC<LiveReactionsOverlayProps> = ({
   align
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  // Reactions from a player this player blocked are not shown (read through a ref: the
+  // subscription below is not restarted when the list changes).
+  const app = useApp();
+  const blockedRef = useRef<BlockedPlayer[]>([]);
+  blockedRef.current = app?.blockedPlayers || [];
   const [floatingReactions, setFloatingReactions] = useState<FloatingReactionInstance[]>([]);
   const [cooldownSeconds, setCooldownSeconds] = useState<number>(0);
   const [isPopoverOpen, setIsPopoverOpen] = useState<boolean>(false);
@@ -230,6 +237,8 @@ export const LiveReactionsOverlay: React.FC<LiveReactionsOverlayProps> = ({
           try {
             const newRecord = payload.new as any;
             if (!newRecord) return;
+            // sender_id is the sender's id or username (each page passes its own): match either.
+            if (isBlockedPlayer({ id: newRecord.sender_id, username: newRecord.sender_id }, blockedRef.current)) return;
 
             const rawType = newRecord.reaction_type || newRecord.emoji;
             const details = getReactionDetails(rawType);

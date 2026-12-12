@@ -34,7 +34,7 @@ export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
   // founder only
   'grant-admin', 'revoke-admin', 'reactivate-admin', 'set-admin-permissions', 'linked-admins',
   // with an admin token (checked by adminAuth)
-  'me', 'users', 'testers',
+  'me', 'users', 'testers', 'reports',
 ]);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -112,6 +112,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return handleUsers(req, res, currentAdmin);
     case 'testers':
       return handleTesters(req, res, currentAdmin);
+    case 'reports':
+      return handleReports(req, res, currentAdmin);
     default:
       return res.status(400).json({ message: 'Invalid action' });
   }
@@ -953,6 +955,83 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
       console.error('Testers action error:', err);
       return res.status(500).json({ message: 'حدث خطأ أثناء معالجة الطلب' });
     }
+  }
+
+  return res.status(405).json({ message: 'Method not allowed' });
+}
+
+// ---------------------------------------------------------------------------
+// Player reports (SQL 13). Any admin adminAuth accepts (FOUNDER, CO_FOUNDER, ADMIN).
+//   GET              newest first (200 at most) and the number of 'new' reports
+//   POST {reportId, status: 'reviewed' | 'dismissed'}
+// Blocking the reported player is the users action (isBlocked), with its own rules.
+// ---------------------------------------------------------------------------
+export const REPORTS_LIMIT = 200;
+const REPORT_REVIEW_STATUSES = ['reviewed', 'dismissed'];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function handleReports(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
+  if (req.method === 'GET') {
+    const { data: rows, error } = await supabaseAdmin
+      .from('player_reports')
+      .select('id, reporter_id, reported_id, reason, note, status, created_at, reviewed_at')
+      .order('created_at', { ascending: false })
+      .limit(REPORTS_LIMIT);
+    if (error) return res.status(500).json({ message: 'تعذر تحميل البلاغات' });
+    const { count, error: countErr } = await supabaseAdmin
+      .from('player_reports')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'new');
+    if (countErr) return res.status(500).json({ message: 'تعذر تحميل البلاغات' });
+
+    const list = Array.isArray(rows) ? rows : [];
+    const ids = [...new Set(list.flatMap((r: any) => [r.reporter_id, r.reported_id]).filter((n: any) => Number.isSafeInteger(Number(n)) && Number(n) > 0).map(Number))];
+    const players = new Map<number, any>();
+    if (ids.length) {
+      const { data, error: pErr } = await supabaseAdmin
+        .from('players')
+        .select('id, name, username, isBlocked')
+        .in('id', ids);
+      if (pErr) return res.status(500).json({ message: 'تعذر تحميل البلاغات' });
+      for (const p of data || []) players.set(Number(p.id), p);
+    }
+    const who = (id: any, withBlocked: boolean) => {
+      const p = id == null ? null : players.get(Number(id));
+      if (!p) return null;
+      const out: any = { id: Number(p.id), name: p.name ?? '', username: p.username ?? '' };
+      if (withBlocked) out.isBlocked = !!p.isBlocked;
+      return out;
+    };
+    return res.status(200).json({
+      newCount: count ?? 0,
+      reports: list.map((r: any) => ({
+        id: r.id,
+        reason: r.reason,
+        note: r.note ?? null,
+        status: r.status,
+        createdAt: r.created_at,
+        reviewedAt: r.reviewed_at ?? null,
+        reporter: who(r.reporter_id, false),
+        reported: who(r.reported_id, true),
+      })),
+    });
+  }
+
+  if (req.method === 'POST') {
+    const reportId = typeof req.body?.reportId === 'string' ? req.body.reportId.trim() : '';
+    const status = req.body?.status;
+    if (!UUID_RE.test(reportId) || !REPORT_REVIEW_STATUSES.includes(status)) {
+      return res.status(400).json({ message: 'طلب غير صالح' });
+    }
+    const { data, error } = await supabaseAdmin
+      .from('player_reports')
+      .update({ status, reviewed_at: new Date().toISOString(), reviewed_by: Number(currentAdmin.id) })
+      .eq('id', reportId)
+      .select('id, status, reviewed_at')
+      .maybeSingle();
+    if (error) return res.status(500).json({ message: 'تعذر تحديث البلاغ' });
+    if (!data) return res.status(404).json({ message: 'البلاغ غير موجود' });
+    return res.status(200).json({ id: data.id, status: data.status, reviewedAt: data.reviewed_at });
   }
 
   return res.status(405).json({ message: 'Method not allowed' });

@@ -13,6 +13,7 @@ import { createSerialQueue, isQuestionTimeUp, postWithRetry, startRoomResync, RO
 import { clearPlayerSession, hasPlayerToken, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
 import { NOT_ADMIN, clearStoredAdminSession, fetchPlayerAdminStatus, isPlayerAdminToken, readTokenClaims, type PlayerAdminStatus } from '../lib/adminAccess';
 import { ADMIN_SESSION_ENDED_MESSAGE, installAdminSessionGuard } from '../lib/adminSessionGuard';
+import { fetchBlockedPlayers, isInviteFromBlocked, type BlockedPlayer } from '../lib/playerBlocks';
 import { clearLocalStorageKeepingLoginDevice, loginDeviceField } from '../lib/loginDevice';
 import { loginRetryUntil as retryUntilFromAnswer } from '../lib/loginCountdown';
 import { quranData } from '../services/QuranRepository';
@@ -543,6 +544,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [playerUsername, setPlayerUsername] = useState<string | null>(localStorage.getItem('quran_player_username'));
   const [uniquePlayerId, setUniquePlayerId] = useState<string | null>(() => localStorage.getItem('quran_unique_player_id'));
   const [playerId, setPlayerId] = useState<number | string | null>(() => localStorage.getItem('quran_player_id'));
+
+  // Players this player blocked (server: api/friends.ts blocked-list). Read at login and after
+  // every block or unblock; used to hide them from lists and to drop their room invites.
+  const [blockedPlayers, setBlockedPlayers] = useState<BlockedPlayer[]>([]);
+  const blockedPlayersRef = useRef<BlockedPlayer[]>([]);
+  useEffect(() => { blockedPlayersRef.current = blockedPlayers; }, [blockedPlayers]);
+  const refreshBlockedPlayers = useCallback(async () => {
+    if (!hasPlayerToken()) { setBlockedPlayers([]); return; }
+    const list = await fetchBlockedPlayers();
+    if (list) setBlockedPlayers(list);
+  }, []);
+  useEffect(() => {
+    if (playerId) void refreshBlockedPlayers();
+    else setBlockedPlayers([]);
+  }, [playerId, refreshBlockedPlayers]);
   const [totalPoints, setTotalPoints] = useState<number>(() => Number(localStorage.getItem('quran_total_points')) || 0);
   const [cups, setCups] = useState(() => parseInt(localStorage.getItem('quran_total_cups') || localStorage.getItem('quran_cups') || '0'));
 
@@ -4737,6 +4753,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 const hostN = (invite.hostName || '').trim().toLowerCase();
                 const hostU = (invite.hostUsername || '').trim().toLowerCase().replace(/^@+/, '');
                 if ((hostN && hostN === myName) || (hostU && hostU === myUser)) return;
+                if (isInviteFromBlocked(invite, blockedPlayersRef.current)) return;
                 setIncomingRoomInvite(invite);
               });
 
@@ -4830,6 +4847,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if ((hostN && hostN === myName) || (hostU && hostU === myUser)) {
           return;
         }
+        // Invites from a blocked player are dropped quietly.
+        if (isInviteFromBlocked(invite, blockedPlayersRef.current)) return;
         setIncomingRoomInvite(invite);
       }
     );
@@ -7753,6 +7772,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     challengesLoading, setChallengesLoading,
     challengesError, setChallengesError,
     adminToken, setAdminToken,
+    blockedPlayers, setBlockedPlayers, refreshBlockedPlayers,
     adminRole, setAdminRole,
     isSuperAdmin, setIsSuperAdmin,
     adminUsername, setAdminUsername,
