@@ -1,7 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
 import bcrypt from 'bcryptjs';
-import { signAdminToken, verifyAdminToken } from './_lib/jwt.js';
+import { getAdminJwtSecret, signAdminToken, verifyAdminToken } from './_lib/jwt.js';
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
 import {
   hashPassword,
@@ -74,6 +75,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (action === 'player-login') {
     if (req.method !== 'POST') return res.status(405).json({ message: 'Method not allowed' });
     return handlePlayerAdminLogin(req, res);
+  }
+
+  // Stage 2. With the player's session: first activation and PIN change.
+  if (action === 'activate' || action === 'change-pin') {
+    if (req.method !== 'POST') return res.status(405).json({ message: 'Method not allowed' });
+    return action === 'activate' ? handleActivateAdmin(req, res) : handleChangePin(req, res);
+  }
+  // Stage 2. Founder only, checked against the admins table (not the token's role).
+  if (action === 'grant-admin' || action === 'revoke-admin' || action === 'reactivate-admin' || action === 'linked-admins') {
+    const wanted = action === 'linked-admins' ? 'GET' : 'POST';
+    if (req.method !== wanted) return res.status(405).json({ message: 'Method not allowed' });
+    const founder = await requireFounder(req, res);
+    if (!founder) return;
+    if (action === 'grant-admin') return handleGrantAdmin(req, res, founder);
+    if (action === 'revoke-admin') return handleRevokeAdmin(req, res, founder);
+    if (action === 'reactivate-admin') return handleReactivateAdmin(req, res, founder);
+    return handleLinkedAdmins(res);
   }
 
   // Authorization check for all other actions
@@ -256,6 +274,398 @@ async function handlePlayerAdminLogin(req: VercelRequest, res: VercelResponse) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Stage 2: grant, revoke and re-activate (founder), first activation and PIN change (player)
+// Explicit selects only. Never answers with password or activation_code_hash.
+// ---------------------------------------------------------------------------
+
+/** One message for any failed activation: wrong, expired, used, or nothing to activate. */
+export const ACTIVATION_FAILED = 'رمز التفعيل غير صحيح أو منتهي';
+export const PIN_MIN_LENGTH = 6;
+export const PIN_TOO_SHORT = 'الرمز يجب ألا يقل عن 6 خانات';
+export const ACTIVATION_TTL_MS = 24 * 60 * 60 * 1000;
+/** Code letters: no 0/O, 1/I/L. */
+export const ACTIVATION_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+/** Username of an admin row granted to a player: never typed at the old login. */
+export function grantedAdminUsername(playerId: number): string {
+  return `player-${playerId}`;
+}
+export function isGrantedAdminUsername(username: unknown): boolean {
+  return typeof username === 'string' && /^player-\d+$/i.test(username.trim());
+}
+
+/** A new one-time code, shown once as XXXX-XXXX. */
+export function newActivationCode(): string {
+  let raw = '';
+  for (let i = 0; i < 8; i++) raw += ACTIVATION_ALPHABET[randomInt(ACTIVATION_ALPHABET.length)];
+  return `${raw.slice(0, 4)}-${raw.slice(4)}`;
+}
+
+/** What the player typed, as stored: capitals, no dash or spaces. */
+export function normalizeActivationCode(value: unknown): string {
+  return typeof value === 'string' ? value.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+}
+
+/** Keyed hash of a code (HMAC-SHA256 with the admin JWT secret). Only this is stored. */
+export function hashActivationCode(code: string): string {
+  return createHmac('sha256', getAdminJwtSecret()).update(`admin-activation:${normalizeActivationCode(code)}`).digest('hex');
+}
+
+/** Constant-time check of a typed code against a stored hash (a dummy when there is none). */
+function activationCodeMatches(typed: string, storedHash: unknown): boolean {
+  const typedBuf = Buffer.from(hashActivationCode(typed), 'hex');
+  const valid = typeof storedHash === 'string' && /^[0-9a-f]{64}$/.test(storedHash);
+  const storedBuf = valid ? Buffer.from(storedHash as string, 'hex') : Buffer.alloc(32);
+  return timingSafeEqual(typedBuf, storedBuf) && valid;
+}
+
+function lockedResponse(res: VercelResponse, retryAfterSeconds: number) {
+  res.setHeader('Retry-After', String(retryAfterSeconds));
+  return res.status(429).json({ message: lockedMessage(retryAfterSeconds), retryAfterSeconds });
+}
+
+function issuePlayerAdminToken(admin: any, playerId: number) {
+  const role = admin.role || 'ADMIN';
+  const token = signAdminToken(
+    { adminId: admin.id, playerId, role, tv: Number(admin.token_version) || 0 },
+    PLAYER_ADMIN_TOKEN_TTL
+  );
+  return { token, role, canManageUsers: role === 'FOUNDER' || (role === 'CO_FOUNDER' && !!admin.canManageUsers) };
+}
+
+/**
+ * The founder making this request: a valid admin token whose admin row, read now, is
+ * FOUNDER and not revoked. Otherwise sends 401 / 403 and returns null.
+ */
+async function requireFounder(req: VercelRequest, res: VercelResponse): Promise<{ id: number; player_id: number | null } | null> {
+  const header = req.headers.authorization;
+  const value = Array.isArray(header) ? header[0] : header;
+  if (!value || !value.startsWith('Bearer ')) {
+    res.status(401).json({ message: 'Unauthorized' });
+    return null;
+  }
+  let decoded: any;
+  try {
+    decoded = verifyAdminToken(value.slice(7).trim());
+  } catch {
+    res.status(401).json({ message: 'Invalid token' });
+    return null;
+  }
+  const { data, error } = await supabaseAdmin
+    .from('admins')
+    .select('id, role, revoked_at, player_id')
+    .eq('id', Number(decoded?.adminId))
+    .maybeSingle();
+  if (error) {
+    console.warn(`[admin] founder check failed (code ${String(error.code || 'unknown')})`);
+    res.status(401).json({ message: 'Unauthorized' });
+    return null;
+  }
+  if (!data || data.role !== 'FOUNDER' || data.revoked_at) {
+    res.status(403).json({ message: 'هذا الإجراء للمؤسس فقط' });
+    return null;
+  }
+  return { id: Number(data.id), player_id: data.player_id ?? null };
+}
+
+/** The admin row by id, with only what the founder routes need. */
+async function findAdminById(id: number) {
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const { data, error } = await supabaseAdmin
+    .from('admins')
+    .select('id, role, player_id, token_version')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) throw error;
+  return data || null;
+}
+
+/** POST ?action=grant-admin { username, role, canManageUsers } (founder). */
+async function handleGrantAdmin(req: VercelRequest, res: VercelResponse, founder: { id: number; player_id: number | null }) {
+  const { username, role, canManageUsers } = req.body || {};
+  if (role === 'FOUNDER') return res.status(403).json({ message: 'لا يمكن منح دور المؤسس' });
+  if (role !== 'ADMIN' && role !== 'CO_FOUNDER') return res.status(400).json({ message: 'الدور يجب أن يكون ADMIN أو CO_FOUNDER' });
+  const clean = String(username || '').trim().replace(/^@+/, '');
+  if (!clean || !isUsableLookupValue(clean)) return res.status(400).json({ message: 'اسم المستخدم مطلوب' });
+
+  try {
+    // Exact name, letter case ignored (wildcards escaped).
+    const { data: matches, error: playerErr } = await supabaseAdmin
+      .from('players')
+      .select('id, username, name')
+      .ilike('username', escapeLikePattern(clean))
+      .limit(2);
+    if (playerErr) throw playerErr;
+    const player = (matches || []).find((p: any) => String(p.username || '').toLowerCase() === clean.toLowerCase());
+    if (!player) return res.status(404).json({ message: 'لا يوجد لاعب بهذا الاسم' });
+    if (founder.player_id != null && Number(player.id) === Number(founder.player_id)) {
+      return res.status(400).json({ message: 'لا يمكنك منح الصلاحية لنفسك' });
+    }
+
+    const { data: existing, error: existingErr } = await supabaseAdmin
+      .from('admins')
+      .select('id, revoked_at, token_version')
+      .eq('player_id', player.id)
+      .maybeSingle();
+    if (existingErr) throw existingErr;
+    if (existing && !existing.revoked_at) return res.status(409).json({ message: 'هذا اللاعب مشرف أصلاً' });
+
+    const code = newActivationCode();
+    const expiresAt = new Date(Date.now() + ACTIVATION_TTL_MS).toISOString();
+    const fields = {
+      role,
+      canManageUsers: role === 'CO_FOUNDER' && canManageUsers === true,
+      isSuperAdmin: false,
+      password: null,
+      activated_at: null,
+      revoked_at: null,
+      activation_code_hash: hashActivationCode(code),
+      activation_expires_at: expiresAt
+    };
+
+    let adminId: number;
+    if (existing) {
+      // A revoked row of this player (player_id is unique): granted again in place.
+      const { data: updated, error } = await supabaseAdmin
+        .from('admins')
+        .update({ ...fields, token_version: (Number(existing.token_version) || 0) + 1 })
+        .eq('id', existing.id)
+        .not('revoked_at', 'is', null)
+        .select('id')
+        .maybeSingle();
+      if (error) throw error;
+      if (!updated) return res.status(409).json({ message: 'هذا اللاعب مشرف أصلاً' });
+      adminId = Number(updated.id);
+    } else {
+      const { data: created, error } = await supabaseAdmin
+        .from('admins')
+        .insert({
+          ...fields,
+          username: grantedAdminUsername(Number(player.id)),
+          name: player.name || player.username,
+          player_id: player.id,
+          token_version: 0
+        })
+        .select('id')
+        .single();
+      if (error) {
+        if (error.code === '23505') return res.status(409).json({ message: 'هذا اللاعب مشرف أصلاً' });
+        throw error;
+      }
+      adminId = Number(created.id);
+    }
+
+    return res.status(201).json({
+      adminId,
+      role,
+      canManageUsers: fields.canManageUsers,
+      playerUsername: player.username,
+      activationCode: code,
+      activationExpiresAt: expiresAt
+    });
+  } catch (error: any) {
+    console.error(`[admin] grant failed (code ${String(error?.code || 'exception')})`);
+    return res.status(500).json({ message: 'فشل منح الصلاحية' });
+  }
+}
+
+/** POST ?action=revoke-admin { adminId } (founder). */
+async function handleRevokeAdmin(req: VercelRequest, res: VercelResponse, founder: { id: number }) {
+  try {
+    const target = await findAdminById(Number(req.body?.adminId));
+    if (!target) return res.status(404).json({ message: 'المشرف غير موجود' });
+    if (target.role === 'FOUNDER' || Number(target.id) === founder.id) {
+      return res.status(403).json({ message: 'لا يمكن سحب صلاحية المؤسس' });
+    }
+    const { error } = await supabaseAdmin
+      .from('admins')
+      .update({
+        revoked_at: new Date().toISOString(),
+        token_version: (Number(target.token_version) || 0) + 1,
+        activation_code_hash: null,
+        activation_expires_at: null,
+        password: null
+      })
+      .eq('id', target.id);
+    if (error) throw error;
+    return res.status(200).json({ success: true, adminId: Number(target.id) });
+  } catch (error: any) {
+    console.error(`[admin] revoke failed (code ${String(error?.code || 'exception')})`);
+    return res.status(500).json({ message: 'فشل سحب الصلاحية' });
+  }
+}
+
+/** POST ?action=reactivate-admin { adminId } (founder): a new 24-hour code, PIN cleared. */
+async function handleReactivateAdmin(req: VercelRequest, res: VercelResponse, founder: { id: number }) {
+  try {
+    const target = await findAdminById(Number(req.body?.adminId));
+    if (!target) return res.status(404).json({ message: 'المشرف غير موجود' });
+    if (target.role === 'FOUNDER' || Number(target.id) === founder.id) {
+      return res.status(403).json({ message: 'لا يمكن إعادة تفعيل المؤسس من هنا' });
+    }
+    if (target.player_id == null) return res.status(400).json({ message: 'المشرف غير مرتبط بحساب لعب' });
+
+    const code = newActivationCode();
+    const expiresAt = new Date(Date.now() + ACTIVATION_TTL_MS).toISOString();
+    const { error } = await supabaseAdmin
+      .from('admins')
+      .update({
+        password: null,
+        activated_at: null,
+        revoked_at: null,
+        token_version: (Number(target.token_version) || 0) + 1,
+        activation_code_hash: hashActivationCode(code),
+        activation_expires_at: expiresAt
+      })
+      .eq('id', target.id);
+    if (error) throw error;
+    return res.status(200).json({ adminId: Number(target.id), activationCode: code, activationExpiresAt: expiresAt });
+  } catch (error: any) {
+    console.error(`[admin] reactivate failed (code ${String(error?.code || 'exception')})`);
+    return res.status(500).json({ message: 'فشل إعادة التفعيل' });
+  }
+}
+
+/** GET ?action=linked-admins (founder): admins linked to players. Never the code or the PIN. */
+async function handleLinkedAdmins(res: VercelResponse) {
+  try {
+    const { data: rows, error } = await supabaseAdmin
+      .from('admins')
+      .select('id, role, canManageUsers, player_id, activated_at, revoked_at, activation_code_hash, activation_expires_at')
+      .not('player_id', 'is', null)
+      .order('id', { ascending: true });
+    if (error) throw error;
+    const ids = (rows || []).map((r: any) => r.player_id);
+    const players = new Map<number, any>();
+    if (ids.length) {
+      const { data: list, error: pErr } = await supabaseAdmin.from('players').select('id, username, name').in('id', ids);
+      if (pErr) throw pErr;
+      for (const p of list || []) players.set(Number(p.id), p);
+    }
+    const now = Date.now();
+    const admins = (rows || []).map((r: any) => {
+      const player = players.get(Number(r.player_id));
+      const codeLive = !!r.activation_code_hash && Date.parse(r.activation_expires_at) > now;
+      return {
+        adminId: Number(r.id),
+        role: r.role || 'ADMIN',
+        canManageUsers: r.role === 'FOUNDER' || !!r.canManageUsers,
+        playerUsername: player?.username ?? null,
+        playerName: player?.name ?? null,
+        activated: r.activated_at != null,
+        revoked: r.revoked_at != null,
+        ...(codeLive ? { activationExpiresAt: r.activation_expires_at } : {})
+      };
+    });
+    return res.status(200).json({ admins });
+  } catch (error: any) {
+    console.error(`[admin] linked-admins failed (code ${String(error?.code || 'exception')})`);
+    return res.status(500).json({ message: 'فشل جلب المشرفين' });
+  }
+}
+
+/** POST ?action=activate { code, pin, loginDeviceId }: the linked player sets the PIN once. */
+async function handleActivateAdmin(req: VercelRequest, res: VercelResponse) {
+  const check = await verifyPlayerSession(req);
+  if (check.ok === false) return res.status(401).json({ code: check.code, message: PLAYER_ADMIN_NEEDS_UPDATE });
+  const playerId = check.session.playerId;
+
+  const code = normalizeActivationCode(req.body?.code);
+  const pin = typeof req.body?.pin === 'string' ? req.body.pin : '';
+  if (!code) return res.status(400).json({ message: 'رمز التفعيل مطلوب' });
+  if (pin.length < PIN_MIN_LENGTH) return res.status(400).json({ message: PIN_TOO_SHORT });
+
+  try {
+    const admin = await findAdminByPlayer(playerId, 'id, role, canManageUsers, activated_at, activation_code_hash, activation_expires_at, token_version');
+    const attempt = await beginLoginAttempt(supabaseAdmin, {
+      area: 'admin',
+      account: loginAccountKey(admin?.id, `player-${playerId}`),
+      ip: clientIp(req.headers as any),
+      deviceId: cleanLoginDeviceId(req.body?.loginDeviceId)
+    });
+    if (attempt.blocked) return lockedResponse(res, attempt.retryAfterSeconds);
+
+    const pending = !!admin && admin.activated_at == null;
+    const matches = activationCodeMatches(code, pending ? admin.activation_code_hash : null);
+    const live = pending && Date.parse(admin.activation_expires_at) > Date.now();
+    let activated: any = null;
+    if (pending && matches && live) {
+      // One use only: the row changes only while it still holds this code.
+      const { data, error } = await supabaseAdmin
+        .from('admins')
+        .update({
+          password: await bcrypt.hash(pin, 10),
+          activated_at: new Date().toISOString(),
+          activation_code_hash: null,
+          activation_expires_at: null
+        })
+        .eq('id', admin.id)
+        .eq('activation_code_hash', admin.activation_code_hash)
+        .is('activated_at', null)
+        .is('revoked_at', null)
+        .select('id')
+        .maybeSingle();
+      if (error) throw error;
+      activated = data;
+    }
+    if (!activated) {
+      await recordLoginFailure(supabaseAdmin, attempt);
+      return res.status(401).json({ message: ACTIVATION_FAILED });
+    }
+    await recordLoginSuccess(supabaseAdmin, attempt);
+    return res.status(200).json(issuePlayerAdminToken(admin, playerId));
+  } catch (error: any) {
+    console.error(`[admin] activate failed (code ${String(error?.code || 'exception')})`);
+    return res.status(500).json({ message: 'حدث خطأ أثناء التفعيل' });
+  }
+}
+
+/** POST ?action=change-pin { currentPin, newPin, loginDeviceId }: an active linked admin. */
+async function handleChangePin(req: VercelRequest, res: VercelResponse) {
+  const check = await verifyPlayerSession(req);
+  if (check.ok === false) return res.status(401).json({ code: check.code, message: PLAYER_ADMIN_NEEDS_UPDATE });
+  const playerId = check.session.playerId;
+
+  const currentPin = typeof req.body?.currentPin === 'string' ? req.body.currentPin : '';
+  const newPin = typeof req.body?.newPin === 'string' ? req.body.newPin : '';
+  if (!currentPin) return res.status(400).json({ message: 'الرمز الحالي مطلوب' });
+  if (newPin.length < PIN_MIN_LENGTH) return res.status(400).json({ message: PIN_TOO_SHORT });
+
+  try {
+    const admin = await findAdminByPlayer(playerId, 'id, password, activated_at, token_version');
+    const attempt = await beginLoginAttempt(supabaseAdmin, {
+      area: 'admin',
+      account: loginAccountKey(admin?.id, `player-${playerId}`),
+      ip: clientIp(req.headers as any),
+      deviceId: cleanLoginDeviceId(req.body?.loginDeviceId)
+    });
+    if (attempt.blocked) return lockedResponse(res, attempt.retryAfterSeconds);
+
+    const usable = !!admin && admin.activated_at != null && typeof admin.password === 'string' && !!admin.password;
+    let matches = false;
+    try {
+      matches = await bcrypt.compare(currentPin, usable ? admin.password : await dummyPasswordHash());
+    } catch {
+      matches = false;
+    }
+    if (!usable || !matches) {
+      await recordLoginFailure(supabaseAdmin, attempt);
+      return res.status(401).json({ message: PLAYER_ADMIN_LOGIN_FAILED });
+    }
+    const { error } = await supabaseAdmin
+      .from('admins')
+      .update({ password: await bcrypt.hash(newPin, 10), token_version: (Number(admin.token_version) || 0) + 1 })
+      .eq('id', admin.id);
+    if (error) throw error;
+    await recordLoginSuccess(supabaseAdmin, attempt);
+    return res.status(200).json({ success: true, message: 'تم تغيير الرمز. سجّل الدخول من جديد.' });
+  } catch (error: any) {
+    console.error(`[admin] change-pin failed (code ${String(error?.code || 'exception')})`);
+    return res.status(500).json({ message: 'فشل تغيير الرمز' });
+  }
+}
+
 async function handleLogin(req: VercelRequest, res: VercelResponse) {
   const { username, password } = req.body || {};
   if (!username || !password) return res.status(400).json({ message: 'اسم المستخدم وكلمة المرور مطلوبة' });
@@ -264,7 +674,9 @@ async function handleLogin(req: VercelRequest, res: VercelResponse) {
   const cleanUsername = rawUsername.replace(/^@+/, '');
 
   try {
-    const admin = await findAdminByUsername(cleanUsername, 'id, username, name, password, role, isSuperAdmin, canManageUsers');
+    const found = await findAdminByUsername(cleanUsername, 'id, username, name, password, role, isSuperAdmin, canManageUsers');
+    // Admins granted to a player (stage 2) sign in only through the player's session.
+    const admin = found && isGrantedAdminUsername(found.username) ? null : found;
 
     // Repeated wrong logins are locked, counted apart from player logins (fail-open).
     const attempt = await beginLoginAttempt(supabaseAdmin, {
