@@ -182,7 +182,7 @@ export const GlobalOverlays: React.FC = () => {
                     صاحب فكرة التطبيق
                   </span>
                   <p className="text-sm md:text-base font-black text-slate-800">
-                    عمر سمير طبش
+                    د. عمر سمير طبش
                   </p>
                 </div>
 

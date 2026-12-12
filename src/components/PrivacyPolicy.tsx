@@ -129,7 +129,7 @@ export const PrivacyPolicy: React.FC = () => {
           </a>
         </p>
         <p><strong className={S}>المطور:</strong> د. علاء الدين الحجي</p>
-        <p><strong className={S}>فكرة:</strong> عمر سمير طبش</p>
+        <p><strong className={S}>فكرة:</strong> د. عمر سمير طبش</p>
         <p className="text-xs text-[#78716c]">جميع الحقوق محفوظة © تطبيق متين للقرآن الكريم (صدقة جارية).</p>
       </PolicySection>
     </div>
