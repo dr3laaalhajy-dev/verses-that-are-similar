@@ -19,6 +19,7 @@ import CertificateGenerator from '../CertificateGenerator';
 import { FriendsModal } from '../friends/FriendsModal';
 import { PublicProfileModal } from '../profile/PublicProfileModal';
 import { RoomInviteModal } from '../friends/RoomInviteModal';
+import { GuideButton } from '../guide/GuideModal';
 
 export const GlobalOverlays: React.FC = () => {
   const app = useApp();
@@ -145,7 +146,7 @@ export const GlobalOverlays: React.FC = () => {
               initial={{ scale: 0.9, opacity: 0, y: 20 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              className="bg-white rounded-3xl md:rounded-[3rem] p-6 md:p-10 max-w-lg w-full shadow-2xl relative overflow-hidden text-center border border-emerald-100"
+              className="bg-white rounded-3xl md:rounded-[3rem] p-6 md:p-10 max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl relative text-center border border-emerald-100"
               onClick={(e) => e.stopPropagation()}
             >
               <button
@@ -238,6 +239,13 @@ export const GlobalOverlays: React.FC = () => {
                   </div>
                 </div>
               )}
+
+              <div className="mb-2.5">
+                <GuideButton
+                  text="دليل متين"
+                  className="w-full justify-center py-2.5 px-4 !rounded-2xl md:text-sm border border-brand-emerald/20"
+                />
+              </div>
 
               <button
                 onClick={() => app.setShowAboutModal(false)}

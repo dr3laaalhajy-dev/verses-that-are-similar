@@ -241,107 +241,102 @@ const Dashboard: React.FC<DashboardProps> = ({ className = '' }) => {
 
   return (
     <div className={`w-full relative ${className}`} dir="rtl">
-      {/* Luxury Islamic Prayer Times Card - Ultra Compact & Panoramic */}
+      {/* Prayer Times Card (matched to Settings calm hairline card aesthetic) */}
       <motion.div
-        initial={{ opacity: 0, y: 8 }}
+        initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
-        className="glass-card w-full bg-gradient-to-br from-white via-emerald-50/20 to-amber-50/15 dark:from-obsidian-900/90 dark:via-obsidian-900/90 dark:to-obsidian-950/95 border border-emerald-100/80 dark:border-regalGold-500/20 shadow-xs hover:border-emerald-300/80 dark:hover:border-regalGold-500/40 hover:shadow-sm transition-all duration-300 p-2.5 sm:p-3.5 rounded-2xl relative overflow-hidden flex flex-col justify-between"
+        transition={{ duration: 0.18 }}
+        className="w-full bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-3.5 rounded-[18px] relative flex flex-col justify-between"
       >
-        {/* Decorative background glow */}
-        <div className="absolute top-0 right-0 w-48 sm:w-64 h-48 sm:h-64 bg-emerald-400/10 dark:bg-holyEmerald-500/10 rounded-full blur-3xl pointer-events-none -mr-16 -mt-16" />
-        <div className="absolute bottom-0 left-0 w-48 sm:w-64 h-48 sm:h-64 bg-amber-400/10 dark:bg-regalGold-500/10 rounded-full blur-3xl pointer-events-none -ml-16 -mb-16" />
-
-        {/* Top Header Bar: Location Badge, Qibla Badge & Settings Button */}
-        <div className="flex items-center justify-between gap-1.5 pb-1.5 sm:pb-2 mb-1 sm:mb-1.5 border-b border-emerald-100/70 dark:border-regalGold-500/20 relative z-10 flex-wrap sm:flex-nowrap">
-          {/* Location & Qibla Badges */}
+        {/* Top Header Bar: Location, Qibla & Settings Button */}
+        <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 flex-wrap sm:flex-nowrap">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <div className="flex items-center gap-1 px-2.5 py-0.5 bg-emerald-50/90 dark:bg-obsidian-850 border border-emerald-200/80 dark:border-regalGold-500/25 rounded-full text-[10px] sm:text-xs font-bold shadow-2xs">
-              <MapPin className="w-3 h-3 text-emerald-600 dark:text-regalGold-400 shrink-0" />
-              <span className="truncate max-w-[120px] sm:max-w-none text-emerald-900 dark:text-regalGold-100 font-black">{locationName}</span>
+            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 rounded-lg text-[11px] sm:text-xs font-medium">
+              <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate max-w-[140px] sm:max-w-none font-bold">{locationName}</span>
             </div>
 
-            {/* Qibla Direction Badge */}
-            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50/90 dark:bg-obsidian-850 border border-emerald-200/80 dark:border-regalGold-500/25 text-emerald-900 dark:text-regalGold-300 text-[10px] sm:text-xs font-black shadow-2xs" title="اتجاه القبلة المشرفة">
-              <Compass className="w-3 h-3 text-emerald-600 dark:text-holyEmerald-400 shrink-0" />
+            <div
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-300 text-[11px] sm:text-xs font-medium"
+              title="اتجاه القبلة المشرفة"
+            >
+              <Compass className="w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-400 shrink-0" aria-hidden="true" />
               <span>{qiblaAngle}° القِبلَة</span>
             </div>
           </div>
 
-          {/* Settings Pill Button */}
           <button
+            type="button"
             onClick={handleOpenSettings}
-            className="flex items-center gap-1 px-2.5 py-0.5 sm:py-1 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 dark:from-holyEmerald-600 dark:to-teal-700 active:scale-95 text-white rounded-full font-bold text-[10px] sm:text-xs transition-all shadow-xs group cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-[#faf8f2] hover:bg-[#f5f5f4] dark:bg-obsidian-850 dark:hover:bg-obsidian-800 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#065f46] dark:text-regalGold-200 rounded-xl font-medium text-[11px] sm:text-xs transition-colors active:scale-95 group cursor-pointer focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
             title="إعدادات مواقيت الصلاة"
           >
-            <Settings className="w-3 h-3 text-emerald-100 dark:text-regalGold-200 transition-transform duration-300 group-hover:rotate-90 shrink-0" />
+            <Settings className="w-3.5 h-3.5 transition-transform duration-300 group-hover:rotate-90 shrink-0" aria-hidden="true" />
             <span>إعدادات المواقيت</span>
           </button>
         </div>
 
-        {/* Main Next Prayer & Countdown Showcase - Horizontal Flex Row */}
-        <div className="flex flex-row items-center justify-between gap-2 py-0.5 sm:py-1 relative z-10 flex-wrap sm:flex-nowrap">
-          {/* Next Prayer Details */}
-          <div className="flex items-center gap-2 sm:gap-2.5">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-500 to-emerald-600 dark:from-holyEmerald-600 dark:via-teal-700 dark:to-obsidian-850 text-white flex items-center justify-center shadow-xs border border-emerald-400/40 dark:border-regalGold-500/30 shrink-0">
-              <Bell className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-200 dark:text-regalGold-300 animate-pulse" />
+        {/* Main Next Prayer & Countdown Row */}
+        <div className="flex flex-row items-center justify-between gap-2.5 py-0.5 flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-3">
+            <div className="w-[34px] h-[34px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
+              <Bell className="w-[18px] h-[18px]" aria-hidden="true" />
             </div>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-md bg-emerald-100/70 dark:bg-holyEmerald-900/40 text-[9px] sm:text-[10px] font-black text-emerald-800 dark:text-holyEmerald-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-holyEmerald-400 animate-ping shrink-0" />
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] font-medium text-[#78716c] dark:text-regalGold-300/75">
                 الصلاة القادمة:
               </span>
-              <h3 className="text-sm sm:text-base md:text-lg font-black text-slate-800 dark:text-regalGold-100 tracking-tight">
+              <h3 className="text-sm sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100 tracking-tight">
                 {nextPrayer?.name || 'جاري الحساب...'}
               </h3>
               {nextPrayer?.time && (
-                <span className="text-[10px] sm:text-xs font-black text-emerald-700 dark:text-regalGold-300 bg-emerald-50 dark:bg-obsidian-800 px-1.5 py-0.2 rounded-md border border-emerald-200/50 dark:border-regalGold-500/30 tabular-nums">
+                <span className="text-[11px] font-mono font-bold text-[#065f46] dark:text-holyEmerald-300 bg-[#d1fae5]/70 dark:bg-obsidian-850 px-2 py-0.5 rounded-lg tabular-nums">
                   {nextPrayer.time}
                 </span>
               )}
             </div>
           </div>
 
-          {/* Countdown Display - Compact Inline Row */}
-          <div className="flex items-center gap-1.5 bg-white/90 dark:bg-obsidian-850/90 px-2.5 py-1 sm:px-3 sm:py-1 rounded-xl border border-emerald-100 dark:border-regalGold-500/20 shadow-2xs shrink-0">
-            <span className="text-[9px] sm:text-[10px] font-bold text-slate-400 dark:text-regalGold-300/70 shrink-0">
+          <div className="flex items-center gap-2 bg-[#faf8f2] dark:bg-obsidian-850 px-3 py-1.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 shrink-0">
+            <span className="text-[10px] sm:text-[11px] font-medium text-[#78716c] dark:text-regalGold-300/75 shrink-0">
               متبقي للأذان:
             </span>
-            <div className="text-sm sm:text-lg font-black text-emerald-600 dark:text-regalGold-400 tabular-nums tracking-tight font-mono leading-none">
+            <div className="text-sm sm:text-base font-bold text-[#064e3b] dark:text-regalGold-300 tabular-nums tracking-tight font-mono leading-none">
               {nextPrayer ? nextPrayer.timeLeft : '00:00:00'}
             </div>
           </div>
         </div>
 
-        {/* Five Prayers Grid - Compact & Responsive Row */}
-        <div className="w-full mt-1.5 sm:mt-2 pt-1.5 sm:pt-2 border-t border-emerald-100/70 dark:border-regalGold-500/20 grid grid-cols-5 gap-1 sm:gap-2 relative z-10">
+        {/* Five Prayers Grid */}
+        <div className="w-full mt-2.5 pt-2.5 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 grid grid-cols-5 gap-1.5">
           {prayerTimes &&
             Object.entries(prayerTimes).map(([key, time]) => {
               const isNext = nextPrayer?.key === key;
               return (
                 <div
                   key={key}
-                  className={`flex flex-col items-center justify-center py-1 sm:py-1.5 px-0.5 sm:px-1 rounded-xl transition-all duration-200 ${
+                  className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-xl transition-colors ${
                     isNext
-                      ? 'bg-gradient-to-b from-emerald-600 to-teal-700 dark:from-holyEmerald-700 dark:to-obsidian-900 text-white shadow-xs scale-[1.02] border border-emerald-400/50 dark:border-regalGold-500/40'
-                      : 'bg-white hover:bg-emerald-50/40 text-slate-700 border border-emerald-100/80 shadow-2xs hover:border-emerald-200 dark:bg-obsidian-850/80 dark:hover:bg-obsidian-800 dark:text-regalGold-100 dark:border-regalGold-500/15'
+                      ? 'bg-[#064e3b] dark:bg-holyEmerald-700 text-white'
+                      : 'bg-[#faf8f2] dark:bg-obsidian-850 text-[#1c1917] dark:text-regalGold-100 border-[0.5px] border-[#efeae0] dark:border-regalGold-500/15'
                   }`}
                 >
                   <span
-                    className={`text-[9px] sm:text-[10px] font-black truncate w-full text-center leading-tight ${
-                      isNext ? 'text-amber-200 dark:text-regalGold-300' : 'text-slate-600 dark:text-regalGold-300/70'
+                    className={`text-[10px] font-medium truncate w-full text-center leading-tight ${
+                      isNext ? 'text-[#d1fae5] dark:text-regalGold-200' : 'text-[#78716c] dark:text-regalGold-300/75'
                     }`}
                   >
                     {prayerNamesAr[key] || key}
                   </span>
                   <span
-                    className={`text-[10px] sm:text-xs font-black tabular-nums tracking-tight mt-0.5 ${
-                      isNext ? 'text-white dark:text-regalGold-100' : 'text-slate-800 dark:text-regalGold-100'
+                    className={`text-[11px] sm:text-xs font-bold tabular-nums tracking-tight mt-0.5 font-mono ${
+                      isNext ? 'text-white' : 'text-[#1c1917] dark:text-regalGold-100'
                     }`}
                   >
                     {time}
                   </span>
                   {isNext && (
-                    <span className="mt-0.5 text-[6px] sm:text-[7px] bg-amber-400 dark:bg-regalGold-500 text-emerald-950 font-black px-1 rounded-full uppercase tracking-tighter">
+                    <span className="mt-0.5 text-[8px] bg-[#fef3c7] text-[#92400e] font-bold px-1.5 rounded-md">
                       القادمة
                     </span>
                   )}

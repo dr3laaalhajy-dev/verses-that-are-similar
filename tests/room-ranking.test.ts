@@ -746,7 +746,7 @@ describe('minimum questions for rewards (S14-S18)', () => {
   });
 
   test('create / settings warning: below 10 only, never for "من أنا؟", never blocks', () => {
-    assert.equal(ROOM_MIN_QUESTIONS_WARNING, 'جائزة الكأس تحتاج 10 أسئلة أو أكثر، وأن تجيب 80% على الأقل بشكل صحيح');
+    assert.equal(ROOM_MIN_QUESTIONS_WARNING, 'جائزة الكأس تحتاج 10 أسئلة أو أكثر، وأن تحصل على 80% على الأقل بشكل صحيح');
     assert.equal(showRoomMinQuestionsWarning(1, false), true);
     assert.equal(showRoomMinQuestionsWarning(9, false), true);
     assert.equal(showRoomMinQuestionsWarning(10, false), false);

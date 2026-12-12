@@ -382,10 +382,13 @@ describe('entry points', () => {
     assert.equal(page.split('<GuideButton').length, 2);
   });
 
-  test('home: a "دليل متين" button opening the full guide, under the greeting', () => {
+  test('about modal: a "دليل متين" button opening the full guide (moved from home)', () => {
     const home = read('src/pages/HomePage.tsx');
-    assert.match(home, /import \{ GuideButton \} from '\.\.\/components\/guide\/GuideModal'/);
-    const btn = home.match(/<GuideButton [^>]*\/>/g) ?? [];
+    assert.doesNotMatch(home, /<GuideButton\b/);
+    const overlays = read('src/components/common/GlobalOverlays.tsx');
+    assert.match(overlays, /import \{ GuideButton \} from '\.\.\/guide\/GuideModal'/);
+    const aboutSection = overlays.slice(overlays.indexOf('{app.showAboutModal && ('), overlays.indexOf('{/* 4. Selected Hadith Modal */}'));
+    const btn = aboutSection.match(/<GuideButton[\s\S]*?\/>/g) ?? [];
     assert.equal(btn.length, 1);
     assert.match(btn[0], /text="دليل متين"/);
     assert.doesNotMatch(btn[0], /topicId/);

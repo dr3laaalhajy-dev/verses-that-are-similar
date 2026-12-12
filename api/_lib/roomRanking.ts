@@ -37,7 +37,7 @@ export const ROOM_MIN_QUESTIONS_FOR_REWARDS = 10;
 /** Arabic texts shown when a group room has fewer questions than that. */
 /** Correct answers / room questions a top player needs for the cup. */
 export const ROOM_MIN_ACCURACY_FOR_CUP = 0.8;
-export const ROOM_MIN_QUESTIONS_WARNING = 'جائزة الكأس تحتاج 10 أسئلة أو أكثر، وأن تجيب 80% على الأقل بشكل صحيح';
+export const ROOM_MIN_QUESTIONS_WARNING = 'جائزة الكأس تحتاج 10 أسئلة أو أكثر، وأن تحصل على 80% على الأقل بشكل صحيح';
 export const ROOM_CUP_ACCURACY_NOTE = 'الكأس يحتاج 80% إجابات صحيحة';
 export const ROOM_MIN_QUESTIONS_RESULTS_NOTE = 'هذا التحدي أقل من 10 أسئلة، لذلك لا يمنح كؤوساً';
 
