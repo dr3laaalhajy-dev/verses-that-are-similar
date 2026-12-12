@@ -151,6 +151,10 @@ beforeEach(() => {
     { id: 1, name: 'Alice', username: 'alice', uniquePlayerId: 'MT-AAAA', isBlocked: false },
     { id: 2, name: 'Bob', username: 'bob', uniquePlayerId: 'MT-BBBB', isBlocked: false },
   );
+  // Stage 5: an admin token is accepted only with its admin row. A classic (unlinked) admin.
+  db.rows('admins').push(
+    { id: 1, username: 'founder', name: 'Founder', role: 'FOUNDER', isSuperAdmin: true, canManageUsers: true, player_id: null, revoked_at: null, token_version: 0 },
+  );
 });
 afterEach(() => {
   if (ORIGINAL_FLAG === undefined) delete process.env.REQUIRE_PLAYER_TOKEN;

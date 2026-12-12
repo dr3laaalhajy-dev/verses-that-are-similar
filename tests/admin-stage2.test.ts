@@ -123,7 +123,9 @@ async function call(method: string, action: string, { auth, body }: { auth?: str
   await adminHandler({ method, query: { action }, body, headers } as any, res);
   return res;
 }
-const founderToken = (claims: Row = {}) => signAdminToken({ adminId: 5, role: 'FOUNDER', ...claims }, '1h');
+/** The admin's current token_version: a linked admin's token must carry it (stage 5). */
+const tvOf = (adminId: number) => Number(db.rows('admins').find((r) => r.id === adminId)?.token_version ?? 0);
+const founderToken = (claims: Row = {}) => signAdminToken({ adminId: 5, role: 'FOUNDER', tv: tvOf(5), ...claims }, '1h');
 const founderCall = (method: string, action: string, body?: Row, auth = founderToken()) => call(method, action, { auth, body });
 const grant = (body: Row) => founderCall('POST', 'grant-admin', body);
 const activate = (code: string, pin: string, player = P2) => call('POST', 'activate', { auth: player, body: { code, pin, loginDeviceId: DEV } });
@@ -165,16 +167,16 @@ describe('founder only, checked in the table', () => {
     assert.equal((await founderCall('GET', 'linked-admins', undefined, 'not.a.jwt')).statusCode, 401);
   });
   test('a co-founder, even with FOUNDER written in its token: 403', async () => {
-    const forged = signAdminToken({ adminId: 17, role: 'FOUNDER' }, '1h');
+    const forged = signAdminToken({ adminId: 17, role: 'FOUNDER', tv: tvOf(17) }, '1h');
     for (const [method, action] of [['POST', 'grant-admin'], ['POST', 'revoke-admin'], ['POST', 'reactivate-admin'], ['POST', 'set-admin-permissions'], ['GET', 'linked-admins']]) {
       const r = await founderCall(method, action, { username: 'Test-Player-2', role: 'ADMIN', adminId: 17 }, forged);
       assert.equal(r.statusCode, 403, action);
     }
     assert.equal(db.rows('admins').length, 2);
   });
-  test('a revoked founder: 403', async () => {
+  test('a revoked founder: 401 (stage 5: a revoked admin token is refused outright)', async () => {
     db.rows('admins')[0].revoked_at = new Date().toISOString();
-    assert.equal((await founderCall('GET', 'linked-admins')).statusCode, 403);
+    assert.equal((await founderCall('GET', 'linked-admins')).statusCode, 401);
   });
   test('wrong method: 405', async () => {
     assert.equal((await founderCall('GET', 'grant-admin')).statusCode, 405);
@@ -379,7 +381,7 @@ describe('set-admin-permissions (stage 3)', () => {
     assert.equal(revoked.statusCode, 409);
     assert.equal(adminRow(60).role, 'ADMIN');
     // A co-founder (even with FOUNDER in its token) cannot.
-    const forged = signAdminToken({ adminId: 17, role: 'FOUNDER' }, '1h');
+    const forged = signAdminToken({ adminId: 17, role: 'FOUNDER', tv: tvOf(17) }, '1h');
     assert.equal((await setPerms({ adminId: 30, role: 'ADMIN' }, forged)).statusCode, 403);
   });
 });
@@ -456,11 +458,11 @@ describe('never leaked, never forbidden columns, old paths unchanged', () => {
     assert.deepEqual(r.body, { message: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
   });
 
-  test('the old login of a classic admin still works (7-day token)', async () => {
+  test('the old login of a classic admin still works (12-hour token since stage 5)', async () => {
     const r = await call('POST', 'login', { body: { action: 'login', username: 'Omar', password: 'omar-pass' } });
     assert.equal(r.statusCode, 200);
     const c = verifyAdminToken(r.body.token);
-    assert.equal(c.exp - c.iat, 7 * 24 * 3600);
+    assert.equal(c.exp - c.iat, 12 * 3600);
   });
 
   test('the code: 8 letters from the safe alphabet, shown as XXXX-XXXX', async () => {

@@ -5,7 +5,7 @@ import cronWirdHandler from './_lib/cronWird.js';
 import cronFridayHandler from './_lib/cronFriday.js';
 import cronAdhkarHandler from './_lib/cronAdhkar.js';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
-import { verifyAdminToken } from './_lib/jwt.js';
+import { authenticateAdminRequest } from './_lib/adminAuth.js';
 import { requirePlayer } from './_lib/playerSession.js';
 import { identifierMatchesPlayer, isEmptyClaim } from './_lib/playerAuth.js';
 const supabase = supabaseAdmin;
@@ -14,17 +14,9 @@ const supabase = supabaseAdmin;
 // Who may touch a notification / device token
 // ---------------------------------------------------------------------------
 
-/** True when the request carries a valid admin token (admin dashboard). */
-function isAdminRequest(req: VercelRequest): boolean {
-  const header = req.headers?.authorization;
-  const value = Array.isArray(header) ? header[0] : header;
-  if (typeof value !== 'string' || !value.startsWith('Bearer ')) return false;
-  try {
-    verifyAdminToken(value.slice(7).trim());
-    return true;
-  } catch {
-    return false;
-  }
+/** True when the request carries an admin token that the admins table still accepts. */
+async function isAdminRequest(req: VercelRequest): Promise<boolean> {
+  return (await authenticateAdminRequest(req)).ok;
 }
 
 /** The player of the session token (players row), or null after sending 401. */
@@ -75,7 +67,7 @@ async function checkNotificationOwner(
  * theirs. Returns true when the request may continue (a response was sent otherwise).
  */
 async function guardNotification(req: VercelRequest, res: VercelResponse, id: string, allowBroadcast: boolean): Promise<boolean> {
-  if (isAdminRequest(req)) return true;
+  if (await isAdminRequest(req)) return true;
   const player = await requireTokenPlayer(req, res);
   if (!player) return false;
   return checkNotificationOwner(String(id), player, res, allowBroadcast);
