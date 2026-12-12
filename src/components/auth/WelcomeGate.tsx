@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Lock, UserPlus, User, AtSign, ArrowLeft, LogIn, ShieldCheck, Eye, EyeOff,
+  Lock, UserPlus, User, AtSign, ArrowLeft, LogIn, Eye, EyeOff,
   ArrowRight, BookOpen, DoorOpen, MessageCircle, Loader2
 } from 'lucide-react';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { useApp } from '../../contexts/AppContext';
-import { router } from '../../services/router';
 import { GuideModal } from '../guide/GuideModal';
 import { APP_GUIDE_TITLE, VISITOR_GUIDE_TOPIC_IDS } from '../../content/guide';
 import { peekPendingRoomCode } from '../../lib/roomLink';
@@ -275,17 +274,6 @@ export const WelcomeGate: React.FC = () => {
                   شروط الاستخدام
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  router.push('/admin');
-                  app.setView('admin');
-                }}
-                className="flex items-center gap-1.5 text-xs text-[#6ee7b7] hover:text-white cursor-pointer py-1"
-              >
-                <ShieldCheck size={14} />
-                <span>دخول الإدارة</span>
-              </button>
             </div>
           </motion.div>
           ) : (

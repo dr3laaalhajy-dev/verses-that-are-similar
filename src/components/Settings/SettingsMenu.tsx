@@ -22,7 +22,7 @@ import {
 import { PlayerAvatar } from '../common/PlayerAvatar';
 
 /** The inner pages; 'main' is the grouped list. */
-export type SettingsPageId = 'main' | 'profile' | 'password' | 'avatar' | 'frames' | 'certificates';
+export type SettingsPageId = 'main' | 'profile' | 'password' | 'avatar' | 'frames' | 'certificates' | 'admin';
 
 /** Title of each inner page (also the row text in the list). */
 export const SETTINGS_PAGE_TITLES: Record<Exclude<SettingsPageId, 'main'>, string> = {
@@ -31,6 +31,7 @@ export const SETTINGS_PAGE_TITLES: Record<Exclude<SettingsPageId, 'main'>, strin
   avatar: 'صورة البروفايل',
   frames: 'إطارات الصورة',
   certificates: 'إنجازاتي',
+  admin: 'لوحة الإدارة',
 };
 
 /** The version shown in the footer (was "إصدار التطبيق v2.5" in the old admin box). */
@@ -154,6 +155,7 @@ export function SettingsRow({
   onClick,
   danger = false,
   arrow = true,
+  sub,
 }: {
   id: string;
   icon: React.ReactNode;
@@ -163,11 +165,16 @@ export function SettingsRow({
   onClick: () => void;
   danger?: boolean;
   arrow?: boolean;
+  /** A short second line under the text. */
+  sub?: string;
 }) {
   return (
     <button type="button" data-settings-row={id} onClick={onClick} className={ROW_CLASS}>
       <RowIcon bg={bg} color={color}>{icon}</RowIcon>
-      <span className={`flex-1 text-[15px] ${danger ? 'text-[#b91c1c]' : 'text-[#1c1917]'}`}>{text}</span>
+      <span className={`flex-1 text-[15px] ${danger ? 'text-[#b91c1c]' : 'text-[#1c1917]'}`}>
+        {text}
+        {sub && <span data-settings-row-sub className="block text-xs text-[#78716c] mt-0.5">{sub}</span>}
+      </span>
       {arrow && <ChevronLeft className="w-[18px] h-[18px] text-[#a8a29e] shrink-0" />}
     </button>
   );
@@ -230,6 +237,8 @@ export interface SettingsMenuProps {
   pushLoading: boolean;
   pushHint: string | null;
   showAdminRow: boolean;
+  /** Under "لوحة الإدارة": enter with the PIN, or activate first. */
+  adminRowSub?: string;
   onOpenPage: (page: Exclude<SettingsPageId, 'main'>) => void;
   onToggleNotifications: () => void;
   onOpenGuide: () => void;
@@ -278,7 +287,7 @@ export function SettingsMenu(p: SettingsMenuProps) {
           text="دليل متين" onClick={p.onOpenGuide} />
         {p.showAdminRow && (
           <SettingsRow id="admin" icon={<ShieldCheck className={ICON} />} bg="#d1fae5" color="#065f46"
-            text="لوحة الإدارة" onClick={p.onOpenAdmin} />
+            text={SETTINGS_PAGE_TITLES.admin} sub={p.adminRowSub} onClick={p.onOpenAdmin} />
         )}
       </Group>
 

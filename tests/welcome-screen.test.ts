@@ -41,14 +41,14 @@ describe('the gate', () => {
 });
 
 describe('the welcome step', () => {
-  test('buttons: login, create account, guide, privacy, terms, admin', () => {
+  test('buttons: login, create account, guide, privacy, terms (no admin link since stage 4)', () => {
     assert.match(GATE, /onClick=\{\(\) => openForm\('login'\)\}/);
     assert.match(GATE, /onClick=\{\(\) => openForm\('register'\)\}/);
     assert.match(GATE, /onClick=\{\(\) => setIsGuideOpen\(true\)\}/);
     assert.match(GATE, /openPolicy\('privacy'\)/);
     assert.match(GATE, /openPolicy\('terms'\)/);
-    assert.match(GATE, /<span>دخول الإدارة<\/span>/);
-    assert.match(GATE, /router\.push\('\/admin'\);\s*app\.setView\('admin'\);/);
+    assert.ok(!GATE.includes('دخول الإدارة'));
+    assert.doesNotMatch(GATE, /setView\('admin'\)|'\/admin'/);
   });
 
   test('openForm picks the mode and clears an old error', () => {
@@ -143,7 +143,7 @@ describe('welcome-fullscreen', () => {
     assert.match(GATE, /<img src="\/matin-title-light\.webp"/);
     assert.ok(!GATE.includes('<svg'));
     assert.ok(!/Cairo/.test(GATE));
-    for (const icon of ['LogIn', 'UserPlus', 'BookOpen', 'MessageCircle', 'ShieldCheck']) {
+    for (const icon of ['LogIn', 'UserPlus', 'BookOpen', 'MessageCircle']) {
       assert.match(GATE, new RegExp(`<${icon} size=\\{\\d+\\} />`), icon);
     }
   });
@@ -237,10 +237,11 @@ describe('auth-polish', () => {
     assert.match(form, /bg-white text-slate-800 rounded-3xl px-5 pt-7 pb-7/);
   });
 
-  test('no admin link in the forms; the welcome step keeps "دخول الإدارة"', () => {
+  test('no admin link in the forms nor in the welcome step (admins enter from their settings)', () => {
     assert.ok(!GATE.includes('Admin Auth'));
     assert.ok(!form.includes("router.push('/admin')"));
     const welcome = GATE.slice(GATE.indexOf('key="welcome"'), GATE.indexOf('key="form"'));
-    assert.match(welcome, /router\.push\('\/admin'\);\s*app\.setView\('admin'\);[\s\S]*?<span>دخول الإدارة<\/span>/);
+    assert.ok(!welcome.includes('دخول الإدارة'));
+    assert.ok(!welcome.includes("router.push('/admin')"));
   });
 });
