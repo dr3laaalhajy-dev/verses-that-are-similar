@@ -223,7 +223,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
                 title="تنزيل الشهادة كصورة فائقة الدقة"
               >
                 <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                <span>{isDownloading ? 'جاري التحميل...' : 'تحميل الشهادة 📥'}</span>
+                <span>{isDownloading ? 'جاري التحميل...' : 'تحميل الشهادة'}</span>
               </button>
 
               {/* زر طباعة */}
@@ -234,7 +234,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
                 title="طباعة الشهادة بتنسيق ورقي احترافي"
               >
                 <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-emerald-300" />
-                <span>طباعة 🖨️</span>
+                <span>طباعة</span>
               </button>
 
               {/* زر مشاركة */}
@@ -245,7 +245,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
                 title="مشاركة رابط وتفاصيل الشهادة"
               >
                 {copied ? <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-indigo-300" />}
-                <span>{copied ? 'تم النسخ!' : 'مشاركة 🔗'}</span>
+                <span>{copied ? 'تم النسخ!' : 'مشاركة'}</span>
               </button>
 
               {/* زر إغلاق بارز */}
@@ -253,7 +253,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
                 type="button"
                 onClick={onClose}
                 className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-slate-800 hover:bg-rose-500/20 hover:text-rose-400 text-slate-300 border border-slate-700 flex items-center justify-center transition-all cursor-pointer active:scale-95"
-                title="إغلاق النافذة (✖️)"
+                title="إغلاق النافذة"
               >
                 <X className="w-5 h-5 font-black" />
               </button>
