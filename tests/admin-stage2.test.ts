@@ -166,7 +166,7 @@ describe('founder only, checked in the table', () => {
   });
   test('a co-founder, even with FOUNDER written in its token: 403', async () => {
     const forged = signAdminToken({ adminId: 17, role: 'FOUNDER' }, '1h');
-    for (const [method, action] of [['POST', 'grant-admin'], ['POST', 'revoke-admin'], ['POST', 'reactivate-admin'], ['GET', 'linked-admins']]) {
+    for (const [method, action] of [['POST', 'grant-admin'], ['POST', 'revoke-admin'], ['POST', 'reactivate-admin'], ['POST', 'set-admin-permissions'], ['GET', 'linked-admins']]) {
       const r = await founderCall(method, action, { username: 'Test-Player-2', role: 'ADMIN', adminId: 17 }, forged);
       assert.equal(r.statusCode, 403, action);
     }
@@ -336,6 +336,51 @@ describe('revoke-admin and reactivate-admin', () => {
   });
   test('reactivate refused: the founder', async () => {
     assert.equal((await founderCall('POST', 'reactivate-admin', { adminId: 5 })).statusCode, 403);
+  });
+});
+
+describe('set-admin-permissions (stage 3)', () => {
+  const setPerms = (body: Row, auth?: string) => founderCall('POST', 'set-admin-permissions', body, auth);
+  test('ADMIN to CO_FOUNDER with user management, then back: canManageUsers only for CO_FOUNDER, token_version up each time', async () => {
+    const { adminId } = (await grant({ username: 'test-player-2', role: 'ADMIN' })).body;
+    const up = await setPerms({ adminId, role: 'CO_FOUNDER', canManageUsers: true });
+    assert.equal(up.statusCode, 200);
+    assert.deepEqual(up.body, { adminId, role: 'CO_FOUNDER', canManageUsers: true });
+    assert.equal(adminRow(60).role, 'CO_FOUNDER');
+    assert.equal(adminRow(60).canManageUsers, true);
+    assert.equal(adminRow(60).token_version, 1);
+    const down = await setPerms({ adminId, role: 'ADMIN', canManageUsers: true });
+    assert.deepEqual(down.body, { adminId, role: 'ADMIN', canManageUsers: false });
+    assert.equal(adminRow(60).canManageUsers, false);
+    assert.equal(adminRow(60).token_version, 2);
+    // The activation code is untouched.
+    assert.ok(adminRow(60).activation_code_hash);
+  });
+  test('an activated admin keeps working, with the new role at the next login', async () => {
+    const { activationCode, adminId } = (await grant({ username: 'test-player-2', role: 'ADMIN' })).body;
+    await activate(activationCode, 'pin-player-2');
+    await setPerms({ adminId, role: 'CO_FOUNDER', canManageUsers: false });
+    const login = await playerLogin('pin-player-2');
+    assert.equal(login.statusCode, 200);
+    assert.equal(login.body.role, 'CO_FOUNDER');
+    assert.equal(verifyAdminToken(login.body.token).tv, 1);
+  });
+  test('refused: FOUNDER role or target, himself, unknown role, not linked, revoked, not found', async () => {
+    const { adminId } = (await grant({ username: 'test-player-2', role: 'ADMIN' })).body;
+    assert.equal((await setPerms({ adminId, role: 'FOUNDER' })).statusCode, 403);
+    assert.equal((await setPerms({ adminId, role: 'BOSS' })).statusCode, 400);
+    assert.equal((await setPerms({ adminId: 5, role: 'ADMIN' })).statusCode, 403);
+    assert.equal((await setPerms({ adminId: 999, role: 'ADMIN' })).statusCode, 404);
+    db.rows('admins').push({ id: 30, username: 'classic', name: 'c', password: 'x', role: 'ADMIN', isSuperAdmin: false, canManageUsers: false,
+      player_id: null, activation_code_hash: null, activation_expires_at: null, activated_at: null, revoked_at: null, token_version: 0 });
+    assert.equal((await setPerms({ adminId: 30, role: 'CO_FOUNDER' })).statusCode, 400);
+    await founderCall('POST', 'revoke-admin', { adminId });
+    const revoked = await setPerms({ adminId, role: 'CO_FOUNDER' });
+    assert.equal(revoked.statusCode, 409);
+    assert.equal(adminRow(60).role, 'ADMIN');
+    // A co-founder (even with FOUNDER in its token) cannot.
+    const forged = signAdminToken({ adminId: 17, role: 'FOUNDER' }, '1h');
+    assert.equal((await setPerms({ adminId: 30, role: 'ADMIN' }, forged)).statusCode, 403);
   });
 });
 
