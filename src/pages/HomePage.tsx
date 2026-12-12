@@ -356,7 +356,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.16 }}
-      className="flex flex-col gap-3.5 w-full pt-1 pb-28 sm:pb-36 overflow-visible text-[#1c1917] dark:text-regalGold-100"
+      className="flex flex-col gap-3.5 w-full pt-3 sm:pt-5 pb-28 sm:pb-36 overflow-visible text-[#1c1917] dark:text-regalGold-100"
     >
       {/* Active Running Room Banner */}
       {activeRunningRoom && (
@@ -398,65 +398,82 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       )}
 
-      {/* 1. Welcome & Daily Quote Card (Settings Profile-Card style) */}
-      <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-4 sm:p-5 text-center">
-        <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-[#1c1917] dark:text-regalGold-100 tracking-tight">
-          السلام عليكم يا{' '}
-          <span
-            className={`transition-colors ${
-              isElite && isNameDecorated && currentStyle
-                ? `text-transparent bg-clip-text bg-gradient-to-r ${currentStyle.textColor}`
-                : 'text-[#064e3b] dark:text-holyEmerald-400'
-            }`}
-          >
-            {playerName || 'يا ضيفنا الكريم'}
-          </span>
-        </h1>
+      {/* 1. Premium Welcome Header Section (Original Open/Boxless Header + Ayah Actions) */}
+      <motion.div
+        initial={{ opacity: 0, y: -20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="flex flex-col items-center justify-center text-center space-y-4 mb-2"
+      >
+        <div className="flex items-center justify-center">
+          <h1 className="text-3xl md:text-5xl font-black text-slate-800 dark:text-transparent dark:bg-clip-text dark:bg-gradient-to-r dark:from-regalGold-100 dark:via-regalGold-300 dark:to-regalGold-200 tracking-tight">
+            السلام عليكم يا{' '}
+            <span
+              className={`underline decoration-brand-gold/30 decoration-4 underline-offset-8 transition-all ${
+                isElite && isNameDecorated && currentStyle
+                  ? `text-transparent bg-clip-text bg-gradient-to-r ${currentStyle.textColor}`
+                  : 'text-brand-emerald dark:text-holyEmerald-400'
+              }`}
+            >
+              {playerName || 'يا ضيفنا الكريم'}
+            </span>
+          </h1>
+        </div>
 
+        {/* Motivational Quote / Hadith */}
         {motivationalQuote && (
-          <div className="mt-3 pt-3 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 max-w-3xl mx-auto">
-            <p
-              className="font-uthmani text-base sm:text-lg md:text-xl text-[#064e3b] dark:text-regalGold-200 font-bold leading-relaxed"
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.3 }}
+            className="max-w-3xl mx-auto px-4 py-2 text-center"
+          >
+            <h3
+              className="font-uthmani text-lg md:text-2xl lg:text-3xl text-emerald-950 dark:text-transparent dark:bg-clip-text dark:bg-gradient-to-r dark:from-regalGold-200 dark:via-regalGold-400 dark:to-regalGold-200 font-bold leading-relaxed"
               dir="rtl"
             >
               "{activeDisplayText}"
-            </p>
+            </h3>
 
-            {/* Action Buttons under Quote */}
-            <div className="flex items-center justify-center gap-2 pt-3 flex-wrap">
+            {/* Action Buttons under Quote (Play if audioUrl, or Copy Text, Tafsir, Share App) */}
+            <div className="flex items-center justify-center gap-2 pt-2.5 mt-1 flex-wrap">
               {hasAudio ? (
                 <button
                   type="button"
                   onClick={handleTogglePlayAyah}
-                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border-[0.5px] transition-colors text-xs font-medium active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2 ${
+                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border transition-all text-xs font-bold shadow-xs active:scale-95 cursor-pointer ${
                     isAyahPlaying
-                      ? 'bg-[#d1fae5] dark:bg-holyEmerald-500/20 border-[#065f46]/30 text-[#065f46] dark:text-holyEmerald-300'
-                      : 'bg-[#faf8f2] dark:bg-obsidian-850 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800 border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-200'
+                      ? 'bg-holyEmerald-500/30 border-holyEmerald-400 text-holyEmerald-200'
+                      : 'bg-white dark:bg-obsidian-850 hover:bg-slate-50 dark:hover:bg-obsidian-800 border-slate-200 dark:border-regalGold-500/25 text-slate-700 dark:text-regalGold-200'
                   }`}
                   title={isAyahPlaying ? 'إيقاف الاستماع' : 'استماع'}
                 >
                   {isAyahPlaying ? (
-                    <VolumeX className="w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-300" aria-hidden="true" />
+                    <VolumeX className="w-3.5 h-3.5 text-holyEmerald-300" />
                   ) : (
-                    <Volume2 className="w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" />
+                    <Volume2 className="w-3.5 h-3.5 text-emerald-600 dark:text-holyEmerald-400" />
                   )}
                   <span>{isAyahPlaying ? 'إيقاف' : 'استماع'}</span>
+                  <span className="flex items-center gap-0.5 h-3 mr-0.5">
+                    <span className={`w-0.5 h-1.5 bg-holyEmerald-500 dark:bg-holyEmerald-400 rounded-full ${isAyahPlaying ? 'animate-pulse' : 'opacity-40'}`} />
+                    <span className={`w-0.5 h-3 bg-holyEmerald-500 dark:bg-holyEmerald-400 rounded-full ${isAyahPlaying ? 'animate-pulse' : 'opacity-40'}`} />
+                    <span className={`w-0.5 h-2 bg-holyEmerald-500 dark:bg-holyEmerald-400 rounded-full ${isAyahPlaying ? 'animate-pulse' : 'opacity-40'}`} />
+                  </span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={handleCopyText}
-                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border-[0.5px] transition-colors text-xs font-medium active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2 ${
+                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border transition-all text-xs font-bold shadow-xs active:scale-95 cursor-pointer ${
                     isTextCopied
-                      ? 'bg-[#d1fae5] dark:bg-holyEmerald-500/20 border-[#065f46]/30 text-[#065f46] dark:text-holyEmerald-300'
-                      : 'bg-[#faf8f2] dark:bg-obsidian-850 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800 border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-200'
+                      ? 'bg-holyEmerald-500/25 border-holyEmerald-400 text-holyEmerald-300'
+                      : 'bg-white dark:bg-obsidian-850 hover:bg-slate-50 dark:hover:bg-obsidian-800 border-slate-200 dark:border-regalGold-500/25 text-slate-700 dark:text-regalGold-200'
                   }`}
                   title="نسخ النص"
                 >
                   {isTextCopied ? (
-                    <Check className="w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" />
+                    <Check className="w-3.5 h-3.5 text-holyEmerald-400" />
                   ) : (
-                    <Copy className="w-3.5 h-3.5 text-[#065f46] dark:text-regalGold-400" aria-hidden="true" />
+                    <Copy className="w-3.5 h-3.5 text-emerald-600 dark:text-regalGold-400" />
                   )}
                   <span>{isTextCopied ? 'تم النسخ' : 'نسخ النص'}</span>
                 </button>
@@ -466,10 +483,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <button
                   type="button"
                   onClick={handleOpenAyahTafsir}
-                  className="px-3 py-1.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-200 active:scale-95 transition-colors flex items-center gap-1.5 text-xs font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
+                  className="px-3 py-1.5 rounded-xl bg-white dark:bg-obsidian-850 hover:bg-slate-50 dark:hover:bg-obsidian-800 border border-slate-200 dark:border-regalGold-500/25 text-slate-700 dark:text-regalGold-200 active:scale-95 transition-colors flex items-center gap-1.5 text-xs font-bold cursor-pointer shadow-xs"
                   title="عرض التفسير الميسر للآية الكريمة"
                 >
-                  <BookOpen className="w-3.5 h-3.5 text-[#065f46] dark:text-regalGold-400" aria-hidden="true" />
+                  <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-regalGold-400" />
                   <span>التفسير</span>
                 </button>
               )}
@@ -477,20 +494,22 @@ export const HomePage: React.FC<HomePageProps> = ({
               <button
                 type="button"
                 onClick={handleShare}
-                className="w-9 h-9 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 flex items-center justify-center active:scale-95 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
+                className="w-8 h-8 rounded-xl bg-white dark:bg-obsidian-850 hover:bg-slate-50 dark:hover:bg-obsidian-800 border border-slate-200 dark:border-regalGold-500/25 text-slate-700 dark:text-regalGold-200 flex items-center justify-center active:scale-95 transition-colors cursor-pointer shadow-xs"
                 aria-label="مشاركة التطبيق"
                 title="مشاركة تطبيق متين"
               >
                 {isShareCopied ? (
-                  <Check className="w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" />
+                  <Check className="w-3.5 h-3.5 text-holyEmerald-400" />
                 ) : (
-                  <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Share2 className="w-3.5 h-3.5" />
                 )}
               </button>
             </div>
-          </div>
+          </motion.div>
         )}
-      </div>
+
+        <div className="h-1 w-20 bg-brand-gold/30 dark:bg-regalGold-500/40 rounded-full mx-auto mt-2" />
+      </motion.div>
 
       {/* 2. Prayer Times & Stats Summary */}
       <div className="space-y-3">
