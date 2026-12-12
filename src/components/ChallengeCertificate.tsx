@@ -279,7 +279,7 @@ export const ChallengeCertificate: React.FC<ChallengeCertificateProps> = ({
               className="flex items-center gap-2 px-3.5 py-1.5 md:px-4 md:py-2 bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 text-white rounded-xl text-xs sm:text-sm font-black shadow-md shadow-amber-500/20 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
             >
               <Download className="w-4 h-4" />
-              <span>{isDownloading ? 'جاري التجهيز...' : 'تحميل الشهادة 📥'}</span>
+              <span>{isDownloading ? 'جاري التجهيز...' : 'تحميل الشهادة'}</span>
             </button>
 
             {/* زر الإغلاق إن وُجد */}

@@ -1,6 +1,7 @@
 /**
  * Settings section "صورة البروفايل": a grid of the preset pictures (public/avatars), the chosen
  * one clearly marked, and a button to go back to the first letter. RTL, works on phones.
+ * embedded: the settings inner page "صورة البروفايل" shows the grid at once (no fold header).
  */
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -9,7 +10,7 @@ import { useApp } from '../../contexts/AppContext';
 import { AVATAR_IDS } from '../../../api/_lib/avatars';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 
-export function AvatarPicker({ playerName }: { playerName: string | null }) {
+export function AvatarPicker({ playerName, embedded = false }: { playerName: string | null; embedded?: boolean }) {
   const app = useApp();
   const current: string | null = app.avatarId ?? null;
   const [open, setOpen] = useState(false);
@@ -28,35 +29,7 @@ export function AvatarPicker({ playerName }: { playerName: string | null }) {
     window.setTimeout(() => setMsg(null), 4000);
   };
 
-  return (
-    <div className="bg-white rounded-2xl border border-slate-150 shadow-xs overflow-hidden transition-all duration-200 hover:border-emerald-300">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="w-full flex items-center justify-between p-4 sm:p-5 text-right cursor-pointer hover:bg-slate-50/70 transition-colors"
-      >
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-brand-emerald to-emerald-700 text-white font-black text-base flex items-center justify-center shrink-0">
-            <PlayerAvatar avatarId={current} name={playerName} fallback="ع" />
-          </div>
-          <div>
-            <h3 className="font-black text-slate-800 text-sm sm:text-base">صورة البروفايل</h3>
-            <p className="text-xs text-slate-400 font-bold mt-0.5">اختر صورة تظهر لأصدقائك وفي الغرف ولوحة المتصدرين</p>
-          </div>
-        </div>
-        <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-300 ${open ? 'rotate-180 text-emerald-600' : ''}`} />
-      </button>
-
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.25, ease: 'easeInOut' }}
-            className="overflow-hidden border-t border-slate-100"
-          >
+  const body = (
             <div className="p-4 sm:p-6 bg-slate-50/30">
               <div role="radiogroup" aria-label="صور البروفايل" className="grid grid-cols-4 sm:grid-cols-6 gap-3 sm:gap-4">
                 {AVATAR_IDS.map((id, i) => {
@@ -108,6 +81,40 @@ export function AvatarPicker({ playerName }: { playerName: string | null }) {
                 )}
               </div>
             </div>
+  );
+
+  if (embedded) return body;
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-150 shadow-xs overflow-hidden transition-all duration-200 hover:border-emerald-300">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="w-full flex items-center justify-between p-4 sm:p-5 text-right cursor-pointer hover:bg-slate-50/70 transition-colors"
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-brand-emerald to-emerald-700 text-white font-black text-base flex items-center justify-center shrink-0">
+            <PlayerAvatar avatarId={current} name={playerName} fallback="ع" />
+          </div>
+          <div>
+            <h3 className="font-black text-slate-800 text-sm sm:text-base">صورة البروفايل</h3>
+            <p className="text-xs text-slate-400 font-bold mt-0.5">اختر صورة تظهر لأصدقائك وفي الغرف ولوحة المتصدرين</p>
+          </div>
+        </div>
+        <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-300 ${open ? 'rotate-180 text-emerald-600' : ''}`} />
+      </button>
+
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.25, ease: 'easeInOut' }}
+            className="overflow-hidden border-t border-slate-100"
+          >
+            {body}
           </motion.div>
         )}
       </AnimatePresence>

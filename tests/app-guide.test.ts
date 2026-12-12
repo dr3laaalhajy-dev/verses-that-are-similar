@@ -302,7 +302,7 @@ describe('phase 5 topic: achievements', () => {
 
   test('frames: the names shown in settings, and only a certificate the player has', () => {
     const view = read('src/components/Settings/SettingsView.tsx');
-    for (const name of ['إطار السيرة النبوية الذهبي', 'إطار الأسئلة العامة الملكي', 'بدون إطار']) {
+    for (const name of ['السيرة النبوية الذهبي', 'الأسئلة العامة الملكي', 'بدون إطار']) {
       assert.ok(view.includes(name) && topicText(ACHIEVEMENTS_GUIDE).includes(name), name);
     }
     assert.match(read('api/player-score.ts'), /frame === 'seerah' && \(player\.seerahCompleted \|\| updateData\.seerahCompleted\)/);
@@ -343,19 +343,23 @@ describe('entry points', () => {
   });
 
   test('every topic has a page button or is reached from the full guide', () => {
+    // achievements: no chip on its page; the settings row «دليل متين» opens the full guide, which lists it.
+    assert.ok(GUIDE_TOPICS.some((t) => t.id === 'achievements'));
+    assert.match(read('src/components/Settings/SettingsView.tsx'), /<GuideModal isOpen=\{isGuideOpen\} onClose=\{\(\) => setIsGuideOpen\(false\)\} \/>/);
     const files = ['src/pages/HomePage.tsx', 'src/pages/ChallengesHubPage.tsx', 'src/pages/LeaderboardPage.tsx',
       'src/pages/LibraryHubPage.tsx', 'src/pages/MushafPage.tsx', 'src/components/StreakModal.tsx',
       'src/components/Settings/SettingsView.tsx', 'src/components/GroupGuideModal.tsx'];
     const all = files.map(read).join('\n');
     const withButton = new Set([...all.matchAll(/topicId="([a-z-]+)"/g)].map((m) => m[1]));
-    for (const id of ['reading', 'library', 'daily', 'solo', 'group', 'points', 'achievements']) {
+    for (const id of ['reading', 'library', 'daily', 'solo', 'group', 'points']) {
       assert.ok(withButton.has(id), id);
     }
   });
 
-  test('settings certificates section: a "دليل" button above the tracker', () => {
+  test('settings achievements page: no "دليل" chip (the guide is the «دليل متين» row)', () => {
     const view = read('src/components/Settings/SettingsView.tsx');
-    assert.match(view, /<GuideButton topicId="achievements" \/>\s*<\/div>\s*<AchievementsMilestoneTracker/);
+    assert.doesNotMatch(view, /<GuideButton/);
+    assert.match(view, /<SettingsSubPage page="certificates"[\s\S]{0,60}? bare>\s*\{\/\*[^*]*\*\/\}\s*<AchievementsMilestoneTracker/);
   });
 
   test('challenges page and leaderboard: a "دليل" button for their topic', () => {
@@ -387,13 +391,23 @@ describe('entry points', () => {
     assert.doesNotMatch(btn[0], /topicId/);
   });
 
-  test('settings: a "دليل متين" card after the picture picker, before the frames', () => {
+  test('settings: a "دليل متين" row in the app group opens the full guide', () => {
     const view = read('src/components/Settings/SettingsView.tsx');
-    const picker = view.indexOf('<AvatarPicker');
-    const card = view.indexOf('{APP_GUIDE_TITLE}');
-    const frames = view.indexOf('SECTION 3: AVATAR FRAMES');
-    assert.ok(picker > 0 && picker < card && card < frames);
+    const menu = read('src/components/Settings/SettingsMenu.tsx');
+    const app = menu.indexOf('<GroupLabel>التطبيق</GroupLabel>');
+    const row = menu.indexOf('text="دليل متين" onClick={p.onOpenGuide}');
+    const legal = menu.indexOf('<GroupLabel>القانونية</GroupLabel>');
+    assert.ok(app > 0 && app < row && row < legal);
+    assert.match(view, /onOpenGuide=\{\(\) => setIsGuideOpen\(true\)\}/);
     assert.match(view, /<GuideModal isOpen=\{isGuideOpen\} onClose=\{\(\) => setIsGuideOpen\(false\)\} \/>/);
+  });
+
+  test('settings guide topic: the names it gives are the row names', () => {
+    const menu = read('src/components/Settings/SettingsMenu.tsx');
+    const text = topicText(ACCOUNT_GUIDE) + topicText(ACHIEVEMENTS_GUIDE);
+    for (const name of ['البيانات الشخصية', 'كلمة المرور', 'إطارات الصورة', 'إنجازاتي', 'حذف الحساب نهائياً', 'تسجيل الخروج', 'القانونية']) {
+      assert.ok(menu.includes(name) && text.includes(name), name);
+    }
   });
 });
 
