@@ -26,6 +26,7 @@ import {
   dummyPasswordHash,
   LOGIN_FAILED_MESSAGE
 } from './_lib/loginThrottle.js';
+import { requirePlayer, verifyPlayerSession } from './_lib/playerSession.js';
 
 const RESERVED_USERNAMES = ['alaa', 'علاء', 'founder', 'المؤسس', 'superadmin', 'admin', 'root', 'system'];
 
@@ -62,6 +63,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   if (req.method === 'POST' && action === 'register') {
     return handleRegister(req, res);
+  }
+
+  // Admin through the player's own session (stage 1). These use the player's Bearer token,
+  // not an admin token, so they come before the admin check below.
+  if (action === 'status') {
+    if (req.method !== 'GET') return res.status(405).json({ message: 'Method not allowed' });
+    return handleAdminStatus(req, res);
+  }
+  if (action === 'player-login') {
+    if (req.method !== 'POST') return res.status(405).json({ message: 'Method not allowed' });
+    return handlePlayerAdminLogin(req, res);
   }
 
   // Authorization check for all other actions
@@ -131,6 +143,116 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return handleTesters(req, res, currentAdmin);
     default:
       return res.status(400).json({ message: 'Invalid action' });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Admin through the player's session (stage 1)
+// Explicit selects, and only columns that exist in production (SQL 11 adds the link ones).
+// ---------------------------------------------------------------------------
+
+/** The answer to any failed player-login: one message, whatever the reason. */
+export const PLAYER_ADMIN_LOGIN_FAILED = 'بيانات الدخول غير صحيحة';
+/** No valid player session (an old app that sends none). */
+export const PLAYER_ADMIN_NEEDS_UPDATE = 'حدّث التطبيق';
+/** Lifetime of an admin token issued by player-login. */
+export const PLAYER_ADMIN_TOKEN_TTL = '12h';
+
+/**
+ * The admin row linked to this player and not revoked, or null.
+ * Any read error (e.g. the SQL 11 columns are not there yet) counts as "no admin", logged
+ * with the error code only.
+ */
+async function findAdminByPlayer(playerId: number, columns: string): Promise<any | null> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('admins')
+      .select(columns)
+      .eq('player_id', playerId)
+      .is('revoked_at', null)
+      .limit(1)
+      .maybeSingle();
+    if (error) {
+      console.warn(`[admin] player link unavailable (code ${String(error.code || 'unknown')})`);
+      return null;
+    }
+    return data || null;
+  } catch {
+    console.warn('[admin] player link unavailable (code exception)');
+    return null;
+  }
+}
+
+/** GET ?action=status: is the signed-in player an admin? Nothing else is returned. */
+async function handleAdminStatus(req: VercelRequest, res: VercelResponse) {
+  const session = await requirePlayer(req, res);
+  if (!session) return;
+
+  const admin = await findAdminByPlayer(session.playerId, 'id, role, activated_at');
+  if (!admin) return res.status(200).json({ admin: false });
+  return res.status(200).json({
+    admin: true,
+    role: admin.role || 'ADMIN',
+    activated: admin.activated_at != null
+  });
+}
+
+/** POST ?action=player-login { pin, loginDeviceId }: the PIN of the admin linked to this player. */
+async function handlePlayerAdminLogin(req: VercelRequest, res: VercelResponse) {
+  const check = await verifyPlayerSession(req);
+  if (check.ok === false) {
+    return res.status(401).json({ code: check.code, message: PLAYER_ADMIN_NEEDS_UPDATE });
+  }
+  const playerId = check.session.playerId;
+
+  const pin = typeof req.body?.pin === 'string' ? req.body.pin : '';
+  if (!pin) return res.status(400).json({ message: 'الرمز مطلوب' });
+
+  try {
+    const admin = await findAdminByPlayer(playerId, 'id, role, canManageUsers, password, activated_at, token_version');
+
+    // Same lock as the admin login (area admin), one counter per admin, or per player when none.
+    const attempt = await beginLoginAttempt(supabaseAdmin, {
+      area: 'admin',
+      account: loginAccountKey(admin?.id, `player-${playerId}`),
+      ip: clientIp(req.headers as any),
+      deviceId: cleanLoginDeviceId(req.body?.loginDeviceId)
+    });
+    if (attempt.blocked) {
+      res.setHeader('Retry-After', String(attempt.retryAfterSeconds));
+      return res.status(429).json({
+        message: lockedMessage(attempt.retryAfterSeconds),
+        retryAfterSeconds: attempt.retryAfterSeconds
+      });
+    }
+
+    // Always one bcrypt compare (a dummy hash when there is nothing to check): same time, same answer.
+    const usable = !!admin && admin.activated_at != null && typeof admin.password === 'string' && !!admin.password;
+    let matches = false;
+    try {
+      matches = await bcrypt.compare(pin, usable ? admin.password : await dummyPasswordHash());
+    } catch {
+      matches = false;
+    }
+    if (!usable || !matches) {
+      await recordLoginFailure(supabaseAdmin, attempt);
+      return res.status(401).json({ message: PLAYER_ADMIN_LOGIN_FAILED });
+    }
+    await recordLoginSuccess(supabaseAdmin, attempt);
+
+    const role = admin.role || 'ADMIN';
+    const token = signAdminToken(
+      { adminId: admin.id, playerId, role, tv: Number(admin.token_version) || 0 },
+      PLAYER_ADMIN_TOKEN_TTL
+    );
+    return res.status(200).json({
+      token,
+      role,
+      canManageUsers: role === 'FOUNDER' || (role === 'CO_FOUNDER' && !!admin.canManageUsers)
+    });
+  } catch {
+    console.error('[admin] player-login failed (code exception)');
+    return res.status(500).json({ message: 'حدث خطأ في تسجيل الدخول' });
   }
 }
 
