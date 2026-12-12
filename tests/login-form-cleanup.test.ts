@@ -50,7 +50,9 @@ describe('login form: sending', () => {
   });
   test('the button is disabled and shows Loader2 while sending', () => {
     assert.match(GATE, /Loader2/);
-    assert.match(FORM, /disabled=\{isSending\}/);
+    // Disabled while sending and while locked after a 429 (login-throttle countdown).
+    assert.match(FORM, /disabled=\{isSending \|\| isLoginLocked\}/);
+    assert.match(FORM, /\{isLoginLocked && \([\s\S]*?\{loginLockedText\(lockSecondsLeft\)\}/);
     assert.match(FORM, /aria-busy=\{isSending\}/);
     assert.match(FORM, /<Loader2 className="w-5 h-5 animate-spin"/);
   });

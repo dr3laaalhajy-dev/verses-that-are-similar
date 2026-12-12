@@ -13,6 +13,7 @@ import { APP_GUIDE_TITLE, VISITOR_GUIDE_TOPIC_IDS } from '../../content/guide';
 import { peekPendingRoomCode } from '../../lib/roomLink';
 import { contactLinks, type ContactLink } from '../../constants/contact';
 import { BRAND_BACKGROUND } from '../../constants/brandBackground';
+import { useLoginCountdown, loginLockedText } from '../../lib/loginCountdown';
 
 /** Shown under the terms checkbox when the form is sent without it. */
 export const TERMS_REQUIRED_MESSAGE = 'وافق على الشروط وسياسة الخصوصية للمتابعة';
@@ -60,6 +61,10 @@ export const WelcomeGate: React.FC = () => {
   const [termsError, setTermsError] = useState(false);
   // Blocks a second send before the busy state reaches the button (fast double tap).
   const sendingRef = useRef(false);
+  // After a 429 (too many wrong logins): seconds left, from the real clock; 0 when free again.
+  const lockSecondsLeft = useLoginCountdown(app.loginRetryUntil, () => app.setLoginRetryUntil?.(null));
+  const isLoginLocked = lockSecondsLeft > 0;
+
   // Hidden again whenever the form opens again or switches between login and register.
   useEffect(() => {
     setShowLoginPassword(false);
@@ -472,9 +477,19 @@ export const WelcomeGate: React.FC = () => {
                 )}
               </div>
 
+              {isLoginLocked && (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className="p-3 bg-amber-50 text-amber-800 rounded-2xl text-xs md:text-sm font-bold border border-amber-200 text-center tabular-nums"
+                >
+                  {loginLockedText(lockSecondsLeft)}
+                </p>
+              )}
+
               <button
                 type="submit"
-                disabled={isSending}
+                disabled={isSending || isLoginLocked}
                 aria-busy={isSending}
                 className="w-full py-4 mt-2 bg-brand-emerald text-white rounded-2xl font-black shadow-lg shadow-brand-emerald/20 hover:bg-brand-emerald/90 transition-all active:scale-95 disabled:opacity-80 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2 text-sm"
               >

@@ -11,6 +11,8 @@ import { presenceWithGrace } from '../lib/leaveGuard';
 import { NO_WHO_AM_I_QUESTIONS_MESSAGE, capWhoAmICounts, fetchWhoAmICategoryCounts, resolveWhoAmIConfig } from '../lib/whoAmI';
 import { createSerialQueue, isQuestionTimeUp, postWithRetry, startRoomResync, ROOM_SAFETY_POLL_MS } from '../lib/roomSync';
 import { clearPlayerSession, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
+import { clearLocalStorageKeepingLoginDevice, loginDeviceField } from '../lib/loginDevice';
+import { loginRetryUntil as retryUntilFromAnswer } from '../lib/loginCountdown';
 import { quranData } from '../services/QuranRepository';
 import { HADITHS, Hadith } from '../services/HadithRepository';
 import {
@@ -969,6 +971,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [passwordInput, setPasswordInput] = useState('');
   const [isRegistering, setIsRegistering] = useState(false);
   const [registrationError, setRegistrationError] = useState<string | null>(null);
+  // When the server answers 429 (too many wrong logins): the time (ms) the form may try again.
+  // Kept in memory only; the server stays the reference.
+  const [loginRetryUntil, setLoginRetryUntil] = useState<number | null>(null);
   const [hasAgreedToPrivacy, setHasAgreedToPrivacy] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [privacyModalInitialTab, setPrivacyModalInitialTab] = useState<'privacy' | 'terms'>('privacy');
@@ -1369,6 +1374,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         if (!res.ok) {
+          const retryUntil = retryUntilFromAnswer(res.status, data);
+          if (retryUntil) {
+            setLoginRetryUntil(retryUntil);
+            return;
+          }
           setRegistrationError(data.error || data.message || 'فشلت عملية إنشاء الحساب');
           return;
         }
@@ -1406,7 +1416,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           body: JSON.stringify({
             action: 'login',
             username: cleanIdentifier,
-            password: cleanPassword
+            password: cleanPassword,
+            ...loginDeviceField()
           })
         });
 
@@ -1418,6 +1429,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         if (!res.ok) {
+          const retryUntil = retryUntilFromAnswer(res.status, data);
+          if (retryUntil) {
+            setLoginRetryUntil(retryUntil);
+            return;
+          }
           setRegistrationError(data.error || data.message || 'بيانات الدخول غير صحيحة');
           return;
         }
@@ -6624,7 +6640,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // 2. التنظيف اليدوي العنيف (Manual Storage Clearing)
     try {
-      localStorage.clear();
+      // Keeps this device's login id (matin_login_device).
+      clearLocalStorageKeepingLoginDevice();
       sessionStorage.clear();
     } catch (storageError) {
       console.error('[Hard Reset] Storage clearing error:', storageError);
@@ -7562,6 +7579,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isRegistering, setIsRegistering,
     isAuthSubmitting: isRegistering, setIsAuthSubmitting: setIsRegistering,
     registrationError, setRegistrationError,
+    loginRetryUntil, setLoginRetryUntil,
     hasAgreedToPrivacy, setHasAgreedToPrivacy,
     handlePlayerAuth,
     handlePlayerAuthSubmit: handlePlayerAuth,

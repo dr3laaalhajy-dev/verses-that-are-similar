@@ -252,11 +252,13 @@ test('login with bcrypt hash works; wrong password rejected', async () => {
   assert.equal(bad.statusCode, 401);
 });
 
-test('login for player with empty password is refused with support message (no 1234)', async () => {
+test('login for player with empty password is refused (no 1234), with the generic message', async () => {
+  // login-throttle: the login answer never tells whether an account exists, so an account
+  // with no password gets the same answer as a wrong password or a missing account.
   seedPlayers([{ id: 1, name: 'Old', username: 'old', password: null }]);
   const res = await call(registerHandler, 'POST', { body: { action: 'login', username: 'old', password: '1234' } });
   assert.equal(res.statusCode, 401);
-  assert.match(res.body.error, /الدعم الفني/);
+  assert.equal(res.body.error, 'اسم المستخدم أو كلمة المرور غير صحيحة');
 });
 
 test('register: no 1234 default, min 6 chars, stores bcrypt hash, no password in response', async () => {

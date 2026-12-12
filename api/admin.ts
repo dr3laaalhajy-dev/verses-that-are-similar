@@ -15,6 +15,17 @@ import {
   MIN_NEW_PASSWORD_LENGTH,
   NEW_PASSWORD_TOO_SHORT_MESSAGE
 } from './_lib/playerSecurity.js';
+import {
+  beginLoginAttempt,
+  recordLoginFailure,
+  recordLoginSuccess,
+  loginAccountKey,
+  cleanLoginDeviceId,
+  clientIp,
+  lockedMessage,
+  dummyPasswordHash,
+  LOGIN_FAILED_MESSAGE
+} from './_lib/loginThrottle.js';
 
 const RESERVED_USERNAMES = ['alaa', 'علاء', 'founder', 'المؤسس', 'superadmin', 'admin', 'root', 'system'];
 
@@ -133,9 +144,29 @@ async function handleLogin(req: VercelRequest, res: VercelResponse) {
   try {
     const admin = await findAdminByUsername(cleanUsername, 'id, username, name, password, role, isSuperAdmin, canManageUsers');
 
-    if (!admin || typeof admin.password !== 'string' || !admin.password || !(await bcrypt.compare(String(password), admin.password))) {
-      return res.status(401).json({ message: 'بيانات الدخول غير صحيحة' });
+    // Repeated wrong logins are locked, counted apart from player logins (fail-open).
+    const attempt = await beginLoginAttempt(supabaseAdmin, {
+      area: 'admin',
+      account: loginAccountKey(admin?.id, cleanUsername),
+      ip: clientIp(req.headers as any),
+      deviceId: cleanLoginDeviceId(req.body?.loginDeviceId)
+    });
+    if (attempt.blocked) {
+      res.setHeader('Retry-After', String(attempt.retryAfterSeconds));
+      return res.status(429).json({
+        message: lockedMessage(attempt.retryAfterSeconds),
+        retryAfterSeconds: attempt.retryAfterSeconds
+      });
     }
+
+    // Always one bcrypt compare (a dummy hash when there is no such admin): same time, same answer.
+    const hasPassword = !!admin && typeof admin.password === 'string' && !!admin.password;
+    const matches = await bcrypt.compare(String(password), hasPassword ? admin.password : await dummyPasswordHash());
+    if (!hasPassword || !matches) {
+      await recordLoginFailure(supabaseAdmin, attempt);
+      return res.status(401).json({ message: LOGIN_FAILED_MESSAGE });
+    }
+    await recordLoginSuccess(supabaseAdmin, attempt);
 
     const effectiveRole = admin.role || 'ADMIN';
     const isSuper = effectiveRole === 'FOUNDER' || effectiveRole === 'CO_FOUNDER' || !!admin.isSuperAdmin;

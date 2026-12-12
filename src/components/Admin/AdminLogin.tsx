@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Lock, User, Loader2, Key, ArrowRight, ShieldCheck, AtSign } from 'lucide-react';
+import { loginDeviceField } from '../../lib/loginDevice';
 
 interface AdminLoginProps {
   onLogin: (token: string, isSuperAdmin?: boolean, role?: string, username?: string, adminId?: number, name?: string, canManageUsers?: boolean) => void;
@@ -72,7 +73,8 @@ export default function AdminLogin({ onLogin, onBack }: AdminLoginProps) {
         body: JSON.stringify({ 
           action: 'login', 
           username: cleanUsername, 
-          password 
+          password,
+          ...loginDeviceField()
         }),
       });
 

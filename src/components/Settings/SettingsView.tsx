@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useApp } from '../../contexts/AppContext';
 import { clearPlayerSession, logoutPlayerSession, savePlayerSession } from '../../lib/playerSession';
+import { clearLocalStorageKeepingLoginDevice } from '../../lib/loginDevice';
 import {
   BookOpen,
   ChevronRight,
@@ -102,7 +103,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
     // 2. التنظيف اليدوي العنيف (Manual Storage Clearing)
     try {
-      localStorage.clear();
+      // Keeps this device's login id (matin_login_device).
+      clearLocalStorageKeepingLoginDevice();
       sessionStorage.clear();
     } catch (storageError) {
       console.error('[Hard Reset] Storage clearing error:', storageError);
