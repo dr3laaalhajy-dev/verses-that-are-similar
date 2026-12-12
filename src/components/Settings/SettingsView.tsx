@@ -32,6 +32,8 @@ import { AchievementsMilestoneTracker } from '../AchievementsMilestoneTracker';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { AvatarPicker } from './AvatarPicker';
 import { GuideModal } from '../guide/GuideModal';
+import { AdminAccessScreen, type AdminSignIn } from './AdminAccessScreen';
+import { adminRowSubtitle, canUseSavedAdminToken, readTokenClaims } from '../../lib/adminAccess';
 import {
   SettingsMenu,
   SettingsSubPage,
@@ -58,7 +60,6 @@ interface SettingsViewProps {
   onStartQuizCategory?: (category: 'seerah' | 'general') => void;
   onOpenDownloadApp?: () => void;
   onOpenPrivacyPolicy?: (tab?: 'privacy' | 'terms') => void;
-  canAccessAdmin?: boolean;
   onOpenAdminPanel?: () => void;
 }
 
@@ -80,7 +81,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onStartQuizCategory,
   onOpenDownloadApp,
   onOpenPrivacyPolicy,
-  canAccessAdmin,
   onOpenAdminPanel
 }) => {
   const app = useApp();
@@ -112,27 +112,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  // "لوحة الإدارة": straight to the dashboard with this player's own unexpired admin token,
+  // otherwise the PIN / activation page.
+  const openAdminDashboard = () => {
+    router.push('/admin');
+    app.setView('admin');
+  };
+
   const handleAdminAccessClick = () => {
-    // 1. Check if current session possesses an active admin token and role
-    const token = app.adminToken || localStorage.getItem('quran_admin_token');
-    const role = app.adminRole || localStorage.getItem('quran_admin_role');
-    const isSuper = app.isSuperAdmin || localStorage.getItem('quran_admin_super') === 'true';
-
-    const hasAdminSession = Boolean(token && (role || isSuper));
-
-    if (hasAdminSession) {
-      // Current user is an authenticated admin -> Route directly to admin dashboard
-      router.push('/admin');
-      app.setView('admin');
-    } else {
-      // Current user is a regular player -> Route to Admin Login screen for independent admin login
-      if (!role && !isSuper) {
-        app.setAdminToken(null);
-        localStorage.removeItem('quran_admin_token');
-      }
-      router.push('/admin');
-      app.setView('admin');
+    const saved = app.adminToken || localStorage.getItem('quran_admin_token');
+    if (canUseSavedAdminToken(saved, app.playerId)) {
+      openAdminDashboard();
+      return;
     }
+    openPage('admin');
+  };
+
+  const handleAdminSignedIn = (result: AdminSignIn) => {
+    const claims = readTokenClaims(result.token);
+    app.handleAdminLogin(
+      result.token,
+      false,
+      result.role,
+      undefined,
+      claims?.adminId != null ? Number(claims.adminId) : undefined,
+      playerName || undefined,
+      result.canManageUsers
+    );
+    setPage('main');
+    openAdminDashboard();
   };
 
   // 1. Profile State
@@ -461,8 +469,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setShowDeleteAccountModal(true);
   };
 
-  // Same condition as the old admin box; nothing about administration shows otherwise.
-  const hasAdminSession = Boolean(app.adminToken && (app.adminRole || app.isSuperAdmin));
+  // Only a player the server reports as an admin sees "لوحة الإدارة" (asked again on opening).
+  const adminStatus = app.playerAdminStatus;
+  const hasAdminSession = adminStatus?.admin === true;
+  useEffect(() => {
+    app.refreshPlayerAdminStatus?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (page === 'admin' && !hasAdminSession) setPage('main');
+  }, [page, hasAdminSession]);
   const uniquePlayerId = app?.uniquePlayerId || localStorage.getItem('quran_unique_player_id');
 
   return (
@@ -485,6 +501,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             pushLoading={isPushLoading}
             pushHint={pushHint || (isPushGranted ? null : SETTINGS_IPHONE_PUSH_HINT)}
             showAdminRow={hasAdminSession}
+            adminRowSub={adminRowSubtitle(adminStatus)}
             onOpenPage={openPage}
             onToggleNotifications={handleNotificationsToggle}
             onOpenGuide={() => setIsGuideOpen(true)}
@@ -494,6 +511,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onLogout={handleLogoutClick}
             onDeleteAccount={openDeleteAccountModal}
           />
+        )}
+
+        {/* Admin access for a linked admin: PIN, or first activation */}
+        {page === 'admin' && hasAdminSession && (
+          <SettingsSubPage page="admin" onBack={() => openPage('main')} bare>
+            <AdminAccessScreen activated={adminStatus?.activated === true} onSignedIn={handleAdminSignedIn} />
+          </SettingsSubPage>
         )}
 
         {/* Personal data (was the "البيانات الشخصية واسم الحساب" section) */}

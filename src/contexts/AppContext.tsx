@@ -10,7 +10,8 @@ import {
 import { presenceWithGrace } from '../lib/leaveGuard';
 import { NO_WHO_AM_I_QUESTIONS_MESSAGE, capWhoAmICounts, fetchWhoAmICategoryCounts, resolveWhoAmIConfig } from '../lib/whoAmI';
 import { createSerialQueue, isQuestionTimeUp, postWithRetry, startRoomResync, ROOM_SAFETY_POLL_MS } from '../lib/roomSync';
-import { clearPlayerSession, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
+import { clearPlayerSession, hasPlayerToken, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
+import { NOT_ADMIN, clearStoredAdminSession, fetchPlayerAdminStatus, isPlayerAdminToken, readTokenClaims, type PlayerAdminStatus } from '../lib/adminAccess';
 import { clearLocalStorageKeepingLoginDevice, loginDeviceField } from '../lib/loginDevice';
 import { loginRetryUntil as retryUntilFromAnswer } from '../lib/loginCountdown';
 import { quranData } from '../services/QuranRepository';
@@ -1294,6 +1295,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     fetchChallenges(); // Refresh data after admin work
     setView('home');
   };
+
+  // Admin access from the player's own account (stage 4): the server's answer for this player.
+  const [playerAdminStatus, setPlayerAdminStatus] = useState<PlayerAdminStatus | null>(null);
+
+  /** Drops the admin token and its data, without leaving the current screen. */
+  const clearAdminSession = useCallback(() => {
+    setAdminToken(null);
+    setIsSuperAdmin(false);
+    setAdminRole('');
+    setAdminUsername('');
+    setAdminName('');
+    setAdminId(null);
+    setCanManageUsers(false);
+    clearStoredAdminSession();
+  }, []);
+
+  /** Asks the server whether this player is an admin. Any failure counts as "not an admin". */
+  const refreshPlayerAdminStatus = useCallback(async (): Promise<PlayerAdminStatus> => {
+    const status = hasPlayerToken() ? await fetchPlayerAdminStatus() : NOT_ADMIN;
+    setPlayerAdminStatus(status);
+    // A player-issued admin token is dropped once the server says this player is not an admin.
+    if (!status.admin && isPlayerAdminToken(localStorage.getItem('quran_admin_token'))) clearAdminSession();
+    return status;
+  }, [clearAdminSession]);
+
+  // After login or a restored session (and on switching accounts): ask again, and drop an admin
+  // token issued to another player.
+  useEffect(() => {
+    if (!playerId) {
+      setPlayerAdminStatus(null);
+      return;
+    }
+    const claims = readTokenClaims(localStorage.getItem('quran_admin_token'));
+    if (claims?.playerId != null && String(claims.playerId) !== String(playerId)) clearAdminSession();
+    refreshPlayerAdminStatus();
+  }, [playerId, clearAdminSession, refreshPlayerAdminStatus]);
 
   useEffect(() => {
     if (!adminToken) return;
@@ -6618,10 +6655,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setUserCertificates([]);
       setPendingFriendRequestsCount(0);
       friendsRealtimeService.stopPresence();
+      // Logout, deleted account or ended session: no admin access is kept.
+      setPlayerAdminStatus(null);
+      clearAdminSession();
     } catch (stateErr) {
       console.warn('[Hard Reset] State cleanup warning:', stateErr);
     }
-  }, []);
+  }, [clearAdminSession]);
 
   useEffect(() => setSessionEndedStateReset(resetPlayerState), [resetPlayerState]);
 
@@ -7705,6 +7745,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     adminId, setAdminId,
     canManageUsers, setCanManageUsers,
     handleAdminLogin, handleAdminLogout,
+    playerAdminStatus, refreshPlayerAdminStatus, clearAdminSession,
     showAdminLogin: false, setShowAdminLogin: () => { },
 
     // Friends, Profile & Live Invites

@@ -430,12 +430,6 @@ export const AppRouter: React.FC = () => {
               app.setShowPrivacyModal(true);
             }
           }}
-          canAccessAdmin={
-            app.adminRole === 'FOUNDER' ||
-            app.adminRole === 'CO_FOUNDER' ||
-            (!!app.playerUsername && ['alaa', 'علاء', 'founder'].includes(app.playerUsername.toLowerCase())) ||
-            (!!app.playerName && ['alaa', 'علاء'].includes(app.playerName.trim().toLowerCase()))
-          }
           onOpenAdminPanel={() => app.setView('admin')}
         />
       ) : app.view === "home" ? (

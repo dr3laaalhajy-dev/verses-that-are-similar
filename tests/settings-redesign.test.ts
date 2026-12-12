@@ -133,7 +133,8 @@ describe('settings main list', () => {
 });
 
 describe('every row opens its page, and the page goes back to the list', () => {
-  const pages = Object.keys(SETTINGS_PAGE_TITLES) as Exclude<SettingsPageId, 'main'>[];
+  // 'admin' opens from its own row, shown to admins only (tests/admin-stage4.test.ts).
+  const pages = (Object.keys(SETTINGS_PAGE_TITLES) as Exclude<SettingsPageId, 'main'>[]).filter((p) => p !== 'admin');
 
   test('inner page bar: flat, edge to edge under the app bar, back arrow and title', () => {
     const tree = SettingsSubPage({ page: 'frames', onBack: () => {}, children: null });
@@ -205,8 +206,8 @@ describe('administration', () => {
     assert.deepEqual(calls, ['admin']);
   });
 
-  test('SettingsView: the same condition as before, and no admin box for everyone', () => {
-    assert.match(VIEW, /const hasAdminSession = Boolean\(app\.adminToken && \(app\.adminRole \|\| app\.isSuperAdmin\)\);/);
+  test('SettingsView: the row follows the server status (stage 4), and no admin box for everyone', () => {
+    assert.match(VIEW, /const hasAdminSession = adminStatus\?\.admin === true;/);
     assert.match(VIEW, /showAdminRow=\{hasAdminSession\}/);
     assert.match(VIEW, /onOpenAdmin=\{handleAdminAccessClick\}/);
     for (const word of ['إدارة النظام', 'الدخول لواجهة الأدمن', 'إصدار التطبيق v2.5']) assert.ok(!VIEW.includes(word), word);
