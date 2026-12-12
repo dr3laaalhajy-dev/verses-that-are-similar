@@ -31,6 +31,8 @@ export interface LeaderboardUser {
   lastStreakDay?: string | null;
   activeFrame?: string | null;
   equippedNameColor?: string | null;
+  /** Preset picture (api/_lib/avatars.ts), null = first letter. */
+  avatarId?: string | null;
   seerahCompleted?: boolean;
   generalCompleted?: boolean;
   quranCompleted?: boolean;

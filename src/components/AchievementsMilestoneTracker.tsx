@@ -14,13 +14,40 @@ import {
   Star,
   Check,
   ShieldCheck,
-  ChevronLeft
+  ChevronLeft,
+  BookOpen,
+  Scale,
+  BookMarked,
+  ScrollText,
+  Lightbulb,
+  Landmark,
+  PenLine,
+  Zap
 } from 'lucide-react';
 import { supabase } from '../services/supabase';
 import { ChallengeCertificate } from './ChallengeCertificate';
 import { CertificateModal } from './CertificateModal';
 import { MilestoneItem } from '../services/milestoneProgressService';
 import { useAchievements } from '../hooks/useAchievements';
+
+/**
+ * A lucide icon and a calm circle color per achievement. The service keeps its
+ * emoji field for other screens; this page never shows it.
+ */
+const MILESTONE_ICONS: Record<string, { Icon: React.ElementType; bg: string; fg: string }> = {
+  ayah_100: { Icon: BookOpen, bg: '#d1fae5', fg: '#065f46' },
+  figh_quiz: { Icon: Scale, bg: '#dbeafe', fg: '#1e3a8a' },
+  surah_50: { Icon: BookMarked, bg: '#d1fae5', fg: '#065f46' },
+  seerah_60: { Icon: ScrollText, bg: '#fef3c7', fg: '#92400e' },
+  akida_bank: { Icon: ShieldCheck, bg: '#ede9fe', fg: '#4c1d95' },
+  hadith_100: { Icon: Sparkles, bg: '#fef3c7', fg: '#92400e' },
+  tafseer_100: { Icon: Lightbulb, bg: '#ffedd5', fg: '#9a3412' },
+  history_conquests: { Icon: Landmark, bg: '#f5f5f4', fg: '#57534e' },
+  arabic_language: { Icon: PenLine, bg: '#dbeafe', fg: '#1e3a8a' },
+  daily_streak_30: { Icon: Flame, bg: '#ffedd5', fg: '#9a3412' },
+  speed_1000: { Icon: Zap, bg: '#ede9fe', fg: '#4c1d95' },
+};
+const MILESTONE_ICON_FALLBACK = { Icon: Award, bg: '#fef3c7', fg: '#92400e' };
 
 export type { MilestoneItem };
 
@@ -81,162 +108,107 @@ export const AchievementsMilestoneTracker: React.FC<AchievementsMilestoneTracker
   };
 
   return (
-    <div className="w-full space-y-6 text-right" dir="rtl">
-      {/* ========================================================= */}
-      {/* شريط إحصائيات الإنجازات والأوسمة الرسمي */}
-      {/* ========================================================= */}
-      <div className="w-full max-w-sm md:max-w-md mx-auto p-4 md:p-6 bg-gradient-to-r from-amber-500/10 via-emerald-500/10 to-amber-500/10 border border-amber-300/40 rounded-3xl shadow-xs">
-        {/* 1. الترويسة والعنوان (Header Layout) */}
-        <div className="flex flex-wrap items-start justify-between gap-2 md:gap-4">
-          <div className="flex items-center gap-3 w-full">
-            <div className="w-10 h-10 md:w-12 md:h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-700 text-white flex items-center justify-center shadow-md shadow-amber-500/20 shrink-0">
-              <Award className="w-5 h-5 md:w-6 md:h-6 text-amber-100" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5 md:gap-2">
-                <h3 className="text-lg md:text-xl leading-tight font-black text-slate-800">
-                  لوحة شهاداتي وإنجازاتي المعتمدة
-                </h3>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 shrink-0">
-                  توثيق رسمي
-                </span>
-              </div>
-              <p className="text-xs md:text-sm text-slate-500 font-medium mt-1">
-                تتبع مسيرتك في ضبط المتشابهات ومسابقات علوم القرآن والسنة النبوية
-              </p>
-            </div>
-          </div>
+    <div className="w-full space-y-2 text-right" dir="rtl">
+      {/* Summary: title, one line, then done / percent / one thin bar in one row */}
+      <div data-achievements-summary className="bg-white rounded-2xl border-[0.5px] border-[#e7e0cc] p-3.5">
+        <div className="flex items-center gap-2">
+          <h3 className="text-base font-black text-slate-800">شهاداتي</h3>
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
+            توثيق رسمي
+          </span>
         </div>
-
-        {/* 2. صناديق الإحصائيات (Stats Boxes) */}
-        <div className="flex w-full gap-3 md:gap-4 my-4">
-          <div className="flex-1 py-2 px-3 md:py-3 bg-white border border-slate-200 rounded-2xl text-center shadow-2xs">
-            <span className="block text-[10px] md:text-xs font-bold text-slate-400">المكتملة</span>
-            <span className="text-lg md:text-2xl font-black text-emerald-700 font-mono">
-              {completedCount} / {totalCount}
+        <p className="text-xs text-slate-500 font-medium mt-1 truncate">
+          شهادات تُمنح بإتمام التحديات والمسابقات
+        </p>
+        <div className="flex items-center gap-2.5 mt-3 text-xs font-bold text-slate-500">
+          <span className="shrink-0">
+            المكتملة{' '}
+            <span className="font-mono font-black text-emerald-700 text-sm" dir="ltr">
+              {completedCount}/{totalCount}
             </span>
-          </div>
-          <div className="flex-1 py-2 px-3 md:py-3 bg-white border border-slate-200 rounded-2xl text-center shadow-2xs">
-            <span className="block text-[10px] md:text-xs font-bold text-slate-400">نسبة الختم</span>
-            <span className="text-lg md:text-2xl font-black text-amber-600 font-mono">
-              {completionPercent}%
-            </span>
-          </div>
-        </div>
-
-        {/* 3. شريط التقدم السفلي (Progress Bar) */}
-        <div className="pt-3 border-t border-amber-200/40">
-          <div className="flex items-center justify-between text-xs md:text-sm font-medium text-slate-600 mb-1.5">
-            <span>التقدم نحو إتمام جميع المسابقات:</span>
-            <span className="text-amber-700 font-mono font-bold">{completionPercent}%</span>
-          </div>
-          <div className="w-full h-2 md:h-3 bg-slate-200/80 rounded-full overflow-hidden p-0.5">
+          </span>
+          <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
             <div
               className="h-full bg-gradient-to-r from-emerald-500 to-amber-500 rounded-full transition-all duration-700"
               style={{ width: `${completionPercent}%` }}
             />
           </div>
+          <span className="shrink-0">
+            نسبة الختم{' '}
+            <span className="font-mono font-black text-amber-700 text-sm" dir="ltr">{completionPercent}%</span>
+          </span>
         </div>
       </div>
 
-      {/* ========================================================= */}
-      {/* شبكة بطاقات الإنجازات الـ 11 الحصرية (Milestone Cards) */}
-      {/* ========================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* The achievements: one compact card each */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {milestones.map((milestone) => {
           const currentProgress = milestone.currentProgress;
           const isUnlocked = milestone.isCompleted;
           const percent = milestone.percent;
+          const { Icon, bg, fg } = MILESTONE_ICONS[milestone.id] ?? MILESTONE_ICON_FALLBACK;
 
           return (
             <div
               key={milestone.id}
-              className={`rounded-2xl sm:rounded-3xl p-5 border transition-all duration-300 flex flex-col justify-between ${
-                isUnlocked
-                  ? 'bg-white border-amber-300 shadow-md shadow-amber-500/10 hover:border-amber-400 hover:shadow-lg'
-                  : 'bg-slate-50/70 border-slate-200/80 opacity-75 hover:opacity-90'
+              data-milestone-card={milestone.id}
+              className={`bg-white rounded-2xl p-3 flex items-start gap-3 ${
+                isUnlocked ? 'border border-amber-300' : 'border-[0.5px] border-[#e7e0cc]'
               }`}
             >
-              <div>
-                {/* رأس البطاقة ووسام الحالة */}
-                <div className="flex items-center justify-between gap-2 mb-3">
+              <span
+                className="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
+                style={{ background: bg, color: fg }}
+              >
+                <Icon className="w-5 h-5" aria-hidden="true" />
+              </span>
+
+              <div className="flex-1 min-w-0">
+                <div className="flex items-start justify-between gap-2">
+                  <h4 className="text-[13px] font-black text-slate-800 leading-snug line-clamp-2">
+                    {milestone.title}
+                  </h4>
                   {isUnlocked ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300 px-2.5 py-0.5 rounded-full">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>مكتملة ومُعتمدة</span>
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-black bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-full shrink-0">
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>مكتمل</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold bg-slate-200/80 text-slate-600 px-2.5 py-0.5 rounded-full">
-                      <Lock className="w-3 h-3 text-slate-400" />
-                      <span>غير مكتمل (قيد القفل)</span>
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-full shrink-0">
+                      <Lock className="w-3 h-3" />
+                      <span>قيد القفل</span>
                     </span>
                   )}
-
-                  <span className="text-[11px] font-bold text-slate-400 bg-slate-100 px-2.5 py-0.5 rounded-xl">
-                    {milestone.category}
-                  </span>
                 </div>
+                <p className="text-[11px] text-slate-400 font-medium mt-0.5 truncate">{milestone.scope}</p>
 
-                {/* العنوان والأيقونة */}
-                <div className="flex items-start gap-3 my-2">
-                  <span className="text-2xl p-2 rounded-2xl bg-amber-50 border border-amber-200/70 shrink-0">
-                    {milestone.icon}
-                  </span>
-                  <div>
-                    <h4 className="text-sm font-black text-slate-800 leading-snug">
-                      {milestone.title}
-                    </h4>
-                    <p className="text-xs text-slate-400 font-medium mt-1">
-                      {milestone.scope}
-                    </p>
+                {/* Thin bar and the count in one row */}
+                <div className="flex items-center gap-2 mt-2">
+                  <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        isUnlocked ? 'bg-gradient-to-r from-emerald-500 to-amber-500' : 'bg-slate-400'
+                      }`}
+                      style={{ width: `${percent}%` }}
+                    />
                   </div>
-                </div>
-              </div>
-
-              {/* شريط التقدم والأزرار */}
-              <div className="mt-4 pt-3 border-t border-slate-100">
-                {/* عداد التقدم الرقمي */}
-                <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-                  <span className="text-slate-400">حالة التقدم:</span>
                   <span
-                    className={`font-mono ${
-                      isUnlocked ? 'text-emerald-700 font-black' : 'text-slate-600'
-                    }`}
+                    className={`text-[11px] font-mono shrink-0 ${isUnlocked ? 'text-emerald-700 font-black' : 'text-slate-500 font-bold'}`}
+                    dir="ltr"
                   >
-                    {currentProgress} / {milestone.target} ({percent}%)
+                    {currentProgress}/{milestone.target}
                   </span>
                 </div>
 
-                {/* شريط التقدم */}
-                <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden p-0.5 border border-slate-200 mb-3.5">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${
-                      isUnlocked
-                        ? 'bg-gradient-to-r from-emerald-500 to-amber-500'
-                        : 'bg-slate-400'
-                    }`}
-                    style={{ width: `${percent}%` }}
-                  />
-                </div>
-
-                {/* أزرار الإجراءات حسب حالة الفتح */}
-                {isUnlocked ? (
+                {/* Only a finished achievement has a button: view and download */}
+                {isUnlocked && (
                   <button
                     type="button"
                     onClick={() => handleOpenCertificate(milestone)}
-                    className="w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 active:scale-98 text-white font-black text-xs shadow-md shadow-amber-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    className="mt-2 w-full py-1.5 px-3 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 active:scale-98 text-white font-black text-[11px] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Eye className="w-4 h-4" />
+                    <Eye className="w-3.5 h-3.5" />
                     <span>معاينة وتحميل الشهادة</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled
-                    className="w-full py-2.5 px-3.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-400 font-bold text-xs flex items-center justify-center gap-1.5 cursor-not-allowed"
-                  >
-                    <Lock className="w-3.5 h-3.5 text-slate-400" />
-                    <span>يتطلب إكمال الإنجاز ({currentProgress}/{milestone.target})</span>
                   </button>
                 )}
               </div>

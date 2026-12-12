@@ -10,7 +10,12 @@ import {
 import { presenceWithGrace } from '../lib/leaveGuard';
 import { NO_WHO_AM_I_QUESTIONS_MESSAGE, capWhoAmICounts, fetchWhoAmICategoryCounts, resolveWhoAmIConfig } from '../lib/whoAmI';
 import { createSerialQueue, isQuestionTimeUp, postWithRetry, startRoomResync, ROOM_SAFETY_POLL_MS } from '../lib/roomSync';
-import { clearPlayerSession, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
+import { clearPlayerSession, hasPlayerToken, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
+import { NOT_ADMIN, clearStoredAdminSession, fetchPlayerAdminStatus, isPlayerAdminToken, readTokenClaims, type PlayerAdminStatus } from '../lib/adminAccess';
+import { ADMIN_SESSION_ENDED_MESSAGE, installAdminSessionGuard } from '../lib/adminSessionGuard';
+import { fetchBlockedPlayers, isInviteFromBlocked, type BlockedPlayer } from '../lib/playerBlocks';
+import { clearLocalStorageKeepingLoginDevice, loginDeviceField } from '../lib/loginDevice';
+import { loginRetryUntil as retryUntilFromAnswer } from '../lib/loginCountdown';
 import { quranData } from '../services/QuranRepository';
 import { HADITHS, Hadith } from '../services/HadithRepository';
 import {
@@ -80,7 +85,6 @@ import { router } from '../services/router';
 import { normalizeArabicText, normalizeSurahName, getSimilarity, convertArabicNumbersToEnglish } from '../utils/arabic';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
 import { motion, AnimatePresence } from 'framer-motion';
-import { GoogleGenAI } from '@google/genai';
 import { supabase } from '../services/supabase';
 import { joinRoomChannel, sendRoomBroadcast } from '../lib/roomChannel';
 import { createAwayTracker, AWAY_NO_SCORE_MS, ABSENT_WAIT_MS, type AwayTracker } from '../lib/roomRules';
@@ -116,7 +120,11 @@ import { getBestSubsequenceMatch, getSpeedQuestionDuration } from "../utils/chal
 import { correctOptionIndexes, isChosenOptionCorrect, optionText } from '../../api/_lib/optionMatch';
 import { deleteTwoOptions, deleteTwoTargets, mergeRoomRow, roomQuestionList, roomQuestionMode, roomResumeIndex, sendRoomAnswer } from '../lib/roomUi';
 import { shuffled as shuffleList } from '../lib/shuffle';
+import { choiceAnswer, progressScoreField, serverAnswerVerdict, surahAnswer, verdictCorrection } from '../lib/roomAnswer';
 import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
+import { fetchPlayerAvatarId } from '../lib/playerAvatar';
+import { isRoomId, saveRoomCodeFromLocation, takePendingRoomCode } from '../lib/roomLink';
+import { isValidAvatarId } from '../../api/_lib/avatars';
 import { achievementStyles } from "../constants/appConstants";
 import {
   getDailyChallengeConfigForDate,
@@ -191,6 +199,9 @@ export const MOTIVATIONAL_HADITHS = [
 ];
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  // Keep a room invite code from the address (/room/<code> or ?code=) before the view sync below
+  // rewrites the address to "/". It is joined once the player is logged in (joinPendingRoom).
+  useState(() => saveRoomCodeFromLocation());
   const [view, setViewState] = useState<View>(() => {
     try {
       const saved = sessionStorage.getItem('current_app_view');
@@ -533,6 +544,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [playerUsername, setPlayerUsername] = useState<string | null>(localStorage.getItem('quran_player_username'));
   const [uniquePlayerId, setUniquePlayerId] = useState<string | null>(() => localStorage.getItem('quran_unique_player_id'));
   const [playerId, setPlayerId] = useState<number | string | null>(() => localStorage.getItem('quran_player_id'));
+
+  // Players this player blocked (server: api/friends.ts blocked-list). Read at login and after
+  // every block or unblock; used to hide them from lists and to drop their room invites.
+  const [blockedPlayers, setBlockedPlayers] = useState<BlockedPlayer[]>([]);
+  const blockedPlayersRef = useRef<BlockedPlayer[]>([]);
+  useEffect(() => { blockedPlayersRef.current = blockedPlayers; }, [blockedPlayers]);
+  const refreshBlockedPlayers = useCallback(async () => {
+    if (!hasPlayerToken()) { setBlockedPlayers([]); return; }
+    const list = await fetchBlockedPlayers();
+    if (list) setBlockedPlayers(list);
+  }, []);
+  useEffect(() => {
+    if (playerId) void refreshBlockedPlayers();
+    else setBlockedPlayers([]);
+  }, [playerId, refreshBlockedPlayers]);
   const [totalPoints, setTotalPoints] = useState<number>(() => Number(localStorage.getItem('quran_total_points')) || 0);
   const [cups, setCups] = useState(() => parseInt(localStorage.getItem('quran_total_cups') || localStorage.getItem('quran_cups') || '0'));
 
@@ -799,6 +825,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeFrame, setActiveFrame] = useState<string | null>(() => localStorage.getItem('quran_active_frame'));
   const [isNameDecorated, setIsNameDecorated] = useState(() => localStorage.getItem('quran_name_decorated') === 'true');
 
+  // Preset profile picture (public/avatars, players."avatarId"); null = first letter.
+  const [avatarId, setAvatarIdState] = useState<string | null>(() => {
+    const v = localStorage.getItem('quran_avatar_id');
+    return isValidAvatarId(v) ? v : null;
+  });
+  const applyAvatarId = useCallback((value: unknown) => {
+    const id = isValidAvatarId(value) ? value : null;
+    setAvatarIdState(id);
+    if (id) localStorage.setItem('quran_avatar_id', id);
+    else localStorage.removeItem('quran_avatar_id');
+  }, []);
+
   // Determine user's active achievement
   const getActiveAchievement = () => {
     // 1. Check Seerah (Full Completion: 3 groups / 60 questions)
@@ -951,6 +989,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [passwordInput, setPasswordInput] = useState('');
   const [isRegistering, setIsRegistering] = useState(false);
   const [registrationError, setRegistrationError] = useState<string | null>(null);
+  // When the server answers 429 (too many wrong logins): the time (ms) the form may try again.
+  // Kept in memory only; the server stays the reference.
+  const [loginRetryUntil, setLoginRetryUntil] = useState<number | null>(null);
   const [hasAgreedToPrivacy, setHasAgreedToPrivacy] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [privacyModalInitialTab, setPrivacyModalInitialTab] = useState<'privacy' | 'terms'>('privacy');
@@ -989,6 +1030,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       onAccepted,
       resync: () => roomResyncRef.current('stale'),
     }));
+  };
+
+  /**
+   * The server is the judge: when its reply holds its verdict on this answer, the session tallies
+   * (score, right / wrong, the answer's line in the review) follow it. The immediate right / wrong
+   * shown on screen stays the local one; without a verdict in the reply nothing changes.
+   */
+  const applyServerVerdict = (data: any, qIndex: number, question: any, local: { isCorrect: boolean; points: number }) => {
+    const verdict = serverAnswerVerdict(data, playerName, playerUsername, qIndex);
+    const fix = verdictCorrection(verdict, local);
+    if (!fix || !verdict) return;
+    if (fix.points) setSessionScore(prev => Math.max(0, prev + fix.points));
+    if (fix.correct) {
+      setSessionCorrect(prev => Math.max(0, prev + fix.correct));
+      setSessionWrong(prev => Math.max(0, prev - fix.correct));
+    }
+    setSessionMistakes(prev => prev.map(m => (m?.challenge === question
+      ? { ...m, isFullyCorrect: verdict.isCorrect, pointsEarned: verdict.pointsEarned }
+      : m)));
   };
   const roomResyncInFlightRef = useRef(false);
   const prevParticipantsCount = useRef<number>(0);
@@ -1253,6 +1313,55 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setView('home');
   };
 
+  // Admin access from the player's own account (stage 4): the server's answer for this player.
+  const [playerAdminStatus, setPlayerAdminStatus] = useState<PlayerAdminStatus | null>(null);
+
+  /** Drops the admin token and its data, without leaving the current screen. */
+  const clearAdminSession = useCallback(() => {
+    setAdminToken(null);
+    setIsSuperAdmin(false);
+    setAdminRole('');
+    setAdminUsername('');
+    setAdminName('');
+    setAdminId(null);
+    setCanManageUsers(false);
+    clearStoredAdminSession();
+  }, []);
+
+  /** Asks the server whether this player is an admin. Any failure counts as "not an admin". */
+  const refreshPlayerAdminStatus = useCallback(async (): Promise<PlayerAdminStatus> => {
+    const status = hasPlayerToken() ? await fetchPlayerAdminStatus() : NOT_ADMIN;
+    setPlayerAdminStatus(status);
+    // A player-issued admin token is dropped once the server says this player is not an admin.
+    if (!status.admin && isPlayerAdminToken(localStorage.getItem('quran_admin_token'))) clearAdminSession();
+    return status;
+  }, [clearAdminSession]);
+
+  // After login or a restored session (and on switching accounts): ask again, and drop an admin
+  // token issued to another player.
+  useEffect(() => {
+    if (!playerId) {
+      setPlayerAdminStatus(null);
+      return;
+    }
+    const claims = readTokenClaims(localStorage.getItem('quran_admin_token'));
+    if (claims?.playerId != null && String(claims.playerId) !== String(playerId)) clearAdminSession();
+    refreshPlayerAdminStatus();
+  }, [playerId, clearAdminSession, refreshPlayerAdminStatus]);
+
+  // Stage 5: any admin request answered 401 (revoked, deleted, PIN changed, reactivated) ends
+  // the admin session once: cleared, back to the settings, short message. No retry.
+  const adminSessionEndedRef = useRef<() => void>(() => {});
+  adminSessionEndedRef.current = () => {
+    clearAdminSession();
+    setView('settings');
+    toast.error(ADMIN_SESSION_ENDED_MESSAGE);
+  };
+  useEffect(
+    () => installAdminSessionGuard(() => localStorage.getItem('quran_admin_token'), () => adminSessionEndedRef.current()),
+    []
+  );
+
   useEffect(() => {
     if (!adminToken) return;
     const verifyAdmin = async () => {
@@ -1261,7 +1370,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           headers: { 'Authorization': `Bearer ${adminToken}` }
         });
         if (res.status === 401) {
-          handleAdminLogout();
+          // Handled by the admin-session guard above.
+          return;
         } else if (res.ok) {
           const data = await res.json();
           const serverCanManage = Boolean(data.canManageUsers);
@@ -1332,12 +1442,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         if (!res.ok) {
+          const retryUntil = retryUntilFromAnswer(res.status, data);
+          if (retryUntil) {
+            setLoginRetryUntil(retryUntil);
+            return;
+          }
           setRegistrationError(data.error || data.message || 'فشلت عملية إنشاء الحساب');
           return;
         }
 
         const p = data.player;
         replacePlayerSession(data);
+        applyAvatarId(p.avatarId);
         setPlayerName(p.name);
         setPlayerUsername(p.username);
         localStorage.setItem('quran_player_name', p.name);
@@ -1368,7 +1484,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           body: JSON.stringify({
             action: 'login',
             username: cleanIdentifier,
-            password: cleanPassword
+            password: cleanPassword,
+            ...loginDeviceField()
           })
         });
 
@@ -1380,12 +1497,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         if (!res.ok) {
+          const retryUntil = retryUntilFromAnswer(res.status, data);
+          if (retryUntil) {
+            setLoginRetryUntil(retryUntil);
+            return;
+          }
           setRegistrationError(data.error || data.message || 'بيانات الدخول غير صحيحة');
           return;
         }
 
         const p = data.player;
         replacePlayerSession(data);
+        applyAvatarId(p.avatarId);
         setPlayerName(p.name);
         setPlayerUsername(p.username);
         localStorage.setItem('quran_player_name', p.name);
@@ -1963,11 +2086,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedOption, setSelectedOption] = useState<any>(null);
   const [difficulty, setDifficulty] = useState<Difficulty>((localStorage.getItem('quran_game_difficulty') as Difficulty) || 'medium');
 
-  // AI Explanation State
-  const [showExplanation, setShowExplanation] = useState(false);
-  const [isExplaining, setIsExplaining] = useState(false);
-  const [explanationText, setExplanationText] = useState('');
-
   const { width, height } = useWindowSize();
 
   const { isListening, transcript, startListening, stopListening, resetTranscript, hasRecognition } = useSpeechRecognition();
@@ -2231,14 +2349,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [view]);
 
-  // Check for 1v1 room ID in URL on mount
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const targetRoomId = params.get('roomId') || params.get('room') || params.get('code');
+  // Join the room of an invite link (kept at start, see saveRoomCodeFromLocation) once the player
+  // is logged in. The code is taken (removed) first, so it is joined once.
+  const joinPendingRoom = () => {
+    if (!playerName) return;
+    const code = takePendingRoomCode();
+    // A join code (6 letters / digits) is looked up by code; a room id (UUID) by id.
+    if (code) handleJoinV1(code, undefined, { byCode: !isRoomId(code) });
+  };
 
-    if (targetRoomId && playerName) {
-      handleJoinV1(targetRoomId);
-    }
+  useEffect(() => {
+    joinPendingRoom();
   }, [playerName]);
 
   // Deep Linking: Check for /mushaf, /challenges, /library, or other routes on mount and handle Service Worker messages
@@ -2434,6 +2555,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       if (rootSegment === 'room') {
+        if (typeof urlOrParams !== 'string') {
+          // Read from the address itself (start / back): keep the code and join it once,
+          // after login for a visitor.
+          saveRoomCodeFromLocation();
+          setIsMushafFullscreen(false);
+          setShowScores(false);
+          joinPendingRoom();
+          return;
+        }
         const targetRoomId = (cleanPath || '').split('/')[1] || params.get('roomId') || params.get('room') || params.get('code');
         if (targetRoomId) {
           setIsMushafFullscreen(false);
@@ -2802,7 +2932,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     systemSettings
   ]);
 
-  const handleJoinV1 = async (roomId: string, password?: string) => {
+  // byCode: roomId is a join code (from an invite link), not a room id. The server looks a room
+  // up by id whenever roomId is sent, so a code is sent alone.
+  const handleJoinV1 = async (roomId: string, password?: string, opts?: { byCode?: boolean }) => {
     // Entering a group room: leave daily mode first (a daily challenge left open must not turn
     // room answers into the daily completion, nor make the daily guards clear this room).
     setChallengeMode('normal');
@@ -2821,8 +2953,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'join',
-          roomId,
-          code: roomId,
+          ...(opts?.byCode ? { code: roomId } : { roomId, code: roomId }),
           player2Id: playerUsername || playerName,
           password: password ? password.trim() : undefined
         })
@@ -3828,7 +3959,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           roomId: room.id,
           playerId: playerUsername || playerName,
           questionIndex: currentChallengeIndex,
-          isCorrect: false,
+          answer: null, // skipped / time over: the server gives 0
           timestamp: Date.now()
         }));
         if (!isLastQuestion) {
@@ -3852,7 +3983,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           roomId: room.id,
           playerId: playerUsername || playerName,
           questionIndex: room.currentQuestionIndex ?? currentChallengeIndex,
-          isCorrect: false,
+          answer: null, // skipped / time over: the server gives 0
           timestamp: Date.now()
       }, () => {}); // refusals / failures: quiet re-sync
     }
@@ -4622,6 +4753,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 const hostN = (invite.hostName || '').trim().toLowerCase();
                 const hostU = (invite.hostUsername || '').trim().toLowerCase().replace(/^@+/, '');
                 if ((hostN && hostN === myName) || (hostU && hostU === myUser)) return;
+                if (isInviteFromBlocked(invite, blockedPlayersRef.current)) return;
                 setIncomingRoomInvite(invite);
               });
 
@@ -4715,6 +4847,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if ((hostN && hostN === myName) || (hostU && hostU === myUser)) {
           return;
         }
+        // Invites from a blocked player are dropped quietly.
+        if (isInviteFromBlocked(invite, blockedPlayersRef.current)) return;
         setIncomingRoomInvite(invite);
       }
     );
@@ -4975,7 +5109,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       roomId: room.id,
       playerId: playerUsername || playerName,
       progress,
-      score: forcedScore !== undefined ? forcedScore : sessionScore,
+      // No points: the server judged every answer. Only audio points (not sent per answer) still ride here.
+      ...progressScoreField(challenges, room, forcedScore !== undefined ? forcedScore : sessionScore),
       isFinished
     }));
     if (ok && data) setRoom(data);
@@ -5768,12 +5903,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             roomId: room.id,
             playerId: playerUsername || playerName,
             questionIndex: currentChallengeIndex,
-            isCorrect,
+            answer: choiceAnswer(selectedOption), // the server judges; no verdict or points sent
             awayFlag: away,
             timestamp: Date.now()
           })).then(({ data }) => {
             if (data && data.status && isCurrentRoomResponse(data)) {
               setRoom(data);
+              applyServerVerdict(data, currentChallengeIndex, currentQuestion, { isCorrect, points: isCorrect && !away ? 1 : 0 });
             }
           });
 
@@ -5792,12 +5928,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             roomId: room.id,
             playerId: playerUsername || playerName,
             questionIndex: room.currentQuestionIndex ?? currentChallengeIndex,
-            isCorrect,
+            answer: choiceAnswer(selectedOption), // the server judges; no verdict or points sent
             awayFlag: away,
             timestamp: Date.now()
         }, (data) => {
           if (data && data.status && isCurrentRoomResponse(data)) {
             setRoom(data);
+            applyServerVerdict(data, room.currentQuestionIndex ?? currentChallengeIndex, currentQuestion, { isCorrect, points: isCorrect && !away ? 1 : 0 });
             if (!isLastQ && data.currentQuestionIndex !== undefined && data.currentQuestionIndex > currentChallengeIndex) {
               resetQuestionUIState(data.currentQuestionIndex, data);
             }
@@ -5976,16 +6113,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           roomId: room.id,
           playerId: playerUsername || playerName,
           questionIndex: currentChallengeIndex,
-          isCorrect: isFullyCorrect,
+          answer: surahAnswer(surahInputs, surahBonusInput), // the server judges; no verdict or points sent
           awayFlag: away,
-          pointsEarned: questionScore,
-          basePoints: basePoints,
-          bonusPoints: bonusPoints,
-          score: newCumulativeScore,
           timestamp: Date.now()
         })).then(({ data }) => {
           if (data && data.status && isCurrentRoomResponse(data)) {
             setRoom(data);
+            applyServerVerdict(data, currentChallengeIndex, currentQuestion, { isCorrect: isFullyCorrect, points: questionScore });
           }
         });
 
@@ -6005,16 +6139,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           roomId: room.id,
           playerId: playerUsername || playerName,
           questionIndex: room.currentQuestionIndex ?? currentChallengeIndex,
-          isCorrect: isFullyCorrect,
+          answer: surahAnswer(surahInputs, surahBonusInput), // the server judges; no verdict or points sent
           awayFlag: away,
-          pointsEarned: questionScore,
-          basePoints: basePoints,
-          bonusPoints: bonusPoints,
-          score: newCumulativeScore,
           timestamp: Date.now()
       }, (data) => {
         if (data && data.status && isCurrentRoomResponse(data)) {
           setRoom(data);
+          applyServerVerdict(data, room.currentQuestionIndex ?? currentChallengeIndex, currentQuestion, { isCorrect: isFullyCorrect, points: questionScore });
           if (!isLastQ && data.currentQuestionIndex !== undefined && data.currentQuestionIndex > currentChallengeIndex) {
             resetQuestionUIState(data.currentQuestionIndex, data);
           }
@@ -6099,7 +6230,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           roomId: room.id,
           playerId: playerUsername || playerName,
           questionIndex: currentChallengeIndex,
-          isCorrect: false,
+          answer: null, // skipped / time over: the server gives 0
           timestamp: Date.now()
         })).then(({ data }) => {
           if (data && data.status && isCurrentRoomResponse(data)) {
@@ -6122,7 +6253,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           roomId: room.id,
           playerId: playerUsername || playerName,
           questionIndex: room.currentQuestionIndex ?? currentChallengeIndex,
-          isCorrect: false,
+          answer: null, // skipped / time over: the server gives 0
           timestamp: Date.now()
       }, (data) => {
         if (data && data.status && isCurrentRoomResponse(data)) {
@@ -6429,6 +6560,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         localStorage.setItem('quran_cups', String(user.cups));
       }
       applyStreakFromServer(user);
+      if (user.avatarId !== undefined) applyAvatarId(user.avatarId);
+      else if (user.id) fetchPlayerAvatarId(user.id).then(applyAvatarId);
       if (user.activeFrame !== undefined) {
         const frame = (user.activeFrame === 'seerah' || user.activeFrame === 'general') ? user.activeFrame : null;
         setActiveFrame(frame);
@@ -6550,15 +6683,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setPlayerUsername(null);
       setUniquePlayerId(null);
       setActiveFrame(null);
+      applyAvatarId(null);
       setIsNameDecorated(false);
       setShowProfileDecoration(false);
       setUserCertificates([]);
       setPendingFriendRequestsCount(0);
       friendsRealtimeService.stopPresence();
+      // Logout, deleted account or ended session: no admin access is kept.
+      setPlayerAdminStatus(null);
+      clearAdminSession();
     } catch (stateErr) {
       console.warn('[Hard Reset] State cleanup warning:', stateErr);
     }
-  }, []);
+  }, [clearAdminSession]);
 
   useEffect(() => setSessionEndedStateReset(resetPlayerState), [resetPlayerState]);
 
@@ -6577,7 +6714,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // 2. التنظيف اليدوي العنيف (Manual Storage Clearing)
     try {
-      localStorage.clear();
+      // Keeps this device's login id (matin_login_device).
+      clearLocalStorageKeepingLoginDevice();
       sessionStorage.clear();
     } catch (storageError) {
       console.error('[Hard Reset] Storage clearing error:', storageError);
@@ -6602,13 +6740,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error('تعذر تحديد الحساب الحالي.');
     }
 
+    const deviceToken = localStorage.getItem('fcm_device_token');
     const res = await fetch('/api/player-register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action: 'delete-account',
         username: identifier,
-        password: password.trim()
+        password: password.trim(),
+        // This device's push token, so the server removes it by exact match.
+        ...(deviceToken ? { deviceToken } : {})
       })
     });
 
@@ -6625,9 +6766,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Complete cleanup from state and storage
     clearPlayerSession();
+    localStorage.removeItem('fcm_device_token');
     setPlayerName(null);
     setPlayerUsername(null);
     setActiveFrame(null);
+    applyAvatarId(null);
     setIsNameDecorated(false);
     setShowProfileDecoration(false);
     setUserCertificates([]);
@@ -7108,38 +7251,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return pageVerses[0]?.surahName || '...';
   }, [pageVerses]);
 
-  const handleExplain = async () => {
-    setShowExplanation(true);
-    if (explanationText) return;
-
-    setIsExplaining(true);
-    try {
-      const ai = new GoogleGenAI((import.meta as any).env.VITE_GEMINI_API_KEY || '');
-
-      const versesList = targetVerses.map(v => `- سورة ${v.surah}: ${v.text}`).join('\n');
-      const prompt = `أنا أقوم ببناء تطبيق لحفظ القرآن الكريم وتحديداً المتشابهات.
-الآيات التالية تبدأ جميعها بـ "${KEYWORD}":
-${versesList}
-
-يرجى تقديم شرح مختصر ومفيد (في حدود 3-4 فقرات) يوضح:
-1. لماذا تتشابه هذه الآيات (السياق العام).
-2. كيف يمكن للحافظ التمييز بينها (الضوابط أو العلامات المميزة لكل سورة).
-استخدم لغة عربية فصحى مبسطة ومشجعة.`;
-
-      const response = await ai.models.generateContent({
-        model: "gemini-3-flash-preview",
-        contents: prompt,
-      });
-
-      setExplanationText(response.text || "عذراً، لم أتمكن من توليد الشرح.");
-    } catch (error) {
-      console.error("Error generating explanation:", error);
-      setExplanationText("حدث خطأ أثناء الاتصال بالذكاء الاصطناعي. يرجى المحاولة لاحقاً.");
-    } finally {
-      setIsExplaining(false);
-    }
-  };
-
   // Helpers for modals and sub-components
   const [selectedActionAyah, setSelectedActionAyah] = useState<any>(null);
   const [actionSheetPosition, setActionSheetPosition] = useState<{ x: number; y: number } | null>(null);
@@ -7263,7 +7374,36 @@ ${versesList}
   const reconnectSecondsLeft = 3;
   const handleForceReconnect = () => window.location.reload();
 
+  /**
+   * Saves the player's preset picture (null removes it). saved:false = the server does not keep
+   * pictures yet (09 SQL not run): nothing changes.
+   */
+  const savePlayerAvatar = useCallback(async (next: string | null): Promise<{ ok: boolean; saved?: boolean; error?: string }> => {
+    if (next !== null && !isValidAvatarId(next)) return { ok: false, error: 'هذه الصورة غير متاحة' };
+    try {
+      const res = await fetch('/api/player-register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'set-avatar',
+          avatarId: next,
+          currentUsername: playerUsername || undefined,
+          name: playerUsername ? undefined : playerName || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      // Only the server's own 400 message is shown; anything else gets a fixed text.
+      if (!res.ok) return { ok: false, error: res.status === 400 && typeof data?.error === 'string' ? data.error : 'تعذّر حفظ الصورة، حاول لاحقاً.' };
+      const saved = data?.saved !== false;
+      if (saved) applyAvatarId(next);
+      return { ok: true, saved };
+    } catch {
+      return { ok: false, error: 'حدث خطأ في الاتصال بالخادم، يرجى المحاولة لاحقاً.' };
+    }
+  }, [playerUsername, playerName, applyAvatarId]);
+
   const value = {
+    avatarId, savePlayerAvatar,
     // Navigation & Views
     view, setView,
     showScores, setShowScores,
@@ -7281,10 +7421,6 @@ ${versesList}
     bestScores, setBestScores,
     difficulty, setDifficulty,
     handleDifficultyChange,
-    showExplanation, setShowExplanation,
-    explanationText, setExplanationText,
-    isExplaining, setIsExplaining,
-    handleExplain,
     isSpeedMode, setIsSpeedMode,
     speedTimeLeft, setSpeedTimeLeft,
     speedQuestionTime: speedTimeLeft, setSpeedQuestionTime: setSpeedTimeLeft,
@@ -7517,6 +7653,7 @@ ${versesList}
     isRegistering, setIsRegistering,
     isAuthSubmitting: isRegistering, setIsAuthSubmitting: setIsRegistering,
     registrationError, setRegistrationError,
+    loginRetryUntil, setLoginRetryUntil,
     hasAgreedToPrivacy, setHasAgreedToPrivacy,
     handlePlayerAuth,
     handlePlayerAuthSubmit: handlePlayerAuth,
@@ -7635,6 +7772,7 @@ ${versesList}
     challengesLoading, setChallengesLoading,
     challengesError, setChallengesError,
     adminToken, setAdminToken,
+    blockedPlayers, setBlockedPlayers, refreshBlockedPlayers,
     adminRole, setAdminRole,
     isSuperAdmin, setIsSuperAdmin,
     adminUsername, setAdminUsername,
@@ -7642,7 +7780,7 @@ ${versesList}
     adminId, setAdminId,
     canManageUsers, setCanManageUsers,
     handleAdminLogin, handleAdminLogout,
-    showAdminLogin: false, setShowAdminLogin: () => { },
+    playerAdminStatus, refreshPlayerAdminStatus, clearAdminSession,
 
     // Friends, Profile & Live Invites
     uniquePlayerId, setUniquePlayerId,

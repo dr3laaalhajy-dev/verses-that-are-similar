@@ -2,11 +2,16 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import fs from 'fs';
-import { defineConfig, loadEnv, Plugin } from 'vite';
+import { defineConfig, Plugin } from 'vite';
 import dotenv from 'dotenv';
 
-dotenv.config({ path: '.env.local', override: true });
-dotenv.config({ path: '.env', override: false });
+// npm run dev:test (scripts/dev-test.mjs) sets MATIN_DEV_TEST=1 and passes the checked matin-test
+// values itself: then no .env / .env.local file is read (they point to production).
+const DEV_TEST = process.env.MATIN_DEV_TEST === '1';
+if (!DEV_TEST) {
+  dotenv.config({ path: '.env.local', override: true });
+  dotenv.config({ path: '.env', override: false });
+}
 
 
 function apiServerPlugin(): Plugin {
@@ -153,13 +158,11 @@ function apiServerPlugin(): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, '.', '');
+export default defineConfig(() => {
   return {
+    // dev:test: the browser gets VITE_* only from the checked environment, never from .env files.
+    ...(DEV_TEST ? { envDir: path.resolve(__dirname, 'scripts/dev-test') } : {}),
     plugins: [react(), tailwindcss(), apiServerPlugin()],
-    define: {
-      'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
-    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

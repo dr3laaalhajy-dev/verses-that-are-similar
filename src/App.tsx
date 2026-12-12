@@ -4,7 +4,7 @@ import { AppRouter } from './routes/AppRouter';
 import { MainLayout } from './components/layout/MainLayout';
 import { GlobalOverlays } from './components/common/GlobalOverlays';
 import AdminDashboard from './components/Admin/AdminDashboard';
-import AdminLogin from './components/Admin/AdminLogin';
+import { canUseSavedAdminToken } from './lib/adminAccess';
 import { useRouter } from './services/router';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 
@@ -88,10 +88,25 @@ function AppContent() {
     };
   }, []);
 
+  // Stage 6: the dashboard opens only with this player's own unexpired admin token. Otherwise
+  // (no token, an old-login token, another player's, expired) there is no login screen here:
+  // the session is cleared and the player goes to the settings (or home when signed out).
+  // The only way in: settings, "لوحة الإدارة".
+  const adminAllowed = app.view === 'admin' && canUseSavedAdminToken(app.adminToken, app.playerId);
+  // No dependency list on purpose: on a reload of /admin the address handler in AppContext runs
+  // after this effect and sets 'admin' again in the same batch, so this must check after every
+  // render until the view has really left 'admin' (then it does nothing).
+  useEffect(() => {
+    if (app.view !== 'admin' || adminAllowed) return;
+    if (app.adminToken || localStorage.getItem('quran_admin_token')) app.clearAdminSession();
+    app.setView(app.playerId ? 'settings' : 'home');
+  });
+
   if (app.view === 'admin') {
+    if (!adminAllowed) return null;
     return (
       <div className="relative z-10 w-full min-h-screen">
-        {app.adminToken ? (
+        {app.adminToken && (
           <AdminDashboard
             token={app.adminToken}
             isSuperAdmin={app.isSuperAdmin}
@@ -112,11 +127,6 @@ function AppContent() {
               app.fetchChallenges();
               app.fetchCompletionChallenges();
             }}
-          />
-        ) : (
-          <AdminLogin
-            onLogin={app.handleAdminLogin}
-            onBack={() => app.setView('home')}
           />
         )}
       </div>

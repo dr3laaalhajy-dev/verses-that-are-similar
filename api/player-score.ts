@@ -7,6 +7,7 @@ import { findPlayerRow, toSafePlayer } from './_lib/playerSecurity.js';
 import { enforcePlayerActor, type ActorSpec } from './_lib/playerAuth.js';
 import { dailyActivityUpdate, hasStreakColumns, isDailyActivityBody, selectWithStreakColumns, shownStreak } from './_lib/playerStreak.js';
 import { streakDayOf } from './_lib/streakDay.js';
+import { attachAvatarIds } from './_lib/playerAvatar.js';
 
 /**
  * Security sprint C1a — server rules for POST /api/player-score.
@@ -72,10 +73,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         if (error) throw error;
         const today = streakDayOf();
+        // Preset pictures (09 SQL); unchanged rows when the column is missing.
+        const withAvatars = await attachAvatarIds(supabaseAdmin, players);
 
         const playerMap = new Map<string, LeaderboardUser>();
 
-        for (const player of (players || [])) {
+        for (const player of withAvatars) {
           if (player.isBlocked) continue;
           const normalized = (player.name || '').trim().toLowerCase();
           if (!normalized) continue;
@@ -101,7 +104,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               generalCompleted: player.generalCompleted,
               quranCompleted: player.quranCompleted,
               activeFrame: (player.activeFrame === 'seerah' || player.activeFrame === 'general') ? player.activeFrame : null,
-              equippedNameColor: player.equippedNameColor
+              equippedNameColor: player.equippedNameColor,
+              avatarId: player.avatarId ?? null
             });
           } else {
             const existing = playerMap.get(normalized)!;

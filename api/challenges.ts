@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { supabaseAdmin } from './_lib/supabaseAdmin.js'
-import { verifyAdminToken } from './_lib/jwt.js'
+import { authenticateAdminRequest } from './_lib/adminAuth.js'
 
 const mapChallenges = (challenges: any[]) => 
   (challenges || []).map(c => {
@@ -24,16 +24,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const id = req.query.id as string | undefined;
 
   if (id) {
-    const authHeader = req.headers.authorization
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    // Admin token checked against the admins table (not revoked, current token_version).
+    if (!(await authenticateAdminRequest(req)).ok) {
       return res.status(401).json({ message: 'Unauthorized' })
-    }
-
-    const token = authHeader.split(' ')[1]
-    try {
-      verifyAdminToken(token)
-    } catch (err) {
-      return res.status(401).json({ message: 'Invalid token' })
     }
 
     // Protected PUT
@@ -172,16 +165,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // Protected POST (Admin Only)
   if (req.method === 'POST') {
-    const authHeader = req.headers.authorization
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    // Admin token checked against the admins table (not revoked, current token_version).
+    if (!(await authenticateAdminRequest(req)).ok) {
       return res.status(401).json({ message: 'Unauthorized' })
-    }
-
-    const token = authHeader.split(' ')[1]
-    try {
-      verifyAdminToken(token)
-    } catch (err) {
-      return res.status(401).json({ message: 'Invalid token' })
     }
 
     const { keyword, verses, category, level, type, audioUrl, options, correctText } = req.body

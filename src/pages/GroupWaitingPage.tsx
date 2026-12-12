@@ -14,6 +14,8 @@ import { supabase } from '../services/supabase';
 import { joinRoomChannel } from '../lib/roomChannel';
 import { GroupGuideButton } from '../components/GroupGuideModal';
 import { useApp, toast } from '../contexts/AppContext';
+import { withoutBlocked } from '../lib/playerBlocks';
+import { PlayerAvatar } from '../components/common/PlayerAvatar';
 
 export interface FriendInviteStateItem {
   status: 'idle' | 'sent' | 'declined' | 'accepted';
@@ -584,7 +586,8 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
   const participantsUsernames = activeParticipants.map((p: any) => (p?.username || '').trim().toLowerCase().replace(/^@+/, ''));
   const participantsIds = activeParticipants.map((p: any) => String(p?.id || ''));
 
-  const onlineFriends = friendsList.filter(f => {
+  // Blocked players are never offered (the server refuses the invite too).
+  const onlineFriends = withoutBlocked(friendsList, app?.blockedPlayers || []).filter(f => {
     const isOnline = friendsRealtimeService.isPlayerOnline(f);
     const fName = (f.name || '').trim().toLowerCase();
     const fUser = (f.username || '').trim().toLowerCase().replace(/^@+/, '');
@@ -616,6 +619,13 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
             roomId: room.id  // allows backend to pardon kicked player if host re-invites
           })
         });
+
+        // Refused (for example a block either way): a plain message, and no invite is sent.
+        if (checkRes.status === 403) {
+          const refused = await checkRes.json().catch(() => ({}));
+          toast.error(refused?.message || 'لا يمكن إرسال الطلب');
+          return;
+        }
 
         if (checkRes.status === 429) {
           const errData = await checkRes.json();
@@ -816,8 +826,8 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
                           >
                             <div className="flex items-center gap-2 min-w-0">
                               <div className="relative shrink-0">
-                                <div className="w-7 h-7 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-xs flex items-center justify-center">
-                                  {(friend.name || 'ل').charAt(0).toUpperCase()}
+                                <div className="w-7 h-7 rounded-full overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-xs flex items-center justify-center">
+                                  <PlayerAvatar avatarId={friend.avatarId} name={friend.name} />
                                 </div>
                                 <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border border-white dark:border-slate-800" />
                               </div>

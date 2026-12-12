@@ -1,6 +1,8 @@
 import React, { useEffect } from "react";
 import { motion } from "framer-motion";
 import { Trophy, RotateCcw, Users, Sparkles } from "lucide-react";
+import { PlayerAvatar } from '../components/common/PlayerAvatar';
+import { GuideButton } from '../components/guide/GuideModal';
 
 export interface LeaderboardPageProps {
   setShowCosmeticStore?: (show: boolean) => void;
@@ -68,6 +70,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
                       </div>
 
                       <div className="flex items-center gap-2">
+                        <GuideButton topicId="points" />
                         <button
                           onClick={() => syncLeaderboard()}
                           disabled={isSyncing}
@@ -213,8 +216,8 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
                                 {/* Avatar & Frame */}
                                 <div className="relative group shrink-0 flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10">
                                   {/* Inner Avatar */}
-                                  <div className="relative z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-white font-black text-xs sm:text-sm bg-gradient-to-br from-brand-emerald to-emerald-700 shadow-xs border border-white/60">
-                                    {(player.name || '').trim().charAt(0).toUpperCase()}
+                                  <div className="relative z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full overflow-hidden flex items-center justify-center text-white font-black text-xs sm:text-sm bg-gradient-to-br from-brand-emerald to-emerald-700 shadow-xs border border-white/60">
+                                    <PlayerAvatar avatarId={player.avatarId} name={player.name} fallback="" />
                                   </div>
 
                                   {/* Frame / Achievement Decoration */}
@@ -299,7 +302,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
 
                                 {/* 3. Streak Count (🔥) */}
                                 <div
-                                  title="عدد الشعلات / أيام الدخول المتتالية"
+                                  title="عدد الشعلات / أيام حل التحدي اليومي المتتالية"
                                   className="flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg sm:rounded-xl bg-orange-50 dark:bg-orange-950/40 border border-orange-200/80 dark:border-orange-800/60 text-orange-800 dark:text-orange-200 shadow-xs"
                                 >
                                   <span className="text-xs sm:text-sm leading-none">🔥</span>

@@ -5,7 +5,10 @@ import { supabaseAdmin } from './_lib/supabaseAdmin.js';
 import { isUsableLookupValue, escapeLikePattern, searchContains } from './_lib/playerSecurity.js';
 import { enforcePlayerActor, getActingPlayer, rejectUnlistedAction, type ActorSpec } from './_lib/playerAuth.js';
 import { badgeStreak, selectWithStreakColumns, withShownStreak } from './_lib/playerStreak.js';
+import { attachAvatarIds } from './_lib/playerAvatar.js';
+import { isValidAvatarId } from './_lib/avatars.js';
 import { decideKhatmaPages, khatmaSummary, utcDay, type KhatmaRow } from './_lib/khatma.js';
+import { SAFETY_ACTIONS, handleSafetyAction, isBlockedBetween, MSG as SAFETY_MSG } from './_lib/playerSafety.js';
 
 // Actions that act on behalf of a player (REQUIRE_PLAYER_TOKEN on): the acting player comes from
 // the token and these fields (naming the actor, never the other player) must match it.
@@ -206,6 +209,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const action = (req.query.action || req.body?.action || 'list') as string;
 
+  // Report and block (api/_lib/playerSafety.ts): always with the player's session.
+  if (SAFETY_ACTIONS.has(action)) return handleSafetyAction(action, req, res);
+
   if (rejectUnlistedAction(action, ACTOR_SPECS, PUBLIC_ACTIONS, res)) return;
 
   if (Object.prototype.hasOwnProperty.call(ACTOR_SPECS, action)) {
@@ -296,7 +302,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         'id, name, username, uniquePlayerId, points, cups, streak, activeFrame, equippedNameColor, seerahCompleted, generalCompleted, quranCompleted',
         searchPlayers
       );
-      const players: any[] | null = found.data ? found.data.map(p => withShownStreak(p)) : null;
+      const players: any[] | null = found.data ? await attachAvatarIds(supabaseAdmin, found.data.map(p => withShownStreak(p))) : null;
       const error: any = found.error;
       if (error) {
         console.warn('[Friends Search] Error:', error.message);
@@ -352,6 +358,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (requester.id === target.id) {
         return res.status(400).json({ error: 'لا يمكنك إرسال طلب صداقة لنفسك' });
+      }
+
+      // A block either way: a plain refusal that does not say there is a block.
+      if (await isBlockedBetween(requester.id, target.id)) {
+        return res.status(403).json({ error: SAFETY_MSG.cannotSend });
       }
 
       // Check existing relationship
@@ -534,7 +545,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .in('id', Array.from(otherPlayerIds))
         );
 
-        (players || []).forEach((p: any) => playerMap.set(p.id, withShownStreak(p)));
+        (await attachAvatarIds(supabaseAdmin, players)).forEach((p: any) => playerMap.set(p.id, withShownStreak(p)));
       }
 
       const friends: any[] = [];
@@ -781,6 +792,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           bestStreak: streakForBadge,
           activeFrame: target.activeFrame,
           equippedNameColor: target.equippedNameColor,
+          avatarId: isValidAvatarId(target.avatarId) ? target.avatarId : null,
           seerahCompleted: target.seerahCompleted || false,
           generalCompleted: target.generalCompleted || false,
           quranCompleted: target.quranCompleted || false,

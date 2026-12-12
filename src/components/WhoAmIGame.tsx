@@ -735,6 +735,7 @@ export default function WhoAmIGame({
           <RoomPlayerAvatar
             key={pIdStr}
             name={p.name}
+            avatarId={(p as any).avatarId}
             isMe={isMe}
             isWithdrawn={false}
             hasAns={hasAns}

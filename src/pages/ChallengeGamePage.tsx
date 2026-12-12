@@ -834,6 +834,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
               <RoomPlayerAvatar
                 key={pId}
                 name={p.name || p.username}
+                avatarId={p.avatarId}
                 isMe={isMe}
                 isWithdrawn={isWithdrawn}
                 hasAns={hasAns}

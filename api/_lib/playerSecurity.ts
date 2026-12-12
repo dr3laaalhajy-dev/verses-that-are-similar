@@ -87,6 +87,7 @@ export const SAFE_PLAYER_FIELDS = [
   'quranCompleted',
   'activeFrame',
   'equippedNameColor',
+  'avatarId',
   'ownedCosmetics',
   'powerUps',
   'isBlocked',

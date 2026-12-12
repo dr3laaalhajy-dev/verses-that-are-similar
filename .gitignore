@@ -6,6 +6,10 @@ coverage/
 *.log
 .env*
 !.env.example
+!.env.test.local.example
+# Real local env files, never committed (matin-test keys live in .env.test.local)
+.env.test.local
+.env.local
 
 /src/generated/prisma
 .vercel

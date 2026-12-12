@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
-const LAYOUT = read('../src/components/layout/MainLayout.tsx');
+// The form moved from MainLayout to WelcomeGate (welcome-screen).
+const LAYOUT = read('../src/components/auth/WelcomeGate.tsx');
 
 describe('show/hide password in the player login form', () => {
   test('the field switches between password and text', () => {
@@ -29,8 +30,10 @@ describe('show/hide password in the player login form', () => {
   });
 
   test('hidden again on submit and when the form opens again', () => {
-    assert.match(LAYOUT, /onSubmit=\{\(e\) => \{\s*setShowLoginPassword\(false\);\s*return app\.handlePlayerAuth\(e\);/);
-    assert.match(LAYOUT, /useEffect\(\(\) => \{\s*setShowLoginPassword\(false\);\s*\}, \[isAuthModalOpen, app\.playerAuthMode\]\)/);
+    // The form's onSubmit handler hides it before sending (login-cleanup).
+    assert.match(LAYOUT, /onSubmit=\{onSubmit\}/);
+    assert.match(LAYOUT, /const onSubmit = [\s\S]*?setShowLoginPassword\(false\);[\s\S]*?await app\.handlePlayerAuth\(e\);/);
+    assert.match(LAYOUT, /useEffect\(\(\) => \{\s*setShowLoginPassword\(false\);[\s\S]*?\}, \[isAuthModalOpen, app\.playerAuthMode\]\)/);
   });
 
   test('the password is never logged', () => {

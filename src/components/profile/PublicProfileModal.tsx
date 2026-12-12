@@ -2,13 +2,18 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, UserPlus, UserCheck, Award, BookOpen, Flame, Trophy,
-  Star, Copy, Check, Shield, Sparkles, UserMinus, Loader2, CheckCircle2, Lock
+  Star, Copy, Check, Shield, Sparkles, UserMinus, Loader2, CheckCircle2, Lock, Flag, Ban, Clock
 } from 'lucide-react';
 import { CertificateModal } from '../CertificateModal';
 import { CompletedAchievement } from '../../services/milestoneProgressService';
 import { useAchievements } from '../../hooks/useAchievements';
 import { supabase } from '../../services/supabase';
+import { PlayerAvatar } from '../common/PlayerAvatar';
+import { fetchPlayerAvatarId } from '../../lib/playerAvatar';
 import { badgeStreak, withShownStreak, withStreakColumnsFallback } from '../../utils/streakDay';
+import { useApp } from '../../contexts/AppContext';
+import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
+import { BlockSheet, ReportSheet } from './PlayerSafetySheets';
 
 export interface PublicProfileModalProps {
   isOpen: boolean;
@@ -41,6 +46,11 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   const [copiedId, setCopiedId] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedCertificate, setSelectedCertificate] = useState<any>(null);
+  // Report and block (other players only): which sheet is open over the card.
+  const [safetySheet, setSafetySheet] = useState<'report' | 'block' | null>(null);
+  const app = useApp();
+  const blockedPlayers: BlockedPlayer[] = app?.blockedPlayers || [];
+  useEffect(() => { if (!isOpen) setSafetySheet(null); }, [isOpen]);
 
   // Body scroll lock when modal is open
   useEffect(() => {
@@ -184,6 +194,11 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         }
       } catch (apiErr) {
         console.warn('[PublicProfileModal] Profile API fallback to direct data:', apiErr);
+      }
+
+      // Preset picture: the profile API sends it; else one small direct read (null if 09 SQL not run).
+      if (fetchedPlayer && fetchedPlayer.avatarId === undefined) {
+        fetchedPlayer = { ...fetchedPlayer, avatarId: (await fetchPlayerAvatarId(fetchedPlayer.id)) ?? (targetPlayer as any).avatarId ?? null };
       }
 
       // Merge and set profile data
@@ -488,6 +503,23 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   const khatma = profileData?.khatma;
   const friendshipStatus = profileData?.friendshipStatus || 'NONE';
   const activeFrame = player?.activeFrame;
+  const safetyTargetId = Number(player?.id ?? targetPlayer?.id);
+  const canReportOrBlock = !isSelf && !loading && Number.isSafeInteger(safetyTargetId) && safetyTargetId > 0;
+  const isTargetBlocked = canReportOrBlock && isBlockedPlayer({ id: safetyTargetId, username: player?.username, uniquePlayerId: player?.uniquePlayerId }, blockedPlayers);
+  const onBlockChanged = (nowBlocked: boolean) => {
+    if (nowBlocked) {
+      // The server removed the friendship and pending requests between them.
+      app?.setBlockedPlayers?.((prev: BlockedPlayer[]) => [
+        ...prev.filter((b) => b.id !== safetyTargetId),
+        { id: safetyTargetId, name: player?.name || '', username: player?.username || '', uniquePlayerId: player?.uniquePlayerId || null },
+      ]);
+      setProfileData((prev: any) => (prev ? { ...prev, friendshipStatus: 'NONE', friendshipId: null } : prev));
+    } else {
+      app?.setBlockedPlayers?.((prev: BlockedPlayer[]) => prev.filter((b) => b.id !== safetyTargetId));
+    }
+    void app?.refreshBlockedPlayers?.();
+    if (onFriendshipStatusChange) onFriendshipStatusChange();
+  };
 
   return (
     <AnimatePresence>
@@ -517,15 +549,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
             {/* Perfectly centered circular avatar with thick white border & soft shadow */}
             <div className="relative w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center mb-2">
               <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-br from-emerald-600 via-teal-700 to-emerald-900 text-white font-black text-3xl sm:text-4xl flex items-center justify-center border-4 border-white dark:border-slate-800 shadow-md relative overflow-hidden">
-                {player?.avatarUrl || player?.image ? (
-                  <img
-                    src={player.avatarUrl || player.image}
-                    alt={player?.name || 'صورة اللاعب'}
-                    className="w-full h-full object-cover rounded-full"
-                  />
-                ) : (
-                  <span>{(player?.name || 'ل').charAt(0).toUpperCase()}</span>
-                )}
+                <PlayerAvatar avatarId={player?.avatarId ?? (targetPlayer as any)?.avatarId} name={player?.name} />
               </div>
 
               {/* Achievement Frame Overlay (Scaled to fit without clipping) */}
@@ -740,7 +764,12 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
                 {/* Friendship Action Buttons: Proportional, responsive & balanced */}
                 <div className="pt-1">
-                  {isSelf ? (
+                  {isTargetBlocked ? (
+                    <div data-profile-blocked className="w-full py-2.5 px-4 bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl text-center text-xs font-bold text-gray-600 dark:text-slate-300 flex items-center justify-center gap-1.5">
+                      <Ban className="w-4 h-4 text-red-600" />
+                      <span>حظرت هذا اللاعب</span>
+                    </div>
+                  ) : isSelf ? (
                     <div className="w-full py-2.5 px-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 rounded-xl text-center text-xs font-bold text-emerald-800 dark:text-emerald-200 flex items-center justify-center gap-1.5">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                       <span>هذا حسابك الشخصي</span>
@@ -763,7 +792,8 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                     </div>
                   ) : friendshipStatus === 'PENDING_SENT' ? (
                     <div className="w-full py-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl text-center text-xs font-bold text-amber-800 dark:text-amber-200 flex items-center justify-center gap-1.5">
-                      <span>تم إرسال طلب الصداقة ⏳</span>
+                      <Clock className="w-4 h-4" />
+                      <span>تم إرسال طلب الصداقة</span>
                     </div>
                   ) : friendshipStatus === 'PENDING_RECEIVED' ? (
                     <div className="flex items-center gap-2">
@@ -796,10 +826,44 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                       <span>إضافة كصديق</span>
                     </button>
                   )}
+                  {canReportOrBlock && (
+                    <div className="flex items-center justify-center gap-2 mt-2" data-profile-safety>
+                      <button
+                        type="button"
+                        onClick={() => setSafetySheet('report')}
+                        className="flex-1 py-2 rounded-xl border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Flag className="w-3.5 h-3.5" />
+                        <span>إبلاغ</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSafetySheet('block')}
+                        className="flex-1 py-2 rounded-xl border border-red-200 dark:border-red-900/60 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Ban className="w-3.5 h-3.5" />
+                        <span>{isTargetBlocked ? 'إلغاء الحظر' : 'حظر'}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </>
             )}
           </div>
+          {canReportOrBlock && safetySheet === 'report' && (
+            <ReportSheet
+              target={{ id: safetyTargetId, name: player?.name, username: player?.username }}
+              onClose={() => setSafetySheet(null)}
+            />
+          )}
+          {canReportOrBlock && safetySheet === 'block' && (
+            <BlockSheet
+              target={{ id: safetyTargetId, name: player?.name, username: player?.username }}
+              isBlocked={isTargetBlocked}
+              onClose={() => setSafetySheet(null)}
+              onChanged={onBlockChanged}
+            />
+          )}
         </motion.div>
 
         {/* النافذة المنبثقة المستقلة لعرض الشهادة بكامل فخامتها (CertificateModal) */}

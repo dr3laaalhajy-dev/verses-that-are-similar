@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { verifyAdminToken } from './jwt.js'
+import { authenticateAdminRequest } from './adminAuth.js'
 import { supabaseAdmin } from './supabaseAdmin.js'
 
 export interface VersionControlData {
@@ -45,28 +45,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // 2. POST / PUT: Founder / Admin update
   if (req.method === 'POST' || req.method === 'PUT') {
-    const authHeader = req.headers.authorization
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ message: 'غير مصرح: يرجى تسجيل الدخول' })
-    }
-
-    const token = authHeader.split(' ')[1]
-    let decoded: any
-    try {
-      decoded = verifyAdminToken(token)
-    } catch (err) {
+    const auth = await authenticateAdminRequest(req)
+    if (!auth.ok) {
       return res.status(401).json({ message: 'انتهت صلاحية الجلسة' })
     }
-
-    const { data: currentAdmin } = await supabaseAdmin
-      .from('admins')
-      .select('*')
-      .eq('id', decoded.adminId)
-      .maybeSingle()
-
-    if (!currentAdmin) {
-      return res.status(401).json({ message: 'المشرف غير موجود' })
-    }
+    const currentAdmin = auth.admin
 
     const {
       latestAndroidVersionCode,

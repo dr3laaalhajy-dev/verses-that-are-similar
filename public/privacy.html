@@ -17,11 +17,11 @@
       --primary-accent: #10b981;
       --gold: #d97706;
       --gold-light: #f59e0b;
-      --bg: #f8fafc;
+      --bg: #f7f3e8;
       --card-bg: #ffffff;
-      --text-main: #0f172a;
-      --text-muted: #475569;
-      --border: #e2e8f0;
+      --text-main: #1c1917;
+      --text-muted: #44403c;
+      --border: #e7e0cc;
     }
 
     * {
@@ -38,114 +38,133 @@
       padding: 0;
     }
 
+    /* Thin green header: logo beside the title */
     .header {
-      background: linear-gradient(135deg, #064e3b 0%, #065f46 50%, #047857 100%);
+      background: var(--primary);
       color: white;
-      padding: 48px 20px;
-      text-align: center;
-      position: relative;
-      box-shadow: 0 10px 25px -5px rgba(6, 78, 59, 0.2);
+      padding: 16px;
     }
 
     .header-content {
-      max-width: 800px;
+      max-width: 900px;
       margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
     }
 
     .logo-img {
-      width: 90px;
-      height: 90px;
-      border-radius: 24px;
+      width: 56px;
+      height: 56px;
+      flex-shrink: 0;
+      border-radius: 16px;
       background: white;
-      padding: 8px;
-      box-shadow: 0 10px 20px rgba(0,0,0,0.15);
-      margin-bottom: 16px;
-      display: inline-block;
+      padding: 6px;
+      object-fit: contain;
+    }
+
+    .header-text {
+      min-width: 0;
     }
 
     .header h1 {
-      font-size: 32px;
-      font-weight: 900;
-      margin-bottom: 8px;
-      letter-spacing: -0.5px;
+      font-size: 22px;
+      font-weight: 800;
+      line-height: 1.35;
     }
 
-    .header p {
-      font-size: 16px;
+    .header-sub {
+      font-size: 12px;
+      line-height: 1.5;
       color: #a7f3d0;
       font-weight: 500;
     }
 
-    .badge {
-      display: inline-block;
-      background: rgba(255, 255, 255, 0.15);
-      backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      padding: 6px 16px;
-      border-radius: 50px;
-      font-size: 13px;
-      font-weight: 700;
-      color: #fef3c7;
-      margin-top: 14px;
+    .header-sub-en {
+      display: block;
+      direction: ltr;
+      text-align: right;
+      font-size: 11px;
+      color: #6ee7b7;
     }
 
     .container {
       max-width: 900px;
-      margin: -24px auto 60px;
+      margin: 16px auto 48px;
       padding: 0 16px;
     }
 
+    /* Tabs: 4 in a row, a 2x2 grid on small screens; nothing hides off screen */
     .nav-tabs {
-      display: flex;
-      gap: 8px;
-      background: #e2e8f0;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      background: white;
+      border: 0.5px solid var(--border);
       padding: 6px;
-      border-radius: 16px;
-      margin-bottom: 24px;
-      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
-      overflow-x: auto;
+      border-radius: 18px;
+      margin-bottom: 16px;
     }
 
     .nav-btn {
-      flex: 1;
-      padding: 12px 16px;
+      padding: 10px 8px;
       border: none;
       background: transparent;
-      color: var(--text-muted);
-      font-size: 15px;
-      font-weight: 800;
+      color: #57534e;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.4;
       border-radius: 12px;
       cursor: pointer;
-      transition: all 0.2s ease;
+      transition: background-color 0.2s ease, color 0.2s ease;
       text-align: center;
-      white-space: nowrap;
+    }
+
+    .nav-btn:hover {
+      background: #faf8f2;
+    }
+
+    .nav-btn:focus-visible {
+      outline: 2px solid var(--primary-light);
+      outline-offset: 2px;
     }
 
     .nav-btn.active {
-      background: white;
-      color: var(--primary);
-      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      background: var(--primary);
+      color: white;
+    }
+
+    @media (max-width: 640px) {
+      .nav-tabs {
+        grid-template-columns: repeat(2, 1fr);
+      }
     }
 
     .card {
       background: var(--card-bg);
-      border-radius: 24px;
-      border: 1px solid var(--border);
-      padding: 32px;
-      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.04);
-      margin-bottom: 24px;
+      border-radius: 20px;
+      border: 0.5px solid var(--border);
+      padding: 20px;
+      margin-bottom: 12px;
+    }
+
+    @media (min-width: 641px) {
+      .card {
+        padding: 28px;
+      }
     }
 
     .section-title {
-      font-size: 20px;
+      font-size: 18px;
       font-weight: 800;
       color: var(--primary);
       display: flex;
       align-items: center;
       gap: 10px;
-      margin-bottom: 16px;
-      border-bottom: 2px solid #ecfdf5;
+      margin-bottom: 12px;
+      border-bottom: 1px solid #ecfdf5;
       padding-bottom: 8px;
+      line-height: 1.5;
     }
 
     p, li {
@@ -181,70 +200,75 @@
       border-color: #fecaca;
     }
 
-    .highlight-box strong {
+    /* Only the box heading sits on its own line; bold words in the text stay inline */
+    .highlight-box > strong:first-child {
       color: var(--primary);
       display: block;
       margin-bottom: 6px;
       font-size: 16px;
     }
 
-    .highlight-box.warning strong {
+    .highlight-box.warning > strong:first-child {
       color: #b45309;
     }
 
-    .highlight-box.danger strong {
+    .highlight-box.danger > strong:first-child {
       color: #b91c1c;
     }
 
-    .contact-card {
-      background: linear-gradient(135deg, #064e3b 0%, #0f172a 100%);
-      color: white;
-      border-radius: 20px;
-      padding: 28px;
-      text-align: center;
-      margin-top: 24px;
-      box-shadow: 0 10px 25px -5px rgba(6, 78, 59, 0.25);
-    }
-
-    .contact-card h3 {
-      font-size: 20px;
-      font-weight: 800;
-      color: white;
+    /* Contact: a plain part of its card, one padding */
+    .contact-section h3 {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.6;
       margin-bottom: 10px;
     }
 
-    .contact-card p {
-      color: #a7f3d0;
-      font-size: 15px;
+    .contact-section p {
+      margin-bottom: 6px;
+    }
+
+    .contact-section .copyright {
+      font-size: 13px;
+      color: #78716c;
+      margin-top: 12px;
     }
 
     .contact-link {
       display: inline-block;
       direction: ltr;
-      color: var(--primary);
-      font-weight: 800;
+      color: white;
+      font-weight: 700;
       text-decoration: none;
-      font-size: 16px;
-      padding: 10px 22px;
-      background: white;
-      border-radius: 14px;
-      margin: 12px 0 16px;
-      transition: all 0.2s ease;
-      box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+      font-size: 15px;
+      padding: 8px 18px;
+      background: var(--primary);
+      border-radius: 12px;
+      margin: 6px 0 12px;
+      transition: background-color 0.2s ease;
     }
 
     .contact-link:hover {
-      background: #fef3c7;
-      color: #92400e;
-      transform: translateY(-2px);
+      background: #065f46;
     }
 
     .footer {
       text-align: center;
-      padding: 30px 20px;
-      color: var(--text-muted);
+      padding: 24px 20px;
+      color: #78716c;
       font-size: 14px;
-      border-top: 1px solid var(--border);
+      border-top: 0.5px solid var(--border);
+    }
+
+    .footer p {
+      color: #78716c;
+      margin-bottom: 4px;
+    }
+
+    .footer-en {
+      direction: ltr;
+      font-size: 13px;
     }
 
     .en-section {
@@ -252,11 +276,22 @@
       text-align: left;
     }
     .en-section .section-title {
-      border-bottom: 2px solid #ecfdf5;
+      border-bottom: 1px solid #ecfdf5;
     }
     .en-section ul {
       padding-left: 24px;
       padding-right: 0;
+    }
+
+    .last-updated {
+      font-size: 13px;
+      color: #78716c;
+      font-weight: 600;
+      margin: 0 4px 10px;
+    }
+
+    .card .last-updated {
+      margin: -4px 0 10px;
     }
 
     .hidden {
@@ -269,23 +304,28 @@
   <header class="header">
     <div class="header-content">
       <img src="/logo.webp" alt="شعار تطبيق متين" class="logo-img">
-      <h1>تطبيق متين للقرآن الكريم (Mateen)</h1>
-      <p>سياسة الخصوصية وشروط الاستخدام الرسمية | Privacy Policy & Terms of Service</p>
-      <div class="badge">تطبيق آمن 100% وخالٍ تماماً من الإعلانات | معتمد لجميع الأعمار</div>
+      <div class="header-text">
+        <h1>تطبيق متين للقرآن الكريم</h1>
+        <p class="header-sub">
+          سياسة الخصوصية وشروط الاستخدام الرسمية
+          <span class="header-sub-en">Mateen &middot; Privacy Policy &amp; Terms of Service</span>
+        </p>
+      </div>
     </div>
   </header>
 
   <div class="container">
     <!-- Tabs Navigation -->
-    <div class="nav-tabs">
-      <button class="nav-btn active" onclick="switchTab('ar-privacy')">سياسة الخصوصية</button>
-      <button class="nav-btn" onclick="switchTab('ar-terms')">شروط الاستخدام</button>
-      <button class="nav-btn" onclick="switchTab('deletion')">حذف الحساب والبيانات</button>
-      <button class="nav-btn" onclick="switchTab('en-policy')">English (Google Play)</button>
+    <div class="nav-tabs" role="tablist" aria-label="أقسام الصفحة">
+      <button type="button" class="nav-btn active" role="tab" id="btn-ar-privacy" aria-controls="tab-ar-privacy" aria-selected="true" tabindex="0" data-tab="ar-privacy">سياسة الخصوصية</button>
+      <button type="button" class="nav-btn" role="tab" id="btn-ar-terms" aria-controls="tab-ar-terms" aria-selected="false" tabindex="-1" data-tab="ar-terms">شروط الاستخدام</button>
+      <button type="button" class="nav-btn" role="tab" id="btn-deletion" aria-controls="tab-deletion" aria-selected="false" tabindex="-1" data-tab="deletion">حذف الحساب والبيانات</button>
+      <button type="button" class="nav-btn" role="tab" id="btn-en-policy" aria-controls="tab-en-policy" aria-selected="false" tabindex="-1" data-tab="en-policy">English (Google Play)</button>
     </div>
 
     <!-- Tab 1: Arabic Privacy Policy -->
-    <div id="tab-ar-privacy" class="tab-pane">
+    <div id="tab-ar-privacy" class="tab-pane" role="tabpanel" aria-labelledby="btn-ar-privacy">
+      <p class="last-updated">آخر تحديث: 12 ديسمبر 2026</p>
       <div class="card">
         <h2 class="section-title">
           <span>١. مقدمة ونبذة عن التطبيق</span>
@@ -304,8 +344,14 @@
         </h2>
         <ul>
           <li><strong>الاسم واسم المستخدم:</strong> لحفظ حسابك، سجل إنجازاتك، نقاطك، والتنافس الشريف في لوحة المتصدرين.</li>
-          <li><strong>كلمة المرور:</strong> مشفرة بالكامل لحماية حسابك وتمكينك من تسجيل الدخول والمتابعة من أجهزتك المختلفة.</li>
+          <li><strong>كلمة المرور:</strong> تُخزَّن بصيغة مشفّرة لحماية حسابك وتمكينك من تسجيل الدخول والمتابعة من أجهزتك المختلفة.</li>
+          <li><strong>البلاغات والحظر:</strong> عند إبلاغك عن لاعب نحفظ معرّفك ومعرّف اللاعب المُبلَّغ عنه وسبب البلاغ والملاحظة التي تكتبها ووقت البلاغ، ونحفظ قائمة اللاعبين الذين حظرتهم. تُستعمل هذه البيانات للإشراف فقط، ولا يُعرض شيء منها للاعب المُبلَّغ عنه.</li>
           <li><strong>بيانات التحديات والإنجازات:</strong> عدد النقاط، الكؤوس المكتسبة، الاختبارات المكتملة، وشهادات الإنجاز الصادرة باسمك.</li>
+          <li><strong>معرّف الجهاز:</strong> لمنع تعدد الحسابات وحماية الحساب.</li>
+          <li><strong>الأصدقاء والإشعارات:</strong> طلبات الصداقة وحالتها، والإشعارات الموجّهة إليك.</li>
+          <li><strong>رمز الإشعارات:</strong> لتحديد جهازك وإرسال التنبيهات إليه.</li>
+          <li><strong>إجابات وتفاعلات الغرف:</strong> ما تجيب به وتتفاعل داخل الغرف الجماعية.</li>
+          <li><strong>إحصائيات الاستخدام:</strong> إحصاءات مجمّعة عبر Firebase Analytics لتحسين التطبيق.</li>
         </ul>
       </div>
 
@@ -318,7 +364,7 @@
         </p>
         <div class="highlight-box">
           <ul>
-            <li><strong>الميكروفون (Microphone):</strong> يُطلب بشكل اختياري فقط عند خوض "التحدي الصوتي" لمطابقة تلاوتك للآيات الكريمة عبر تقنية التعرف على الكلام (Speech-to-Text). تتم معالجة الصوت لحظياً ومحلياً، ولا يتم تسجيله، أو تخزينه، أو إرساله إلى أي خوادم خارجية أبداً.</li>
+            <li><strong>الميكروفون (Microphone):</strong> يُطلب بشكل اختياري فقط عند خوض "التحدي الصوتي" لمطابقة تلاوتك للآيات الكريمة عبر تقنية التعرف على الكلام (Speech-to-Text). نستخدم خدمة التعرف على الكلام المتوفرة في جهازك أو متصفحك، وقد تعالج هذه الخدمة الصوت عبر خوادم Google بحسب جهازك. نحن لا نسجّل صوتك ولا نخزّنه ولا يصل إلى خوادمنا.</li>
             <li><strong>الإشعارات (Notifications):</strong> يُطلب هذا الإذن لتذكيرك بالورد القرآني، وتنبيهك بالتحديات الجديدة، ودعوات غرف التنافس الجماعي، ومتابعة تقدمك التعليمي.</li>
           </ul>
         </div>
@@ -330,9 +376,12 @@
         </h2>
         <div class="highlight-box warning">
           <p style="margin: 0; color: #92400e; font-weight: 600;">
-            التطبيق آمن تماماً؛ فنحن لا نطلب ولا نصل بأي شكل من الأشكال إلى موقعك الجغرافي (GPS)، الكاميرا، جهات الاتصال، الصور والملفات الشخصية، أو أي بيانات مالية وبنكية.
+            نحن لا نطلب ولا نصل بأي شكل من الأشكال إلى موقعك الجغرافي (GPS)، الكاميرا، جهات الاتصال، الصور والملفات الشخصية، أو أي بيانات مالية وبنكية.
           </p>
         </div>
+        <p>
+          المدينة التي تختارها لمواقيت الصلاة تختارها بنفسك من قائمة ولا نستخدم GPS.
+        </p>
       </div>
 
       <div class="card">
@@ -344,6 +393,7 @@
           <li>مزامنة النتائج وعرض قائمة المتصدرين في التحديات الفردية والجماعية.</li>
           <li>إصدار شهادات الإنجاز في مسابقات السيرة والقرآن الكريم.</li>
           <li>تحسين أداء واستقرار التطبيق التقني وحل أي أعطال.</li>
+          <li>إرسال الإشعارات التي طلبتها.</li>
         </ul>
       </div>
 
@@ -352,7 +402,7 @@
           <span>٦. مشاركة البيانات والإعلانات</span>
         </h2>
         <p>
-          <strong>التطبيق خالٍ تماماً من الإعلانات.</strong> نحن لا نبيع، أو نؤجر، أو نشارك بيانات المستخدمين مع أي أطراف ثالثة أو جهات تسويقية على الإطلاق.
+          <strong>التطبيق خالٍ تماماً من الإعلانات.</strong> نحن لا نبيع ولا نؤجر بيانات المستخدمين، ولا نشاركها مع جهات تسويقية.
         </p>
         <p>
           تتم معالجة البيانات فقط عبر بنية تحتية سحابية مشفرة وموثوقة عالمياً لضمان عمل التطبيق:
@@ -360,7 +410,11 @@
         <ul>
           <li><strong>Vercel Cloud:</strong> لاستضافة الخوادم بواجهات آمنة (HTTPS/SSL).</li>
           <li><strong>Supabase PostgreSQL:</strong> كقاعدة بيانات مشفرة وآمنة وفقاً لمعايير الأمان العالمية.</li>
+          <li><strong>Google Firebase:</strong> لإرسال الإشعارات (FCM) وإحصائيات استخدام مجمّعة لتحسين التطبيق (Analytics).</li>
         </ul>
+        <p>
+          اسمك ونقاطك وكؤوسك تظهر للاعبين الآخرين في لوحة المتصدرين والغرف.
+        </p>
       </div>
 
       <div class="card">
@@ -372,6 +426,10 @@
             يحق لك التحكم الكامل في بياناتك. يوفر التطبيق ميزة "حذف الحساب" مباشرة من داخل إعدادات التطبيق. عند طلبك حذف الحساب، يقوم النظام فوراً وبشكل تلقائي بمسح كافة بياناتك، نقاطك، وإنجازاتك من قواعد بياناتنا بشكل نهائي، ولا يمكن استرجاعها.
           </p>
         </div>
+        <p>
+          يمكنك أيضاً طلب الحذف من خارج التطبيق عبر صفحة حذف الحساب (<a href="/delete-account" dir="ltr">/delete-account</a>). نحتفظ ببياناتك ما دام حسابك قائماً.
+        </p>
+        <p>وعند حذف الحساب تُحذف قائمة الحظر الخاصة بك والبلاغات المقدَّمة عنك، ويُحذف معرّفك من البلاغات التي أرسلتها.</p>
       </div>
 
       <div class="card">
@@ -379,7 +437,7 @@
           <span>٨. أمان وحماية البيانات</span>
         </h2>
         <p>
-          نطبق أحدث تقنيات التشفير لضمان سرية البيانات أثناء النقل عبر بروتوكول (HTTPS / TLS) وأثناء التخزين، ونبذل قصارى جهدنا لمنع أي وصول غير مصرح به.
+          نطبّق اتصالاً مشفّراً لضمان سرية البيانات أثناء النقل عبر بروتوكول (HTTPS / TLS) وأثناء التخزين، ونبذل قصارى جهدنا لمنع أي وصول غير مصرح به.
         </p>
       </div>
 
@@ -388,31 +446,50 @@
           <span>٩. خصوصية الأطفال وسياسة العائلة</span>
         </h2>
         <p>
-          تطبيق "متين" موجه لجميع أفراد الأسرة ولجميع الفئات العمرية. التطبيق لا يحتوي على أي محتوى غير لائق أو إعلانات، ويتوافق تماماً مع إرشادات عائلات (Google Play) وقانون حماية خصوصية الأطفال على الإنترنت (COPPA).
+          تطبيق "متين" موجه لجميع أفراد الأسرة ولجميع الفئات العمرية. التطبيق لا يحتوي على أي محتوى غير لائق أو إعلانات، ونوصي الأهل بالإشراف على استخدام أبنائهم.
         </p>
       </div>
 
       <div class="card">
         <h2 class="section-title">
-          <span>١٠. التواصل مع المطور</span>
+          <span>١٠. حقوقك</span>
         </h2>
-        <div class="contact-card">
+        <p>
+          يحق لك طلب الاطلاع على بياناتك أو تصحيحها أو حذفها، عبر الإعدادات أو بالتواصل معنا.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2 class="section-title">
+          <span>١١. تغييرات السياسة</span>
+        </h2>
+        <p>
+          قد نحدّث هذه السياسة، وسنبلغك بأي تغيير جوهري داخل التطبيق.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2 class="section-title">
+          <span>١٢. التواصل مع المطور</span>
+        </h2>
+        <div class="contact-section">
           <h3>لأي استفسارات أو ملاحظات، يمكنكم التواصل المباشر مع مطور التطبيق:</h3>
           <p>البريد الإلكتروني:</p>
           <a href="mailto:dr3laaalhajy@gmail.com" class="contact-link">dr3laaalhajy@gmail.com</a>
           <p style="margin-top: 8px;"><strong>المطور:</strong> د. علاء الدين الحجي</p>
           <p><strong>فكرة:</strong> عمر سمير طبش</p>
-          <p style="margin-top: 14px; font-size: 13px; color: #cbd5e1;">جميع الحقوق محفوظة © تطبيق متين للقرآن الكريم (صدقة جارية).</p>
+          <p class="copyright">جميع الحقوق محفوظة © تطبيق متين للقرآن الكريم (صدقة جارية).</p>
         </div>
       </div>
     </div>
 
     <!-- Tab 2: Arabic Terms of Use -->
-    <div id="tab-ar-terms" class="tab-pane hidden">
+    <div id="tab-ar-terms" class="tab-pane hidden" role="tabpanel" aria-labelledby="btn-ar-terms">
       <div class="card">
         <h2 class="section-title">
           <span>شروط وأحكام استخدام تطبيق متين (Mateen)</span>
         </h2>
+        <p class="last-updated">آخر تحديث: 12 ديسمبر 2026</p>
         <p>
           تطبيق "متين" هو عمل دعوي ووقف رقمي (صدقة جارية) يهدف إلى خدمة كتاب الله تعالى وسنة نبيه ﷺ. باستخدامك لهذا التطبيق، فإنك توافق تماماً على الالتزام بالشروط والأحكام التالية:
         </p>
@@ -454,7 +531,17 @@
 
       <div class="card">
         <h2 class="section-title">
-          <span>٤. حقوق الملكية الفكرية</span>
+          <span>٤. السلوك داخل الغرف</span>
+        </h2>
+        <p>
+          الأسماء والإجابات والتفاعلات داخل الغرف تظهر للاعبين الآخرين. يُمنع استخدام التطبيق للإساءة لأي لاعب أو مضايقته أو نشر ما يخالف الأخلاق أو الأحكام الشرعية أو القانون.
+        </p>
+        <p>يمكنك الإبلاغ عن أي لاعب أو حظره من ملفه الشخصي. تراجع الإدارة البلاغات، ويحق لها اتخاذ الإجراء المناسب على الحسابات المخالفة، من تعديل الاسم إلى حظر الحساب.</p>
+      </div>
+
+      <div class="card">
+        <h2 class="section-title">
+          <span>٥. حقوق الملكية الفكرية</span>
         </h2>
         <p>
           كافة محتويات التطبيق، نصوص التحديات، قواعد بيانات المتشابهات، والبرمجيات الخاصة بتطبيق "متين" محفوظة للمطور <strong>د. علاء الدين الحجي</strong> وفريق العمل. تُتاح هذه المحتويات مجاناً كوقف رقمي لنفع أمة الإسلام، ويُمنع نسخها أو إعادة استخدامها لأغراض تجارية.
@@ -463,16 +550,25 @@
 
       <div class="card">
         <h2 class="section-title">
-          <span>٥. إخلاء المسؤولية وتوافر الخدمة</span>
+          <span>٦. إخلاء المسؤولية وتوافر الخدمة</span>
         </h2>
         <p>
-          يُقدم التطبيق مجاناً لوجه الله. رغم سعينا الدائم لضمان استقرار التطبيق وحفظ بياناتك السحابية، إلا أننا لا نضمن خلوه التام من الانقطاعات أو الأخطاء التقنية الخارجة عن إرادتنا، ولا نتحمل أي مسؤولية قانونية عن أي فقدان مؤقت أو دائم للبيانات.
+          يُقدم التطبيق مجاناً لوجه الله. رغم سعينا الدائم لضمان استقرار التطبيق وحفظ بياناتك السحابية، إلا أننا لا نضمن خلوه التام من الانقطاعات أو الأخطاء التقنية الخارجة عن إرادتنا، ولا نتحمل أي مسؤولية قانونية عن أي فقدان مؤقت أو دائم للبيانات في الحدود التي يسمح بها القانون.
         </p>
       </div>
 
       <div class="card">
         <h2 class="section-title">
-          <span>٦. تحديث الشروط</span>
+          <span>٧. إنهاء الحساب</span>
+        </h2>
+        <p>
+          يحق لك حذف حسابك في أي وقت من الإعدادات. ويحق للإدارة إيقاف أي حساب يخالف هذه الشروط.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2 class="section-title">
+          <span>٨. تحديث الشروط</span>
         </h2>
         <p>
           نحتفظ بحق تعديل أو تحديث هذه الشروط عند الضرورة لمواكبة التطورات التقنية أو قوانين المتاجر. سيتم إشعار المستخدمين بأي تغييرات جوهرية داخل التطبيق، واستمرارك في الاستخدام يعني موافقتك على هذه التحديثات.
@@ -481,7 +577,7 @@
     </div>
 
     <!-- Tab 3: Account & Data Deletion -->
-    <div id="tab-deletion" class="tab-pane hidden">
+    <div id="tab-deletion" class="tab-pane hidden" role="tabpanel" aria-labelledby="btn-deletion">
       <div class="card">
         <h2 class="section-title">
           <span>آلية حذف الحساب والبيانات (Data Deletion Policy)</span>
@@ -511,10 +607,10 @@
     </div>
 
     <!-- Tab 4: English Policy (Google Play Console Compliance) -->
-    <div id="tab-en-policy" class="tab-pane en-section hidden">
+    <div id="tab-en-policy" class="tab-pane en-section hidden" role="tabpanel" aria-labelledby="btn-en-policy">
       <div class="card">
-        <h2 class="section-title">Mateen App - Privacy Policy (Google Play Compliant)</h2>
-        <p><strong>Last Updated:</strong> November 2026</p>
+        <h2 class="section-title">Mateen App - Privacy Policy</h2>
+        <p><strong>Last Updated:</strong> December 12, 2026</p>
         <p>
           This Privacy Policy applies to the <strong>"Mateen" (متين)</strong> mobile and web application (Package ID: <code>com.mateen.game</code>), created and maintained by developer <strong>Dr. Alaa Alhajy</strong>.
         </p>
@@ -523,15 +619,22 @@
         <p>We only collect the minimal information necessary to deliver core features and leaderboard competition:</p>
         <ul>
           <li><strong>Display Name & Username:</strong> Provided by the user during registration to track quiz progress and leaderboard rankings.</li>
-          <li><strong>Password:</strong> Encrypted securely to protect your account and sync progress across devices.</li>
+          <li><strong>Password:</strong> Stored in encrypted form to protect your account and sync progress across devices.</li>
+          <li><strong>Reports & Blocks:</strong> When you report a player we keep your ID, the reported player's ID, the reason, the note you write and the time, and we keep the list of players you blocked. This data is used for moderation only, and none of it is shown to the reported player.</li>
           <li><strong>Gameplay & Challenge Statistics:</strong> Points earned, cups, completed quizzes, and certificates awarded.</li>
+          <li><strong>Device ID:</strong> To prevent multiple accounts and protect your account.</li>
+          <li><strong>Friends & Notifications:</strong> Friend requests and their status, and the notifications sent to you.</li>
+          <li><strong>Notification Token:</strong> To identify your device and send notifications to it.</li>
+          <li><strong>Room Answers & Interactions:</strong> What you answer and how you interact inside group rooms.</li>
+          <li><strong>Usage Statistics:</strong> Aggregated statistics through Firebase Analytics to improve the app.</li>
         </ul>
 
         <h3 style="margin: 18px 0 8px; color: var(--primary);">2. Device Permissions</h3>
         <ul>
-          <li><strong>Microphone Permission:</strong> Requested optionally only when you use the interactive <em>"Voice Challenge"</em> feature for real-time speech-to-text recitation recognition. Audio is processed on-the-fly and locally, is never recorded, never stored on our servers, and never shared with any third party.</li>
+          <li><strong>Microphone Permission:</strong> Requested optionally only when you use the interactive <em>"Voice Challenge"</em> feature for real-time speech-to-text recitation recognition. We use the speech recognition service available on your device or browser, and this service may process the audio through Google servers depending on your device. We do not record or store your voice, and it does not reach our servers.</li>
           <li><strong>Notifications:</strong> Used optionally to remind you of Quranic wird, new challenges, and multiplayer rooms.</li>
           <li><strong>Information We DO NOT Access:</strong> Mateen does <strong>NOT</strong> request or access your Camera, precise GPS location, contacts, media files, or financial details.</li>
+          <li><strong>Prayer Times City:</strong> You choose the city for prayer times yourself from a list; we do not use GPS.</li>
         </ul>
 
         <h3 style="margin: 18px 0 8px; color: var(--primary);">3. How We Use Information</h3>
@@ -540,28 +643,47 @@
           <li>Sync competitive leaderboards and multiplayer challenges.</li>
           <li>Generate achievement certificates in Islamic Studies and Seerah.</li>
           <li>Improve technical app performance and fix bugs.</li>
+          <li>Send the notifications you asked for.</li>
         </ul>
 
         <h3 style="margin: 18px 0 8px; color: var(--primary);">4. Third-Party Sharing & No Ads</h3>
         <p>
-          <strong>Mateen is 100% ad-free.</strong> We do not sell, rent, or trade your personal data with third-party advertisers or data brokers. Data is processed exclusively via secure cloud infrastructure:
+          <strong>Mateen is 100% ad-free.</strong> We do not sell or rent user data, and we do not share it with marketing parties. Data is processed exclusively via secure cloud infrastructure:
         </p>
         <ul>
           <li><strong>Vercel Cloud:</strong> Hosting API endpoints via secure HTTPS/SSL.</li>
           <li><strong>Supabase PostgreSQL:</strong> Encrypted relational database for secure storage.</li>
+          <li><strong>Google Firebase:</strong> Sending notifications (FCM) and aggregated usage statistics to improve the app (Analytics).</li>
         </ul>
+        <p>
+          Your name, points, and cups are visible to other players on the leaderboard and in rooms.
+        </p>
 
         <h3 style="margin: 18px 0 8px; color: var(--primary);">5. Children and Families Policy</h3>
         <p>
-          Mateen is an educational Quranic app suitable for users of all ages, including children and families. We comply strictly with Google Play Families Policy and COPPA.
+          Mateen is an educational Quranic app suitable for users of all ages, including children and families. We recommend that parents supervise their children's use of the app.
         </p>
 
         <h3 style="margin: 18px 0 8px; color: var(--primary);">6. Account and Data Deletion</h3>
         <p>
           Users may delete their account directly within the app settings or by emailing <a href="mailto:dr3laaalhajy@gmail.com" style="color: var(--primary-light); font-weight: bold;">dr3laaalhajy@gmail.com</a> with their username. All records are permanently and automatically deleted.
         </p>
+        <p>
+          You can also request deletion from outside the app on the account deletion page (<a href="/delete-account" style="color: var(--primary-light); font-weight: bold;">/delete-account</a>). We keep your data as long as your account exists.
+        </p>
+        <p>When an account is deleted, its block list and the reports about it are deleted, and its ID is removed from the reports it sent.</p>
 
-        <h3 style="margin: 18px 0 8px; color: var(--primary);">7. Developer Contact</h3>
+        <h3 style="margin: 18px 0 8px; color: var(--primary);">7. Your Rights</h3>
+        <p>
+          You may request to see, correct, or delete your data, through the settings or by contacting us.
+        </p>
+
+        <h3 style="margin: 18px 0 8px; color: var(--primary);">8. Changes to This Policy</h3>
+        <p>
+          We may update this policy, and we will tell you about any important change inside the app.
+        </p>
+
+        <h3 style="margin: 18px 0 8px; color: var(--primary);">9. Developer Contact</h3>
         <p>
           <strong>Developer:</strong> Dr. Alaa Alhajy<br>
           <strong>Email:</strong> dr3laaalhajy@gmail.com<br>
@@ -574,39 +696,61 @@
   </div>
 
   <footer class="footer">
-    <p>جميع الحقوق محفوظة © تطبيق متين للقرآن الكريم | Mateen Quran App</p>
+    <p>جميع الحقوق محفوظة © تطبيق متين للقرآن الكريم</p>
+    <p class="footer-en">Mateen Quran App</p>
     <p style="margin-top: 6px; font-size: 13px;">صدقة جارية - إعداد وبرمجة د. علاء الدين الحجي | فكرة: عمر سمير طبش</p>
   </footer>
 
   <script>
-    function switchTab(tabId) {
-      document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
-      document.querySelectorAll('.tab-pane').forEach(pane => pane.classList.add('hidden'));
+    var TABS = ['ar-privacy', 'ar-terms', 'deletion', 'en-policy'];
+    var HASHES = { 'ar-privacy': '#privacy', 'ar-terms': '#terms', 'deletion': '#deletion', 'en-policy': '#en' };
 
-      if (tabId === 'ar-privacy') {
-        document.querySelectorAll('.nav-btn')[0].classList.add('active');
-        document.getElementById('tab-ar-privacy').classList.remove('hidden');
-      } else if (tabId === 'ar-terms') {
-        document.querySelectorAll('.nav-btn')[1].classList.add('active');
-        document.getElementById('tab-ar-terms').classList.remove('hidden');
-      } else if (tabId === 'deletion') {
-        document.querySelectorAll('.nav-btn')[2].classList.add('active');
-        document.getElementById('tab-deletion').classList.remove('hidden');
-      } else if (tabId === 'en-policy') {
-        document.querySelectorAll('.nav-btn')[3].classList.add('active');
-        document.getElementById('tab-en-policy').classList.remove('hidden');
+    function switchTab(tabId, opts) {
+      opts = opts || {};
+      TABS.forEach(function (id) {
+        var on = id === tabId;
+        var btn = document.getElementById('btn-' + id);
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        btn.tabIndex = on ? 0 : -1;
+        document.getElementById('tab-' + id).classList.toggle('hidden', !on);
+      });
+      if (opts.focus) document.getElementById('btn-' + tabId).focus();
+      if (opts.updateHash !== false && history.replaceState) {
+        history.replaceState(null, '', HASHES[tabId]);
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (opts.scroll !== false) window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    // Handle hash on load (e.g., #terms or #deletion)
-    if (window.location.hash === '#terms') {
-      switchTab('ar-terms');
-    } else if (window.location.hash === '#deletion') {
-      switchTab('deletion');
-    } else if (window.location.hash === '#en') {
-      switchTab('en-policy');
+    document.querySelectorAll('.nav-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () { switchTab(btn.dataset.tab); });
+      // Arrow keys move between tabs (RTL: left = next), Home / End jump to the ends.
+      btn.addEventListener('keydown', function (e) {
+        var i = TABS.indexOf(btn.dataset.tab);
+        var next = null;
+        if (e.key === 'ArrowLeft') next = (i + 1) % TABS.length;
+        else if (e.key === 'ArrowRight') next = (i - 1 + TABS.length) % TABS.length;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = TABS.length - 1;
+        if (next === null) return;
+        e.preventDefault();
+        switchTab(TABS[next], { focus: true, scroll: false });
+      });
+    });
+
+    // Open on the tab of the link: #terms, #deletion, #en, #privacy, or the /terms address.
+    function tabFromLocation() {
+      var hash = window.location.hash;
+      var path = window.location.pathname.replace(/\/+$/, '');
+      if (hash === '#terms' || path === '/terms') return 'ar-terms';
+      if (hash === '#deletion') return 'deletion';
+      if (hash === '#en') return 'en-policy';
+      return 'ar-privacy';
     }
+    switchTab(tabFromLocation(), { updateHash: false, scroll: false });
+    window.addEventListener('hashchange', function () {
+      switchTab(tabFromLocation(), { updateHash: false, scroll: false });
+    });
   </script>
 </body>
 </html>

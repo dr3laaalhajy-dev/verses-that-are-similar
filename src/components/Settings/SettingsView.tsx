@@ -4,39 +4,44 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useApp } from '../../contexts/AppContext';
 import { clearPlayerSession, logoutPlayerSession, savePlayerSession } from '../../lib/playerSession';
+import { clearLocalStorageKeepingLoginDevice } from '../../lib/loginDevice';
 import {
-  ChevronRight,
-  ChevronLeft,
-  ChevronDown,
   User,
   AtSign,
   Lock,
   KeyRound,
   Eye,
   EyeOff,
-  Award,
-  Trophy,
   Star,
   CheckCircle2,
   AlertTriangle,
-  LogOut,
   Calendar,
   Sparkles,
-  ShieldCheck,
   Check,
   X,
   Smartphone,
   Download,
-  FileText,
   Trash2,
-  Bell,
-  BellRing
+  Gem
 } from 'lucide-react';
 import { usePushNotifications } from '../../hooks/usePushNotifications';
 import { router } from '../../services/router';
 import { supabase } from '../../services/supabase';
 import { clearLocalStreak } from '../../utils/streakManager';
 import { AchievementsMilestoneTracker } from '../AchievementsMilestoneTracker';
+import { PlayerAvatar } from '../common/PlayerAvatar';
+import { AvatarPicker } from './AvatarPicker';
+import { GuideModal } from '../guide/GuideModal';
+import { AdminAccessScreen, type AdminSignIn } from './AdminAccessScreen';
+import BlockedPlayersPage from './BlockedPlayersPage';
+import { adminRowSubtitle, canUseSavedAdminToken, readTokenClaims } from '../../lib/adminAccess';
+import {
+  SettingsMenu,
+  SettingsSubPage,
+  SETTINGS_IPHONE_PUSH_HINT,
+  SETTINGS_PUSH_OFF_HINT,
+  type SettingsPageId
+} from './SettingsMenu';
 
 interface SettingsViewProps {
   playerName: string | null;
@@ -56,7 +61,6 @@ interface SettingsViewProps {
   onStartQuizCategory?: (category: 'seerah' | 'general') => void;
   onOpenDownloadApp?: () => void;
   onOpenPrivacyPolicy?: (tab?: 'privacy' | 'terms') => void;
-  canAccessAdmin?: boolean;
   onOpenAdminPanel?: () => void;
 }
 
@@ -78,7 +82,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onStartQuizCategory,
   onOpenDownloadApp,
   onOpenPrivacyPolicy,
-  canAccessAdmin,
   onOpenAdminPanel
 }) => {
   const app = useApp();
@@ -97,7 +100,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
     // 2. التنظيف اليدوي العنيف (Manual Storage Clearing)
     try {
-      localStorage.clear();
+      // Keeps this device's login id (matin_login_device).
+      clearLocalStorageKeepingLoginDevice();
       sessionStorage.clear();
     } catch (storageError) {
       console.error('[Hard Reset] Storage clearing error:', storageError);
@@ -109,27 +113,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  // "لوحة الإدارة": straight to the dashboard with this player's own unexpired admin token,
+  // otherwise the PIN / activation page.
+  const openAdminDashboard = () => {
+    router.push('/admin');
+    app.setView('admin');
+  };
+
   const handleAdminAccessClick = () => {
-    // 1. Check if current session possesses an active admin token and role
-    const token = app.adminToken || localStorage.getItem('quran_admin_token');
-    const role = app.adminRole || localStorage.getItem('quran_admin_role');
-    const isSuper = app.isSuperAdmin || localStorage.getItem('quran_admin_super') === 'true';
-
-    const hasAdminSession = Boolean(token && (role || isSuper));
-
-    if (hasAdminSession) {
-      // Current user is an authenticated admin -> Route directly to admin dashboard
-      router.push('/admin');
-      app.setView('admin');
-    } else {
-      // Current user is a regular player -> Route to Admin Login screen for independent admin login
-      if (!role && !isSuper) {
-        app.setAdminToken(null);
-        localStorage.removeItem('quran_admin_token');
-      }
-      router.push('/admin');
-      app.setView('admin');
+    const saved = app.adminToken || localStorage.getItem('quran_admin_token');
+    if (canUseSavedAdminToken(saved, app.playerId)) {
+      openAdminDashboard();
+      return;
     }
+    openPage('admin');
+  };
+
+  const handleAdminSignedIn = (result: AdminSignIn) => {
+    const claims = readTokenClaims(result.token);
+    app.handleAdminLogin(
+      result.token,
+      false,
+      result.role,
+      undefined,
+      claims?.adminId != null ? Number(claims.adminId) : undefined,
+      playerName || undefined,
+      result.canManageUsers
+    );
+    setPage('main');
+    openAdminDashboard();
   };
 
   // 1. Profile State
@@ -138,20 +150,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Collapsible Accordion Sections ("برداية")
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-    profile: false,
-    password: false,
-    frames: false,
-    certificates: false,
-  });
-
-  const toggleSection = (section: string) => {
-    setOpenSections(prev => ({
-      ...prev,
-      [section]: !prev[section]
-    }));
-  };
+  // "دليل متين" window
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
 
   // Owner Account Detection (alaa)
   const isOwner = useMemo(() => {
@@ -384,13 +384,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       if (app?.handleDeletePlayerAccount) {
         await app.handleDeletePlayerAccount(deletePasswordInput.trim());
       } else {
+        const deviceToken = localStorage.getItem('fcm_device_token');
         const res = await fetch('/api/player-register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: 'delete-account',
             username: identifier,
-            password: deletePasswordInput.trim()
+            password: deletePasswordInput.trim(),
+            // This device's push token, so the server removes it by exact match.
+            ...(deviceToken ? { deviceToken } : {})
           })
         });
 
@@ -403,6 +406,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         // The server revoked every session of the deleted account.
         clearPlayerSession();
+        localStorage.removeItem('fcm_device_token');
 
         localStorage.removeItem('quran_player_name');
         localStorage.removeItem('quran_player_username');
@@ -438,95 +442,102 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  // Inner page shown inside the settings screen ('main' = the grouped list).
+  const [page, setPage] = useState<SettingsPageId>('main');
+  const openPage = (next: SettingsPageId) => {
+    setPage(next);
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
+  };
+
+  // Notifications switch: on = permission granted. It cannot be turned off from the app.
+  const [pushHint, setPushHint] = useState<string | null>(null);
+  const isPushGranted = pushPermission === 'granted';
+  const handleNotificationsToggle = () => {
+    if (isPushGranted) {
+      setPushHint(SETTINGS_PUSH_OFF_HINT);
+      return;
+    }
+    if (typeof window !== 'undefined' && window.AndroidBridge?.requestNotificationPermission) {
+      window.AndroidBridge.requestNotificationPermission();
+    } else {
+      requestPushPermission();
+    }
+  };
+
+  const openDeleteAccountModal = () => {
+    setDeletePasswordInput('');
+    setDeleteAccountError(null);
+    setShowDeleteAccountModal(true);
+  };
+
+  // Only a player the server reports as an admin sees "لوحة الإدارة" (asked again on opening).
+  const adminStatus = app.playerAdminStatus;
+  const hasAdminSession = adminStatus?.admin === true;
+  useEffect(() => {
+    app.refreshPlayerAdminStatus?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (page === 'admin' && !hasAdminSession) setPage('main');
+  }, [page, hasAdminSession]);
+  const uniquePlayerId = app?.uniquePlayerId || localStorage.getItem('quran_unique_player_id');
+
   return (
     <motion.div
       key="settings"
       initial={{ opacity: 0, y: 15 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.98 }}
-      className="max-w-4xl mx-auto py-4 sm:py-8 px-3 sm:px-6 relative text-right"
+      className="w-full max-w-2xl mx-auto pb-4 relative text-right"
       dir="rtl"
     >
-      {/* Top Breadcrumb & Return Bar */}
-      <div className="flex items-center justify-between gap-3 mb-6 sm:mb-8 pb-4 border-b border-slate-200/80">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-md shadow-emerald-600/20">
-            <User className="w-5 h-5 sm:w-6 sm:h-6" />
-          </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-slate-800 tracking-tight">
-              إعدادات الحساب والأمان
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 font-bold mt-0.5">
-              إدارة بياناتك، كلمة المرور، واستعراض شهاداتك التكريمية
-            </p>
-          </div>
-        </div>
+      <div data-settings-screen className="text-[#1c1917]">
+        {page === 'main' && (
+          <SettingsMenu
+            avatarId={app.avatarId ?? null}
+            name={nameInput || playerName || 'المستخدم'}
+            username={(playerUsername || '').replace(/^@+/, '')}
+            uniqueId={uniquePlayerId}
+            pushGranted={isPushGranted}
+            pushLoading={isPushLoading}
+            pushHint={pushHint || (isPushGranted ? null : SETTINGS_IPHONE_PUSH_HINT)}
+            showAdminRow={hasAdminSession}
+            adminRowSub={adminRowSubtitle(adminStatus)}
+            onOpenPage={openPage}
+            onToggleNotifications={handleNotificationsToggle}
+            onOpenGuide={() => setIsGuideOpen(true)}
+            onOpenAdmin={handleAdminAccessClick}
+            onOpenPrivacy={() => onOpenPrivacyPolicy?.('privacy')}
+            onOpenTerms={() => onOpenPrivacyPolicy?.('terms')}
+            onLogout={handleLogoutClick}
+            onDeleteAccount={openDeleteAccountModal}
+          />
+        )}
 
-        <button
-          onClick={onBackToHome}
-          className="flex items-center gap-1.5 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl bg-white border border-slate-200 text-slate-700 hover:text-emerald-700 hover:border-emerald-300 font-bold text-xs sm:text-sm transition-all shadow-xs cursor-pointer active:scale-95"
-        >
-          <span>الرئيسية</span>
-          <ChevronRight className="w-4 h-4" />
-        </button>
-      </div>
+        {/* Admin access for a linked admin: PIN, or first activation */}
+        {page === 'admin' && hasAdminSession && (
+          <SettingsSubPage page="admin" onBack={() => openPage('main')} bare>
+            <AdminAccessScreen activated={adminStatus?.activated === true} onSignedIn={handleAdminSignedIn} />
+          </SettingsSubPage>
+        )}
 
-      <div className="space-y-6 sm:space-y-8">
-        {/* ================================================= */}
-        {/* SECTION 1: PROFILE & USERNAME                     */}
-        {/* ================================================= */}
-        <div className="bg-white rounded-2xl border border-slate-150 shadow-xs overflow-hidden transition-all duration-200 hover:border-emerald-300">
-          <button
-            type="button"
-            onClick={() => toggleSection('profile')}
-            className="w-full flex items-center justify-between p-4 sm:p-5 text-right cursor-pointer hover:bg-slate-50/70 transition-colors"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                <User className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-black text-slate-800 text-sm sm:text-base">
-                  البيانات الشخصية واسم الحساب
-                </h3>
-                <p className="text-xs text-slate-400 font-bold mt-0.5 flex items-center gap-1.5 flex-wrap">
-                  <span>{nameInput || playerName || 'المستخدم'} {playerUsername ? `(@${playerUsername.replace(/^@+/, '')})` : ''}</span>
-                  {(app?.uniquePlayerId || localStorage.getItem('quran_unique_player_id')) && (
-                    <span className="font-mono text-amber-800 bg-amber-50 border border-amber-200/60 px-2 py-0.2 rounded-md text-[11px] font-black">
-                      {app?.uniquePlayerId || localStorage.getItem('quran_unique_player_id')}
-                    </span>
-                  )}
-                </p>
-              </div>
-            </div>
+        {/* Players this player blocked */}
+        {page === 'blocked' && (
+          <SettingsSubPage page="blocked" onBack={() => openPage('main')}>
+            <BlockedPlayersPage />
+          </SettingsSubPage>
+        )}
 
-            <div className="flex items-center gap-2">
-              {playerUsername && (
-                <span className="hidden sm:inline text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60 px-2.5 py-1 rounded-full">
-                  @{playerUsername.replace(/^@+/, '')}
-                </span>
-              )}
-              <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-300 ${openSections.profile ? 'rotate-180 text-emerald-600' : ''}`} />
-            </div>
-          </button>
-
-          <AnimatePresence initial={false}>
-            {openSections.profile && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.25, ease: 'easeInOut' }}
-                className="overflow-hidden border-t border-slate-100"
-              >
+        {/* Personal data (was the "البيانات الشخصية واسم الحساب" section) */}
+        {page === 'profile' && (
+          <SettingsSubPage page="profile" onBack={() => openPage('main')}>
                 <div className="p-4 sm:p-6 bg-slate-50/30">
                   <form onSubmit={handleSaveProfileClick} className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {/* Display Name Input */}
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                          الاسم الكامل / الظاهر:
+                          الاسم الظاهر:
                         </label>
                         <div className="relative">
                           <input
@@ -543,7 +554,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {/* Username Input */}
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center justify-between">
-                          <span>اسم المستخدم الفريد (المعرف):</span>
+                          <span>اسم المستخدم:</span>
                           {daysRemainingForUsernameChange > 0 && (
                             <span className="text-[10px] text-amber-600 font-bold bg-amber-50 px-2 py-0.5 rounded-md">
                               متاح التغيير بعد {daysRemainingForUsernameChange} يوم
@@ -602,51 +613,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                   </form>
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+          </SettingsSubPage>
+        )}
 
-        {/* ================================================= */}
-        {/* SECTION 2: PASSWORD CHANGE                        */}
-        {/* ================================================= */}
-        <div className="bg-white rounded-2xl border border-slate-150 shadow-xs overflow-hidden transition-all duration-200 hover:border-amber-300">
-          <button
-            type="button"
-            onClick={() => toggleSection('password')}
-            className="w-full flex items-center justify-between p-4 sm:p-5 text-right cursor-pointer hover:bg-slate-50/70 transition-colors"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                <Lock className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-black text-slate-800 text-sm sm:text-base">
-                  تغيير كلمة المرور والأمان
-                </h3>
-                <p className="text-xs text-slate-400 font-bold mt-0.5">
-                  تحديث كلمة سر الدخول وحماية الحساب
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="hidden sm:inline text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200/60 px-2.5 py-1 rounded-full">
-                حماية الحساب
-              </span>
-              <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-300 ${openSections.password ? 'rotate-180 text-amber-600' : ''}`} />
-            </div>
-          </button>
-
-          <AnimatePresence initial={false}>
-            {openSections.password && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.25, ease: 'easeInOut' }}
-                className="overflow-hidden border-t border-slate-100"
-              >
+        {/* Password (was the "تغيير كلمة المرور والأمان" section) */}
+        {page === 'password' && (
+          <SettingsSubPage page="password" onBack={() => openPage('main')}>
                 <div className="p-4 sm:p-6 bg-slate-50/30">
                   <form onSubmit={handleChangePassword} className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -750,358 +722,203 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                   </form>
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+          </SettingsSubPage>
+        )}
 
-        {/* ================================================= */}
-        {/* SECTION 3: AVATAR FRAMES SHOWCASE & SELECTOR      */}
-        {/* ================================================= */}
-        <div className="bg-white rounded-2xl border border-slate-150 shadow-xs overflow-hidden transition-all duration-200 hover:border-amber-300">
-          <button
-            type="button"
-            onClick={() => toggleSection('frames')}
-            className="w-full flex items-center justify-between p-4 sm:p-5 text-right cursor-pointer hover:bg-slate-50/70 transition-colors"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                <Sparkles className="w-5 h-5 text-amber-500" />
-              </div>
-              <div>
-                <h3 className="font-black text-slate-800 text-sm sm:text-base flex items-center gap-1.5">
-                  <span>إطارات الإنجاز واختيار المظهر</span>
-                  <Award className="w-4 h-4 text-brand-gold" />
-                </h3>
-                <p className="text-xs text-slate-400 font-bold mt-0.5">
-                  تخصيص الإطار المحيط بصورتك الرمزية في لوحة المتصدرين
-                </p>
-              </div>
-            </div>
+        {/* Preset profile picture */}
+        {page === 'avatar' && (
+          <SettingsSubPage page="avatar" onBack={() => openPage('main')}>
+            <AvatarPicker playerName={playerName} embedded />
+          </SettingsSubPage>
+        )}
 
-            <div className="flex items-center gap-2">
-              <span className="hidden sm:inline text-[11px] font-bold bg-slate-50 text-slate-700 border border-slate-200 px-2.5 py-1 rounded-full">
-                {activeFrame === 'seerah' ? 'السيرة النبوية 🕌' : activeFrame === 'general' ? 'الأسئلة العامة 💎' : 'بدون إطار'}
-              </span>
-              <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-300 ${openSections.frames ? 'rotate-180 text-amber-600' : ''}`} />
-            </div>
-          </button>
-
-          <AnimatePresence initial={false}>
-            {openSections.frames && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.25, ease: 'easeInOut' }}
-                className="overflow-hidden border-t border-slate-100"
-              >
-                <div className="p-4 sm:p-6 bg-slate-50/30">
-                  <p className="text-xs text-slate-500 font-bold mb-4">
-                    اختر الإطار المحيط بصورتك الرمزية الذي يظهر للجميع في لوحة المتصدرين. الإطارات المغلقة 🔒 تتطلب إتمام التحدي المخصص لفتحها:
+        {/* Achievement frames */}
+        {page === 'frames' && (
+          <SettingsSubPage page="frames" onBack={() => openPage('main')}>
+                <div className="p-3 sm:p-4">
+                  <p className="text-xs text-slate-500 font-bold mb-3">
+                    اختر الإطار الذي يظهر حول صورتك في لوحة المتصدرين. الإطار المغلق يُفتح بإتمام تحديه.
                   </p>
-                  {/* Frames Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+                  {/* Frames list: one compact card per frame */}
+                  <div className="space-y-2">
             {/* 1. SEERAH FRAME */}
             <div
-              className={`rounded-3xl p-5 border transition-all flex flex-col justify-between relative overflow-hidden ${
+              data-frame-card="seerah"
+              className={`rounded-2xl p-2.5 border transition-all flex items-center gap-2.5 ${
                 activeFrame === 'seerah'
-                  ? 'border-2 border-amber-500 bg-amber-500/5 shadow-md shadow-amber-500/10 ring-2 ring-amber-300/50'
+                  ? 'border-2 border-amber-500 bg-amber-500/5 ring-2 ring-amber-300/50'
                   : isSeerahUnlocked
-                  ? 'border-slate-200 bg-white hover:border-amber-300 hover:shadow-md'
+                  ? 'border-slate-200 bg-white hover:border-amber-300'
                   : 'border-slate-200 bg-slate-50/70'
               }`}
             >
-              {activeFrame === 'seerah' && (
-                <div className="absolute top-3 left-3 bg-gradient-to-r from-amber-600 to-yellow-600 text-white text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-xs flex items-center gap-1 z-20">
-                  <Check className="w-3 h-3 stroke-[3]" />
-                  <span>مفعّل حالياً</span>
+              {/* Avatar Preview with Frame */}
+              <div className="w-16 h-16 relative flex items-center justify-center shrink-0">
+                <div className="relative z-10 w-10 h-10 rounded-full overflow-hidden flex items-center justify-center text-white font-black text-base bg-gradient-to-br from-brand-emerald to-emerald-700 border-2 border-white/40 shadow-md">
+                  <PlayerAvatar avatarId={app.avatarId} name={playerName} fallback="ع" />
                 </div>
-              )}
-
-              <div>
-                {/* Avatar Preview with Frame */}
-                <div className="w-24 h-24 mx-auto relative flex items-center justify-center my-2">
-                  <div className="relative z-10 w-14 h-14 rounded-full flex items-center justify-center text-white font-black text-xl bg-gradient-to-br from-brand-emerald to-emerald-700 border-2 border-white/40 shadow-md">
-                    {(playerName || '').trim().charAt(0).toUpperCase() || 'ع'}
-                  </div>
-
-                  {/* Frame Image */}
-                  <div className="absolute -inset-1 rounded-full pointer-events-none z-10 bg-[url('/golden_seerah_achievement_frame.webp')] bg-center bg-no-repeat bg-contain scale-110" />
-
-                  {/* Badge */}
-                  <div className="absolute -bottom-1 -left-1 z-20 w-6 h-6 flex items-center justify-center drop-shadow-md">
-                    <img src="/icons/seerah.webp" className="w-full h-full object-contain" alt="Badge" />
-                  </div>
-
-                  {/* Lock Overlay if Locked */}
-                  {!isSeerahUnlocked && (
-                    <div className="absolute inset-0 bg-slate-900/65 backdrop-blur-[2px] rounded-full z-30 flex flex-col items-center justify-center text-white">
-                      <Lock className="w-6 h-6 text-amber-400 mb-0.5 drop-shadow" />
-                      <span className="text-[10px] font-black tracking-wide text-amber-200">مغلق</span>
-                    </div>
-                  )}
+                <div className="absolute -inset-1 rounded-full pointer-events-none z-10 bg-[url('/golden_seerah_achievement_frame.webp')] bg-center bg-no-repeat bg-contain scale-110" />
+                <div className="absolute -bottom-0.5 -left-0.5 z-20 w-5 h-5 flex items-center justify-center drop-shadow-md">
+                  <img src="/icons/seerah.webp" className="w-full h-full object-contain" alt="Badge" />
                 </div>
-
-                <div className="text-center mt-3 mb-4">
-                  <h3 className="font-black text-slate-800 text-sm sm:text-base flex items-center justify-center gap-1.5">
-                    <span>إطار السيرة النبوية الذهبي</span>
-                    {isSeerahUnlocked ? (
-                      <span className="text-amber-500">✨</span>
-                    ) : (
-                      <Lock className="w-3.5 h-3.5 text-slate-400" />
-                    )}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 font-medium mt-1 leading-relaxed">
-                    إطار ملكي مذهّب ومزخرف، يُمنح لأبطال تحدي السيرة النبوية العطرة.
-                  </p>
-                  <div className="mt-2">
-                    <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full inline-block bg-amber-50 text-amber-700 border border-amber-200">
-                      لون الاسم: تدرج ذهبي برونزي
-                    </span>
+                {!isSeerahUnlocked && (
+                  <div className="absolute inset-0 bg-slate-900/65 backdrop-blur-[2px] rounded-full z-30 flex items-center justify-center" aria-label="مغلق">
+                    <Lock className="w-5 h-5 text-amber-400 drop-shadow" />
                   </div>
-                </div>
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0">
+                <h3 className="font-black text-slate-800 text-[13px] flex items-center gap-1 truncate">
+                  <span className="truncate">السيرة النبوية الذهبي</span>
+                  {isSeerahUnlocked && <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+                </h3>
+                <p className="text-[11px] text-slate-500 font-medium mt-0.5 truncate">لأبطال تحدي السيرة النبوية</p>
               </div>
 
               {/* Action Button */}
-              <div className="pt-2">
-                {activeFrame === 'seerah' ? (
-                  <button
-                    type="button"
-                    disabled
-                    className="w-full py-2.5 px-4 rounded-xl font-black text-xs bg-emerald-600 text-white flex items-center justify-center gap-1.5 shadow-sm opacity-95 cursor-default"
-                  >
-                    <Check className="w-4 h-4 stroke-[3]" />
-                    <span>الإطار النشط حالياً</span>
-                  </button>
-                ) : isSeerahUnlocked ? (
-                  <button
-                    type="button"
-                    onClick={() => onSelectFrame?.('seerah')}
-                    className="w-full py-2.5 px-4 rounded-xl font-black text-xs bg-gradient-to-r from-amber-600 to-yellow-600 hover:from-amber-700 hover:to-yellow-700 active:scale-95 text-white flex items-center justify-center gap-1.5 shadow-md shadow-amber-600/20 transition-all cursor-pointer"
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    <span>تفعيل هذا الإطار</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onStartQuizCategory ? onStartQuizCategory('seerah') : onBackToHome()}
-                    className="w-full py-2.5 px-4 rounded-xl font-black text-xs bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-900 border border-slate-200 hover:border-amber-300 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                  >
-                    <Lock className="w-3.5 h-3.5 text-amber-600" />
-                    <span>ابدأ تحدي السيرة لفتحه</span>
-                  </button>
-                )}
-              </div>
+              {activeFrame === 'seerah' ? (
+                <button
+                  type="button"
+                  disabled
+                  className="shrink-0 py-1.5 px-3 rounded-lg font-black text-[11px] bg-emerald-600 text-white flex items-center gap-1 cursor-default"
+                >
+                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  <span>مفعّل</span>
+                </button>
+              ) : isSeerahUnlocked ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectFrame?.('seerah')}
+                  className="shrink-0 py-1.5 px-3 rounded-lg font-black text-[11px] bg-gradient-to-r from-amber-600 to-yellow-600 hover:from-amber-700 hover:to-yellow-700 active:scale-95 text-white flex items-center gap-1 transition-all cursor-pointer"
+                >
+                  <span>تفعيل</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onStartQuizCategory ? onStartQuizCategory('seerah') : onBackToHome()}
+                  className="shrink-0 py-1.5 px-3 rounded-lg font-black text-[11px] bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-900 border border-slate-200 hover:border-amber-300 flex items-center gap-1 transition-all cursor-pointer"
+                >
+                  <span>ابدأ التحدي</span>
+                </button>
+              )}
             </div>
 
             {/* 2. GENERAL FRAME */}
             <div
-              className={`rounded-3xl p-5 border transition-all flex flex-col justify-between relative overflow-hidden ${
+              data-frame-card="general"
+              className={`rounded-2xl p-2.5 border transition-all flex items-center gap-2.5 ${
                 activeFrame === 'general'
-                  ? 'border-2 border-blue-500 bg-blue-500/5 shadow-md shadow-blue-500/10 ring-2 ring-sky-300/50'
+                  ? 'border-2 border-blue-500 bg-blue-500/5 ring-2 ring-sky-300/50'
                   : isGeneralUnlocked
-                  ? 'border-slate-200 bg-white hover:border-blue-300 hover:shadow-md'
+                  ? 'border-slate-200 bg-white hover:border-blue-300'
                   : 'border-slate-200 bg-slate-50/70'
               }`}
             >
-              {activeFrame === 'general' && (
-                <div className="absolute top-3 left-3 bg-gradient-to-r from-blue-600 via-sky-600 to-indigo-700 text-white text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-xs flex items-center gap-1 z-20">
-                  <Check className="w-3 h-3 stroke-[3]" />
-                  <span>مفعّل حالياً</span>
+              {/* Avatar Preview with Frame */}
+              <div className="w-16 h-16 relative flex items-center justify-center shrink-0">
+                <div className="relative z-10 w-10 h-10 rounded-full overflow-hidden flex items-center justify-center text-white font-black text-base bg-gradient-to-br from-brand-emerald to-emerald-700 border-2 border-white/40 shadow-md">
+                  <PlayerAvatar avatarId={app.avatarId} name={playerName} fallback="ع" />
                 </div>
-              )}
-
-              <div>
-                {/* Avatar Preview with Frame */}
-                <div className="w-24 h-24 mx-auto relative flex items-center justify-center my-2">
-                  <div className="relative z-10 w-14 h-14 rounded-full flex items-center justify-center text-white font-black text-xl bg-gradient-to-br from-brand-emerald to-emerald-700 border-2 border-white/40 shadow-md">
-                    {(playerName || '').trim().charAt(0).toUpperCase() || 'ع'}
-                  </div>
-
-                  {/* Frame Image */}
-                  <div className="absolute -inset-1 rounded-full pointer-events-none z-10 bg-[url('/golden_general_achievement_frame.webp')] bg-center bg-no-repeat bg-contain scale-110" />
-
-                  {/* Badge */}
-                  <div className="absolute -bottom-1 -left-1 z-20 w-6 h-6 flex items-center justify-center drop-shadow-md">
-                    <img src="/icons/general.webp" className="w-full h-full object-contain" alt="Badge" />
-                  </div>
-
-                  {/* Lock Overlay if Locked */}
-                  {!isGeneralUnlocked && (
-                    <div className="absolute inset-0 bg-slate-900/65 backdrop-blur-[2px] rounded-full z-30 flex flex-col items-center justify-center text-white">
-                      <Lock className="w-6 h-6 text-sky-400 mb-0.5 drop-shadow" />
-                      <span className="text-[10px] font-black tracking-wide text-sky-200">مغلق</span>
-                    </div>
-                  )}
+                <div className="absolute -inset-1 rounded-full pointer-events-none z-10 bg-[url('/golden_general_achievement_frame.webp')] bg-center bg-no-repeat bg-contain scale-110" />
+                <div className="absolute -bottom-0.5 -left-0.5 z-20 w-5 h-5 flex items-center justify-center drop-shadow-md">
+                  <img src="/icons/general.webp" className="w-full h-full object-contain" alt="Badge" />
                 </div>
-
-                <div className="text-center mt-3 mb-4">
-                  <h3 className="font-black text-slate-800 text-sm sm:text-base flex items-center justify-center gap-1.5">
-                    <span>إطار الأسئلة العامة الملكي</span>
-                    {isGeneralUnlocked ? (
-                      <span className="text-blue-500">💎</span>
-                    ) : (
-                      <Lock className="w-3.5 h-3.5 text-slate-400" />
-                    )}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 font-medium mt-1 leading-relaxed">
-                    إطار أزرق ملكي فاخر، يُمنح لأبطال مسابقة المعارف والعلوم الإسلامية.
-                  </p>
-                  <div className="mt-2">
-                    <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full inline-block bg-blue-50 text-blue-700 border border-blue-200">
-                      لون الاسم: تدرج أزرق ملكي
-                    </span>
+                {!isGeneralUnlocked && (
+                  <div className="absolute inset-0 bg-slate-900/65 backdrop-blur-[2px] rounded-full z-30 flex items-center justify-center" aria-label="مغلق">
+                    <Lock className="w-5 h-5 text-sky-400 drop-shadow" />
                   </div>
-                </div>
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0">
+                <h3 className="font-black text-slate-800 text-[13px] flex items-center gap-1 truncate">
+                  <span className="truncate">الأسئلة العامة الملكي</span>
+                  {isGeneralUnlocked && <Gem className="w-3.5 h-3.5 text-blue-500 shrink-0" />}
+                </h3>
+                <p className="text-[11px] text-slate-500 font-medium mt-0.5 truncate">لأبطال المعلومات العامة</p>
               </div>
 
               {/* Action Button */}
-              <div className="pt-2">
-                {activeFrame === 'general' ? (
-                  <button
-                    type="button"
-                    disabled
-                    className="w-full py-2.5 px-4 rounded-xl font-black text-xs bg-blue-600 text-white flex items-center justify-center gap-1.5 shadow-sm opacity-95 cursor-default"
-                  >
-                    <Check className="w-4 h-4 stroke-[3]" />
-                    <span>الإطار النشط حالياً</span>
-                  </button>
-                ) : isGeneralUnlocked ? (
-                  <button
-                    type="button"
-                    onClick={() => onSelectFrame?.('general')}
-                    className="w-full py-2.5 px-4 rounded-xl font-black text-xs bg-gradient-to-r from-blue-600 via-sky-600 to-indigo-700 hover:from-blue-700 hover:to-indigo-800 active:scale-95 text-white flex items-center justify-center gap-1.5 shadow-md shadow-blue-600/20 transition-all cursor-pointer"
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    <span>تفعيل هذا الإطار</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onStartQuizCategory ? onStartQuizCategory('general') : onBackToHome()}
-                    className="w-full py-2.5 px-4 rounded-xl font-black text-xs bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-900 border border-slate-200 hover:border-blue-300 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                  >
-                    <Lock className="w-3.5 h-3.5 text-blue-600" />
-                    <span>ابدأ مسابقة العامة لفتحه</span>
-                  </button>
-                )}
-              </div>
+              {activeFrame === 'general' ? (
+                <button
+                  type="button"
+                  disabled
+                  className="shrink-0 py-1.5 px-3 rounded-lg font-black text-[11px] bg-blue-600 text-white flex items-center gap-1 cursor-default"
+                >
+                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  <span>مفعّل</span>
+                </button>
+              ) : isGeneralUnlocked ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectFrame?.('general')}
+                  className="shrink-0 py-1.5 px-3 rounded-lg font-black text-[11px] bg-gradient-to-r from-blue-600 via-sky-600 to-indigo-700 hover:from-blue-700 hover:to-indigo-800 active:scale-95 text-white flex items-center gap-1 transition-all cursor-pointer"
+                >
+                  <span>تفعيل</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onStartQuizCategory ? onStartQuizCategory('general') : onBackToHome()}
+                  className="shrink-0 py-1.5 px-3 rounded-lg font-black text-[11px] bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-900 border border-slate-200 hover:border-blue-300 flex items-center gap-1 transition-all cursor-pointer"
+                >
+                  <span>ابدأ التحدي</span>
+                </button>
+              )}
             </div>
 
             {/* 3. NO FRAME OPTION */}
             <div
-              className={`rounded-3xl p-5 border transition-all flex flex-col justify-between relative overflow-hidden ${
+              data-frame-card="none"
+              className={`rounded-2xl p-2.5 border transition-all flex items-center gap-2.5 ${
                 !activeFrame || activeFrame === 'none'
-                  ? 'border-2 border-slate-500 bg-slate-50 shadow-md ring-2 ring-slate-300/50'
-                  : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-md'
+                  ? 'border-2 border-slate-500 bg-slate-50 ring-2 ring-slate-300/50'
+                  : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
-              {(!activeFrame || activeFrame === 'none') && (
-                <div className="absolute top-3 left-3 bg-slate-700 text-white text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-xs flex items-center gap-1 z-20">
-                  <Check className="w-3 h-3 stroke-[3]" />
-                  <span>المظهر الحالي</span>
+              {/* Avatar Preview without Frame */}
+              <div className="w-16 h-16 relative flex items-center justify-center shrink-0">
+                <div className="relative z-10 w-10 h-10 rounded-full overflow-hidden flex items-center justify-center text-white font-black text-base bg-gradient-to-br from-brand-emerald to-emerald-700 border-2 border-white/40 shadow-md">
+                  <PlayerAvatar avatarId={app.avatarId} name={playerName} fallback="ع" />
                 </div>
-              )}
+              </div>
 
-              <div>
-                {/* Avatar Preview without Frame */}
-                <div className="w-24 h-24 mx-auto relative flex items-center justify-center my-2">
-                  <div className="relative z-10 w-14 h-14 rounded-full flex items-center justify-center text-white font-black text-xl bg-gradient-to-br from-brand-emerald to-emerald-700 border-2 border-white/40 shadow-md">
-                    {(playerName || '').trim().charAt(0).toUpperCase() || 'ع'}
-                  </div>
-                </div>
-
-                <div className="text-center mt-3 mb-4">
-                  <h3 className="font-black text-slate-800 text-sm sm:text-base">
-                    <span>بدون إطار</span>
-                  </h3>
-                  <p className="text-[11px] text-slate-500 font-medium mt-1 leading-relaxed">
-                    المظهر الافتراضي البسيط للصورة الرمزية بدون أي إطار محيط أو زخارف خاصة.
-                  </p>
-                  <div className="mt-2">
-                    <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full inline-block bg-slate-100 text-slate-600 border border-slate-200">
-                      لون الاسم: أبيض افتراضي
-                    </span>
-                  </div>
-                </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-black text-slate-800 text-[13px] truncate">بدون إطار</h3>
+                <p className="text-[11px] text-slate-500 font-medium mt-0.5 truncate">صورتك كما هي بلا إطار</p>
               </div>
 
               {/* Action Button */}
-              <div className="pt-2">
-                {!activeFrame || activeFrame === 'none' ? (
-                  <button
-                    type="button"
-                    disabled
-                    className="w-full py-2.5 px-4 rounded-xl font-black text-xs bg-slate-700 text-white flex items-center justify-center gap-1.5 shadow-sm opacity-95 cursor-default"
-                  >
-                    <Check className="w-4 h-4 stroke-[3]" />
-                    <span>المظهر النشط حالياً</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onSelectFrame?.(null)}
-                    className="w-full py-2.5 px-4 rounded-xl font-black text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
-                  >
-                    <span>استخدام بدون إطار</span>
-                  </button>
-                )}
-              </div>
+              {!activeFrame || activeFrame === 'none' ? (
+                <button
+                  type="button"
+                  disabled
+                  className="shrink-0 py-1.5 px-3 rounded-lg font-black text-[11px] bg-slate-700 text-white flex items-center gap-1 cursor-default"
+                >
+                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  <span>مفعّل</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onSelectFrame?.(null)}
+                  className="shrink-0 py-1.5 px-3 rounded-lg font-black text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
+                >
+                  <span>اختيار</span>
+                </button>
+              )}
             </div>
                   </div>
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+          </SettingsSubPage>
+        )}
 
-        {/* ================================================= */}
-        {/* SECTION 4: MY CERTIFICATES & ACHIEVEMENTS         */}
-        {/* ================================================= */}
-        <div className="bg-white rounded-2xl border border-slate-150 shadow-xs overflow-hidden transition-all duration-200 hover:border-amber-300">
-          <button
-            type="button"
-            onClick={() => toggleSection('certificates')}
-            className="w-full flex items-center justify-between p-4 sm:p-5 text-right cursor-pointer hover:bg-slate-50/70 transition-colors"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                <Award className="w-5 h-5 text-amber-600" />
-              </div>
-              <div>
-                <h3 className="font-black text-slate-800 text-sm sm:text-base flex items-center gap-1.5">
-                  <span>لوحة شهاداتي وإنجازاتي</span>
-                  <Sparkles className="w-4 h-4 text-amber-500" />
-                </h3>
-                <p className="text-xs text-slate-400 font-bold mt-0.5">
-                  الأوسمة والشهادات التقديرية المعتمدة التي حققتها في المسابقة
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <div className="hidden sm:flex items-center gap-1.5 text-[11px] font-black text-amber-700 bg-amber-50 border border-amber-200/60 px-2.5 py-1 rounded-full">
-                <Trophy className="w-3.5 h-3.5 text-amber-500" />
-                <span>{cups} كأس</span>
-                <span className="text-slate-300">|</span>
-                <span className="text-emerald-700">{totalPoints} نقطة</span>
-              </div>
-              <ChevronDown className={`w-5 h-5 text-slate-400 transition-transform duration-300 ${openSections.certificates ? 'rotate-180 text-amber-600' : ''}`} />
-            </div>
-          </button>
-
-          <AnimatePresence initial={false}>
-            {openSections.certificates && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.25, ease: 'easeInOut' }}
-                className="overflow-hidden border-t border-slate-100"
-              >
-                <div className="p-4 sm:p-6 bg-slate-50/30">
+        {/* Certificates and achievements */}
+        {page === 'certificates' && (
+          <SettingsSubPage page="certificates" onBack={() => openPage('main')} bare>
+                  {/* The achievements guide is in «دليل متين» (the app group row). */}
                   <AchievementsMilestoneTracker
                     playerName={playerName}
                     playerUsername={playerUsername}
@@ -1109,179 +926,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     cups={cups}
                     userCertificates={userCertificates}
                   />
-                </div>
-              </motion.div>
-    )}
-  </AnimatePresence>
-</div>
-
-        {/* ================================================= */}
-        {/* QUICK ACCESS ADMIN SECTION (Visible to everyone)  */}
-        {/* ================================================= */}
-        <div className="bg-slate-50 border border-slate-200/80 rounded-2xl sm:rounded-3xl p-4 sm:p-5 space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-700 flex items-center justify-center font-black">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              </div>
-              <h4 className="font-black text-sm text-slate-800">إدارة النظام</h4>
-            </div>
-            <span className="text-[10px] font-bold text-slate-400">إصدار التطبيق v2.5</span>
-          </div>
-
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={handleAdminAccessClick}
-              className="w-full p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-700 to-emerald-800 hover:from-emerald-700 hover:to-teal-900 text-white transition-all flex items-center justify-between group cursor-pointer shadow-md hover:shadow-lg active:scale-98 text-right"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-white/10 text-brand-gold flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform">
-                  <Lock className="w-5 h-5 text-amber-300" />
-                </div>
-                <div>
-                  <h5 className="font-black text-sm sm:text-base text-white">
-                    الدخول لواجهة الأدمن
-                  </h5>
-                  <p className="text-[11px] font-medium text-emerald-100/90 mt-0.5">
-                    {Boolean(app.adminToken && (app.adminRole || app.isSuperAdmin))
-                      ? 'لديك صلاحية إدارية نشطة - الانتقال المباشر للوحة التحكم'
-                      : 'تسجيل الدخول المستقل لمسؤولي ومشرفي النظام'}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 text-xs font-black text-amber-300 group-hover:-translate-x-1 transition-transform">
-                <span>دخول</span>
-                <ChevronLeft className="w-4 h-4" />
-              </div>
-            </button>
-          </div>
-        </div>
-
-        {/* ================================================= */}
-        {/* PUSH NOTIFICATIONS SETTINGS (iOS & Web Push)      */}
-        {/* ================================================= */}
-        <div className="bg-slate-50 border border-slate-200/80 rounded-2xl sm:rounded-3xl p-4 sm:p-5 space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-700 flex items-center justify-center font-black">
-                <Bell className="w-4 h-4 text-amber-600" />
-              </div>
-              <div>
-                <h4 className="font-black text-sm text-slate-800">إشعارات الهاتف وتنبيهات الويب (Push Notifications)</h4>
-                <p className="text-[11px] font-bold text-slate-500">التذكير بالورد القرآني، أذكار الصباح والمساء، والمسابقات</p>
-              </div>
-            </div>
-            <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
-              pushPermission === 'granted'
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-amber-50 text-amber-700 border-amber-200'
-            }`}>
-              {pushPermission === 'granted' ? 'مفعلة ✓' : 'غير مفعلة'}
-            </span>
-          </div>
-
-          <div className="pt-1 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="text-right text-xs text-slate-600 font-medium">
-              {pushPermission === 'granted' ? (
-                <div className="flex items-center gap-2 text-emerald-700 font-bold">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-                  <span>الإشعارات المباشرة مفعلة بنجاح على هذا المتصفح/الجهاز.</span>
-                </div>
-              ) : (
-                <p className="leading-relaxed text-[11px] sm:text-xs text-slate-500 font-bold">
-                  اضغط على الزر لمنح الصلاحية وتفعيل التنبيهات. (لمستخدمي الآيفون: تأكد من إضافة التطبيق إلى الشاشة الرئيسية أولاً "Add to Home Screen" لتتمكن من تفعيل واستقبال إشعارات الويب).
-                </p>
-              )}
-            </div>
-
-            {pushPermission !== 'granted' && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof window !== 'undefined' && window.AndroidBridge?.requestNotificationPermission) {
-                    window.AndroidBridge.requestNotificationPermission();
-                  } else {
-                    requestPushPermission();
-                  }
-                }}
-                disabled={isPushLoading}
-                className="w-full sm:w-auto px-5 py-2.5 bg-brand-emerald hover:bg-brand-emerald/90 text-white rounded-xl font-black text-xs transition-all shadow-md flex items-center justify-center gap-2 shrink-0 cursor-pointer active:scale-95 disabled:opacity-50"
-              >
-                <BellRing className="w-4 h-4 text-amber-300" />
-                <span>{isPushLoading ? 'جاري التفعيل...' : 'تفعيل الإشعارات الآن'}</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* ================================================= */}
-        {/* PRIVACY POLICY & TERMS OF USE                     */}
-        {/* ================================================= */}
-        <div className="bg-slate-50 border border-slate-200/80 rounded-2xl sm:rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5 text-right w-full sm:w-auto">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-100/70 border border-emerald-200 flex items-center justify-center text-brand-emerald shrink-0">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <div>
-              <h4 className="font-black text-sm sm:text-base text-slate-850">سياسة الخصوصية وشروط الاستخدام</h4>
-              <p className="text-xs text-slate-500 font-medium">حماية بياناتك، حقوقك، وسياسات Google Play الرسمية</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => onOpenPrivacyPolicy?.('privacy')}
-              className="flex-1 sm:flex-none px-4 py-2.5 bg-white hover:bg-slate-100 text-brand-emerald border border-emerald-200/90 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs active:scale-95"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>سياسة الخصوصية</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenPrivacyPolicy?.('terms')}
-              className="flex-1 sm:flex-none px-4 py-2.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs active:scale-95"
-            >
-              <FileText className="w-4 h-4 text-slate-400" />
-              <span>شروط الاستخدام</span>
-            </button>
-          </div>
-        </div>
-
-        {/* ================================================= */}
-        {/* SECTION 5: ACCOUNT ACTIONS (LOGOUT & DELETE)      */}
-        {/* ================================================= */}
-        <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={handleLogoutClick}
-              className="flex-1 sm:flex-none flex items-center gap-2 px-5 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-xs sm:text-sm transition-all active:scale-95 justify-center cursor-pointer border border-slate-200"
-            >
-              <LogOut className="w-4 h-4 text-slate-500" />
-              <span>تسجيل الخروج</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setDeletePasswordInput('');
-                setDeleteAccountError(null);
-                setShowDeleteAccountModal(true);
-              }}
-              className="flex-1 sm:flex-none flex items-center gap-2 px-5 py-3 rounded-2xl bg-red-50 hover:bg-red-100 text-red-600 font-black text-xs sm:text-sm transition-all active:scale-95 justify-center cursor-pointer border border-red-200/60"
-            >
-              <Trash2 className="w-4 h-4 text-red-600" />
-              <span>حذف الحساب نهائياً</span>
-            </button>
-          </div>
-
-          <div className="text-center sm:text-right text-xs text-slate-400 font-bold">
-            الحساب: <span className="font-semibold text-emerald-600">@{playerUsername || playerName}</span>
-          </div>
-        </div>
+          </SettingsSubPage>
+        )}
       </div>
+
+      {/* "دليل متين": opens the full guide */}
+      <GuideModal isOpen={isGuideOpen} onClose={() => setIsGuideOpen(false)} />
+
 
       {/* ================================================= */}
       {/* 30-DAY USERNAME CHANGE CONFIRMATION MODAL         */}

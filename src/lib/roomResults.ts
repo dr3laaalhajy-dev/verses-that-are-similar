@@ -4,7 +4,8 @@
  *   - The others (unfinished, or a room ranked before this rule) follow the same shared rule
  *     (api/_lib/roomRanking.ts): room points, then the global leaderboard, then the id.
  *   - Withdrawn players are always last.
- *   - The cup and the bonus added locally are the saved earnedTrophies / rankBonus, nothing else.
+ *   - The cup and the points added locally are the saved earnedTrophies / rankBonus + balanceBonus,
+ *     nothing else (what applyRoomTrophies wrote to the balance).
  */
 import { compareRoomPlayers, toLeaderboardMap } from '../../api/_lib/roomRanking';
 
@@ -40,11 +41,15 @@ export function sortRoomResultPlayers<T extends RoomResultPlayer>(players: T[]):
   });
 }
 
-/** The rewards the server gave this player (0 when it gave none). */
-export function savedRoomRewards(p: { isAbandoned?: boolean; earnedTrophies?: unknown; rankBonus?: unknown } | null | undefined) {
-  if (!p || p.isAbandoned) return { earnedTrophies: 0, rankBonus: 0 };
-  return {
-    earnedTrophies: Math.max(0, Math.floor(Number(p.earnedTrophies) || 0)),
-    rankBonus: Math.max(0, Math.floor(Number(p.rankBonus) || 0)),
-  };
+/**
+ * The rewards the server gave this player (0 when it gave none). balancePoints is everything the
+ * server added to the balance at the end of the room: the place bonus + balanceBonus (speed, first
+ * finish and mastery, only with the place bonus condition).
+ */
+export function savedRoomRewards(p: { isAbandoned?: boolean; earnedTrophies?: unknown; rankBonus?: unknown; balanceBonus?: unknown } | null | undefined) {
+  if (!p || p.isAbandoned) return { earnedTrophies: 0, rankBonus: 0, balanceBonus: 0, balancePoints: 0 };
+  const whole = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
+  const rankBonus = whole(p.rankBonus);
+  const balanceBonus = whole(p.balanceBonus);
+  return { earnedTrophies: whole(p.earnedTrophies), rankBonus, balanceBonus, balancePoints: rankBonus + balanceBonus };
 }

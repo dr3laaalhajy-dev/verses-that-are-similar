@@ -27,6 +27,20 @@ import {
   type IssuedPlayerSession
 } from './_lib/playerSession.js';
 import { enforcePlayerActor, rejectUnlistedAction, type ActorSpec } from './_lib/playerAuth.js';
+import { isValidAvatarId } from './_lib/avatars.js';
+import { isMissingAvatarColumn, logMissingAvatarColumn } from './_lib/playerAvatar.js';
+import { cleanupPlayerData } from './_lib/accountDeletion.js';
+import {
+  beginLoginAttempt,
+  recordLoginFailure,
+  recordLoginSuccess,
+  loginAccountKey,
+  cleanLoginDeviceId,
+  clientIp,
+  lockedMessage,
+  dummyPasswordHash,
+  LOGIN_FAILED_MESSAGE
+} from './_lib/loginThrottle.js';
 
 // POST actions that act for a player (REQUIRE_PLAYER_TOKEN on): the account is the token's
 // player and these fields (the CURRENT identity) must match it. For update-profile,
@@ -35,6 +49,7 @@ export const ACTOR_SPECS: Record<string, ActorSpec> = {
   'change-password': { fields: { username: 'username', name: 'name', currentUsername: 'username' } },
   'update-profile': { fields: { currentUsername: 'username', currentName: 'name' } },
   'delete-account': { fields: { username: 'username', name: 'name', currentUsername: 'username' } },
+  'set-avatar': { fields: { username: 'username', name: 'name', currentUsername: 'username', playerId: 'id' } },
 };
 
 // POST actions that need no player token (GET is always public). A request without an action
@@ -132,7 +147,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     currentName,
     password,
     currentPassword,
-    newPassword
+    newPassword,
+    deviceToken
   } = req.body || {};
 
   if (rejectUnlistedAction(action === undefined || action === null || action === '' ? 'register' : action, ACTOR_SPECS, PUBLIC_ACTIONS, res)) return;
@@ -186,29 +202,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const player = await findPlayerByIdentifier(rawIdentifier);
 
-      if (!player) {
-        return res.status(401).json({
-          error: 'لم يتم العثور على حساب بهذا الاسم أو اسم المستخدم'
+      // Repeated wrong logins are locked (api/_lib/loginThrottle.ts). Fail-open: if the
+      // login_attempts table is missing or fails, the login goes on as before.
+      const attempt = await beginLoginAttempt(supabaseAdmin, {
+        area: 'player',
+        account: loginAccountKey(player?.id, rawIdentifier),
+        ip: clientIp(req.headers as any),
+        deviceId: cleanLoginDeviceId(req.body?.loginDeviceId)
+      });
+      if (attempt.blocked) {
+        res.setHeader('Retry-After', String(attempt.retryAfterSeconds));
+        return res.status(429).json({
+          error: lockedMessage(attempt.retryAfterSeconds),
+          retryAfterSeconds: attempt.retryAfterSeconds
         });
       }
 
+      // The same check and the same answer whether the account exists, has no password
+      // or the password is wrong, so the answer never tells whether an account exists.
+      const check = await verifyPassword(inputPass, player?.password);
+      if (!player || check.noPassword) {
+        await verifyPassword(inputPass, await dummyPasswordHash());
+      }
+      if (!player || !check.ok) {
+        await recordLoginFailure(supabaseAdmin, attempt);
+        return res.status(401).json({ error: LOGIN_FAILED_MESSAGE });
+      }
+
+      // Only told to someone who knows the password.
       if (isPlayerBlocked(player)) {
         return res.status(403).json({
           error: 'تم حظر هذا الحساب من تسجيل الدخول من قِبل إدارة التطبيق'
         });
       }
 
-      const check = await verifyPassword(inputPass, player.password);
-
-      if (check.noPassword) {
-        return res.status(401).json({ error: NO_PASSWORD_MESSAGE });
-      }
-
-      if (!check.ok) {
-        return res.status(401).json({
-          error: 'كلمة المرور غير صحيحة'
-        });
-      }
+      await recordLoginSuccess(supabaseAdmin, attempt);
 
       // Progressive upgrade: legacy plaintext password matched -> re-save as bcrypt hash
       if (check.needsUpgrade) {
@@ -425,6 +453,58 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // ==========================================
+    // 3b. SET AVATAR (صورة البروفايل الجاهزة)
+    // ==========================================
+    // avatarId: one of api/_lib/avatars.ts, or null to go back to the first letter.
+    if (action === 'set-avatar') {
+      const gate = await enforcePlayerActor(req, res, ACTOR_SPECS['set-avatar']);
+      if (!gate) return;
+
+      const raw = req.body?.avatarId;
+      const avatarId = raw === null || raw === undefined || raw === '' ? null : raw;
+      if (avatarId !== null && !isValidAvatarId(avatarId)) {
+        return res.status(400).json({ error: 'هذه الصورة غير متاحة', code: 'INVALID_AVATAR' });
+      }
+
+      let player: any = null;
+      if (gate.enforced) {
+        player = gate.actor.row;
+      } else {
+        const targetUser = String(currentUsername || username || name || '').trim();
+        if (!stripAt(targetUser)) {
+          return res.status(400).json({ error: 'بيانات الحساب الحالي مطلوبة' });
+        }
+        player = await findPlayerByIdentifier(targetUser);
+        if (!player) {
+          return res.status(404).json({ error: 'لم يتم العثور على حساب اللاعب' });
+        }
+        // Even with REQUIRE_PLAYER_TOKEN off: a request that carries a valid player token may only
+        // change its own picture.
+        if (req.headers?.authorization) {
+          const check = await verifyPlayerSession(req);
+          if (check.ok && Number(check.session.playerId) !== Number(player.id)) {
+            return res.status(403).json({ code: 'FORBIDDEN' });
+          }
+        }
+      }
+
+      const { error: avatarErr } = await supabaseAdmin
+        .from('players')
+        .update({ avatarId, updatedAt: new Date().toISOString() })
+        .eq('id', player.id);
+
+      if (avatarErr) {
+        if (isMissingAvatarColumn(avatarErr)) {
+          // 09 SQL not run yet: nothing breaks, the picture is simply not kept.
+          logMissingAvatarColumn('set-avatar');
+          return res.status(200).json({ success: true, saved: false, avatarId });
+        }
+        throw avatarErr;
+      }
+      return res.status(200).json({ success: true, saved: true, avatarId });
+    }
+
+    // ==========================================
     // 4. DELETE ACCOUNT MODE (حذف الحساب والبيانات)
     // ==========================================
     if (action === 'delete-account') {
@@ -464,20 +544,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         console.error('[player-register] revoke before account deletion failed:', e?.message ?? 'unknown');
       }
 
-      // Delete associated records
-      try {
-        await supabaseAdmin
-          .from('rooms')
-          .delete()
-          .or(`player1Id.eq.${player.id},player2Id.eq.${player.id},winnerId.eq.${player.id}`);
-      } catch (_) {}
+      // Remove or anonymize what the player left in other tables (unique identities
+      // only, never the display name). Group rooms are kept: only this player's entry
+      // is anonymized. A failed table does not stop the account from being deleted.
+      // deviceToken (optional): this device's FCM token, removed by exact match only.
+      const { failedTables } = await cleanupPlayerData(supabaseAdmin, player, { deviceToken });
 
-      try {
-        await supabaseAdmin.from('challenge_progress').delete().eq('user_id', player.id);
-        await supabaseAdmin.from('certificates').delete().eq('user_id', player.id);
-      } catch (_) {}
-
-      // Delete player
+      // Delete player (always, even after a partial cleanup, so the account is not left behind)
       const { error: delErr } = await supabaseAdmin
         .from('players')
         .delete()
@@ -487,7 +560,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(200).json({
         success: true,
-        message: 'تم حذف حسابك وكافة البيانات المرتبطة به نهائياً وبنجاح'
+        message: 'تم حذف حسابك وكافة البيانات المرتبطة به نهائياً وبنجاح',
+        ...(failedTables.length ? { partial: true, failedTables } : {})
       });
     }
 

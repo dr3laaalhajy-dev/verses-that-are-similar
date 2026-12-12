@@ -6,7 +6,10 @@ import { enforcePlayerActor, enforceRoomOwner, getActingPlayer, rejectUnlistedAc
 import { ABSENT_WAIT_MS } from './_lib/roomRules.js'
 import { isWhoAmIRoom, rankRoomPlayers, roomQuestionCount, roomRewardQuestionCount, toLeaderboardMap, type RoomLeaderboardRow } from './_lib/roomRanking.js'
 import { selectWithStreakColumns } from './_lib/playerStreak.js'
+import { attachAvatarIds } from './_lib/playerAvatar.js'
+import { isValidAvatarId } from './_lib/avatars.js'
 import { scoreAnswer, answerFormatLogLine, roomAudioCap } from './_lib/answerJudge.js'
+import { isBlockedBetween, MSG as BLOCK_MSG } from './_lib/playerSafety.js'
 
 // Actions that act on behalf of a player: with REQUIRE_PLAYER_TOKEN on, the acting player comes
 // from the token; these fields (naming the actor, never another player) must match it.
@@ -372,6 +375,8 @@ async function getFullRoom(roomId: string) {
       const { bestStreak: _bestStreak, ...rest } = p;
       return rest;
     });
+    // Preset pictures (09 SQL); unchanged rows when the column is missing.
+    players = await attachAvatarIds(supabaseAdmin, players);
   }
 
   const playerMap = new Map(players.map(p => [p.id, p]));
@@ -1071,6 +1076,7 @@ function markRoomRanks(room: any, progress: Record<string, any>, leaderboard: Ma
     progress[pKey].earnedTrophies = player.earnedTrophies;
     progress[pKey].cupNeedsAccuracy = player.cupNeedsAccuracy;
     progress[pKey].rankBonus = player.rankBonus;
+    progress[pKey].balanceBonus = player.balanceBonus;
     progress[pKey].isEligibleForBonus = player.isEligibleForBonus;
     progress[pKey].finalTotalPoints = (player.score || 0) + player.rankBonus;
   }
@@ -1101,7 +1107,9 @@ async function claimRoomRewards(room: any, progress: Record<string, any>): Promi
  *   - +1 cup to every finisher with the top room score, when the room has 10+ questions, 2+
  *     players finished and the top score is above 0 (ties at the top all get one).
  *   - 6+ finishers: +30 / +20 / +10 points for the shown places 1 / 2 / 3 (not for a score of 0).
- * Saves rank, earnedTrophies, rankBonus, isEligibleForBonus in playersProgress so every screen
+ *   - Same condition: every finisher's speed + first finish + mastery bonuses (balanceBonus), in
+ *     the same write as the place bonus.
+ * Saves rank, earnedTrophies, rankBonus, balanceBonus, isEligibleForBonus in playersProgress so every screen
  * shows exactly what was given. "من أنا؟" rooms get nothing here.
  */
 async function applyRoomTrophies(
@@ -1123,7 +1131,7 @@ async function applyRoomTrophies(
   for (const player of ranked) {
     const targetId = player.id;
     const earnedTrophy = player.earnedTrophies;
-    const bonusPoints = player.rankBonus;
+    const bonusPoints = player.rankBonus + player.balanceBonus;
 
     if (earnedTrophy <= 0 && bonusPoints <= 0) continue;
     const result = await grantRoomReward(targetId, earnedTrophy, bonusPoints);
@@ -2582,6 +2590,11 @@ async function handleSendInviteAPI(req: VercelRequest, res: VercelResponse) {
   const senderPlayer = await findPlayer(senderId).catch(() => null)
   const receiverPlayer = await findPlayer(targetReceiver).catch(() => null)
 
+  // A block either way: a plain refusal that does not say there is a block.
+  if (senderPlayer?.id && receiverPlayer?.id && await isBlockedBetween(senderPlayer.id, receiverPlayer.id)) {
+    return res.status(403).json({ message: BLOCK_MSG.cannotSend })
+  }
+
   const senderKeys = [
     String(senderId),
     senderPlayer?.id ? String(senderPlayer.id) : null,
@@ -2687,6 +2700,7 @@ async function handleRematch(req: VercelRequest, res: VercelResponse) {
       name: player.name,
       username: player.username || null,
       avatar: (player as any).avatar || null,
+      avatarId: isValidAvatarId((player as any).avatarId) ? (player as any).avatarId : null,
       timestamp: Date.now()
     };
 

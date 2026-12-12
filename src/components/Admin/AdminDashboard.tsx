@@ -3,11 +3,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Plus, Edit2, Trash2, Save, X, BookOpen,
   LayoutDashboard, Search, Sparkles, AlertCircle, ArrowRight,
-  Hash, List, ChevronDown, ChevronUp, Users, Shield, UserPlus, Key, Loader2, Home,
+  Hash, List, ChevronDown, ChevronUp, Users, Shield, Loader2, Home,
   Crown, Lock, KeyRound, Copy, Check, User, Menu, LogOut, UserX, UserCheck,
   Trophy, Star, RefreshCw, Eye, EyeOff, ShieldCheck, CheckCircle2, XCircle,
   Smartphone, Mail, ExternalLink, Clock, CheckCircle, Video, Play, Rocket,
-  HelpCircle, Bell
+  HelpCircle, Bell, Lightbulb, AlertTriangle, Mic, PenLine, Flag
 } from 'lucide-react';
 import { searchGroupedAyahsByStart, GroupedAyah } from '../../services/QuranRepository';
 import { ALL_QURAN_SURAHS, getJuzsForSurah, formatJuzsDescription, JUZ_NAMES_AR } from '../../services/JuzRepository';
@@ -15,6 +15,8 @@ import { INITIAL_ISLAMIC_VIDEOS, VIDEO_CATEGORIES, IslamicVideo } from '../../da
 import ConfirmModal from '../ConfirmModal';
 import WhoAmIAdmin from './WhoAmIAdmin';
 import NotificationAdmin from './NotificationAdmin';
+import AdminPermissionsPanel from './AdminPermissionsPanel';
+import ReportsPanel from './ReportsPanel';
 import { supabase } from '../../services/supabase';
 
 interface Verse {
@@ -35,15 +37,6 @@ interface Challenge {
   audioUrl?: string;
   options?: any[];
   correctText?: string;
-}
-
-interface Admin {
-  id: number;
-  username: string;
-  name?: string;
-  isSuperAdmin: boolean;
-  role?: string;
-  canManageUsers?: boolean;
 }
 
 interface PlayerUser {
@@ -584,8 +577,8 @@ const CompletionSurahJuzPicker: React.FC<{
           </button>
         </div>
       ) : (
-        <p className="text-[11px] text-slate-400 font-medium mr-1">
-          💡 يمكنك ترك هذا الحقل فارغاً أو تحديد السورة ورقم الجزء ليظهرا للاعبين عند حل السؤال.
+        <p className="text-[11px] text-slate-400 font-medium mr-1 flex items-start gap-1">
+          <Lightbulb className="w-3.5 h-3.5 shrink-0 mt-0.5" /> يمكنك ترك هذا الحقل فارغاً أو تحديد السورة ورقم الجزء ليظهرا للاعبين عند حل السؤال.
         </p>
       )}
 
@@ -627,9 +620,9 @@ export default function AdminDashboard({
   onBackHome 
 }: AdminDashboardProps) {
   const [challenges, setChallenges] = useState<Challenge[]>([]);
-  const [admins, setAdmins] = useState<Admin[]>([]);
-  const [inviteCodes, setInviteCodes] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'notifications'>('STANDARD');
+  const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'notifications' | 'reports'>('STANDARD');
+  // New player reports (badge on the reports tab): read once per token, then kept by ReportsPanel.
+  const [reportsNewCount, setReportsNewCount] = useState(0);
   
   // App Version Control state
   const [versionControlData, setVersionControlData] = useState<{
@@ -701,7 +694,7 @@ export default function AdminDashboard({
       const data = await res.json();
       if (res.ok) {
         setVersionControlData(prev => ({ ...prev, isUpdateActive: newActiveState }));
-        setPublishSuccessMessage(newActiveState ? 'تم تفعيل ظهور نافذة التحديث للمستخدمين بنجاح 🟢' : 'تم إيقاف وإلغاء ظهور نافذة التحديث للمستخدمين فوراً 🛑');
+        setPublishSuccessMessage(newActiveState ? 'تم تفعيل ظهور نافذة التحديث للمستخدمين بنجاح' : 'تم إيقاف وإلغاء ظهور نافذة التحديث للمستخدمين فوراً');
       } else {
         setPublishErrorMessage(data.message || 'فشل تحديث حالة التنبيه');
       }
@@ -734,7 +727,7 @@ export default function AdminDashboard({
       });
       const data = await res.json();
       if (res.ok) {
-        setPublishSuccessMessage('تم نشر التحديث وتفعيل نافذة التنبيه بنجاح في Firebase 🚀');
+        setPublishSuccessMessage('تم نشر التحديث وتفعيل نافذة التنبيه بنجاح في Firebase');
         fetchVersionControl();
       } else {
         setPublishErrorMessage(data.message || 'فشل نشر التحديث');
@@ -749,12 +742,8 @@ export default function AdminDashboard({
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
-  const [adminLoading, setAdminLoading] = useState(false);
-  const [inviteLoading, setInviteLoading] = useState(false);
   const [isSavingChallenge, setIsSavingChallenge] = useState(false);
   const [isDeletingChallenge, setIsDeletingChallenge] = useState(null as number | null);
-  const [isAddingAdmin, setIsAddingAdmin] = useState(false);
-  const [isDeletingAdmin, setIsDeletingAdmin] = useState(null as number | null);
 
   // Active permission state for Co-Founder to allow real-time instant sync
   const [activeCanManageUsers, setActiveCanManageUsers] = useState<boolean>(() => {
@@ -769,16 +758,16 @@ export default function AdminDashboard({
   }, [canManageUsers]);
 
   // Permissions
-  const isCurrentUserFounder = adminRole === 'FOUNDER' || currentUsername?.toLowerCase() === 'alaa' || currentUsername === 'علاء';
+  // Founder by role only (the server reads the role from the admins table).
+  const isCurrentUserFounder = adminRole === 'FOUNDER';
   const isCurrentUserCoFounder = adminRole === 'CO_FOUNDER';
-  const isRegularAdmin = adminRole === 'ADMIN' || (!isCurrentUserFounder && !isCurrentUserCoFounder);
-  const canSeeAdminsTab = !isRegularAdmin && (isCurrentUserFounder || isCurrentUserCoFounder);
+  // Stage 6: the admins tab holds only the founder's permissions panel.
+  const canSeeAdminsTab = isCurrentUserFounder;
   const canManageUsersTab = isCurrentUserFounder || (isCurrentUserCoFounder && !!activeCanManageUsers);
   const canManageTestersTab = isCurrentUserFounder || isCurrentUserCoFounder;
 
-  // Strict check for Founder Alaa (ID: 5)
-  const isFounderAlaa = currentAdminId === 5 || 
-    (isCurrentUserFounder && (currentUsername?.toLowerCase() === 'alaa' || currentUsername === 'علاء'));
+  // Founder-only controls (challenge visibility): the FOUNDER role, not a name or an id.
+  const isFounderAlaa = isCurrentUserFounder;
 
   // Google Play Testers state
   const [testersList, setTestersList] = useState<{
@@ -972,7 +961,6 @@ export default function AdminDashboard({
 
   const [isTogglingBlock, setIsTogglingBlock] = useState<number | null>(null);
   const [isDeletingUser, setIsDeletingUser] = useState<number | null>(null);
-  const [isTogglingPermission, setIsTogglingPermission] = useState<number | null>(null);
 
   useEffect(() => {
     if (systemSettings) {
@@ -1065,27 +1053,10 @@ export default function AdminDashboard({
     }
   };
 
-  // Admin form and modal states
-  const [newAdminName, setNewAdminName] = useState('');
-  const [newAdminUsername, setNewAdminUsername] = useState('');
-  const [newAdminPassword, setNewAdminPassword] = useState('');
-  const [newAdminRole, setNewAdminRole] = useState<'ADMIN' | 'CO_FOUNDER'>('ADMIN');
-  const [isAddAdminModalOpen, setIsAddAdminModalOpen] = useState(false);
-  const [isInviteCodesModalOpen, setIsInviteCodesModalOpen] = useState(false);
-  const [copiedCodeId, setCopiedCodeId] = useState<number | null>(null);
-
-  // Password change states
-  const [changingPasswordAdmin, setChangingPasswordAdmin] = useState<Admin | null>(null);
-  const [newPasswordVal, setNewPasswordVal] = useState('');
-  const [isChangingPassword, setIsChangingPassword] = useState(false);
-  
   // Body scroll lock when any admin modal is open
   useEffect(() => {
     const isAnyModalOpen = Boolean(
       isPreviewUpdateModalOpen ||
-      isAddAdminModalOpen ||
-      isInviteCodesModalOpen ||
-      changingPasswordAdmin ||
       editingUser ||
       resetPasswordUser
     );
@@ -1099,9 +1070,6 @@ export default function AdminDashboard({
     };
   }, [
     isPreviewUpdateModalOpen,
-    isAddAdminModalOpen,
-    isInviteCodesModalOpen,
-    changingPasswordAdmin,
     editingUser,
     resetPasswordUser
   ]);
@@ -1167,25 +1135,27 @@ export default function AdminDashboard({
     }
   }, [correctSurahs, type]);
 
+  // The parent passes new onLogout / onPermissionsUpdated functions on every render. Kept in a
+  // ref so checkMyPermissions (and the effect below) depend on the token only; before, each
+  // render restarted the effect, which sent one more "me" request every time.
+  const onPermissionsUpdatedRef = React.useRef(onPermissionsUpdated);
+  onPermissionsUpdatedRef.current = onPermissionsUpdated;
+
   const checkMyPermissions = useCallback(async () => {
     if (!token) return;
     try {
       const res = await fetch('/api/admin?action=me', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
-      if (res.status === 401) {
-        onLogout();
-        return;
-      }
+      // 401: the admin-session guard (AppContext) clears the session and opens the settings.
+      if (res.status === 401) return;
       if (res.ok) {
         const data = await res.json();
         const serverCanManage = Boolean(data.canManageUsers);
         setActiveCanManageUsers(prev => {
           if (prev !== serverCanManage) {
             localStorage.setItem('quran_admin_can_manage_users', String(serverCanManage));
-            if (onPermissionsUpdated) {
-              onPermissionsUpdated(serverCanManage);
-            }
+            onPermissionsUpdatedRef.current?.(serverCanManage);
           }
           return serverCanManage;
         });
@@ -1193,7 +1163,7 @@ export default function AdminDashboard({
     } catch {
       // ignore network errors
     }
-  }, [token, onLogout, onPermissionsUpdated]);
+  }, [token]);
 
   useEffect(() => {
     // 1. Check immediately on mount/refresh
@@ -1213,7 +1183,7 @@ export default function AdminDashboard({
     };
 
     const handleStorage = (e: StorageEvent) => {
-      if (e.key === 'quran_admin_perm_updated_at' || e.key === 'quran_admin_can_manage_users') {
+      if (e.key === 'quran_admin_can_manage_users') {
         checkMyPermissions();
       }
     };
@@ -1232,94 +1202,21 @@ export default function AdminDashboard({
 
   useEffect(() => {
     fetchChallenges();
-    if (canSeeAdminsTab) {
-      fetchAdmins();
-      fetchInviteCodes();
-    }
     if (canManageUsersTab) {
       fetchUsers();
     }
-  }, [canSeeAdminsTab, canManageUsersTab]);
+  }, [canManageUsersTab]);
 
-  const fetchInviteCodes = async () => {
-    setInviteLoading(true);
-    try {
-      const res = await fetch('/api/admin?action=invite', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setInviteCodes(data);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setInviteLoading(false);
-    }
-  };
-
-  const generateInviteCode = async (role: 'ADMIN' | 'SUPERADMIN' | 'CO_FOUNDER' = 'ADMIN') => {
-    if (inviteLoading) return;
-    setInviteLoading(true);
-    try {
-      const res = await fetch('/api/admin', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}` 
-        },
-        body: JSON.stringify({ action: 'invite', role })
-      });
-      if (res.ok) fetchInviteCodes();
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setInviteLoading(false);
-    }
-  };
-
-  const deleteInviteCode = async (id: number) => {
-    showConfirm('تأكيد الحذف', 'هل أنت متأكد من حذف كود الدعوة هذا؟', async () => {
-      setInviteLoading(true);
-      try {
-        const res = await fetch(`/api/admin?action=invite&id=${id}`, {
-          method: 'DELETE',
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        if (res.ok) fetchInviteCodes();
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setInviteLoading(false);
-      }
-    });
-  };
-
-  const fetchAdmins = async () => {
-    setAdminLoading(true);
-    try {
-      const res = await fetch('/api/admin?action=manage', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      if (!res.ok) throw new Error('Failed to fetch admins');
-      const data = await res.json();
-      setAdmins(data);
-      if (currentAdminId) {
-        const me = data.find((a: any) => a.id === currentAdminId);
-        if (me && typeof me.canManageUsers === 'boolean') {
-          setActiveCanManageUsers(me.canManageUsers);
-          localStorage.setItem('quran_admin_can_manage_users', String(me.canManageUsers));
-          onPermissionsUpdated?.(me.canManageUsers);
-        }
-      }
-    } catch (err: any) {
-      console.error(err);
-    } finally {
-      setAdminLoading(false);
-    }
-  };
+  // Badge of the reports tab: once per token (the tab itself keeps it current afterwards).
+  useEffect(() => {
+    if (!token) return;
+    let alive = true;
+    fetch('/api/admin?action=reports', { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (alive && d) setReportsNewCount(Number(d.newCount) || 0); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [token]);
 
   const fetchChallenges = async () => {
     try {
@@ -1521,103 +1418,6 @@ export default function AdminDashboard({
     });
   };
 
-  const handleAddAdmin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanUsername = newAdminUsername.trim().replace(/^@+/, '');
-    if (!cleanUsername || !newAdminPassword.trim()) {
-      showAlert('تنبيه', 'يرجى إدخال اسم المستخدم وكلمة المرور');
-      return;
-    }
-
-    setIsAddingAdmin(true);
-    try {
-      const res = await fetch('/api/admin', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ 
-          action: 'manage',
-          name: newAdminName.trim() || cleanUsername,
-          username: cleanUsername, 
-          password: newAdminPassword,
-          role: isCurrentUserFounder ? newAdminRole : 'ADMIN',
-          isSuperAdmin: newAdminRole === 'CO_FOUNDER'
-        }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.message || 'فشل إضافة المشرف');
-      }
-
-      showAlert('نجاح', 'تم إضافة المشرف بنجاح!');
-      setNewAdminName('');
-      setNewAdminUsername('');
-      setNewAdminPassword('');
-      setNewAdminRole('ADMIN');
-      fetchAdmins();
-    } catch (err: any) {
-      showAlert('خطأ', err.message);
-    } finally {
-      setIsAddingAdmin(false);
-    }
-  };
-
-  const handleChangePasswordSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!changingPasswordAdmin || !newPasswordVal.trim()) return;
-    setIsChangingPassword(true);
-    try {
-      const res = await fetch('/api/admin', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          action: 'change-password',
-          id: changingPasswordAdmin.id,
-          newPassword: newPasswordVal
-        })
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'فشل تغيير كلمة المرور');
-
-      showAlert('نجاح', data.message || 'تم تغيير كلمة المرور بنجاح');
-      setChangingPasswordAdmin(null);
-      setNewPasswordVal('');
-    } catch (err: any) {
-      showAlert('خطأ', err.message);
-    } finally {
-      setIsChangingPassword(false);
-    }
-  };
-
-  const handleDeleteAdmin = async (id: number) => {
-    showConfirm('تأكيد الحذف', 'هل أنت متأكد من حذف هذا المشرف؟', async () => {
-      setIsDeletingAdmin(id);
-      try {
-        const res = await fetch(`/api/admin?action=manage&id=${id}`, {
-          method: 'DELETE',
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.message || 'فشل حذف المشرف');
-        }
-        fetchAdmins();
-      } catch (err: any) {
-        showAlert('خطأ', err.message);
-      } finally {
-        setIsDeletingAdmin(null);
-      }
-    });
-  };
-
   const fetchUsers = async (searchVal = '') => {
     if (!canManageUsersTab) return;
     setUsersLoading(true);
@@ -1791,39 +1591,6 @@ export default function AdminDashboard({
     }
   };
 
-  const handleToggleCoFounderUserPermission = async (targetAdmin: Admin) => {
-    if (!isFounderAlaa) return;
-    const nextVal = !targetAdmin.canManageUsers;
-    setIsTogglingPermission(targetAdmin.id);
-    try {
-      const res = await fetch('/api/admin?action=toggle-user-permission', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          action: 'toggle-user-permission',
-          adminId: targetAdmin.id,
-          canManageUsers: nextVal
-        })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'فشل تغيير الصلاحية');
-      setAdmins(prev => prev.map(a => a.id === targetAdmin.id ? { ...a, canManageUsers: nextVal } : a));
-      try {
-        localStorage.setItem('quran_admin_perm_updated_at', Date.now().toString());
-      } catch {
-        // ignore
-      }
-      showAlert('نجاح', data.message);
-    } catch (err: any) {
-      showAlert('خطأ', err.message);
-    } finally {
-      setIsTogglingPermission(null);
-    }
-  };
-
   const resetForm = () => {
     setIsAdding(false);
     setEditingId(null);
@@ -1832,7 +1599,7 @@ export default function AdminDashboard({
     setLevel('');
     setVerses([]);
     setSuggestions([]);
-    setType(activeTab === 'admins' || activeTab === 'users' || activeTab === 'testers' || activeTab === 'videos' || activeTab === 'app_update' || activeTab === 'who_am_i' || activeTab === 'notifications' ? 'STANDARD' : activeTab);
+    setType(activeTab === 'admins' || activeTab === 'users' || activeTab === 'testers' || activeTab === 'reports' || activeTab === 'videos' || activeTab === 'app_update' || activeTab === 'who_am_i' || activeTab === 'notifications' ? 'STANDARD' : activeTab);
     setAudioUrl('');
     setOptions(['', '', '', '']);
     setCorrectIndex(null);
@@ -1922,7 +1689,7 @@ export default function AdminDashboard({
             <div>
               <h1 className="text-xs font-black text-slate-800 leading-tight">لوحة التحكم</h1>
               <span className="text-[10px] text-brand-emerald font-bold">
-                {activeTab === 'STANDARD' ? 'المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : activeTab === 'SURAH' ? 'اسم السورة' : activeTab === 'videos' ? 'المكتبة المرئية' : activeTab === 'who_am_i' ? 'تحدي من أنا؟' : activeTab === 'users' ? 'إدارة المستخدمين' : activeTab === 'testers' ? 'طلبات Google Play' : activeTab === 'app_update' ? 'نظام تحديث التطبيق 🚀' : activeTab === 'notifications' ? 'نظام إرسال التنبيهات 🔔' : 'المشرفين'}
+                {activeTab === 'STANDARD' ? 'المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : activeTab === 'SURAH' ? 'اسم السورة' : activeTab === 'videos' ? 'المكتبة المرئية' : activeTab === 'who_am_i' ? 'تحدي من أنا؟' : activeTab === 'users' ? 'إدارة المستخدمين' : activeTab === 'testers' ? 'طلبات Google Play' : activeTab === 'reports' ? 'البلاغات' : activeTab === 'app_update' ? 'نظام تحديث التطبيق' : activeTab === 'notifications' ? 'نظام إرسال التنبيهات' : 'المشرفين'}
               </span>
             </div>
           </div>
@@ -2046,7 +1813,7 @@ export default function AdminDashboard({
                     <span>المتشابهات</span>
                   </div>
                   {localSettings.hideAudioChallenge && isFounderAlaa && (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 font-black">مخفي 🔒</span>
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 font-black inline-flex items-center gap-0.5">مخفي <Lock className="w-2.5 h-2.5" /></span>
                   )}
                 </button>
               )}
@@ -2071,7 +1838,7 @@ export default function AdminDashboard({
                     <span>تكملة الآية</span>
                   </div>
                   {localSettings.hideCompletionChallenge && isFounderAlaa && (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 font-black">مخفي 🔒</span>
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 font-black inline-flex items-center gap-0.5">مخفي <Lock className="w-2.5 h-2.5" /></span>
                   )}
                 </button>
               )}
@@ -2096,7 +1863,7 @@ export default function AdminDashboard({
                     <span>اسم السورة</span>
                   </div>
                   {localSettings.hideSurahChallenge && isFounderAlaa && (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 font-black">مخفي 🔒</span>
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 font-black inline-flex items-center gap-0.5">مخفي <Lock className="w-2.5 h-2.5" /></span>
                   )}
                 </button>
               )}
@@ -2121,7 +1888,7 @@ export default function AdminDashboard({
                     <span>المكتبة المرئية</span>
                   </div>
                   {localSettings.hideIslamicVideos && isFounderAlaa && (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 font-black">مخفي 🔒</span>
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 font-black inline-flex items-center gap-0.5">مخفي <Lock className="w-2.5 h-2.5" /></span>
                   )}
                 </button>
               )}
@@ -2147,7 +1914,7 @@ export default function AdminDashboard({
                 <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-black ${
                   activeTab === 'who_am_i' ? 'bg-white/20 text-white' : 'bg-indigo-50 text-indigo-700'
                 }`}>
-                  جديد ✨
+                  جديد <Sparkles className="w-3 h-3 inline-block" />
                 </span>
               </button>
             </div>
@@ -2209,15 +1976,34 @@ export default function AdminDashboard({
                       <Shield className="w-4 h-4" />
                       <span>المشرفين والصلاحيات</span>
                     </div>
-                    {admins.length > 0 && (
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
-                        activeTab === 'admins' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                      }`}>
-                        {admins.length}
-                      </span>
-                    )}
                   </button>
                 )}
+
+                {/* بلاغات اللاعبين: لكل مشرف */}
+                <button
+                  type="button"
+                  data-admin-tab="reports"
+                  onClick={() => {
+                    resetForm();
+                    setActiveTab('reports');
+                    setIsMobileSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs md:text-sm font-black transition-all ${
+                    activeTab === 'reports'
+                      ? 'bg-brand-emerald text-white shadow-lg shadow-brand-emerald/20'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <Flag className="w-4 h-4 text-red-500" />
+                    <span>البلاغات</span>
+                  </div>
+                  {reportsNewCount > 0 && (
+                    <span data-reports-badge className="text-[10px] px-2 py-0.5 rounded-full font-black bg-red-500 text-white">
+                      {reportsNewCount}
+                    </span>
+                  )}
+                </button>
 
                 {/* طلبات تجربة Google Play */}
                 {canManageTestersTab && (
@@ -2271,7 +2057,7 @@ export default function AdminDashboard({
                   >
                     <div className="flex items-center gap-3">
                       <Rocket className="w-4 h-4 text-emerald-500" />
-                      <span>تحديثات التطبيق 🚀</span>
+                      <span>تحديثات التطبيق</span>
                     </div>
                     {versionControlData.isForceUpdate && (
                       <span className="text-[10px] px-2 py-0.5 rounded-full font-black bg-rose-500 text-white">
@@ -2298,7 +2084,7 @@ export default function AdminDashboard({
                   >
                     <div className="flex items-center gap-3">
                       <Bell className="w-4 h-4 text-amber-500" />
-                      <span>إرسال التنبيهات 🔔</span>
+                      <span>إرسال التنبيهات</span>
                     </div>
                     <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
                       activeTab === 'notifications' ? 'bg-white/25 text-white' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200'
@@ -2336,7 +2122,7 @@ export default function AdminDashboard({
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 min-h-screen p-4 md:p-8 overflow-x-hidden">
         {/* Top Action Bar in Main Area (when viewing Questions tabs) */}
-        {activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && (
+        {activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'reports' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && (
           <div className="mb-6 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 md:p-5 rounded-2xl md:rounded-[2rem] border border-slate-200/80 dark:border-slate-800 shadow-xs">
             <div>
               <h2 className="text-base md:text-lg font-black text-slate-800 dark:text-slate-100">
@@ -2502,8 +2288,8 @@ export default function AdminDashboard({
                           <tr className="bg-slate-50/90 border-b border-slate-100 text-slate-400 font-black text-xs uppercase tracking-wider">
                             <th className="py-4 px-6">المستخدم</th>
                             <th className="py-4 px-4">الحالة</th>
-                            <th className="py-4 px-4 text-center">النقاط ⭐</th>
-                            <th className="py-4 px-4 text-center">الكؤوس 🏆</th>
+                            <th className="py-4 px-4 text-center"><span className="inline-flex items-center gap-1">النقاط <Star className="w-3.5 h-3.5 shrink-0" /></span></th>
+                            <th className="py-4 px-4 text-center"><span className="inline-flex items-center gap-1">الكؤوس <Trophy className="w-3.5 h-3.5 shrink-0" /></span></th>
                             <th className="py-4 px-4">الإنجازات</th>
                             <th className="py-4 px-4">تاريخ الانضمام</th>
                             <th className="py-4 px-6 text-center">الإجراءات</th>
@@ -2546,7 +2332,7 @@ export default function AdminDashboard({
                                     ? 'bg-red-100 text-red-700 border border-red-200' 
                                     : 'bg-emerald-100 text-emerald-700 border border-emerald-200'
                                 }`}>
-                                  {user.isBlocked ? 'محظور من الدخول 🚫' : 'نشط ومفعل'}
+                                  {user.isBlocked ? 'محظور من الدخول' : 'نشط ومفعل'}
                                 </span>
                               </td>
 
@@ -2569,17 +2355,17 @@ export default function AdminDashboard({
                                 <div className="flex flex-wrap items-center gap-1">
                                   {user.seerahCompleted && (
                                     <span className="text-[9px] px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-black border border-emerald-100 whitespace-nowrap">
-                                      🏆 السيرة
+                                      <Trophy className="w-3 h-3 inline-block" /> السيرة
                                     </span>
                                   )}
                                   {user.generalCompleted && (
                                     <span className="text-[9px] px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 font-black border border-blue-100 whitespace-nowrap">
-                                      ⭐ عامة
+                                      <Star className="w-3 h-3 inline-block" /> عامة
                                     </span>
                                   )}
                                   {user.quranCompleted && (
                                     <span className="text-[9px] px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-black border border-amber-100 whitespace-nowrap">
-                                      📖 قرآن
+                                      <BookOpen className="w-3 h-3 inline-block" /> قرآن
                                     </span>
                                   )}
                                   {!user.seerahCompleted && !user.generalCompleted && !user.quranCompleted && (
@@ -2712,7 +2498,7 @@ export default function AdminDashboard({
                                 ? 'bg-red-100 text-red-700 border border-red-200' 
                                 : 'bg-emerald-100 text-emerald-700 border border-emerald-200'
                             }`}>
-                              {user.isBlocked ? 'محظور من الدخول 🚫' : 'نشط ومفعل'}
+                              {user.isBlocked ? 'محظور من الدخول' : 'نشط ومفعل'}
                             </span>
                           </div>
 
@@ -2734,17 +2520,17 @@ export default function AdminDashboard({
                           <div className="flex flex-wrap items-center gap-1 mt-2.5">
                             {user.seerahCompleted && (
                               <span className="text-[9px] px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-black border border-emerald-100">
-                                🏆 السيرة
+                                <Trophy className="w-3 h-3 inline-block" /> السيرة
                               </span>
                             )}
                             {user.generalCompleted && (
                               <span className="text-[9px] px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 font-black border border-blue-100">
-                                ⭐ عامة
+                                <Star className="w-3 h-3 inline-block" /> عامة
                               </span>
                             )}
                             {user.quranCompleted && (
                               <span className="text-[9px] px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-black border border-amber-100">
-                                📖 قرآن
+                                <BookOpen className="w-3 h-3 inline-block" /> قرآن
                               </span>
                             )}
                             {user.createdAt && (
@@ -3063,8 +2849,8 @@ export default function AdminDashboard({
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-emerald-100/80 font-medium mt-1">
-                        💡 انسخ هذه القائمة والصقها في Google Play Console. سيتم نسخ الإيميلات وحذفها تلقائياً من القائمة أدناه حتى لا تظهر مجدداً أو تتكرر في Console وتسبب خطأ.
+                      <p className="text-xs text-emerald-100/80 font-medium mt-1 flex items-start gap-1">
+                        <Lightbulb className="w-3.5 h-3.5 shrink-0 mt-0.5" /> انسخ هذه القائمة والصقها في Google Play Console. سيتم نسخ الإيميلات وحذفها تلقائياً من القائمة أدناه حتى لا تظهر مجدداً أو تتكرر في Console وتسبب خطأ.
                       </p>
                     </div>
 
@@ -3283,8 +3069,8 @@ export default function AdminDashboard({
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="text-lg md:text-xl font-black text-slate-800">نظام إدارة ونشر تحديثات التطبيق (App Update System)</h3>
-                      <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-black border border-amber-200">
-                        خاص بالمؤسس 👑
+                      <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-black border border-amber-200 inline-flex items-center gap-1">
+                        خاص بالمؤسس <Crown className="w-3 h-3" />
                       </span>
                     </div>
                     <p className="text-xs text-slate-400 font-bold mt-0.5">
@@ -3335,7 +3121,7 @@ export default function AdminDashboard({
                           ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' 
                           : 'bg-rose-100 text-rose-800 border border-rose-200'
                       }`}>
-                        {versionControlData.isUpdateActive ? '🟢 التنبيه نشط ويظهر للمستخدمين' : '🛑 التنبيه معطل ومخفي عن الجميع'}
+                        {versionControlData.isUpdateActive ? <span className="inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> التنبيه نشط ويظهر للمستخدمين</span> : <span className="inline-flex items-center gap-1"><XCircle className="w-3.5 h-3.5 shrink-0" /> التنبيه معطل ومخفي عن الجميع</span>}
                       </span>
                     </div>
                     <p className="text-xs text-slate-400 font-bold mt-1 leading-relaxed">
@@ -3354,7 +3140,7 @@ export default function AdminDashboard({
                       onClick={() => handleToggleUpdateActive(false)}
                       className="w-full sm:w-auto px-6 py-3 bg-rose-500 hover:bg-rose-600 text-white rounded-2xl font-black text-xs md:text-sm shadow-md shadow-rose-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
                     >
-                      <span>إيقاف ظهور نافذة التحديث 🛑</span>
+                      <XCircle className="w-4 h-4" /><span>إيقاف ظهور نافذة التحديث</span>
                     </button>
                   ) : (
                     <button
@@ -3363,7 +3149,7 @@ export default function AdminDashboard({
                       onClick={() => handleToggleUpdateActive(true)}
                       className="w-full sm:w-auto px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-black text-xs md:text-sm shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
                     >
-                      <span>تفعيل ظهور نافذة التحديث 🟢</span>
+                      <CheckCircle2 className="w-4 h-4" /><span>تفعيل ظهور نافذة التحديث</span>
                     </button>
                   )}
                 </div>
@@ -3410,7 +3196,8 @@ export default function AdminDashboard({
                     >
                       <div>
                         <div className="font-black text-sm flex items-center gap-2">
-                          <span>{versionControlData.isForceUpdate ? '🔴 تحديث إجباري (إلزامي)' : '🟢 تحديث اختياري'}</span>
+                          {versionControlData.isForceUpdate ? <AlertTriangle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+                          <span>{versionControlData.isForceUpdate ? 'تحديث إجباري (إلزامي)' : 'تحديث اختياري'}</span>
                         </div>
                         <p className="text-[11px] opacity-80 font-bold mt-0.5">
                           {versionControlData.isForceUpdate 
@@ -3493,7 +3280,7 @@ export default function AdminDashboard({
                     ) : (
                       <>
                         <Rocket className="w-4 h-4" />
-                        <span>نشر التحديث الآن 🚀</span>
+                        <span>نشر التحديث الآن</span>
                       </>
                     )}
                   </button>
@@ -3516,7 +3303,7 @@ export default function AdminDashboard({
 
                     {/* Preview Mode Badge */}
                     <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black bg-amber-50 text-amber-700 border border-amber-200/80 mb-1">
-                      <span>👁️ وضع المعاينة الحية للمؤسس</span>
+                      <Eye className="w-3 h-3" /><span>وضع المعاينة الحية للمؤسس</span>
                     </div>
 
                     {/* Modern Rocket Illustration with Ambient Glow */}
@@ -3545,7 +3332,7 @@ export default function AdminDashboard({
                     {/* Title & Subtitle */}
                     <div>
                       <h3 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                        تحديث جديد متاح 🚀
+                        تحديث جديد متاح
                       </h3>
                       <p className="text-xs text-slate-500 font-bold mt-1">
                         قم بالتحديث الآن للحصول على أفضل تجربة وأحدث الميزات
@@ -3602,7 +3389,7 @@ export default function AdminDashboard({
                       ) : (
                         <div className="space-y-2 pt-1">
                           <div className="bg-rose-50 border border-rose-200/80 rounded-xl py-2 px-3 text-rose-600 text-[11.5px] font-black flex items-center justify-center gap-1.5 shadow-xs">
-                            <span>⚠️ هذا التحديث إجباري: لن يتمكن المستخدم من إغلاق النافذة.</span>
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" /><span>هذا التحديث إجباري: لن يتمكن المستخدم من إغلاق النافذة.</span>
                           </div>
                           <button
                             type="button"
@@ -3625,6 +3412,8 @@ export default function AdminDashboard({
               <p className="text-slate-400 font-bold text-xs mt-1">هذا القسم متاح للمؤسس فقط</p>
             </div>
           )
+        ) : activeTab === 'reports' ? (
+          <ReportsPanel token={token} canManageUsers={canManageUsersTab} askConfirm={showConfirm} onNewCount={setReportsNewCount} />
         ) : activeTab === 'notifications' ? (
           (isCurrentUserFounder || isCurrentUserCoFounder) ? (
             <NotificationAdmin token={token} isFounder={isCurrentUserFounder} isCoFounder={isCurrentUserCoFounder} />
@@ -3654,7 +3443,7 @@ export default function AdminDashboard({
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-base md:text-lg font-black text-slate-800">إدارة ظهور التحديات للعامة</h3>
                         <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-black border border-amber-200">
-                          خاص بالمؤسس علاء (ID: 5)
+                          خاص بالمؤسس
                         </span>
                       </div>
                       <p className="text-[11px] md:text-xs text-slate-500 font-bold mt-0.5">
@@ -3704,8 +3493,8 @@ export default function AdminDashboard({
                     >
                       {/* Explanatory Banner */}
                       <div className="mb-4 p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-900 text-xs font-bold flex items-center justify-between gap-2">
-                        <span>
-                          💡 <strong>تنبيه المؤسس:</strong> عند إخفاء أي تحدي يختفي فوراً من شاشات التحدي للعامة ومن الشريط العلوي لإدارة المشرفين، وتبقى جميع الأسئلة والتحديات المضافة محفوظة بالكامل في قاعدة البيانات دون أي حذف.
+                        <span className="flex items-start gap-1">
+                          <Lightbulb className="w-3.5 h-3.5 shrink-0 mt-0.5" /> <span><strong>تنبيه المؤسس:</strong> عند إخفاء أي تحدي يختفي فوراً من شاشات التحدي للعامة ومن الشريط العلوي لإدارة المشرفين، وتبقى جميع الأسئلة والتحديات المضافة محفوظة بالكامل في قاعدة البيانات دون أي حذف.</span>
                         </span>
                         {isUpdatingSettings && (
                           <div className="flex items-center gap-1.5 text-amber-700 shrink-0">
@@ -3726,7 +3515,7 @@ export default function AdminDashboard({
                           <div>
                             <div className="flex items-center justify-between mb-2">
                               <span className="text-sm font-black flex items-center gap-2">
-                                🎤 المتشابهات والتحدي الصوتي
+                                <Mic className="w-4 h-4" /> المتشابهات والتحدي الصوتي
                               </span>
                               <button
                                 type="button"
@@ -3746,9 +3535,9 @@ export default function AdminDashboard({
                             </div>
                             <div className="text-[11px] font-bold mb-3">
                               {localSettings.hideAudioChallenge ? (
-                                <span className="text-red-600">❌ مخفي من الشريط العلوي والتحديات</span>
+                                <span className="text-red-600 inline-flex items-center gap-1"><XCircle className="w-3.5 h-3.5 shrink-0" /> مخفي من الشريط العلوي والتحديات</span>
                               ) : (
-                                <span className="text-brand-emerald">✅ متاح وظاهر للجميع</span>
+                                <span className="text-brand-emerald inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> متاح وظاهر للجميع</span>
                               )}
                             </div>
                           </div>
@@ -3775,7 +3564,7 @@ export default function AdminDashboard({
                           <div>
                             <div className="flex items-center justify-between mb-2">
                               <span className="text-sm font-black flex items-center gap-2">
-                                ✍️ تحدي إكمال الآية
+                                <PenLine className="w-4 h-4" /> تحدي إكمال الآية
                               </span>
                               <button
                                 type="button"
@@ -3795,9 +3584,9 @@ export default function AdminDashboard({
                             </div>
                             <div className="text-[11px] font-bold mb-3">
                               {localSettings.hideCompletionChallenge ? (
-                                <span className="text-red-600">❌ مخفي من الشريط العلوي والتحديات</span>
+                                <span className="text-red-600 inline-flex items-center gap-1"><XCircle className="w-3.5 h-3.5 shrink-0" /> مخفي من الشريط العلوي والتحديات</span>
                               ) : (
-                                <span className="text-brand-emerald">✅ متاح وظاهر للجميع</span>
+                                <span className="text-brand-emerald inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> متاح وظاهر للجميع</span>
                               )}
                             </div>
                           </div>
@@ -3824,7 +3613,7 @@ export default function AdminDashboard({
                           <div>
                             <div className="flex items-center justify-between mb-2">
                               <span className="text-sm font-black flex items-center gap-2">
-                                📖 تحدي اسم السورة
+                                <BookOpen className="w-4 h-4" /> تحدي اسم السورة
                               </span>
                               <button
                                 type="button"
@@ -3844,9 +3633,9 @@ export default function AdminDashboard({
                             </div>
                             <div className="text-[11px] font-bold mb-3">
                               {localSettings.hideSurahChallenge ? (
-                                <span className="text-red-600">❌ مخفي من الشريط العلوي والتحديات</span>
+                                <span className="text-red-600 inline-flex items-center gap-1"><XCircle className="w-3.5 h-3.5 shrink-0" /> مخفي من الشريط العلوي والتحديات</span>
                               ) : (
-                                <span className="text-brand-emerald">✅ متاح وظاهر للجميع</span>
+                                <span className="text-brand-emerald inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> متاح وظاهر للجميع</span>
                               )}
                             </div>
                           </div>
@@ -3873,7 +3662,7 @@ export default function AdminDashboard({
                           <div>
                             <div className="flex items-center justify-between mb-2">
                               <span className="text-sm font-black flex items-center gap-2">
-                                🎬 المكتبة المرئية الإسلامية
+                                <Video className="w-4 h-4" /> المكتبة المرئية الإسلامية
                               </span>
                               <button
                                 type="button"
@@ -3893,9 +3682,9 @@ export default function AdminDashboard({
                             </div>
                             <div className="text-[11px] font-bold mb-3">
                               {localSettings.hideIslamicVideos ? (
-                                <span className="text-red-600">❌ مخفية من الصفحة الرئيسية والمكتبة</span>
+                                <span className="text-red-600 inline-flex items-center gap-1"><XCircle className="w-3.5 h-3.5 shrink-0" /> مخفية من الصفحة الرئيسية والمكتبة</span>
                               ) : (
-                                <span className="text-brand-emerald">✅ متاحة وظاهرة للجميع</span>
+                                <span className="text-brand-emerald inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> متاحة وظاهرة للجميع</span>
                               )}
                             </div>
                           </div>
@@ -3947,7 +3736,7 @@ export default function AdminDashboard({
                             ? 'bg-red-50 text-red-700 border-red-200' 
                             : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                         }`}>
-                          {localSettings.hideIslamicVideos ? '🔒 مخفية حالياً عن المستخدمين' : '✅ معروضة ونشطة للمستخدمين'}
+                          {localSettings.hideIslamicVideos ? <span className="inline-flex items-center gap-1"><Lock className="w-3.5 h-3.5 shrink-0" /> مخفية حالياً عن المستخدمين</span> : <span className="inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> معروضة ونشطة للمستخدمين</span>}
                         </span>
                       </div>
                       <p className="text-xs text-slate-400 font-bold mt-0.5">
@@ -4311,9 +4100,9 @@ export default function AdminDashboard({
                           </label>
                           <div className="grid grid-cols-3 gap-3">
                             {[
-                              { id: 'easy', label: 'سهل 🌱', desc: 'آيات مشهورة وسهلة', activeClass: 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-xs ring-2 ring-emerald-500/10' },
-                              { id: 'medium', label: 'متوسط ⚡', desc: 'متوسطة الصعوبة', activeClass: 'border-amber-500 bg-amber-50 text-amber-800 shadow-xs ring-2 ring-amber-500/10' },
-                              { id: 'hard', label: 'صعب 🔥', desc: 'متشابهات دقيقة', activeClass: 'border-rose-500 bg-rose-50 text-rose-800 shadow-xs ring-2 ring-rose-500/10' }
+                              { id: 'easy', label: 'سهل', desc: 'آيات مشهورة وسهلة', activeClass: 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-xs ring-2 ring-emerald-500/10' },
+                              { id: 'medium', label: 'متوسط', desc: 'متوسطة الصعوبة', activeClass: 'border-amber-500 bg-amber-50 text-amber-800 shadow-xs ring-2 ring-amber-500/10' },
+                              { id: 'hard', label: 'صعب', desc: 'متشابهات دقيقة', activeClass: 'border-rose-500 bg-rose-50 text-rose-800 shadow-xs ring-2 ring-rose-500/10' }
                             ].map((diff) => {
                               const isSelected = level === diff.id || (!level && diff.id === 'medium');
                               return (
@@ -4417,9 +4206,9 @@ export default function AdminDashboard({
                           </label>
                           <div className="grid grid-cols-3 gap-3">
                             {[
-                              { id: 'easy', label: 'سهل 🌱', desc: 'آيات مشهورة وواضحة', activeClass: 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-xs ring-2 ring-emerald-500/10' },
-                              { id: 'medium', label: 'متوسط ⚡', desc: 'متوسطة التعرف', activeClass: 'border-amber-500 bg-amber-50 text-amber-800 shadow-xs ring-2 ring-amber-500/10' },
-                              { id: 'hard', label: 'صعب 🔥', desc: 'متشابهات متقاربة ودقيقة', activeClass: 'border-rose-500 bg-rose-50 text-rose-800 shadow-xs ring-2 ring-rose-500/10' }
+                              { id: 'easy', label: 'سهل', desc: 'آيات مشهورة وواضحة', activeClass: 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-xs ring-2 ring-emerald-500/10' },
+                              { id: 'medium', label: 'متوسط', desc: 'متوسطة التعرف', activeClass: 'border-amber-500 bg-amber-50 text-amber-800 shadow-xs ring-2 ring-amber-500/10' },
+                              { id: 'hard', label: 'صعب', desc: 'متشابهات متقاربة ودقيقة', activeClass: 'border-rose-500 bg-rose-50 text-rose-800 shadow-xs ring-2 ring-rose-500/10' }
                             ].map((diff) => {
                               const isSelected = level === diff.id || (!level && diff.id === 'medium') || (level === diff.label);
                               return (
@@ -4615,7 +4404,7 @@ export default function AdminDashboard({
                         <div className="flex items-center gap-1.5 text-amber-800 font-bold text-[11px]">
                           <span className="text-slate-400 font-black text-[10px]">الصعوبة:</span>
                           <span className="px-2 py-0.5 bg-amber-50 text-amber-800 rounded-lg font-black border border-amber-100">
-                            {c.level === 'easy' ? 'سهل 🌱' : c.level === 'hard' ? 'صعب 🔥' : 'متوسط ⚡'}
+                            {c.level === 'easy' ? 'سهل' : c.level === 'hard' ? 'صعب' : 'متوسط'}
                           </span>
                         </div>
                       )}
@@ -4639,7 +4428,7 @@ export default function AdminDashboard({
                         <div className="flex items-center gap-1.5 text-amber-800 font-bold text-[11px]">
                           <span className="text-slate-400 font-black text-[10px]">الصعوبة:</span>
                           <span className="px-2 py-0.5 bg-amber-50 text-amber-800 rounded-lg font-black border border-amber-100">
-                            {c.level === 'easy' ? 'سهل 🌱' : c.level === 'hard' ? 'صعب 🔥' : 'متوسط ⚡'}
+                            {c.level === 'easy' ? 'سهل' : c.level === 'hard' ? 'صعب' : 'متوسط'}
                           </span>
                         </div>
                       )}
@@ -4696,179 +4485,14 @@ export default function AdminDashboard({
                 <div>
                   <h3 className="text-lg md:text-xl font-black text-slate-800">إدارة المشرفين والصلاحيات</h3>
                   <p className="text-xs text-slate-400 font-bold mt-0.5">
-                    التحكم في حسابات المشرفين وتعديل الصلاحيات وإدارة أكواد الدعوة
+                    التحكم في حسابات المشرفين وصلاحياتهم
                   </p>
                 </div>
               </div>
-
-              {/* Action Buttons */}
-              <div className="flex flex-wrap items-center gap-3">
-                {/* زر إضافة مشرف جديد */}
-                <button
-                  type="button"
-                  onClick={() => setIsAddAdminModalOpen(true)}
-                  className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-3 bg-brand-emerald text-white rounded-2xl font-black text-xs md:text-sm shadow-lg shadow-brand-emerald/20 hover:bg-brand-emerald/90 transition-all active:scale-95"
-                >
-                  <UserPlus className="w-4 h-4" />
-                  <span>إضافة مشرف جديد</span>
-                </button>
-
-                {/* زر أكواد الدعوة */}
-                {(isCurrentUserFounder || isCurrentUserCoFounder) && (
-                  <button
-                    type="button"
-                    onClick={() => setIsInviteCodesModalOpen(true)}
-                    className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-3 bg-slate-900 text-white rounded-2xl font-black text-xs md:text-sm shadow-lg hover:bg-slate-800 transition-all active:scale-95"
-                  >
-                    <Key className="w-4 h-4 text-amber-400" />
-                    <span>أكواد الدعوة</span>
-                    {inviteCodes.filter(c => !c.isUsed).length > 0 && (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-brand-emerald text-white font-black">
-                        {inviteCodes.filter(c => !c.isUsed).length}
-                      </span>
-                    )}
-                  </button>
-                )}
-              </div>
             </div>
 
-            {/* Admins List */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {adminLoading ? (
-                <div className="col-span-full py-10 text-center text-slate-400 font-bold">جاري تحميل المشرفين...</div>
-              ) : admins
-                  .filter(admin => {
-                    const isThisFounder = admin.role === 'FOUNDER' || admin.username.toLowerCase() === 'alaa' || admin.username === 'علاء';
-                    if (isThisFounder && !isCurrentUserFounder) return false;
-                    return true;
-                  })
-                  .map(admin => {
-                const isThisFounder = admin.role === 'FOUNDER' || admin.username.toLowerCase() === 'alaa' || admin.username === 'علاء';
-                const isThisCoFounder = admin.role === 'CO_FOUNDER';
-                
-                // Permission checks
-                const canDeleteThisAdmin = !isThisFounder && (isCurrentUserFounder || (isCurrentUserCoFounder && !isThisCoFounder));
-                const canChangeThisPassword = isCurrentUserFounder || (isCurrentUserCoFounder && !isThisFounder && !isThisCoFounder);
-
-                return (
-                  <motion.div
-                    key={admin.id}
-                    layout
-                    className={`bg-white p-6 rounded-[2rem] border shadow-sm flex flex-col justify-between gap-4 transition-all ${
-                      isThisFounder 
-                        ? 'border-amber-300 ring-2 ring-amber-100 bg-gradient-to-br from-amber-50/40 via-white to-white' 
-                        : isThisCoFounder
-                          ? 'border-indigo-200 ring-1 ring-indigo-50 bg-gradient-to-br from-indigo-50/20 via-white to-white'
-                          : 'border-slate-200'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-4 w-full">
-                      <div className="flex items-center gap-4 min-w-0">
-                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
-                          isThisFounder ? 'bg-amber-100 text-amber-600 shadow-sm' : isThisCoFounder ? 'bg-indigo-100 text-indigo-600 shadow-sm' : 'bg-brand-emerald/10 text-brand-emerald'
-                        }`}>
-                          {isThisFounder ? <Crown className="w-6 h-6 text-amber-600" /> : isThisCoFounder ? <Shield className="w-6 h-6 text-indigo-600" /> : <Users className="w-6 h-6 text-brand-emerald" />}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="font-black text-slate-800 text-base flex items-center gap-2 flex-wrap">
-                            <span>{admin.name || admin.username}</span>
-                            <span className="text-xs text-brand-emerald font-mono font-bold bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-100" dir="ltr">
-                              {admin.username.startsWith('@') ? admin.username : `@${admin.username}`}
-                            </span>
-                            {isThisFounder && (
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-black border border-amber-200">
-                                المؤسس
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] mt-0.5">
-                            {isThisFounder ? (
-                              <span className="text-amber-600 font-black">👑 صلاحيات كاملة (محمي)</span>
-                            ) : isThisCoFounder ? (
-                              <span className="text-indigo-600 font-bold">🛡️ مساعد مؤسس</span>
-                            ) : (
-                              <span className="text-slate-400 font-bold">مشرف محتوى عادي</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {/* Change Password Button */}
-                        {canChangeThisPassword && (
-                          <button
-                            onClick={() => {
-                              setChangingPasswordAdmin(admin);
-                              setNewPasswordVal('');
-                            }}
-                            title="تغيير كلمة المرور لهذا المشرف"
-                            className="p-3 text-slate-400 hover:text-brand-emerald hover:bg-brand-emerald/10 transition-colors bg-slate-50 rounded-xl"
-                          >
-                            <KeyRound className="w-4 h-4" />
-                          </button>
-                        )}
-
-                        {/* Delete Button or Protected Lock */}
-                        {isThisFounder ? (
-                          <div 
-                            title="حساب المؤسس محمي تماماً ولا يمكن حذفه"
-                            className="p-3 text-amber-500 bg-amber-50 rounded-xl cursor-not-allowed border border-amber-200/50"
-                          >
-                            <Lock className="w-4 h-4" />
-                          </div>
-                        ) : canDeleteThisAdmin ? (
-                          <button
-                            onClick={() => handleDeleteAdmin(admin.id)}
-                            disabled={isDeletingAdmin !== null}
-                            title="حذف هذا المشرف"
-                            className="p-3 text-slate-300 hover:text-red-500 hover:bg-red-50 transition-colors bg-slate-50 rounded-xl disabled:opacity-30"
-                          >
-                            {isDeletingAdmin === admin.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                          </button>
-                        ) : (
-                          <div 
-                            title="ليس لديك صلاحية لحذف هذا المشرف"
-                            className="p-3 text-slate-200 bg-slate-50 rounded-xl cursor-not-allowed"
-                          >
-                            <Lock className="w-4 h-4" />
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Co-Founder Users Management Permission Toggle (Founder Alaa only) */}
-                    {isThisCoFounder && isFounderAlaa && (
-                      <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3 bg-slate-50/80 -mx-6 -mb-6 p-4 rounded-b-[2rem]">
-                        <div className="flex flex-col text-right">
-                          <span className="text-xs font-black text-slate-700">صلاحية إدارة المستخدمين:</span>
-                          <span className="text-[10px] text-slate-400 font-bold">
-                            {admin.canManageUsers ? 'متاح له تعديل وحظر وحذف اللاعبين' : 'محجوب عن إدارة المستخدمين'}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleCoFounderUserPermission(admin)}
-                          disabled={isTogglingPermission === admin.id}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 shrink-0 shadow-xs ${
-                            admin.canManageUsers 
-                              ? 'bg-emerald-500 text-white shadow-emerald-500/20 hover:bg-emerald-600' 
-                              : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                          }`}
-                        >
-                          {isTogglingPermission === admin.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : admin.canManageUsers ? (
-                            'مفعلة ✅'
-                          ) : (
-                            'معطلة ❌'
-                          )}
-                        </button>
-                      </div>
-                    )}
-                  </motion.div>
-                );
-              })}
-            </div>
+            {/* Admin rights granted to player accounts (founder only; the server checks again) */}
+            {adminRole === 'FOUNDER' && <AdminPermissionsPanel token={token} />}
 
           </div>
         ) : (
@@ -4879,344 +4503,6 @@ export default function AdminDashboard({
         )}
       </main>
       </div>
-
-      {/* Add Admin Modal Window */}
-      <AnimatePresence>
-        {isAddAdminModalOpen && (
-          <div className="fixed inset-0 z-[1000] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white rounded-[2.5rem] p-6 md:p-8 max-w-lg w-full shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto"
-            >
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-brand-emerald/10 text-brand-emerald flex items-center justify-center shadow-xs">
-                    <UserPlus className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h4 className="font-black text-slate-800 text-lg">إضافة مشرف جديد</h4>
-                    <p className="text-xs text-slate-400 font-bold">إنشاء حساب جديد للوصول إلى لوحة التحكم</p>
-                  </div>
-                </div>
-                <button 
-                  onClick={() => setIsAddAdminModalOpen(false)}
-                  className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <form onSubmit={async (e) => {
-                await handleAddAdmin(e);
-                setIsAddAdminModalOpen(false);
-              }} className="space-y-5">
-                <div className="space-y-2">
-                  <label className="block text-[10px] font-black text-slate-400 uppercase mr-2">الاسم الكامل / المستعار</label>
-                  <div className="relative">
-                    <User className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-300" />
-                    <input
-                      type="text"
-                      value={newAdminName}
-                      onChange={(e) => setNewAdminName(e.target.value)}
-                      className="w-full px-10 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-brand-emerald transition-all font-bold text-sm"
-                      placeholder="مثال: أحمد محمد"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="block text-[10px] font-black text-slate-400 uppercase mr-2">اسم المستخدم</label>
-                  <div className="relative flex items-center">
-                    <span className="absolute right-4 text-brand-emerald font-black text-base select-none z-10 pointer-events-none">@</span>
-                    <input
-                      type="text"
-                      value={newAdminUsername}
-                      onChange={(e) => setNewAdminUsername(e.target.value.replace(/@/g, '').trim())}
-                      className="w-full pl-10 pr-9 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-brand-emerald transition-all font-bold text-sm font-mono text-left"
-                      dir="ltr"
-                      placeholder="username"
-                      required
-                    />
-                    <Users className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-300 pointer-events-none" />
-                  </div>
-                  <p className="text-[10px] text-slate-400 mr-2 font-medium">علامة @ تضاف تلقائياً في بداية اسم المستخدم</p>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="block text-[10px] font-black text-slate-400 uppercase mr-2">كلمة المرور</label>
-                  <div className="relative">
-                    <Key className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-300" />
-                    <input
-                      type="password"
-                      value={newAdminPassword}
-                      onChange={(e) => setNewAdminPassword(e.target.value)}
-                      className="w-full px-10 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-brand-emerald transition-all font-bold text-sm"
-                      placeholder="••••••••"
-                      required
-                    />
-                  </div>
-                </div>
-
-                {isCurrentUserFounder ? (
-                  <div className="space-y-2">
-                    <label className="block text-[10px] font-black text-slate-400 uppercase mr-2">صلاحية الحساب</label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-2 bg-slate-50 rounded-2xl border border-slate-200">
-                      <button
-                        type="button"
-                        onClick={() => setNewAdminRole('ADMIN')}
-                        className={`py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-2 ${newAdminRole === 'ADMIN' ? 'bg-white shadow text-slate-800' : 'text-slate-400 hover:text-slate-600'}`}
-                      >
-                        <Users className="w-4 h-4 text-slate-400" />
-                        مشرف عادي
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setNewAdminRole('CO_FOUNDER')}
-                        className={`py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-2 ${newAdminRole === 'CO_FOUNDER' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20' : 'text-slate-400 hover:text-slate-600'}`}
-                      >
-                        <Shield className="w-4 h-4" />
-                        مساعد مؤسس
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 text-xs text-slate-500 font-bold flex items-center gap-2">
-                    <Shield className="w-4 h-4 text-indigo-500" />
-                    بصفتك مساعد مؤسس، سيتم إنشاء الحساب بصلاحية: <strong>مشرف عادي</strong>
-                  </div>
-                )}
-
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="submit"
-                    disabled={isAddingAdmin || !newAdminUsername || !newAdminPassword}
-                    className="flex-1 py-3.5 bg-brand-emerald text-white rounded-2xl font-black text-sm shadow-lg shadow-brand-emerald/20 hover:bg-brand-emerald/90 transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2"
-                  >
-                    {isAddingAdmin ? <Loader2 className="w-4 h-4 animate-spin" /> : 'تأكيد الإضافة'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsAddAdminModalOpen(false)}
-                    className="px-6 py-3.5 bg-slate-100 text-slate-600 rounded-2xl font-black text-sm hover:bg-slate-200 transition-all"
-                  >
-                    إلغاء
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Invite Codes Modal Window / Interface */}
-      <AnimatePresence>
-        {isInviteCodesModalOpen && (
-          <div className="fixed inset-0 z-[1000] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white rounded-[2.5rem] p-6 md:p-8 max-w-3xl w-full shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col"
-            >
-              {/* Modal Header */}
-              <div className="flex items-center justify-between pb-6 border-b border-slate-100">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center shadow-xs shrink-0">
-                    <Key className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h4 className="font-black text-slate-800 text-lg md:text-xl">واجهة أكواد الدعوة (Invitation Codes)</h4>
-                    <p className="text-xs text-slate-400 font-bold">توليد أكواد دعوة للمشرفين الجدد وإدارتها</p>
-                  </div>
-                </div>
-                <button 
-                  onClick={() => setIsInviteCodesModalOpen(false)}
-                  className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Generator Actions */}
-              <div className="py-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100">
-                <span className="text-xs font-black text-slate-600">توليد كود دعوة جديد:</span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={() => generateInviteCode('ADMIN')}
-                    disabled={inviteLoading}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-slate-900 text-white rounded-xl font-black text-xs shadow-md hover:bg-slate-800 transition-all active:scale-95 disabled:opacity-50"
-                  >
-                    {inviteLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-                    <span>كود مشرف عادي</span>
-                  </button>
-
-                  {isCurrentUserFounder && (
-                    <button
-                      onClick={() => generateInviteCode('CO_FOUNDER')}
-                      disabled={inviteLoading}
-                      className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 text-white rounded-xl font-black text-xs shadow-md shadow-indigo-600/20 hover:bg-indigo-700 transition-all active:scale-95 disabled:opacity-50"
-                    >
-                      {inviteLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Shield className="w-4 h-4" />}
-                      <span>كود مساعد مؤسس</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Codes Table List */}
-              <div className="flex-1 overflow-y-auto py-4">
-                <div className="border border-slate-200 rounded-2xl overflow-hidden">
-                  <table className="w-full text-right border-collapse text-xs md:text-sm">
-                    <thead className="bg-slate-50 text-slate-400 text-[10px] font-black uppercase tracking-widest border-b border-slate-100">
-                      <tr>
-                        <th className="px-5 py-3.5">الكود</th>
-                        <th className="px-5 py-3.5">الصلاحية</th>
-                        <th className="px-5 py-3.5 text-center">الحالة</th>
-                        <th className="px-5 py-3.5">تاريخ الإنشاء</th>
-                        <th className="px-5 py-3.5 text-center">الإجراء</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {inviteCodes.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="px-5 py-10 text-center text-slate-400 font-bold italic">لا توجد أكواد مولدة بعد</td>
-                        </tr>
-                      ) : inviteCodes.map(c => (
-                        <tr key={c.id} className="hover:bg-slate-50/50 transition-colors">
-                          <td className="px-5 py-3.5 border-l border-slate-100 font-mono font-black text-brand-emerald">
-                            <div className="flex items-center gap-2">
-                              <span className="bg-brand-emerald/5 px-2.5 py-1 rounded-lg border border-brand-emerald/10 select-all">
-                                {c.code}
-                              </span>
-                              <button
-                                onClick={() => {
-                                  navigator.clipboard.writeText(c.code);
-                                  setCopiedCodeId(c.id);
-                                  setTimeout(() => setCopiedCodeId(null), 2000);
-                                }}
-                                className="p-1.5 text-slate-400 hover:text-brand-emerald hover:bg-brand-emerald/10 rounded-lg transition-colors"
-                                title="نسخ الكود"
-                              >
-                                {copiedCodeId === c.id ? <Check className="w-3.5 h-3.5 text-brand-emerald" /> : <Copy className="w-3.5 h-3.5" />}
-                              </button>
-                            </div>
-                          </td>
-                          <td className="px-5 py-3.5">
-                            <span className={`text-[10px] font-black px-2.5 py-1 rounded-full ${
-                              c.role === 'CO_FOUNDER' || c.role === 'SUPERADMIN' 
-                                ? 'bg-indigo-100 text-indigo-700' 
-                                : 'bg-slate-100 text-slate-600'
-                            }`}>
-                              {c.role === 'CO_FOUNDER' || c.role === 'SUPERADMIN' ? 'مساعد مؤسس' : 'مشرف عادي'}
-                            </span>
-                          </td>
-                          <td className="px-5 py-3.5 text-center">
-                            {c.isUsed ? (
-                              <span className="px-2.5 py-1 bg-slate-100 text-slate-400 text-[10px] font-black rounded-full">تم استخدامه</span>
-                            ) : (
-                              <span className="px-2.5 py-1 bg-emerald-100 text-emerald-700 text-[10px] font-black rounded-full">متاح</span>
-                            )}
-                          </td>
-                          <td className="px-5 py-3.5 text-xs text-slate-500 font-medium">
-                            {new Date(c.createdAt).toLocaleDateString('ar-EG')}
-                          </td>
-                          <td className="px-5 py-3.5 text-center">
-                            <button
-                              onClick={() => deleteInviteCode(c.id)}
-                              disabled={inviteLoading}
-                              className="p-1.5 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-30"
-                              title="حذف الكود"
-                            >
-                              {inviteLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Modal Footer */}
-              <div className="pt-4 border-t border-slate-100 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setIsInviteCodesModalOpen(false)}
-                  className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-black text-xs transition-all"
-                >
-                  إغلاق
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Change Password Modal */}
-      <AnimatePresence>
-        {changingPasswordAdmin && (
-          <div className="fixed inset-0 z-[1000] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white rounded-[2rem] p-8 max-w-md w-full shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto"
-            >
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-brand-emerald/10 flex items-center justify-center text-brand-emerald">
-                    <KeyRound className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h4 className="font-black text-slate-800 text-lg">تعديل كلمة المرور</h4>
-                    <p className="text-xs text-slate-400 font-bold">للمشرف: {changingPasswordAdmin.username}</p>
-                  </div>
-                </div>
-                <button 
-                  onClick={() => setChangingPasswordAdmin(null)}
-                  className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <form onSubmit={handleChangePasswordSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-black text-slate-600 mb-2">كلمة المرور الجديدة</label>
-                  <input
-                    type="password"
-                    value={newPasswordVal}
-                    onChange={(e) => setNewPasswordVal(e.target.value)}
-                    placeholder="أدخل كلمة المرور الجديدة (4 أحرف فأكثر)"
-                    className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold outline-none focus:border-brand-emerald transition-all"
-                    required
-                    minLength={4}
-                    autoFocus
-                  />
-                </div>
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="submit"
-                    disabled={isChangingPassword || !newPasswordVal.trim()}
-                    className="flex-1 py-3.5 bg-brand-emerald text-white rounded-2xl font-black text-sm shadow-lg shadow-brand-emerald/20 hover:bg-brand-emerald/90 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
-                  >
-                    {isChangingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : 'حفظ كلمة المرور'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setChangingPasswordAdmin(null)}
-                    className="px-6 py-3.5 bg-slate-100 text-slate-600 rounded-2xl font-black text-sm hover:bg-slate-200 transition-all"
-                  >
-                    إلغاء
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
 
       {/* Edit User Modal */}
       <AnimatePresence>

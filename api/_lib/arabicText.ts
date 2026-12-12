@@ -1,9 +1,6 @@
 /**
- * Arabic text normalization used to judge room answers on the server.
- *
- * Exact copies of normalizeArabicText / normalizeSurahName (src/utils/arabic.ts) and
- * superNormalizeArabic (src/utils/challengeHelpers.ts): the server must judge exactly like the
- * app. tests/server-judges.test.ts checks they give the same results.
+ * Arabic text normalization: the only copy, used by the server to judge room answers and by the
+ * app (src/utils/arabic.ts and src/utils/challengeHelpers.ts re-export it), so both judge alike.
  */
 import { normalizeOptionText } from './optionMatch.js';
 
@@ -102,6 +99,5 @@ export const normalizeSurahName = (name?: string | null): string => {
   return normalizeArabicText(cleaned).trim();
 };
 
-// One copy: the option-match rule's normalization (api/_lib/optionMatch.ts), identical to the app's
-// superNormalizeArabic (src/utils/challengeHelpers.ts).
+// One copy: the option-match rule's normalization (api/_lib/optionMatch.ts).
 export const superNormalizeArabic = (text: any): string => normalizeOptionText(text);
