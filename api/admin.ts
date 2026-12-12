@@ -83,7 +83,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return action === 'activate' ? handleActivateAdmin(req, res) : handleChangePin(req, res);
   }
   // Stage 2. Founder only, checked against the admins table (not the token's role).
-  if (action === 'grant-admin' || action === 'revoke-admin' || action === 'reactivate-admin' || action === 'linked-admins') {
+  if (action === 'grant-admin' || action === 'revoke-admin' || action === 'reactivate-admin' || action === 'set-admin-permissions' || action === 'linked-admins') {
     const wanted = action === 'linked-admins' ? 'GET' : 'POST';
     if (req.method !== wanted) return res.status(405).json({ message: 'Method not allowed' });
     const founder = await requireFounder(req, res);
@@ -91,6 +91,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'grant-admin') return handleGrantAdmin(req, res, founder);
     if (action === 'revoke-admin') return handleRevokeAdmin(req, res, founder);
     if (action === 'reactivate-admin') return handleReactivateAdmin(req, res, founder);
+    if (action === 'set-admin-permissions') return handleSetAdminPermissions(req, res, founder);
     return handleLinkedAdmins(res);
   }
 
@@ -374,7 +375,7 @@ async function findAdminById(id: number) {
   if (!Number.isInteger(id) || id <= 0) return null;
   const { data, error } = await supabaseAdmin
     .from('admins')
-    .select('id, role, player_id, token_version')
+    .select('id, role, player_id, revoked_at, token_version')
     .eq('id', id)
     .maybeSingle();
   if (error) throw error;
@@ -524,6 +525,37 @@ async function handleReactivateAdmin(req: VercelRequest, res: VercelResponse, fo
   } catch (error: any) {
     console.error(`[admin] reactivate failed (code ${String(error?.code || 'exception')})`);
     return res.status(500).json({ message: 'فشل إعادة التفعيل' });
+  }
+}
+
+/** POST ?action=set-admin-permissions { adminId, role, canManageUsers } (founder): a linked, not revoked admin. */
+async function handleSetAdminPermissions(req: VercelRequest, res: VercelResponse, founder: { id: number }) {
+  const { role, canManageUsers } = req.body || {};
+  if (role === 'FOUNDER') return res.status(403).json({ message: 'لا يمكن منح دور المؤسس' });
+  if (role !== 'ADMIN' && role !== 'CO_FOUNDER') return res.status(400).json({ message: 'الدور يجب أن يكون ADMIN أو CO_FOUNDER' });
+  try {
+    const target = await findAdminById(Number(req.body?.adminId));
+    if (!target) return res.status(404).json({ message: 'المشرف غير موجود' });
+    if (target.role === 'FOUNDER' || Number(target.id) === founder.id) {
+      return res.status(403).json({ message: 'لا يمكن تعديل صلاحيات المؤسس' });
+    }
+    if (target.player_id == null) return res.status(400).json({ message: 'المشرف غير مرتبط بحساب لعب' });
+    if (target.revoked_at) return res.status(409).json({ message: 'صلاحية هذا المشرف مسحوبة' });
+
+    const manage = role === 'CO_FOUNDER' && canManageUsers === true;
+    const { data: updated, error } = await supabaseAdmin
+      .from('admins')
+      .update({ role, canManageUsers: manage, token_version: (Number(target.token_version) || 0) + 1 })
+      .eq('id', target.id)
+      .is('revoked_at', null)
+      .select('id')
+      .maybeSingle();
+    if (error) throw error;
+    if (!updated) return res.status(409).json({ message: 'صلاحية هذا المشرف مسحوبة' });
+    return res.status(200).json({ adminId: Number(target.id), role, canManageUsers: manage });
+  } catch (error: any) {
+    console.error(`[admin] set-permissions failed (code ${String(error?.code || 'exception')})`);
+    return res.status(500).json({ message: 'فشل تعديل الصلاحيات' });
   }
 }
 
