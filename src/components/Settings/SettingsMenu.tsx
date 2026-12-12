@@ -7,6 +7,7 @@ import React from 'react';
 import {
   ArrowRight,
   Award,
+  Ban,
   Bell,
   BookOpen,
   ChevronLeft,
@@ -22,12 +23,13 @@ import {
 import { PlayerAvatar } from '../common/PlayerAvatar';
 
 /** The inner pages; 'main' is the grouped list. */
-export type SettingsPageId = 'main' | 'profile' | 'password' | 'avatar' | 'frames' | 'certificates' | 'admin';
+export type SettingsPageId = 'main' | 'profile' | 'password' | 'blocked' | 'avatar' | 'frames' | 'certificates' | 'admin';
 
 /** Title of each inner page (also the row text in the list). */
 export const SETTINGS_PAGE_TITLES: Record<Exclude<SettingsPageId, 'main'>, string> = {
   profile: 'البيانات الشخصية',
   password: 'كلمة المرور',
+  blocked: 'اللاعبون المحظورون',
   avatar: 'صورة البروفايل',
   frames: 'إطارات الصورة',
   certificates: 'إنجازاتي',
@@ -269,6 +271,8 @@ export function SettingsMenu(p: SettingsMenuProps) {
           text={SETTINGS_PAGE_TITLES.profile} onClick={() => p.onOpenPage('profile')} />
         <SettingsRow id="password" icon={<Lock className={ICON} />} bg="#dbeafe" color="#1e3a8a"
           text={SETTINGS_PAGE_TITLES.password} onClick={() => p.onOpenPage('password')} />
+        <SettingsRow id="blocked" icon={<Ban className={ICON} />} bg="#fee2e2" color="#b91c1c"
+          text={SETTINGS_PAGE_TITLES.blocked} onClick={() => p.onOpenPage('blocked')} />
       </Group>
 
       <GroupLabel>إنجازاتك</GroupLabel>

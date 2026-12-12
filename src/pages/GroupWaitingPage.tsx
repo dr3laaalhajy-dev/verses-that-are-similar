@@ -14,6 +14,7 @@ import { supabase } from '../services/supabase';
 import { joinRoomChannel } from '../lib/roomChannel';
 import { GroupGuideButton } from '../components/GroupGuideModal';
 import { useApp, toast } from '../contexts/AppContext';
+import { withoutBlocked } from '../lib/playerBlocks';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
 
 export interface FriendInviteStateItem {
@@ -585,7 +586,8 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
   const participantsUsernames = activeParticipants.map((p: any) => (p?.username || '').trim().toLowerCase().replace(/^@+/, ''));
   const participantsIds = activeParticipants.map((p: any) => String(p?.id || ''));
 
-  const onlineFriends = friendsList.filter(f => {
+  // Blocked players are never offered (the server refuses the invite too).
+  const onlineFriends = withoutBlocked(friendsList, app?.blockedPlayers || []).filter(f => {
     const isOnline = friendsRealtimeService.isPlayerOnline(f);
     const fName = (f.name || '').trim().toLowerCase();
     const fUser = (f.username || '').trim().toLowerCase().replace(/^@+/, '');
@@ -617,6 +619,13 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
             roomId: room.id  // allows backend to pardon kicked player if host re-invites
           })
         });
+
+        // Refused (for example a block either way): a plain message, and no invite is sent.
+        if (checkRes.status === 403) {
+          const refused = await checkRes.json().catch(() => ({}));
+          toast.error(refused?.message || 'لا يمكن إرسال الطلب');
+          return;
+        }
 
         if (checkRes.status === 429) {
           const errData = await checkRes.json();

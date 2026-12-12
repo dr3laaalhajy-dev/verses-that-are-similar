@@ -9,6 +9,7 @@ import { selectWithStreakColumns } from './_lib/playerStreak.js'
 import { attachAvatarIds } from './_lib/playerAvatar.js'
 import { isValidAvatarId } from './_lib/avatars.js'
 import { scoreAnswer, answerFormatLogLine, roomAudioCap } from './_lib/answerJudge.js'
+import { isBlockedBetween, MSG as BLOCK_MSG } from './_lib/playerSafety.js'
 
 // Actions that act on behalf of a player: with REQUIRE_PLAYER_TOKEN on, the acting player comes
 // from the token; these fields (naming the actor, never another player) must match it.
@@ -2588,6 +2589,11 @@ async function handleSendInviteAPI(req: VercelRequest, res: VercelResponse) {
 
   const senderPlayer = await findPlayer(senderId).catch(() => null)
   const receiverPlayer = await findPlayer(targetReceiver).catch(() => null)
+
+  // A block either way: a plain refusal that does not say there is a block.
+  if (senderPlayer?.id && receiverPlayer?.id && await isBlockedBetween(senderPlayer.id, receiverPlayer.id)) {
+    return res.status(403).json({ message: BLOCK_MSG.cannotSend })
+  }
 
   const senderKeys = [
     String(senderId),

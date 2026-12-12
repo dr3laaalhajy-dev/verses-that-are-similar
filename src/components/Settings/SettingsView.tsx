@@ -33,6 +33,7 @@ import { PlayerAvatar } from '../common/PlayerAvatar';
 import { AvatarPicker } from './AvatarPicker';
 import { GuideModal } from '../guide/GuideModal';
 import { AdminAccessScreen, type AdminSignIn } from './AdminAccessScreen';
+import BlockedPlayersPage from './BlockedPlayersPage';
 import { adminRowSubtitle, canUseSavedAdminToken, readTokenClaims } from '../../lib/adminAccess';
 import {
   SettingsMenu,
@@ -517,6 +518,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {page === 'admin' && hasAdminSession && (
           <SettingsSubPage page="admin" onBack={() => openPage('main')} bare>
             <AdminAccessScreen activated={adminStatus?.activated === true} onSignedIn={handleAdminSignedIn} />
+          </SettingsSubPage>
+        )}
+
+        {/* Players this player blocked */}
+        {page === 'blocked' && (
+          <SettingsSubPage page="blocked" onBack={() => openPage('main')}>
+            <BlockedPlayersPage />
           </SettingsSubPage>
         )}
 

@@ -7,7 +7,7 @@ import {
   Crown, Lock, KeyRound, Copy, Check, User, Menu, LogOut, UserX, UserCheck,
   Trophy, Star, RefreshCw, Eye, EyeOff, ShieldCheck, CheckCircle2, XCircle,
   Smartphone, Mail, ExternalLink, Clock, CheckCircle, Video, Play, Rocket,
-  HelpCircle, Bell, Lightbulb, AlertTriangle, Mic, PenLine
+  HelpCircle, Bell, Lightbulb, AlertTriangle, Mic, PenLine, Flag
 } from 'lucide-react';
 import { searchGroupedAyahsByStart, GroupedAyah } from '../../services/QuranRepository';
 import { ALL_QURAN_SURAHS, getJuzsForSurah, formatJuzsDescription, JUZ_NAMES_AR } from '../../services/JuzRepository';
@@ -16,6 +16,7 @@ import ConfirmModal from '../ConfirmModal';
 import WhoAmIAdmin from './WhoAmIAdmin';
 import NotificationAdmin from './NotificationAdmin';
 import AdminPermissionsPanel from './AdminPermissionsPanel';
+import ReportsPanel from './ReportsPanel';
 import { supabase } from '../../services/supabase';
 
 interface Verse {
@@ -619,7 +620,9 @@ export default function AdminDashboard({
   onBackHome 
 }: AdminDashboardProps) {
   const [challenges, setChallenges] = useState<Challenge[]>([]);
-  const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'notifications'>('STANDARD');
+  const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'notifications' | 'reports'>('STANDARD');
+  // New player reports (badge on the reports tab): read once per token, then kept by ReportsPanel.
+  const [reportsNewCount, setReportsNewCount] = useState(0);
   
   // App Version Control state
   const [versionControlData, setVersionControlData] = useState<{
@@ -1204,6 +1207,17 @@ export default function AdminDashboard({
     }
   }, [canManageUsersTab]);
 
+  // Badge of the reports tab: once per token (the tab itself keeps it current afterwards).
+  useEffect(() => {
+    if (!token) return;
+    let alive = true;
+    fetch('/api/admin?action=reports', { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (alive && d) setReportsNewCount(Number(d.newCount) || 0); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [token]);
+
   const fetchChallenges = async () => {
     try {
       const res = await fetch('/api/challenges');
@@ -1585,7 +1599,7 @@ export default function AdminDashboard({
     setLevel('');
     setVerses([]);
     setSuggestions([]);
-    setType(activeTab === 'admins' || activeTab === 'users' || activeTab === 'testers' || activeTab === 'videos' || activeTab === 'app_update' || activeTab === 'who_am_i' || activeTab === 'notifications' ? 'STANDARD' : activeTab);
+    setType(activeTab === 'admins' || activeTab === 'users' || activeTab === 'testers' || activeTab === 'reports' || activeTab === 'videos' || activeTab === 'app_update' || activeTab === 'who_am_i' || activeTab === 'notifications' ? 'STANDARD' : activeTab);
     setAudioUrl('');
     setOptions(['', '', '', '']);
     setCorrectIndex(null);
@@ -1675,7 +1689,7 @@ export default function AdminDashboard({
             <div>
               <h1 className="text-xs font-black text-slate-800 leading-tight">لوحة التحكم</h1>
               <span className="text-[10px] text-brand-emerald font-bold">
-                {activeTab === 'STANDARD' ? 'المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : activeTab === 'SURAH' ? 'اسم السورة' : activeTab === 'videos' ? 'المكتبة المرئية' : activeTab === 'who_am_i' ? 'تحدي من أنا؟' : activeTab === 'users' ? 'إدارة المستخدمين' : activeTab === 'testers' ? 'طلبات Google Play' : activeTab === 'app_update' ? 'نظام تحديث التطبيق' : activeTab === 'notifications' ? 'نظام إرسال التنبيهات' : 'المشرفين'}
+                {activeTab === 'STANDARD' ? 'المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : activeTab === 'SURAH' ? 'اسم السورة' : activeTab === 'videos' ? 'المكتبة المرئية' : activeTab === 'who_am_i' ? 'تحدي من أنا؟' : activeTab === 'users' ? 'إدارة المستخدمين' : activeTab === 'testers' ? 'طلبات Google Play' : activeTab === 'reports' ? 'البلاغات' : activeTab === 'app_update' ? 'نظام تحديث التطبيق' : activeTab === 'notifications' ? 'نظام إرسال التنبيهات' : 'المشرفين'}
               </span>
             </div>
           </div>
@@ -1965,6 +1979,32 @@ export default function AdminDashboard({
                   </button>
                 )}
 
+                {/* بلاغات اللاعبين: لكل مشرف */}
+                <button
+                  type="button"
+                  data-admin-tab="reports"
+                  onClick={() => {
+                    resetForm();
+                    setActiveTab('reports');
+                    setIsMobileSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs md:text-sm font-black transition-all ${
+                    activeTab === 'reports'
+                      ? 'bg-brand-emerald text-white shadow-lg shadow-brand-emerald/20'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <Flag className="w-4 h-4 text-red-500" />
+                    <span>البلاغات</span>
+                  </div>
+                  {reportsNewCount > 0 && (
+                    <span data-reports-badge className="text-[10px] px-2 py-0.5 rounded-full font-black bg-red-500 text-white">
+                      {reportsNewCount}
+                    </span>
+                  )}
+                </button>
+
                 {/* طلبات تجربة Google Play */}
                 {canManageTestersTab && (
                   <button
@@ -2082,7 +2122,7 @@ export default function AdminDashboard({
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 min-h-screen p-4 md:p-8 overflow-x-hidden">
         {/* Top Action Bar in Main Area (when viewing Questions tabs) */}
-        {activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && (
+        {activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'reports' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && (
           <div className="mb-6 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 md:p-5 rounded-2xl md:rounded-[2rem] border border-slate-200/80 dark:border-slate-800 shadow-xs">
             <div>
               <h2 className="text-base md:text-lg font-black text-slate-800 dark:text-slate-100">
@@ -3372,6 +3412,8 @@ export default function AdminDashboard({
               <p className="text-slate-400 font-bold text-xs mt-1">هذا القسم متاح للمؤسس فقط</p>
             </div>
           )
+        ) : activeTab === 'reports' ? (
+          <ReportsPanel token={token} canManageUsers={canManageUsersTab} askConfirm={showConfirm} onNewCount={setReportsNewCount} />
         ) : activeTab === 'notifications' ? (
           (isCurrentUserFounder || isCurrentUserCoFounder) ? (
             <NotificationAdmin token={token} isFounder={isCurrentUserFounder} isCoFounder={isCurrentUserCoFounder} />

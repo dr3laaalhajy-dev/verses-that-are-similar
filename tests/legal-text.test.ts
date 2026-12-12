@@ -63,7 +63,7 @@ describe('legal-text: privacy additions', () => {
     '/delete-account</a>). نحتفظ ببياناتك ما دام حسابك قائماً.',
     'يحق لك طلب الاطلاع على بياناتك أو تصحيحها أو حذفها، عبر الإعدادات أو بالتواصل معنا.',
     'قد نحدّث هذه السياسة، وسنبلغك بأي تغيير جوهري داخل التطبيق.',
-    'آخر تحديث: 11 ديسمبر 2026',
+    'آخر تحديث: 12 ديسمبر 2026',
   ];
   for (const [where, src] of both('privacy')) {
     test(`${where}: new items, rights, changes, last update`, () => {
@@ -83,8 +83,8 @@ describe('legal-text: terms', () => {
       assert.ok(src.includes('عن أي فقدان مؤقت أو دائم للبيانات في الحدود التي يسمح بها القانون.'));
       assert.ok(src.includes(IP));
       assert.ok(src.includes('تُتاح هذه المحتويات مجاناً كوقف رقمي لنفع أمة الإسلام، ويُمنع نسخها أو إعادة استخدامها لأغراض تجارية.'));
-      assert.ok(src.includes('آخر تحديث: 11 ديسمبر 2026'));
-      assert.ok(!/إبلاغ|الإبلاغ/.test(src));
+      assert.ok(src.includes('آخر تحديث: 12 ديسمبر 2026'));
+      assert.ok(src.includes('يمكنك الإبلاغ عن أي لاعب أو حظره من ملفه الشخصي. تراجع الإدارة البلاغات، ويحق لها اتخاذ الإجراء المناسب على الحسابات المخالفة، من تعديل الاسم إلى حظر الحساب.'));
     });
   }
 });
@@ -123,7 +123,7 @@ describe('legal-text: English tab', () => {
 
   test('same corrections and additions as the Arabic text', () => {
     for (const t of [
-      '<strong>Last Updated:</strong> December 11, 2026',
+      '<strong>Last Updated:</strong> December 12, 2026',
       'Stored in encrypted form to protect your account',
       'may process the audio through Google servers depending on your device. We do not record or store your voice, and it does not reach our servers.',
       'We do not sell or rent user data, and we do not share it with marketing parties.',
