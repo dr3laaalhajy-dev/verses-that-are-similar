@@ -173,7 +173,7 @@ export const GlobalOverlays: React.FC = () => {
                     إعداد وبرمجة التطبيق
                   </span>
                   <p className="text-sm md:text-base font-black text-slate-800">
-                    علاء الدين الحجي
+                    د. علاء الدين الحجي
                   </p>
                 </div>
 
