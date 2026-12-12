@@ -301,7 +301,7 @@ describe('POST ?action=player-login', () => {
 
 describe('source rules', () => {
   const src = readFileSync(join(import.meta.dirname, '..', 'api/admin.ts'), 'utf8');
-  const stage1 = src.slice(src.indexOf('// Admin through the player\'s session (stage 1)'), src.indexOf('async function handleLogin('));
+  const stage1 = src.slice(src.indexOf('// Admin through the player\'s session (stage 1)'), src.indexOf('async function handleUsers('));
 
   test('the new code names only production columns, with explicit selects', () => {
     assert.ok(stage1.length > 500);
@@ -313,14 +313,12 @@ describe('source rules', () => {
     }
   });
 
-  test('the old login: username + password, 12-hour token (stage 5)', async () => {
-    assert.match(src, /async function handleLogin\(req: VercelRequest, res: VercelResponse\) \{\s*const \{ username, password \} = req\.body \|\| \{\};/);
-    assert.match(src, /\{ adminId: admin\.id, username: admin\.username, isSuperAdmin: isSuper, role: effectiveRole \},\s*ADMIN_LOGIN_TOKEN_TTL/);
-    assert.match(src, /export const ADMIN_LOGIN_TOKEN_TTL = '12h';/);
+  test('the old username/password login is gone (stage 6): 404', async () => {
+    assert.doesNotMatch(src, /async function handleLogin\(/);
     const res = mockRes();
     await adminHandler({ method: 'POST', query: { action: 'login' }, body: { action: 'login', username: 'founder', password: PIN }, headers: headers(null) } as any, res);
-    assert.equal(res.statusCode, 200);
-    assert.equal(verifyAdminToken(res.body.token).exp - verifyAdminToken(res.body.token).iat, 12 * 60 * 60);
+    assert.equal(res.statusCode, 404);
+    assert.equal(res.body?.token, undefined);
   });
 
   test('still one api file: no new top-level function', () => {

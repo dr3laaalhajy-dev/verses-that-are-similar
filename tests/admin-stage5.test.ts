@@ -2,7 +2,7 @@
  * Admin stage 5: every admin command checks the admins table, not the signature alone.
  *  - api/_lib/adminAuth.ts (revoked, deleted, token_version, tokens without tv, read errors)
  *  - applied on admin, challenges, notifications, who-am-i, settings, version control, send
- *  - founder by role only; the old login token lasts 12 hours
+ *  - founder by role only
  *  - src/lib/adminSessionGuard.ts (401 with the admin token ends the admin session once)
  *   node --import tsx --experimental-test-module-mocks --test tests/admin-stage5.test.ts
  */
@@ -269,9 +269,6 @@ describe('source rules', () => {
     const fn = dash.slice(dash.indexOf('const checkMyPermissions = useCallback('), dash.indexOf('const checkMyPermissions = useCallback(') + 1400);
     assert.match(fn, /\}, \[token\]\);/);
     assert.match(dash, /onPermissionsUpdatedRef\.current\?\.\(serverCanManage\)/);
-  });
-  test('the old login token lasts 12 hours', () => {
-    assert.match(read('api/admin.ts'), /export const ADMIN_LOGIN_TOKEN_TTL = '12h';/);
   });
   test('no emoji in the new files', () => {
     for (const f of ['api/_lib/adminAuth.ts', 'src/lib/adminSessionGuard.ts', 'tests/admin-stage5.test.ts']) {

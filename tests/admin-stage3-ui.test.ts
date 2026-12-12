@@ -124,19 +124,15 @@ describe('the dashboard', () => {
   });
   test('no emoji anywhere in the dashboard (lucide icons instead)', () => {
     assert.doesNotMatch(dash, /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{FE0F}]/u);
-    assert.match(dash, /<Crown className="w-3\.5 h-3\.5 shrink-0" \/> صلاحيات كاملة \(محمي\)/);
-    assert.match(dash, /<Shield className="w-3\.5 h-3\.5 shrink-0" \/> مساعد مؤسس/);
-    assert.match(dash, /<>مفعلة <Check /);
-    assert.match(dash, /<>معطلة <X /);
   });
   test('the permissions section shows for the founder role only', () => {
     assert.match(dash, /\{adminRole === 'FOUNDER' && <AdminPermissionsPanel token=\{token\} \/>\}/);
   });
-  test('player-linked admins are not listed again in the old list', () => {
-    assert.match(dash, /if \(\/\^player-\\d\+\$\/i\.test\(admin\.username \|\| ''\)\) return false;/);
+  test('stage 6: the old admin list is gone (only the permissions panel)', () => {
+    assert.doesNotMatch(dash, /action=manage|toggle-user-permission|change-password|handleDeleteAdmin|fetchAdmins/);
   });
-  test('the server routes for invite codes stay for now', () => {
+  test('stage 6: the invite-code routes are gone', () => {
     const api = read('../api/admin.ts');
-    assert.match(api, /handleInvite/);
+    assert.doesNotMatch(api, /handleInvite|admin_codes/);
   });
 });
