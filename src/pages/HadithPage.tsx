@@ -1,18 +1,18 @@
+import { HubBackButton } from '../components/hub/HubList';
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Quote, Settings, RotateCcw, ChevronLeft } from 'lucide-react';
+import { Quote, ChevronLeft } from 'lucide-react';
 import { HADITHS, Hadith } from '../services/HadithRepository';
 
 export interface HadithPageProps {
   setSelectedHadith: (hadith: Hadith) => void;
-  setIsSettingsOpen: (isOpen: boolean) => void;
-  handleBackToHome: () => void;
+  /** Back to the library list. */
+  onBackToLibrary: () => void;
 }
 
 export const HadithPage: React.FC<HadithPageProps> = ({
   setSelectedHadith,
-  setIsSettingsOpen,
-  handleBackToHome
+  onBackToLibrary
 }) => {
   return (
     <motion.div
@@ -32,21 +32,7 @@ export const HadithPage: React.FC<HadithPageProps> = ({
             <p className="text-slate-400 font-bold text-sm mt-1">من جوامع كلم النبي ﷺ</p>
           </div>
         </div>
-        <div className="flex gap-4">
-          <button
-            onClick={() => setIsSettingsOpen(true)}
-            className="p-3 rounded-xl bg-white border border-slate-100 text-slate-500 hover:text-brand-emerald hover:bg-brand-emerald/5 transition-all shadow-sm"
-          >
-            <Settings className="w-5 h-5" />
-          </button>
-          <button
-            onClick={handleBackToHome}
-            className="px-8 py-3 rounded-2xl bg-slate-100 text-slate-500 font-bold hover:bg-slate-200 transition-all flex items-center gap-2"
-          >
-            <RotateCcw className="w-4 h-4" />
-            الرئيسية
-          </button>
-        </div>
+        <HubBackButton label="العودة للمكتبة" onClick={onBackToLibrary} />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">

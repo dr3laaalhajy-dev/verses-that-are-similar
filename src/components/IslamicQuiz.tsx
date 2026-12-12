@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Trophy, RotateCcw, ChevronLeft, CheckCircle2, XCircle, Award, Sparkles, Lock, Play, ChevronRight, Eye, ExternalLink, ArrowRight, Loader2, WifiOff, Cloud } from 'lucide-react';
+import { Trophy, RotateCcw, ChevronLeft, CheckCircle2, XCircle, Award, Sparkles, Lock, Play, ChevronRight, Eye, ExternalLink, ArrowRight, Loader2, WifiOff, Cloud, Sprout, Zap, Flame } from 'lucide-react';
+import { HubScreen, HubHeader, HubGroupLabel, HubGroup, HubRow, HubBadge, HubBackButton, HubRowAction } from './hub/HubList';
 import { quizQuestions } from '../data/quizQuestionsData';
 import { islamicCategoriesData, islamicCategoriesList, CategoryQuestion } from '../data/islamicCategories';
 import CertificateGenerator from './CertificateGenerator';
@@ -705,78 +706,58 @@ const IslamicQuiz: React.FC<{
   // 1. Categories Selection Screen
   if (gameStatus === 'categories') {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-8 md:py-12 text-center" dir="rtl">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-slate-100 islamic-watermark relative overflow-hidden"
-        >
-          <div className="relative z-10">
-            <div className="w-12 h-12 md:w-14 md:h-14 bg-emerald-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-emerald-600 shadow-xs relative overflow-hidden group">
-              <div className="absolute inset-0 bg-emerald-100/50 translate-y-full group-hover:translate-y-0 transition-transform duration-500" />
-              <Sparkles className="w-6 h-6 md:w-7 md:h-7 relative z-10" />
+      <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} dir="rtl">
+        <HubScreen>
+          {onBack && (
+            <div className="mb-3">
+              <HubBackButton label="العودة للتحديات" onClick={onBack} />
             </div>
+          )}
+          <HubHeader
+            title="تحدي معلومات إسلامية"
+            sub="حدد المجال الإسلامي الذي تود التنافس واختبار معلوماتك فيه"
+          />
 
-            <h2 className="text-xl md:text-3xl font-black text-brand-emerald mb-1.5 tracking-tight">اختر قسم المسابقة</h2>
-            <p className="text-slate-500 font-bold text-xs md:text-sm mb-6">حدد المجال الإسلامي الذي تود التنافس واختبار معلوماتك فيه</p>
+          <HubGroupLabel>أقسام المسابقة</HubGroupLabel>
+          <HubGroup>
+            {islamicCategoriesList.map((cat) => (
+              <HubRow
+                key={cat.id}
+                id={`quiz-cat-${cat.id}`}
+                icon={<img src={cat.icon} alt="" className="w-7 h-7 object-contain" />}
+                bg="#faf8f2"
+                color="#065f46"
+                title={cat.title}
+                sub={cat.type === 'custom' ? `${cat.topicsCount} موضوعاً • 3 مستويات` : (cat.id === 'seerah' ? '3 مجموعات • 60 سؤالاً' : '5 مجموعات • 100 سؤال')}
+                badge={claimedCategories.includes(cat.id) ? <HubBadge><Award className="w-3 h-3" />وسام</HubBadge> : undefined}
+                onClick={() => {
+                  setSelectedCategory(cat.id);
+                  if (cat.id === 'seerah') {
+                    setGameStatus('levels');
+                  } else {
+                    setGameStatus('difficulty');
+                  }
+                }}
+              />
+            ))}
+          </HubGroup>
 
-            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-3.5 md:gap-4 mt-4">
-              {islamicCategoriesList.map((cat) => (
-                <motion.button
-                  key={cat.id}
-                  whileHover={{ scale: 1.03, y: -4 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={() => {
-                    setSelectedCategory(cat.id);
-                    if (cat.id === 'general') {
-                      setGameStatus('difficulty');
-                    } else if (cat.id === 'seerah') {
-                      setGameStatus('levels');
-                    } else {
-                      setGameStatus('difficulty');
-                    }
-                  }}
-                  className="group p-4 md:p-5 rounded-2xl bg-slate-50/70 border-2 border-slate-100 hover:border-emerald-500 hover:bg-white hover:shadow-lg hover:shadow-emerald-500/10 transition-all text-center flex flex-col items-center justify-between gap-2.5 shadow-sm min-h-[160px]"
-                >
-                  <div className="w-14 h-14 rounded-2xl bg-white border border-slate-100 flex items-center justify-center p-2.5 group-hover:bg-emerald-50 group-hover:border-emerald-200 transition-all shadow-xs">
-                    <img src={cat.icon} alt={cat.title} className="w-full h-full object-contain drop-shadow-xs group-hover:scale-110 transition-transform" />
-                  </div>
-                  <div className="w-full">
-                    <h3 className="text-sm md:text-base font-black text-slate-800 group-hover:text-emerald-700 transition-colors mb-0.5 line-clamp-1">{cat.title}</h3>
-                    <span className="text-[10px] md:text-[11px] font-bold text-emerald-600/80 bg-emerald-50 px-2 py-0.5 rounded-md inline-block mt-0.5">
-                      {cat.type === 'custom' ? `${cat.topicsCount} موضوعاً • 3 مستويات` : (cat.id === 'seerah' ? '3 مجموعات • 60 سؤالاً' : '5 مجموعات • 100 سؤال')}
-                    </span>
-                  </div>
-                </motion.button>
-              ))}
+          {/* DEV TOOL: Only visible for Super Admin for testing */}
+          {localStorage.getItem('is_super_admin') === 'true' && (
+            <div className="mt-6 text-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory('seerah');
+                  setShowCertificate(true);
+                }}
+                className="px-4 py-2 bg-[#fef3c7] text-[#92400e] rounded-xl text-[11px] font-medium opacity-70 hover:opacity-100 transition-all"
+              >
+                زر المطور: تجربة الشهادة
+              </button>
             </div>
-          </div>
-        </motion.div>
-
-        {onBack && (
-          <button
-            onClick={onBack}
-            className="mt-6 flex items-center gap-2 text-slate-400 font-bold hover:text-emerald-600 transition-colors mx-auto text-xs md:text-sm"
-          >
-            <ChevronLeft className="w-4 h-4 rotate-180" />
-            <span>للرجوع للقائمة الرئيسية</span>
-          </button>
-        )}
-
-        {/* DEV TOOL: Only visible for Super Admin for testing */}
-        {localStorage.getItem('is_super_admin') === 'true' && (
-          <div className="mt-8">
-            <button
-              onClick={() => {
-                setSelectedCategory('seerah');
-                setShowCertificate(true);
-              }}
-              className="px-6 py-2 bg-orange-100 text-orange-700 rounded-xl text-[10px] font-black uppercase tracking-widest border border-orange-200 hover:bg-orange-200 transition-all opacity-60 hover:opacity-100 shadow-sm"
-            >
-              🧪 زر المطور: تجربة الشهادة
-            </button>
-          </div>
-        )}
+          )}
+        </HubScreen>
 
         {/* Certificate Generator Modal Component for Testing */}
         <AnimatePresence>
@@ -787,209 +768,132 @@ const IslamicQuiz: React.FC<{
             />
           )}
         </AnimatePresence>
-      </div>
+      </motion.div>
     );
   }
 
   // 2. Difficulty / Level Selection Screen
   if (gameStatus === 'difficulty') {
     if (isCustomCategory && customCatData) {
-      const lvl1Count = completedTopics[1]?.length || 0;
-      const lvl2Count = completedTopics[2]?.length || 0;
-      const lvl3Count = completedTopics[3]?.length || 0;
-
       const levelsInfo: Array<{
         level: 1 | 2 | 3;
         title: string;
         subtitle: string;
-        icon: string;
+        icon: React.ReactNode;
+        bg: string;
+        color: string;
         isUnlocked: boolean;
         completedCount: number;
-        lockReason?: string;
       }> = [
         {
           level: 1,
           title: 'المستوى الأول',
           subtitle: 'جميع الموضوعات مفتوحة • ميسر لترسيخ الأساسيات',
-          icon: '🌱',
+          icon: <Sprout className="w-5 h-5" />,
+          bg: '#d1fae5',
+          color: '#065f46',
           isUnlocked: true,
-          completedCount: lvl1Count
+          completedCount: completedTopics[1]?.length || 0
         },
         {
           level: 2,
           title: 'المستوى الثاني',
           subtitle: isLvl1Completed
             ? 'متوسط لاختبار الفهم وتوسيع الحصيلة العلمية'
-            : `مغلق 🔒 (يتطلب إتمام جميع موضوعات المستوى الأول - متبقي ${totalGroups - lvl1Count})`,
-          icon: '⚡',
+            : `يُفتح بعد إتمام جميع موضوعات المستوى الأول (متبقي ${totalGroups - (completedTopics[1]?.length || 0)})`,
+          icon: <Zap className="w-5 h-5" />,
+          bg: '#fef3c7',
+          color: '#b45309',
           isUnlocked: isLvl1Completed,
-          completedCount: lvl2Count,
-          lockReason: `يجب إكمال جميع موضوعات المستوى الأول (${totalGroups} موضوعاً) لفتح هذا المستوى`
+          completedCount: completedTopics[2]?.length || 0
         },
         {
           level: 3,
           title: 'المستوى الثالث',
           subtitle: isLvl2Completed
             ? 'متقدم ومتعمق للمتقنين والباحثين عن التميز'
-            : `مغلق 🔒 (يتطلب إتمام جميع موضوعات المستوى الثاني - متبقي ${totalGroups - lvl2Count})`,
-          icon: '🔥',
+            : `يُفتح بعد إتمام جميع موضوعات المستوى الثاني (متبقي ${totalGroups - (completedTopics[2]?.length || 0)})`,
+          icon: <Flame className="w-5 h-5" />,
+          bg: '#ffe4e6',
+          color: '#be123c',
           isUnlocked: isLvl2Completed,
-          completedCount: lvl3Count,
-          lockReason: `يجب إكمال جميع موضوعات المستوى الثاني (${totalGroups} موضوعاً) لفتح هذا المستوى`
+          completedCount: completedTopics[3]?.length || 0
         }
       ];
 
       return (
-        <div className="max-w-lg mx-auto px-4 py-6 md:py-8 text-center" dir="rtl">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-slate-100 islamic-watermark relative overflow-hidden"
-          >
-            <div className="relative z-10">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-50 flex items-center justify-center mx-auto mb-3 p-2 border border-emerald-100">
-                <img src={customCatData.icon} alt={customCatData.title} className="w-8 h-8 object-contain" />
-              </div>
-              <h2 className="text-xl md:text-2xl font-black text-slate-800 mb-1 tracking-tight">{customCatData.title}</h2>
-              <p className="text-slate-500 font-bold text-xs md:text-sm mb-6">
-                اختر المستوى للبدء • يجب إتمام كل مستوى لفتح المستوى الذي يليه
-              </p>
-
-              <div className="flex flex-col gap-3.5">
-                {levelsInfo.map((lvl) => {
-                  const isDone = lvl.completedCount >= totalGroups;
-
-                  if (!lvl.isUnlocked) {
-                    return (
-                      <div
-                        key={lvl.level}
-                        className="p-4 md:p-5 rounded-2xl border-2 border-slate-200 bg-slate-50/70 text-right flex items-center justify-between gap-4 opacity-70 cursor-not-allowed select-none transition-all"
-                      >
-                        <div className="flex items-center gap-3.5 min-w-0">
-                          <span className="text-3xl grayscale shrink-0">{lvl.icon}</span>
-                          <div className="min-w-0 truncate">
-                            <div className="flex items-center gap-2">
-                              <h3 className="text-base md:text-lg font-black text-slate-500">{lvl.title}</h3>
-                              <span className="text-[10px] font-black bg-slate-200 text-slate-600 px-2 py-0.5 rounded-md flex items-center gap-1 shrink-0">
-                                <Lock className="w-3 h-3" />
-                                <span>مغلق</span>
-                              </span>
-                            </div>
-                            <p className="text-xs font-bold text-amber-700/80 mt-1 truncate">{lvl.subtitle}</p>
-                          </div>
-                        </div>
-                        <div className="text-left shrink-0">
-                          <Lock className="w-5 h-5 text-slate-400" />
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  let cardBg = "bg-emerald-50/70 hover:bg-emerald-50 border-emerald-200 hover:border-emerald-500 text-emerald-800";
-                  if (lvl.level === 2) {
-                    cardBg = "bg-amber-50/70 hover:bg-amber-50 border-amber-200 hover:border-amber-500 text-amber-800";
-                  } else if (lvl.level === 3) {
-                    cardBg = "bg-slate-900 hover:bg-slate-800 border-slate-800 hover:border-brand-gold text-white";
-                  }
-
-                  return (
-                    <motion.button
-                      key={lvl.level}
-                      whileHover={{ scale: 1.02, y: -2 }}
-                      whileTap={{ scale: 0.98 }}
-                      onClick={() => handleCustomLevelSelect(lvl.level)}
-                      className={`group p-4 md:p-5 rounded-2xl border-2 transition-all text-right flex items-center justify-between gap-4 shadow-sm ${cardBg}`}
-                    >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <span className="text-3xl group-hover:scale-110 transition-transform shrink-0">{lvl.icon}</span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <h3 className="text-base md:text-lg font-black">{lvl.title}</h3>
-                            {isDone && (
-                              <span className="text-[10px] font-black bg-emerald-200/90 text-emerald-900 px-2 py-0.5 rounded-md shrink-0">
-                                مكتمل بالكامل ✓
-                              </span>
-                            )}
-                          </div>
-                          <p className={`text-xs font-bold mt-0.5 ${lvl.level === 3 ? 'text-white/70' : 'text-slate-500'}`}>{lvl.subtitle}</p>
-                        </div>
-                      </div>
-                      <div className="text-left shrink-0">
-                        <span className={`text-[11px] font-black px-2.5 py-1 rounded-xl shadow-xs ${lvl.level === 3 ? 'bg-white/10 text-white' : 'bg-white text-slate-700 border border-slate-200'}`}>
-                          {lvl.completedCount}/{totalGroups}
-                        </span>
-                      </div>
-                    </motion.button>
-                  );
-                })}
-              </div>
+        <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} dir="rtl">
+          <HubScreen>
+            <div className="mb-3">
+              <HubBackButton label="العودة للأقسام" onClick={() => setGameStatus('categories')} />
             </div>
-          </motion.div>
+            <HubHeader
+              title={customCatData.title}
+              sub="اختر المستوى للبدء • يجب إتمام كل مستوى لفتح المستوى الذي يليه"
+            />
 
-          <button
-            onClick={() => setGameStatus('categories')}
-            className="mt-6 flex items-center gap-2 text-slate-400 font-bold hover:text-emerald-600 transition-colors mx-auto text-xs md:text-sm"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>العودة للأقسام</span>
-          </button>
-        </div>
+            <HubGroupLabel>المستويات</HubGroupLabel>
+            <HubGroup>
+              {levelsInfo.map((lvl) => {
+                const isDone = lvl.completedCount >= totalGroups;
+                return (
+                  <HubRow
+                    key={lvl.level}
+                    id={`quiz-level-${lvl.level}`}
+                    icon={lvl.isUnlocked ? lvl.icon : <Lock className="w-5 h-5" />}
+                    bg={lvl.isUnlocked ? lvl.bg : '#f5f5f4'}
+                    color={lvl.isUnlocked ? lvl.color : '#a8a29e'}
+                    title={lvl.title}
+                    sub={lvl.subtitle}
+                    badge={
+                      !lvl.isUnlocked ? <HubBadge tone="stone">مغلق</HubBadge>
+                        : isDone ? <HubBadge>مكتمل</HubBadge>
+                        : <HubBadge tone="stone">{lvl.completedCount}/{totalGroups}</HubBadge>
+                    }
+                    dim={!lvl.isUnlocked}
+                    disabled={!lvl.isUnlocked}
+                    onClick={() => lvl.isUnlocked && handleCustomLevelSelect(lvl.level)}
+                  />
+                );
+              })}
+            </HubGroup>
+          </HubScreen>
+        </motion.div>
       );
     }
 
     // General difficulty
     return (
-      <div className="max-w-md mx-auto px-4 py-4 md:py-6 text-center" dir="rtl">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-slate-100 islamic-watermark relative overflow-hidden"
-        >
-          <div className="relative z-10">
-            <div className="w-12 h-12 bg-emerald-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-emerald-600 shadow-xs">
-              <Sparkles className="w-6 h-6" />
-            </div>
-            <h2 className="text-xl md:text-2xl font-black text-slate-800 mb-1.5 tracking-tight">تحدي المراحل الإسلامية</h2>
-            <p className="text-slate-500 font-bold text-xs md:text-sm mb-6">اختر مستوى الصعوبة لبدء رحلتك العلمية</p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <motion.button
-                whileHover={{ scale: 1.02, y: -3 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={() => handleDifficultySelect('easy')}
-                className="group p-5 md:p-6 rounded-2xl bg-emerald-50 border-2 border-emerald-100 hover:border-emerald-500 hover:bg-white transition-all text-center flex flex-col items-center gap-2 shadow-md"
-              >
-                <span className="text-3xl group-hover:scale-110 transition-transform">🌱</span>
-                <div>
-                  <h3 className="text-lg font-black text-emerald-700 mb-0.5">مستوى سهل</h3>
-                  <p className="text-emerald-600/60 font-bold text-xs">معلومات إسلامية أساسية</p>
-                </div>
-              </motion.button>
-
-              <motion.button
-                whileHover={{ scale: 1.02, y: -3 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={() => handleDifficultySelect('hard')}
-                className="group p-5 md:p-6 rounded-2xl bg-slate-900 border-2 border-slate-800 hover:border-brand-gold hover:bg-slate-800 transition-all text-center flex flex-col items-center gap-2 shadow-md"
-              >
-                <span className="text-3xl group-hover:scale-110 transition-transform">🔥</span>
-                <div>
-                  <h3 className="text-lg font-black text-white mb-0.5">مستوى صعب</h3>
-                  <p className="text-white/40 font-bold text-xs">معلومات دقيقة وتفصيلية</p>
-                </div>
-              </motion.button>
-            </div>
+      <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} dir="rtl">
+        <HubScreen>
+          <div className="mb-3">
+            <HubBackButton label="العودة للأقسام" onClick={() => setGameStatus('categories')} />
           </div>
-        </motion.div>
+          <HubHeader title="تحدي المراحل الإسلامية" sub="اختر مستوى الصعوبة لبدء رحلتك العلمية" />
 
-        <button
-          onClick={() => setGameStatus('categories')}
-          className="mt-6 flex items-center gap-2 text-slate-400 font-bold hover:text-emerald-600 transition-colors mx-auto text-xs md:text-sm"
-        >
-          <RotateCcw className="w-4 h-4" />
-          <span>العودة للأقسام</span>
-        </button>
-      </div>
+          <HubGroupLabel>مستوى الصعوبة</HubGroupLabel>
+          <HubGroup>
+            <HubRow
+              id="quiz-easy"
+              icon={<Sprout className="w-5 h-5" />}
+              bg="#d1fae5"
+              color="#065f46"
+              title="مستوى سهل"
+              sub="معلومات إسلامية أساسية"
+              onClick={() => handleDifficultySelect('easy')}
+            />
+            <HubRow
+              id="quiz-hard"
+              icon={<Flame className="w-5 h-5" />}
+              bg="#ffe4e6"
+              color="#be123c"
+              title="مستوى صعب"
+              sub="معلومات دقيقة وتفصيلية"
+              onClick={() => handleDifficultySelect('hard')}
+            />
+          </HubGroup>
+        </HubScreen>
+      </motion.div>
     );
   }
 
@@ -999,299 +903,197 @@ const IslamicQuiz: React.FC<{
       const currentCompletedList = completedTopics[selectedLevelNum] || [];
       const completedCount = currentCompletedList.length;
       const isLevelFinished = completedCount >= totalGroups;
-
-      let levelBadge = '🌱 المستوى الأول (أساسي)';
-      let levelColor = 'bg-emerald-100 text-emerald-800';
-      if (selectedLevelNum === 2) {
-        levelBadge = '⚡ المستوى الثاني (متوسط)';
-        levelColor = 'bg-amber-100 text-amber-800';
-      } else if (selectedLevelNum === 3) {
-        levelBadge = '🔥 المستوى الثالث (متقدم)';
-        levelColor = 'bg-slate-800 text-white';
-      }
-
+      const levelName = selectedLevelNum === 1 ? 'المستوى الأول' : selectedLevelNum === 2 ? 'المستوى الثاني' : 'المستوى الثالث';
       const progressPercent = Math.round((completedCount / totalGroups) * 100);
 
       return (
-        <div className="max-w-2xl mx-auto px-4 py-4 md:py-6 text-center" dir="rtl">
-          <h2 className="text-xl md:text-2xl font-black text-slate-800 mb-1">{customCatData.title}</h2>
-          <div className="flex items-center justify-center gap-2 mb-3">
-            <span className={`px-3 py-0.5 rounded-full text-xs font-black uppercase ${levelColor}`}>
-              {levelBadge}
-            </span>
-            <span className="text-slate-400 font-bold text-xs">
-              • أتممت {completedCount} من {totalGroups} موضوعاً ({progressPercent}%)
-            </span>
-          </div>
-
-          {/* Level Progress Bar */}
-          <div className="max-w-md mx-auto w-full h-2 bg-slate-100 rounded-full overflow-hidden mb-6">
-            <div
-              className="h-full bg-linear-to-r from-emerald-500 to-teal-500 transition-all duration-500"
-              style={{ width: `${progressPercent}%` }}
+        <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} dir="rtl">
+          <HubScreen>
+            <div className="mb-3">
+              <HubBackButton label="تغيير المستوى" onClick={() => setGameStatus('difficulty')} />
+            </div>
+            <HubHeader
+              title={customCatData.title}
+              sub={`${levelName} • أتممت ${completedCount} من ${totalGroups} موضوعاً (${progressPercent}%)`}
             />
-          </div>
+            <div className="mx-1.5 mt-3 h-1.5 bg-[#efeae0] dark:bg-obsidian-800 rounded-full overflow-hidden">
+              <div className="h-full bg-[#065f46] dark:bg-holyEmerald-500 transition-all duration-500" style={{ width: `${progressPercent}%` }} />
+            </div>
 
-          {/* Level Finished Banner */}
-          {isLevelFinished && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mb-6 p-4 rounded-2xl bg-linear-to-r from-emerald-500 to-teal-600 text-white shadow-lg text-center"
-            >
-              <h3 className="text-base font-black mb-1">🎉 مبارك! أتممت جميع موضوعات هذا المستوى بالكامل</h3>
-              <p className="text-xs text-emerald-50 font-bold mb-3">
-                {selectedLevelNum < 3
-                  ? `تم فتح المستوى ${selectedLevelNum === 1 ? 'الثاني' : 'الثالث'} بنجاح! يمكنك الانتقال إليه الآن.`
-                  : 'لقد أتممت كافة مستويات هذا القسم، بارك الله في علمك وحرصك!'}
-              </p>
-              {selectedLevelNum < 3 && (
-                <button
-                  onClick={() => handleCustomLevelSelect((selectedLevelNum + 1) as 1 | 2 | 3)}
-                  className="px-5 py-2 bg-white text-emerald-700 font-black text-xs md:text-sm rounded-xl hover:bg-emerald-50 transition-all shadow-sm inline-flex items-center gap-2"
-                >
-                  <span>الانتقال للمستوى {selectedLevelNum === 1 ? 'الثاني ⚡' : 'الثالث 🔥'}</span>
-                  <ArrowRight className="w-4 h-4 rotate-180" />
-                </button>
-              )}
-            </motion.div>
-          )}
+            {/* Level Finished Banner */}
+            {isLevelFinished && (
+              <div className="mt-4 p-3.5 rounded-[18px] bg-[#ecfdf5] dark:bg-obsidian-900 border-[0.5px] border-[#065f46]/25 dark:border-holyEmerald-500/30 flex items-center gap-3">
+                <span className="w-10 h-10 rounded-xl bg-[#065f46] text-white flex items-center justify-center shrink-0">
+                  <Award className="w-5 h-5" />
+                </span>
+                <div className="flex-1 min-w-0">
+                  <b className="block text-sm font-medium text-[#1c1917] dark:text-regalGold-100">مبارك! أتممت جميع موضوعات هذا المستوى</b>
+                  <span className="block text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5">
+                    {selectedLevelNum < 3
+                      ? `تم فتح المستوى ${selectedLevelNum === 1 ? 'الثاني' : 'الثالث'}`
+                      : 'أتممت كافة مستويات هذا القسم، بارك الله في علمك'}
+                  </span>
+                </div>
+                {selectedLevelNum < 3 && (
+                  <HubRowAction primary onClick={() => handleCustomLevelSelect((selectedLevelNum + 1) as 1 | 2 | 3)}>
+                    <span>التالي</span>
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </HubRowAction>
+                )}
+              </div>
+            )}
 
-          {/* Topics List: ALL open to play! */}
-          <div className="grid grid-cols-1 gap-3 max-w-lg mx-auto">
-            {customCatData.topics.map((topic, idx) => {
-              const num = idx + 1;
-              const isPassed = currentCompletedList.includes(num);
+            <HubGroupLabel>الموضوعات</HubGroupLabel>
+            <HubGroup>
+              {customCatData.topics.map((topic, idx) => {
+                const num = idx + 1;
+                const isPassed = currentCompletedList.includes(num);
 
-              if (isPassed) {
+                if (isPassed) {
+                  return (
+                    <HubRow
+                      key={num}
+                      as="div"
+                      id={`quiz-topic-${num}`}
+                      icon={<CheckCircle2 className="w-5 h-5" />}
+                      bg="#d1fae5"
+                      color="#065f46"
+                      title={topic.name}
+                      sub="20 سؤالاً • تم الاجتياز"
+                      trailing={
+                        <span className="flex items-center gap-1.5 shrink-0">
+                          <HubRowAction onClick={() => handleReviewGroup(num)} title="استعراض الأسئلة والإجابات">
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>الأسئلة</span>
+                          </HubRowAction>
+                          <HubRowAction onClick={() => handleStartGroup(num)} title="إعادة التدريب">
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          </HubRowAction>
+                        </span>
+                      }
+                    />
+                  );
+                }
+
                 return (
-                  <div
+                  <HubRow
                     key={num}
-                    className="flex items-center justify-between p-3.5 md:p-4 rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 shadow-xs transition-all"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl flex items-center justify-center font-black text-base bg-emerald-100 text-emerald-700 shrink-0">
-                        <CheckCircle2 className="w-5 h-5" />
-                      </div>
-                      <div className="text-right truncate">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-black text-sm md:text-base text-slate-800 truncate">{topic.name}</h3>
-                          <span className="text-[10px] font-black text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md border border-emerald-200 shrink-0">
-                            تم الاجتياز ✓
-                          </span>
-                        </div>
-                        <p className="text-[10px] text-slate-400 font-bold mt-0.5">20 سؤالاً • مكتملة بنجاح</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0 mr-2">
-                      <button
-                        onClick={() => handleReviewGroup(num)}
-                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-600 hover:text-white transition-all text-xs font-black shadow-xs active:scale-95"
-                        title="استعراض الأسئلة والإجابات"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>عرض الأسئلة</span>
-                      </button>
-                      <button
-                        onClick={() => handleStartGroup(num)}
-                        className="p-2 rounded-xl bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 transition-all text-xs font-bold"
-                        title="إعادة التدريب"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
+                    id={`quiz-topic-${num}`}
+                    icon={<span className="text-sm font-bold">{num}</span>}
+                    bg="#f5f5f4"
+                    color="#44403c"
+                    title={topic.name}
+                    sub="20 سؤالاً • اضغط للبدء"
+                    onClick={() => handleStartGroup(num)}
+                  />
                 );
-              }
-
-              // Open topic waiting to be played
-              return (
-                <motion.button
-                  key={num}
-                  whileHover={{ scale: 1.01, x: -3 }}
-                  whileTap={{ scale: 0.99 }}
-                  onClick={() => handleStartGroup(num)}
-                  className="relative flex items-center justify-between p-3.5 md:p-4 rounded-2xl border-2 border-slate-200 hover:border-emerald-500 bg-white hover:bg-emerald-50/20 transition-all text-right shadow-xs group"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm bg-slate-100 text-slate-700 group-hover:bg-emerald-600 group-hover:text-white transition-colors shrink-0">
-                      {num}
-                    </div>
-                    <div className="text-right truncate">
-                      <h3 className="font-black text-sm md:text-base text-slate-800 truncate">{topic.name}</h3>
-                      <p className="text-[10px] text-slate-500 font-bold mt-0.5">20 سؤالاً • اضغط للبدء</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 font-black text-xs group-hover:bg-emerald-600 group-hover:text-white transition-all shrink-0 mr-2">
-                    <span>ابدأ</span>
-                    <Play className="w-3.5 h-3.5 fill-current" />
-                  </div>
-                </motion.button>
-              );
-            })}
-          </div>
-
-          <button
-            onClick={() => setGameStatus('difficulty')}
-            className="mt-6 flex items-center gap-2 text-slate-400 font-bold hover:text-emerald-600 transition-colors mx-auto text-xs md:text-sm"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>تغيير المستوى</span>
-          </button>
-        </div>
+              })}
+            </HubGroup>
+          </HubScreen>
+        </motion.div>
       );
     }
 
     // General and Seerah Linear System
     const isAllCompleted = generalProgress > totalGroups;
+    const claimed = claimedCategories.includes(selectedCategory || 'general');
 
     return (
-      <div className="max-w-2xl mx-auto px-4 py-4 md:py-6 text-center" dir="rtl">
-        <h2 className="text-xl md:text-2xl font-black text-slate-800 mb-1">اختر المجموعة</h2>
-        <div className="flex items-center justify-center gap-2 mb-4">
-          <span className={`px-3 py-0.5 rounded-full text-xs font-black uppercase ${isSeerah ? 'bg-amber-100 text-amber-700' : (difficulty === 'easy' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-800 text-white')}`}>
-            {isSeerah ? '🕌 السيرة' : (difficulty === 'easy' ? '🌱 سهل' : '🔥 صعب')}
-          </span>
-          <span className="text-slate-400 font-bold text-xs">• {generalProgress} من {totalGroups} مجموعات مفتوحة</span>
-        </div>
+      <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} dir="rtl">
+        <HubScreen>
+          <div className="mb-3">
+            <HubBackButton
+              label={isSeerah ? 'العودة للأقسام' : 'تغيير مستوى الصعوبة'}
+              onClick={() => {
+                if (isSeerah) setGameStatus('categories');
+                else setGameStatus('difficulty');
+              }}
+            />
+          </div>
+          <HubHeader
+            title="اختر المجموعة"
+            sub={`${isSeerah ? 'السيرة النبوية' : (difficulty === 'easy' ? 'مستوى سهل' : 'مستوى صعب')} • ${Math.min(generalProgress, totalGroups)} من ${totalGroups} مجموعات مفتوحة`}
+          />
 
-        {/* Certificate Reward Button - Only shown when all levels are unlocked */}
-        <AnimatePresence>
-          {isAllCompleted && !claimedCategories.includes(selectedCategory || 'general') && (
-            <motion.div
-              initial={{ opacity: 0, y: 10, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              className="mb-4 max-w-md mx-auto"
+          {/* Certificate Reward - Only shown when all groups are passed */}
+          {isAllCompleted && !claimed && (
+            <button
+              type="button"
+              onClick={() => setShowCertificate(true)}
+              className="mt-4 w-full p-3.5 rounded-[18px] bg-[#fffbeb] dark:bg-obsidian-900 border-[0.5px] border-[#f59e0b]/40 dark:border-amber-500/35 flex items-center gap-3 text-right cursor-pointer hover:bg-[#fef3c7] transition-colors"
             >
-              <button
-                onClick={() => setShowCertificate(true)}
-                className="group relative w-full p-0.5 rounded-2xl bg-linear-to-r from-brand-gold via-amber-400 to-brand-gold shadow-md hover:shadow-lg transition-all overflow-hidden"
-              >
-                <div className="relative bg-white/90 backdrop-blur-sm p-4 rounded-[0.9rem] flex items-center justify-between gap-3 overflow-hidden">
-                  <div className="flex items-center gap-3 relative z-10">
-                    <div className="w-10 h-10 bg-amber-500 rounded-xl flex items-center justify-center text-white shadow-md">
-                      <Award className="w-5 h-5" />
-                    </div>
-                    <div className="text-right">
-                      <h3 className="text-sm font-black text-slate-800 leading-none mb-0.5">
-                        {claimedCategories.includes(selectedCategory || 'general') ? 'عرض الوسام! 🎓' : 'مبارك الإتمام! 🎓'}
-                      </h3>
-                      <p className="text-[11px] text-amber-700 font-bold">
-                        {claimedCategories.includes(selectedCategory || 'general') ? 'اضغط لاستعراض الوسام' : 'اضغط لاستلام الوسام'}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="p-2 bg-amber-50 rounded-lg text-amber-600">
-                    <ChevronLeft className="w-4 h-4 rotate-180" />
-                  </div>
-                </div>
-              </button>
-            </motion.div>
+              <span className="w-10 h-10 rounded-xl bg-[#f59e0b] text-white flex items-center justify-center shrink-0">
+                <Award className="w-5 h-5" />
+              </span>
+              <span className="flex-1 min-w-0">
+                <b className="block text-sm font-medium text-[#1c1917] dark:text-regalGold-100">مبارك الإتمام!</b>
+                <span className="block text-xs text-[#92400e] dark:text-amber-300 mt-0.5">اضغط لاستلام الوسام</span>
+              </span>
+              <ChevronLeft className="w-[18px] h-[18px] text-[#a8a29e] shrink-0" />
+            </button>
           )}
-        </AnimatePresence>
 
-        <div className="grid grid-cols-1 gap-3 max-w-sm sm:max-w-md mx-auto">
-          {Array.from({ length: totalGroups }).map((_, i) => {
-            const num = i + 1;
-            const isPassed = num < generalProgress;
-            const isLocked = num > generalProgress;
+          <HubGroupLabel>المجموعات</HubGroupLabel>
+          <HubGroup>
+            {Array.from({ length: totalGroups }).map((_, i) => {
+              const num = i + 1;
+              const isPassed = num < generalProgress;
+              const isLocked = num > generalProgress;
 
-            if (isPassed) {
+              if (isPassed) {
+                return (
+                  <HubRow
+                    key={num}
+                    as="div"
+                    id={`quiz-group-${num}`}
+                    icon={<CheckCircle2 className="w-5 h-5" />}
+                    bg="#d1fae5"
+                    color="#065f46"
+                    title={`المجموعة ${num}`}
+                    sub="20 سؤالاً • تم الاجتياز"
+                    trailing={
+                      <HubRowAction onClick={() => handleReviewGroup(num)} title="استعراض الأسئلة والإجابات">
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>الأسئلة</span>
+                      </HubRowAction>
+                    }
+                  />
+                );
+              }
+
+              if (isLocked) {
+                return (
+                  <HubRow
+                    key={num}
+                    id={`quiz-group-${num}`}
+                    icon={<Lock className="w-[18px] h-[18px]" />}
+                    bg="#f5f5f4"
+                    color="#a8a29e"
+                    title={`المجموعة ${num}`}
+                    sub="20 سؤالاً • تُفتح بعد اجتياز ما قبلها"
+                    dim
+                    disabled
+                  />
+                );
+              }
+
+              // Current Active Group
               return (
-                <div
+                <HubRow
                   key={num}
-                  className="flex items-center justify-between p-3.5 md:p-4 rounded-2xl border-2 border-emerald-100 bg-emerald-50/40 shadow-xs transition-all"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl flex items-center justify-center font-black text-base bg-emerald-100 text-emerald-700 shrink-0">
-                      <CheckCircle2 className="w-5 h-5" />
-                    </div>
-                    <div className="text-right">
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-black text-sm md:text-base text-slate-800">المجموعة {num}</h3>
-                        <span className="text-[10px] font-black text-emerald-700 bg-emerald-100/90 px-2 py-0.5 rounded-md border border-emerald-200">
-                          تم الاجتياز ✓
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 font-bold mt-0.5">20 سؤالاً • مكتملة بنجاح</p>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => handleReviewGroup(num)}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition-all text-xs font-black shadow-xs active:scale-95 shrink-0"
-                    title="استعراض الأسئلة والإجابات"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>عرض الأسئلة</span>
-                  </button>
-                </div>
+                  id={`quiz-group-${num}`}
+                  icon={<Play className="w-[18px] h-[18px] fill-current" />}
+                  bg="#064e3b"
+                  color="#ffffff"
+                  title={`المجموعة ${num}`}
+                  badge={<HubBadge tone="amber">التحدي التالي</HubBadge>}
+                  sub="20 سؤالاً • اضغط للبدء"
+                  onClick={() => handleStartGroup(num)}
+                />
               );
-            }
-
-            if (isLocked) {
-              return (
-                <div
-                  key={num}
-                  className="flex items-center justify-between p-3.5 md:p-4 rounded-2xl border-2 border-slate-100 bg-slate-50/60 opacity-60 grayscale cursor-not-allowed transition-all"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl flex items-center justify-center font-black text-base bg-slate-200 text-slate-400 shrink-0">
-                      {num}
-                    </div>
-                    <div className="text-right">
-                      <h3 className="font-black text-sm md:text-base text-slate-400">المجموعة {num}</h3>
-                      <p className="text-[10px] text-slate-400 font-bold">20 سؤالاً إسلامياً • مقفلة</p>
-                    </div>
-                  </div>
-                  <Lock className="w-4 h-4 text-slate-300 shrink-0" />
-                </div>
-              );
-            }
-
-            // Current Active Group
-            return (
-              <motion.button
-                key={num}
-                whileHover={{ scale: 1.01, x: -3 }}
-                whileTap={{ scale: 0.99 }}
-                onClick={() => handleStartGroup(num)}
-                className="relative flex items-center justify-between p-3.5 md:p-4 rounded-2xl border-2 border-emerald-500 bg-white hover:bg-emerald-50/30 transition-all text-right shadow-md shadow-emerald-500/5 group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl flex items-center justify-center font-black text-base bg-emerald-600 text-white shadow-xs shrink-0">
-                    {num}
-                  </div>
-                  <div className="text-right">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-black text-sm md:text-base text-slate-800">المجموعة {num}</h3>
-                      <span className="text-[10px] font-black text-amber-700 bg-amber-100 px-2 py-0.5 rounded-md animate-pulse">
-                        التحدي التالي
-                      </span>
-                    </div>
-                    <p className="text-[10px] text-slate-500 font-bold mt-0.5">20 سؤالاً • اضغط للبدء</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 font-black text-xs group-hover:bg-emerald-600 group-hover:text-white transition-all shrink-0">
-                  <span>ابدأ</span>
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                </div>
-              </motion.button>
-            );
-          })}
-        </div>
-
-        <button
-          onClick={() => {
-            if (isSeerah) setGameStatus('categories');
-            else setGameStatus('difficulty');
-          }}
-          className="mt-6 flex items-center gap-2 text-slate-400 font-bold hover:text-emerald-600 transition-colors mx-auto text-xs md:text-sm"
-        >
-          <RotateCcw className="w-4 h-4" />
-          <span>{isSeerah ? 'العودة للأقسام' : 'تغيير مستوى الصعوبة'}</span>
-        </button>
+            })}
+          </HubGroup>
+        </HubScreen>
 
         {/* Certificate Generator Modal Component */}
         <AnimatePresence>
@@ -1302,7 +1104,7 @@ const IslamicQuiz: React.FC<{
             />
           )}
         </AnimatePresence>
-      </div>
+      </motion.div>
     );
   }
 

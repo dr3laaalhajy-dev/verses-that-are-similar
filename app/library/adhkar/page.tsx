@@ -3,6 +3,7 @@
 import React from 'react';
 import { useApp } from '../../../src/contexts/AppContext';
 import { AdhkarPage } from '../../../src/pages/AdhkarPage';
+import { router } from '../../../src/services/router';
 
 export default function AdhkarAppRoutePage() {
   const app = useApp();
@@ -16,8 +17,10 @@ export default function AdhkarAppRoutePage() {
         setSelectedAdhkarCategoryId={app.setSelectedAdhkarCategoryId}
         adhkarProgress={app.adhkarProgress}
         setAdhkarProgress={app.setAdhkarProgress}
-        setIsSettingsOpen={app.setIsSettingsOpen}
-        handleBackToHome={app.handleBackToHome}
+        onBackToLibrary={() => {
+          app.setView('library');
+          router.replace('/library');
+        }}
       />
     </div>
   );

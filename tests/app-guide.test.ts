@@ -339,7 +339,7 @@ describe('phase 6 topics: home, library', () => {
 
 describe('entry points', () => {
   test('library page: a "دليل" button in the header', () => {
-    assert.match(read('src/pages/LibraryHubPage.tsx'), /<\/h2>[\s\S]{0,400}<GuideButton topicId="library" \/>/);
+    assert.match(read('src/pages/LibraryHubPage.tsx'), /<HubHeader[\s\S]{0,300}<GuideButton topicId="library" \/>\s*<\/HubHeader>/);
   });
 
   test('every topic has a page button or is reached from the full guide', () => {
@@ -364,7 +364,7 @@ describe('entry points', () => {
 
   test('challenges page and leaderboard: a "دليل" button for their topic', () => {
     const hub = read('src/pages/ChallengesHubPage.tsx');
-    assert.match(hub, /<\/h2>[\s\S]{0,400}<GuideButton topicId="solo" \/>/);
+    assert.match(hub, /<HubHeader[\s\S]{0,300}<GuideButton topicId="solo" \/>\s*<\/HubHeader>/);
     const board = read('src/pages/LeaderboardPage.tsx');
     assert.match(board, /<GuideButton topicId="points" \/>\s*<button\s*onClick=\{\(\) => syncLeaderboard\(\)\}/);
   });

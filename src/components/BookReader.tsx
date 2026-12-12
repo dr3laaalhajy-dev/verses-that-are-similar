@@ -56,7 +56,7 @@ const BookReader: React.FC<BookReaderProps> = ({ onBack, darkMode = false }) => 
                     : 'bg-brand-emerald hover:bg-emerald-700'
                 }`}
               >
-                <span>العودة للرئيسية</span>
+                <span>العودة للمكتبة</span>
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
               </button>
             </div>

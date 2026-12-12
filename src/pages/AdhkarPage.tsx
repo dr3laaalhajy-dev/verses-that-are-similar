@@ -1,7 +1,8 @@
+import { HubBackButton } from '../components/hub/HubList';
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Sparkles, Settings, RotateCcw, XCircle, Sun, Moon,
+  Sparkles, RotateCcw, XCircle, Sun, Moon,
   Compass, Home, Plane, BookOpen, CheckCircle, ArrowRight,
   Shield, Heart, CloudRain, Utensils, ChevronLeft, Search
 } from 'lucide-react';
@@ -14,8 +15,8 @@ export interface AdhkarPageProps {
   setSelectedAdhkarCategoryId: (id: string | null) => void;
   adhkarProgress: Record<string, number>;
   setAdhkarProgress: React.Dispatch<React.SetStateAction<Record<string, number>>>;
-  setIsSettingsOpen: (isOpen: boolean) => void;
-  handleBackToHome: () => void;
+  /** Back to the library list. */
+  onBackToLibrary: () => void;
 }
 
 // Classification Tabs for Adhkar
@@ -194,8 +195,7 @@ export const AdhkarPage: React.FC<AdhkarPageProps> = ({
   setSelectedAdhkarCategoryId,
   adhkarProgress,
   setAdhkarProgress,
-  setIsSettingsOpen,
-  handleBackToHome
+  onBackToLibrary
 }) => {
   const [activeTab, setActiveTab] = useState<string>('all');
 
@@ -281,25 +281,13 @@ export const AdhkarPage: React.FC<AdhkarPageProps> = ({
         </div>
 
         <div className="flex items-center gap-2 self-end sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setIsSettingsOpen(true)}
-            className="p-2.5 rounded-xl bg-white dark:bg-obsidian-900 border border-gray-100 dark:border-slate-800 text-gray-500 hover:text-emerald-700 hover:bg-emerald-50/50 transition-all shadow-2xs cursor-pointer"
-            title="الإعدادات"
-          >
-            <Settings className="w-5 h-5" />
-          </button>
-          <button
-            type="button"
+          <HubBackButton
+            label="العودة للمكتبة"
             onClick={() => {
               setSelectedAdhkarCategoryId(null);
-              handleBackToHome();
+              onBackToLibrary();
             }}
-            className="px-4 py-2.5 rounded-xl bg-white dark:bg-obsidian-900 border border-gray-100 dark:border-slate-800 text-gray-600 dark:text-gray-200 font-bold text-xs sm:text-sm hover:bg-gray-50 dark:hover:bg-slate-800 transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4 text-emerald-600" />
-            <span>الرئيسية</span>
-          </button>
+          />
         </div>
       </div>
 

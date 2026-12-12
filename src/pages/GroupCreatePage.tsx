@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Globe, Lock, Eye, EyeOff, Mic, CheckCircle, BookOpen, Sparkles, HelpCircle,
-  Check, ArrowLeft, Settings, X, AlertTriangle, Plus, Minus, SlidersHorizontal, Trophy
+  Check, ArrowLeft, Settings, X, AlertTriangle, Plus, Minus, SlidersHorizontal, Trophy, Timer, Users, Zap
 } from 'lucide-react';
 import { View } from '../types/challenges';
 import { ScopeSelector, JuzSurahSelector } from '../components/challenge/ScopeSelector';
@@ -15,6 +15,7 @@ import { IslamicInfoSettingsForm } from '../components/challenge/IslamicInfoSett
 import { WhoAmISettingsModal } from '../components/WhoAmISettingsModal';
 import { ROOM_MIN_QUESTIONS_WARNING, showRoomMinQuestionsWarning } from '../../api/_lib/roomRanking';
 import { GroupGuideButton } from '../components/GroupGuideModal';
+import { HubHeader, HubGroupLabel, HubGroup, HubBackButton } from '../components/hub/HubList';
 
 export interface GroupCreatePageProps {
   mode?: 'create' | 'edit';
@@ -73,6 +74,102 @@ export interface GroupCreatePageProps {
   setRoomSurahSearch?: (search: string) => void;
   roomSettings?: ModularRoomSettings;
   setRoomSettings?: React.Dispatch<React.SetStateAction<ModularRoomSettings>>;
+}
+
+/** Text field look (settings style). */
+const FIELD_CLASS =
+  'w-full px-3.5 py-2.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 text-sm text-right outline-none focus:border-[#065f46] focus:bg-white dark:focus:bg-obsidian-900 transition-colors';
+
+/** On / off switch, same as the notifications switch in settings. */
+function Switch({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`relative block w-[42px] h-6 rounded-xl shrink-0 transition-colors ${on ? 'bg-[#064e3b]' : 'bg-[#d6d3d1] dark:bg-obsidian-800'}`}
+    >
+      <span className="absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-all" style={on ? { left: 2 } : { right: 2 }} />
+    </span>
+  );
+}
+
+/** Round radio mark at the end of a choice row. */
+function RadioDot({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+        on ? 'border-[#064e3b] bg-[#064e3b]' : 'border-[#d6d3d1] dark:border-regalGold-500/30'
+      }`}
+    >
+      {on && <span className="w-2 h-2 rounded-full bg-white" />}
+    </span>
+  );
+}
+
+/**
+ * One challenge skill in the room form: tapping the row opens its settings window,
+ * the switch turns it on or off (handleSkillToggle).
+ */
+function SkillRow({
+  id, icon, bg, color, title, selected, dimmed, summary, hint, onToggle, onOpen,
+}: {
+  id: string;
+  icon: React.ReactNode;
+  bg: string;
+  color: string;
+  title: string;
+  selected: boolean;
+  dimmed: boolean;
+  summary: string;
+  hint: string;
+  onToggle: () => void;
+  onOpen: () => void;
+}) {
+  return (
+    <div
+      data-room-skill={id}
+      className={`flex items-center gap-1 pl-3.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 ${dimmed ? 'opacity-55' : ''}`}
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex-1 min-w-0 flex items-center gap-3 pr-3.5 py-3 text-right cursor-pointer hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors rounded-l-xl"
+      >
+        <span
+          className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors"
+          style={selected ? { background: bg, color } : { background: '#f5f5f4', color: '#a8a29e' }}
+        >
+          {icon}
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="flex items-center gap-2 flex-wrap">
+            <span className="text-[15px] font-medium text-[#1c1917] dark:text-regalGold-100">{title}</span>
+            {/* Visible cue next to the name: tapping opens this skill's settings */}
+            <span
+              data-room-skill-customize
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-obsidian-850 border border-[#065f46]/40 dark:border-emerald-400/40 text-[#065f46] dark:text-emerald-300 text-[11px] font-medium shadow-[0_1px_0_rgba(6,95,70,0.25)]"
+            >
+              <SlidersHorizontal className="w-3 h-3" aria-hidden="true" />
+              <span>تخصيص</span>
+            </span>
+          </span>
+          <span className={`block text-xs mt-0.5 leading-relaxed ${selected ? 'text-[#065f46] dark:text-emerald-300' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>
+            {selected ? summary : hint}
+          </span>
+        </span>
+      </button>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={selected}
+        aria-label={`تفعيل ${title}`}
+        onClick={onToggle}
+        className="p-1.5 cursor-pointer shrink-0"
+      >
+        <Switch on={selected} />
+      </button>
+    </div>
+  );
 }
 
 export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
@@ -488,18 +585,19 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
       key={isEditMode ? "group_edit" : "group_create"}
       initial={{ opacity: 0, scale: 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
-      className={isEditMode ? "w-full text-right" : "w-full max-w-2xl mx-auto py-4 sm:py-6 md:py-8 px-3 sm:px-4 min-h-screen overflow-y-auto pb-32 sm:pb-36"}
+      className={isEditMode ? "w-full text-right" : "w-full max-w-2xl mx-auto pt-3 pb-36 sm:pb-48 text-right"}
+      dir="rtl"
     >
-      <div className={isEditMode ? "space-y-5 sm:space-y-6" : "glass p-4 sm:p-6 md:p-8 rounded-3xl border-orange-100 shadow-xl space-y-5 sm:space-y-6"}>
+      <div className={isEditMode ? "space-y-1" : ""}>
         {isEditMode ? (
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex items-center justify-between gap-3 pb-1">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+              <span className="w-10 h-10 rounded-xl bg-[#fef3c7] text-[#b45309] flex items-center justify-center shrink-0">
                 <Settings className="w-5 h-5" />
-              </div>
+              </span>
               <div className="text-right">
-                <h2 className="text-lg sm:text-xl font-black text-slate-800">تعديل إعدادات الغرفة</h2>
-                <p className="text-xs text-slate-400 font-bold">تحديث فوري للنوافذ المستقلة للمهارات</p>
+                <h2 className="text-lg font-bold text-[#1c1917] dark:text-regalGold-100">تعديل إعدادات الغرفة</h2>
+                <p className="text-xs text-[#78716c] dark:text-regalGold-300/75">تُطبَّق التعديلات على الغرفة فوراً</p>
               </div>
             </div>
             {onClose && (
@@ -507,539 +605,251 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                 type="button"
                 onClick={onClose}
                 disabled={isSaving || isCreatingRoom}
-                className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-all cursor-pointer"
+                aria-label="إغلاق"
+                className="w-9 h-9 rounded-full bg-[#f5f5f4] hover:bg-[#e7e5e4] text-[#57534e] flex items-center justify-center transition-all cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             )}
           </div>
         ) : (
-          <div className="text-center space-y-1">
-            <h2 className="text-xl sm:text-2xl font-black text-slate-800">إنشاء غرفة تحدي جماعية</h2>
-            <p className="text-xs text-slate-400 font-bold">اختر المهارات واضبط إعدادات ونطاق كل مهارة بشكل مستقل</p>
-            <div className="pt-1.5"><GroupGuideButton /></div>
-          </div>
+          <>
+            <div className="mb-3">
+              <HubBackButton label="العودة لقائمة الغرف" onClick={() => setView('group_join')} />
+            </div>
+            <HubHeader
+              title="إنشاء غرفة تحدي جماعية"
+              sub="اختر المهارات واضبط إعدادات ونطاق كل مهارة بشكل مستقل"
+            >
+              <GroupGuideButton />
+            </HubHeader>
+          </>
         )}
 
-        <div className="space-y-5 sm:space-y-6">
-          {/* اسم الغرفة */}
-          <div className="space-y-1.5 text-right">
-            <label className="block text-xs font-black text-slate-500 uppercase tracking-widest">
+        {/* اسم الغرفة ونوعها */}
+        <HubGroupLabel>معلومات الغرفة</HubGroupLabel>
+        <HubGroup>
+          <div className="px-3.5 py-3 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-right">
+            <label htmlFor="room-name" className="block text-xs text-[#78716c] dark:text-regalGold-300/75 mb-1.5">
               اسم الغرفة (اختياري)
             </label>
             <input
+              id="room-name"
               type="text"
               maxLength={40}
               value={v1RoomName}
               onChange={(e) => setV1RoomName(e.target.value)}
               placeholder="مثال: تحدي الحُفّاظ، فرسان القرآن..."
-              className="w-full px-4 py-3 rounded-2xl border-2 border-slate-100 focus:border-brand-emerald focus:outline-none bg-white text-slate-800 font-bold text-sm text-right shadow-xs"
+              className={FIELD_CLASS}
             />
           </div>
 
           {/* نوع الخصوصية */}
-          <div className="space-y-1.5 text-right">
-            <label className="block text-xs font-black text-slate-500 uppercase tracking-widest">
-              نوع الغرفة (الخصوصية)
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
-              <button
-                type="button"
-                onClick={() => setV1IsPrivate(false)}
-                className={`p-3.5 sm:p-4 rounded-2xl border-2 transition-all flex items-center justify-center gap-2.5 cursor-pointer ${
-                  !v1IsPrivate
-                    ? 'border-brand-emerald bg-brand-emerald/10 text-brand-emerald shadow-sm'
-                    : 'border-slate-100 bg-white text-slate-500 hover:border-slate-200'
-                }`}
-              >
-                <Globe className="w-5 h-5 shrink-0" />
-                <div className="text-right">
-                  <div className="text-xs md:text-sm font-black">عامة (Public)</div>
-                  <div className="text-[10px] opacity-75 font-bold">تظهر للجميع في القائمة</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setV1IsPrivate(true)}
-                className={`p-3.5 sm:p-4 rounded-2xl border-2 transition-all flex items-center justify-center gap-2.5 cursor-pointer ${
-                  v1IsPrivate
-                    ? 'border-orange-500 bg-orange-50 text-orange-600 shadow-sm'
-                    : 'border-slate-100 bg-white text-slate-500 hover:border-slate-200'
-                }`}
-              >
-                <Lock className="w-5 h-5 shrink-0" />
-                <div className="text-right">
-                  <div className="text-xs md:text-sm font-black">خاصة (Private)</div>
-                  <div className="text-[10px] opacity-75 font-bold">محمية بكلمة مرور</div>
-                </div>
-              </button>
-            </div>
+          <div role="radiogroup" aria-label="نوع الغرفة" className="border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+            {([
+              { priv: false, icon: <Globe className="w-5 h-5" />, bg: '#d1fae5', color: '#065f46', title: 'غرفة عامة', sub: 'تظهر للجميع في قائمة الغرف' },
+              { priv: true, icon: <Lock className="w-5 h-5" />, bg: '#fef3c7', color: '#b45309', title: 'غرفة خاصة', sub: 'محمية بكلمة مرور' },
+            ] as const).map((opt) => {
+              const on = v1IsPrivate === opt.priv;
+              return (
+                <button
+                  key={String(opt.priv)}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setV1IsPrivate(opt.priv)}
+                  className="w-full flex items-center gap-3 px-3.5 py-3 text-right cursor-pointer hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors"
+                >
+                  <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: opt.bg, color: opt.color }}>
+                    {opt.icon}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[15px] font-medium text-[#1c1917] dark:text-regalGold-100">{opt.title}</span>
+                    <span className="block text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5">{opt.sub}</span>
+                  </span>
+                  <RadioDot on={on} />
+                </button>
+              );
+            })}
           </div>
 
           {/* كلمة المرور للغرفة الخاصة */}
           {v1IsPrivate && (
-            <motion.div
-              initial={{ opacity: 0, height: 0, y: -6 }}
-              animate={{ opacity: 1, height: 'auto', y: 0 }}
-              exit={{ opacity: 0, height: 0, y: -6 }}
-              className="bg-orange-50/70 border border-orange-200 p-3.5 sm:p-4 rounded-2xl space-y-2 text-right"
-            >
+            <div className="px-3.5 py-3 text-right space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-black text-orange-900 flex items-center gap-1.5">
+                <label htmlFor="room-password" className="text-xs text-[#78716c] dark:text-regalGold-300/75 flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5" />
-                  <span>كلمة مرور الغرفة (مطلوبة) *</span>
+                  <span>كلمة مرور الغرفة (مطلوبة)</span>
                 </label>
                 <button
                   type="button"
                   onClick={() => setShowPasswordText(!showPasswordText)}
-                  className="text-[11px] font-bold text-orange-600 hover:text-orange-700 flex items-center gap-1 cursor-pointer"
+                  className="text-xs text-[#065f46] dark:text-holyEmerald-400 flex items-center gap-1 cursor-pointer"
                 >
                   {showPasswordText ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   <span>{showPasswordText ? 'إخفاء' : 'إظهار'}</span>
                 </button>
               </div>
               <input
+                id="room-password"
                 type={showPasswordText ? "text" : "password"}
                 maxLength={30}
                 value={v1RoomPassword}
                 onChange={(e) => setV1RoomPassword(e.target.value)}
                 placeholder="أدخل كلمة مرور الغرفة ليتمكن أصدقاؤك من الانضمام"
                 required
-                className="w-full px-4 py-3 rounded-xl border-2 border-orange-200 focus:border-orange-500 focus:outline-none bg-white text-slate-800 font-bold text-sm text-right"
+                className={FIELD_CLASS}
               />
-            </motion.div>
+            </div>
+          )}
+        </HubGroup>
+
+        {/* بطاقات المهارات المستقلة: صف لكل مهارة، الضغط يفتح إعداداتها والمفتاح يفعّلها */}
+        <div className="flex items-center justify-between mt-5 mb-1.5 mx-1.5">
+          <span className="text-xs text-[#78716c] dark:text-regalGold-300/75">مهارات التحدي</span>
+          <span className="text-[11px] px-2 py-0.5 rounded-lg bg-[#d1fae5] text-[#065f46] dark:bg-emerald-500/15 dark:text-emerald-300">
+            {activeSkillsCount} مهارات مفعلة • {totalQuestions} سؤال
+          </span>
+        </div>
+        <HubGroup>
+          {!systemSettings.hideCompletionChallenge && (
+            <SkillRow
+              id="complete"
+              icon={<CheckCircle className="w-5 h-5" />}
+              bg="#dbeafe"
+              color="#1d4ed8"
+              title="تحدي إكمال الآية"
+              selected={roomSettings.ayahCompletion.isSelected}
+              dimmed={isWhoAmISelected}
+              summary={`${roomSettings.ayahCompletion.questionsCount} أسئلة • ${formatScopeSummary(
+                roomSettings.ayahCompletion.scopeMode,
+                roomSettings.ayahCompletion.selectedJuzRange,
+                roomSettings.ayahCompletion.selectedSurahs
+              )}`}
+              hint={isWhoAmISelected ? 'معطّل (مستبعد مع من أنا؟)' : 'توقع الكلمات المفقودة في الآيات'}
+              onToggle={() => handleSkillToggle('complete')}
+              onOpen={() => openModal('complete')}
+            />
           )}
 
-          {/* بطاقات المهارات المستقلة (Modular Skill Cards UI) */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between text-right">
-              <label className="block text-xs font-black text-slate-500 uppercase tracking-widest">
-                مهارات التحدي (انقر لضبط وتخصيص كل مهارة)
-              </label>
-              <span className="text-[10px] font-black bg-brand-emerald/10 text-brand-emerald px-2.5 py-0.5 rounded-full border border-brand-emerald/20">
-                {activeSkillsCount} مهارات مفعلة • {totalQuestions} سؤال
-              </span>
-            </div>
+          {!systemSettings.hideSurahChallenge && (
+            <SkillRow
+              id="surah"
+              icon={<BookOpen className="w-5 h-5" />}
+              bg={!savedSurahValidation.isValid && roomSettings.surahName.isSelected ? '#fef3c7' : '#f3e8ff'}
+              color={!savedSurahValidation.isValid && roomSettings.surahName.isSelected ? '#b45309' : '#7e22ce'}
+              title="تحديد اسم السورة"
+              selected={roomSettings.surahName.isSelected}
+              dimmed={isWhoAmISelected}
+              summary={`${roomSettings.surahName.questionsCount} أسئلة • ${formatScopeSummary(
+                roomSettings.surahName.scopeMode,
+                roomSettings.surahName.selectedJuzRange,
+                roomSettings.surahName.selectedSurahs
+              )}`}
+              hint={isWhoAmISelected ? 'معطّل (مستبعد مع من أنا؟)' : 'التعرف على أسماء السور للآيات'}
+              onToggle={() => handleSkillToggle('surah')}
+              onOpen={() => openModal('surah')}
+            />
+          )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5">
-              {/* 1. بطاقة تحدي إكمال الآية */}
-              {!systemSettings.hideCompletionChallenge && (
-                <div
-                  className={`p-4 rounded-3xl border-2 transition-all flex flex-col justify-between gap-3 text-right relative overflow-hidden ${
-                    isWhoAmISelected ? 'opacity-50' : ''
-                  } ${
-                    roomSettings.ayahCompletion.isSelected
-                      ? 'border-blue-500 bg-blue-50/40 shadow-sm'
-                      : 'border-slate-100 hover:border-slate-200 bg-white text-slate-500'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                          roomSettings.ayahCompletion.isSelected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-400'
-                        }`}>
-                          <CheckCircle className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <h3 className="text-sm font-black text-slate-800">تحدي إكمال الآية</h3>
-                          <p className="text-[10px] text-slate-400 font-bold">توقع الكلمات المفقودة في الآيات</p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleSkillToggle('complete')}
-                        className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all cursor-pointer ${
-                          roomSettings.ayahCompletion.isSelected
-                            ? 'bg-blue-600 border-blue-600 text-white'
-                            : 'border-slate-300 bg-white'
-                        }`}
-                      >
-                        {roomSettings.ayahCompletion.isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                      </button>
-                    </div>
+          <SkillRow
+            id="islamic"
+            icon={<Sparkles className="w-5 h-5" />}
+            bg="#fef3c7"
+            color="#b45309"
+            title="معلومات إسلامية"
+            selected={roomSettings.islamicQuestions.isSelected}
+            dimmed={isWhoAmISelected}
+            summary={`${roomSettings.islamicQuestions.topics.includes('all')
+              ? `${roomSettings.islamicQuestions.topicCounts['all'] || roomSettings.islamicQuestions.questionsCount || 5} أسئلة • جميع المواضيع`
+              : `${roomSettings.islamicQuestions.topics.reduce((sum, t) => sum + (roomSettings.islamicQuestions.topicCounts[t] || 0), 0)} أسئلة • ${roomSettings.islamicQuestions.topics.length} مواضيع`} • ${roomSettings.islamicQuestions.categories?.length || 1} مجالات • ${roomSettings.islamicQuestions.levels?.length === 3
+                ? 'كل المستويات'
+                : (roomSettings.islamicQuestions.levels || [1]).map(l => `المستوى ${l}`).join('، ')}`}
+            hint={isWhoAmISelected ? 'معطّل (مستبعد مع من أنا؟)' : 'عقيدة، فقه، سيرة وتفسير'}
+            onToggle={() => handleSkillToggle('islamic')}
+            onOpen={() => openModal('islamic')}
+          />
 
-                    {/* الملخص تحت البطاقة */}
-                    {roomSettings.ayahCompletion.isSelected ? (
-                      <div className="p-2.5 rounded-2xl bg-blue-100/60 border border-blue-200/70 text-xs font-bold text-blue-900 flex items-center justify-between">
-                        <span className="flex items-center gap-1.5">
-                          <Check className="w-3.5 h-3.5 text-blue-700" />
-                          <span>
-                            {roomSettings.ayahCompletion.questionsCount} أسئلة • {formatScopeSummary(
-                              roomSettings.ayahCompletion.scopeMode,
-                              roomSettings.ayahCompletion.selectedJuzRange,
-                              roomSettings.ayahCompletion.selectedSurahs
-                            )}
-                          </span>
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="text-[11px] text-slate-400 font-bold py-1">
-                        {isWhoAmISelected ? 'معطّل (مستبعد مع من أنا؟)' : 'غير مفعّل • انقر لتخصيص النطاق والأسئلة'}
-                      </div>
-                    )}
-                  </div>
+          {!systemSettings.hideAudioChallenge && (
+            <SkillRow
+              id="audio"
+              icon={<Mic className="w-5 h-5" />}
+              bg="#d1fae5"
+              color="#065f46"
+              title="التحدي الصوتي"
+              selected={!!roomSettings.audio?.isSelected}
+              dimmed={isWhoAmISelected}
+              summary={`${roomSettings.audio?.questionsCount || 5} أسئلة صوتية`}
+              hint={isWhoAmISelected ? 'معطّل (مستبعد مع من أنا؟)' : 'تلاوة بداية الآيات بالصوت'}
+              onToggle={() => handleSkillToggle('audio')}
+              onOpen={() => openModal('audio')}
+            />
+          )}
 
-                  <button
-                    type="button"
-                    onClick={() => openModal('complete')}
-                    className={`w-full py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      roomSettings.ayahCompletion.isSelected
-                        ? 'bg-blue-600 text-white shadow-xs hover:bg-blue-700'
-                        : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                    }`}
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                    <span>{roomSettings.ayahCompletion.isSelected ? 'تخصيص النطاق والأسئلة ⚙️' : 'تفعيل وضبط الإعدادات ➕'}</span>
-                  </button>
-                </div>
-              )}
+          <SkillRow
+            id="who_am_i"
+            icon={<HelpCircle className="w-5 h-5" />}
+            bg="#e0e7ff"
+            color="#4338ca"
+            title="تحدي من أنا؟"
+            selected={!!roomSettings.whoAmI?.isSelected}
+            dimmed={isAnyOtherSkillSelected && !roomSettings.whoAmI?.isSelected}
+            summary={roomSettings.whoAmI
+              ? `${roomSettings.whoAmI.questionsCount || roomSettings.whoAmI.categories.reduce((sum, c) => sum + (roomSettings.whoAmI?.categoryCounts[c] || 0), 0)} سؤال • ${roomSettings.whoAmI.categories.length} فئات (${roomSettings.whoAmI.categories.join('، ')})`
+              : ''}
+            hint={isAnyOtherSkillSelected ? 'تحدٍ مستقل: تفعيله يلغي التحديات الأخرى' : 'تخمين الشخصيات بالتلميحات'}
+            onToggle={() => handleSkillToggle('who_am_i')}
+            onOpen={() => openModal('who_am_i')}
+          />
+        </HubGroup>
+        <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 mt-1.5 mx-1.5">
+          «تخصيص» يفتح نطاق المهارة وعدد أسئلتها، والمفتاح يفعّلها أو يوقفها.
+        </p>
 
-              {/* 2. بطاقة تحدي تحديد اسم السورة */}
-              {!systemSettings.hideSurahChallenge && (
-                <div
-                  className={`p-4 rounded-3xl border-2 transition-all flex flex-col justify-between gap-3 text-right relative overflow-hidden ${
-                    isWhoAmISelected ? 'opacity-50' : ''
-                  } ${
-                    roomSettings.surahName.isSelected
-                      ? (!savedSurahValidation.isValid ? 'border-amber-500 bg-amber-50/40 shadow-sm' : 'border-purple-500 bg-purple-50/40 shadow-sm')
-                      : 'border-slate-100 hover:border-slate-200 bg-white text-slate-500'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                          roomSettings.surahName.isSelected
-                            ? (!savedSurahValidation.isValid ? 'bg-amber-600 text-white' : 'bg-purple-600 text-white')
-                            : 'bg-slate-100 text-slate-400'
-                        }`}>
-                          <BookOpen className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <h3 className="text-sm font-black text-slate-800">تحديد اسم السورة</h3>
-                          <p className="text-[10px] text-slate-400 font-bold">التعرف على أسماء السور للآيات</p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleSkillToggle('surah')}
-                        className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all cursor-pointer ${
-                          roomSettings.surahName.isSelected
-                            ? 'bg-purple-600 border-purple-600 text-white'
-                            : 'border-slate-300 bg-white'
-                        }`}
-                      >
-                        {roomSettings.surahName.isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                      </button>
-                    </div>
-
-                    {/* الملخص والتنبيه تحت البطاقة */}
-                    {roomSettings.surahName.isSelected ? (
-                      <div className="space-y-1.5">
-                        <div className="p-2.5 rounded-2xl bg-purple-100/60 border border-purple-200/70 text-xs font-bold text-purple-900 flex items-center justify-between">
-                          <span className="flex items-center gap-1.5">
-                            <Check className="w-3.5 h-3.5 text-purple-700" />
-                            <span>
-                              {roomSettings.surahName.questionsCount} أسئلة • {formatScopeSummary(
-                                roomSettings.surahName.scopeMode,
-                                roomSettings.surahName.selectedJuzRange,
-                                roomSettings.surahName.selectedSurahs
-                              )}
-                            </span>
-                          </span>
-                        </div>
-                        {!savedSurahValidation.isValid && (
-                          <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 text-[10px] font-bold flex items-center gap-1.5">
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                            <span>{savedSurahValidation.errorMessage}</span>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="text-[11px] text-slate-400 font-bold py-1">
-                        {isWhoAmISelected ? 'معطّل (مستبعد مع من أنا؟)' : 'غير مفعّل • انقر لتخصيص النطاق والأسئلة'}
-                      </div>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => openModal('surah')}
-                    className={`w-full py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      roomSettings.surahName.isSelected
-                        ? (!savedSurahValidation.isValid ? 'bg-amber-600 text-white shadow-xs hover:bg-amber-700' : 'bg-purple-600 text-white shadow-xs hover:bg-purple-700')
-                        : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                    }`}
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                    <span>{roomSettings.surahName.isSelected ? 'تخصيص النطاق والأسئلة ⚙️' : 'تفعيل وضبط الإعدادات ➕'}</span>
-                  </button>
-                </div>
-              )}
-
-              {/* 3. بطاقة تحدي المعلومات الإسلامية */}
-              <div
-                className={`p-4 rounded-3xl border-2 transition-all flex flex-col justify-between gap-3 text-right relative overflow-hidden ${
-                  isWhoAmISelected ? 'opacity-50' : ''
-                } ${
-                  roomSettings.islamicQuestions.isSelected
-                    ? 'border-amber-500 bg-amber-50/40 shadow-sm'
-                    : 'border-slate-100 hover:border-slate-200 bg-white text-slate-500'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        roomSettings.islamicQuestions.isSelected ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-400'
-                      }`}>
-                        <Sparkles className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-black text-slate-800">معلومات إسلامية</h3>
-                        <p className="text-[10px] text-slate-400 font-bold">عقيدة، فقه، سيرة وتفسير</p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleSkillToggle('islamic')}
-                      className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all cursor-pointer ${
-                        roomSettings.islamicQuestions.isSelected
-                          ? 'bg-amber-500 border-amber-500 text-white'
-                          : 'border-slate-300 bg-white'
-                      }`}
-                    >
-                      {roomSettings.islamicQuestions.isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                    </button>
-                  </div>
-
-                  {roomSettings.islamicQuestions.isSelected ? (
-                    <div className="p-2.5 rounded-2xl bg-amber-100/60 border border-amber-200/70 text-xs font-bold text-amber-900 flex flex-col gap-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5">
-                          <Check className="w-3.5 h-3.5 text-amber-600" />
-                          <span>
-                            {roomSettings.islamicQuestions.topics.includes('all')
-                              ? `${roomSettings.islamicQuestions.topicCounts['all'] || roomSettings.islamicQuestions.questionsCount || 5} أسئلة • جميع المواضيع`
-                              : `${roomSettings.islamicQuestions.topics.reduce((sum, t) => sum + (roomSettings.islamicQuestions.topicCounts[t] || 0), 0)} أسئلة • ${roomSettings.islamicQuestions.topics.length} مواضيع`}
-                          </span>
-                        </span>
-                        <span className="text-[10px] bg-amber-200/70 text-amber-950 px-2 py-0.5 rounded-full font-black">
-                          {roomSettings.islamicQuestions.categories?.length || 1} مجالات
-                        </span>
-                      </div>
-                      <div className="text-[10px] text-amber-800 flex items-center gap-1">
-                        <span>المستويات:</span>
-                        <span className="font-black">
-                          {roomSettings.islamicQuestions.levels?.length === 3
-                            ? 'كافة المستويات (١، ٢، ٣)'
-                            : (roomSettings.islamicQuestions.levels || [1]).map(l => `المستوى ${l}`).join('، ')}
-                        </span>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="text-[11px] text-slate-400 font-bold py-1">
-                      {isWhoAmISelected ? 'معطّل (مستبعد مع من أنا؟)' : 'غير مفعّل • انقر لتخصيص المواضيع والفئات'}
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => openModal('islamic')}
-                  className={`w-full py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                    roomSettings.islamicQuestions.isSelected
-                      ? 'bg-amber-500 text-white shadow-xs hover:bg-amber-600'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                  }`}
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>{roomSettings.islamicQuestions.isSelected ? 'تخصيص المواضيع ⚙️' : 'تفعيل وضبط الإعدادات ➕'}</span>
-                </button>
-              </div>
-
-              {/* 4. بطاقة التحدي الصوتي */}
-              {!systemSettings.hideAudioChallenge && (
-                <div
-                  className={`p-4 rounded-3xl border-2 transition-all flex flex-col justify-between gap-3 text-right relative overflow-hidden ${
-                    isWhoAmISelected ? 'opacity-50' : ''
-                  } ${
-                    roomSettings.audio?.isSelected
-                      ? 'border-brand-emerald bg-brand-emerald/5 shadow-sm'
-                      : 'border-slate-100 hover:border-slate-200 bg-white text-slate-500'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                          roomSettings.audio?.isSelected ? 'bg-brand-emerald text-white' : 'bg-slate-100 text-slate-400'
-                        }`}>
-                          <Mic className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <h3 className="text-sm font-black text-slate-800">التحدي الصوتي</h3>
-                          <p className="text-[10px] text-slate-400 font-bold">تلاوة بداية الآيات بالصوت</p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleSkillToggle('audio')}
-                        className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all cursor-pointer ${
-                          roomSettings.audio?.isSelected
-                            ? 'bg-brand-emerald border-brand-emerald text-white'
-                            : 'border-slate-300 bg-white'
-                        }`}
-                      >
-                        {roomSettings.audio?.isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                      </button>
-                    </div>
-
-                    {roomSettings.audio?.isSelected ? (
-                      <div className="p-2.5 rounded-2xl bg-brand-emerald/10 border border-brand-emerald/20 text-xs font-bold text-brand-emerald flex items-center justify-between">
-                        <span className="flex items-center gap-1.5">
-                          <Check className="w-3.5 h-3.5 text-brand-emerald" />
-                          <span>{roomSettings.audio?.questionsCount || 5} أسئلة صوتية</span>
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="text-[11px] text-slate-400 font-bold py-1">
-                        {isWhoAmISelected ? 'معطّل (مستبعد مع من أنا؟)' : 'غير مفعّل • انقر لضبط عدد الأسئلة'}
-                      </div>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => openModal('audio')}
-                    className={`w-full py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      roomSettings.audio?.isSelected
-                        ? 'bg-brand-emerald text-white shadow-xs hover:bg-brand-emerald/90'
-                        : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                    }`}
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                    <span>{roomSettings.audio?.isSelected ? 'تعديل عدد الأسئلة ⚙️' : 'تفعيل وضبط الإعدادات ➕'}</span>
-                  </button>
-                </div>
-              )}
-
-              {/* 5. بطاقة تحدي من أنا؟ */}
-              <div
-                className={`p-4 rounded-3xl border-2 transition-all flex flex-col justify-between gap-3 text-right relative overflow-hidden ${
-                  isAnyOtherSkillSelected && !roomSettings.whoAmI?.isSelected ? 'opacity-50' : ''
-                } ${
-                  roomSettings.whoAmI?.isSelected
-                    ? 'border-indigo-600 bg-indigo-50/50 shadow-sm'
-                    : 'border-slate-100 hover:border-slate-200 bg-white text-slate-500'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        roomSettings.whoAmI?.isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-400'
-                      }`}>
-                        <HelpCircle className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-black text-slate-800">تحدي من أنا؟</h3>
-                        <p className="text-[10px] text-slate-400 font-bold">تخمين الشخصيات بالتلميحات</p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleSkillToggle('who_am_i')}
-                      className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all cursor-pointer ${
-                        roomSettings.whoAmI?.isSelected
-                          ? 'bg-indigo-600 border-indigo-600 text-white'
-                          : 'border-slate-300 bg-white'
-                      }`}
-                    >
-                      {roomSettings.whoAmI?.isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                    </button>
-                  </div>
-
-                  {roomSettings.whoAmI?.isSelected ? (
-                    <div className="p-2.5 rounded-2xl bg-indigo-100/70 border border-indigo-200 text-xs font-bold text-indigo-950 flex items-center justify-between">
-                      <span className="flex items-center gap-1.5 truncate">
-                        <Check className="w-3.5 h-3.5 text-indigo-700 shrink-0" />
-                        <span className="truncate">
-                          {roomSettings.whoAmI.questionsCount || roomSettings.whoAmI.categories.reduce((sum, c) => sum + (roomSettings.whoAmI?.categoryCounts[c] || 0), 0)} سؤال • {roomSettings.whoAmI.categories.length} فئات ({roomSettings.whoAmI.categories.join('، ')})
-                        </span>
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="text-[11px] text-slate-400 font-bold py-1">
-                      {isAnyOtherSkillSelected ? 'معطّل (تحدٍ مستقل - تفعيله يلغي التحديات الأخرى)' : 'غير مفعّل • انقر لاختيار الفئات والأسئلة'}
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => openModal('who_am_i')}
-                  className={`w-full py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                    roomSettings.whoAmI?.isSelected
-                      ? 'bg-indigo-600 text-white shadow-xs hover:bg-indigo-700'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                  }`}
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>{roomSettings.whoAmI?.isSelected ? 'تخصيص الفئات ⚙️' : 'تفعيل وضبط الإعدادات ➕'}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* تنبيه تحذيري عند وجود مانع في الشاشة الرئيسية لتحدي اسم السورة */}
-          {roomSettings.surahName.isSelected && !savedSurahValidation.isValid && savedSurahValidation.errorMessage && (
-            <motion.div
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="p-3.5 sm:p-4 rounded-2xl bg-amber-500/10 border-2 border-amber-500/30 text-amber-900 dark:text-amber-200 flex items-start justify-between gap-3 text-right text-xs sm:text-sm font-bold shadow-xs"
+        {/* تنبيه تحذيري عند وجود مانع في الشاشة الرئيسية لتحدي اسم السورة */}
+        {roomSettings.surahName.isSelected && !savedSurahValidation.isValid && savedSurahValidation.errorMessage && (
+          <div className="mt-4 p-3.5 rounded-[18px] bg-[#fffbeb] dark:bg-obsidian-900 border-[0.5px] border-[#f59e0b]/40 dark:border-amber-500/35 flex items-start gap-2.5 text-right text-xs text-[#92400e] dark:text-amber-200">
+            <AlertTriangle className="w-[18px] h-[18px] text-[#b45309] dark:text-amber-400 shrink-0 mt-0.5" />
+            <div className="flex-1 leading-relaxed">{savedSurahValidation.errorMessage}</div>
+            <button
+              type="button"
+              onClick={() => openModal('surah')}
+              className="px-2.5 py-1.5 bg-[#b45309] hover:bg-[#92400e] text-white rounded-lg text-[11px] font-medium shrink-0 cursor-pointer"
             >
-              <div className="flex items-start gap-2.5 flex-1">
-                <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                <div className="leading-relaxed">
-                  {savedSurahValidation.errorMessage}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => openModal('surah')}
-                className="px-3 py-1 bg-amber-600 text-white rounded-xl text-xs font-black shrink-0 hover:bg-amber-700 cursor-pointer"
-              >
-                تعديل النطاق ⚙️
-              </button>
-            </motion.div>
-          )}
+              تعديل النطاق
+            </button>
+          </div>
+        )}
 
-          {/* المؤقت وطريقة الانتقال */}
-          <div className="space-y-4 pt-2">
-            {/* مؤقت الأسئلة */}
-            <div className="text-right p-3.5 sm:p-4 bg-slate-50 border-2 border-slate-200/80 rounded-2xl shadow-xs">
-              <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-black text-slate-600">الوقت لكل سؤال</label>
-                <button
-                  type="button"
-                  onClick={() => setV1Timer(!v1Timer)}
-                  className={`text-[10px] font-black px-2.5 py-0.5 rounded-full transition-all cursor-pointer ${
-                    v1Timer ? 'bg-orange-100 text-orange-600' : 'bg-slate-100 text-slate-400'
-                  }`}
-                >
-                  {v1Timer ? 'المؤقت مفعل ⚡' : 'المؤقت معطل'}
-                </button>
-              </div>
-              <div className="relative flex items-center">
+        {/* المؤقت وطريقة الانتقال */}
+        <HubGroupLabel>الوقت والانتقال</HubGroupLabel>
+        <HubGroup>
+          {/* مؤقت الأسئلة */}
+          <div className="border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={v1Timer}
+              onClick={() => setV1Timer(!v1Timer)}
+              className="w-full flex items-center gap-3 px-3.5 py-3 text-right cursor-pointer hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors"
+            >
+              <span className="w-10 h-10 rounded-xl bg-[#ffe4e6] text-[#be123c] flex items-center justify-center shrink-0">
+                <Timer className="w-5 h-5" />
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-[15px] font-medium text-[#1c1917] dark:text-regalGold-100">الوقت لكل سؤال</span>
+                <span className="block text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5">{v1Timer ? 'المؤقت مفعل' : 'بلا مؤقت'}</span>
+              </span>
+              <Switch on={v1Timer} />
+            </button>
+            {v1Timer && (
+              <div className="px-3.5 pb-3 relative flex items-center">
                 <input
                   type="number"
                   min={0}
                   max={300}
-                  disabled={!v1Timer}
-                  value={v1Timer ? (v1TimePerQuestion || '') : ''}
+                  aria-label="عدد الثواني لكل سؤال"
+                  value={v1TimePerQuestion || ''}
                   onChange={(e) => {
                     const raw = e.target.value;
                     if (raw === '') {
@@ -1060,140 +870,94 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                       setV1TimePerQuestion(0);
                     }
                   }}
-                  placeholder={v1Timer ? 'اكتب الثواني (مثال: 20)' : 'المؤقت معطل (0)'}
-                  className={`w-full pl-14 pr-4 py-3 rounded-2xl border-2 font-black text-sm text-right shadow-xs transition-all ${
-                    v1Timer
-                      ? 'border-orange-300 bg-white text-slate-800 focus:border-orange-500 focus:outline-none'
-                      : 'border-slate-100 bg-slate-50 text-slate-300 cursor-not-allowed'
-                  }`}
+                  placeholder="اكتب الثواني (مثال: 20)"
+                  className={`${FIELD_CLASS} pl-14`}
                 />
-                <span className="absolute left-3.5 text-xs font-black text-slate-400 pointer-events-none">
-                  {v1Timer ? 'ثانية' : ''}
-                </span>
+                <span className="absolute left-7 text-xs text-[#78716c] pointer-events-none">ثانية</span>
               </div>
-            </div>
-
-            {/* طريقة الانتقال بين الأسئلة */}
-            <div className="p-3.5 sm:p-4 bg-slate-50 border-2 border-slate-200/80 rounded-2xl shadow-xs space-y-3 text-right">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-slate-800">طريقة الانتقال بين الأسئلة</span>
-                <span className="text-[10px] font-black text-slate-600 bg-white px-2.5 py-0.5 rounded-full border border-slate-200">
-                  {v1TransitionMode === 'SYNC' ? 'متزامن (سؤال بسؤال)' : 'فردي (سباق حر)'}
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setV1TransitionMode('SYNC')}
-                  className={`p-3.5 rounded-xl border-2 text-right transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
-                    v1TransitionMode === 'SYNC'
-                      ? 'border-brand-emerald bg-brand-emerald/10 text-brand-emerald'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
-                  }`}
-                >
-                  <span className="text-xs font-black">متزامن للجميع ⏳</span>
-                  <p className="text-[10px] text-slate-500 font-bold leading-relaxed">
-                    ينتقل الجميع سوياً عندما يجيب كل الحاضرين أو ينتهي الوقت.
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setV1TransitionMode('ASYNC')}
-                  className={`p-3.5 rounded-xl border-2 text-right transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
-                    v1TransitionMode === 'ASYNC'
-                      ? 'border-orange-500 bg-orange-50 text-orange-600'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
-                  }`}
-                >
-                  <span className="text-xs font-black">تلقائي فردي 🚀</span>
-                  <p className="text-[10px] text-slate-500 font-bold leading-relaxed">
-                    ينتقل كل لاعب فور إجابته دون انتظار البقية.
-                  </p>
-                </button>
-              </div>
-            </div>
+            )}
           </div>
 
-          {/* Fewer than 10 questions: the room gives no cup (it can still be created) */}
-          {showRoomMinQuestionsWarning(totalQuestions, isWhoAmISelected) && (
-            <div
-              data-testid="room-min-questions-warning"
-              role="note"
-              className="p-3 rounded-2xl bg-amber-500/10 border border-amber-400/40 text-xs md:text-sm text-amber-800 dark:text-amber-200 font-bold flex items-center gap-2"
-            >
-              <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
-              <span>{ROOM_MIN_QUESTIONS_WARNING}</span>
-            </div>
-          )}
-
-          {/* أزرار الحفظ والإنشاء النهائية */}
-          <div className="pt-2 space-y-3">
-            {isEditMode ? (
-              <>
+          {/* طريقة الانتقال بين الأسئلة */}
+          <div role="radiogroup" aria-label="طريقة الانتقال بين الأسئلة">
+            {([
+              { mode: 'SYNC', icon: <Users className="w-5 h-5" />, bg: '#d1fae5', color: '#065f46', title: 'متزامن للجميع', sub: 'ينتقل الجميع سوياً عندما يجيب كل الحاضرين أو ينتهي الوقت.' },
+              { mode: 'ASYNC', icon: <Zap className="w-5 h-5" />, bg: '#ffedd5', color: '#c2410c', title: 'تلقائي فردي', sub: 'ينتقل كل لاعب فور إجابته دون انتظار البقية.' },
+            ] as const).map((opt) => {
+              const on = v1TransitionMode === opt.mode;
+              return (
                 <button
+                  key={opt.mode}
                   type="button"
-                  onClick={onSubmitEdit || handleCreateV1}
-                  disabled={isSubmitDisabled}
-                  className={`w-full py-3.5 md:py-4 rounded-2xl font-black text-base md:text-lg shadow-xl transition-all flex items-center justify-center gap-3 cursor-pointer ${
-                    isSubmitDisabled
-                      ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
-                      : 'bg-brand-emerald text-white shadow-brand-emerald/20 hover:bg-brand-emerald/90 hover:scale-[1.01] active:scale-95'
-                  }`}
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setV1TransitionMode(opt.mode)}
+                  className="w-full flex items-center gap-3 px-3.5 py-3 text-right cursor-pointer hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 last:border-b-0"
                 >
-                  {isSaving || isCreatingRoom ? (
-                    <div className="w-6 h-6 border-3 border-white border-t-transparent rounded-full animate-spin" />
-                  ) : (
-                    <>
-                      <Check className="w-5 h-5" />
-                      <span>حفظ التعديلات ({totalQuestions} سؤال)</span>
-                    </>
-                  )}
+                  <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: opt.bg, color: opt.color }}>
+                    {opt.icon}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[15px] font-medium text-[#1c1917] dark:text-regalGold-100">{opt.title}</span>
+                    <span className="block text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5 leading-relaxed">{opt.sub}</span>
+                  </span>
+                  <RadioDot on={on} />
                 </button>
+              );
+            })}
+          </div>
+        </HubGroup>
 
-                {onClose && (
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    disabled={isSaving || isCreatingRoom}
-                    className="w-full py-2.5 text-slate-400 font-bold hover:text-slate-600 transition-colors text-xs md:text-sm cursor-pointer"
-                  >
-                    إلغاء
-                  </button>
-                )}
+        {/* Fewer than 10 questions: the room gives no cup (it can still be created) */}
+        {showRoomMinQuestionsWarning(totalQuestions, isWhoAmISelected) && (
+          <div
+            data-testid="room-min-questions-warning"
+            role="note"
+            className="mt-4 p-3.5 rounded-[18px] bg-[#fffbeb] dark:bg-obsidian-900 border-[0.5px] border-[#f59e0b]/40 dark:border-amber-500/35 text-xs text-[#92400e] dark:text-amber-200 flex items-center gap-2.5"
+          >
+            <Trophy className="w-[18px] h-[18px] text-[#b45309] shrink-0" />
+            <span>{ROOM_MIN_QUESTIONS_WARNING}</span>
+          </div>
+        )}
+
+        {/* أزرار الحفظ والإنشاء النهائية */}
+        <div className="pt-5 space-y-2">
+          <button
+            type="button"
+            data-room-submit
+            onClick={isEditMode ? (onSubmitEdit || handleCreateV1) : handleCreateV1}
+            disabled={isSubmitDisabled}
+            className={`w-full py-3.5 rounded-2xl text-sm font-medium transition-all flex items-center justify-center gap-2 ${
+              isSubmitDisabled
+                ? 'bg-[#e7e5e4] dark:bg-obsidian-800 text-[#a8a29e] cursor-not-allowed'
+                : 'bg-[#064e3b] hover:bg-[#065f46] text-white active:scale-[0.99] cursor-pointer'
+            }`}
+          >
+            {isSaving || isCreatingRoom ? (
+              <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+            ) : isEditMode ? (
+              <>
+                <Check className="w-4 h-4" />
+                <span>حفظ التعديلات ({totalQuestions} سؤال)</span>
               </>
             ) : (
               <>
-                <button
-                  type="button"
-                  onClick={handleCreateV1}
-                  disabled={isSubmitDisabled}
-                  className={`w-full py-3.5 md:py-4 rounded-2xl font-black text-base md:text-lg shadow-xl transition-all flex items-center justify-center gap-3 cursor-pointer ${
-                    isSubmitDisabled
-                      ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
-                      : 'bg-orange-500 text-white shadow-orange-500/20 hover:bg-orange-600 hover:scale-[1.01] active:scale-95'
-                  }`}
-                >
-                  {isCreatingRoom ? (
-                    <div className="w-6 h-6 border-3 border-white border-t-transparent rounded-full animate-spin" />
-                  ) : (
-                    <>
-                      <ArrowLeft className="w-5 h-5" />
-                      <span>أنشئ الغرفة الآن ({totalQuestions} سؤال)</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setView('group_join')}
-                  className="w-full py-2.5 text-slate-400 font-bold hover:text-slate-600 transition-colors text-xs md:text-sm cursor-pointer"
-                >
-                  رجوع لقائمة الغرف
-                </button>
+                <span>أنشئ الغرفة الآن ({totalQuestions} سؤال)</span>
+                <ArrowLeft className="w-4 h-4" />
               </>
             )}
-          </div>
+          </button>
+
+          {isEditMode && onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSaving || isCreatingRoom}
+              className="w-full py-2.5 text-[#78716c] hover:text-[#1c1917] transition-colors text-xs cursor-pointer"
+            >
+              إلغاء
+            </button>
+          )}
         </div>
       </div>
 
@@ -1208,27 +972,27 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                 initial={{ opacity: 0, scale: 0.95, y: 10 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 10 }}
-                className="relative w-full max-w-xl bg-white rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-100 text-right space-y-5 max-h-[90vh] overflow-y-auto"
+                className="relative w-full max-w-xl bg-white dark:bg-obsidian-900 rounded-[22px] p-4 sm:p-5 shadow-2xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-right space-y-4 max-h-[90vh] overflow-y-auto"
                 dir="rtl"
                 onClick={(e) => e.stopPropagation()}
               >
               {/* ---------------- 1. نافذة تحدي إكمال الآية ---------------- */}
               {activeModal === 'complete' && (
                 <>
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div className="flex items-center justify-between border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 pb-3">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                      <div className="w-9 h-9 rounded-xl bg-[#dbeafe] text-[#1d4ed8] flex items-center justify-center">
                         <CheckCircle className="w-5 h-5" />
                       </div>
                       <div>
-                        <h3 className="text-base sm:text-lg font-black text-slate-800">إعدادات تحدي إكمال الآية</h3>
-                        <p className="text-xs text-slate-400 font-bold">حدد نطاق الآيات وعدد الأسئلة المطلوبة</p>
+                        <h3 className="text-base font-bold text-[#1c1917] dark:text-regalGold-100">إعدادات تحدي إكمال الآية</h3>
+                        <p className="text-xs text-[#78716c] dark:text-regalGold-300/75">حدد نطاق الآيات وعدد الأسئلة المطلوبة</p>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setActiveModal(null)}
-                      className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-all cursor-pointer"
+                      className="w-8 h-8 rounded-full bg-[#f5f5f4] hover:bg-[#e7e5e4] text-[#57534e] flex items-center justify-center transition-all cursor-pointer"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -1236,9 +1000,9 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
 
                   {/* عدد الأسئلة */}
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs font-black text-slate-700">
+                    <div className="flex items-center justify-between text-xs text-[#44403c] dark:text-regalGold-200">
                       <span>عدد الأسئلة المطلوبة:</span>
-                      <span className="text-blue-600">{draftAyahCount} أسئلة</span>
+                      <span className="text-[#065f46]">{draftAyahCount} أسئلة</span>
                     </div>
                     <div className="relative">
                       <input
@@ -1274,15 +1038,15 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                             setDraftAyahCount(1);
                           }
                         }}
-                        className="w-full p-3 bg-slate-50 border border-gray-300 rounded-lg text-center text-lg font-black font-mono text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
+                        className="w-full p-3 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-xl text-center text-lg font-bold font-mono text-[#1c1917] dark:text-regalGold-100 focus:outline-none focus:border-[#065f46] transition-all"
                         placeholder="أدخل عدد الأسئلة"
                       />
                     </div>
-                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 px-1">
+                    <div className="flex items-center justify-between text-[11px] text-[#78716c] dark:text-regalGold-300/75 px-1">
                       <span>الحد الأدنى: 1 سؤال</span>
                       <span>
                         الحد الأقصى المتاح:{' '}
-                        <strong className="text-blue-600 font-black">
+                        <strong className="text-[#065f46]">
                           {draftAyahAvailableCount} سؤال
                         </strong>
                       </span>
@@ -1323,7 +1087,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                         });
                         setActiveModal(null);
                       }}
-                      className="flex-1 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-black text-sm shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
+                      className="flex-1 py-3 bg-[#064e3b] hover:bg-[#065f46] text-white rounded-2xl font-medium text-sm transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
                       <Check className="w-4 h-4" />
                       <span>حفظ الإعدادات وتفعيل المهارة</span>
@@ -1331,7 +1095,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                     <button
                       type="button"
                       onClick={() => setActiveModal(null)}
-                      className="py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-2xl font-bold text-sm cursor-pointer"
+                      className="py-3 px-4 bg-[#f5f5f4] hover:bg-[#e7e5e4] text-[#57534e] rounded-2xl font-medium text-sm cursor-pointer"
                     >
                       إلغاء
                     </button>
@@ -1342,20 +1106,20 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
               {/* ---------------- 2. نافذة تحدي اسم السورة مع قيود الذكاء ---------------- */}
               {activeModal === 'surah' && (
                 <>
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div className="flex items-center justify-between border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 pb-3">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                      <div className="w-9 h-9 rounded-xl bg-[#f3e8ff] text-[#7e22ce] flex items-center justify-center">
                         <BookOpen className="w-5 h-5" />
                       </div>
                       <div>
-                        <h3 className="text-base sm:text-lg font-black text-slate-800">إعدادات تحدي تحديد اسم السورة</h3>
-                        <p className="text-xs text-slate-400 font-bold">حدد نطاق السور وعدد الأسئلة مع قيود الذكاء</p>
+                        <h3 className="text-base font-bold text-[#1c1917] dark:text-regalGold-100">إعدادات تحدي تحديد اسم السورة</h3>
+                        <p className="text-xs text-[#78716c] dark:text-regalGold-300/75">حدد نطاق السور وعدد الأسئلة مع قيود الذكاء</p>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setActiveModal(null)}
-                      className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-all cursor-pointer"
+                      className="w-8 h-8 rounded-full bg-[#f5f5f4] hover:bg-[#e7e5e4] text-[#57534e] flex items-center justify-center transition-all cursor-pointer"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -1363,9 +1127,9 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
 
                   {/* عدد الأسئلة */}
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs font-black text-slate-700">
+                    <div className="flex items-center justify-between text-xs text-[#44403c] dark:text-regalGold-200">
                       <span>عدد الأسئلة المطلوبة:</span>
-                      <span className="text-purple-600">{draftSurahCount} أسئلة</span>
+                      <span className="text-[#065f46]">{draftSurahCount} أسئلة</span>
                     </div>
                     <div className="relative">
                       <input
@@ -1401,15 +1165,15 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                             setDraftSurahCount(1);
                           }
                         }}
-                        className="w-full p-3 bg-slate-50 border border-gray-300 rounded-lg text-center text-lg font-black font-mono text-slate-800 focus:outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-500/20 transition-all shadow-inner"
+                        className="w-full p-3 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-xl text-center text-lg font-bold font-mono text-[#1c1917] dark:text-regalGold-100 focus:outline-none focus:border-[#065f46] transition-all"
                         placeholder="أدخل عدد الأسئلة"
                       />
                     </div>
-                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 px-1">
+                    <div className="flex items-center justify-between text-[11px] text-[#78716c] dark:text-regalGold-300/75 px-1">
                       <span>الحد الأدنى: 1 سؤال</span>
                       <span>
                         الحد الأقصى المتاح:{' '}
-                        <strong className="text-purple-600 font-black">
+                        <strong className="text-[#065f46]">
                           {draftSurahValidation.availableQuestionsCount} سؤال
                         </strong>
                       </span>
@@ -1437,7 +1201,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                     <motion.div
                       initial={{ opacity: 0, y: -5 }}
                       animate={{ opacity: 1, y: 0 }}
-                      className="p-3.5 rounded-2xl bg-amber-500/10 border-2 border-amber-500/30 text-amber-900 text-xs font-bold flex items-start gap-2.5 leading-relaxed"
+                      className="p-3.5 rounded-[18px] bg-[#fffbeb] border-[0.5px] border-[#f59e0b]/40 text-[#92400e] text-xs flex items-start gap-2.5 leading-relaxed"
                     >
                       <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                       <div className="flex-1">
@@ -1466,10 +1230,10 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                         });
                         setActiveModal(null);
                       }}
-                      className={`flex-1 py-3 rounded-2xl font-black text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                      className={`flex-1 py-3 rounded-2xl font-medium text-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${
                         !draftSurahValidation.isValid
                           ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none border border-slate-300'
-                          : 'bg-purple-600 hover:bg-purple-700 text-white'
+                          : 'bg-[#064e3b] hover:bg-[#065f46] text-white'
                       }`}
                     >
                       <Check className="w-4 h-4" />
@@ -1478,7 +1242,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                     <button
                       type="button"
                       onClick={() => setActiveModal(null)}
-                      className="py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-2xl font-bold text-sm cursor-pointer"
+                      className="py-3 px-4 bg-[#f5f5f4] hover:bg-[#e7e5e4] text-[#57534e] rounded-2xl font-medium text-sm cursor-pointer"
                     >
                       إلغاء
                     </button>
@@ -1489,20 +1253,20 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
               {/* ---------------- 3. نافذة معلومات إسلامية (المكون المستقل المتطابق) ---------------- */}
               {activeModal === 'islamic' && (
                 <>
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div className="flex items-center justify-between border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 pb-3">
                     <div className="flex items-center gap-2.5">
                       <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
                         <Sparkles className="w-5 h-5" />
                       </div>
                       <div>
-                        <h3 className="text-base sm:text-lg font-black text-slate-800">إعدادات المعلومات الإسلامية</h3>
-                        <p className="text-xs text-slate-400 font-bold">حدد المجالات الإسلامية ومستويات الصعوبة والمواضيع المطلوبة</p>
+                        <h3 className="text-base font-bold text-[#1c1917] dark:text-regalGold-100">إعدادات المعلومات الإسلامية</h3>
+                        <p className="text-xs text-[#78716c] dark:text-regalGold-300/75">حدد المجالات الإسلامية ومستويات الصعوبة والمواضيع المطلوبة</p>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setActiveModal(null)}
-                      className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-all cursor-pointer"
+                      className="w-8 h-8 rounded-full bg-[#f5f5f4] hover:bg-[#e7e5e4] text-[#57534e] flex items-center justify-center transition-all cursor-pointer"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -1564,29 +1328,29 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
               {/* ---------------- 4. نافذة التحدي الصوتي ---------------- */}
               {activeModal === 'audio' && (
                 <>
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div className="flex items-center justify-between border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 pb-3">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                      <div className="w-9 h-9 rounded-xl bg-[#d1fae5] text-[#065f46] flex items-center justify-center">
                         <Mic className="w-5 h-5" />
                       </div>
                       <div>
-                        <h3 className="text-base sm:text-lg font-black text-slate-800">إعدادات التحدي الصوتي</h3>
-                        <p className="text-xs text-slate-400 font-bold">حدد عدد الأسئلة الصوتية</p>
+                        <h3 className="text-base font-bold text-[#1c1917] dark:text-regalGold-100">إعدادات التحدي الصوتي</h3>
+                        <p className="text-xs text-[#78716c] dark:text-regalGold-300/75">حدد عدد الأسئلة الصوتية</p>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setActiveModal(null)}
-                      className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-all cursor-pointer"
+                      className="w-8 h-8 rounded-full bg-[#f5f5f4] hover:bg-[#e7e5e4] text-[#57534e] flex items-center justify-center transition-all cursor-pointer"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
 
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs font-black text-slate-700">
+                    <div className="flex items-center justify-between text-xs text-[#44403c] dark:text-regalGold-200">
                       <span>عدد الأسئلة:</span>
-                      <span className="text-brand-emerald">{draftAudioCount} أسئلة</span>
+                      <span className="text-[#065f46]">{draftAudioCount} أسئلة</span>
                     </div>
                     <div className="relative">
                       <input
@@ -1622,15 +1386,15 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                             setDraftAudioCount(1);
                           }
                         }}
-                        className="w-full p-3 bg-slate-50 border border-gray-300 rounded-lg text-center text-lg font-black font-mono text-slate-800 focus:outline-none focus:border-brand-emerald focus:ring-2 focus:ring-brand-emerald/20 transition-all shadow-inner"
+                        className="w-full p-3 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-xl text-center text-lg font-bold font-mono text-[#1c1917] dark:text-regalGold-100 focus:outline-none focus:border-[#065f46] transition-all"
                         placeholder="أدخل عدد الأسئلة"
                       />
                     </div>
-                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 px-1">
+                    <div className="flex items-center justify-between text-[11px] text-[#78716c] dark:text-regalGold-300/75 px-1">
                       <span>الحد الأدنى: 1 سؤال</span>
                       <span>
                         الحد الأقصى المتاح:{' '}
-                        <strong className="text-brand-emerald font-black">
+                        <strong className="text-[#065f46] font-black">
                           {draftAudioAvailableCount} سؤال
                         </strong>
                       </span>
@@ -1651,7 +1415,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                         });
                         setActiveModal(null);
                       }}
-                      className="flex-1 py-3 bg-brand-emerald hover:bg-brand-emerald/90 text-white rounded-2xl font-black text-sm shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
+                      className="flex-1 py-3 bg-[#064e3b] hover:bg-[#065f46] text-white rounded-2xl font-medium text-sm transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
                       <Check className="w-4 h-4" />
                       <span>حفظ الإعدادات وتفعيل المهارة</span>
@@ -1659,7 +1423,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                     <button
                       type="button"
                       onClick={() => setActiveModal(null)}
-                      className="py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-2xl font-bold text-sm cursor-pointer"
+                      className="py-3 px-4 bg-[#f5f5f4] hover:bg-[#e7e5e4] text-[#57534e] rounded-2xl font-medium text-sm cursor-pointer"
                     >
                       إلغاء
                     </button>

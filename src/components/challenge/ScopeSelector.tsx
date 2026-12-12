@@ -42,44 +42,44 @@ export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
   }, [surahSearch]);
 
   return (
-    <div className={`p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border-2 border-brand-emerald/20 shadow-xs space-y-3.5 text-right ${className}`}>
+    <div className={`p-3.5 sm:p-4 rounded-[18px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-3.5 text-right ${className}`}>
       {/* Header & Mode Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <label className="text-xs font-black text-slate-700 dark:text-slate-200 block">
+          <label className="text-sm font-medium text-[#1c1917] dark:text-regalGold-100 block">
             {title}
           </label>
           {description && (
-            <p className="text-[11px] text-slate-400 font-bold mt-0.5">
+            <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5">
               {description}
             </p>
           )}
         </div>
 
         {/* Mode Toggle Tabs */}
-        <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl self-start sm:self-auto border border-slate-200/60 dark:border-slate-700">
+        <div className="flex items-center p-1 bg-[#f5f5f4] dark:bg-obsidian-800 rounded-xl self-start sm:self-auto">
           <button
             type="button"
             onClick={() => setScopeMode('juz')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
               scopeMode === 'juz'
-                ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-xs'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                ? 'bg-white dark:bg-obsidian-900 text-[#064e3b] dark:text-regalGold-100 shadow-xs'
+                : 'text-[#78716c] dark:text-regalGold-300/75 hover:text-[#1c1917] dark:hover:text-regalGold-100'
             }`}
           >
-            <Hash className="w-3.5 h-3.5 text-brand-gold" />
+            <Hash className="w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-400" />
             <span>حسب الأجزاء</span>
           </button>
           <button
             type="button"
             onClick={() => setScopeMode('surah')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
               scopeMode === 'surah'
-                ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-xs'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                ? 'bg-white dark:bg-obsidian-900 text-[#064e3b] dark:text-regalGold-100 shadow-xs'
+                : 'text-[#78716c] dark:text-regalGold-300/75 hover:text-[#1c1917] dark:hover:text-regalGold-100'
             }`}
           >
-            <BookOpen className="w-3.5 h-3.5 text-brand-gold" />
+            <BookOpen className="w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-400" />
             <span>سور معينة</span>
           </button>
         </div>
@@ -89,7 +89,7 @@ export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
       {scopeMode === 'juz' ? (
         <div>
           <div className="flex items-center justify-between mb-2.5">
-            <span className="text-[11px] font-bold text-slate-400">
+            <span className="text-xs text-[#78716c] dark:text-regalGold-300/75">
               اختر جزءاً أو عدة أجزاء لتخصيص التحدي:
             </span>
             <button
@@ -101,26 +101,26 @@ export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
                   setSelectedJuzs(Array.from({ length: 30 }, (_, i) => i + 1));
                 }
               }}
-              className="text-xs font-black text-brand-gold hover:text-amber-700 transition-colors cursor-pointer"
+              className="text-xs font-medium text-[#065f46] dark:text-holyEmerald-400 hover:underline transition-colors cursor-pointer shrink-0"
             >
               {selectedJuzs.length === 30 ? 'إلغاء التحديد' : 'تحديد كامل القرآن (30 جزءاً)'}
             </button>
           </div>
 
           {/* Quick selection status */}
-          <div className="mb-3 flex items-center justify-between p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs font-bold text-amber-900 dark:text-amber-200">
+          <div className="mb-3 flex items-center justify-between p-3 rounded-2xl bg-[#faf8f2] dark:bg-obsidian-850 text-xs text-[#44403c] dark:text-regalGold-200">
             <span>
               {selectedJuzs.length === 0
-                ? '📖 يتم التحدي في: كامل القرآن الكريم'
+                ? 'يتم التحدي في: كامل القرآن الكريم'
                 : selectedJuzs.length === 30
-                  ? '📖 يتم التحدي في: كامل القرآن (جميع الأجزاء)'
-                  : `📖 تم تحديد ${selectedJuzs.length} ${selectedJuzs.length === 1 ? 'جزء' : 'أجزاء'}: (${selectedJuzs.join(', ')})`}
+                  ? 'يتم التحدي في: كامل القرآن (جميع الأجزاء)'
+                  : `تم تحديد ${selectedJuzs.length} ${selectedJuzs.length === 1 ? 'جزء' : 'أجزاء'}: (${selectedJuzs.join(', ')})`}
             </span>
             {selectedJuzs.length > 0 && selectedJuzs.length < 30 && (
               <button
                 type="button"
                 onClick={() => setSelectedJuzs([])}
-                className="text-[11px] font-black text-amber-700 dark:text-amber-400 underline cursor-pointer"
+                className="text-[11px] font-medium text-[#065f46] dark:text-holyEmerald-400 underline cursor-pointer"
               >
                 إعادة لكامل المصحف
               </button>
@@ -128,7 +128,7 @@ export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
           </div>
 
           {/* 30 Juz Grid */}
-          <div className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-10 gap-2 max-h-48 overflow-y-auto p-2 bg-slate-50/70 dark:bg-slate-900/60 rounded-2xl border border-slate-100 dark:border-slate-800 custom-scrollbar">
+          <div className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-10 gap-2 max-h-48 overflow-y-auto p-2 bg-[#faf8f2] dark:bg-obsidian-850 rounded-xl custom-scrollbar">
             {Array.from({ length: 30 }, (_, i) => i + 1).map((juzNum) => {
               const isSelected = selectedJuzs.includes(juzNum);
               return (
@@ -142,10 +142,10 @@ export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
                       setSelectedJuzs([...selectedJuzs, juzNum].sort((a, b) => a - b));
                     }
                   }}
-                  className={`py-2 px-1 rounded-xl text-xs font-black transition-all border cursor-pointer ${
+                  className={`py-2 px-1 rounded-xl text-xs font-medium transition-all border cursor-pointer ${
                     isSelected
-                      ? 'bg-brand-gold text-white border-brand-gold shadow-xs scale-105'
-                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand-gold/50'
+                      ? 'bg-[#064e3b] text-white border-[#064e3b]'
+                      : 'bg-white dark:bg-obsidian-900 text-[#1c1917] dark:text-regalGold-100 border-[#e7e0cc] dark:border-regalGold-500/20 hover:border-[#065f46]/40'
                   }`}
                   title={`الجزء ${JUZ_NAMES_AR[juzNum] || juzNum}`}
                 >
@@ -166,7 +166,7 @@ export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
                 value={surahSearch}
                 onChange={(e) => setSurahSearch(e.target.value)}
                 placeholder="ابحث عن سورة (مثال: الكهف، البقرة، 18)..."
-                className="w-full pr-10 pl-10 py-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold outline-none focus:border-brand-gold focus:bg-white dark:focus:bg-slate-800 transition-all text-right"
+                className="w-full pr-10 pl-10 py-2.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 text-xs outline-none focus:border-[#065f46] focus:bg-white dark:focus:bg-obsidian-900 transition-all text-right"
               />
               {surahSearch && (
                 <button
@@ -192,14 +192,14 @@ export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
 
           {/* Presets */}
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[10px] font-black text-slate-400">اختيارات سريعة:</span>
+            <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">اختيارات سريعة:</span>
             <button
               type="button"
               onClick={() => {
                 const amma = ALL_QURAN_SURAHS.filter(s => s.id >= 78).map(s => s.name);
                 setSelectedSurahs(amma);
               }}
-              className="text-[11px] font-black px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-all cursor-pointer"
+              className="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-[#d1fae5] dark:bg-emerald-500/15 text-[#065f46] dark:text-emerald-300 hover:bg-[#a7f3d0] dark:hover:bg-emerald-500/25 transition-all cursor-pointer"
             >
               جزء عمّ (قصار السور)
             </button>
@@ -209,24 +209,24 @@ export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
                 const longSurahs = ['البقرة', 'آل عمران', 'النساء', 'المائدة', 'الأنعام', 'الأعراف'];
                 setSelectedSurahs(longSurahs);
               }}
-              className="text-[11px] font-black px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-all cursor-pointer"
+              className="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-[#d1fae5] dark:bg-emerald-500/15 text-[#065f46] dark:text-emerald-300 hover:bg-[#a7f3d0] dark:hover:bg-emerald-500/25 transition-all cursor-pointer"
             >
               السبع الطوال
             </button>
           </div>
 
           {/* Selected Status */}
-          <div className="flex items-center justify-between p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs font-bold text-amber-900 dark:text-amber-200">
+          <div className="flex items-center justify-between p-3 rounded-2xl bg-[#faf8f2] dark:bg-obsidian-850 text-xs text-[#44403c] dark:text-regalGold-200">
             <span className="truncate">
               {selectedSurahs.length === 0
-                ? '📖 لم تحدد سوراً بعد (سيتم التحدي في كامل القرآن الكريم)'
-                : `📖 تم تحديد ${selectedSurahs.length} ${selectedSurahs.length === 1 ? 'سورة' : 'سور'}: ${selectedSurahs.slice(0, 3).map(s => `سورة ${s}`).join('، ')}${selectedSurahs.length > 3 ? ` و+${selectedSurahs.length - 3}` : ''}`}
+                ? 'لم تحدد سوراً بعد (سيتم التحدي في كامل القرآن الكريم)'
+                : `تم تحديد ${selectedSurahs.length} ${selectedSurahs.length === 1 ? 'سورة' : 'سور'}: ${selectedSurahs.slice(0, 3).map(s => `سورة ${s}`).join('، ')}${selectedSurahs.length > 3 ? ` و+${selectedSurahs.length - 3}` : ''}`}
             </span>
             {selectedSurahs.length > 0 && (
               <button
                 type="button"
                 onClick={() => setSelectedSurahs([])}
-                className="text-[11px] font-black text-amber-700 dark:text-amber-400 underline shrink-0 mr-2 cursor-pointer"
+                className="text-[11px] font-medium text-[#065f46] dark:text-holyEmerald-400 underline shrink-0 mr-2 cursor-pointer"
               >
                 إلغاء التحديد
               </button>
@@ -234,7 +234,7 @@ export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
           </div>
 
           {/* Surahs Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-52 overflow-y-auto p-2 bg-slate-50/70 dark:bg-slate-900/60 rounded-2xl border border-slate-100 dark:border-slate-800 custom-scrollbar">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-52 overflow-y-auto p-2 bg-[#faf8f2] dark:bg-obsidian-850 rounded-xl custom-scrollbar">
             {filteredSurahsList.map((surah) => {
               const isSelected = selectedSurahs.includes(surah.name);
               return (
@@ -248,10 +248,10 @@ export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
                       setSelectedSurahs([...selectedSurahs, surah.name]);
                     }
                   }}
-                  className={`py-2 px-2.5 rounded-xl text-xs font-black transition-all border text-right flex items-center justify-between gap-1.5 cursor-pointer ${
+                  className={`py-2 px-2.5 rounded-xl text-xs font-medium transition-all border text-right flex items-center justify-between gap-1.5 cursor-pointer ${
                     isSelected
-                      ? 'bg-brand-gold text-white border-brand-gold shadow-xs scale-[1.02]'
-                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand-gold/50'
+                      ? 'bg-[#064e3b] text-white border-[#064e3b]'
+                      : 'bg-white dark:bg-obsidian-900 text-[#1c1917] dark:text-regalGold-100 border-[#e7e0cc] dark:border-regalGold-500/20 hover:border-[#065f46]/40'
                   }`}
                 >
                   <div className="flex items-center gap-1.5 min-w-0">

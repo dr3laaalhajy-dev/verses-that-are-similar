@@ -1,3 +1,4 @@
+import { router } from '../services/router';
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AlertCircle, RotateCcw, CheckCircle } from 'lucide-react';
@@ -32,6 +33,17 @@ import { CertificatePreviewPage } from '../pages/CertificatePreviewPage';
 
 export const AppRouter: React.FC = () => {
   const app = useApp();
+
+  /** Back from a library page (adhkar, hadith, book, encyclopedia) to the library list. */
+  const goToLibrary = () => {
+    app.setView('library');
+    router.replace('/library');
+  };
+  /** Back from the Islamic quiz to the challenges list. */
+  const goToChallenges = () => {
+    app.setView('challenges');
+    router.replace('/challenges');
+  };
 
   if (app.challengesLoading && app.challenges.length === 0) {
     return (
@@ -253,14 +265,14 @@ export const AppRouter: React.FC = () => {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0 }}
-          className="max-w-4xl mx-auto py-10 px-4"
+          className="w-full"
         >
           <SkillsMenu
             onSelectMode={(mode) => {
               app.setSkillsType(mode);
               app.setView('skills_count_selection');
             }}
-            onBack={() => app.setView('home')}
+            onBack={goToChallenges}
             title={app.isSpeedMode ? 'تحدي السرعة' : 'تحدي المهارات'}
             subtitle={app.isSpeedMode ? 'أسرع في الإجابة واجمع النقاط' : 'اختر التحدي الذي تفضله'}
             hideAudio={app.systemSettings.hideAudioChallenge}
@@ -562,14 +574,12 @@ export const AppRouter: React.FC = () => {
           setSelectedAdhkarCategoryId={app.setSelectedAdhkarCategoryId}
           adhkarProgress={app.adhkarProgress}
           setAdhkarProgress={app.setAdhkarProgress}
-          setIsSettingsOpen={app.setIsSettingsOpen}
-          handleBackToHome={app.handleBackToHome}
+          onBackToLibrary={goToLibrary}
         />
       ) : app.view === "hadith" ? (
         <HadithPage
           setSelectedHadith={app.setSelectedHadith}
-          setIsSettingsOpen={app.setIsSettingsOpen}
-          handleBackToHome={app.handleBackToHome}
+          onBackToLibrary={goToLibrary}
         />
       ) : app.view === 'book' ? (
         <motion.div
@@ -579,7 +589,7 @@ export const AppRouter: React.FC = () => {
           exit={{ opacity: 0, scale: 0.98 }}
           className="w-full"
         >
-          <BookReader onBack={() => app.setView('home')} darkMode={app.librarySettings.darkMode} />
+          <BookReader onBack={goToLibrary} darkMode={app.librarySettings.darkMode} />
         </motion.div>
       ) : app.view === 'encyclopedia' ? (
         <motion.div
@@ -589,7 +599,7 @@ export const AppRouter: React.FC = () => {
           exit={{ opacity: 0, scale: 0.98 }}
           className="w-full"
         >
-          <Encyclopedia onBack={() => app.setView('home')} darkMode={app.librarySettings.darkMode} />
+          <Encyclopedia onBack={goToLibrary} darkMode={app.librarySettings.darkMode} />
         </motion.div>
       ) : app.view === 'islamic_videos' ? (
         !app.systemSettings.hideIslamicVideos ? (
@@ -600,7 +610,7 @@ export const AppRouter: React.FC = () => {
             exit={{ opacity: 0, scale: 0.98 }}
             className="w-full"
           >
-            <IslamicVideos onBack={() => app.setView('library')} />
+            <IslamicVideos onBack={goToLibrary} />
           </motion.div>
         ) : (
           <div className="text-center py-24 px-4 max-w-md mx-auto">
@@ -619,7 +629,7 @@ export const AppRouter: React.FC = () => {
           className="w-full"
         >
           <IslamicQuiz
-            onBack={() => app.setView('home')}
+            onBack={goToChallenges}
             onWin={app.updateStatsAfterWin}
             claimedCategories={app.userCertificates.map((c: any) => c.category)}
             onShowCertificate={(cat) => {

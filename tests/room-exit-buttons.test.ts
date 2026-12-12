@@ -19,11 +19,16 @@ describe('showRoomExitButtons', () => {
       assert.equal(showRoomExitButtons({ status }, 'group_waiting'), false, status);
     }
   });
-  test('waiting or playing room: shown as before (also "أنهيت التحدي" while others play)', () => {
-    assert.equal(showRoomExitButtons({ status: 'WAITING' }, 'group_waiting'), true);
+  test('playing room: shown as before (also "أنهيت التحدي" while others play)', () => {
     assert.equal(showRoomExitButtons({ status: 'PLAYING' }, 'group_game'), true);
     assert.equal(showRoomExitButtons({ status: 'PLAYING', playersProgress: { 1: { finishTime: 1 } } }, 'group_game'), true);
     assert.equal(showRoomExitButtons({}, 'group_game'), true);
+  });
+  test('waiting room: not shown (the page has its own cancel / withdraw buttons)', () => {
+    assert.equal(showRoomExitButtons({ status: 'WAITING' }, 'group_waiting'), false);
+    const page = read('src/pages/GroupWaitingPage.tsx');
+    assert.match(page, /onClick=\{handleCancelRoomByHost\}/);
+    assert.match(page, /الانسحاب من قاعة الانتظار/);
   });
   test('no room, or another screen: not shown (unchanged)', () => {
     assert.equal(showRoomExitButtons(null, 'group_game'), false);

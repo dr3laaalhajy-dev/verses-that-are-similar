@@ -4,8 +4,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Users, Lock, Globe, Loader2, Trash2, ArrowRight, LogOut,
   UserPlus, ChevronDown, ChevronUp, Check, Swords, Sparkles, Clock, X, UserX,
-  Info, Settings, BookOpen, Layers, Zap, Hash
+  Info, Settings, BookOpen, Layers, Zap, Hash, KeyRound, Copy, Crown, Play
 } from 'lucide-react';
+import { HubHeader, HubBadge } from '../components/hub/HubList';
 import { View } from '../types/challenges';
 import { LiveReactionsOverlay } from '../components/LiveReactionsOverlay';
 import { GroupCreatePage } from './GroupCreatePage';
@@ -37,6 +38,10 @@ export interface GroupWaitingPageProps {
   setRoom: (room: any) => void;
   setIsResignModalOpen?: (open: boolean) => void;
 }
+
+/** Small action button inside the waiting-room card. */
+const SMALL_ACTION =
+  'flex-1 min-w-0 inline-flex items-center justify-center gap-1 px-2 py-2 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[11px] font-medium text-[#1c1917] dark:text-regalGold-100 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800 active:scale-95 transition-all cursor-pointer whitespace-nowrap';
 
 export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
   room,
@@ -671,363 +676,346 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
       setSendingInviteId(null);
     }
   };
+  const participantsCount = room?.participants?.length || 1;
+  const canStart = (room?.participants?.length || 0) >= 2;
+
   return (
     <motion.div
       key="group_waiting"
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
+      initial={{ opacity: 0, y: 15 }}
+      animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
-      className="w-full max-w-lg mx-auto py-4 sm:py-6 md:py-8 px-3 sm:px-4 min-h-screen pb-36 sm:pb-40"
+      className="w-full max-w-2xl mx-auto pt-3 pb-36 sm:pb-40 text-right"
+      dir="rtl"
     >
-      <div className="glass p-4 sm:p-6 md:p-8 rounded-3xl border-orange-100 shadow-xl text-center relative flex flex-col">
-        <div className="flex items-center justify-between gap-2 mb-4 sm:mb-6">
-          <GroupGuideButton />
-          <div className="flex items-center gap-2.5 sm:gap-3">
-            <div className="text-right">
-              <h2 className="text-lg sm:text-2xl font-black text-slate-800">قاعة الانتظار</h2>
-              <p className="text-slate-400 font-bold text-xs sm:text-sm">انتظار انضمام بقية المتسابقين...</p>
+      <HubHeader title="قاعة الانتظار" sub="انتظار انضمام بقية المتسابقين...">
+        <GroupGuideButton />
+      </HubHeader>
+
+      {/* صندوق واحد: الغرفة، الأزرار الصغيرة، دعوة الأصدقاء، والمتسابقون */}
+      <div
+        data-waiting-card
+        className="mt-4 bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden"
+      >
+        {/* الغرفة */}
+        <div className="flex items-center gap-3 px-3.5 pt-3.5 pb-3">
+          <span
+            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+            style={room?.isPrivate ? { background: '#ffedd5', color: '#c2410c' } : { background: '#d1fae5', color: '#065f46' }}
+          >
+            {room?.isPrivate ? <Lock className="w-5 h-5" /> : <Globe className="w-5 h-5" />}
+          </span>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <b className="text-[15px] font-medium text-[#1c1917] dark:text-regalGold-100 truncate">{room?.name || 'غرفة التحدي'}</b>
+              <HubBadge tone={room?.isPrivate ? 'amber' : 'emerald'}>{room?.isPrivate ? 'خاصة' : 'عامة'}</HubBadge>
             </div>
-            <div className="w-10 h-10 sm:w-12 sm:h-12 bg-orange-500 text-white rounded-xl flex items-center justify-center shadow-md animate-pulse shrink-0">
-              <Users className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-slate-50 p-3.5 sm:p-5 rounded-2xl mb-4 sm:mb-6 border border-slate-100 shadow-inner text-right space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-sm md:text-base font-black text-slate-800 truncate">{room?.name || 'غرفة التحدي'}</span>
-            {room?.isPrivate ? (
-              <span className="px-2.5 py-0.5 bg-amber-500/10 text-amber-600 rounded-full text-xs font-black flex items-center gap-1 border border-amber-500/20 shrink-0">
-                <Lock className="w-3 h-3" />
-                <span>غرفة خاصة</span>
-              </span>
-            ) : (
-              <span className="px-2.5 py-0.5 bg-emerald-500/10 text-emerald-600 rounded-full text-xs font-black flex items-center gap-1 border border-emerald-500/20 shrink-0">
-                <Globe className="w-3 h-3" />
-                <span>غرفة عامة</span>
-              </span>
-            )}
-          </div>
-
-          {/* Action buttons: Room Details & Edit Settings */}
-          <div className="flex items-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => setIsInfoModalOpen(true)}
-              className="flex-1 py-1.5 px-3 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-black flex items-center justify-center gap-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"
-              title="عرض معلومات وتفاصيل الغرفة"
-            >
-              <Info className="w-3.5 h-3.5 text-blue-500" />
-              <span>تفاصيل الغرفة</span>
-            </button>
-
-            {isCreator && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (app?.fetchAvailableSkillCounts) {
-                    app.fetchAvailableSkillCounts();
-                  }
-                  if (app?.prefillRoomSettingsForEdit) {
-                    app.prefillRoomSettingsForEdit(room);
-                  }
-                  setIsEditModalOpen(true);
-                }}
-                className="flex-1 py-1.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-black flex items-center justify-center gap-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"
-                title="تعديل إعدادات ونوع التحدي للغرفة"
-              >
-                <Settings className="w-3.5 h-3.5 text-amber-600" />
-                <span>تعديل الإعدادات</span>
-              </button>
-            )}
+            <span className="flex items-center gap-1.5 text-[11px] text-[#78716c] dark:text-regalGold-300/75 mt-0.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse inline-block shrink-0" />
+              <span>ظاهرة في قائمة الغرف</span>
+            </span>
           </div>
           {room?.isPrivate && room?.password && (
-            <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 text-xs">
-              <span className="text-slate-500 font-bold">كلمة المرور:</span>
-              <div className="flex items-center gap-2">
-                <span className="font-mono font-black text-amber-700 bg-amber-100/70 px-2.5 py-0.5 rounded-lg text-sm">{room.password}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(room.password);
-                    console.log('SUCCESS: تم نسخ كلمة المرور');
-                  }}
-                  className="text-[11px] text-amber-600 hover:text-amber-700 font-bold underline cursor-pointer"
-                >
-                  نسخ
-                </button>
-              </div>
-            </div>
-          )}
-          <p className="text-[11px] text-slate-400 font-bold pt-1 flex items-center gap-1.5 justify-end">
-            <span>الغرفة ظاهرة في قائمة الغرف المتاحة ليتمكن الجميع من الدخول</span>
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse inline-block" />
-          </p>
-        </div>
-
-        {/* Friends Invite Dropdown (Online friends exclusively) */}
-        <div className="mb-4 sm:mb-6 text-right">
-          <div className="bg-gradient-to-r from-amber-500/10 via-emerald-500/10 to-transparent p-3 rounded-2xl border border-amber-200/50 dark:border-amber-700/40">
-            <button
-              type="button"
-              onClick={() => setIsInviteDropdownOpen(!isInviteDropdownOpen)}
-              className="w-full flex items-center justify-between text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100 cursor-pointer"
-            >
-              <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                {isInviteDropdownOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                <span className="text-[11px] font-bold">
-                  {isInviteDropdownOpen ? 'إخفاء' : 'عرض الأصدقاء المتصلين'}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>{onlineFriends.length} متصل الآن</span>
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <UserPlus className="w-4 h-4 text-amber-600" />
-                  <span>دعوة صديق للتحدي</span>
-                </span>
-              </div>
-            </button>
-
-            <AnimatePresence>
-              {isInviteDropdownOpen && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  className="mt-3 pt-3 border-t border-slate-200/60 dark:border-slate-700/60 overflow-hidden space-y-2"
-                >
-                  {isLoadingFriends ? (
-                    <div className="py-4 text-center">
-                      <Loader2 className="w-4 h-4 animate-spin text-amber-600 mx-auto mb-1" />
-                      <p className="text-[11px] text-slate-400 font-bold">جاري البحث عن الأصدقاء المتصلين...</p>
-                    </div>
-                  ) : onlineFriends.length === 0 ? (
-                    <div className="py-3 text-center text-[11px] text-slate-400 font-bold">
-                      لا يوجد أصدقاء متصلون حالياً ⚪
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                      {onlineFriends.map((friend) => {
-                        const fStatus = inviteStatuses[friend.id] || { status: 'idle' };
-                        const isSending = sendingInviteId === friend.id;
-                        const isIdle = fStatus.status === 'idle' && !isSending;
-                        const isSent = fStatus.status === 'sent';
-                        const isDeclined = fStatus.status === 'declined';
-                        const isAccepted = fStatus.status === 'accepted';
-
-                        return (
-                          <div
-                            key={friend.id}
-                            className="p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 flex items-center justify-between gap-2 shadow-xs"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <div className="relative shrink-0">
-                                <div className="w-7 h-7 rounded-full overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-xs flex items-center justify-center">
-                                  <PlayerAvatar avatarId={friend.avatarId} name={friend.name} />
-                                </div>
-                                <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border border-white dark:border-slate-800" />
-                              </div>
-                              <span className="font-bold text-xs text-slate-800 dark:text-slate-100 truncate">
-                                {friend.name}
-                              </span>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => handleSendInvite(friend)}
-                              disabled={!isIdle}
-                              className={`px-3 py-1 rounded-lg text-xs font-black shadow-xs transition-all active:scale-95 flex items-center gap-1 ${
-                                isAccepted
-                                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 cursor-default'
-                                  : isDeclined
-                                  ? 'bg-red-50 text-red-600 border border-red-200 dark:bg-red-950/40 dark:text-red-400 cursor-not-allowed'
-                                  : isSent
-                                  ? 'bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 cursor-default'
-                                  : 'bg-amber-500 hover:bg-amber-600 text-white cursor-pointer'
-                              }`}
-                            >
-                              {isSending ? (
-                                <>
-                                  <Loader2 className="w-3 h-3 animate-spin" />
-                                  <span>جاري الإرسال...</span>
-                                </>
-                              ) : isAccepted ? (
-                                <>
-                                  <Check className="w-3 h-3 text-emerald-600" />
-                                  <span>تم القبول ✓</span>
-                                </>
-                              ) : isDeclined ? (
-                                <>
-                                  <X className="w-3 h-3 text-red-500" />
-                                  <span>
-                                    {fStatus.dnd
-                                      ? `لا يمكن الإزعاج حالياً (${fStatus.cooldownRemaining || 300}ث)`
-                                      : `تم الرفض (${fStatus.cooldownRemaining || 30}ث)`}
-                                  </span>
-                                </>
-                              ) : isSent ? (
-                                <>
-                                  <Clock className="w-3 h-3 text-amber-600 animate-pulse" />
-                                  <span>تم الإرسال ({fStatus.cooldownRemaining || 10}ث)</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Swords className="w-3 h-3" />
-                                  <span>إرسال دعوة</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </div>
-
-        <div className="space-y-3 mb-6">
-          <div className="flex items-center justify-between px-2">
-            <span className="text-xs md:text-sm font-black text-slate-800">المتسابقون ({room?.participants?.length || 1})</span>
-            <span className="flex h-2 w-2 rounded-full bg-orange-500 animate-ping" />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5">
-            {(room?.participants || []).map((p: any, i: number) => {
-              const isMe = p?.id === (playerUsername || playerName) || p?.name === playerName || String(p?.id) === currentMyId || (p?.username && currentMyUser && p.username.toLowerCase().replace(/^@+/, '') === currentMyUser);
-              const nameColorToDisplay = isMe ? (equippedNameColor || p?.equippedNameColor) : p?.equippedNameColor;
-              const isThisPlayerCreator = String(p?.id) === creatorId || (p?.name && creatorName && p.name.trim().toLowerCase() === creatorName) || p?.id === room?.player1Id;
-
-              return (
-                <motion.div
-                  initial={{ opacity: 0, x: -10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  key={p?.id || i}
-                  className="flex items-center justify-between gap-2 p-2.5 sm:p-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-100 dark:border-slate-700 shadow-xs min-w-0"
-                >
-                  <div
-                    onClick={() => app.handleOpenPlayerProfile(p)}
-                    className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer hover:opacity-80 transition-opacity"
-                    title="عرض الملف الشخصي"
-                  >
-                    <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-orange-100 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center font-black text-xs shrink-0">
-                      {i + 1}
-                    </div>
-                    <div className="min-w-0 text-right flex-1">
-                      <span
-                        className="font-bold text-slate-700 dark:text-slate-100 text-xs sm:text-sm truncate block"
-                        style={nameColorToDisplay ? { color: nameColorToDisplay } : undefined}
-                      >
-                        {p?.name || 'لاعب'} {isMe && '(أنت)'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    {isThisPlayerCreator ? (
-                      <span className="px-1.5 py-0.5 bg-orange-500 text-white text-[9px] font-black rounded shrink-0">المنشئ</span>
-                    ) : (
-                      isCreator && !isMe && (
-                        <button
-                          type="button"
-                          onClick={() => handleKickPlayer(p)}
-                          disabled={kickingPlayerId === p?.id}
-                          title="طرد اللاعب من الغرفة"
-                          className="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 transition-all active:scale-95 flex items-center gap-1 text-[11px] font-black cursor-pointer shrink-0"
-                        >
-                          {kickingPlayerId === p?.id ? (
-                            <Loader2 className="w-3 h-3 animate-spin text-red-600" />
-                          ) : (
-                            <>
-                              <UserX className="w-3.5 h-3.5 text-red-500" />
-                              <span>طرد</span>
-                            </>
-                          )}
-                        </button>
-                      )
-                    )}
-                  </div>
-                </motion.div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Fixed / Sticky Action Controls at bottom */}
-        <div className="sticky bottom-2 sm:bottom-4 z-30 pt-3 pb-1 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-100 dark:border-slate-800 rounded-2xl shadow-xl p-2.5 sm:p-3.5 space-y-2 mt-4">
-          {isCreator ? (
-            <div className="space-y-2 sm:space-y-2.5">
-              <button
-                onClick={handleStartRoomV1}
-                disabled={v1IsStartingRoom || (room?.participants?.length || 0) < 2}
-                className={`w-full py-3 sm:py-3.5 text-white rounded-xl sm:rounded-2xl font-black text-sm sm:text-base shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer ${(room?.participants?.length || 0) < 2
-                  ? 'bg-slate-400 opacity-50 cursor-not-allowed'
-                  : v1IsStartingRoom ? 'bg-orange-400' : 'bg-brand-emerald hover:bg-brand-emerald/90'
-                  }`}
-              >
-                {v1IsStartingRoom && <Loader2 className="w-5 h-5 animate-spin" />}
-                {v1IsStartingRoom ? 'جاري التحميل...' : 'ابدأ التحدي الآن'}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCancelRoomByHost}
-                className="w-full py-2.5 sm:py-3 rounded-xl sm:rounded-2xl font-black text-xs sm:text-sm text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Trash2 className="w-4 h-4 text-red-500" />
-                <span>إلغاء الغرفة وحذفها ✕</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setView('group_join')}
-                className="w-full py-2 rounded-xl font-bold text-xs text-slate-500 hover:text-slate-700 bg-slate-100 hover:bg-slate-200 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <ArrowRight className="w-4 h-4" />
-                <span>العودة لقائمة الغرف (ستظل الغرفة متاحة)</span>
-              </button>
-            </div>
-          ) : (
             <button
               type="button"
               onClick={() => {
-                if (setIsResignModalOpen) {
-                  setIsResignModalOpen(true);
-                } else if (room?.id) {
-                  fetch('/api/1v1', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      action: 'resign',
-                      roomId: room.id,
-                      playerId: playerUsername || playerName
-                    })
-                  }).catch(() => {});
-                  setRoom(null);
-                  setView('group_join');
-                }
+                navigator.clipboard.writeText(room.password);
+                console.log('SUCCESS: تم نسخ كلمة المرور');
               }}
-              className="w-full py-3 rounded-xl sm:rounded-2xl font-black text-xs sm:text-sm text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition-all cursor-pointer flex items-center justify-center gap-2"
+              title="نسخ كلمة المرور"
+              className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#fef3c7] text-[#92400e] text-xs shrink-0 cursor-pointer active:scale-95 transition-all"
             >
-              <LogOut className="w-4 h-4 text-red-500" />
-              <span>الانسحاب من قاعة الانتظار</span>
+              <KeyRound className="w-3.5 h-3.5" />
+              <span className="font-mono font-medium" dir="ltr">{room.password}</span>
+              <Copy className="w-3 h-3" />
             </button>
           )}
         </div>
+
+        {/* الأزرار الصغيرة: التفاصيل، الإعدادات (للمنشئ)، دعوة صديق */}
+        <div className="flex items-center gap-1.5 px-3.5 pb-3">
+          <button
+            type="button"
+            data-waiting-action="info"
+            onClick={() => setIsInfoModalOpen(true)}
+            className={SMALL_ACTION}
+            title="عرض معلومات وتفاصيل الغرفة"
+          >
+            <Info className="w-3.5 h-3.5 text-[#1d4ed8]" />
+            <span>التفاصيل</span>
+          </button>
+          {isCreator && (
+            <button
+              type="button"
+              data-waiting-action="edit"
+              onClick={() => {
+                if (app?.fetchAvailableSkillCounts) {
+                  app.fetchAvailableSkillCounts();
+                }
+                if (app?.prefillRoomSettingsForEdit) {
+                  app.prefillRoomSettingsForEdit(room);
+                }
+                setIsEditModalOpen(true);
+              }}
+              className={SMALL_ACTION}
+              title="تعديل إعدادات ونوع التحدي للغرفة"
+            >
+              <Settings className="w-3.5 h-3.5 text-[#b45309]" />
+              <span>الإعدادات</span>
+            </button>
+          )}
+          <button
+            type="button"
+            data-waiting-action="invite"
+            aria-expanded={isInviteDropdownOpen}
+            onClick={() => setIsInviteDropdownOpen(!isInviteDropdownOpen)}
+            className={`${SMALL_ACTION} ${isInviteDropdownOpen ? '!bg-[#d1fae5] !border-[#065f46]/30' : ''}`}
+          >
+            <UserPlus className="w-3.5 h-3.5 text-[#065f46]" />
+            <span>دعوة صديق</span>
+            <span className="text-[10px] px-1.5 rounded-md bg-[#d1fae5] text-[#065f46]">{onlineFriends.length}</span>
+          </button>
+        </div>
+
+        {/* Friends Invite Dropdown (Online friends exclusively) */}
+        <AnimatePresence>
+          {isInviteDropdownOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              className="overflow-hidden border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 bg-[#faf8f2]/60 dark:bg-obsidian-850/40"
+            >
+              {isLoadingFriends ? (
+                <div className="py-4 text-center">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#065f46] mx-auto mb-1" />
+                  <p className="text-xs text-[#78716c]">جاري البحث عن الأصدقاء المتصلين...</p>
+                </div>
+              ) : onlineFriends.length === 0 ? (
+                <div className="py-3 text-center text-xs text-[#78716c] dark:text-regalGold-300/75">
+                  لا يوجد أصدقاء متصلون حالياً
+                </div>
+              ) : (
+                <div className="max-h-56 overflow-y-auto">
+                  {onlineFriends.map((friend) => {
+                    const fStatus = inviteStatuses[friend.id] || { status: 'idle' };
+                    const isSending = sendingInviteId === friend.id;
+                    const isIdle = fStatus.status === 'idle' && !isSending;
+                    const isSent = fStatus.status === 'sent';
+                    const isDeclined = fStatus.status === 'declined';
+                    const isAccepted = fStatus.status === 'accepted';
+
+                    return (
+                      <div
+                        key={friend.id}
+                        className="flex items-center gap-3 px-3.5 py-2 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 last:border-b-0"
+                      >
+                        <div className="relative shrink-0">
+                          <div className="w-8 h-8 rounded-full overflow-hidden bg-[#d1fae5] text-[#064e3b] font-bold text-xs flex items-center justify-center">
+                            <PlayerAvatar avatarId={friend.avatarId} name={friend.name} />
+                          </div>
+                          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-obsidian-900" />
+                        </div>
+                        <span className="flex-1 min-w-0 text-sm text-[#1c1917] dark:text-regalGold-100 truncate">{friend.name}</span>
+
+                        <button
+                          type="button"
+                          onClick={() => handleSendInvite(friend)}
+                          disabled={!isIdle}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all active:scale-95 flex items-center gap-1 shrink-0 ${
+                            isAccepted
+                              ? 'bg-[#d1fae5] text-[#065f46] cursor-default'
+                              : isDeclined
+                              ? 'bg-[#fee2e2] text-[#b91c1c] cursor-not-allowed'
+                              : isSent
+                              ? 'bg-[#fef3c7] text-[#92400e] cursor-default'
+                              : 'bg-[#064e3b] hover:bg-[#065f46] text-white cursor-pointer'
+                          }`}
+                        >
+                          {isSending ? (
+                            <>
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              <span>جاري الإرسال...</span>
+                            </>
+                          ) : isAccepted ? (
+                            <>
+                              <Check className="w-3 h-3" />
+                              <span>تم القبول</span>
+                            </>
+                          ) : isDeclined ? (
+                            <>
+                              <X className="w-3 h-3" />
+                              <span>
+                                {fStatus.dnd
+                                  ? `لا يمكن الإزعاج حالياً (${fStatus.cooldownRemaining || 300}ث)`
+                                  : `تم الرفض (${fStatus.cooldownRemaining || 30}ث)`}
+                              </span>
+                            </>
+                          ) : isSent ? (
+                            <>
+                              <Clock className="w-3 h-3 animate-pulse" />
+                              <span>تم الإرسال ({fStatus.cooldownRemaining || 10}ث)</span>
+                            </>
+                          ) : (
+                            <>
+                              <Swords className="w-3 h-3" />
+                              <span>إرسال دعوة</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* المتسابقون */}
+        <div className="flex items-center justify-between px-3.5 py-2 bg-[#faf8f2] dark:bg-obsidian-850 border-y-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+          <span className="text-xs text-[#78716c] dark:text-regalGold-300/75">المتسابقون ({participantsCount})</span>
+          <span className="relative flex h-2 w-2">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+          </span>
+        </div>
+        <div className="[&>*:last-child]:border-b-0">
+        {(room?.participants || []).map((p: any, i: number) => {
+          const isMe = p?.id === (playerUsername || playerName) || p?.name === playerName || String(p?.id) === currentMyId || (p?.username && currentMyUser && p.username.toLowerCase().replace(/^@+/, '') === currentMyUser);
+          const nameColorToDisplay = isMe ? (equippedNameColor || p?.equippedNameColor) : p?.equippedNameColor;
+          const isThisPlayerCreator = String(p?.id) === creatorId || (p?.name && creatorName && p.name.trim().toLowerCase() === creatorName) || p?.id === room?.player1Id;
+
+          return (
+            <div
+              key={p?.id || i}
+              className="flex items-center gap-3 px-3.5 py-2.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 min-w-0"
+            >
+              <div
+                onClick={() => app.handleOpenPlayerProfile(p)}
+                className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer hover:opacity-80 transition-opacity"
+                title="عرض الملف الشخصي"
+              >
+                <div className="w-9 h-9 rounded-full overflow-hidden bg-[#d1fae5] text-[#064e3b] font-bold text-sm flex items-center justify-center shrink-0">
+                  <PlayerAvatar avatarId={p?.avatarId} name={p?.name} fallback={String(i + 1)} />
+                </div>
+                <span
+                  className="text-sm font-medium text-[#1c1917] dark:text-regalGold-100 truncate"
+                  style={nameColorToDisplay ? { color: nameColorToDisplay } : undefined}
+                >
+                  {p?.name || 'لاعب'} {isMe && <span className="text-xs text-[#78716c] font-normal">(أنت)</span>}
+                </span>
+              </div>
+
+              {isThisPlayerCreator ? (
+                <HubBadge tone="amber"><Crown className="w-3 h-3" />المنشئ</HubBadge>
+              ) : (
+                isCreator && !isMe && (
+                  <button
+                    type="button"
+                    onClick={() => handleKickPlayer(p)}
+                    disabled={kickingPlayerId === p?.id}
+                    title="طرد اللاعب من الغرفة"
+                    className="px-2.5 py-1.5 rounded-lg bg-[#fee2e2] hover:bg-[#fecaca] text-[#b91c1c] transition-all active:scale-95 flex items-center gap-1 text-[11px] font-medium cursor-pointer shrink-0"
+                  >
+                    {kickingPlayerId === p?.id ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <>
+                        <UserX className="w-3.5 h-3.5" />
+                        <span>طرد</span>
+                      </>
+                    )}
+                  </button>
+                )
+              )}
+            </div>
+          );
+        })}
+        </div>
       </div>
 
-      {/* Live Reactions Bar & Floating Animations Overlay */}
-      <LiveReactionsOverlay
-        roomId={room?.id || undefined}
-        playerId={playerUsername || playerName || undefined}
-        playerName={playerName || undefined}
-        incomingReaction={room?.lastReaction || room?.playersProgress?.__lastReaction}
-      />
+      {/* Fixed / Sticky Action Controls at bottom */}
+      <div className="sticky bottom-2 sm:bottom-4 z-30 mt-5 w-full bg-white/95 dark:bg-obsidian-900/95 backdrop-blur-xl rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 shadow-lg p-2.5 space-y-2">
+        {isCreator ? (
+          <>
+            <button
+              onClick={handleStartRoomV1}
+              disabled={v1IsStartingRoom || !canStart}
+              className={`w-full py-3.5 text-sm font-medium rounded-2xl transition-all flex items-center justify-center gap-2 ${
+                !canStart
+                  ? 'bg-[#e7e5e4] dark:bg-obsidian-800 text-[#a8a29e] cursor-not-allowed'
+                  : 'bg-[#064e3b] hover:bg-[#065f46] text-white active:scale-[0.99] cursor-pointer'
+              }`}
+            >
+              {v1IsStartingRoom ? <Loader2 className="w-5 h-5 animate-spin" /> : <Play className="w-4 h-4 fill-current" />}
+              <span>{v1IsStartingRoom ? 'جاري التحميل...' : canStart ? 'ابدأ التحدي الآن' : 'ابدأ التحدي الآن (بانتظار لاعب آخر)'}</span>
+            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setView('group_join')}
+                className="flex-1 py-2.5 rounded-xl text-xs font-medium text-[#44403c] dark:text-regalGold-200 bg-[#f5f5f4] dark:bg-obsidian-800 hover:bg-[#e7e5e4] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                title="ستظل الغرفة متاحة"
+              >
+                <ArrowRight className="w-4 h-4" />
+                <span>قائمة الغرف</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCancelRoomByHost}
+                className="flex-1 py-2.5 rounded-xl text-xs font-medium text-[#b91c1c] bg-[#fee2e2] hover:bg-[#fecaca] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>إلغاء الغرفة</span>
+              </button>
+            </div>
+            <p className="text-[11px] text-[#a8a29e] text-center">العودة لقائمة الغرف تُبقي الغرفة متاحة</p>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              if (setIsResignModalOpen) {
+                setIsResignModalOpen(true);
+              } else if (room?.id) {
+                fetch('/api/1v1', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    action: 'resign',
+                    roomId: room.id,
+                    playerId: playerUsername || playerName
+                  })
+                }).catch(() => {});
+                setRoom(null);
+                setView('group_join');
+              }
+            }}
+            className="w-full py-3 rounded-2xl text-sm font-medium text-[#b91c1c] bg-[#fee2e2] hover:bg-[#fecaca] transition-all cursor-pointer flex items-center justify-center gap-2"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>الانسحاب من قاعة الانتظار</span>
+          </button>
+        )}
+      </div>
+
+      {/* Live reactions: a floating button (same as in the game), pinned above the bottom bar.
+          Portalled to <body> so the page's transform animation cannot make it scroll with the page. */}
+      {typeof document !== 'undefined' && createPortal(
+        <div data-waiting-reactions className="fixed left-4 z-40" style={{ bottom: 'calc(4.75rem + env(safe-area-inset-bottom))' }}>
+          <LiveReactionsOverlay
+            roomId={room?.id || undefined}
+            playerId={playerUsername || playerName || undefined}
+            playerName={playerName || undefined}
+            incomingReaction={room?.lastReaction || room?.playersProgress?.__lastReaction}
+            variant="fab"
+            align="left"
+          />
+        </div>,
+        document.body
+      )}
 
       {/* Room Details Modal (For All Players) - Mounted in Foremost Portal */}
       {typeof document !== 'undefined' && createPortal(
@@ -1159,7 +1147,7 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
                 initial={{ opacity: 0, scale: 0.95, y: 10 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 10 }}
-                className="relative w-full max-w-2xl bg-white rounded-3xl p-4 sm:p-6 md:p-8 shadow-2xl border border-slate-100 text-right max-h-[92vh] overflow-y-auto"
+                className="relative w-full max-w-2xl bg-white dark:bg-obsidian-900 rounded-[22px] p-4 sm:p-6 shadow-2xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-right max-h-[92vh] overflow-y-auto"
               >
                 <GroupCreatePage
                   mode="edit"

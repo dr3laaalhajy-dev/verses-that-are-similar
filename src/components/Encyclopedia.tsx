@@ -84,7 +84,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
             }`}
           >
             <ArrowRight className="w-5 h-5" />
-            <span className="font-black text-xs md:text-sm">العودة</span>
+            <span className="font-black text-xs md:text-sm">العودة للمكتبة</span>
           </button>
           <div className={`h-6 md:h-8 w-px mx-1 hidden sm:block ${
             darkMode ? 'bg-slate-800' : 'bg-slate-200'
