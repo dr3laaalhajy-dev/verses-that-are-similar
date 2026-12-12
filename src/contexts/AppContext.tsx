@@ -7761,7 +7761,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     canManageUsers, setCanManageUsers,
     handleAdminLogin, handleAdminLogout,
     playerAdminStatus, refreshPlayerAdminStatus, clearAdminSession,
-    showAdminLogin: false, setShowAdminLogin: () => { },
 
     // Friends, Profile & Live Invites
     uniquePlayerId, setUniquePlayerId,

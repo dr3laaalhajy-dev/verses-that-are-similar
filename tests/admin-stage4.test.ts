@@ -205,8 +205,8 @@ describe('no admin link for everyone', () => {
     const r = read('../src/routes/AppRouter.tsx');
     assert.doesNotMatch(r, /canAccessAdmin|\['alaa', 'علاء'/);
   });
-  test('the old /admin screen stays (old admins still use it)', () => {
-    assert.match(read('../src/App.tsx'), /<AdminLogin/);
+  test('stage 6: the old /admin login screen is gone', () => {
+    assert.doesNotMatch(read('../src/App.tsx'), /<AdminLogin|AdminLogin'/);
   });
 });
 

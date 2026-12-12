@@ -4,7 +4,6 @@ import bcrypt from 'bcryptjs';
 import { getAdminJwtSecret, signAdminToken } from './_lib/jwt.js';
 import { authenticateAdminRequest } from './_lib/adminAuth.js';
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
-import { v4 as uuidv4 } from 'uuid';
 import {
   hashPassword,
   isUsableLookupValue,
@@ -13,7 +12,6 @@ import {
   isAcceptableNewUsername,
   findUsernameOwnerId,
   toSafePlayer,
-  toSafeAdmin,
   MIN_NEW_PASSWORD_LENGTH,
   NEW_PASSWORD_TOO_SHORT_MESSAGE
 } from './_lib/playerSecurity.js';
@@ -25,46 +23,28 @@ import {
   cleanLoginDeviceId,
   clientIp,
   lockedMessage,
-  dummyPasswordHash,
-  LOGIN_FAILED_MESSAGE
+  dummyPasswordHash
 } from './_lib/loginThrottle.js';
 import { requirePlayer, verifyPlayerSession } from './_lib/playerSession.js';
 
-const RESERVED_USERNAMES = ['alaa', 'علاء', 'founder', 'المؤسس', 'superadmin', 'admin', 'root', 'system'];
-
-/**
- * Finds an admin by username without filter injection:
- * exact .eq() first, then a case-insensitive .ilike() with wildcards escaped (literal match).
- */
-async function findAdminByUsername(username: string, columns: string) {
-  const clean = (username || '').trim();
-  if (!clean) return null;
-  const { data: exact } = await supabaseAdmin
-    .from('admins')
-    .select(columns)
-    .eq('username', clean)
-    .limit(1)
-    .maybeSingle();
-  if (exact) return exact as any;
-  if (!isUsableLookupValue(clean)) return null;
-  const { data: ci } = await supabaseAdmin
-    .from('admins')
-    .select(columns)
-    .ilike('username', escapeLikePattern(clean))
-    .limit(1)
-    .maybeSingle();
-  return (ci as any) || null;
-}
+/** Every action of this endpoint (stage 6). Anything else answers 404. */
+export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
+  // with the player's session
+  'status', 'player-login', 'activate', 'change-pin',
+  // founder only
+  'grant-admin', 'revoke-admin', 'reactivate-admin', 'set-admin-permissions', 'linked-admins',
+  // with an admin token (checked by adminAuth)
+  'me', 'users', 'testers',
+]);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const action = (req.query.action as string) || (req.body && req.body.action);
 
-  // Actions that DON'T require auth
-  if (req.method === 'POST' && action === 'login') {
-    return handleLogin(req, res);
-  }
-  if (req.method === 'POST' && action === 'register') {
-    return handleRegister(req, res);
+  // Stage 6: the old username/password login, invite-code registration, invite codes, direct
+  // admin add/delete, old password change and old permission toggle are gone. Any action not
+  // listed here does not exist (404), before any auth check.
+  if (!ADMIN_ACTIONS.has(String(action || ''))) {
+    return res.status(404).json({ message: 'Not found' });
   }
 
   // Admin through the player's own session (stage 1). These use the player's Bearer token,
@@ -107,8 +87,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const isFounder = currentAdmin.role === 'FOUNDER';
   const isPrivileged = isFounder || currentAdmin.role === 'CO_FOUNDER';
 
-  // Privileged actions restriction (change-password is open to any authenticated admin to change their own password)
-  if ((action === 'invite' || action === 'manage' || action === 'testers') && !isPrivileged) {
+  // Privileged actions restriction
+  if (action === 'testers' && !isPrivileged) {
     return res.status(403).json({ message: 'هذا الإجراء مسموح للمؤسس ومساعدي المؤسس فقط' });
   }
 
@@ -116,10 +96,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (action === 'users' && !canManageUsers) {
     return res.status(403).json({ message: 'ليس لديك صلاحية لإدارة المستخدمين' });
-  }
-
-  if (action === 'toggle-user-permission' && !isFounder) {
-    return res.status(403).json({ message: 'تعديل صلاحيات إدارة المستخدمين متاح للمؤسس فقط' });
   }
 
   switch (action) {
@@ -132,16 +108,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         isSuperAdmin: currentAdmin.isSuperAdmin,
         canManageUsers: !!canManageUsers
       });
-    case 'invite':
-      return handleInvite(req, res, currentAdmin);
-    case 'manage':
-      return handleManage(req, res, currentAdmin);
-    case 'change-password':
-      return handleChangePassword(req, res, currentAdmin);
     case 'users':
       return handleUsers(req, res, currentAdmin);
-    case 'toggle-user-permission':
-      return handleToggleUserPermission(req, res, currentAdmin);
     case 'testers':
       return handleTesters(req, res, currentAdmin);
     default:
@@ -160,8 +128,6 @@ export const PLAYER_ADMIN_LOGIN_FAILED = 'بيانات الدخول غير صح�
 export const PLAYER_ADMIN_NEEDS_UPDATE = 'حدّث التطبيق';
 /** Lifetime of an admin token issued by player-login. */
 export const PLAYER_ADMIN_TOKEN_TTL = '12h';
-/** Lifetime of an admin token issued by the old username/password login (was 7 days). */
-export const ADMIN_LOGIN_TOKEN_TTL = '12h';
 
 /**
  * The admin row linked to this player and not revoked, or null.
@@ -666,341 +632,6 @@ async function handleChangePin(req: VercelRequest, res: VercelResponse) {
   }
 }
 
-async function handleLogin(req: VercelRequest, res: VercelResponse) {
-  const { username, password } = req.body || {};
-  if (!username || !password) return res.status(400).json({ message: 'اسم المستخدم وكلمة المرور مطلوبة' });
-
-  const rawUsername = String(username || '').trim();
-  const cleanUsername = rawUsername.replace(/^@+/, '');
-
-  try {
-    const found = await findAdminByUsername(cleanUsername, 'id, username, name, password, role, isSuperAdmin, canManageUsers');
-    // Admins granted to a player (stage 2) sign in only through the player's session.
-    const admin = found && isGrantedAdminUsername(found.username) ? null : found;
-
-    // Repeated wrong logins are locked, counted apart from player logins (fail-open).
-    const attempt = await beginLoginAttempt(supabaseAdmin, {
-      area: 'admin',
-      account: loginAccountKey(admin?.id, cleanUsername),
-      ip: clientIp(req.headers as any),
-      deviceId: cleanLoginDeviceId(req.body?.loginDeviceId)
-    });
-    if (attempt.blocked) {
-      res.setHeader('Retry-After', String(attempt.retryAfterSeconds));
-      return res.status(429).json({
-        message: lockedMessage(attempt.retryAfterSeconds),
-        retryAfterSeconds: attempt.retryAfterSeconds
-      });
-    }
-
-    // Always one bcrypt compare (a dummy hash when there is no such admin): same time, same answer.
-    const hasPassword = !!admin && typeof admin.password === 'string' && !!admin.password;
-    const matches = await bcrypt.compare(String(password), hasPassword ? admin.password : await dummyPasswordHash());
-    if (!hasPassword || !matches) {
-      await recordLoginFailure(supabaseAdmin, attempt);
-      return res.status(401).json({ message: LOGIN_FAILED_MESSAGE });
-    }
-    await recordLoginSuccess(supabaseAdmin, attempt);
-
-    const effectiveRole = admin.role || 'ADMIN';
-    const isSuper = effectiveRole === 'FOUNDER' || effectiveRole === 'CO_FOUNDER' || !!admin.isSuperAdmin;
-
-    const token = signAdminToken(
-      { adminId: admin.id, username: admin.username, isSuperAdmin: isSuper, role: effectiveRole },
-      ADMIN_LOGIN_TOKEN_TTL
-    );
-
-    return res.status(200).json({
-      token,
-      username: admin.username,
-      name: admin.name || admin.username,
-      adminId: admin.id,
-      isSuperAdmin: isSuper,
-      role: effectiveRole,
-      canManageUsers: effectiveRole === 'FOUNDER' || !!admin.canManageUsers
-    });
-  } catch (error) {
-    console.error('Login error:', error);
-    return res.status(500).json({ message: 'حدث خطأ في تسجيل الدخول' });
-  }
-}
-
-async function handleRegister(req: VercelRequest, res: VercelResponse) {
-  const { username, password, code, name } = req.body || {};
-  if (!username || !password || !code) return res.status(400).json({ message: 'جميع الحقول مطلوبة' });
-
-  const rawUsername = String(username || '').trim();
-  const cleanUsername = rawUsername.replace(/^@+/, '');
-
-  if (!isAcceptableNewUsername(cleanUsername)) {
-    return res.status(400).json({ message: 'اسم المستخدم يحتوي على رموز غير مسموحة' });
-  }
-
-  if (RESERVED_USERNAMES.includes(cleanUsername.toLowerCase())) {
-    return res.status(400).json({ message: 'اسم مستخدم غير متاح أو محجوز' });
-  }
-
-  if (password.length < 8) {
-    return res.status(400).json({ message: 'كلمة المرور يجب أن لا تقل عن 8 خانات' });
-  }
-
-  try {
-    const cleanCode = String(code).trim().toUpperCase();
-    const { data: adminCode } = await supabaseAdmin
-      .from('admin_codes')
-      .select('*')
-      .eq('code', cleanCode)
-      .eq('isUsed', false)
-      .maybeSingle();
-
-    if (!adminCode) return res.status(400).json({ message: 'كود التسجيل غير صحيح أو تم استخدامه مسبقاً' });
-
-    const existing = await findAdminByUsername(cleanUsername, 'id');
-
-    if (existing) return res.status(409).json({ message: 'اسم المستخدم موجود مسبقاً' });
-
-    // Atomically mark code as used to prevent concurrency race conditions
-    const { data: updatedCode, error: codeErr } = await supabaseAdmin
-      .from('admin_codes')
-      .update({ isUsed: true, usedAt: new Date().toISOString() })
-      .eq('id', adminCode.id)
-      .eq('isUsed', false)
-      .select()
-      .maybeSingle();
-
-    if (codeErr || !updatedCode) {
-      return res.status(400).json({ message: 'كود التسجيل مستخدم بالفعل أو انتهت صلاحيته' });
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-    const assignedRole = adminCode.role === 'CO_FOUNDER' || adminCode.role === 'SUPERADMIN' ? 'CO_FOUNDER' : 'ADMIN';
-
-    const { data: admin, error: createErr } = await supabaseAdmin
-      .from('admins')
-      .insert({
-        username: cleanUsername,
-        name: name?.trim() || cleanUsername,
-        password: hashedPassword,
-        isSuperAdmin: assignedRole === 'CO_FOUNDER',
-        role: assignedRole
-      })
-      .select('id, username, name, role, isSuperAdmin, canManageUsers, createdAt')
-      .single();
-
-    if (createErr) {
-      console.error('Create admin error:', createErr);
-      return res.status(500).json({ message: 'حدث خطأ أثناء إنشاء حساب المشرف' });
-    }
-
-    return res.status(201).json({ message: 'تم التسجيل بنجاح!', username: admin.username, name: admin.name, role: admin.role });
-  } catch (error) {
-    console.error('Register error:', error);
-    return res.status(500).json({ message: 'حدث خطأ أثناء التسجيل' });
-  }
-}
-
-async function handleInvite(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
-  if (req.method === 'GET') {
-    const { data: codes } = await supabaseAdmin
-      .from('admin_codes')
-      .select('*')
-      .order('createdAt', { ascending: false });
-    return res.status(200).json(codes || []);
-  }
-
-  if (req.method === 'POST') {
-    const { role } = req.body || {};
-    
-    if (role === 'CO_FOUNDER' && currentAdmin.role !== 'FOUNDER') {
-      return res.status(403).json({ message: 'فقط المؤسس يمكنه توليد كود دعوة لمساعد مؤسس' });
-    }
-
-    const code = uuidv4().substring(0, 8).toUpperCase();
-    const { data: newCode, error } = await supabaseAdmin
-      .from('admin_codes')
-      .insert({
-        code,
-        role: role === 'CO_FOUNDER' ? 'CO_FOUNDER' : 'ADMIN',
-        createdBy: currentAdmin.username
-      })
-      .select()
-      .single();
-
-    if (error) {
-      console.error('Invite code creation error:', error);
-      return res.status(500).json({ message: 'فشل في توليد كود الدعوة' });
-    }
-    return res.status(201).json(newCode);
-  }
-
-  if (req.method === 'DELETE') {
-    const { id } = req.query;
-    await supabaseAdmin.from('admin_codes').delete().eq('id', parseInt(id as string));
-    return res.status(200).json({ message: 'Deleted' });
-  }
-
-  return res.status(405).json({ message: 'Method not allowed' });
-}
-
-async function handleManage(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
-  if (req.method === 'GET') {
-    const { data: admins } = await supabaseAdmin
-      .from('admins')
-      .select('id, username, name, isSuperAdmin, role, canManageUsers')
-      .order('id', { ascending: true });
-
-    let mapped = (admins || []).map(a => ({
-      ...a,
-      role: a.role || 'ADMIN',
-      canManageUsers: a.role === 'FOUNDER' ? true : !!a.canManageUsers
-    }));
-
-    const isCallerFounder = currentAdmin.role === 'FOUNDER';
-    if (!isCallerFounder) {
-      mapped = mapped.filter(a => a.role !== 'FOUNDER');
-    }
-
-    return res.status(200).json(mapped);
-  }
-
-  if (req.method === 'POST') {
-    const { username, password, role: targetRole, isSuperAdmin, name } = req.body || {};
-    if (!username || !password) return res.status(400).json({ message: 'اسم المستخدم وكلمة المرور مطلوبة' });
-
-    const rawUsername = String(username || '').trim();
-    const cleanUsername = rawUsername.replace(/^@+/, '');
-
-    if (!isAcceptableNewUsername(cleanUsername)) {
-      return res.status(400).json({ message: 'اسم المستخدم يحتوي على رموز غير مسموحة' });
-    }
-
-    if (RESERVED_USERNAMES.includes(cleanUsername.toLowerCase())) {
-      return res.status(400).json({ message: 'اسم مستخدم غير متاح أو محجوز' });
-    }
-
-    if (password.length < 8) {
-      return res.status(400).json({ message: 'كلمة المرور يجب أن لا تقل عن 8 خانات' });
-    }
-
-    const existing = await findAdminByUsername(cleanUsername, 'id');
-
-    if (existing) return res.status(409).json({ message: 'اسم المستخدم موجود مسبقاً' });
-
-    let assignedRole = 'ADMIN';
-    if (targetRole === 'CO_FOUNDER') {
-      if (currentAdmin.role !== 'FOUNDER') {
-        return res.status(403).json({ message: 'فقط المؤسس يمكنه تعيين مساعد مؤسس' });
-      }
-      assignedRole = 'CO_FOUNDER';
-    } else if (targetRole === 'FOUNDER') {
-      return res.status(403).json({ message: 'لا يمكن تعيين مؤسس إضافي' });
-    }
-
-    // isSuperAdmin can only be explicitly granted by the FOUNDER
-    const canAssignSuper = currentAdmin.role === 'FOUNDER';
-    const assignedSuper = canAssignSuper ? (assignedRole === 'CO_FOUNDER' || Boolean(isSuperAdmin)) : false;
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-    const { data: admin, error } = await supabaseAdmin
-      .from('admins')
-      .insert({
-        username: cleanUsername,
-        name: name?.trim() || cleanUsername,
-        password: hashedPassword,
-        isSuperAdmin: assignedSuper,
-        role: assignedRole
-      })
-      .select('id, username, name, role, isSuperAdmin, canManageUsers, createdAt')
-      .single();
-
-    if (error) {
-      console.error('Manage create admin error:', error);
-      return res.status(500).json({ message: 'فشل إنشاء المشرف' });
-    }
-    return res.status(201).json({ id: admin.id, username: admin.username, name: admin.name, role: admin.role, isSuperAdmin: admin.isSuperAdmin });
-  }
-
-  if (req.method === 'DELETE') {
-    const { id } = req.query;
-    const targetId = parseInt(id as string);
-
-    const { data: targetAdmin } = await supabaseAdmin
-      .from('admins')
-      .select('id, username, role')
-      .eq('id', targetId)
-      .maybeSingle();
-
-    if (!targetAdmin) return res.status(404).json({ message: 'المشرف غير موجود' });
-
-    if (targetAdmin.role === 'FOUNDER') {
-      return res.status(403).json({ message: 'خط أحمر: لا يمكن حذف حساب المؤسس نهائياً' });
-    }
-
-    if (targetAdmin.role === 'CO_FOUNDER' && currentAdmin.role !== 'FOUNDER') {
-      return res.status(403).json({ message: 'فقط المؤسس يمكنه حذف مساعد المؤسس' });
-    }
-
-    if (currentAdmin.role !== 'FOUNDER' && currentAdmin.role !== 'CO_FOUNDER') {
-      return res.status(403).json({ message: 'ليس لديك صلاحية لحذف المشرفين' });
-    }
-
-    await supabaseAdmin.from('admins').delete().eq('id', targetId);
-    return res.status(200).json({ message: 'تم حذف المشرف بنجاح' });
-  }
-
-  if (req.method === 'PATCH') {
-    return handleChangePassword(req, res, currentAdmin);
-  }
-
-  return res.status(405).json({ message: 'Method not allowed' });
-}
-
-async function handleChangePassword(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
-  const { id, newPassword } = req.body || {};
-  if (!id || !newPassword) {
-    return res.status(400).json({ message: 'معرف المشرف وكلمة المرور الجديدة مطلوبة' });
-  }
-  if (newPassword.length < 8) {
-    return res.status(400).json({ message: 'كلمة المرور يجب أن لا تقل عن 8 خانات' });
-  }
-
-  const targetId = parseInt(id.toString());
-  const { data: targetAdmin } = await supabaseAdmin
-    .from('admins')
-    .select('id, username, role')
-    .eq('id', targetId)
-    .maybeSingle();
-
-  if (!targetAdmin) return res.status(404).json({ message: 'المشرف غير موجود' });
-
-  // 1. Target is FOUNDER: only founder can change their own password
-  if (targetAdmin.role === 'FOUNDER' && currentAdmin.id !== targetAdmin.id) {
-    return res.status(403).json({ message: 'لا يمكن تعديل كلمة مرور المؤسس إلا من قبل المؤسس نفسه' });
-  }
-
-  // 2. Target is CO_FOUNDER: founder can change, or co-founder themselves
-  if (targetAdmin.role === 'CO_FOUNDER' && currentAdmin.role !== 'FOUNDER' && currentAdmin.id !== targetAdmin.id) {
-    return res.status(403).json({ message: 'فقط المؤسس يمكنه تعديل كلمة مرور مساعد المؤسس' });
-  }
-
-  // 3. Regular admin: founder or co-founder or admin themselves can change
-  if (currentAdmin.role === 'CO_FOUNDER') {
-    if (targetAdmin.role !== 'ADMIN' && currentAdmin.id !== targetAdmin.id) {
-      return res.status(403).json({ message: 'مساعد المؤسس يمكنه تعديل كلمات مرور المشرفين العاديين فقط' });
-    }
-  } else if (currentAdmin.role !== 'FOUNDER' && currentAdmin.id !== targetAdmin.id) {
-    return res.status(403).json({ message: 'ليس لديك صلاحية لتعديل كلمة مرور هذا المشرف' });
-  }
-
-  const hashedPassword = await bcrypt.hash(newPassword, 10);
-  await supabaseAdmin
-    .from('admins')
-    .update({ password: hashedPassword, updatedAt: new Date().toISOString() })
-    .eq('id', targetId);
-
-  return res.status(200).json({ message: `تم تغيير كلمة المرور للمشرف (${targetAdmin.username}) بنجاح` });
-}
-
 async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
   if (req.method === 'GET') {
     const search = String(req.query.search || '').trim();
@@ -1171,38 +802,6 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
   }
 
   return res.status(405).json({ message: 'Method not allowed' });
-}
-
-async function handleToggleUserPermission(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
-  if (req.method !== 'POST') return res.status(405).json({ message: 'Method not allowed' });
-  const { adminId, canManageUsers } = req.body || {};
-  if (!adminId) return res.status(400).json({ message: 'معرف المشرف مطلوب' });
-
-  const { data: targetAdmin } = await supabaseAdmin
-    .from('admins')
-    .select('id, username')
-    .eq('id', Number(adminId))
-    .maybeSingle();
-
-  if (!targetAdmin) return res.status(404).json({ message: 'المشرف غير موجود' });
-
-  const { data: updated, error } = await supabaseAdmin
-    .from('admins')
-    .update({ canManageUsers: Boolean(canManageUsers), updatedAt: new Date().toISOString() })
-    .eq('id', targetAdmin.id)
-    .select('id, username, name, role, isSuperAdmin, canManageUsers, updatedAt')
-    .single();
-
-  if (error) {
-    console.error('Toggle permission error:', error);
-    return res.status(500).json({ message: 'فشل تعديل صلاحيات المشرف' });
-  }
-
-  return res.status(200).json({
-    success: true,
-    message: updated.canManageUsers ? 'تم منح صلاحية إدارة المستخدمين' : 'تم سحب صلاحية إدارة المستخدمين',
-    admin: toSafeAdmin(updated)
-  });
 }
 
 async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdmin: any) {

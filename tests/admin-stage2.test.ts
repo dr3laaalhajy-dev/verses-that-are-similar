@@ -445,24 +445,19 @@ describe('never leaked, never forbidden columns, old paths unchanged', () => {
 
   test('the stage 2 code names no column missing in production', () => {
     const src = readFileSync(join(import.meta.dirname, '..', 'api/admin.ts'), 'utf8');
-    const stage2 = src.slice(src.indexOf('// Stage 2: grant, revoke and re-activate'), src.indexOf('async function handleLogin('));
+    const stage2 = src.slice(src.indexOf('// Stage 2: grant, revoke and re-activate'), src.indexOf('async function handleUsers('));
     assert.ok(stage2.length > 1000);
     assert.doesNotMatch(stage2, /createdAt|updatedAt|createdBy|usedAt|select\('\*'\)/);
   });
 
-  test('the old login refuses a granted admin (username player-<id>), even with the right PIN', async () => {
+  test('stage 6: no old login for anyone, granted or classic admin: 404, no token', async () => {
     const { activationCode } = (await grant({ username: 'test-player-2', role: 'ADMIN' })).body;
     await activate(activationCode, 'pin-player-2');
-    const r = await call('POST', 'login', { body: { action: 'login', username: 'player-60', password: 'pin-player-2' } });
-    assert.equal(r.statusCode, 401);
-    assert.deepEqual(r.body, { message: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
-  });
-
-  test('the old login of a classic admin still works (12-hour token since stage 5)', async () => {
-    const r = await call('POST', 'login', { body: { action: 'login', username: 'Omar', password: 'omar-pass' } });
-    assert.equal(r.statusCode, 200);
-    const c = verifyAdminToken(r.body.token);
-    assert.equal(c.exp - c.iat, 12 * 3600);
+    for (const [username, password] of [['player-60', 'pin-player-2'], ['Omar', 'omar-pass']]) {
+      const r = await call('POST', 'login', { body: { action: 'login', username, password } });
+      assert.equal(r.statusCode, 404, username);
+      assert.equal(r.body?.token, undefined);
+    }
   });
 
   test('the code: 8 letters from the safe alphabet, shown as XXXX-XXXX', async () => {

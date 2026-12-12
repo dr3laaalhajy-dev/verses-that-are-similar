@@ -375,23 +375,13 @@ describe('player login endpoint', () => {
 });
 
 describe('admin login endpoint', () => {
-  test('generic failure, locked after 5, counted apart from the player login', async () => {
-    const missing = await adminLogin({ username: 'ghost', password: 'nope' });
-    const wrong = await adminLogin({ username: 'boss', password: 'nope' });
-    assert.equal(missing.statusCode, 401);
-    assert.deepEqual(missing.body, wrong.body);
-    assert.deepEqual(wrong.body, { message: LOGIN_FAILED_MESSAGE });
-    for (let i = 0; i < 4; i++) await adminLogin({ username: 'boss', password: 'nope' });
-    const locked = await adminLogin({ username: 'boss', password: 'admin-pass' });
-    assert.equal(locked.statusCode, 429);
-    assert.equal(locked.body.message, 'محاولات كثيرة، حاول بعد 10 دقائق');
-    assert.equal((await login({ username: 'alice', password: 'right-pass' })).statusCode, 200);
-  });
-
-  test('the right password logs in', async () => {
+  // Stage 6: the old username/password admin login is gone. Admins sign in with their PIN from
+  // their own player account (player-login, throttled the same way: tests/admin-stage2.test.ts).
+  test('gone: 404, nothing counted, no token', async () => {
     const r = await adminLogin({ username: 'boss', password: 'admin-pass', loginDeviceId: DEV_A });
-    assert.equal(r.statusCode, 200);
-    assert.ok(r.body.token);
+    assert.equal(r.statusCode, 404);
+    assert.equal(r.body?.token, undefined);
+    assert.equal((await login({ username: 'alice', password: 'right-pass' })).statusCode, 200);
   });
 });
 
@@ -431,11 +421,11 @@ describe('app: login device id', () => {
   });
 
   const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-  test('sent with the player and admin login', () => {
+  test('sent with the player login and the admin PIN login', () => {
     const app = read('src/contexts/AppContext.tsx');
     assert.match(app, /action: 'login',\s*username: cleanIdentifier,\s*password: cleanPassword,\s*\.\.\.loginDeviceField\(\)/);
-    const admin = read('src/components/Admin/AdminLogin.tsx');
-    assert.match(admin, /action: 'login',\s*username: cleanUsername,\s*password,\s*\.\.\.loginDeviceField\(\)/);
+    const admin = read('src/components/Settings/AdminAccessScreen.tsx');
+    assert.match(admin, /\.\.\.loginDeviceField\(\)/);
   });
   test('never cleared on logout or account deletion', () => {
     for (const p of ['src/contexts/AppContext.tsx', 'src/components/Settings/SettingsView.tsx']) {

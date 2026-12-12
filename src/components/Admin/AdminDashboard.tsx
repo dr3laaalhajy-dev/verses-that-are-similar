@@ -38,15 +38,6 @@ interface Challenge {
   correctText?: string;
 }
 
-interface Admin {
-  id: number;
-  username: string;
-  name?: string;
-  isSuperAdmin: boolean;
-  role?: string;
-  canManageUsers?: boolean;
-}
-
 interface PlayerUser {
   id: number;
   name: string;
@@ -628,7 +619,6 @@ export default function AdminDashboard({
   onBackHome 
 }: AdminDashboardProps) {
   const [challenges, setChallenges] = useState<Challenge[]>([]);
-  const [admins, setAdmins] = useState<Admin[]>([]);
   const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'notifications'>('STANDARD');
   
   // App Version Control state
@@ -749,10 +739,8 @@ export default function AdminDashboard({
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
-  const [adminLoading, setAdminLoading] = useState(false);
   const [isSavingChallenge, setIsSavingChallenge] = useState(false);
   const [isDeletingChallenge, setIsDeletingChallenge] = useState(null as number | null);
-  const [isDeletingAdmin, setIsDeletingAdmin] = useState(null as number | null);
 
   // Active permission state for Co-Founder to allow real-time instant sync
   const [activeCanManageUsers, setActiveCanManageUsers] = useState<boolean>(() => {
@@ -770,8 +758,8 @@ export default function AdminDashboard({
   // Founder by role only (the server reads the role from the admins table).
   const isCurrentUserFounder = adminRole === 'FOUNDER';
   const isCurrentUserCoFounder = adminRole === 'CO_FOUNDER';
-  const isRegularAdmin = adminRole === 'ADMIN' || (!isCurrentUserFounder && !isCurrentUserCoFounder);
-  const canSeeAdminsTab = !isRegularAdmin && (isCurrentUserFounder || isCurrentUserCoFounder);
+  // Stage 6: the admins tab holds only the founder's permissions panel.
+  const canSeeAdminsTab = isCurrentUserFounder;
   const canManageUsersTab = isCurrentUserFounder || (isCurrentUserCoFounder && !!activeCanManageUsers);
   const canManageTestersTab = isCurrentUserFounder || isCurrentUserCoFounder;
 
@@ -970,7 +958,6 @@ export default function AdminDashboard({
 
   const [isTogglingBlock, setIsTogglingBlock] = useState<number | null>(null);
   const [isDeletingUser, setIsDeletingUser] = useState<number | null>(null);
-  const [isTogglingPermission, setIsTogglingPermission] = useState<number | null>(null);
 
   useEffect(() => {
     if (systemSettings) {
@@ -1063,16 +1050,10 @@ export default function AdminDashboard({
     }
   };
 
-  // Password change states
-  const [changingPasswordAdmin, setChangingPasswordAdmin] = useState<Admin | null>(null);
-  const [newPasswordVal, setNewPasswordVal] = useState('');
-  const [isChangingPassword, setIsChangingPassword] = useState(false);
-  
   // Body scroll lock when any admin modal is open
   useEffect(() => {
     const isAnyModalOpen = Boolean(
       isPreviewUpdateModalOpen ||
-      changingPasswordAdmin ||
       editingUser ||
       resetPasswordUser
     );
@@ -1086,7 +1067,6 @@ export default function AdminDashboard({
     };
   }, [
     isPreviewUpdateModalOpen,
-    changingPasswordAdmin,
     editingUser,
     resetPasswordUser
   ]);
@@ -1200,7 +1180,7 @@ export default function AdminDashboard({
     };
 
     const handleStorage = (e: StorageEvent) => {
-      if (e.key === 'quran_admin_perm_updated_at' || e.key === 'quran_admin_can_manage_users') {
+      if (e.key === 'quran_admin_can_manage_users') {
         checkMyPermissions();
       }
     };
@@ -1219,39 +1199,10 @@ export default function AdminDashboard({
 
   useEffect(() => {
     fetchChallenges();
-    if (canSeeAdminsTab) {
-      fetchAdmins();
-    }
     if (canManageUsersTab) {
       fetchUsers();
     }
-  }, [canSeeAdminsTab, canManageUsersTab]);
-
-  const fetchAdmins = async () => {
-    setAdminLoading(true);
-    try {
-      const res = await fetch('/api/admin?action=manage', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      if (!res.ok) throw new Error('Failed to fetch admins');
-      const data = await res.json();
-      setAdmins(data);
-      if (currentAdminId) {
-        const me = data.find((a: any) => a.id === currentAdminId);
-        if (me && typeof me.canManageUsers === 'boolean') {
-          setActiveCanManageUsers(me.canManageUsers);
-          localStorage.setItem('quran_admin_can_manage_users', String(me.canManageUsers));
-          onPermissionsUpdated?.(me.canManageUsers);
-        }
-      }
-    } catch (err: any) {
-      console.error(err);
-    } finally {
-      setAdminLoading(false);
-    }
-  };
+  }, [canManageUsersTab]);
 
   const fetchChallenges = async () => {
     try {
@@ -1453,59 +1404,6 @@ export default function AdminDashboard({
     });
   };
 
-  const handleChangePasswordSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!changingPasswordAdmin || !newPasswordVal.trim()) return;
-    setIsChangingPassword(true);
-    try {
-      const res = await fetch('/api/admin', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          action: 'change-password',
-          id: changingPasswordAdmin.id,
-          newPassword: newPasswordVal
-        })
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'فشل تغيير كلمة المرور');
-
-      showAlert('نجاح', data.message || 'تم تغيير كلمة المرور بنجاح');
-      setChangingPasswordAdmin(null);
-      setNewPasswordVal('');
-    } catch (err: any) {
-      showAlert('خطأ', err.message);
-    } finally {
-      setIsChangingPassword(false);
-    }
-  };
-
-  const handleDeleteAdmin = async (id: number) => {
-    showConfirm('تأكيد الحذف', 'هل أنت متأكد من حذف هذا المشرف؟', async () => {
-      setIsDeletingAdmin(id);
-      try {
-        const res = await fetch(`/api/admin?action=manage&id=${id}`, {
-          method: 'DELETE',
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.message || 'فشل حذف المشرف');
-        }
-        fetchAdmins();
-      } catch (err: any) {
-        showAlert('خطأ', err.message);
-      } finally {
-        setIsDeletingAdmin(null);
-      }
-    });
-  };
-
   const fetchUsers = async (searchVal = '') => {
     if (!canManageUsersTab) return;
     setUsersLoading(true);
@@ -1676,39 +1574,6 @@ export default function AdminDashboard({
       showAlert('خطأ', err.message);
     } finally {
       setIsResettingPassword(false);
-    }
-  };
-
-  const handleToggleCoFounderUserPermission = async (targetAdmin: Admin) => {
-    if (!isFounderAlaa) return;
-    const nextVal = !targetAdmin.canManageUsers;
-    setIsTogglingPermission(targetAdmin.id);
-    try {
-      const res = await fetch('/api/admin?action=toggle-user-permission', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          action: 'toggle-user-permission',
-          adminId: targetAdmin.id,
-          canManageUsers: nextVal
-        })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'فشل تغيير الصلاحية');
-      setAdmins(prev => prev.map(a => a.id === targetAdmin.id ? { ...a, canManageUsers: nextVal } : a));
-      try {
-        localStorage.setItem('quran_admin_perm_updated_at', Date.now().toString());
-      } catch {
-        // ignore
-      }
-      showAlert('نجاح', data.message);
-    } catch (err: any) {
-      showAlert('خطأ', err.message);
-    } finally {
-      setIsTogglingPermission(null);
     }
   };
 
@@ -2097,13 +1962,6 @@ export default function AdminDashboard({
                       <Shield className="w-4 h-4" />
                       <span>المشرفين والصلاحيات</span>
                     </div>
-                    {admins.length > 0 && (
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
-                        activeTab === 'admins' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                      }`}>
-                        {admins.length}
-                      </span>
-                    )}
                   </button>
                 )}
 
@@ -4594,146 +4452,6 @@ export default function AdminDashboard({
             {/* Admin rights granted to player accounts (founder only; the server checks again) */}
             {adminRole === 'FOUNDER' && <AdminPermissionsPanel token={token} />}
 
-            {/* Admins List */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {adminLoading ? (
-                <div className="col-span-full py-10 text-center text-slate-400 font-bold">جاري تحميل المشرفين...</div>
-              ) : admins
-                  .filter(admin => {
-                    // Admins granted to a player account are managed in the section above.
-                    if (/^player-\d+$/i.test(admin.username || '')) return false;
-                    const isThisFounder = admin.role === 'FOUNDER';
-                    if (isThisFounder && !isCurrentUserFounder) return false;
-                    return true;
-                  })
-                  .map(admin => {
-                const isThisFounder = admin.role === 'FOUNDER';
-                const isThisCoFounder = admin.role === 'CO_FOUNDER';
-                
-                // Permission checks
-                const canDeleteThisAdmin = !isThisFounder && (isCurrentUserFounder || (isCurrentUserCoFounder && !isThisCoFounder));
-                const canChangeThisPassword = isCurrentUserFounder || (isCurrentUserCoFounder && !isThisFounder && !isThisCoFounder);
-
-                return (
-                  <motion.div
-                    key={admin.id}
-                    layout
-                    className={`bg-white p-6 rounded-[2rem] border shadow-sm flex flex-col justify-between gap-4 transition-all ${
-                      isThisFounder 
-                        ? 'border-amber-300 ring-2 ring-amber-100 bg-gradient-to-br from-amber-50/40 via-white to-white' 
-                        : isThisCoFounder
-                          ? 'border-indigo-200 ring-1 ring-indigo-50 bg-gradient-to-br from-indigo-50/20 via-white to-white'
-                          : 'border-slate-200'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-4 w-full">
-                      <div className="flex items-center gap-4 min-w-0">
-                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
-                          isThisFounder ? 'bg-amber-100 text-amber-600 shadow-sm' : isThisCoFounder ? 'bg-indigo-100 text-indigo-600 shadow-sm' : 'bg-brand-emerald/10 text-brand-emerald'
-                        }`}>
-                          {isThisFounder ? <Crown className="w-6 h-6 text-amber-600" /> : isThisCoFounder ? <Shield className="w-6 h-6 text-indigo-600" /> : <Users className="w-6 h-6 text-brand-emerald" />}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="font-black text-slate-800 text-base flex items-center gap-2 flex-wrap">
-                            <span>{admin.name || admin.username}</span>
-                            <span className="text-xs text-brand-emerald font-mono font-bold bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-100" dir="ltr">
-                              {admin.username.startsWith('@') ? admin.username : `@${admin.username}`}
-                            </span>
-                            {isThisFounder && (
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-black border border-amber-200">
-                                المؤسس
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] mt-0.5">
-                            {isThisFounder ? (
-                              <span className="text-amber-600 font-black inline-flex items-center gap-1"><Crown className="w-3.5 h-3.5 shrink-0" /> صلاحيات كاملة (محمي)</span>
-                            ) : isThisCoFounder ? (
-                              <span className="text-indigo-600 font-bold inline-flex items-center gap-1"><Shield className="w-3.5 h-3.5 shrink-0" /> مساعد مؤسس</span>
-                            ) : (
-                              <span className="text-slate-400 font-bold">مشرف محتوى عادي</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {/* Change Password Button */}
-                        {canChangeThisPassword && (
-                          <button
-                            onClick={() => {
-                              setChangingPasswordAdmin(admin);
-                              setNewPasswordVal('');
-                            }}
-                            title="تغيير كلمة المرور لهذا المشرف"
-                            className="p-3 text-slate-400 hover:text-brand-emerald hover:bg-brand-emerald/10 transition-colors bg-slate-50 rounded-xl"
-                          >
-                            <KeyRound className="w-4 h-4" />
-                          </button>
-                        )}
-
-                        {/* Delete Button or Protected Lock */}
-                        {isThisFounder ? (
-                          <div 
-                            title="حساب المؤسس محمي تماماً ولا يمكن حذفه"
-                            className="p-3 text-amber-500 bg-amber-50 rounded-xl cursor-not-allowed border border-amber-200/50"
-                          >
-                            <Lock className="w-4 h-4" />
-                          </div>
-                        ) : canDeleteThisAdmin ? (
-                          <button
-                            onClick={() => handleDeleteAdmin(admin.id)}
-                            disabled={isDeletingAdmin !== null}
-                            title="حذف هذا المشرف"
-                            className="p-3 text-slate-300 hover:text-red-500 hover:bg-red-50 transition-colors bg-slate-50 rounded-xl disabled:opacity-30"
-                          >
-                            {isDeletingAdmin === admin.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                          </button>
-                        ) : (
-                          <div 
-                            title="ليس لديك صلاحية لحذف هذا المشرف"
-                            className="p-3 text-slate-200 bg-slate-50 rounded-xl cursor-not-allowed"
-                          >
-                            <Lock className="w-4 h-4" />
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Co-Founder Users Management Permission Toggle (Founder Alaa only) */}
-                    {isThisCoFounder && isFounderAlaa && (
-                      <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3 bg-slate-50/80 -mx-6 -mb-6 p-4 rounded-b-[2rem]">
-                        <div className="flex flex-col text-right">
-                          <span className="text-xs font-black text-slate-700">صلاحية إدارة المستخدمين:</span>
-                          <span className="text-[10px] text-slate-400 font-bold">
-                            {admin.canManageUsers ? 'متاح له تعديل وحظر وحذف اللاعبين' : 'محجوب عن إدارة المستخدمين'}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleCoFounderUserPermission(admin)}
-                          disabled={isTogglingPermission === admin.id}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 shrink-0 shadow-xs ${
-                            admin.canManageUsers 
-                              ? 'bg-emerald-500 text-white shadow-emerald-500/20 hover:bg-emerald-600' 
-                              : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                          }`}
-                        >
-                          {isTogglingPermission === admin.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : admin.canManageUsers ? (
-                            <>مفعلة <Check className="w-3.5 h-3.5 shrink-0" /></>
-                          ) : (
-                            <>معطلة <X className="w-3.5 h-3.5 shrink-0" /></>
-                          )}
-                        </button>
-                      </div>
-                    )}
-                  </motion.div>
-                );
-              })}
-            </div>
-
           </div>
         ) : (
           <div className="py-20 text-center bg-white rounded-3xl border border-dashed border-slate-200 p-8 shadow-sm">
@@ -4743,70 +4461,6 @@ export default function AdminDashboard({
         )}
       </main>
       </div>
-
-      {/* Change Password Modal */}
-      <AnimatePresence>
-        {changingPasswordAdmin && (
-          <div className="fixed inset-0 z-[1000] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white rounded-[2rem] p-8 max-w-md w-full shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto"
-            >
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-brand-emerald/10 flex items-center justify-center text-brand-emerald">
-                    <KeyRound className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h4 className="font-black text-slate-800 text-lg">تعديل كلمة المرور</h4>
-                    <p className="text-xs text-slate-400 font-bold">للمشرف: {changingPasswordAdmin.username}</p>
-                  </div>
-                </div>
-                <button 
-                  onClick={() => setChangingPasswordAdmin(null)}
-                  className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <form onSubmit={handleChangePasswordSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-black text-slate-600 mb-2">كلمة المرور الجديدة</label>
-                  <input
-                    type="password"
-                    value={newPasswordVal}
-                    onChange={(e) => setNewPasswordVal(e.target.value)}
-                    placeholder="أدخل كلمة المرور الجديدة (4 أحرف فأكثر)"
-                    className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold outline-none focus:border-brand-emerald transition-all"
-                    required
-                    minLength={4}
-                    autoFocus
-                  />
-                </div>
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="submit"
-                    disabled={isChangingPassword || !newPasswordVal.trim()}
-                    className="flex-1 py-3.5 bg-brand-emerald text-white rounded-2xl font-black text-sm shadow-lg shadow-brand-emerald/20 hover:bg-brand-emerald/90 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
-                  >
-                    {isChangingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : 'حفظ كلمة المرور'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setChangingPasswordAdmin(null)}
-                    className="px-6 py-3.5 bg-slate-100 text-slate-600 rounded-2xl font-black text-sm hover:bg-slate-200 transition-all"
-                  >
-                    إلغاء
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
 
       {/* Edit User Modal */}
       <AnimatePresence>
