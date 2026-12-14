@@ -1,3 +1,4 @@
+import { compareAdminUsersList } from './_lib/ranking.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
 import bcrypt from 'bcryptjs';
@@ -787,29 +788,45 @@ async function handleChangePin(req: VercelRequest, res: VercelResponse) {
 async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
   if (req.method === 'GET') {
     const search = String(req.query.search || '').trim();
-    const baseQuery = () => supabaseAdmin
+    const isMissingScoreCol = (err: any) => {
+      if (!err) return false;
+      const code = String(err.code || '');
+      const text = `${err.message || ''} ${err.details || ''} ${err.hint || ''}`;
+      return (code === '42703' || code === 'PGRST204' || /column/i.test(text)) && text.includes('scoreUpdatedAt');
+    };
+    const coreCols = 'id, name, username, points, cups, isBlocked, activeFrame, seerahCompleted, generalCompleted, quranCompleted, createdAt, updatedAt';
+    const makeBaseQuery = (withScoreCol: boolean) => supabaseAdmin
       .from('players')
-      .select('id, name, username, points, cups, isBlocked, activeFrame, seerahCompleted, generalCompleted, quranCompleted, createdAt, updatedAt')
+      .select(withScoreCol ? `${coreCols}, scoreUpdatedAt` : coreCols)
       .order('cups', { ascending: false })
       .order('points', { ascending: false })
-      .order('createdAt', { ascending: false });
+      .order('updatedAt', { ascending: true })
+      .order('createdAt', { ascending: true })
+      .order('id', { ascending: true });
 
     let players: any[] | null = null;
     let error: any = null;
     if (search) {
       // Separate escaped .ilike() searches instead of a string-built .or(); re-sorted like the base query
       try {
-        players = (await searchContains(baseQuery, ['name', 'username'], search)).sort((a, b) =>
-          (Number(b.cups) || 0) - (Number(a.cups) || 0)
-          || (Number(b.points) || 0) - (Number(a.points) || 0)
-          || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
-        );
+        try {
+          players = (await searchContains(() => makeBaseQuery(true), ['name', 'username'], search)).sort(compareAdminUsersList);
+        } catch (innerErr: any) {
+          if (isMissingScoreCol(innerErr)) {
+            players = (await searchContains(() => makeBaseQuery(false), ['name', 'username'], search)).sort(compareAdminUsersList);
+          } else {
+            throw innerErr;
+          }
+        }
       } catch (e: any) {
         error = e;
       }
     } else {
-      const r = await baseQuery();
-      players = r.data;
+      let r = await makeBaseQuery(true);
+      if (r.error && isMissingScoreCol(r.error)) {
+        r = await makeBaseQuery(false);
+      }
+      players = Array.isArray(r.data) ? [...r.data].sort(compareAdminUsersList) : r.data;
       error = r.error;
     }
     if (error) {
@@ -859,12 +876,35 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
       if (parsedPoints !== undefined) updateData.points = parsedPoints;
       if (parsedCups !== undefined) updateData.cups = parsedCups;
 
-      const { data: updated, error: updateErr } = await supabaseAdmin
+      const scoreChangedByAdmin =
+        (parsedPoints !== undefined && Number(player.points ?? 0) !== parsedPoints) ||
+        (parsedCups !== undefined && Number(player.cups ?? 0) !== parsedCups);
+      if (scoreChangedByAdmin) {
+        const nowIso = new Date().toISOString();
+        updateData.updatedAt = nowIso;
+        updateData.scoreUpdatedAt = nowIso;
+      }
+
+      const selectCols = 'id, name, username, points, cups, isBlocked, activeFrame, seerahCompleted, generalCompleted, quranCompleted, createdAt, updatedAt';
+      let { data: updated, error: updateErr } = await supabaseAdmin
         .from('players')
         .update(updateData)
         .eq('id', player.id)
-        .select('id, name, username, points, cups, isBlocked, activeFrame, seerahCompleted, generalCompleted, quranCompleted, createdAt, updatedAt')
+        .select(selectCols)
         .single();
+
+      if (updateErr && 'scoreUpdatedAt' in updateData) {
+        const text = `${updateErr.message || ''} ${updateErr.details || ''}`;
+        if (updateErr.code === '42703' || updateErr.code === 'PGRST204' || text.includes('scoreUpdatedAt')) {
+          const { scoreUpdatedAt: _omit, ...fallbackPatch } = updateData;
+          ({ data: updated, error: updateErr } = await supabaseAdmin
+            .from('players')
+            .update(fallbackPatch)
+            .eq('id', player.id)
+            .select(selectCols)
+            .single());
+        }
+      }
 
       if (updateErr) {
         console.error('[Admin update-info error]:', updateErr);

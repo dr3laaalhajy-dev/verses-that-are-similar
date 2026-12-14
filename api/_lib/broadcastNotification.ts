@@ -1,4 +1,5 @@
 import { getFirebaseMessaging } from './firebaseAdmin.js';
+import { getTargetPlayerDeviceTokens, unbindPlayerDeviceTokens } from './playerDeviceTokens.js';
 import { supabaseAdmin } from './supabaseAdmin.js';
 
 export function resolveFullUrl(pathOrUrl?: string | null): string | null {
@@ -119,65 +120,66 @@ export async function broadcastNotification({
     }
   }
 
-  // 2. Strict Deduplication by Token string AND by User ID
+  // 2. Targeted vs Global Token Lookup & Strict Deduplication
   const uniqueTokensSet = new Set<string>();
   const seenUserIds = new Set<string>();
   const staleTokenIds = new Set<string>();
 
   try {
-    let tokenQuery = supabaseAdmin
-      .from('device_tokens')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    // إذا كان الإشعار موجهاً لمستخدمين محددين، نقوم بجلب التوكنز التابعة لهم فقط
     if (cleanReceiverIds && cleanReceiverIds.length > 0) {
-      tokenQuery = tokenQuery.in('user_id', cleanReceiverIds);
-    }
-
-    const { data: sbTokens, error: tokenErr } = await tokenQuery;
-
-    if (tokenErr) {
-      console.warn('[Broadcast] Error fetching tokens from Supabase:', tokenErr.message);
-    } else if (sbTokens && Array.isArray(sbTokens)) {
-      for (const t of sbTokens) {
-        const tokenVal = (t.token || t.fcm_token || t.device_token || '').trim();
-        
-        // Skip invalid / corrupted token strings
-        if (!tokenVal || tokenVal.length < 20) {
-          if (t.id) staleTokenIds.add(t.id);
-          continue;
-        }
-
-        const uId = t.user_id ? String(t.user_id).trim() : null;
-
-        // If this exact token is already in our set, this row is a duplicate
-        if (uniqueTokensSet.has(tokenVal)) {
-          if (t.id) staleTokenIds.add(t.id);
-          continue;
-        }
-
-        // If this user already has a newer token registered, mark this older one as stale
-        if (uId && seenUserIds.has(uId)) {
-          if (t.id) staleTokenIds.add(t.id);
-          continue;
-        }
-
-        if (uId) {
-          seenUserIds.add(uId);
-        }
-        uniqueTokensSet.add(tokenVal);
+      // Targeted notification: resolve player_device_tokens (+ fallback & valid UUID device_tokens)
+      const targetTokens = await getTargetPlayerDeviceTokens(cleanReceiverIds, supabaseAdmin);
+      for (const tok of targetTokens) {
+        uniqueTokensSet.add(tok);
       }
-    }
+    } else {
+      const { data: sbTokens, error: tokenErr } = await supabaseAdmin
+        .from('device_tokens')
+        .select('*')
+        .order('created_at', { ascending: false });
 
-    // Immediately remove duplicate/stale rows from Supabase
-    if (staleTokenIds.size > 0) {
-      const idsToDelete = Array.from(staleTokenIds);
-      try {
-        await supabaseAdmin.from('device_tokens').delete().in('id', idsToDelete);
-        console.log(`[Broadcast] Cleaned up ${idsToDelete.length} stale/duplicate device token records from Supabase.`);
-      } catch (delErr) {
-        console.warn('[Broadcast] Warning deleting stale tokens:', delErr);
+      if (tokenErr) {
+        console.warn('[Broadcast] Error fetching tokens from Supabase:', tokenErr.message);
+      } else if (sbTokens && Array.isArray(sbTokens)) {
+        for (const t of sbTokens) {
+          const tokenVal = (t.token || t.fcm_token || t.device_token || '').trim();
+
+          // Skip invalid / corrupted token strings
+          if (!tokenVal || tokenVal.length < 20) {
+            if (t.id) staleTokenIds.add(t.id);
+            continue;
+          }
+
+          const uId = t.user_id ? String(t.user_id).trim() : null;
+
+          // If this exact token is already in our set, this row is a duplicate
+          if (uniqueTokensSet.has(tokenVal)) {
+            if (t.id) staleTokenIds.add(t.id);
+            continue;
+          }
+
+          // If this user already has a newer token registered, mark this older one as stale
+          if (uId && seenUserIds.has(uId)) {
+            if (t.id) staleTokenIds.add(t.id);
+            continue;
+          }
+
+          if (uId) {
+            seenUserIds.add(uId);
+          }
+          uniqueTokensSet.add(tokenVal);
+        }
+      }
+
+      // Immediately remove duplicate/stale rows from Supabase
+      if (staleTokenIds.size > 0) {
+        const idsToDelete = Array.from(staleTokenIds);
+        try {
+          await supabaseAdmin.from('device_tokens').delete().in('id', idsToDelete);
+          console.log(`[Broadcast] Cleaned up ${idsToDelete.length} stale/duplicate device token records from Supabase.`);
+        } catch (delErr) {
+          console.warn('[Broadcast] Warning deleting stale tokens:', delErr);
+        }
       }
     }
   } catch (err) {
@@ -280,8 +282,7 @@ export async function broadcastNotification({
     if (invalidTokensToDelete.size > 0) {
       const invalidArray = Array.from(invalidTokensToDelete);
       try {
-        await supabaseAdmin.from('device_tokens').delete().in('token', invalidArray);
-        await supabaseAdmin.from('device_tokens').delete().in('fcm_token', invalidArray);
+        await unbindPlayerDeviceTokens(invalidArray, supabaseAdmin);
         console.log(`[Broadcast] Cleaned up ${invalidArray.length} unregistered FCM tokens.`);
       } catch (e) {
         console.warn('[Broadcast] Error deleting invalid FCM tokens:', e);

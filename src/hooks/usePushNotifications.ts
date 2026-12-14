@@ -4,6 +4,18 @@ import { requestFCMToken, unregisterFCMToken, onForegroundMessage } from '../ser
 import { cancelAdhkarNotifications, cancelOccasionsNotifications } from '../services/adhkarNotificationService';
 
 const DISABLED_KEY = 'quran_notifications_disabled';
+const syncedPlayerTokenKeys = new Set<string>();
+let attemptedWebTokenSync = false;
+
+function resolveNumericPlayerId(candidate?: string | null): string | null {
+  const c = String(candidate || '').trim();
+  if (/^\d+$/.test(c)) return c;
+  try {
+    const stored = typeof window !== 'undefined' ? localStorage.getItem('quran_player_id') : null;
+    if (stored && /^\d+$/.test(stored.trim())) return stored.trim();
+  } catch {}
+  return null;
+}
 
 export interface UsePushNotificationsReturn {
   fcmToken: string | null;
@@ -56,11 +68,12 @@ export function usePushNotifications(userId?: string | null, onNotificationRecei
     const cleanToken = (token || '').trim();
     if (!cleanToken) return;
 
-    const platform = overridePlatform || (typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ? 'mobile' : 'web');
+    const numericId = resolveNumericPlayerId(uId);
+    const platform = overridePlatform || (typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ? 'android' : 'web');
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(uId || '');
     const safeUserId = isUuid ? uId : null;
 
-    // 1. Save in Supabase with explicit upsert deduplication on token
+    // 1. Save in Supabase device_tokens with null uuid user_id (or UUID) so global broadcasts keep working
     try {
       let { error: sbError } = await supabase
         .from('device_tokens')
@@ -73,7 +86,6 @@ export function usePushNotifications(userId?: string | null, onNotificationRecei
         );
 
       if (sbError && (sbError.code === '42703' || sbError.code === 'PGRST204' || sbError.message?.includes('token'))) {
-        // Fallback: in case column is named 'fcm_token' in some migrations
         const retryRes = await supabase
           .from('device_tokens')
           .upsert(
@@ -90,28 +102,70 @@ export function usePushNotifications(userId?: string | null, onNotificationRecei
 
       if (sbError) {
         console.warn('[PushNotifications] Supabase save warn:', sbError.message);
-      } else {
-        console.log('[PushNotifications] Token saved to Supabase successfully via upsert.');
       }
     } catch (err) {
       console.warn('[PushNotifications] Supabase exception:', err);
     }
 
-    // 2. Fallback / Sync with API Route
+    // 2. Bind player_id <-> FCM token via server endpoint for targeted notifications
+    const targetPlayerOrUserId = numericId || (isUuid ? uId : null);
+    if (!targetPlayerOrUserId) return;
     try {
-      await fetch('/api/notifications/register-token', {
+      const res = await fetch('/api/notifications/register-token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: uId,
+          userId: targetPlayerOrUserId,
           fcmToken: cleanToken,
           platform
         })
-      }).catch(() => {});
-    } catch (apiErr) {
+      }).catch(() => null);
+      if (res?.ok) {
+        syncedPlayerTokenKeys.add(`${targetPlayerOrUserId}:${cleanToken}`);
+      }
+    } catch {
       // Ignore API fetch errors silently
     }
   }, []);
+
+  // Automatically re-bind an already-granted device token once the signed-in playerId is known
+  useEffect(() => {
+    if (typeof window === 'undefined' || !notificationsEnabled || permission !== 'granted') return;
+    try {
+      if (localStorage.getItem(DISABLED_KEY) === 'true') return;
+    } catch {}
+    const numericId = resolveNumericPlayerId(userId);
+    if (!numericId) return;
+
+    const tokenVal = (fcmToken || '').trim();
+    if (tokenVal && tokenVal.length >= 15) {
+      const syncKey = `${numericId}:${tokenVal}`;
+      if (syncedPlayerTokenKeys.has(syncKey)) return;
+      const platform = window.AndroidBridge
+        ? 'android'
+        : (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ? 'mobile' : 'web');
+      void saveTokenToDatabase(tokenVal, numericId, platform);
+      return;
+    }
+
+    // If web permission is already granted (e.g. after re-login where localStorage was cleared),
+    // silently retrieve the existing FCM token once and bind it to this player.
+    if (!window.AndroidBridge && isSupported && !attemptedWebTokenSync) {
+      attemptedWebTokenSync = true;
+      requestFCMToken()
+        .then((tok) => {
+          if (tok && tok.trim().length >= 15) {
+            const clean = tok.trim();
+            setFcmToken(clean);
+            try {
+              localStorage.setItem('fcm_device_token', clean);
+            } catch {}
+            void saveTokenToDatabase(clean, numericId);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [fcmToken, userId, permission, notificationsEnabled, isSupported, saveTokenToDatabase]);
 
   /**
    * Request permission from browser or native Android bridge and register device token

@@ -120,7 +120,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
     readMapRef.current = readMap;
   }, [readMap]);
 
-  const { permission, requestPermissionAndRegister, isLoading: isFCMRegistering } = usePushNotifications(userId);
+  const { permission, requestPermissionAndRegister, isLoading: isFCMRegistering } = usePushNotifications(currentUser?.id || userId);
 
   /**
    * Check whether an item is unread:

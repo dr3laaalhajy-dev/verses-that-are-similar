@@ -64,13 +64,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         // lastStreakDay / bestStreak are added when the database has them (08 SQL), so a broken
         // streak shows (and ranks) as 0; without them the stored streak is used as before.
-        const { data: players, error } = await selectWithStreakColumns(
-          'id, name, username, uniquePlayerId, points, cups, streak, seerahCompleted, generalCompleted, quranCompleted, activeFrame, equippedNameColor, isBlocked',
+        const isMissingScoreUpdatedCol = (err: any) => {
+          if (!err) return false;
+          const code = String(err.code || '');
+          const text = `${err.message || ''} ${err.details || ''} ${err.hint || ''}`;
+          return (code === '42703' || code === 'PGRST204' || /column/i.test(text)) && text.includes('scoreUpdatedAt');
+        };
+        const baseSelectCols =
+          'id, name, username, uniquePlayerId, points, cups, streak, seerahCompleted, generalCompleted, quranCompleted, activeFrame, equippedNameColor, isBlocked, createdAt, updatedAt';
+
+        let { data: players, error } = await selectWithStreakColumns(
+          `${baseSelectCols}, scoreUpdatedAt`,
           (columns) => supabaseAdmin
             .from('players')
             .select(columns)
-            .order('updatedAt', { ascending: false })
+            .order('updatedAt', { ascending: true })
         );
+        if (error && isMissingScoreUpdatedCol(error)) {
+          ({ data: players, error } = await selectWithStreakColumns(
+            baseSelectCols,
+            (columns) => supabaseAdmin
+              .from('players')
+              .select(columns)
+              .order('updatedAt', { ascending: true })
+          ));
+        }
 
         if (error) throw error;
         const today = streakDayOf();
@@ -101,6 +119,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               points: pPoints,
               cups: pCups,
               streak: pStreak,
+              scoreUpdatedAt: player.scoreUpdatedAt ?? null,
+              updatedAt: player.updatedAt ?? null,
+              createdAt: player.createdAt ?? null,
               ...(hasStreakColumns(player) ? { lastStreakDay: player.lastStreakDay ?? null } : {}),
               seerahCompleted: player.seerahCompleted,
               generalCompleted: player.generalCompleted,
@@ -305,13 +326,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (Object.keys(updateData).length > 0) {
-      updateData.updatedAt = new Date().toISOString();
-      const { data: updatedPlayer, error: updateErr } = await supabaseAdmin
+      const nowIso = new Date().toISOString();
+      updateData.updatedAt = nowIso;
+      const scoreOrStreakChanged =
+        updateData.points !== undefined ||
+        updateData.streak !== undefined ||
+        updateData.completedChallengeIds !== undefined;
+      if (scoreOrStreakChanged) {
+        updateData.scoreUpdatedAt = nowIso;
+      }
+
+      let { data: updatedPlayer, error: updateErr } = await supabaseAdmin
         .from('players')
         .update(updateData)
         .eq('id', player.id)
         .select()
         .single();
+
+      if (updateErr && 'scoreUpdatedAt' in updateData) {
+        const msg = `${updateErr.message || ''} ${updateErr.details || ''}`;
+        if (updateErr.code === '42703' || updateErr.code === 'PGRST204' || msg.includes('scoreUpdatedAt')) {
+          const { scoreUpdatedAt: _omit, ...fallbackPatch } = updateData;
+          ({ data: updatedPlayer, error: updateErr } = await supabaseAdmin
+            .from('players')
+            .update(fallbackPatch)
+            .eq('id', player.id)
+            .select()
+            .single());
+        }
+      }
 
       if (updateErr) {
         console.error('Supabase update player score error:', updateErr.message);

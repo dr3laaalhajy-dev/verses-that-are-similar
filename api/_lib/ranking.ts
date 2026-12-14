@@ -29,6 +29,10 @@ export interface LeaderboardUser {
   streak?: number;
   /** Last day the daily challenge counted (UTC), when the database has it (08 SQL). */
   lastStreakDay?: string | null;
+  /** Earliest-achieved score timestamp (ISO string or ms); earlier stays ranked higher on ties. */
+  scoreUpdatedAt?: string | number | null;
+  updatedAt?: string | number | null;
+  createdAt?: string | number | null;
   activeFrame?: string | null;
   equippedNameColor?: string | null;
   /** Preset picture (api/_lib/avatars.ts), null = first letter. */
@@ -36,6 +40,13 @@ export interface LeaderboardUser {
   seerahCompleted?: boolean;
   generalCompleted?: boolean;
   quranCompleted?: boolean;
+}
+
+function toTimestampMs(val: unknown): number | null {
+  if (val === undefined || val === null || val === '') return null;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  const parsed = Date.parse(String(val));
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 export function calculateHiddenRankingScore(
@@ -77,6 +88,49 @@ export function compareLeaderboardUsers(a: Partial<LeaderboardUser>, b: Partial<
   }
 
   // 4. Tie-breaker 3: totalPoints descending
-  return bPoints - aPoints;
+  if (bPoints !== aPoints) {
+    return bPoints - aPoints;
+  }
+
+  // 5. Tie-breaker 4: whoever reached this score FIRST (smaller timestamp) stays ranked higher
+  const aTime = toTimestampMs(a.scoreUpdatedAt ?? a.updatedAt ?? a.createdAt);
+  const bTime = toTimestampMs(b.scoreUpdatedAt ?? b.updatedAt ?? b.createdAt);
+  if (aTime !== null && bTime !== null && aTime !== bTime) {
+    return aTime - bTime;
+  }
+
+  // 6. Fallback deterministic tie-breaker: smaller account id first
+  const aId = Number(a.id);
+  const bId = Number(b.id);
+  if (Number.isFinite(aId) && Number.isFinite(bId) && aId !== bId) {
+    return aId - bId;
+  }
+
+  return 0;
+}
+
+/**
+ * Admin Users list comparator: cups DESC, points DESC, then earliest-achieved score holder first.
+ */
+export function compareAdminUsersList(a: any, b: any): number {
+  const cupDiff = (Number(b?.cups) || 0) - (Number(a?.cups) || 0);
+  if (cupDiff !== 0) return cupDiff;
+
+  const ptsDiff = (Number(b?.points) || 0) - (Number(a?.points) || 0);
+  if (ptsDiff !== 0) return ptsDiff;
+
+  const aTime = toTimestampMs(a?.scoreUpdatedAt ?? a?.updatedAt ?? a?.createdAt);
+  const bTime = toTimestampMs(b?.scoreUpdatedAt ?? b?.updatedAt ?? b?.createdAt);
+  if (aTime !== null && bTime !== null && aTime !== bTime) {
+    return aTime - bTime;
+  }
+
+  const aCreated = toTimestampMs(a?.createdAt);
+  const bCreated = toTimestampMs(b?.createdAt);
+  if (aCreated !== null && bCreated !== null && aCreated !== bCreated) {
+    return aCreated - bCreated;
+  }
+
+  return (Number(a?.id) || 0) - (Number(b?.id) || 0);
 }
 

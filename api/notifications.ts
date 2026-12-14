@@ -14,6 +14,10 @@ import {
   filterAdminNotificationHistory,
   isNotificationOwnedByAdmin,
 } from './_lib/notificationHistoryScope.js';
+import {
+  bindPlayerDeviceToken,
+  unbindPlayerDeviceTokens,
+} from './_lib/playerDeviceTokens.js';
 import { requirePlayer } from './_lib/playerSession.js';
 import { identifierMatchesPlayer, isEmptyClaim } from './_lib/playerAuth.js';
 const supabase = supabaseAdmin;
@@ -189,7 +193,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // 3. Register FCM Device Token
-    if (req.method === 'POST' && (action === 'register-token' || req.body?.fcmToken)) {
+    if (req.method === 'POST' && (action === 'register-token' || (!action && req.body?.fcmToken))) {
       const { userId, fcmToken, platform } = req.body || {};
       if (!fcmToken) {
         return res.status(400).json({ error: 'بيانات غير مكتملة', details: 'fcmToken is required' });
@@ -202,51 +206,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(403).json({ code: 'FORBIDDEN' });
       }
 
-      const cleanUser = String(isEmptyClaim(userId) ? tokenPlayer.id : userId).trim();
       const cleanToken = String(fcmToken).trim();
       const cleanPlatform = String(platform || 'web').trim();
 
       try {
-        // Upsert exclusively in Supabase with strict deduplication per user
-        try {
-          const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cleanUser);
-          const safeUserId = isUuid ? cleanUser : cleanUser;
-
-          // If a known user is registering a token, remove their older different tokens
-          if (safeUserId && safeUserId !== 'guest_user') {
-            await supabase
-              .from('device_tokens')
-              .delete()
-              .eq('user_id', safeUserId)
-              .neq('token', cleanToken);
-            await supabase
-              .from('device_tokens')
-              .delete()
-              .eq('user_id', safeUserId)
-              .neq('fcm_token', cleanToken);
-          }
-
-          let { error: sbErr } = await supabase
-            .from('device_tokens')
-            .upsert({
-              user_id: safeUserId,
-              token: cleanToken,
-              fcm_token: cleanToken,
-              platform: cleanPlatform
-            }, { onConflict: 'token' });
-
-          if (sbErr && (sbErr.code === '42703' || sbErr.code === 'PGRST204' || sbErr.message?.includes('token'))) {
-            await supabase
-              .from('device_tokens')
-              .upsert({
-                user_id: safeUserId,
-                fcm_token: cleanToken,
-                platform: cleanPlatform
-              }, { onConflict: 'fcm_token' });
-          }
-        } catch (sbErr: any) {
-          console.warn('[Notifications] Supabase token upsert warning:', sbErr?.message);
-        }
+        await bindPlayerDeviceToken(
+          {
+            playerId: tokenPlayer.id,
+            token: cleanToken,
+            platform: cleanPlatform,
+            rawUserId: isEmptyClaim(userId) ? String(tokenPlayer.id) : String(userId).trim(),
+          },
+          supabase
+        );
 
         return res.status(200).json({ success: true, message: 'Device token registered successfully' });
       } catch (err: any) {
@@ -268,8 +240,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       try {
         if (cleanToken) {
-          await supabase.from('device_tokens').delete().eq('token', cleanToken);
-          await supabase.from('device_tokens').delete().eq('fcm_token', cleanToken);
+          await unbindPlayerDeviceTokens([cleanToken], supabase);
         }
         return res.status(200).json({ success: true, message: 'Device token unregistered successfully' });
       } catch (err: any) {

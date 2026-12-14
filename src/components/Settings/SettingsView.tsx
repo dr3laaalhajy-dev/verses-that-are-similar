@@ -114,7 +114,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     requestPermissionAndRegister: requestPushPermission,
     disableNotifications: disablePushNotifications,
     isLoading: isPushLoading,
-  } = usePushNotifications(playerUsername || playerName);
+  } = usePushNotifications(
+    app?.playerId
+      ? String(app.playerId)
+      : (typeof window !== 'undefined' ? localStorage.getItem('quran_player_id') : null)
+  );
 
   const handleLogoutClick = () => {
     setShowLogoutConfirmModal(true);

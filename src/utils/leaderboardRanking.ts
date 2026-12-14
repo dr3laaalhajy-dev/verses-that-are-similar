@@ -16,6 +16,7 @@ export const TROPHY_WEIGHT = 20;
 export const STREAK_WEIGHT = 5;
 
 export interface LeaderboardUser {
+  id?: number;
   name: string;
   username?: string | null;
   totalPoints: number;
@@ -25,11 +26,21 @@ export interface LeaderboardUser {
   points?: number;
   cups?: number;
   streak?: number;
+  scoreUpdatedAt?: string | number | null;
+  updatedAt?: string | number | null;
+  createdAt?: string | number | null;
   activeFrame?: string | null;
   equippedNameColor?: string | null;
   seerahCompleted?: boolean;
   generalCompleted?: boolean;
   quranCompleted?: boolean;
+}
+
+function toTimestampMs(val: unknown): number | null {
+  if (val === undefined || val === null || val === '') return null;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  const parsed = Date.parse(String(val));
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 /**
@@ -51,7 +62,7 @@ export function calculateHiddenRankingScore(
 
 /**
  * Comparator function to sort leaderboard users according to the weighted score algorithm
- * and tie-breaker rules.
+ * and tie-breaker rules (earliest to reach the score stays ahead until surpassed).
  */
 export function compareLeaderboardUsers(a: Partial<LeaderboardUser>, b: Partial<LeaderboardUser>): number {
   const aPoints = a.totalPoints ?? a.points ?? 0;
@@ -81,6 +92,24 @@ export function compareLeaderboardUsers(a: Partial<LeaderboardUser>, b: Partial<
   }
 
   // 4. Tie-breaker 3: totalPoints descending
-  return bPoints - aPoints;
+  if (bPoints !== aPoints) {
+    return bPoints - aPoints;
+  }
+
+  // 5. Tie-breaker 4: whoever reached this score FIRST stays ranked higher
+  const aTime = toTimestampMs(a.scoreUpdatedAt ?? a.updatedAt ?? a.createdAt);
+  const bTime = toTimestampMs(b.scoreUpdatedAt ?? b.updatedAt ?? b.createdAt);
+  if (aTime !== null && bTime !== null && aTime !== bTime) {
+    return aTime - bTime;
+  }
+
+  // 6. Final deterministic tie-breaker: smaller account id first
+  const aId = Number(a.id);
+  const bId = Number(b.id);
+  if (Number.isFinite(aId) && Number.isFinite(bId) && aId !== bId) {
+    return aId - bId;
+  }
+
+  return 0;
 }
 

@@ -1168,7 +1168,19 @@ async function grantRoomReward(targetId: number, cups: number, points: number): 
       const updateData: any = {};
       if (cups > 0) updateData.cups = (p.cups || 0) + cups;
       if (points > 0) updateData.points = (p.points || 0) + points;
-      const { error: writeError } = await supabaseAdmin.from('players').update(updateData).eq('id', targetId);
+      if (cups > 0 || points > 0) {
+        const nowIso = new Date().toISOString();
+        updateData.updatedAt = nowIso;
+        updateData.scoreUpdatedAt = nowIso;
+      }
+      let { error: writeError } = await supabaseAdmin.from('players').update(updateData).eq('id', targetId);
+      if (writeError && 'scoreUpdatedAt' in updateData) {
+        const msg = `${writeError.message || ''} ${writeError.details || ''}`;
+        if (writeError.code === '42703' || writeError.code === 'PGRST204' || msg.includes('scoreUpdatedAt')) {
+          const { scoreUpdatedAt: _omit, ...fallbackPatch } = updateData;
+          ({ error: writeError } = await supabaseAdmin.from('players').update(fallbackPatch).eq('id', targetId));
+        }
+      }
       if (writeError) throw writeError;
       return 'ok';
     } catch (e: any) {
