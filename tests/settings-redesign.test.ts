@@ -10,6 +10,13 @@ import { join } from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  FONT_SIZE_LABELS,
+  normalizeUserPreferences,
+  shouldAcceptIncomingInvite,
+  shouldBroadcastPresence,
+  shouldShowDailyAyah,
+} from '../src/lib/userPreferences.ts';
+import {
   SettingsMenu,
   SettingsSubPage,
   SETTINGS_APP_VERSION,
@@ -41,6 +48,22 @@ function makeProps(overrides: Partial<SettingsMenuProps> = {}) {
     name: 'لاعب',
     username: 'player1',
     uniqueId: 'MT-ABCDE',
+    idCopied: false,
+    onCopyUniqueId: () => calls.push('copy-id'),
+    darkMode: false,
+    onToggleDarkMode: () => calls.push('toggle-dark'),
+    fontSize: 'medium',
+    onChangeFontSize: (s) => calls.push(`font:${s}`),
+    showDailyAyah: true,
+    onToggleDailyAyah: () => calls.push('toggle-ayah'),
+    receiveInvites: true,
+    onToggleReceiveInvites: () => calls.push('toggle-invites'),
+    showOnlineStatus: true,
+    onToggleShowOnlineStatus: () => calls.push('toggle-online'),
+    installSub: undefined,
+    onInstallApp: () => calls.push('install'),
+    rateSub: undefined,
+    onOpenRateApp: () => calls.push('rate'),
     pushGranted: false,
     pushLoading: false,
     pushHint: null,
@@ -67,13 +90,23 @@ describe('settings main list', () => {
     assert.deepEqual(rowIds(props), [
       'profile', 'password', 'blocked',
       'frames', 'certificates',
-      'notifications', 'guide',
+      'darkMode', 'fontSize', 'dailyAyah',
+      'receiveInvites', 'showOnlineStatus',
+      'notifications', 'guide', 'install', 'rate',
       'privacy', 'terms',
       'logout', 'delete',
     ]);
     const out = html(props);
     let at = 0;
-    for (const label of ['الحساب', 'إنجازاتك', 'التطبيق', 'القانونية', `متين، الإصدار ${SETTINGS_APP_VERSION}`]) {
+    for (const label of [
+      'الحساب',
+      'إنجازاتك',
+      'المظهر والعرض',
+      'الخصوصية واللعب',
+      'التطبيق',
+      'القانونية',
+      `متين، الإصدار ${SETTINGS_APP_VERSION}`,
+    ]) {
       const i = out.indexOf(label, at);
       assert.ok(i >= at, label);
       at = i;
@@ -200,7 +233,7 @@ describe('administration', () => {
 
   test('the admin row for an admin session opens the admin screen', () => {
     const { props, calls } = makeProps({ showAdminRow: true });
-    assert.deepEqual(rowIds(props).slice(5, 8), ['notifications', 'guide', 'admin']);
+    assert.deepEqual(rowIds(props).slice(10, 15), ['notifications', 'guide', 'install', 'rate', 'admin']);
     assert.ok(html(props).includes('لوحة الإدارة'));
     byAttr(SettingsMenu(props), 'data-settings-row', 'admin')[0].props.onClick();
     assert.deepEqual(calls, ['admin']);
@@ -247,7 +280,8 @@ describe('notifications switch', () => {
   test('on when granted, off otherwise; tapping calls the toggle', () => {
     for (const granted of [true, false]) {
       const { props, calls } = makeProps({ pushGranted: granted });
-      const sw = byAttr(SettingsMenu(props), 'role', 'switch')[0];
+      const sw = byAttr(SettingsMenu(props), 'data-settings-row', 'notifications')[0];
+      assert.equal(sw.props.role, 'switch');
       assert.equal(sw.props['aria-checked'], granted);
       sw.props.onClick();
       assert.deepEqual(calls, ['toggle-push']);
@@ -256,7 +290,7 @@ describe('notifications switch', () => {
 
   test('disabled while loading', () => {
     const { props } = makeProps({ pushLoading: true });
-    const sw = byAttr(SettingsMenu(props), 'role', 'switch')[0];
+    const sw = byAttr(SettingsMenu(props), 'data-settings-row', 'notifications')[0];
     assert.equal(sw.props.disabled, true);
     assert.ok(html(props).includes('جاري التفعيل...'));
   });
@@ -275,6 +309,83 @@ describe('notifications switch', () => {
     assert.match(VIEW, /const isPushGranted = pushPermission === 'granted';/);
     assert.match(VIEW, /pushLoading=\{isPushLoading\}/);
     assert.match(VIEW, /pushHint=\{pushHint \|\| \(isPushGranted \? null : SETTINGS_IPHONE_PUSH_HINT\)\}/);
+  });
+});
+
+describe('user preferences, one-tap copy, install, and rate controls', () => {
+  test('one-tap copy uniqueId button triggers copy callback and reflects copied status', () => {
+    const { props, calls } = makeProps({ idCopied: false });
+    const tree = SettingsMenu(props);
+    const copyBtn = byAttr(tree, 'data-settings-copy-id')[0];
+    assert.equal(copyBtn.type, 'button');
+    assert.equal(copyBtn.props['aria-label'], 'نسخ معرف اللاعب');
+    copyBtn.props.onClick();
+    assert.deepEqual(calls, ['copy-id']);
+
+    const copiedHtml = html(makeProps({ idCopied: true }).props);
+    assert.ok(copiedHtml.includes('تم النسخ'));
+    assert.ok(copiedHtml.includes('تم نسخ معرف اللاعب'));
+  });
+
+  test('appearance and privacy switches toggle and update aria-checked state', () => {
+    for (const [rowId, propKey, callName] of [
+      ['darkMode', 'darkMode', 'toggle-dark'],
+      ['dailyAyah', 'showDailyAyah', 'toggle-ayah'],
+      ['receiveInvites', 'receiveInvites', 'toggle-invites'],
+      ['showOnlineStatus', 'showOnlineStatus', 'toggle-online'],
+    ] as const) {
+      for (const flag of [true, false]) {
+        const { props, calls } = makeProps({ [propKey]: flag });
+        const sw = byAttr(SettingsMenu(props), 'data-settings-row', rowId)[0];
+        assert.equal(sw.props.role, 'switch');
+        assert.equal(sw.props['aria-checked'], flag);
+        sw.props.onClick();
+        assert.deepEqual(calls, [callName]);
+      }
+    }
+  });
+
+  test('font size segmented selector renders three Arabic sizes and calls onChangeFontSize', () => {
+    assert.deepEqual(FONT_SIZE_LABELS.map((o) => o.label), ['صغير', 'متوسط', 'كبير']);
+    const { props, calls } = makeProps({ fontSize: 'large' });
+    const tree = SettingsMenu(props);
+    const largeBtn = byAttr(tree, 'data-font-size-option', 'large')[0];
+    const smallBtn = byAttr(tree, 'data-font-size-option', 'small')[0];
+    assert.equal(largeBtn.props['aria-checked'], true);
+    assert.equal(smallBtn.props['aria-checked'], false);
+    smallBtn.props.onClick();
+    assert.deepEqual(calls, ['font:small']);
+  });
+
+  test('install and rate rows trigger their handlers', () => {
+    const { props, calls } = makeProps();
+    const tree = SettingsMenu(props);
+    byAttr(tree, 'data-settings-row', 'install')[0].props.onClick();
+    byAttr(tree, 'data-settings-row', 'rate')[0].props.onClick();
+    assert.deepEqual(calls, ['install', 'rate']);
+  });
+
+  test('normalizeUserPreferences defaults and privacy/daily ayah predicates', () => {
+    const def = normalizeUserPreferences(undefined);
+    assert.equal(def.darkMode, false);
+    assert.equal(def.fontSize, 'medium');
+    assert.equal(shouldAcceptIncomingInvite(def), true);
+    assert.equal(shouldBroadcastPresence(def), true);
+    assert.equal(shouldShowDailyAyah(def), true);
+
+    const custom = normalizeUserPreferences({
+      darkMode: true,
+      fontSize: 'large',
+      receiveInvites: false,
+      showOnlineStatus: false,
+      showDailyAyah: false,
+    });
+    assert.equal(custom.darkMode, true);
+    assert.equal(custom.fontSize, 'large');
+    assert.equal(shouldAcceptIncomingInvite(custom), false);
+    assert.equal(shouldBroadcastPresence(custom), false);
+    assert.equal(shouldShowDailyAyah(custom), false);
+    assert.equal(normalizeUserPreferences({ fontSize: 'giant' }).fontSize, 'medium');
   });
 });
 

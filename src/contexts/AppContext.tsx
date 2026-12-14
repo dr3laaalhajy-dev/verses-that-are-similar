@@ -16,6 +16,13 @@ import { ADMIN_SESSION_ENDED_MESSAGE, installAdminSessionGuard } from '../lib/ad
 import { fetchBlockedPlayers, isInviteFromBlocked, type BlockedPlayer } from '../lib/playerBlocks';
 import { clearLocalStorageKeepingLoginDevice, loginDeviceField } from '../lib/loginDevice';
 import { loginRetryUntil as retryUntilFromAnswer } from '../lib/loginCountdown';
+import {
+  applyDocumentPreferences,
+  normalizeUserPreferences,
+  shouldAcceptIncomingInvite,
+  shouldBroadcastPresence,
+  type UserPreferences,
+} from '../lib/userPreferences';
 import { quranData } from '../services/QuranRepository';
 import { HADITHS, Hadith } from '../services/HadithRepository';
 import {
@@ -944,15 +951,59 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [pageTurnDirection, setPageTurnDirection] = useState<'next' | 'prev'>('next');
   const [selectedHadith, setSelectedHadith] = useState<Hadith | null>(null);
 
-  const [librarySettings, setLibrarySettings] = useState<{ darkMode: boolean;[key: string]: any }>(() => {
+  const [librarySettings, setLibrarySettings] = useState<UserPreferences>(() => {
     try {
       const saved = localStorage.getItem('quran_mushaf_settings');
-      if (saved) return JSON.parse(saved);
-      return { darkMode: false };
+      return normalizeUserPreferences(saved ? JSON.parse(saved) : undefined);
     } catch {
-      return { darkMode: false };
+      return normalizeUserPreferences(undefined);
     }
   });
+  const receiveInvitesRef = useRef<boolean>(shouldAcceptIncomingInvite(librarySettings));
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<any>(null);
+  const [isPwaInstalled, setIsPwaInstalled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      Boolean((window.navigator as any)?.standalone)
+    );
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    const handleAppInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setIsPwaInstalled(true);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = useCallback(async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
+    if (!deferredInstallPrompt || typeof deferredInstallPrompt.prompt !== 'function') {
+      return 'unavailable';
+    }
+    try {
+      await deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      setDeferredInstallPrompt(null);
+      if (choice?.outcome === 'accepted') {
+        setIsPwaInstalled(true);
+        return 'accepted';
+      }
+      return 'dismissed';
+    } catch {
+      return 'unavailable';
+    }
+  }, [deferredInstallPrompt]);
 
   const [isExitModalOpen, setIsExitModalOpen] = useState(false);
   const [isResignModalOpen, setIsResignModalOpen] = useState(false);
@@ -1857,12 +1908,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   useEffect(() => {
-    localStorage.setItem('quran_mushaf_settings', JSON.stringify(librarySettings));
-    if (librarySettings.darkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
+    const normalized = normalizeUserPreferences(librarySettings);
+    receiveInvitesRef.current = shouldAcceptIncomingInvite(normalized);
+    if (!receiveInvitesRef.current) {
+      setIncomingRoomInvite(null);
     }
+    localStorage.setItem('quran_mushaf_settings', JSON.stringify(normalized));
+    applyDocumentPreferences(normalized);
   }, [librarySettings]);
   const [currentPage, setCurrentPage] = useState<number>(() => {
     try {
@@ -4748,6 +4800,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 playerUsername
               ].filter(Boolean) as string[];
               friendsRealtimeService.subscribeToInvites(identifiers, (invite) => {
+                if (!shouldAcceptIncomingInvite({ receiveInvites: receiveInvitesRef.current })) return;
                 const myName = (playerName || '').trim().toLowerCase();
                 const myUser = (playerUsername || '').trim().toLowerCase().replace(/^@+/, '');
                 const hostN = (invite.hostName || '').trim().toLowerCase();
@@ -4792,8 +4845,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [room?.id]);
 
   // Realtime Presence Setup
+  const showOnlineStatus = shouldBroadcastPresence(librarySettings);
   useEffect(() => {
-    if (!playerName && !playerUsername) {
+    if ((!playerName && !playerUsername) || !showOnlineStatus) {
       friendsRealtimeService.stopPresence();
       return;
     }
@@ -4823,7 +4877,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       name: playerName,
       activeFrame: userAchievement
     });
-  }, [playerName, playerUsername, uniquePlayerId, playerId, userAchievement]);
+  }, [playerName, playerUsername, uniquePlayerId, playerId, userAchievement, showOnlineStatus]);
 
   // Consolidated Root Global Room Invites Listener (Depends ONLY on user identifier)
   useEffect(() => {
@@ -4839,6 +4893,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const unsubscribeInvites = friendsRealtimeService.subscribeToInvites(
       identifiers,
       (invite) => {
+        if (!shouldAcceptIncomingInvite({ receiveInvites: receiveInvitesRef.current })) return;
         // Ignore invites sent by self
         const myName = (playerName || '').trim().toLowerCase();
         const myUser = (playerUsername || '').trim().toLowerCase().replace(/^@+/, '');
@@ -7695,6 +7750,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     selectedAdhkarCategoryId, setSelectedAdhkarCategoryId,
     adhkarProgress, setAdhkarProgress,
     librarySettings, setLibrarySettings,
+    canInstallPwa: Boolean(deferredInstallPrompt),
+    isPwaInstalled,
+    handleInstallPwa,
     isLibrarySettingsOpen: isSettingsOpen, setIsLibrarySettingsOpen: setIsSettingsOpen,
     isSettingsOpen, setIsSettingsOpen,
     router,

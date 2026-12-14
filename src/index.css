@@ -58,6 +58,18 @@
     overflow-x: clip;
     -webkit-overflow-scrolling: touch;
   }
+
+  html[data-font-size='small'] {
+    font-size: 14.5px;
+  }
+
+  html[data-font-size='medium'] {
+    font-size: 16px;
+  }
+
+  html[data-font-size='large'] {
+    font-size: 17.5px;
+  }
   
   body {
     @apply bg-brand-sand text-slate-900 font-sans selection:bg-brand-emerald/10;

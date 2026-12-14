@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import DailyAyah from '../DailyAyah';
+import { shouldShowDailyAyah } from '../../lib/userPreferences';
 import { PullToRefresh } from '../PullToRefresh';
 import QuranZoomViewer from '../QuranZoomViewer';
 import { NotificationBell } from '../NotificationBell';
@@ -325,7 +326,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
       )}
 
       {/* Daily Ayah Section (Below Header) - Only visible on Home Page */}
-      {app.view === 'home' && !app.showScores && <DailyAyah />}
+      {app.view === 'home' && !app.showScores && shouldShowDailyAyah(app.librarySettings) && <DailyAyah />}
 
       {/* Login / register gate for a visitor (not shown in the admin screen) */}
       <WelcomeGate />

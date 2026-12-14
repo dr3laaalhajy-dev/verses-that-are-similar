@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useApp } from '../../contexts/AppContext';
 import { clearPlayerSession, logoutPlayerSession, savePlayerSession } from '../../lib/playerSession';
@@ -22,8 +22,19 @@ import {
   Smartphone,
   Download,
   Trash2,
-  Gem
+  Gem,
+  Share2
 } from 'lucide-react';
+import {
+  copyTextToClipboard,
+  normalizeUserPreferences,
+  RATING_LABELS,
+  shouldAcceptIncomingInvite,
+  shouldBroadcastPresence,
+  shouldShowDailyAyah,
+  type FontSizeOption,
+  type UserPreferences,
+} from '../../lib/userPreferences';
 import { usePushNotifications } from '../../hooks/usePushNotifications';
 import { router } from '../../services/router';
 import { supabase } from '../../services/supabase';
@@ -226,9 +237,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
   const [showDeletePass, setShowDeletePass] = useState(false);
 
+  // Preferences, one-tap copy, install & rate modals
+  const [copiedUniqueId, setCopiedUniqueId] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [showInstallModal, setShowInstallModal] = useState(false);
+  const [showRateModal, setShowRateModal] = useState(false);
+  const prefs = normalizeUserPreferences(app.librarySettings);
+  const [ratingInput, setRatingInput] = useState<number>(() => prefs.appRating ?? 5);
+  const [ratingNote, setRatingNote] = useState<string>(() => prefs.appRatingNote ?? '');
+  const [ratingSaved, setRatingSaved] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
   // Body scroll lock when confirmation modals are open
   useEffect(() => {
-    if (showUsernameConfirmModal || showDeleteAccountModal) {
+    if (showUsernameConfirmModal || showDeleteAccountModal || showInstallModal || showRateModal) {
       document.body.classList.add('overflow-hidden');
     } else {
       document.body.classList.remove('overflow-hidden');
@@ -236,7 +263,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     return () => {
       document.body.classList.remove('overflow-hidden');
     };
-  }, [showUsernameConfirmModal, showDeleteAccountModal]);
+  }, [showUsernameConfirmModal, showDeleteAccountModal, showInstallModal, showRateModal]);
 
   // Handle Profile Update Submission
   const handleSaveProfileClick = (e: React.FormEvent) => {
@@ -482,6 +509,55 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, [page, hasAdminSession]);
   const uniquePlayerId = app?.uniquePlayerId || localStorage.getItem('quran_unique_player_id');
 
+  const updatePreference = (patch: Partial<UserPreferences>) => {
+    app.setLibrarySettings?.((prev: UserPreferences) =>
+      normalizeUserPreferences({ ...prev, ...patch }),
+    );
+  };
+
+  const handleCopyUniqueId = async () => {
+    if (!uniquePlayerId) return;
+    const ok = await copyTextToClipboard(uniquePlayerId);
+    if (!ok) return;
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    setCopiedUniqueId(true);
+    copyTimerRef.current = setTimeout(() => setCopiedUniqueId(false), 2000);
+  };
+
+  const handleInstallClick = async () => {
+    if (app.canInstallPwa && app.handleInstallPwa) {
+      const outcome = await app.handleInstallPwa();
+      if (outcome === 'accepted') return;
+    }
+    setShowInstallModal(true);
+  };
+
+  const handleOpenRateModal = () => {
+    setRatingSaved(false);
+    setRatingInput(prefs.appRating ?? 5);
+    setRatingNote(prefs.appRatingNote ?? '');
+    setShowRateModal(true);
+  };
+
+  const handleSubmitRating = (e: React.FormEvent) => {
+    e.preventDefault();
+    updatePreference({
+      appRating: ratingInput,
+      appRatingNote: ratingNote.trim(),
+    });
+    setRatingSaved(true);
+  };
+
+  const installRowSub = app.isPwaInstalled
+    ? 'التطبيق مثبّت على جهازك'
+    : app.canInstallPwa
+      ? 'جاهز للتثبيت المباشر على جهازك'
+      : 'إضافة متين إلى الشاشة الرئيسية';
+
+  const rateRowSub = prefs.appRating
+    ? `تقييمك المحفوظ: ${prefs.appRating} من 5 — شكراً لمشاركتك`
+    : 'شاركنا تقييمك وملاحظاتك';
+
   return (
     <motion.div
       key="settings"
@@ -498,11 +574,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             name={nameInput || playerName || 'المستخدم'}
             username={(playerUsername || '').replace(/^@+/, '')}
             uniqueId={uniquePlayerId}
+            idCopied={copiedUniqueId}
+            onCopyUniqueId={handleCopyUniqueId}
+            darkMode={Boolean(prefs.darkMode)}
+            onToggleDarkMode={() => updatePreference({ darkMode: !prefs.darkMode })}
+            fontSize={prefs.fontSize}
+            onChangeFontSize={(size: FontSizeOption) => updatePreference({ fontSize: size })}
+            showDailyAyah={shouldShowDailyAyah(prefs)}
+            onToggleDailyAyah={() => updatePreference({ showDailyAyah: !shouldShowDailyAyah(prefs) })}
+            receiveInvites={shouldAcceptIncomingInvite(prefs)}
+            onToggleReceiveInvites={() => updatePreference({ receiveInvites: !shouldAcceptIncomingInvite(prefs) })}
+            showOnlineStatus={shouldBroadcastPresence(prefs)}
+            onToggleShowOnlineStatus={() => updatePreference({ showOnlineStatus: !shouldBroadcastPresence(prefs) })}
             pushGranted={isPushGranted}
             pushLoading={isPushLoading}
             pushHint={pushHint || (isPushGranted ? null : SETTINGS_IPHONE_PUSH_HINT)}
             showAdminRow={hasAdminSession}
             adminRowSub={adminRowSubtitle(adminStatus)}
+            installSub={installRowSub}
+            onInstallApp={handleInstallClick}
+            rateSub={rateRowSub}
+            onOpenRateApp={handleOpenRateModal}
             onOpenPage={openPage}
             onToggleNotifications={handleNotificationsToggle}
             onOpenGuide={() => setIsGuideOpen(true)}
@@ -1060,6 +1152,195 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   >
                     إلغاء وتراجع
                   </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ================================================= */}
+      {/* INSTALL APP MODAL                                 */}
+      {/* ================================================= */}
+      <AnimatePresence>
+        {showInstallModal && (
+          <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md overflow-y-auto">
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0, y: 12 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.92, opacity: 0, y: 12 }}
+              className="bg-white dark:bg-[#181D21] rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl border border-[#e7e0cc] dark:border-zinc-800 text-right relative"
+            >
+              <button
+                type="button"
+                onClick={() => setShowInstallModal(false)}
+                aria-label="إغلاق"
+                className="absolute top-4 left-4 w-8 h-8 rounded-full bg-[#faf8f2] dark:bg-zinc-800 text-[#57534e] dark:text-zinc-300 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-11 h-11 rounded-2xl bg-[#e0f2fe] text-[#0369a1] flex items-center justify-center shrink-0">
+                  <Smartphone className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-bold text-[#1c1917] dark:text-zinc-100">تثبيت تطبيق متين</h3>
+                  <p className="text-xs text-[#78716c] dark:text-zinc-400">
+                    {app.isPwaInstalled ? 'التطبيق مثبّت ويعمل بوضع التطبيق المستقل' : 'وصول أسرع وتجربة تطبيق متكاملة'}
+                  </p>
+                </div>
+              </div>
+
+              {app.isPwaInstalled ? (
+                <div className="p-3.5 rounded-2xl bg-[#d1fae5]/60 dark:bg-emerald-950/40 border border-[#a7f3d0] dark:border-emerald-800/50 text-xs text-[#065f46] dark:text-emerald-300 font-bold mb-4 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>التطبيق مثبّت بالفعل على جهازك.</span>
+                </div>
+              ) : (
+                <div className="space-y-2.5 mb-4 text-xs leading-relaxed text-[#44403c] dark:text-zinc-300">
+                  <div className="p-3 rounded-2xl bg-[#faf8f2] dark:bg-zinc-900 border-[0.5px] border-[#e7e0cc] dark:border-zinc-800">
+                    <b className="block text-[#1c1917] dark:text-zinc-100 mb-1">لأجهزة الآيفون والآيباد (Safari)</b>
+                    <span>اضغط على زر المشاركة في أسفل المتصفح، ثم اختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen).</span>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-[#faf8f2] dark:bg-zinc-900 border-[0.5px] border-[#e7e0cc] dark:border-zinc-800">
+                    <b className="block text-[#1c1917] dark:text-zinc-100 mb-1">لأجهزة الأندرويد والكمبيوتر</b>
+                    <span>افتح قائمة المتصفح ثم اختر «تثبيت التطبيق» لتشغيل متين كتطبيق مستقل.</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                {onOpenDownloadApp && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowInstallModal(false);
+                      onOpenDownloadApp();
+                    }}
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-[#064e3b] hover:bg-[#065f46] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>تطبيق الأندرويد والوصول المبكر</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowInstallModal(false)}
+                  className="py-2.5 px-4 rounded-xl bg-[#f5f5f4] dark:bg-zinc-800 text-[#1c1917] dark:text-zinc-200 text-xs font-bold cursor-pointer"
+                >
+                  حسناً
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ================================================= */}
+      {/* RATE & FEEDBACK MODAL                             */}
+      {/* ================================================= */}
+      <AnimatePresence>
+        {showRateModal && (
+          <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md overflow-y-auto">
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0, y: 12 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.92, opacity: 0, y: 12 }}
+              className="bg-white dark:bg-[#181D21] rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl border border-[#e7e0cc] dark:border-zinc-800 text-right relative"
+            >
+              <button
+                type="button"
+                onClick={() => setShowRateModal(false)}
+                aria-label="إغلاق"
+                className="absolute top-4 left-4 w-8 h-8 rounded-full bg-[#faf8f2] dark:bg-zinc-800 text-[#57534e] dark:text-zinc-300 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-11 h-11 rounded-2xl bg-[#fef3c7] text-[#b45309] flex items-center justify-center shrink-0">
+                  <Star className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-bold text-[#1c1917] dark:text-zinc-100">تقييم تطبيق متين</h3>
+                  <p className="text-xs text-[#78716c] dark:text-zinc-400">رأيك يساعدنا في تحسين التطبيق وتطويره</p>
+                </div>
+              </div>
+
+              <form onSubmit={handleSubmitRating} className="space-y-4">
+                <div className="p-3.5 rounded-2xl bg-[#faf8f2] dark:bg-zinc-900 border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 text-center">
+                  <div className="flex items-center justify-center gap-2 mb-2" dir="ltr">
+                    {[1, 2, 3, 4, 5].map((starValue) => {
+                      const active = starValue <= ratingInput;
+                      return (
+                        <button
+                          key={starValue}
+                          type="button"
+                          onClick={() => {
+                            setRatingInput(starValue);
+                            setRatingSaved(false);
+                          }}
+                          aria-label={`تقييم ${starValue} من 5`}
+                          className="p-1.5 rounded-xl hover:bg-[#fef3c7]/60 dark:hover:bg-zinc-800 transition-transform active:scale-90 cursor-pointer"
+                        >
+                          <Star
+                            className={`w-7 h-7 transition-colors ${
+                              active ? 'text-[#d97706] fill-[#f59e0b]' : 'text-[#d6d3d1] dark:text-zinc-700'
+                            }`}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs font-bold text-[#064e3b] dark:text-emerald-400">
+                    {RATING_LABELS[ratingInput] || ''} ({ratingInput} / 5)
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#57534e] dark:text-zinc-300 mb-1.5">
+                    ملاحظات أو اقتراحات (اختياري)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={ratingNote}
+                    onChange={(e) => {
+                      setRatingNote(e.target.value);
+                      setRatingSaved(false);
+                    }}
+                    placeholder="اكتب اقتراحك أو الميزة التي تود إضافتها..."
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-[#faf8f2] dark:bg-zinc-900 border border-[#e7e0cc] dark:border-zinc-700 text-xs text-[#1c1917] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#064e3b]/30"
+                  />
+                </div>
+
+                {ratingSaved && (
+                  <div
+                    role="status"
+                    className="p-3 rounded-2xl bg-[#d1fae5]/70 dark:bg-emerald-950/40 border border-[#a7f3d0] dark:border-emerald-800/50 text-xs font-bold text-[#065f46] dark:text-emerald-300 flex items-center gap-2"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>شكراً لك! تم حفظ تقييمك ({ratingInput} من 5).</span>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="submit"
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-[#064e3b] hover:bg-[#065f46] text-white text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    حفظ التقييم
+                  </button>
+                  {app.handleShareApp && (
+                    <button
+                      type="button"
+                      onClick={() => app.handleShareApp?.()}
+                      className="py-2.5 px-3.5 rounded-xl bg-[#fef3c7] hover:bg-[#fde68a] text-[#92400e] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>مشاركة متين</span>
+                    </button>
+                  )}
                 </div>
               </form>
             </motion.div>
