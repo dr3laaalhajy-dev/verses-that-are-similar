@@ -196,63 +196,62 @@ export const RoomInviteModal: React.FC<RoomInviteModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs overflow-y-auto" dir="rtl">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-xs overflow-y-auto" dir="rtl">
         <motion.div
-          initial={{ opacity: 0, scale: 0.9, y: 20 }}
+          initial={{ opacity: 0, scale: 0.96, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.9, y: 20 }}
-          className="relative w-full max-w-sm max-h-[90vh] overflow-y-auto bg-white dark:bg-[#151518] rounded-3xl shadow-2xl border-2 border-amber-400/50 dark:border-amber-500/30 text-center p-5 sm:p-6 space-y-4"
+          exit={{ opacity: 0, scale: 0.96, y: 12 }}
+          className="relative w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-white dark:bg-obsidian-900 rounded-[20px] shadow-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 text-center p-5 space-y-4 text-[#1c1917] dark:text-regalGold-100"
         >
-          {/* Animated Glow Icon */}
-          <div className="relative mx-auto w-16 h-16 sm:w-20 sm:h-20 flex items-center justify-center">
-            <div className="absolute inset-0 rounded-full bg-amber-400/20 animate-ping" />
-            <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-lg transform -rotate-3">
-              <Swords className="w-8 h-8" />
+          {/* Pastel Icon Badge */}
+          <div className="relative mx-auto w-14 h-14 flex items-center justify-center">
+            <div className="w-14 h-14 rounded-[16px] bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-400/25 text-[#92400e] dark:text-amber-300 flex items-center justify-center">
+              <Swords className="w-7 h-7" aria-hidden="true" />
             </div>
           </div>
 
           <div className="space-y-1">
-            <span className="inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-700/60">
-              <Sparkles className="w-3 h-3 text-amber-500" />
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300">
+              <Sparkles className="w-3 h-3" aria-hidden="true" />
               <span>دعوة لتحدٍ مباشر</span>
             </span>
-            <h3 className="text-lg sm:text-xl font-black text-slate-800 dark:text-slate-100 pt-1">
-              اللاعب <span className="text-brand-emerald">{invite.hostName}</span> يدعوك لتحدٍ جماعي!
+            <h3 className="text-base sm:text-lg font-bold text-[#1c1917] dark:text-regalGold-100 pt-1 text-balance">
+              اللاعب <span className="text-[#064e3b] dark:text-holyEmerald-400">{invite.hostName}</span> يدعوك لتحدٍ جماعي
             </h3>
-            <p className="text-xs text-slate-400 font-bold">
+            <p className="text-xs text-[#78716c] dark:text-regalGold-300/75">
               {invite.roomName || 'غرفة التنافس القرآني'}
             </p>
           </div>
 
-          {/* 10-Second Countdown Visual Bar & Timer Badge */}
-          <div className="space-y-1.5 pt-1">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400 px-1">
+          {/* 10-Second Countdown Bar */}
+          <div className="space-y-1.5 pt-0.5">
+            <div className="flex items-center justify-between text-[11px] font-medium text-[#78716c] dark:text-regalGold-300/80 px-0.5">
               <span>مهلة الرد:</span>
-              <span className="font-mono font-black text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-md border border-amber-200 dark:border-amber-700/50 flex items-center gap-1">
-                <Clock className="w-3 h-3 text-amber-500 animate-pulse" />
+              <span className="font-mono font-bold text-[#92400e] dark:text-amber-300 bg-[#fef3c7] dark:bg-amber-500/15 px-2 py-0.5 rounded-md flex items-center gap-1 tabular-nums">
+                <Clock className="w-3 h-3" aria-hidden="true" />
                 <span>{timeLeft} ثوانٍ</span>
               </span>
             </div>
-            <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
+            <div className="w-full bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/15 rounded-full h-1.5 overflow-hidden">
               <div
-                className="bg-gradient-to-r from-amber-500 to-orange-500 h-full transition-all duration-1000 ease-linear rounded-full"
+                className="bg-[#064e3b] dark:bg-holyEmerald-500 h-full transition-all duration-1000 ease-linear rounded-full"
                 style={{ width: `${Math.max(0, (timeLeft / 10) * 100)}%` }}
               />
             </div>
           </div>
 
-          {/* Room Details Badge */}
-          <div className="bg-slate-50 dark:bg-slate-900/60 p-3 rounded-2xl border border-slate-150 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 space-y-1">
-            <div className="flex items-center justify-between font-bold">
-              <span>نوع التحدي:</span>
-              <span className="font-black text-slate-900 dark:text-white">
+          {/* Room Details */}
+          <div className="bg-[#faf8f2] dark:bg-obsidian-850 rounded-[14px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15 text-xs">
+            <div className="px-3.5 py-2.5 flex items-center justify-between">
+              <span className="text-[#78716c] dark:text-regalGold-300/75">نوع التحدي</span>
+              <span className="font-bold text-[#1c1917] dark:text-regalGold-100">
                 {invite.gameMode === 'COMPLETION' ? 'إكمال الآيات' : invite.gameMode === 'SURAH' ? 'تحدي السور' : 'المتشابهات القرآنية'}
               </span>
             </div>
             {invite.roomCode && (
-              <div className="flex items-center justify-between font-bold text-[11px] text-slate-400">
-                <span>رمز الغرفة:</span>
-                <span className="font-mono font-black text-amber-700 dark:text-amber-300">
+              <div className="px-3.5 py-2.5 flex items-center justify-between">
+                <span className="text-[#78716c] dark:text-regalGold-300/75">رمز الغرفة</span>
+                <span className="font-mono font-bold text-[#92400e] dark:text-amber-300 tabular-nums">
                   {invite.roomCode}
                 </span>
               </div>
@@ -261,44 +260,46 @@ export const RoomInviteModal: React.FC<RoomInviteModalProps> = ({
 
           {/* Error message banner if join fails */}
           {errorMessage && (
-            <div className="p-2.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-xl text-red-600 dark:text-red-400 text-xs font-bold flex items-center justify-center gap-1.5">
-              <AlertCircle className="w-4 h-4 shrink-0" />
+            <div className="p-2.5 bg-[#fee2e2] dark:bg-rose-500/15 border-[0.5px] border-[#fecaca] dark:border-rose-500/25 rounded-[12px] text-[#b91c1c] dark:text-rose-300 text-xs font-bold flex items-center justify-center gap-1.5">
+              <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{errorMessage}</span>
             </div>
           )}
 
           {/* Do Not Disturb Checkbox */}
-          <label className="flex items-center justify-center gap-2 pt-1 cursor-pointer select-none text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors">
+          <label className="flex items-center justify-center gap-2 py-1 cursor-pointer select-none text-[11px] font-medium text-[#78716c] dark:text-regalGold-300/75 hover:text-[#1c1917] dark:hover:text-regalGold-100 transition-colors">
             <input
               type="checkbox"
               checked={doNotDisturb}
               onChange={(e) => setDoNotDisturb(e.target.checked)}
-              className="w-3.5 h-3.5 rounded text-amber-600 focus:ring-amber-500 border-slate-300 dark:border-slate-700 cursor-pointer"
+              className="w-4 h-4 rounded accent-[#064e3b] border-[#e7e0cc] cursor-pointer"
             />
             <span>عدم استقبال دعوات من هذا اللاعب لمدة 5 دقائق</span>
           </label>
 
           {/* Action Buttons */}
-          <div className="flex items-center gap-2 pt-1">
+          <div className="flex items-center gap-2 pt-0.5">
             <button
+              type="button"
               onClick={handleAcceptInviteClick}
               disabled={isJoining}
-              className="flex-1 py-3 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white rounded-2xl text-xs sm:text-sm font-black shadow-lg transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="flex-1 py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 dark:hover:bg-holyEmerald-700 text-white rounded-[12px] text-xs sm:text-sm font-bold transition-colors active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {isJoining ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
               ) : (
-                <Play className="w-4 h-4" />
+                <Play className="w-4 h-4" aria-hidden="true" />
               )}
               <span>{isJoining ? 'جاري الانضمام...' : 'قبول التحدي'}</span>
             </button>
 
             <button
+              type="button"
               onClick={handleDeclineClick}
               disabled={isJoining}
-              className="py-3 px-5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-2xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1"
+              className="py-2.5 px-4 bg-[#faf8f2] hover:bg-[#f5f5f4] dark:bg-obsidian-850 dark:hover:bg-obsidian-800 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] dark:text-regalGold-200 rounded-[12px] text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1"
             >
-              <X className="w-3.5 h-3.5 text-slate-400" />
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
               <span>إلغاء</span>
             </button>
           </div>

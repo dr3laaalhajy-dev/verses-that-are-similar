@@ -228,32 +228,37 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto" dir="rtl">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-xs overflow-y-auto" dir="rtl">
         <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 15 }}
+          initial={{ opacity: 0, scale: 0.96, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 15 }}
-          className="relative w-full max-w-lg bg-white dark:bg-[#151518] rounded-3xl shadow-2xl border border-amber-200/40 dark:border-amber-500/20 overflow-hidden flex flex-col max-h-[88vh]"
+          exit={{ opacity: 0, scale: 0.96, y: 12 }}
+          className="relative w-full max-w-lg bg-[#fdfbf7] dark:bg-obsidian-950 rounded-[20px] shadow-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 overflow-hidden flex flex-col max-h-[88dvh] text-[#1c1917] dark:text-regalGold-100"
         >
           {/* Header */}
-          <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-gradient-to-r from-emerald-800/10 via-amber-500/5 to-transparent flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white flex items-center justify-center shadow-md">
-                <Users className="w-5 h-5" />
+          <div className="px-4 py-3.5 bg-white dark:bg-obsidian-900 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 flex items-center justify-between gap-2.5 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-10 h-10 rounded-[12px] bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 flex items-center justify-center shrink-0">
+                <Users className="w-5 h-5" aria-hidden="true" />
               </div>
-              <div className="text-right">
-                <h3 className="text-base sm:text-lg font-black text-slate-800 dark:text-slate-100">
+              <div className="text-right min-w-0">
+                <h3 className="text-base sm:text-lg font-bold text-[#1c1917] dark:text-regalGold-100 leading-tight truncate">
                   نظام الأصدقاء والتحديات
                 </h3>
                 {currentPlayer?.uniquePlayerId && (
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="text-[11px] text-slate-400 font-bold">معرّفك:</span>
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">معرّفك:</span>
                     <button
+                      type="button"
                       onClick={handleCopyMyId}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-700/60 text-amber-800 dark:text-amber-200 font-mono font-black text-xs hover:bg-amber-100 transition-all cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[7px] bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-500/25 text-[#92400e] dark:text-amber-300 font-mono font-bold text-[11px] hover:brightness-95 transition-all cursor-pointer"
                     >
                       <span>{currentPlayer.uniquePlayerId}</span>
-                      {copiedMyId ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3 text-amber-600" />}
+                      {copiedMyId ? (
+                        <Check className="w-3 h-3 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" />
+                      ) : (
+                        <Copy className="w-3 h-3" aria-hidden="true" />
+                      )}
                     </button>
                   </div>
                 )}
@@ -261,147 +266,163 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
             </div>
 
             <button
+              type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-all cursor-pointer"
+              aria-label="إغلاق نافذة الأصدقاء"
+              className="w-8 h-8 rounded-full bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] dark:text-regalGold-200 hover:text-[#1c1917] flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
-          {/* Search Bar */}
-          <div className="p-3 sm:p-4 pb-2">
-            <div className="relative">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => handleSearch(e.target.value)}
-                placeholder="ابحث بالمعرّف الفريد (مثال: MT-1A2B) أو الاسم..."
-                className="w-full pr-10 pl-10 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
-              />
-              <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
-              {isSearching && (
-                <Loader2 className="w-4 h-4 text-emerald-600 animate-spin absolute left-3.5 top-3" />
-              )}
-              {searchQuery && !isSearching && (
-                <button
-                  onClick={() => handleSearch('')}
-                  className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-500 flex items-center justify-center absolute left-3 top-2.5 cursor-pointer text-xs"
-                >
-                  ✕
-                </button>
-              )}
+          {/* Search Bar & Tabs */}
+          <div className="bg-white dark:bg-obsidian-900 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 shrink-0">
+            <div className="px-3.5 pt-3 pb-2">
+              <div className="relative flex items-center bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[12px] focus-within:bg-white dark:focus-within:bg-obsidian-900 focus-within:border-[#065f46] dark:focus-within:border-holyEmerald-400 focus-within:ring-2 focus-within:ring-[#064e3b]/10 transition-all">
+                <Search className="w-4 h-4 text-[#78716c] dark:text-regalGold-300/70 absolute right-3 pointer-events-none" aria-hidden="true" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => handleSearch(e.target.value)}
+                  placeholder="ابحث بالمعرّف الفريد (مثال: MT-1A2B) أو الاسم..."
+                  aria-label="ابحث عن صديق"
+                  className="w-full pr-9 pl-9 py-2.5 bg-transparent text-xs sm:text-sm font-medium text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#a8a29e] focus:outline-none"
+                />
+                {isSearching && (
+                  <Loader2 className="w-4 h-4 text-[#064e3b] dark:text-holyEmerald-400 animate-spin absolute left-3" aria-hidden="true" />
+                )}
+                {searchQuery && !isSearching && (
+                  <button
+                    type="button"
+                    onClick={() => handleSearch('')}
+                    aria-label="مسح البحث"
+                    className="w-6 h-6 rounded-full bg-white dark:bg-obsidian-800 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] flex items-center justify-center absolute left-2.5 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
 
-          {/* Tabs: "أصدقائي" and "الطلبات الواردة" */}
-          <div className="flex items-center px-4 border-b border-slate-150 dark:border-slate-800">
-            <button
-              onClick={() => setActiveTab('friends')}
-              className={`flex-1 py-3 text-xs sm:text-sm font-black border-b-2 transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                activeTab === 'friends'
-                  ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400'
-                  : 'border-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
-              }`}
-            >
-              <span>أصدقائي</span>
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
-                {shownFriends.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('requests')}
-              className={`flex-1 py-3 text-xs sm:text-sm font-black border-b-2 transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                activeTab === 'requests'
-                  ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400'
-                  : 'border-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
-              }`}
-            >
-              <span>الطلبات الواردة</span>
-              {shownIncoming.length > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-red-500 text-white font-black animate-pulse">
-                  {shownIncoming.length}
+            {/* Tabs */}
+            <div className="flex items-center px-3.5" role="tablist" aria-label="أقسام الأصدقاء">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'friends'}
+                onClick={() => setActiveTab('friends')}
+                className={`relative flex-1 py-2.5 text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                  activeTab === 'friends'
+                    ? 'text-[#064e3b] dark:text-holyEmerald-400 border-b-2 border-[#064e3b] dark:border-holyEmerald-400'
+                    : 'text-[#78716c] dark:text-regalGold-300/70 hover:text-[#1c1917] dark:hover:text-regalGold-100 border-b-2 border-transparent'
+                }`}
+              >
+                <span>أصدقائي</span>
+                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 tabular-nums">
+                  {shownFriends.length}
                 </span>
-              )}
-            </button>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'requests'}
+                onClick={() => setActiveTab('requests')}
+                className={`relative flex-1 py-2.5 text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                  activeTab === 'requests'
+                    ? 'text-[#064e3b] dark:text-holyEmerald-400 border-b-2 border-[#064e3b] dark:border-holyEmerald-400'
+                    : 'text-[#78716c] dark:text-regalGold-300/70 hover:text-[#1c1917] dark:hover:text-regalGold-100 border-b-2 border-transparent'
+                }`}
+              >
+                <span>الطلبات الواردة</span>
+                {shownIncoming.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-[#fee2e2] text-[#b91c1c] dark:bg-rose-500/20 dark:text-rose-300 tabular-nums">
+                    {shownIncoming.length}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* List Content */}
           <div className="p-3 sm:p-4 overflow-y-auto space-y-2.5 flex-1 min-h-[220px]">
-            {/* 1. If actively searching, show search results */}
+            {/* 1. Search Results */}
             {searchQuery.trim().length > 0 ? (
               <div>
-                <div className="text-[11px] font-bold text-slate-400 mb-2">نتائج البحث ({shownSearchResults.length})</div>
+                <div className="text-[11px] font-medium text-[#78716c] dark:text-regalGold-300/75 mb-1.5 mx-1 tabular-nums">
+                  نتائج البحث ({shownSearchResults.length})
+                </div>
                 {shownSearchResults.length === 0 ? (
-                  <div className="py-8 text-center text-slate-400 text-xs font-bold">
+                  <div className="py-8 text-center bg-white dark:bg-obsidian-900 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] dark:text-regalGold-300/70 text-xs font-medium">
                     لم يتم العثور على لاعبين مطابقين للبحث
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="bg-white dark:bg-obsidian-900 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
                     {shownSearchResults.map((player) => {
                       const isOnline = isPlayerOnline(player);
                       const isActioning = actionLoadingId === player.id;
                       return (
                         <div
                           key={player.id}
-                          className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 flex items-center justify-between gap-2.5 shadow-xs hover:border-emerald-300 transition-all"
+                          className="p-3 flex items-center justify-between gap-2.5 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors"
                         >
-                          {/* Player info (clickable to open profile) */}
-                          <div
+                          <button
+                            type="button"
                             onClick={() => onOpenPlayerProfile(player)}
-                            className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer"
+                            className="flex items-center gap-2.5 min-w-0 flex-1 text-right cursor-pointer"
                           >
                             <div className="relative shrink-0">
-                              <div className="w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-sm flex items-center justify-center shadow-xs">
+                              <div className="w-10 h-10 rounded-full overflow-hidden bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold text-sm flex items-center justify-center border-[0.5px] border-[#e7e0cc]">
                                 <PlayerAvatar avatarId={player.avatarId} name={player.name} />
                               </div>
-                              {/* Online Presence Indicator */}
                               <span
-                                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 ${
-                                  isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300 dark:bg-slate-600'
+                                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-obsidian-900 ${
+                                  isOnline ? 'bg-emerald-500' : 'bg-[#d6d3d1] dark:bg-obsidian-600'
                                 }`}
-                                title={isOnline ? '🟢 متصل الآن' : 'غير متصل'}
+                                title={isOnline ? 'متصل الآن' : 'غير متصل'}
                               />
                             </div>
 
                             <div className="text-right min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-black text-xs sm:text-sm text-slate-800 dark:text-slate-100 truncate">
-                                  {player.name}
-                                </span>
+                              <div className="font-bold text-xs sm:text-sm text-[#1c1917] dark:text-regalGold-100 truncate">
+                                {player.name}
                               </div>
-                              <div className="flex items-center gap-2 text-[10px] text-slate-400 font-bold mt-0.5">
+                              <div className="flex items-center gap-2 text-[10px] text-[#78716c] dark:text-regalGold-300/75 mt-0.5 flex-wrap">
                                 {player.uniquePlayerId && (
-                                  <span className="font-mono text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.2 rounded">
+                                  <span className="font-mono text-[#92400e] dark:text-amber-300 bg-[#fef3c7] dark:bg-amber-500/15 px-1.5 py-0.5 rounded-md">
                                     {player.uniquePlayerId}
                                   </span>
                                 )}
-                                <span>⭐️ {player.points || 0}</span>
+                                <span className="inline-flex items-center gap-0.5 tabular-nums">
+                                  <Star className="w-3 h-3 text-amber-500 fill-amber-500" aria-hidden="true" />
+                                  <span>{player.points || 0}</span>
+                                </span>
                               </div>
                             </div>
-                          </div>
+                          </button>
 
-                          {/* Action Button */}
                           <div className="shrink-0">
                             {player.status === 'ACCEPTED' ? (
-                              <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-black border border-emerald-200">
-                                <UserCheck className="w-3.5 h-3.5" />
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 text-[11px] font-bold">
+                                <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
                                 <span>صديق</span>
                               </span>
                             ) : player.status === 'PENDING_SENT' ? (
-                              <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 text-xs font-black border border-amber-200">
-                                <span>تم الإرسال ✓</span>
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[10px] bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 text-[11px] font-bold">
+                                <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>تم الإرسال</span>
                               </span>
                             ) : (
                               <button
+                                type="button"
                                 onClick={() => handleSendRequest(player)}
                                 disabled={isActioning}
-                                className="px-3 py-1.5 bg-brand-emerald hover:bg-brand-emerald/90 text-white rounded-xl text-xs font-black shadow-xs transition-all active:scale-95 flex items-center gap-1 cursor-pointer"
+                                className="px-3 py-1.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[10px] text-[11px] font-bold transition-colors active:scale-95 flex items-center gap-1 cursor-pointer disabled:opacity-50"
                               >
                                 {isActioning ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                                 ) : (
-                                  <UserPlus className="w-3.5 h-3.5" />
+                                  <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
                                 )}
                                 <span>إضافة صديق</span>
                               </button>
@@ -417,84 +438,91 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
               // 2. Friends Tab
               <div>
                 {isLoadingData ? (
-                  <div className="py-10 text-center">
-                    <Loader2 className="w-7 h-7 text-emerald-600 animate-spin mx-auto mb-2" />
-                    <p className="text-xs text-slate-400 font-bold">جاري تحميل قائمة الأصدقاء...</p>
+                  <div className="py-10 text-center bg-white dark:bg-obsidian-900 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+                    <Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin mx-auto mb-2" />
+                    <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 font-medium">جاري تحميل قائمة الأصدقاء...</p>
                   </div>
                 ) : shownFriends.length === 0 ? (
-                  <div className="py-10 text-center space-y-2">
-                    <Users className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
-                    <p className="text-xs sm:text-sm text-slate-400 font-bold">لا يوجد لديك أصدقاء مضافون بعد</p>
-                    <p className="text-[11px] text-slate-400">استخدم شريط البحث أعلاه بالمعرّف الفريد أو الاسم لإضافة أصدقائك!</p>
+                  <div className="py-10 px-4 text-center bg-white dark:bg-obsidian-900 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-2">
+                    <Users className="w-9 h-9 text-[#a8a29e] dark:text-regalGold-300/50 mx-auto" aria-hidden="true" />
+                    <p className="text-xs sm:text-sm text-[#1c1917] dark:text-regalGold-100 font-bold">لا يوجد لديك أصدقاء مضافون بعد</p>
+                    <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/70">استخدم شريط البحث أعلاه بالمعرّف الفريد أو الاسم لإضافة أصدقائك</p>
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="bg-white dark:bg-obsidian-900 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
                     {shownFriends.map((friend) => {
                       const isOnline = isPlayerOnline(friend);
                       return (
                         <div
                           key={friend.id}
-                          className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 flex items-center justify-between gap-2.5 shadow-xs hover:border-emerald-300 transition-all"
+                          className="p-3 flex items-center justify-between gap-2 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors"
                         >
-                          {/* Info (clickable to view profile) */}
-                          <div
+                          <button
+                            type="button"
                             onClick={() => onOpenPlayerProfile(friend)}
-                            className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer"
+                            className="flex items-center gap-2.5 min-w-0 flex-1 text-right cursor-pointer"
                           >
                             <div className="relative shrink-0">
-                              <div className="w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-sm flex items-center justify-center shadow-xs">
+                              <div className="w-10 h-10 rounded-full overflow-hidden bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold text-sm flex items-center justify-center border-[0.5px] border-[#e7e0cc]">
                                 <PlayerAvatar avatarId={friend.avatarId} name={friend.name} />
                               </div>
                               <span
-                                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-slate-900 ${
-                                  isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300 dark:bg-slate-600'
+                                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-obsidian-900 ${
+                                  isOnline ? 'bg-emerald-500' : 'bg-[#d6d3d1] dark:bg-obsidian-600'
                                 }`}
-                                title={isOnline ? '🟢 متصل الآن' : 'غير متصل'}
+                                title={isOnline ? 'متصل الآن' : 'غير متصل'}
                               />
                             </div>
 
                             <div className="text-right min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-black text-xs sm:text-sm text-slate-800 dark:text-slate-100 truncate">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-bold text-xs sm:text-sm text-[#1c1917] dark:text-regalGold-100 truncate">
                                   {friend.name}
                                 </span>
                                 {isOnline && (
-                                  <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.2 rounded-md">
+                                  <span className="text-[10px] font-bold text-[#065f46] bg-[#d1fae5] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 px-1.5 py-0.5 rounded-md">
                                     متصل
                                   </span>
                                 )}
                               </div>
-                              <div className="flex items-center gap-2 text-[10px] text-slate-400 font-bold mt-0.5">
+                              <div className="flex items-center gap-2 text-[10px] text-[#78716c] dark:text-regalGold-300/75 mt-0.5 flex-wrap">
                                 {friend.uniquePlayerId && (
-                                  <span className="font-mono text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.2 rounded">
+                                  <span className="font-mono text-[#92400e] dark:text-amber-300 bg-[#fef3c7] dark:bg-amber-500/15 px-1.5 py-0.5 rounded-md">
                                     {friend.uniquePlayerId}
                                   </span>
                                 )}
-                                <span>⭐️ {friend.points || 0}</span>
-                                <span>🔥 {friend.streak || 0}</span>
+                                <span className="inline-flex items-center gap-0.5 tabular-nums">
+                                  <Star className="w-3 h-3 text-amber-500 fill-amber-500" aria-hidden="true" />
+                                  <span>{friend.points || 0}</span>
+                                </span>
+                                <span className="inline-flex items-center gap-0.5 tabular-nums">
+                                  <Flame className="w-3 h-3 text-orange-500 fill-orange-500" aria-hidden="true" />
+                                  <span>{friend.streak || 0}</span>
+                                </span>
                               </div>
                             </div>
-                          </div>
+                          </button>
 
-                          {/* Action Button: In Waiting Lobby -> Invite to Room, otherwise View Profile */}
                           <div className="shrink-0 flex items-center gap-1.5">
                             {isInRoomLobby && onInviteFriendToRoom && (
                               <button
+                                type="button"
                                 onClick={() => onInviteFriendToRoom(friend)}
                                 disabled={!isOnline}
                                 title={isOnline ? 'دعوة للغرفة' : 'اللاعب غير متصل حالياً'}
-                                className={`px-2.5 py-1.5 rounded-xl text-xs font-black shadow-xs transition-all active:scale-95 cursor-pointer ${
+                                className={`px-2.5 py-1.5 rounded-[10px] text-[11px] font-bold transition-colors active:scale-95 ${
                                   isOnline
-                                    ? 'bg-amber-500 hover:bg-amber-600 text-white'
-                                    : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                                    ? 'bg-[#064e3b] hover:bg-[#053e2f] text-white cursor-pointer'
+                                    : 'bg-[#f5f5f4] dark:bg-obsidian-800 text-[#a8a29e] cursor-not-allowed'
                                 }`}
                               >
                                 {isOnline ? 'دعوة للتحدي' : 'غير متصل'}
                               </button>
                             )}
                             <button
+                              type="button"
                               onClick={() => onOpenPlayerProfile(friend)}
-                              className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                              className="px-2.5 py-1.5 bg-[#faf8f2] hover:bg-[#f5f5f4] dark:bg-obsidian-850 dark:hover:bg-obsidian-800 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 rounded-[10px] text-[11px] font-bold transition-colors cursor-pointer"
                             >
                               الملف الشخصي
                             </button>
@@ -509,49 +537,52 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
               // 3. Incoming Requests Tab
               <div>
                 {shownIncoming.length === 0 ? (
-                  <div className="py-10 text-center space-y-2">
-                    <UserCheck className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
-                    <p className="text-xs sm:text-sm text-slate-400 font-bold">لا توجد طلبات صداقة واردة جديدة</p>
+                  <div className="py-10 px-4 text-center bg-white dark:bg-obsidian-900 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-2">
+                    <UserCheck className="w-9 h-9 text-[#a8a29e] dark:text-regalGold-300/50 mx-auto" aria-hidden="true" />
+                    <p className="text-xs sm:text-sm text-[#78716c] dark:text-regalGold-300/75 font-medium">لا توجد طلبات صداقة واردة جديدة</p>
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="bg-white dark:bg-obsidian-900 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
                     {shownIncoming.map((req) => {
                       const isActioning = actionLoadingId === (req.friendshipId || req.id);
                       return (
                         <div
                           key={req.friendshipId || req.id}
-                          className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 flex items-center justify-between gap-2.5 shadow-xs"
+                          className="p-3 flex items-center justify-between gap-2.5"
                         >
-                          <div
+                          <button
+                            type="button"
                             onClick={() => onOpenPlayerProfile(req)}
-                            className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer"
+                            className="flex items-center gap-2.5 min-w-0 flex-1 text-right cursor-pointer"
                           >
-                            <div className="w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-emerald-600 to-teal-700 text-white font-black text-sm flex items-center justify-center shadow-xs shrink-0">
+                            <div className="w-10 h-10 rounded-full overflow-hidden bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold text-sm flex items-center justify-center border-[0.5px] border-[#e7e0cc] shrink-0">
                               <PlayerAvatar avatarId={req.avatarId} name={req.name} />
                             </div>
                             <div className="text-right min-w-0">
-                              <span className="font-black text-xs sm:text-sm text-slate-800 dark:text-slate-100 truncate block">
+                              <span className="font-bold text-xs sm:text-sm text-[#1c1917] dark:text-regalGold-100 truncate block">
                                 {req.name}
                               </span>
-                              <span className="text-[10px] text-slate-400 font-mono">
+                              <span className="text-[10px] text-[#78716c] dark:text-regalGold-300/75 font-mono">
                                 {req.uniquePlayerId || `@${req.username}`}
                               </span>
                             </div>
-                          </div>
+                          </button>
 
                           <div className="shrink-0 flex items-center gap-1.5">
                             <button
+                              type="button"
                               onClick={() => handleRespondRequest(req, 'ACCEPT')}
                               disabled={isActioning}
-                              className="px-3 py-1.5 bg-brand-emerald hover:bg-brand-emerald/90 text-white rounded-xl text-xs font-black shadow-xs transition-all active:scale-95 flex items-center gap-1 cursor-pointer"
+                              className="px-3 py-1.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[10px] text-[11px] font-bold transition-colors active:scale-95 flex items-center gap-1 cursor-pointer disabled:opacity-50"
                             >
-                              {isActioning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                              {isActioning ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Check className="w-3.5 h-3.5" aria-hidden="true" />}
                               <span>قبول</span>
                             </button>
                             <button
+                              type="button"
                               onClick={() => handleRespondRequest(req, 'DECLINE')}
                               disabled={isActioning}
-                              className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                              className="px-2.5 py-1.5 bg-[#faf8f2] hover:bg-[#f5f5f4] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] dark:text-regalGold-200 rounded-[10px] text-[11px] font-bold transition-colors cursor-pointer"
                             >
                               رفض
                             </button>

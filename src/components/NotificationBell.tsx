@@ -730,62 +730,60 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
         onClick={() => {
           setIsOpen(!isOpen);
         }}
-        className={buttonClassName || "relative h-10 px-3 flex items-center justify-center gap-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/10 transition-all text-xs sm:text-sm font-bold shadow-md hover:scale-105 active:scale-95 cursor-pointer"}
+        className={buttonClassName || "relative h-9 px-2.5 flex items-center justify-center gap-1.5 rounded-[11px] bg-white/10 hover:bg-white/18 text-white border-[0.5px] border-white/15 transition-colors text-xs sm:text-sm font-bold active:scale-95 cursor-pointer"}
         title="التنبيهات والإشعارات"
         aria-label="التنبيهات"
       >
-        <Bell className="w-4 h-4 text-white" />
+        <Bell className="w-4 h-4 text-white" aria-hidden="true" />
 
-        {/* Red Dot / Unread Badge */}
+        {/* Unread Badge */}
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -left-1 flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-black text-white bg-red-600 rounded-full border-2 border-emerald-900 shadow-md animate-pulse">
+          <span className="absolute -top-1 -left-1 flex items-center justify-center min-w-[17px] h-[17px] px-1 text-[10px] font-bold text-white bg-red-600 rounded-full border-[1.5px] border-[#064e3b] dark:border-obsidian-950 tabular-nums">
             {unreadCount > 9 ? '+9' : unreadCount}
           </span>
         )}
       </button>
 
-      {/* Notifications Popover Dropdown */}
+      {/* Notifications Popover */}
       <AnimatePresence>
         {isOpen && (
           <motion.div
             dir="rtl"
-            initial={{ opacity: 0, y: 12, scale: 0.95 }}
+            initial={{ opacity: 0, y: 8, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.95 }}
-            transition={{ duration: 0.18 }}
-            className={`fixed sm:absolute top-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:top-full left-4 sm:left-0 right-4 sm:right-auto mt-2 sm:mt-2.5 w-[calc(100vw-2rem)] sm:w-[400px] max-w-sm sm:max-w-none mx-auto sm:mx-0 rounded-2xl sm:rounded-3xl shadow-2xl border z-[999] overflow-hidden ${
+            exit={{ opacity: 0, y: 6, scale: 0.98 }}
+            transition={{ duration: 0.16 }}
+            className={`fixed sm:absolute top-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:top-full inset-x-3 sm:inset-x-auto sm:left-0 sm:mt-2 sm:w-[390px] max-w-md sm:max-w-none mx-auto sm:mx-0 rounded-[18px] shadow-xl border-[0.5px] z-[999] overflow-hidden ${
               darkMode
-                ? 'bg-slate-900/95 border-slate-800 text-slate-100 backdrop-blur-xl'
-                : 'bg-white border-gray-200 text-gray-800 backdrop-blur-xl'
+                ? 'bg-obsidian-900 border-regalGold-500/25 text-regalGold-100'
+                : 'bg-white border-[#e7e0cc] text-[#1c1917]'
             }`}
           >
             {/* 1. Header */}
-            <div className={`px-4 py-3.5 border-b flex justify-between items-center gap-2 ${darkMode ? 'border-slate-800 bg-slate-800/40' : 'border-gray-100 bg-gray-50/70'}`}>
-              {/* Right Side: Bell Icon & Title */}
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-brand-emerald dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <Bell className="w-4 h-4" />
+            <div className="px-3.5 py-3 bg-[#faf8f2] dark:bg-obsidian-850 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 flex justify-between items-center gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-[10px] bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 flex items-center justify-center shrink-0">
+                  <Bell className="w-4 h-4" aria-hidden="true" />
                 </div>
-                <div className="flex flex-col text-right">
+                <div className="flex flex-col text-right min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <h3 className="text-sm font-bold text-gray-800 dark:text-slate-100 leading-tight">التنبيهات</h3>
+                    <h3 className="text-sm font-bold text-[#1c1917] dark:text-regalGold-100 leading-tight">التنبيهات</h3>
                     {unreadCount > 0 && (
-                      <span className="px-1.5 py-0.2 text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 rounded-full">
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/20 dark:text-holyEmerald-300 rounded-md tabular-nums">
                         {unreadCount}
                       </span>
                     )}
                   </div>
-                  <span className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">آخر المستجدات</span>
+                  <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 mt-0.5">آخر المستجدات</span>
                 </div>
               </div>
 
-              {/* Left Side: Mark all as read & Close */}
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 shrink-0">
                 {unreadCount > 0 && (
                   <button
                     type="button"
                     onClick={markAllAsRead}
-                    className="text-xs sm:text-sm font-medium text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 hover:underline transition-all cursor-pointer whitespace-nowrap"
+                    className="text-[11px] font-bold text-[#064e3b] dark:text-holyEmerald-400 hover:underline transition-colors cursor-pointer whitespace-nowrap px-1.5 py-1"
                     title="تحديد الكل كمقروء"
                   >
                     تحديد الكل كمقروء
@@ -794,20 +792,20 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
-                  className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 hover:bg-gray-200/50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] dark:text-regalGold-200 hover:text-[#1c1917] flex items-center justify-center transition-colors cursor-pointer"
                   title="إغلاق النافذة"
-                  aria-label="إغلاق"
+                  aria-label="إغلاق التنبيهات"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
 
-            {/* FCM Push Permission Banner (if not granted) */}
+            {/* FCM Push Permission Banner */}
             {permission !== 'granted' && (
-              <div className="px-3.5 py-2.5 bg-emerald-500/10 border-b border-emerald-500/15 text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2">
+              <div className="px-3.5 py-2.5 bg-[#d1fae5]/45 dark:bg-holyEmerald-500/10 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-[#064e3b] dark:text-holyEmerald-200 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <Smartphone className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <Smartphone className="w-4 h-4 text-[#065f46] dark:text-holyEmerald-400 shrink-0" aria-hidden="true" />
                   <span className="text-[11px] font-medium leading-tight truncate">تفعيل إشعارات الهاتف للتحديات الجديدة</span>
                 </div>
                 <button
@@ -820,7 +818,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
                     }
                   }}
                   disabled={isFCMRegistering}
-                  className="px-2.5 py-1 text-[10px] font-bold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-all shadow-xs cursor-pointer shrink-0 disabled:opacity-50"
+                  className="px-2.5 py-1 text-[11px] font-bold bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[9px] transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                 >
                   {isFCMRegistering ? 'جاري...' : 'تفعيل'}
                 </button>
@@ -828,19 +826,19 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
             )}
 
             {/* 2. Notifications List */}
-            <div className="max-h-[360px] overflow-y-auto divide-y divide-gray-100 dark:divide-slate-800/80">
+            <div className="max-h-[60dvh] sm:max-h-[360px] overflow-y-auto divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
               {isLoading ? (
-                <div className="py-12 text-center text-xs font-bold text-gray-400 dark:text-slate-500">
-                  <div className="w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+                <div className="py-10 text-center text-xs font-medium text-[#78716c] dark:text-regalGold-300/75">
+                  <div className="w-6 h-6 border-2 border-[#064e3b] dark:border-holyEmerald-400 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
                   <span>جاري جلب التنبيهات...</span>
                 </div>
               ) : notifications.length === 0 ? (
-                <div className="py-12 text-center text-gray-400 dark:text-slate-500 px-4">
-                  <div className="w-12 h-12 rounded-2xl bg-gray-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3 text-gray-400">
-                    <Sparkles className="w-6 h-6" />
+                <div className="py-10 text-center px-4">
+                  <div className="w-11 h-11 rounded-[14px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex items-center justify-center mx-auto mb-2.5 text-[#a8a29e]">
+                    <Sparkles className="w-5 h-5" aria-hidden="true" />
                   </div>
-                  <p className="text-xs sm:text-sm font-bold text-gray-700 dark:text-slate-300">لا توجد تنبيهات حالياً</p>
-                  <span className="text-xs text-gray-400 mt-1 block">ستصلك أحدث المستجدات والتحديات هنا فور نشرها</span>
+                  <p className="text-xs sm:text-sm font-bold text-[#1c1917] dark:text-regalGold-100">لا توجد تنبيهات حالياً</p>
+                  <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/70 mt-1 block">ستصلك أحدث المستجدات والتحديات هنا فور نشرها</span>
                 </div>
               ) : (
                 notifications.map((item) => {
@@ -848,98 +846,86 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
                   const targetRoute = getNotificationTargetRoute(item);
 
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={item.id}
                       onClick={() => handleItemClick(item)}
-                      className={`flex items-start gap-3 p-3.5 transition-all text-right relative group cursor-pointer active:scale-[0.99] ${
+                      className={`w-full flex items-start gap-3 p-3 sm:p-3.5 transition-colors text-right relative group cursor-pointer ${
                         unread
-                          ? 'bg-green-50/50 dark:bg-emerald-950/30 hover:bg-green-50/80 dark:hover:bg-emerald-950/50'
-                          : 'bg-transparent hover:bg-gray-50/80 dark:hover:bg-slate-800/40'
+                          ? 'bg-[#d1fae5]/20 dark:bg-holyEmerald-500/10 hover:bg-[#d1fae5]/35 dark:hover:bg-holyEmerald-500/15'
+                          : 'bg-transparent hover:bg-[#faf8f2] dark:hover:bg-obsidian-850'
                       }`}
                     >
-                      {/* الأيقونة/الصورة على اليمين */}
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
+                      <div className={`w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 ${
                         unread
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shadow-xs'
-                          : 'bg-gray-100 text-gray-400 dark:bg-slate-800 dark:text-slate-500 border border-transparent'
+                          ? 'bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/20 dark:text-holyEmerald-300'
+                          : 'bg-[#f5f5f4] text-[#78716c] dark:bg-obsidian-800 dark:text-regalGold-300/70'
                       }`}>
-                        <Bell className="w-4 h-4" />
+                        <Bell className="w-4 h-4" aria-hidden="true" />
                       </div>
 
-                      {/* المحتوى في المنتصف */}
                       <div className="flex-1 min-w-0">
-                        {/* العنوان ونقطة الإشعار غير المقروء */}
-                        <div className="flex items-center gap-1.5 mb-1">
+                        <div className="flex items-center gap-1.5 mb-0.5">
                           {unread && (
                             <span
-                              className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse"
+                              className="w-2 h-2 rounded-full bg-[#064e3b] dark:bg-holyEmerald-400 shrink-0"
                               title="تنبيه غير مقروء"
                             />
                           )}
                           <h4
-                            className={`text-xs sm:text-sm leading-snug ${
+                            className={`text-xs sm:text-[13px] leading-snug truncate ${
                               unread
-                                ? 'font-bold text-gray-900 dark:text-slate-100'
-                                : 'font-medium text-gray-500 dark:text-slate-400'
+                                ? 'font-bold text-[#1c1917] dark:text-regalGold-100'
+                                : 'font-medium text-[#78716c] dark:text-regalGold-200/80'
                             }`}
                           >
                             {item.title}
                           </h4>
                         </div>
 
-                        {/* نص الإشعار */}
                         <p
-                          className={`text-sm leading-relaxed ${
+                          className={`text-xs sm:text-[13px] leading-relaxed ${
                             unread
-                              ? 'font-medium text-gray-700 dark:text-slate-200'
-                              : 'font-normal text-gray-500 dark:text-slate-500'
+                              ? 'text-[#44403c] dark:text-regalGold-200/90'
+                              : 'text-[#78716c] dark:text-regalGold-300/65'
                           }`}
                         >
                           {item.body}
                         </p>
 
-                        {/* البيانات الوصفية في سطر واحد أسفل النص */}
-                        <div className="text-xs text-gray-400 dark:text-slate-500 flex items-center justify-between gap-2 mt-2">
-                          <div className="flex items-center gap-2">
-                            <span className="flex items-center gap-1">
-                              <Clock className="w-3 h-3 text-gray-400/80" />
+                        <div className="text-[11px] text-[#a8a29e] dark:text-regalGold-300/60 flex items-center justify-between gap-2 mt-1.5">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="flex items-center gap-1 shrink-0">
+                              <Clock className="w-3 h-3" aria-hidden="true" />
                               <span>{formatRelativeTime(item.created_at)}</span>
                             </span>
                             {item.sender_name && (
                               <>
                                 <span>•</span>
-                                <span className="flex items-center gap-1">
-                                  <User className="w-3 h-3 text-gray-400/80" />
-                                  <span>من: {item.sender_name}</span>
+                                <span className="flex items-center gap-1 truncate">
+                                  <User className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                  <span className="truncate">من: {item.sender_name}</span>
                                 </span>
                               </>
                             )}
                           </div>
 
                           {targetRoute && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleItemClick(item);
-                              }}
-                              className="flex items-center gap-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 group-hover:-translate-x-1 transition-transform cursor-pointer"
-                              title={`فتح: ${targetRoute}`}
-                            >
+                            <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#064e3b] dark:text-holyEmerald-400 shrink-0 group-hover:-translate-x-0.5 transition-transform">
                               <span>فتح</span>
-                              <ChevronLeft className="w-3.5 h-3.5" />
-                            </button>
+                              <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                            </span>
                           )}
                         </div>
                       </div>
-                    </div>
+                    </button>
                   );
                 })
               )}
             </div>
 
             {/* 3. Footer */}
-            <div className={`py-2 px-4 text-center text-[10px] text-gray-300 dark:text-slate-600 border-t ${darkMode ? 'border-slate-800/80' : 'border-gray-100'}`}>
+            <div className="py-2 px-4 text-center text-[10px] text-[#a8a29e] dark:text-regalGold-300/50 bg-[#faf8f2]/70 dark:bg-obsidian-850/60 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
               متصل لحظياً عبر Supabase
             </div>
           </motion.div>

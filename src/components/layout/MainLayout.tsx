@@ -141,9 +141,8 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
     <>
       {/* Top Header */}
       {(!app.isMushafFullscreen && app.view !== 'mushaf' && !isImmersive) && (
-        <header className="w-full sticky top-0 z-50 bg-[#064e3b]/90 dark:bg-obsidian-950/90 text-white dark:text-regalGold-100 shadow-xl border-b border-white/10 dark:border-regalGold-500/20 backdrop-blur-xl transition-colors duration-500 pt-[env(safe-area-inset-top,0px)]">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 dark:bg-regalGold-500/5 rounded-full -mr-32 -mt-32 blur-3xl pointer-events-none" />
-          <div className="w-full max-w-full box-border px-3.5 sm:px-6 md:px-8 pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] py-2 flex items-center justify-between gap-1.5 sm:gap-4 relative z-10">
+        <header className="w-full sticky top-0 z-50 bg-[#064e3b] dark:bg-obsidian-950 text-white dark:text-regalGold-100 border-b-[0.5px] border-white/15 dark:border-regalGold-500/20 transition-colors duration-300 pt-[env(safe-area-inset-top,0px)]">
+          <div className="w-full max-w-full box-border px-3 sm:px-6 md:px-8 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] py-2 flex items-center justify-between gap-1.5 sm:gap-4 relative z-10">
 
             {/* Logo & Title */}
             <motion.div
@@ -154,50 +153,52 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 app.setShowScores(false);
                 app.setShowSettings(false);
               }}
-              className="flex items-center gap-1.5 sm:gap-3 shrink-0 cursor-pointer group"
+              className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 cursor-pointer group"
               title="تطبيق متين"
             >
-              <div className="bg-white dark:bg-obsidian-900 p-1 sm:p-1.5 rounded-xl md:rounded-2xl shadow-lg border border-white/60 dark:border-regalGold-500/30 flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
-                <img src="/logo.webp" className="w-8 h-8 sm:w-10 sm:h-10 md:w-11 md:h-11 object-contain" alt="شعار متين" />
+              <div className="bg-white dark:bg-obsidian-900 p-1 sm:p-1.5 rounded-[11px] sm:rounded-[13px] border-[0.5px] border-white/50 dark:border-regalGold-500/25 flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                <img src="/logo.webp" className="w-7 h-7 sm:w-9 sm:h-9 object-contain" alt="شعار متين" />
               </div>
               <div className="flex flex-col justify-center select-none">
                 <div className="flex items-center">
                   <img
                     src="/matin-title-light.webp"
-                    className="h-6 sm:h-7 md:h-8 w-auto object-contain drop-shadow-md"
+                    className="h-5 sm:h-7 w-auto object-contain"
                     alt="متين"
                   />
                 </div>
-                <p className="text-[8px] sm:text-[9px] md:text-[10px] font-bold tracking-[0.2em] text-brand-gold/90 dark:text-regalGold-400 leading-none mt-1 whitespace-nowrap">
+                <p className="text-[8px] sm:text-[9px] font-bold tracking-[0.18em] text-brand-gold/90 dark:text-regalGold-400 leading-none mt-1 whitespace-nowrap">
                   لعلوم القرآن الكريم
                 </p>
               </div>
             </motion.div>
 
             {/* Navigation Actions & Profile */}
-            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 pl-0.5">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pl-0.5">
               {/* About App Modal Trigger */}
               <button
+                type="button"
                 onClick={() => app.setShowAboutModal(true)}
-                className="h-9 w-9 sm:h-10 sm:w-auto px-0 sm:px-3 flex items-center justify-center gap-2 rounded-xl bg-white/10 hover:bg-white/20 dark:bg-obsidian-900/70 dark:hover:bg-obsidian-850 text-white dark:text-regalGold-200 border border-white/10 dark:border-regalGold-500/20 transition-all text-xs sm:text-sm font-bold shadow-md hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+                className="h-9 w-9 sm:w-auto px-0 sm:px-2.5 flex items-center justify-center gap-1.5 rounded-[11px] bg-white/10 hover:bg-white/18 dark:bg-obsidian-900 dark:hover:bg-obsidian-850 text-white dark:text-regalGold-200 border-[0.5px] border-white/15 dark:border-regalGold-500/25 transition-colors text-xs font-bold active:scale-95 cursor-pointer shrink-0"
                 title="عن التطبيق"
                 aria-label="عن التطبيق"
               >
-                <Info className="w-4 h-4 text-white dark:text-regalGold-300" />
+                <Info className="w-4 h-4 text-white dark:text-regalGold-300" aria-hidden="true" />
                 <span className="hidden sm:inline">عن التطبيق</span>
               </button>
 
               {/* Dark Mode / Light Mode Toggle Button */}
               <button
+                type="button"
                 onClick={() => app.setLibrarySettings((prev: any) => ({ ...prev, darkMode: !prev.darkMode }))}
-                className="h-9 w-9 sm:h-10 sm:w-auto px-0 sm:px-3 flex items-center justify-center gap-2 rounded-xl bg-white/10 hover:bg-white/20 dark:bg-obsidian-900/70 dark:hover:bg-obsidian-850 text-white dark:text-regalGold-200 border border-white/10 dark:border-regalGold-500/20 transition-all text-xs sm:text-sm font-bold shadow-md hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+                className="h-9 w-9 sm:w-auto px-0 sm:px-2.5 flex items-center justify-center gap-1.5 rounded-[11px] bg-white/10 hover:bg-white/18 dark:bg-obsidian-900 dark:hover:bg-obsidian-850 text-white dark:text-regalGold-200 border-[0.5px] border-white/15 dark:border-regalGold-500/25 transition-colors text-xs font-bold active:scale-95 cursor-pointer shrink-0"
                 title={app.librarySettings.darkMode ? 'التبديل إلى الوضع الفاتح (Light Mode)' : 'التبديل إلى الوضع الداكن (Dark Mode)'}
                 aria-label="تبديل الوضع الداكن والفاتح"
               >
                 {app.librarySettings.darkMode ? (
-                  <Sun className="w-4 h-4 text-regalGold-400" />
+                  <Sun className="w-4 h-4 text-regalGold-400" aria-hidden="true" />
                 ) : (
-                  <Moon className="w-4 h-4 text-white" />
+                  <Moon className="w-4 h-4 text-white" aria-hidden="true" />
                 )}
                 <span className="hidden sm:inline">
                   {app.librarySettings.darkMode ? 'فاتح' : 'داكن'}
@@ -208,7 +209,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
               <NotificationBell
                 darkMode={app.librarySettings.darkMode}
                 userId={String(app.playerId || app.playerUsername || app.playerName || '')}
-                buttonClassName="relative h-9 w-9 sm:h-10 sm:w-auto px-0 sm:px-3 flex items-center justify-center gap-2 rounded-xl bg-white/10 hover:bg-white/20 dark:bg-obsidian-900/70 dark:hover:bg-obsidian-850 text-white dark:text-regalGold-200 border border-white/10 dark:border-regalGold-500/20 transition-all text-xs sm:text-sm font-bold shadow-md hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+                buttonClassName="relative h-9 w-9 sm:w-auto px-0 sm:px-2.5 flex items-center justify-center gap-1.5 rounded-[11px] bg-white/10 hover:bg-white/18 dark:bg-obsidian-900 dark:hover:bg-obsidian-850 text-white dark:text-regalGold-200 border-[0.5px] border-white/15 dark:border-regalGold-500/25 transition-colors text-xs font-bold active:scale-95 cursor-pointer shrink-0"
               />
 
               {/* Friends & Challenge Invites System Button */}
@@ -216,16 +217,15 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 <button
                   type="button"
                   onClick={() => app.setIsFriendsModalOpen(true)}
-                  className="relative h-9 w-9 sm:h-10 sm:w-auto px-0 sm:px-3 flex items-center justify-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 dark:bg-obsidian-900/70 dark:hover:bg-obsidian-850 text-white dark:text-regalGold-200 border border-white/10 dark:border-regalGold-500/20 transition-all text-xs sm:text-sm font-bold shadow-md hover:scale-105 active:scale-95 cursor-pointer shrink-0"
+                  className="relative h-9 w-9 sm:w-auto px-0 sm:px-2.5 flex items-center justify-center gap-1.5 rounded-[11px] bg-white/10 hover:bg-white/18 dark:bg-obsidian-900 dark:hover:bg-obsidian-850 text-white dark:text-regalGold-200 border-[0.5px] border-white/15 dark:border-regalGold-500/25 transition-colors text-xs font-bold active:scale-95 cursor-pointer shrink-0"
                   title="نظام الأصدقاء والتحديات"
                   aria-label="الأصدقاء"
                 >
-                  <Users className="w-4 h-4 text-brand-gold dark:text-regalGold-400" />
+                  <Users className="w-4 h-4 text-brand-gold dark:text-regalGold-400" aria-hidden="true" />
                   <span className="hidden sm:inline">الأصدقاء</span>
 
-                  {/* Red Dot / Pending Requests Badge (Cloned from NotificationBell) */}
                   {pendingFriendRequestsCount > 0 && (
-                    <span className="absolute -top-1 -left-1 flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-black text-white bg-red-600 rounded-full border-2 border-emerald-900 shadow-md animate-pulse">
+                    <span className="absolute -top-1 -left-1 flex items-center justify-center min-w-[17px] h-[17px] px-1 text-[10px] font-bold text-white bg-red-600 rounded-full border-[1.5px] border-[#064e3b] dark:border-obsidian-950 tabular-nums">
                       {pendingFriendRequestsCount > 9 ? '+9' : pendingFriendRequestsCount}
                     </span>
                   )}
@@ -233,16 +233,17 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
               )}
 
               {app.playerName && (
-                <div
+                <button
+                  type="button"
                   onClick={() => {
                     app.setView('settings');
                     app.setShowScores(false);
                   }}
-                  className="flex items-center gap-1.5 sm:gap-2.5 pr-1.5 sm:pr-2.5 pl-1 sm:pl-1.5 border-r border-white/20 mr-0.5 sm:mr-1 shrink-0 cursor-pointer group"
+                  className="flex items-center gap-2 pr-1.5 sm:pr-2 pl-1 border-r-[0.5px] border-white/20 dark:border-regalGold-500/20 mr-0.5 shrink-0 cursor-pointer group text-right"
                   title="ملفي الشخصي"
                 >
                   <div className="relative shrink-0 flex items-center justify-center p-0.5">
-                    <div className="relative z-10 w-8 h-8 sm:w-9 sm:h-9 md:w-9 md:h-9 rounded-full overflow-hidden flex items-center justify-center text-white font-black text-xs sm:text-sm bg-gradient-to-br from-brand-emerald to-emerald-700 border-2 border-white/30 shadow-md group-hover:scale-105 transition-transform">
+                    <div className="relative z-10 w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden flex items-center justify-center text-white font-bold text-xs sm:text-sm bg-[#065f46] border-[1.5px] border-white/35">
                       <PlayerAvatar avatarId={app.avatarId} name={app.playerName} fallback="" />
                     </div>
                     {app.isElite && (
@@ -258,13 +259,13 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                       <motion.div
                         initial={{ scale: 0 }}
                         animate={{ scale: 1 }}
-                        className="absolute -bottom-1 -left-1 z-30 flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center bg-transparent drop-shadow-lg"
+                        className="absolute -bottom-1 -left-1 z-30 flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center bg-transparent drop-shadow"
                         title={app.userAchievement}
                       >
                         {app.currentStyle.icon.startsWith('/') ? (
                           <img src={app.currentStyle.icon} className="w-full h-full object-contain" alt="Badge" />
                         ) : (
-                          <div className="flex items-center justify-center bg-transparent text-white text-[8px] sm:text-[9px] drop-shadow-lg w-full h-full">
+                          <div className="flex items-center justify-center bg-transparent text-white text-[8px] sm:text-[9px] w-full h-full">
                             {app.currentStyle.icon}
                           </div>
                         )}
@@ -272,41 +273,40 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                     )}
                   </div>
                   <div className="hidden lg:flex flex-col text-right whitespace-nowrap">
-                    <span className={`text-xs sm:text-sm font-black leading-none ${app.isElite ? `text-transparent bg-clip-text bg-gradient-to-r ${app.currentStyle.textColor}` : 'text-white'}`}>
+                    <span className={`text-xs sm:text-sm font-bold leading-none ${app.isElite ? `text-transparent bg-clip-text bg-gradient-to-r ${app.currentStyle.textColor}` : 'text-white'}`}>
                       {app.playerName}
                     </span>
-                    <span className="text-[10px] font-bold text-brand-gold/80 mt-0.5">{app.totalPoints} نقطة</span>
+                    <span className="text-[10px] font-bold text-brand-gold/85 mt-1 tabular-nums">{app.totalPoints} نقطة</span>
                   </div>
-                </div>
+                </button>
               )}
             </div>
           </div>
         </header>
       )}
 
-      {/* Multiplayer Cancel / Resign Button if in a room (excluded during active in-game challenge where it is integrated into the header dropdown).
-          Hidden once the room is finished: the results screen has nothing to leave or cancel. */}
+      {/* Multiplayer Cancel / Resign Button if in a room */}
       {showRoomExitButtons(app.room, app.view) && (
-        <div className="w-full max-w-6xl mx-auto px-4 sm:px-8 pt-3 pb-1 flex justify-end items-center gap-2">
+        <div className="w-full max-w-6xl mx-auto px-3 sm:px-6 pt-3 pb-1 flex justify-end items-center gap-2">
           {app.isRoomLeader ? (
             <>
               <button
                 type="button"
                 onClick={() => app.setIsResignModalOpen(true)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shadow-xs transition-all text-xs sm:text-sm font-black active:scale-95 group cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-[11px] bg-white dark:bg-obsidian-900 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 text-[#1c1917] dark:text-regalGold-100 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 transition-colors text-xs font-bold active:scale-95 group cursor-pointer"
                 title="الانسحاب من التحدي ونقل القيادة للاعب التالي"
               >
-                <LogOut className="w-4 h-4 text-slate-500 group-hover:rotate-180 transition-transform" />
+                <LogOut className="w-3.5 h-3.5 text-[#78716c]" />
                 <span>انسحاب</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => app.setIsCancelRoomModalOpen(true)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-red-500/10 hover:bg-red-500/20 text-red-600 border border-red-200/80 shadow-xs transition-all text-xs sm:text-sm font-black active:scale-95 group cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-[11px] bg-[#fee2e2]/70 hover:bg-[#fee2e2] dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-300 border-[0.5px] border-[#fecaca] dark:border-rose-500/25 transition-colors text-xs font-bold active:scale-95 group cursor-pointer"
                 title="إلغاء الغرفة وحذفها وإنهاء التحدي للجميع"
               >
-                <Trash2 className="w-4 h-4 text-red-500 group-hover:scale-110 transition-transform" />
+                <Trash2 className="w-3.5 h-3.5" />
                 <span>إلغاء الغرفة</span>
               </button>
             </>
@@ -314,10 +314,10 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
             <button
               type="button"
               onClick={() => app.setIsResignModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-red-500/10 hover:bg-red-500/20 text-red-600 border border-red-200/80 shadow-xs transition-all text-xs sm:text-sm font-black active:scale-95 group cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-[11px] bg-[#fee2e2]/70 hover:bg-[#fee2e2] dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-300 border-[0.5px] border-[#fecaca] dark:border-rose-500/25 transition-colors text-xs font-bold active:scale-95 group cursor-pointer"
               title="الانسحاب من التحدي الجماعي"
             >
-              <LogOut className="w-4 h-4 text-red-500 group-hover:rotate-180 transition-transform" />
+              <LogOut className="w-3.5 h-3.5" />
               <span>الانسحاب من التحدي</span>
             </button>
           )}
@@ -347,9 +347,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         </main>
       </PullToRefresh>
 
-      {/* Fixed Bottom Navigation Bar - High Priority z-50 Layer (hidden during active multiplayer room match) */}
+      {/* Fixed Bottom Navigation Bar */}
       {app.view !== 'mushaf' && !isImmersive && (
-        <nav className="fixed bottom-0 left-0 right-0 w-full z-50 bg-[#064e3b]/95 dark:bg-obsidian-950/95 border-t border-white/15 dark:border-regalGold-500/20 shadow-2xl backdrop-blur-2xl py-2 px-2 sm:px-6 transition-colors duration-500 select-none">
+        <nav className="fixed bottom-0 left-0 right-0 w-full z-50 bg-[#064e3b]/95 dark:bg-obsidian-950/95 border-t-[0.5px] border-white/15 dark:border-regalGold-500/20 backdrop-blur-xl py-1.5 px-2 sm:px-6 transition-colors duration-300 select-none pb-[max(0.375rem,env(safe-area-inset-bottom,0px))]">
           <div className="max-w-lg mx-auto flex items-center justify-around">
             {/* 1. الرئيسية */}
             <Link
@@ -372,14 +372,14 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 app.setShowScores(false);
                 app.setView('home');
               }}
-              className={`flex flex-col items-center gap-1 py-1 px-2 sm:px-3 rounded-2xl transition-all duration-300 cursor-pointer ${
+              className={`flex flex-col items-center gap-0.5 py-1.5 px-2.5 sm:px-3.5 rounded-[12px] transition-colors cursor-pointer ${
                 app.view === 'home' && !app.showScores
-                  ? 'text-brand-gold dark:text-regalGold-300 bg-white/15 dark:bg-regalGold-500/15 dark:border dark:border-regalGold-500/30 scale-105 shadow-inner'
-                  : 'text-white/70 dark:text-regalGold-200/60 hover:text-white dark:hover:text-regalGold-200 hover:bg-white/5 dark:hover:bg-regalGold-500/10'
+                  ? 'text-brand-gold dark:text-regalGold-300 bg-white/15 dark:bg-regalGold-500/15 border-[0.5px] border-white/20 dark:border-regalGold-500/30'
+                  : 'text-white/70 dark:text-regalGold-200/60 hover:text-white dark:hover:text-regalGold-200 hover:bg-white/8 dark:hover:bg-regalGold-500/10 border-[0.5px] border-transparent'
               }`}
               title="الرئيسية"
             >
-              <Home className="w-5 h-5 sm:w-6 sm:h-6" />
+              <Home className="w-5 h-5" />
               <span className="text-[10px] sm:text-xs font-bold whitespace-nowrap">الرئيسية</span>
             </Link>
 
@@ -404,18 +404,18 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 app.setShowScores(false);
                 app.setView('challenges');
               }}
-              className={`flex flex-col items-center gap-1 py-1 px-2 sm:px-3 rounded-2xl transition-all duration-300 cursor-pointer ${
+              className={`flex flex-col items-center gap-0.5 py-1.5 px-2.5 sm:px-3.5 rounded-[12px] transition-colors cursor-pointer ${
                 app.view === 'challenges' && !app.showScores
-                  ? 'text-brand-gold dark:text-regalGold-300 bg-white/15 dark:bg-regalGold-500/15 dark:border dark:border-regalGold-500/30 scale-105 shadow-inner'
-                  : 'text-white/70 dark:text-regalGold-200/60 hover:text-white dark:hover:text-regalGold-200 hover:bg-white/5 dark:hover:bg-regalGold-500/10'
+                  ? 'text-brand-gold dark:text-regalGold-300 bg-white/15 dark:bg-regalGold-500/15 border-[0.5px] border-white/20 dark:border-regalGold-500/30'
+                  : 'text-white/70 dark:text-regalGold-200/60 hover:text-white dark:hover:text-regalGold-200 hover:bg-white/8 dark:hover:bg-regalGold-500/10 border-[0.5px] border-transparent'
               }`}
               title="التحديات"
             >
-              <Zap className="w-5 h-5 sm:w-6 sm:h-6" />
+              <Zap className="w-5 h-5" />
               <span className="text-[10px] sm:text-xs font-bold whitespace-nowrap">التحديات</span>
             </Link>
 
-            {/* 3. المتصدرين (نقلت من الشريط العلوي لتحفيز التنافس) */}
+            {/* 3. المتصدرين */}
             <Link
               href="/scores"
               replace={true}
@@ -436,14 +436,14 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 app.setShowScores(true);
                 app.setView('home');
               }}
-              className={`flex flex-col items-center gap-1 py-1 px-2 sm:px-3 rounded-2xl transition-all duration-300 cursor-pointer ${
+              className={`flex flex-col items-center gap-0.5 py-1.5 px-2.5 sm:px-3.5 rounded-[12px] transition-colors cursor-pointer ${
                 app.showScores
-                  ? 'text-brand-gold dark:text-regalGold-300 bg-white/15 dark:bg-regalGold-500/15 dark:border dark:border-regalGold-500/30 scale-105 shadow-inner font-black'
-                  : 'text-white/70 dark:text-regalGold-200/60 hover:text-white dark:hover:text-regalGold-200 hover:bg-white/5 dark:hover:bg-regalGold-500/10'
+                  ? 'text-brand-gold dark:text-regalGold-300 bg-white/15 dark:bg-regalGold-500/15 border-[0.5px] border-white/20 dark:border-regalGold-500/30 font-bold'
+                  : 'text-white/70 dark:text-regalGold-200/60 hover:text-white dark:hover:text-regalGold-200 hover:bg-white/8 dark:hover:bg-regalGold-500/10 border-[0.5px] border-transparent'
               }`}
               title="لوحة المتصدرين"
             >
-              <Trophy className="w-5 h-5 sm:w-6 sm:h-6 text-brand-gold dark:text-regalGold-400" />
+              <Trophy className="w-5 h-5 text-brand-gold dark:text-regalGold-400" />
               <span className="text-[10px] sm:text-xs font-bold whitespace-nowrap">المتصدرين</span>
             </Link>
 
@@ -468,14 +468,14 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 app.setShowScores(false);
                 app.setView('library');
               }}
-              className={`flex flex-col items-center gap-1 py-1 px-2 sm:px-3 rounded-2xl transition-all duration-300 cursor-pointer ${
+              className={`flex flex-col items-center gap-0.5 py-1.5 px-2.5 sm:px-3.5 rounded-[12px] transition-colors cursor-pointer ${
                 !app.showScores && (app.view === 'library' || app.view === 'mushaf' || app.view === 'adhkar' || app.view === 'hadith' || app.view === 'book' || app.view === 'encyclopedia' || app.view === 'islamic_videos')
-                  ? 'text-brand-gold dark:text-regalGold-300 bg-white/15 dark:bg-regalGold-500/15 dark:border dark:border-regalGold-500/30 scale-105 shadow-inner'
-                  : 'text-white/70 dark:text-regalGold-200/60 hover:text-white dark:hover:text-regalGold-200 hover:bg-white/5 dark:hover:bg-regalGold-500/10'
+                  ? 'text-brand-gold dark:text-regalGold-300 bg-white/15 dark:bg-regalGold-500/15 border-[0.5px] border-white/20 dark:border-regalGold-500/30'
+                  : 'text-white/70 dark:text-regalGold-200/60 hover:text-white dark:hover:text-regalGold-200 hover:bg-white/8 dark:hover:bg-regalGold-500/10 border-[0.5px] border-transparent'
               }`}
               title="المكتبة والعلوم الشرعية"
             >
-              <BookOpen className="w-5 h-5 sm:w-6 sm:h-6" />
+              <BookOpen className="w-5 h-5" />
               <span className="text-[10px] sm:text-xs font-bold whitespace-nowrap">المكتبة</span>
             </Link>
 
@@ -500,14 +500,14 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 app.setShowScores(false);
                 app.setView('settings');
               }}
-              className={`flex flex-col items-center gap-1 py-1 px-2 sm:px-3 rounded-2xl transition-all duration-300 cursor-pointer ${
+              className={`flex flex-col items-center gap-0.5 py-1.5 px-2.5 sm:px-3.5 rounded-[12px] transition-colors cursor-pointer ${
                 app.view === 'settings' && !app.showScores
-                  ? 'text-brand-gold dark:text-regalGold-300 bg-white/15 dark:bg-regalGold-500/15 dark:border dark:border-regalGold-500/30 scale-105 shadow-inner'
-                  : 'text-white/70 dark:text-regalGold-200/60 hover:text-white dark:hover:text-regalGold-200 hover:bg-white/5 dark:hover:bg-regalGold-500/10'
+                  ? 'text-brand-gold dark:text-regalGold-300 bg-white/15 dark:bg-regalGold-500/15 border-[0.5px] border-white/20 dark:border-regalGold-500/30'
+                  : 'text-white/70 dark:text-regalGold-200/60 hover:text-white dark:hover:text-regalGold-200 hover:bg-white/8 dark:hover:bg-regalGold-500/10 border-[0.5px] border-transparent'
               }`}
               title="الإعدادات"
             >
-              <Settings className="w-5 h-5 sm:w-6 sm:h-6" />
+              <Settings className="w-5 h-5" />
               <span className="text-[10px] sm:text-xs font-bold whitespace-nowrap">الإعدادات</span>
             </Link>
           </div>

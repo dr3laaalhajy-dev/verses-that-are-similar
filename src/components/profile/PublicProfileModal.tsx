@@ -523,129 +523,136 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto" dir="rtl">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-xs overflow-y-auto" dir="rtl">
         <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 15 }}
+          initial={{ opacity: 0, scale: 0.96, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 15 }}
-          className="relative w-full max-w-md bg-white dark:bg-[#151518] rounded-3xl shadow-2xl border border-gray-100 dark:border-slate-800 overflow-hidden flex flex-col max-h-[90vh]"
+          exit={{ opacity: 0, scale: 0.96, y: 12 }}
+          className="relative w-full max-w-md bg-[#fdfbf7] dark:bg-obsidian-950 rounded-[20px] shadow-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 overflow-hidden flex flex-col max-h-[90dvh] text-[#1c1917] dark:text-regalGold-100"
         >
-          {/* 1. Header Banner (Separated colored header without overflow-hidden) */}
-          <div className="relative h-28 bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-800 p-4 sm:p-5 flex items-start justify-between shrink-0 overflow-visible">
-            <div className="flex items-center gap-2 text-white/95 font-bold text-xs sm:text-sm">
-              <Sparkles className="w-4 h-4 text-amber-300" />
-              <span>الملف الشخصي للاعب</span>
+          {/* 1. Settings-Aligned Top Header Bar */}
+          <div className="px-4 py-3 bg-white dark:bg-obsidian-900 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-[10px] bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <span className="text-sm sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100 truncate">
+                الملف الشخصي للاعب
+              </span>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-black/20 hover:bg-black/40 text-white flex items-center justify-center transition-all cursor-pointer"
+              aria-label="إغلاق الملف الشخصي"
+              className="w-8 h-8 rounded-full bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] dark:text-regalGold-200 hover:text-[#1c1917] flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
-          {/* 2. Avatar & Identity Area (Positioned directly after the green header, with relative & z-10 and negative margin to overlap halfway) */}
-          <div className="relative z-10 -mt-14 sm:-mt-16 flex flex-col items-center text-center px-4 shrink-0">
-            {/* Perfectly centered circular avatar with thick white border & soft shadow */}
-            <div className="relative w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center mb-2">
-              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-br from-emerald-600 via-teal-700 to-emerald-900 text-white font-black text-3xl sm:text-4xl flex items-center justify-center border-4 border-white dark:border-slate-800 shadow-md relative overflow-hidden">
-                <PlayerAvatar avatarId={player?.avatarId ?? (targetPlayer as any)?.avatarId} name={player?.name} />
+          {/* 2. Scrollable Settings-Style Body */}
+          <div className="p-3.5 sm:p-4 overflow-y-auto space-y-3 flex-1">
+            {/* Player Identity Card (matching SettingsMenu Profile Card) */}
+            <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-4 flex flex-col items-center text-center">
+              <div className="relative w-20 h-20 sm:w-22 sm:h-22 flex items-center justify-center mb-2.5">
+                <div className="w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold text-2xl sm:text-3xl flex items-center justify-center border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/30 relative overflow-hidden">
+                  <PlayerAvatar avatarId={player?.avatarId ?? (targetPlayer as any)?.avatarId} name={player?.name} />
+                </div>
+
+                {/* Achievement Frame Overlay */}
+                {activeFrame === 'seerah' ? (
+                  <div className="absolute inset-0 rounded-full pointer-events-none bg-[url('/golden_seerah_achievement_frame.webp')] bg-center bg-no-repeat bg-contain scale-110" />
+                ) : activeFrame === 'general' ? (
+                  <div className="absolute inset-0 rounded-full pointer-events-none bg-[url('/golden_general_achievement_frame.webp')] bg-center bg-no-repeat bg-contain scale-110" />
+                ) : null}
               </div>
 
-              {/* Achievement Frame Overlay (Scaled to fit without clipping) */}
-              {activeFrame === 'seerah' ? (
-                <div className="absolute inset-0 rounded-full pointer-events-none bg-[url('/golden_seerah_achievement_frame.webp')] bg-center bg-no-repeat bg-contain scale-110 drop-shadow-md" />
-              ) : activeFrame === 'general' ? (
-                <div className="absolute inset-0 rounded-full pointer-events-none bg-[url('/golden_general_achievement_frame.webp')] bg-center bg-no-repeat bg-contain scale-110 drop-shadow-md" />
-              ) : null}
+              <h3
+                className="text-lg sm:text-xl font-bold text-[#1c1917] dark:text-regalGold-100 leading-tight"
+                style={player?.equippedNameColor ? { color: player.equippedNameColor } : undefined}
+              >
+                {player?.name || 'لاعب'}
+              </h3>
+
+              {player?.uniquePlayerId && (
+                <button
+                  type="button"
+                  onClick={handleCopyId}
+                  title="انقر لنسخ المعرّف"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 mt-2 rounded-[9px] bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-500/25 text-[#92400e] dark:text-amber-300 font-mono font-bold text-[11px] hover:brightness-95 transition-all cursor-pointer"
+                >
+                  <span>ID: {player.uniquePlayerId}</span>
+                  {copiedId ? (
+                    <Check className="w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                </button>
+              )}
             </div>
 
-            {/* Player Name: Bold and Dark */}
-            <h3
-              className="text-2xl font-bold text-gray-800 dark:text-slate-100 flex items-center gap-1.5"
-              style={player?.equippedNameColor ? { color: player.equippedNameColor } : undefined}
-            >
-              {player?.name || 'لاعب'}
-            </h3>
-
-            {/* Unique ID Badge: Pale gold pill badge below the name, cleanly formatted */}
-            {player?.uniquePlayerId && (
-              <button
-                type="button"
-                onClick={handleCopyId}
-                title="انقر لنسخ المعرّف"
-                className="inline-flex items-center gap-1.5 px-3 py-1 mt-1.5 rounded-full bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-700/50 text-amber-900 dark:text-amber-200 font-mono font-bold text-xs hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-all cursor-pointer shadow-2xs group"
-              >
-                <span className="tracking-wide">ID: {player.uniquePlayerId}</span>
-                {copiedId ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5 text-amber-600 group-hover:scale-110 transition-transform" />
-                )}
-              </button>
-            )}
-          </div>
-
-          {/* 3. Main Scrollable Body Content */}
-          <div className="p-4 sm:p-5 pt-3 overflow-y-auto space-y-4 flex-1">
-
             {loading ? (
-              <div className="py-10 text-center">
-                <Loader2 className="w-8 h-8 border-brand-emerald animate-spin mx-auto text-emerald-600 mb-2" />
-                <p className="text-xs text-slate-400 font-bold">جاري تحميل إحصائيات اللاعب...</p>
+              <div className="py-10 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+                <Loader2 className="w-7 h-7 animate-spin mx-auto text-[#064e3b] dark:text-holyEmerald-400 mb-2" />
+                <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 font-medium">جاري تحميل إحصائيات اللاعب...</p>
               </div>
             ) : error && !player ? (
-              <div className="p-3 bg-red-50 dark:bg-red-950/30 text-red-600 text-xs rounded-xl text-center font-bold">
+              <div className="p-3 bg-[#fee2e2] dark:bg-rose-500/15 border-[0.5px] border-[#fecaca] text-[#b91c1c] dark:text-rose-300 text-xs rounded-[14px] text-center font-bold">
                 {error}
               </div>
             ) : (
               <>
-                {/* 3. Stats Grid: 3 columns, soft backgrounds, prominent large numbers, word & icon underneath */}
-                <div className="grid grid-cols-3 gap-2 sm:gap-2.5 text-center">
-                  {/* Points Card */}
-                  <div className="p-3 sm:p-3.5 rounded-2xl bg-orange-50/90 dark:bg-orange-950/30 flex flex-col items-center justify-center transition-all hover:scale-[1.02]">
-                    <span className="text-2xl sm:text-3xl font-extrabold text-orange-950 dark:text-orange-200 font-mono leading-none">
+                {/* 3. Compact 3-Metric Tiles */}
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="p-2.5 sm:p-3 rounded-[16px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex flex-col items-center justify-center">
+                    <span className="w-7 h-7 rounded-[9px] bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 flex items-center justify-center mb-1.5">
+                      <Star className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                    </span>
+                    <span className="text-lg sm:text-xl font-bold text-[#1c1917] dark:text-regalGold-100 tabular-nums leading-none">
                       {player?.points || 0}
                     </span>
-                    <div className="flex items-center justify-center gap-1 text-xs font-bold text-orange-700/90 dark:text-orange-300/90 mt-1.5">
-                      <Star className="w-3.5 h-3.5 text-orange-500 fill-orange-500/20" />
-                      <span>النقاط</span>
-                    </div>
+                    <span className="text-[11px] font-medium text-[#78716c] dark:text-regalGold-300/75 mt-1">
+                      النقاط
+                    </span>
                   </div>
 
-                  {/* Cups Card */}
-                  <div className="p-3 sm:p-3.5 rounded-2xl bg-yellow-50/90 dark:bg-yellow-950/30 flex flex-col items-center justify-center transition-all hover:scale-[1.02]">
-                    <span className="text-2xl sm:text-3xl font-extrabold text-yellow-950 dark:text-yellow-200 font-mono leading-none">
+                  <div className="p-2.5 sm:p-3 rounded-[16px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex flex-col items-center justify-center">
+                    <span className="w-7 h-7 rounded-[9px] bg-[#fef9c3] dark:bg-yellow-500/15 text-[#854d0e] dark:text-yellow-300 flex items-center justify-center mb-1.5">
+                      <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                    <span className="text-lg sm:text-xl font-bold text-[#1c1917] dark:text-regalGold-100 tabular-nums leading-none">
                       {player?.cups || 0}
                     </span>
-                    <div className="flex items-center justify-center gap-1 text-xs font-bold text-yellow-700/90 dark:text-yellow-300/90 mt-1.5">
-                      <Trophy className="w-3.5 h-3.5 text-yellow-600 fill-yellow-600/20" />
-                      <span>الكؤوس</span>
-                    </div>
+                    <span className="text-[11px] font-medium text-[#78716c] dark:text-regalGold-300/75 mt-1">
+                      الكؤوس
+                    </span>
                   </div>
 
-                  {/* Streak / Flame Card */}
-                  <div className="p-3 sm:p-3.5 rounded-2xl bg-rose-50/90 dark:bg-rose-950/30 flex flex-col items-center justify-center transition-all hover:scale-[1.02]">
-                    <span className="text-2xl sm:text-3xl font-extrabold text-rose-950 dark:text-rose-200 font-mono leading-none">
+                  <div className="p-2.5 sm:p-3 rounded-[16px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex flex-col items-center justify-center">
+                    <span className="w-7 h-7 rounded-[9px] bg-[#ffedd5] dark:bg-orange-500/15 text-[#9a3412] dark:text-orange-300 flex items-center justify-center mb-1.5">
+                      <Flame className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                    </span>
+                    <span className="text-lg sm:text-xl font-bold text-[#1c1917] dark:text-regalGold-100 tabular-nums leading-none">
                       {player?.streak || 0}
                     </span>
-                    <div className="flex items-center justify-center gap-1 text-xs font-bold text-rose-700/90 dark:text-rose-300/90 mt-1.5">
-                      <Flame className="w-3.5 h-3.5 text-rose-500 fill-rose-500/20" />
-                      <span>الشعلة</span>
-                    </div>
+                    <span className="text-[11px] font-medium text-[#78716c] dark:text-regalGold-300/75 mt-1">
+                      الشعلة
+                    </span>
                   </div>
                 </div>
 
-                {/* 4. قسم شهادات وإنجازات اللاعب (Player's Certificates & Achievements) */}
-                <div className="bg-white dark:bg-slate-900/80 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-800 p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-xs font-bold text-gray-800 dark:text-slate-200">
-                      <Award className="w-4 h-4 text-amber-500" />
+                {/* 4. Certificates Card */}
+                <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#1c1917] dark:text-regalGold-100">
+                      <span className="w-7 h-7 rounded-[9px] bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 flex items-center justify-center shrink-0">
+                        <Award className="w-4 h-4" aria-hidden="true" />
+                      </span>
                       <span>شهادات وإنجازات اللاعب</span>
                     </div>
                     {displayedCertificates.length > 0 && (
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                        {displayedCertificates.length} معتمدة 🏆
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#fef3c7] text-[#92400e] dark:bg-amber-500/15 dark:text-amber-300 tabular-nums">
+                        {displayedCertificates.length} معتمدة
                       </span>
                     )}
                   </div>
@@ -657,127 +664,133 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                           key={cert.id}
                           type="button"
                           onClick={() => setSelectedCertificate(cert)}
-                          className="p-2.5 rounded-xl border border-amber-300/80 dark:border-amber-700/60 bg-gradient-to-r from-amber-50/70 to-amber-100/40 dark:from-amber-950/30 dark:to-slate-900/40 hover:border-amber-400 text-slate-800 dark:text-slate-200 transition-all duration-200 text-right flex items-center justify-between gap-2 shadow-2xs hover:shadow-xs active:scale-[0.98] cursor-pointer group"
+                          className="p-2.5 rounded-[12px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 hover:border-[#065f46]/50 text-[#1c1917] dark:text-regalGold-100 transition-colors text-right flex items-center justify-between gap-2 active:scale-[0.99] cursor-pointer group"
                           title="اضغط لعرض الشهادة بالحجم الكامل والتحميل"
                         >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="text-xl p-1.5 rounded-xl bg-white dark:bg-slate-800 border border-amber-200 dark:border-amber-800/50 shadow-2xs shrink-0 group-hover:scale-105 transition-transform">
-                              {cert.icon || '📜'}
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-8 h-8 rounded-[9px] bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 flex items-center justify-center shrink-0">
+                              <Award className="w-4 h-4" aria-hidden="true" />
                             </span>
                             <div className="min-w-0">
-                              <div className="font-black text-[11px] leading-tight text-slate-900 dark:text-slate-100 truncate">
+                              <div className="font-bold text-[11px] leading-tight text-[#1c1917] dark:text-regalGold-100 truncate">
                                 {cert.title}
                               </div>
-                              <div className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-0.5">
-                                <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
+                              <div className="text-[10px] font-medium text-[#065f46] dark:text-holyEmerald-400 flex items-center gap-1 mt-0.5">
+                                <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
                                 <span>مُجاز ومُعتمد رسمياً</span>
                               </div>
                             </div>
                           </div>
-                          <span className="text-[10px] font-black font-mono text-amber-700 dark:text-amber-400 bg-amber-100/70 dark:bg-amber-900/40 px-2 py-0.5 rounded-lg shrink-0 border border-amber-300/60">
+                          <span className="text-[10px] font-bold font-mono text-[#92400e] dark:text-amber-300 bg-[#fef3c7] dark:bg-amber-500/15 px-2 py-0.5 rounded-md shrink-0 tabular-nums">
                             {cert.score || '100%'}
                           </span>
                         </button>
                       ))}
                     </div>
                   ) : (
-                    <div className="p-3.5 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center bg-slate-50/50 dark:bg-slate-900/30">
-                      <Lock className="w-5 h-5 text-slate-400 mx-auto mb-1.5" />
-                      <p className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                    <div className="p-3 rounded-[12px] border border-dashed border-[#e7e0cc] dark:border-regalGold-500/20 text-center bg-[#faf8f2] dark:bg-obsidian-850">
+                      <Lock className="w-4 h-4 text-[#a8a29e] mx-auto mb-1" aria-hidden="true" />
+                      <p className="text-xs font-bold text-[#1c1917] dark:text-regalGold-200">
                         لم يحصل اللاعب على شهادات معتمدة بعد
                       </p>
-                      <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                      <p className="text-[10px] text-[#78716c] dark:text-regalGold-300/70 mt-0.5">
                         تُمنح تلقائياً فور إتمام أي من المسابقات القرآنية بنسبة 100%
                       </p>
                     </div>
                   )}
                 </div>
 
-                {/* Khatma (Quran reading progress): pages really read, separate from the wird schedule */}
-                <div className="bg-white dark:bg-slate-900/80 rounded-xl shadow-sm border border-gray-100 dark:border-slate-800 p-4 space-y-3" data-testid="profile-khatma">
-                  <div className="flex items-center gap-2 text-xs font-bold text-gray-800 dark:text-slate-200">
-                    <BookOpen className="w-4 h-4 text-teal-600" />
-                    <span>ختمة التلاوة</span>
-                  </div>
-                  {khatma ? (
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between text-xs font-bold text-gray-700 dark:text-slate-300">
-                        <span>الصفحات المقروءة: <strong className="font-black text-teal-700 dark:text-teal-400">{khatma.pagesRead}</strong> من {khatma.totalPages}</span>
-                        <span className="text-[11px] text-gray-400">الختمات المكتملة: <strong className="font-black text-gray-700 dark:text-slate-200">{khatma.completedCount}</strong></span>
-                      </div>
-                      <div className="w-full bg-gray-100 dark:bg-slate-700 h-2.5 rounded-full overflow-hidden">
-                        <div
-                          className="bg-gradient-to-r from-teal-500 to-emerald-400 h-full rounded-full transition-all duration-500"
-                          style={{ width: `${khatma.percentage}%` }}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] font-bold text-gray-500 dark:text-gray-400">
-                        <span>نسبة الإنجاز في الختمة الحالية</span>
-                        <span className="font-extrabold text-gray-800 dark:text-slate-200 font-mono">{khatma.percentage}%</span>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-gray-400 font-bold py-1">لا يوجد تقدّم مسجّل في الختمة بعد</p>
-                  )}
-                </div>
-
-                {/* Quran Wird Progress Card (the daily reading schedule, not the khatma) */}
-                <div className="bg-white dark:bg-slate-900/80 rounded-xl shadow-sm border border-gray-100 dark:border-slate-800 p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-xs font-bold text-gray-800 dark:text-slate-200">
-                      <BookOpen className="w-4 h-4 text-emerald-600" />
-                      <span>الورد القرآني اليومي</span>
-                    </div>
-                    {wird?.isActive && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/60">
-                        ورد نشط
+                {/* 5. Khatma & Wird Grouped Card */}
+                <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
+                  {/* Khatma */}
+                  <div className="p-3.5 space-y-2" data-testid="profile-khatma">
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#1c1917] dark:text-regalGold-100">
+                      <span className="w-7 h-7 rounded-[9px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 flex items-center justify-center shrink-0">
+                        <BookOpen className="w-4 h-4" aria-hidden="true" />
                       </span>
+                      <span>ختمة التلاوة</span>
+                    </div>
+                    {khatma ? (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between text-xs text-[#78716c] dark:text-regalGold-300/80">
+                          <span>الصفحات المقروءة: <strong className="font-bold text-[#065f46] dark:text-holyEmerald-300 tabular-nums">{khatma.pagesRead}</strong> من {khatma.totalPages}</span>
+                          <span className="text-[11px] tabular-nums">الختمات المكتملة: <strong className="font-bold text-[#1c1917] dark:text-regalGold-100">{khatma.completedCount}</strong></span>
+                        </div>
+                        <div className="w-full bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/15 h-2 rounded-full overflow-hidden">
+                          <div
+                            className="bg-[#064e3b] dark:bg-holyEmerald-500 h-full rounded-full transition-all duration-500"
+                            style={{ width: `${khatma.percentage}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-[#78716c] dark:text-regalGold-300/75">
+                          <span>نسبة الإنجاز في الختمة الحالية</span>
+                          <span className="font-bold text-[#1c1917] dark:text-regalGold-100 font-mono tabular-nums">{khatma.percentage}%</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[#78716c] dark:text-regalGold-300/70">لا يوجد تقدّم مسجّل في الختمة بعد</p>
                     )}
                   </div>
 
-                  {wird?.hasWird ? (
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between text-xs font-bold text-gray-700 dark:text-slate-300">
-                        <span>السورة الحالية: <strong className="font-black text-emerald-700 dark:text-emerald-400">{wird.currentSurah}</strong></span>
-                        <span className="text-[11px] text-gray-400">الصفحة {wird.currentPage} من 604</span>
+                  {/* Daily Wird */}
+                  <div className="p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-bold text-[#1c1917] dark:text-regalGold-100">
+                        <span className="w-7 h-7 rounded-[9px] bg-[#dbeafe] dark:bg-sky-500/15 text-[#1e3a8a] dark:text-sky-300 flex items-center justify-center shrink-0">
+                          <BookOpen className="w-4 h-4" aria-hidden="true" />
+                        </span>
+                        <span>الورد القرآني اليومي</span>
                       </div>
-
-                      {/* Progress Bar */}
-                      <div className="w-full bg-gray-100 dark:bg-slate-700 h-2.5 rounded-full overflow-hidden">
-                        <div
-                          className="bg-gradient-to-r from-emerald-500 to-teal-400 h-full rounded-full transition-all duration-500"
-                          style={{ width: `${wird.completionPercentage}%` }}
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between text-[11px] font-bold text-gray-500 dark:text-gray-400">
-                        <span>موضع جدول الورد</span>
-                        <span className="font-extrabold text-gray-800 dark:text-slate-200 font-mono">{wird.completionPercentage}%</span>
-                      </div>
+                      {wird?.isActive && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300">
+                          ورد نشط
+                        </span>
+                      )}
                     </div>
-                  ) : (
-                    <p className="text-xs text-gray-400 font-bold py-1">
-                      اللاعب لم يقم بتفعيل الورد القرآني بعد
-                    </p>
-                  )}
+
+                    {wird?.hasWird ? (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between text-xs text-[#78716c] dark:text-regalGold-300/80">
+                          <span>السورة الحالية: <strong className="font-bold text-[#065f46] dark:text-holyEmerald-300">{wird.currentSurah}</strong></span>
+                          <span className="text-[11px] tabular-nums">الصفحة {wird.currentPage} من 604</span>
+                        </div>
+
+                        <div className="w-full bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/15 h-2 rounded-full overflow-hidden">
+                          <div
+                            className="bg-[#064e3b] dark:bg-holyEmerald-500 h-full rounded-full transition-all duration-500"
+                            style={{ width: `${wird.completionPercentage}%` }}
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between text-[11px] text-[#78716c] dark:text-regalGold-300/75">
+                          <span>موضع جدول الورد</span>
+                          <span className="font-bold text-[#1c1917] dark:text-regalGold-100 font-mono tabular-nums">{wird.completionPercentage}%</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[#78716c] dark:text-regalGold-300/70">
+                        اللاعب لم يقم بتفعيل الورد القرآني بعد
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 {/* Friendship Action Buttons: Proportional, responsive & balanced */}
-                <div className="pt-1">
+                <div className="pt-0.5">
                   {isTargetBlocked ? (
-                    <div data-profile-blocked className="w-full py-2.5 px-4 bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl text-center text-xs font-bold text-gray-600 dark:text-slate-300 flex items-center justify-center gap-1.5">
-                      <Ban className="w-4 h-4 text-red-600" />
+                    <div data-profile-blocked className="w-full py-2.5 px-4 bg-[#faf8f2] dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[12px] text-center text-xs font-bold text-[#78716c] dark:text-regalGold-200 flex items-center justify-center gap-1.5">
+                      <Ban className="w-4 h-4 text-[#b91c1c]" />
                       <span>حظرت هذا اللاعب</span>
                     </div>
                   ) : isSelf ? (
-                    <div className="w-full py-2.5 px-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 rounded-xl text-center text-xs font-bold text-emerald-800 dark:text-emerald-200 flex items-center justify-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <div className="w-full py-2.5 px-4 bg-[#d1fae5]/60 dark:bg-holyEmerald-500/15 border-[0.5px] border-[#065f46]/20 dark:border-holyEmerald-400/25 rounded-[12px] text-center text-xs font-bold text-[#065f46] dark:text-holyEmerald-300 flex items-center justify-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4" />
                       <span>هذا حسابك الشخصي</span>
                     </div>
                   ) : friendshipStatus === 'ACCEPTED' ? (
                     <div className="flex items-center gap-2">
-                      <div className="flex-1 py-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/60 dark:border-emerald-800/60 rounded-xl text-center text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-center gap-1.5">
-                        <UserCheck className="w-4 h-4 text-emerald-600" />
+                      <div className="flex-1 py-2.5 bg-[#d1fae5]/60 dark:bg-holyEmerald-500/15 border-[0.5px] border-[#065f46]/20 dark:border-holyEmerald-400/25 rounded-[12px] text-center text-xs font-bold text-[#065f46] dark:text-holyEmerald-300 flex items-center justify-center gap-1.5">
+                        <UserCheck className="w-4 h-4" />
                         <span>أنتم أصدقاء</span>
                       </div>
                       <button
@@ -785,13 +798,13 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                         onClick={handleRemoveFriend}
                         disabled={actionLoading}
                         title="إلغاء الصداقة"
-                        className="p-2.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-all cursor-pointer shrink-0"
+                        className="p-2.5 rounded-[12px] border-[0.5px] border-[#fecaca] bg-[#fee2e2]/60 text-[#b91c1c] hover:bg-[#fee2e2] dark:bg-rose-500/15 dark:border-rose-500/25 dark:text-rose-300 transition-colors cursor-pointer shrink-0"
                       >
                         <UserMinus className="w-4 h-4" />
                       </button>
                     </div>
                   ) : friendshipStatus === 'PENDING_SENT' ? (
-                    <div className="w-full py-2.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl text-center text-xs font-bold text-amber-800 dark:text-amber-200 flex items-center justify-center gap-1.5">
+                    <div className="w-full py-2.5 bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-500/25 rounded-[12px] text-center text-xs font-bold text-[#92400e] dark:text-amber-300 flex items-center justify-center gap-1.5">
                       <Clock className="w-4 h-4" />
                       <span>تم إرسال طلب الصداقة</span>
                     </div>
@@ -801,7 +814,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                         type="button"
                         onClick={() => handleRespondRequest('ACCEPT')}
                         disabled={actionLoading}
-                        className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="flex-1 py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[12px] text-xs font-bold transition-colors active:scale-[0.98] flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <UserCheck className="w-4 h-4" />
                         <span>قبول الصداقة</span>
@@ -810,7 +823,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                         type="button"
                         onClick={() => handleRespondRequest('DECLINE')}
                         disabled={actionLoading}
-                        className="py-2.5 px-4 bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 text-gray-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                        className="py-2.5 px-4 bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] dark:text-regalGold-200 rounded-[12px] text-xs font-bold transition-colors cursor-pointer"
                       >
                         رفض
                       </button>
@@ -820,7 +833,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                       type="button"
                       onClick={handleSendFriendRequest}
                       disabled={actionLoading}
-                      className="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[12px] text-xs sm:text-sm font-bold transition-colors active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
                     >
                       {actionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
                       <span>إضافة كصديق</span>
@@ -831,7 +844,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setSafetySheet('report')}
-                        className="flex-1 py-2 rounded-xl border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="flex-1 py-2 rounded-[12px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-white dark:bg-obsidian-900 text-[#78716c] dark:text-regalGold-200 hover:bg-[#faf8f2] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Flag className="w-3.5 h-3.5" />
                         <span>إبلاغ</span>
@@ -839,7 +852,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setSafetySheet('block')}
-                        className="flex-1 py-2 rounded-xl border border-red-200 dark:border-red-900/60 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="flex-1 py-2 rounded-[12px] border-[0.5px] border-[#fecaca] dark:border-rose-500/25 bg-[#fee2e2]/40 dark:bg-rose-500/10 text-[#b91c1c] dark:text-rose-300 hover:bg-[#fee2e2] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Ban className="w-3.5 h-3.5" />
                         <span>{isTargetBlocked ? 'إلغاء الحظر' : 'حظر'}</span>
