@@ -2,6 +2,7 @@
  * Pure notification route inference and user-preference filtering helpers.
  */
 import { shouldSendAdhkarNotifications, shouldSendOccasionsNotifications } from './userPreferences';
+import { isAdminGrantNotificationText } from './adminInviteMessage';
 
 export interface NotificationItem {
   id: string;
@@ -90,6 +91,9 @@ export const getNotificationTargetRoute = (item: NotificationItem): string | nul
   }
   if (fullContent.includes('متصدرين') || fullContent.includes('لوحة الشرف') || fullContent.includes('الترتيب')) {
     return '/leaderboard';
+  }
+  if (isAdminGrantNotificationText(item)) {
+    return '/settings?page=admin';
   }
   if (
     fullContent.includes('occasion_reminder') ||

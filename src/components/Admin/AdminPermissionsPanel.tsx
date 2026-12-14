@@ -278,6 +278,11 @@ export function ActivationCodeView({ info, copied, onCopy, onClose }: { info: Ac
         <span>{formatRemaining(info.expiresAt) || 'صالح لمدة 24 ساعة'}</span>
       </div>
 
+      <div className="flex items-start gap-2 bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 border-[0.5px] border-[#a7f3d0] dark:border-holyEmerald-500/30 text-[#065f46] dark:text-holyEmerald-300 rounded-xl p-3 text-xs font-medium leading-relaxed">
+        <Check className="w-4 h-4 shrink-0 mt-0.5" />
+        <span>تم إرسال رسالة بالصلاحية ورمز التفعيل إلى صندوق رسائل اللاعب.</span>
+      </div>
+
       <div className="flex items-start gap-2 bg-[#fef3c7]/70 dark:bg-regalGold-500/15 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/30 text-[#92400e] dark:text-regalGold-300 rounded-xl p-3 text-xs font-medium leading-relaxed">
         <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
         <span>{CODE_ONCE_WARNING}</span>

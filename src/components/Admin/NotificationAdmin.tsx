@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../services/supabase';
 import { defaultChallenges } from '../../data/defaultChallenges';
+import { isAdminGrantNotificationText, maskAdminGrantCodeInBody } from '../../lib/adminInviteMessage';
 
 export interface RegisteredUser {
   id: string | number;
@@ -1391,7 +1392,10 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
             </div>
           ) : (
             <div className="space-y-2.5 max-h-[480px] overflow-y-auto pr-0.5">
-              {history.map((item) => (
+              {history.map((item) => {
+                const isAdminGrant = isAdminGrantNotificationText(item);
+                const visibleBody = isAdminGrant ? maskAdminGrantCodeInBody(item.body) : item.body;
+                return (
                 <div
                   key={item.id}
                   className="p-3 rounded-[14px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-right space-y-1.5"
@@ -1409,8 +1413,8 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                       })}
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#57534e] dark:text-regalGold-200 leading-relaxed">
-                    {item.body}
+                  <p className="text-[11px] text-[#57534e] dark:text-regalGold-200 leading-relaxed whitespace-pre-line">
+                    {visibleBody}
                   </p>
                   {item.target_url && (
                     <div className="flex items-center gap-1 text-[10px] font-bold text-[#92400e] dark:text-regalGold-300 bg-[#fef3c7]/70 dark:bg-regalGold-500/15 px-2 py-0.5 rounded-lg w-fit" dir="ltr">
@@ -1436,15 +1440,17 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                       )}
                     </div>
                     <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEdit(item)}
-                        className="px-2 py-1 text-[10px] font-bold text-[#92400e] dark:text-regalGold-300 bg-[#fef3c7]/70 hover:bg-[#fef3c7] rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
-                        title="تعديل هذا التنبيه"
-                      >
-                        <Pencil className="w-3 h-3" />
-                        <span>تعديل</span>
-                      </button>
+                      {!isAdminGrant && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEdit(item)}
+                          className="px-2 py-1 text-[10px] font-bold text-[#92400e] dark:text-regalGold-300 bg-[#fef3c7]/70 hover:bg-[#fef3c7] rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+                          title="تعديل هذا التنبيه"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span>تعديل</span>
+                        </button>
+                      )}
 
                       <button
                         type="button"
@@ -1477,7 +1483,8 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

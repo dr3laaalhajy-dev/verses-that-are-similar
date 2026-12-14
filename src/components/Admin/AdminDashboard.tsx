@@ -826,7 +826,7 @@ export default function AdminDashboard({
     return () => clearInterval(timer);
   }, [canManageTestersTab, token, activeTab, fetchTesters]);
 
-  const handleTesterAction = async (subAction: 'approve' | 'reject' | 'delete' | 'reset-status' | 'approve-all' | 'mark-copied' | 'clear-approved' | 'delete-approved' | 'reset-to-approved', testerId?: number) => {
+  const handleTesterAction = async (subAction: 'approve' | 'reject' | 'delete' | 'reset-status' | 'approve-all' | 'mark-copied' | 'clear-approved' | 'delete-approved' | 'delete-rejected' | 'reset-to-approved', testerId?: number) => {
     if (!token) return;
     setTesterActionLoading(testerId ?? subAction);
     try {
@@ -880,6 +880,7 @@ export default function AdminDashboard({
   };
 
   const [showExportedTesters, setShowExportedTesters] = useState(false);
+  const [showRejectedTesters, setShowRejectedTesters] = useState(false);
   const [isClearingApproved, setIsClearingApproved] = useState(false);
 
   const pendingTestersList = useMemo(() => {
@@ -888,13 +889,23 @@ export default function AdminDashboard({
 
   // Newly approved testers waiting to be copied into Google Play Console
   const approvedTestersList = useMemo(() => {
-    return testersList.filter(t => t.status === 'APPROVED');
+    return testersList.filter(t => String(t.status || '').trim().toUpperCase() === 'APPROVED');
   }, [testersList]);
 
   // Already copied / added to Google Play Console previously
   const exportedTestersList = useMemo(() => {
-    return testersList.filter(t => t.status === 'EXPORTED' || t.status === 'ADDED');
+    return testersList.filter(t => {
+      const s = String(t.status || '').trim().toUpperCase();
+      return s === 'EXPORTED' || s === 'ADDED';
+    });
   }, [testersList]);
+
+  const rejectedTestersList = useMemo(() => {
+    return testersList.filter(t => String(t.status || '').trim().toUpperCase() === 'REJECTED');
+  }, [testersList]);
+
+  const activeTestersCount =
+    pendingTestersList.length + approvedTestersList.length + exportedTestersList.length;
 
   const approvedEmailsCsv = useMemo(() => {
     const emails = testersList.filter(t => t.status === 'APPROVED').map(t => t.email);
@@ -2136,11 +2147,11 @@ export default function AdminDashboard({
                     <span className="text-[10px] px-1.5 py-0.5 rounded-md font-bold bg-[#fef3c7] text-[#92400e]">
                       {pendingTestersList.length} معلّق
                     </span>
-                  ) : testersList.length > 0 ? (
+                  ) : activeTestersCount > 0 ? (
                     <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-bold tabular-nums ${
                       activeTab === 'testers' ? 'bg-white/20 text-white' : 'bg-[#faf8f2] dark:bg-obsidian-850 text-[#78716c]'
                     }`}>
-                      {testersList.length}
+                      {activeTestersCount}
                     </span>
                   ) : null}
                 </button>
@@ -2824,7 +2835,7 @@ export default function AdminDashboard({
                     <Users className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-base sm:text-xl font-bold text-[#1c1917] dark:text-regalGold-100 tabular-nums leading-tight">{testersList.length}</p>
+                    <p className="text-base sm:text-xl font-bold text-[#1c1917] dark:text-regalGold-100 tabular-nums leading-tight">{activeTestersCount}</p>
                     <p className="text-[10px] sm:text-xs text-[#78716c] truncate">الإجمالي</p>
                   </div>
                 </div>
@@ -3157,6 +3168,70 @@ export default function AdminDashboard({
                               <button
                                 type="button"
                                 onClick={() => handleTesterAction('delete', tester.id)}
+                                className="p-1 text-[#78716c] hover:text-[#b91c1c] cursor-pointer"
+                                title="حذف نهائي"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Collapsible Archive: Rejected / Cancelled Testers */}
+                {rejectedTestersList.length > 0 && (
+                  <div className="border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 bg-[#faf8f2] dark:bg-obsidian-850 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowRejectedTesters(!showRejectedTesters)}
+                        className="flex items-center gap-1.5 text-xs font-bold text-[#1c1917] dark:text-regalGold-100 hover:text-[#b91c1c] cursor-pointer"
+                      >
+                        <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${showRejectedTesters ? 'rotate-180' : ''}`} />
+                        <span>طلبات مرفوضة / ملغاة ({rejectedTestersList.length})</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (confirm('هل أنت متأكد من حذف جميع الطلبات المرفوضة نهائياً من قاعدة البيانات؟')) {
+                            handleTesterAction('delete-rejected');
+                          }
+                        }}
+                        disabled={testerActionLoading === 'delete-rejected'}
+                        className="text-[11px] text-[#b91c1c] font-bold hover:underline cursor-pointer"
+                      >
+                        حذف المرفوضين نهائياً
+                      </button>
+                    </div>
+
+                    {showRejectedTesters && (
+                      <div className="mt-2.5 divide-y-[0.5px] divide-[#efeae0] bg-white dark:bg-obsidian-900 rounded-xl border-[0.5px] border-[#e7e0cc] overflow-hidden max-h-64 overflow-y-auto">
+                        {rejectedTestersList.map((tester) => (
+                          <div key={tester.id} className="p-2.5 sm:p-3 flex items-center justify-between gap-2.5 text-xs">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#b91c1c] shrink-0" />
+                              <span className="font-mono text-[#1c1917] dark:text-regalGold-100 select-all truncate" dir="ltr">{tester.email}</span>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-md font-bold bg-[#fee2e2] text-[#b91c1c] shrink-0">
+                                مرفوض
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleTesterAction('reset-status', tester.id)}
+                                disabled={testerActionLoading === tester.id}
+                                className="text-[11px] text-[#065f46] hover:underline font-bold cursor-pointer"
+                              >
+                                إعادة للانتظار
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleTesterAction('delete', tester.id)}
+                                disabled={testerActionLoading === tester.id}
                                 className="p-1 text-[#78716c] hover:text-[#b91c1c] cursor-pointer"
                                 title="حذف نهائي"
                               >

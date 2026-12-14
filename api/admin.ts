@@ -26,6 +26,7 @@ import {
   dummyPasswordHash
 } from './_lib/loginThrottle.js';
 import { requirePlayer, verifyPlayerSession } from './_lib/playerSession.js';
+import { sendAdminInviteNotification } from './_lib/adminInviteNotification.js';
 
 /** Every action of this endpoint (stage 6). Anything else answers 404. */
 export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
@@ -313,7 +314,7 @@ async function findAdminById(id: number) {
   if (!Number.isInteger(id) || id <= 0) return null;
   const { data, error } = await supabaseAdmin
     .from('admins')
-    .select('id, role, player_id, revoked_at, token_version')
+    .select('id, role, canManageUsers, player_id, revoked_at, token_version')
     .eq('id', id)
     .maybeSingle();
   if (error) throw error;
@@ -395,6 +396,14 @@ async function handleGrantAdmin(req: VercelRequest, res: VercelResponse, founder
       adminId = Number(created.id);
     }
 
+    await sendAdminInviteNotification({
+      playerId: Number(player.id),
+      role,
+      canManageUsers: fields.canManageUsers,
+      activationCode: code,
+      kind: 'grant',
+    });
+
     return res.status(201).json({
       adminId,
       role,
@@ -459,6 +468,14 @@ async function handleReactivateAdmin(req: VercelRequest, res: VercelResponse, fo
       })
       .eq('id', target.id);
     if (error) throw error;
+    await sendAdminInviteNotification({
+      playerId: Number(target.player_id),
+      role: target.role || 'ADMIN',
+      canManageUsers: !!target.canManageUsers,
+      activationCode: code,
+      kind: 'reactivate',
+    });
+
     return res.status(200).json({ adminId: Number(target.id), activationCode: code, activationExpiresAt: expiresAt });
   } catch (error: any) {
     console.error(`[admin] reactivate failed (code ${String(error?.code || 'exception')})`);
@@ -1016,6 +1033,21 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
         return res.status(200).json({
           success: true,
           message: `تم حذف ${count} مختبر نهائياً من قاعدة البيانات`,
+          count
+        });
+      }
+
+      if (subAction === 'delete-rejected') {
+        const { data: resData, error } = await supabaseAdmin
+          .from('app_testers')
+          .delete()
+          .eq('status', 'REJECTED')
+          .select();
+        if (error) throw error;
+        const count = resData?.length || 0;
+        return res.status(200).json({
+          success: true,
+          message: `تم حذف ${count} طلب مرفوض نهائياً من قاعدة البيانات`,
           count
         });
       }

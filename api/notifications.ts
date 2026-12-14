@@ -244,6 +244,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       try {
         const limit = Math.min(50, Math.max(1, parseInt((req.query.limit as string) || '20', 10)));
         const receiverId = (req.query.receiverId as string) || (req.query.receiver_id as string) || (req.query.userId as string);
+        const includeGlobal = req.query.includeGlobal === '1' || req.query.includeGlobal === 'true';
+        const cleanReceiver = receiverId ? String(receiverId).trim() : '';
 
         let query = supabase
           .from('notifications')
@@ -251,11 +253,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .order('created_at', { ascending: false })
           .limit(limit);
 
-        if (receiverId) {
-          query = query.eq('receiver_id', String(receiverId));
+        if (cleanReceiver) {
+          if (includeGlobal) {
+            if (/^\d+$/.test(cleanReceiver)) {
+              query = query.or(`receiver_id.eq.${cleanReceiver},receiver_id.is.null`);
+            } else {
+              query = query.is('receiver_id', null);
+            }
+          } else {
+            query = query.eq('receiver_id', cleanReceiver);
+          }
         }
 
-        const { data, error } = await query;
+        let { data, error } = await query;
+
+        if (error && includeGlobal && cleanReceiver && error.code === '22P02') {
+          const fallback = await supabase
+            .from('notifications')
+            .select('*')
+            .is('receiver_id', null)
+            .order('created_at', { ascending: false })
+            .limit(limit);
+          data = fallback.data;
+          error = fallback.error;
+        }
 
         if (error) {
           console.warn('[Notifications] Supabase fetch warning:', error.message);

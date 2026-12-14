@@ -270,6 +270,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const prefs = normalizeUserPreferences(app.librarySettings);
   const [ratingInput, setRatingInput] = useState<number>(0);
   const [ratingNote, setRatingNote] = useState<string>('');
+  const [isEditingRating, setIsEditingRating] = useState<boolean>(true);
   const [isSubmittingRating, setIsSubmittingRating] = useState<boolean>(false);
   const [ratingError, setRatingError] = useState<string | null>(null);
 
@@ -561,10 +562,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Only a player the server reports as an admin sees "لوحة الإدارة" (asked again on opening).
   const adminStatus = app.playerAdminStatus;
   const hasAdminSession = adminStatus?.admin === true;
+  const [pendingAdminPage, setPendingAdminPage] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('page') === 'admin';
+  });
   useEffect(() => {
     app.refreshPlayerAdminStatus?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOpenSettingsPage = (e: Event) => {
+      const targetPage = (e as CustomEvent<{ page?: SettingsPageId }>)?.detail?.page;
+      if (targetPage === 'admin') {
+        setPendingAdminPage(true);
+        app.refreshPlayerAdminStatus?.();
+      }
+    };
+    window.addEventListener('matin:open-settings-page', onOpenSettingsPage);
+    return () => window.removeEventListener('matin:open-settings-page', onOpenSettingsPage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (pendingAdminPage && hasAdminSession) {
+      setPendingAdminPage(false);
+      if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('page') === 'admin') {
+        router.replace('/settings');
+      }
+      handleAdminAccessClick();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingAdminPage, hasAdminSession]);
   useEffect(() => {
     if (page === 'admin' && !hasAdminSession) setPage('main');
   }, [page, hasAdminSession]);
@@ -594,10 +622,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleOpenRateModal = () => {
+    const hasSavedRating = typeof prefs.appRating === 'number' && prefs.appRating >= 1;
+    setRatingInput(hasSavedRating ? prefs.appRating! : 0);
+    setRatingNote(hasSavedRating ? (prefs.appRatingNote ?? '') : '');
+    setIsEditingRating(!hasSavedRating);
+    setRatingError(null);
+    setShowRateModal(true);
+  };
+
+  const handleStartReRate = () => {
+    setIsEditingRating(true);
     setRatingInput(0);
     setRatingNote('');
     setRatingError(null);
-    setShowRateModal(true);
   };
 
   const handleSubmitRating = async (e: React.FormEvent) => {
@@ -1476,9 +1513,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                   <form onSubmit={handleSubmitRating} className="space-y-4">
                     <div className="p-3.5 rounded-2xl bg-[#faf8f2] dark:bg-zinc-900 border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 text-center">
-                      {prefs.appRating && (
+                      {prefs.appRating && !isEditingRating && (
+                        <p className="text-[11px] font-bold text-[#065f46] dark:text-emerald-400 mb-2">
+                          تقييمك المحفوظ: {prefs.appRating} من 5
+                        </p>
+                      )}
+                      {prefs.appRating && isEditingRating && (
                         <p className="text-[11px] font-medium text-[#78716c] dark:text-zinc-400 mb-2">
-                          تقييمك السابق المحفوظ: {prefs.appRating} من 5 (التقييم الجديد يستبدل السابق)
+                          تقييمك السابق: {prefs.appRating} من 5 (اختر تقييمك الجديد ثم اضغط تأكيد التقييم)
                         </p>
                       )}
                       <div className="flex items-center justify-center gap-2 mb-2" dir="ltr">
@@ -1488,13 +1530,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <button
                               key={starValue}
                               type="button"
+                              disabled={!isEditingRating}
                               onClick={() => {
+                                if (!isEditingRating) return;
                                 setRatingInput(starValue);
                                 if (ratingError) setRatingError(null);
                               }}
                               aria-label={`تقييم ${starValue} من 5`}
                               aria-pressed={ratingInput === starValue}
-                              className="p-1.5 rounded-xl hover:bg-[#fef3c7]/60 dark:hover:bg-zinc-800 transition-transform active:scale-90 cursor-pointer"
+                              className={`p-1.5 rounded-xl transition-transform ${
+                                isEditingRating
+                                  ? 'hover:bg-[#fef3c7]/60 dark:hover:bg-zinc-800 active:scale-90 cursor-pointer'
+                                  : 'cursor-default'
+                              }`}
                             >
                               <Star
                                 className={`w-7 h-7 transition-colors ${
@@ -1513,11 +1561,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <label htmlFor="app-rating-note" className="block text-xs font-bold text-[#57534e] dark:text-zinc-300">
-                          ملاحظات أو اقتراحات (اختياري)
+                          {isEditingRating ? 'ملاحظات أو اقتراحات (اختياري)' : 'ملاحظتك المسجلة'}
                         </label>
-                        <span className="text-[11px] text-[#78716c] dark:text-zinc-400 tabular-nums" dir="ltr">
-                          {ratingNote.length}/{APP_RATING_NOTE_MAX}
-                        </span>
+                        {isEditingRating && (
+                          <span className="text-[11px] text-[#78716c] dark:text-zinc-400 tabular-nums" dir="ltr">
+                            {ratingNote.length}/{APP_RATING_NOTE_MAX}
+                          </span>
+                        )}
                       </div>
                       <textarea
                         id="app-rating-note"
@@ -1525,12 +1575,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         rows={3}
                         maxLength={APP_RATING_NOTE_MAX}
                         value={ratingNote}
+                        readOnly={!isEditingRating}
                         onChange={(e) => {
+                          if (!isEditingRating) return;
                           setRatingNote(e.target.value);
                           if (ratingError) setRatingError(null);
                         }}
-                        placeholder="اكتب اقتراحك أو الميزة التي تود إضافتها..."
-                        className="w-full px-3.5 py-2.5 rounded-2xl bg-[#faf8f2] dark:bg-zinc-900 border border-[#e7e0cc] dark:border-zinc-700 text-xs text-[#1c1917] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#064e3b]/30"
+                        placeholder={isEditingRating ? 'اكتب اقتراحك أو الميزة التي تود إضافتها...' : 'لم تقم بكتابة ملاحظة'}
+                        className={`w-full px-3.5 py-2.5 rounded-2xl bg-[#faf8f2] dark:bg-zinc-900 border border-[#e7e0cc] dark:border-zinc-700 text-xs text-[#1c1917] dark:text-zinc-100 focus:outline-none ${
+                          isEditingRating ? 'focus:ring-2 focus:ring-[#064e3b]/30' : 'opacity-90 cursor-default'
+                        }`}
                       />
                     </div>
 
@@ -1546,21 +1600,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     )}
 
                     <div className="flex flex-wrap gap-2">
-                      <button
-                        type="submit"
-                        disabled={ratingInput < 1}
-                        aria-busy={isSubmittingRating}
-                        className="flex-1 py-2.5 px-4 rounded-xl bg-[#064e3b] hover:bg-[#065f46] disabled:bg-[#d6d3d1] disabled:text-[#78716c] disabled:cursor-not-allowed dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500 text-white text-xs font-bold cursor-pointer transition-colors flex items-center justify-center gap-1.5"
-                      >
-                        {isSubmittingRating ? (
-                          <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            <span>جاري الإرسال...</span>
-                          </>
-                        ) : (
-                          <span>إرسال التقييم</span>
-                        )}
-                      </button>
+                      {!isEditingRating ? (
+                        <button
+                          type="button"
+                          onClick={handleStartReRate}
+                          data-settings-rate-reset
+                          className="flex-1 py-2.5 px-4 rounded-xl bg-[#064e3b] hover:bg-[#065f46] text-white text-xs font-bold cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <span>إعادة تقييم</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="submit"
+                          disabled={ratingInput < 1}
+                          aria-busy={isSubmittingRating}
+                          data-settings-rate-submit
+                          className="flex-1 py-2.5 px-4 rounded-xl bg-[#064e3b] hover:bg-[#065f46] disabled:bg-[#d6d3d1] disabled:text-[#78716c] disabled:cursor-not-allowed dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500 text-white text-xs font-bold cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          {isSubmittingRating ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>جاري الإرسال...</span>
+                            </>
+                          ) : (
+                            <span>{prefs.appRating ? 'تأكيد التقييم' : 'إرسال التقييم'}</span>
+                          )}
+                        </button>
+                      )}
                       {app.handleShareApp && (
                         <button
                           type="button"

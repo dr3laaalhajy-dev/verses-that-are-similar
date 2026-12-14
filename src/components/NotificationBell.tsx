@@ -1,15 +1,21 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bell, Check, X, Sparkles, Smartphone, CheckCheck, Clock, User, ChevronLeft } from 'lucide-react';
+import { Bell, Check, X, Sparkles, Smartphone, CheckCheck, Clock, User, ChevronLeft, ShieldCheck } from 'lucide-react';
 import { supabase } from '../services/supabase';
 import { usePushNotifications } from '../hooks/usePushNotifications';
-import { useApp } from '../contexts/AppContext';
+import { useApp, toast } from '../contexts/AppContext';
 import { router } from '../services/router';
 import {
   getNotificationTargetRoute,
   isNotificationAllowedByPreferences,
   type NotificationItem,
 } from '../lib/notificationRouting';
+import {
+  parseAdminGrantNotification,
+  type ParsedAdminGrantNotification,
+} from '../lib/adminInviteMessage';
+import { copyTextToClipboard } from '../lib/userPreferences';
+import { AdminInviteMessageModal } from './AdminInviteMessageModal';
 
 export { getNotificationTargetRoute, isNotificationAllowedByPreferences, type NotificationItem };
 
@@ -62,23 +68,30 @@ const getStoredReadMap = (): ReadTimestampsMap => {
 export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, userId, buttonClassName }) => {
   const app = useApp();
 
-  // استخراج وتحضير كائن currentUser بدقة مع مراعاة كافة مسارات التسجيل والذاكرة المحلية
+  // استخراج وتحضير كائن currentUser بدقة مع إعطاء الأولوية للمعرّف الرقمي للاعب (playerId)
   const currentUser = useMemo(() => {
-    const rawId =
-      userId ||
-      app?.currentUser?.id ||
-      app?.user?.id ||
-      app?.playerId ||
-      app?.uniquePlayerId ||
-      app?.playerUsername ||
-      app?.playerName ||
-      localStorage.getItem('quran_player_id') ||
-      localStorage.getItem('quran_unique_player_id') ||
-      localStorage.getItem('quran_player_username') ||
-      localStorage.getItem('quran_player_name');
+    const storedNumericId =
+      typeof localStorage !== 'undefined' ? localStorage.getItem('quran_player_id') : null;
+    const candidates = [
+      app?.playerId,
+      app?.currentUser?.id,
+      app?.user?.id,
+      storedNumericId,
+      userId,
+      app?.uniquePlayerId,
+      app?.playerUsername,
+      app?.playerName,
+      typeof localStorage !== 'undefined' ? localStorage.getItem('quran_unique_player_id') : null,
+      typeof localStorage !== 'undefined' ? localStorage.getItem('quran_player_username') : null,
+      typeof localStorage !== 'undefined' ? localStorage.getItem('quran_player_name') : null,
+    ]
+      .map((v) => (v !== null && v !== undefined ? String(v).trim() : ''))
+      .filter(Boolean);
 
+    const numericMatch = candidates.find((v) => /^\d+$/.test(v));
+    const rawId = numericMatch || candidates[0];
     if (!rawId) return null;
-    return { id: String(rawId).trim() };
+    return { id: rawId };
   }, [
     userId,
     app?.currentUser?.id,
@@ -94,6 +107,12 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [readMap, setReadMap] = useState<ReadTimestampsMap>(() => getStoredReadMap());
+  const [selectedAdminInvite, setSelectedAdminInvite] = useState<{
+    item: NotificationItem;
+    info: ParsedAdminGrantNotification;
+  } | null>(null);
+  const [copiedInviteCode, setCopiedInviteCode] = useState<boolean>(false);
+  const [goingToAdmin, setGoingToAdmin] = useState<boolean>(false);
   const readMapRef = useRef<ReadTimestampsMap>(readMap);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -161,7 +180,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
   };
 
   // 2 & 3. استعلام جلب الإشعارات من Supabase حصراً مع فلتر المستلم وفحص الأخطاء
-  const fetchNotifications = async (targetUserId?: string) => {
+  const fetchNotifications = async (targetUserId?: string, silent = false) => {
     const activeUserId = targetUserId || currentUser?.id;
 
     // التحقق من جاهزية مُعرّف المستخدم: منع الاستعلام إذا لم يكن متوفراً
@@ -172,60 +191,65 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
     }
 
     const stored = getStoredReadMap();
-    setIsLoading(true);
+    if (!silent) setIsLoading(true);
 
     try {
-      console.log("1. Current User ID before fetch:", currentUser?.id);
+      const targetId = String(activeUserId).trim();
+      const applyRows = (rows: any[]) => {
+        const synchronized: NotificationItem[] = rows.map((item: any) => ({
+          ...item,
+          is_read: item.is_read === true || Boolean(stored[item.id])
+        }));
+        setNotifications(synchronized);
+        calculateUnread(synchronized, stored);
+      };
 
       // الاستعلام الأساسي لجلب إشعارات المستخدم الحالي (الشخصية) بالإضافة للإشعارات العامة (null)
       const { data, error } = await supabase
         .from('notifications')
         .select('*')
-        .or(`receiver_id.eq.${currentUser?.id},receiver_id.is.null`)
+        .or(`receiver_id.eq.${targetId},receiver_id.is.null`)
         .order('created_at', { ascending: false });
 
-      console.log("2. Supabase Response Data:", data);
-      console.log("3. Supabase Error (if any):", error);
+      if (!error && Array.isArray(data)) {
+        applyRows(data);
+        return;
+      }
 
       if (error) {
-        // تشخيص دقيق للخطأ
         if (error.code === '42703' || error.message?.includes('receiver_id')) {
-          console.warn('[NotificationBell Diagnostic] العمود receiver_id غير موجود في جدول notifications بقاعدة البيانات! يرجى تنفيذ سكريبت SQL المرفق.');
+          console.warn('[NotificationBell Diagnostic] العمود receiver_id غير موجود في جدول notifications بقاعدة البيانات!');
         } else if (error.code === '22P02') {
-          console.warn('[NotificationBell Diagnostic] تعارض في نوع البيانات (UUID Mismatch)! معرف اللاعب ليس UUID بل نص/رقم، ويجب تغيير نوع receiver_id إلى TEXT.');
-        }
-
-        // خطة حماية طارئة في حال لم يكن العمود receiver_id مضافاً بعد في قاعدة بيانات Supabase (خطأ 42703):
-        if (error.code === '42703' || error.message?.includes('receiver_id')) {
-          const { data: fallbackData, error: fbError } = await supabase
-            .from('notifications')
-            .select('*')
-            .is('user_id', null)
-            .order('created_at', { ascending: false });
-
-          if (fbError) {
-            console.log('[NotificationBell Fallback Error]:', fbError);
-          } else if (fallbackData) {
-            const synchronized: NotificationItem[] = fallbackData.map((item: any) => ({
-              ...item,
-              is_read: item.is_read === true || Boolean(stored[item.id])
-            }));
-            setNotifications(synchronized);
-            calculateUnread(synchronized, stored);
-            return;
-          }
+          console.warn('[NotificationBell Diagnostic] تعارض في نوع البيانات (receiver_id mismatch).');
         }
       }
 
-      if (!error && data) {
-        // Requirement 3: State Sync - Honor is_read directly from DB while syncing with local storage
-        const synchronized: NotificationItem[] = data.map((item: any) => ({
-          ...item,
-          is_read: item.is_read === true || Boolean(stored[item.id])
-        }));
+      // خطة بديلة عبر نقطة النهاية في الخادم (تتجاوز قيود anon أو اختلاف صيغة المعرّف)
+      try {
+        const apiRes = await fetch(
+          `/api/notifications?receiverId=${encodeURIComponent(targetId)}&includeGlobal=1&limit=30`
+        );
+        if (apiRes.ok) {
+          const apiData = await apiRes.json().catch(() => null);
+          if (apiData && Array.isArray(apiData.notifications)) {
+            applyRows(apiData.notifications);
+            return;
+          }
+        }
+      } catch (_) {}
 
-        setNotifications(synchronized);
-        calculateUnread(synchronized, stored);
+      // خطة حماية طارئة في حال لم يكن العمود receiver_id مضافاً بعد في قاعدة البيانات (خطأ 42703):
+      if (error && (error.code === '42703' || error.message?.includes('receiver_id'))) {
+        const { data: fallbackData } = await supabase
+          .from('notifications')
+          .select('*')
+          .is('user_id', null)
+          .order('created_at', { ascending: false });
+
+        if (fallbackData) {
+          applyRows(fallbackData);
+          return;
+        }
       }
     } catch (e) {
       console.log('[NotificationBell Exception]:', e);
@@ -286,6 +310,15 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
     // 1. Mark as read immediately in DB & State
     if (isItemUnread(item)) {
       markAsRead(item.id);
+    }
+
+    // Check if this is an admin-grant / reactivation message with activation code
+    const adminInvite = parseAdminGrantNotification(item);
+    if (adminInvite) {
+      closeModal();
+      setCopiedInviteCode(false);
+      setSelectedAdminInvite({ item, info: adminInvite });
+      return;
     }
 
     // 2. Extract or infer dynamic destination route
@@ -460,6 +493,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
 
   // Requirement 2: Auto-sync unread notifications to DB when notifications window is opened
   useEffect(() => {
+    if (isOpen && currentUser?.id) {
+      fetchNotifications(currentUser.id, notifications.length > 0);
+    }
     if (isOpen && unreadCount > 0) {
       const syncReadToDb = async () => {
         try {
@@ -588,7 +624,10 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
               return;
             }
             setNotifications(prev => {
-              const nextList = prev.map(n => n.id === updated.id ? { ...n, ...updated } : n);
+              const exists = prev.some(n => n.id === updated.id);
+              const nextList = exists
+                ? prev.map(n => n.id === updated.id ? { ...n, ...updated } : n)
+                : [updated, ...prev];
               calculateUnread(nextList, readMapRef.current);
               return nextList;
             });
@@ -623,6 +662,30 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
       supabase.removeChannel(channel);
     };
   }, [currentUser?.id]);
+
+  const handleCopyInviteCode = async () => {
+    if (!selectedAdminInvite?.info.activationCode) return;
+    const ok = await copyTextToClipboard(selectedAdminInvite.info.activationCode);
+    setCopiedInviteCode(ok);
+    if (ok) toast.success('تم نسخ رمز التفعيل');
+  };
+
+  const handleGoToAdminPanel = async () => {
+    if (goingToAdmin) return;
+    setGoingToAdmin(true);
+    try {
+      await app.refreshPlayerAdminStatus?.();
+      setSelectedAdminInvite(null);
+      app.setShowScores?.(false);
+      app.setView?.('settings');
+      router.push('/settings?page=admin');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('matin:open-settings-page', { detail: { page: 'admin' } }));
+      }
+    } finally {
+      setGoingToAdmin(false);
+    }
+  };
 
   const formatRelativeTime = (dateStr: string) => {
     try {
@@ -757,6 +820,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
               ) : (
                 visibleNotifications.map((item) => {
                   const unread = isItemUnread(item);
+                  const adminInvite = parseAdminGrantNotification(item);
                   const targetRoute = getNotificationTargetRoute(item);
 
                   return (
@@ -771,11 +835,15 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
                       }`}
                     >
                       <div className={`w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 ${
-                        unread
+                        unread || adminInvite
                           ? 'bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/20 dark:text-holyEmerald-300'
                           : 'bg-[#f5f5f4] text-[#78716c] dark:bg-obsidian-800 dark:text-regalGold-300/70'
                       }`}>
-                        <Bell className="w-4 h-4" aria-hidden="true" />
+                        {adminInvite ? (
+                          <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                        ) : (
+                          <Bell className="w-4 h-4" aria-hidden="true" />
+                        )}
                       </div>
 
                       <div className="flex-1 min-w-0">
@@ -799,6 +867,8 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
 
                         <p
                           className={`text-xs sm:text-[13px] leading-relaxed ${
+                            adminInvite ? 'line-clamp-2 ' : ''
+                          }${
                             unread
                               ? 'text-[#44403c] dark:text-regalGold-200/90'
                               : 'text-[#78716c] dark:text-regalGold-300/65'
@@ -824,9 +894,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
                             )}
                           </div>
 
-                          {targetRoute && (
+                          {(adminInvite || targetRoute) && (
                             <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#064e3b] dark:text-holyEmerald-400 shrink-0 group-hover:-translate-x-0.5 transition-transform">
-                              <span>فتح</span>
+                              <span>{adminInvite ? 'عرض الرمز' : 'فتح'}</span>
                               <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
                             </span>
                           )}
@@ -845,6 +915,19 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
           </motion.div>
         )}
       </AnimatePresence>
+
+      <AdminInviteMessageModal
+        isOpen={Boolean(selectedAdminInvite)}
+        title={selectedAdminInvite?.item.title || ''}
+        body={selectedAdminInvite?.item.body || ''}
+        activationCode={selectedAdminInvite?.info.activationCode || ''}
+        roleTitle={selectedAdminInvite?.info.roleTitle}
+        copied={copiedInviteCode}
+        goingToAdmin={goingToAdmin}
+        onCopyCode={handleCopyInviteCode}
+        onGoToAdminPanel={handleGoToAdminPanel}
+        onClose={() => setSelectedAdminInvite(null)}
+      />
     </div>
   );
 };

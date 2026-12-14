@@ -458,8 +458,13 @@ describe('user preferences, one-tap copy, install, and rate controls', () => {
     assert.match(gp, /bg-\[#064e3b\]/);
   });
 
-  test('rate modal opens with empty stars (0), requires selection, closes on save, and overwrites previous rating', () => {
-    assert.match(VIEW, /setRatingInput\(0\)/);
+  test('rate modal shows saved rating/note on reopen, resets only on "إعادة تقييم", and preserves old rating if closed', () => {
+    assert.match(VIEW, /setRatingInput\(hasSavedRating \? prefs\.appRating! : 0\)/);
+    assert.match(VIEW, /setRatingNote\(hasSavedRating \? \(prefs\.appRatingNote \?\? ''\) : ''\)/);
+    assert.match(VIEW, /const handleStartReRate = \(\) => \{\s*setIsEditingRating\(true\);\s*setRatingInput\(0\);\s*setRatingNote\(''\);\s*setRatingError\(null\);\s*\};/);
+    assert.match(VIEW, /data-settings-rate-reset/);
+    assert.match(VIEW, /إعادة تقييم/);
+    assert.match(VIEW, /prefs\.appRating \? 'تأكيد التقييم' : 'إرسال التقييم'/);
     assert.doesNotMatch(VIEW, /prefs\.appRating \?\? 5/);
     const submitBlock = VIEW.slice(VIEW.indexOf('const handleSubmitRating'), VIEW.indexOf('const installRowSub'));
     assert.match(submitBlock, /if \(ratingInput < 1\) return;/);

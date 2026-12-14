@@ -5,7 +5,7 @@
  * Requests go through the /api fetch wrapper, which adds the player's session (no admin token).
  * On success the caller saves the admin token and opens the dashboard.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, ShieldCheck, Clock } from 'lucide-react';
 import { loginDeviceField } from '../../lib/loginDevice';
 import { loginLockedText, loginRetryUntil, useLoginCountdown } from '../../lib/loginCountdown';
@@ -120,6 +120,9 @@ export function AdminAccessScreen({
   initialLockedUntil?: number | null;
 }) {
   const [mode, setMode] = useState<Mode>(activated ? 'login' : 'activate');
+  useEffect(() => {
+    if (!activated) setMode('activate');
+  }, [activated]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message>(null);
   const [lockedUntil, setLockedUntil] = useState<number | null>(initialLockedUntil);

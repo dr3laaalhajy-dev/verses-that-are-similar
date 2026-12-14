@@ -250,4 +250,25 @@ describe('Google Play testers API and Admin dashboard testers tab', () => {
     assert.equal(adminGet.body.stats.pending, 2);
     assert.ok(adminGet.body.testers.every((t: any) => t.status === t.status.toUpperCase()));
   });
+
+  test('admin delete-rejected removes rejected rows cleanly and AdminDashboard excludes rejected from active total', async () => {
+    db.rows('app_testers').push(
+      { id: 1, email: 'active@gmail.com', status: 'APPROVED' },
+      { id: 2, email: 'rej@gmail.com', status: 'REJECTED' },
+    );
+    const delRes = await call(adminHandler, {
+      method: 'POST',
+      query: { action: 'testers' },
+      token: founderToken(),
+      body: { subAction: 'delete-rejected' },
+    });
+    assert.equal(delRes.statusCode, 200);
+    assert.equal(delRes.body.count, 1);
+    assert.deepEqual(db.rows('app_testers').map((r) => r.email), ['active@gmail.com']);
+
+    const { readFileSync } = await import('node:fs');
+    const dash = readFileSync(new URL('../src/components/Admin/AdminDashboard.tsx', import.meta.url), 'utf8');
+    assert.match(dash, /const activeTestersCount =\s*pendingTestersList\.length \+ approvedTestersList\.length \+ exportedTestersList\.length;/);
+    assert.match(dash, /طلبات مرفوضة \/ ملغاة/);
+  });
 });
