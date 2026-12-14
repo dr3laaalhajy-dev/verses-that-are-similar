@@ -181,7 +181,7 @@ export function LinkedAdminCard({ admin, busy, now, readOnly = false, onEdit, on
             )}
             {admin.role === 'CO_FOUNDER' && admin.canAddAdmins && !revoked && (
               <span data-add-admins-badge className="text-[10px] px-2 py-0.5 rounded-lg font-bold border-[0.5px] bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 border-[#a7f3d0] dark:border-holyEmerald-500/30">
-                إضافة مشرفين
+                إدارة المشرفين (مشرفين فقط)
               </span>
             )}
           </div>
@@ -620,8 +620,8 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
               dataAttr="manage-users"
             />
             <PermissionSwitch
-              title="إضافة مشرفين فقط"
-              subtitle="السماح لهذا المساعد بإضافة مشرفين جدد دون مساعدي مؤسس"
+              title="منح صلاحية المشرفين (إدارة المشرفين والصلاحيات)"
+              subtitle="تظهر له واجهة إدارة المشرفين والصلاحيات لإضافة مشرفين فقط، ولا يمكنه إضافة مساعد مؤسس"
               checked={addAdmins}
               onChange={setAddAdmins}
               dataAttr="add-admins"
@@ -737,8 +737,8 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
                     dataAttr="edit-manage-users"
                   />
                   <PermissionSwitch
-                    title="إضافة مشرفين فقط"
-                    subtitle="السماح لهذا المساعد بإضافة مشرفين جدد دون مساعدي مؤسس"
+                    title="منح صلاحية المشرفين (إدارة المشرفين والصلاحيات)"
+                    subtitle="تظهر له واجهة إدارة المشرفين والصلاحيات لإضافة مشرفين فقط، ولا يمكنه إضافة مساعد مؤسس"
                     checked={editAddAdmins}
                     onChange={setEditAddAdmins}
                     dataAttr="edit-add-admins"

@@ -32,6 +32,12 @@ import {
   getCoFounderAddAdminsMap,
   setCoFounderCanAddAdmins,
 } from './_lib/coFounderPermissions.js';
+import {
+  logAdminActivity,
+  fetchAdminActivityLogs,
+  formatActorPhrase,
+  type ActivityDiffItem,
+} from './_lib/adminActivity.js';
 
 /** Every action of this endpoint (stage 6). Anything else answers 404. */
 export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
@@ -40,7 +46,7 @@ export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
   // founder only
   'grant-admin', 'revoke-admin', 'reactivate-admin', 'set-admin-permissions', 'linked-admins',
   // with an admin token (checked by adminAuth)
-  'me', 'users', 'testers', 'reports', 'ratings',
+  'me', 'users', 'testers', 'reports', 'ratings', 'activity-log',
 ]);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -130,6 +136,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return handleReports(req, res, currentAdmin);
     case 'ratings':
       return handleRatings(req, res, currentAdmin);
+    case 'activity-log': {
+      if (req.method !== 'GET') return res.status(405).json({ message: 'Method not allowed' });
+      if (!isFounder) {
+        return res.status(403).json({ message: 'سجل النشاط متاح للمؤسس فقط' });
+      }
+      const actorRole = typeof req.query.role === 'string' ? req.query.role : undefined;
+      const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+      const limit = req.query.limit ? Number(req.query.limit) : undefined;
+      const logs = await fetchAdminActivityLogs(supabaseAdmin, { actorRole, search, limit });
+      return res.status(200).json({ logs });
+    }
     default:
       return res.status(400).json({ message: 'Invalid action' });
   }
@@ -234,10 +251,12 @@ async function handlePlayerAdminLogin(req: VercelRequest, res: VercelResponse) {
       { adminId: admin.id, playerId, role, tv: Number(admin.token_version) || 0 },
       PLAYER_ADMIN_TOKEN_TTL
     );
+    const canAddAdmins = role === 'FOUNDER' || (role === 'CO_FOUNDER' && (await getCoFounderCanAddAdmins(Number(admin.id))));
     return res.status(200).json({
       token,
       role,
-      canManageUsers: role === 'FOUNDER' || (role === 'CO_FOUNDER' && !!admin.canManageUsers)
+      canManageUsers: role === 'FOUNDER' || (role === 'CO_FOUNDER' && !!admin.canManageUsers),
+      canAddAdmins
     });
   } catch {
     console.error('[admin] player-login failed (code exception)');
@@ -296,13 +315,19 @@ function lockedResponse(res: VercelResponse, retryAfterSeconds: number) {
   return res.status(429).json({ message: lockedMessage(retryAfterSeconds), retryAfterSeconds });
 }
 
-function issuePlayerAdminToken(admin: any, playerId: number) {
+async function issuePlayerAdminToken(admin: any, playerId: number) {
   const role = admin.role || 'ADMIN';
   const token = signAdminToken(
     { adminId: admin.id, playerId, role, tv: Number(admin.token_version) || 0 },
     PLAYER_ADMIN_TOKEN_TTL
   );
-  return { token, role, canManageUsers: role === 'FOUNDER' || (role === 'CO_FOUNDER' && !!admin.canManageUsers) };
+  const canAddAdmins = role === 'FOUNDER' || (role === 'CO_FOUNDER' && (await getCoFounderCanAddAdmins(Number(admin.id))));
+  return {
+    token,
+    role,
+    canManageUsers: role === 'FOUNDER' || (role === 'CO_FOUNDER' && !!admin.canManageUsers),
+    canAddAdmins
+  };
 }
 
 /**
@@ -325,17 +350,29 @@ async function requireFounder(req: VercelRequest, res: VercelResponse): Promise<
 async function requireAdminGranter(
   req: VercelRequest,
   res: VercelResponse
-): Promise<{ id: number; player_id: number | null; role: 'FOUNDER' | 'CO_FOUNDER' } | null> {
+): Promise<{ id: number; player_id: number | null; role: 'FOUNDER' | 'CO_FOUNDER'; name?: string; username?: string } | null> {
   const auth = await authenticateAdminRequest(req);
   if (!auth.ok) {
     res.status(401).json({ message: 'Unauthorized' });
     return null;
   }
   if (auth.admin.role === 'FOUNDER') {
-    return { id: auth.admin.id, player_id: auth.admin.player_id, role: 'FOUNDER' };
+    return {
+      id: auth.admin.id,
+      player_id: auth.admin.player_id,
+      role: 'FOUNDER',
+      name: auth.admin.name,
+      username: auth.admin.username,
+    };
   }
   if (auth.admin.role === 'CO_FOUNDER' && (await getCoFounderCanAddAdmins(auth.admin.id))) {
-    return { id: auth.admin.id, player_id: auth.admin.player_id, role: 'CO_FOUNDER' };
+    return {
+      id: auth.admin.id,
+      player_id: auth.admin.player_id,
+      role: 'CO_FOUNDER',
+      name: auth.admin.name,
+      username: auth.admin.username,
+    };
   }
   res.status(403).json({ message: 'هذا الإجراء للمؤسس فقط' });
   return null;
@@ -357,7 +394,7 @@ async function findAdminById(id: number) {
 async function handleGrantAdmin(
   req: VercelRequest,
   res: VercelResponse,
-  caller: { id: number; player_id: number | null; role: 'FOUNDER' | 'CO_FOUNDER' }
+  caller: { id: number; player_id: number | null; role: 'FOUNDER' | 'CO_FOUNDER'; name?: string; username?: string }
 ) {
   const { username, role, canManageUsers, canAddAdmins } = req.body || {};
   if (role === 'FOUNDER') return res.status(403).json({ message: 'لا يمكن منح دور المؤسس' });
@@ -446,6 +483,17 @@ async function handleGrantAdmin(
       canManageUsers: fields.canManageUsers,
       activationCode: code,
       kind: 'grant',
+    });
+
+    const roleText = role === 'CO_FOUNDER' ? 'مساعد مؤسس' : 'مشرف';
+    await logAdminActivity(supabaseAdmin, {
+      actor: caller,
+      action: 'grant_admin',
+      summary: `قام ${formatActorPhrase(caller)} بمنح صلاحية ${roleText} للاعب ${player.name || player.username} (@${player.username})`,
+      targetType: 'admin',
+      targetId: adminId,
+      targetName: player.name || player.username,
+      details: { grantedRole: role, canManageUsers: fields.canManageUsers, canAddAdmins: allowAddAdmins },
     });
 
     return res.status(201).json({
@@ -676,7 +724,7 @@ async function handleActivateAdmin(req: VercelRequest, res: VercelResponse) {
       return res.status(401).json({ message: ACTIVATION_FAILED });
     }
     await recordLoginSuccess(supabaseAdmin, attempt);
-    return res.status(200).json(issuePlayerAdminToken(admin, playerId));
+    return res.status(200).json(await issuePlayerAdminToken(admin, playerId));
   } catch (error: any) {
     console.error(`[admin] activate failed (code ${String(error?.code || 'exception')})`);
     return res.status(500).json({ message: 'حدث خطأ أثناء التفعيل' });
@@ -769,7 +817,7 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
 
     const { data: player, error: fetchErr } = await supabaseAdmin
       .from('players')
-      .select('id, name, username')
+      .select('id, name, username, points, cups, isBlocked')
       .eq('id', Number(id))
       .maybeSingle();
 
@@ -815,6 +863,53 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
         return res.status(500).json({ message: 'فشل تحديث بيانات المستخدم' });
       }
 
+      const changes: ActivityDiffItem[] = [];
+      if (parsedPoints !== undefined && Number(player.points ?? 0) !== parsedPoints) {
+        changes.push({
+          field: 'points',
+          label: 'النقاط',
+          from: String(Number(player.points ?? 0)),
+          to: String(parsedPoints),
+        });
+      }
+      if (parsedCups !== undefined && Number(player.cups ?? 0) !== parsedCups) {
+        changes.push({
+          field: 'cups',
+          label: 'الكؤوس',
+          from: String(Number(player.cups ?? 0)),
+          to: String(parsedCups),
+        });
+      }
+      if (cleanN && cleanN !== String(player.name ?? '')) {
+        changes.push({
+          field: 'name',
+          label: 'الاسم',
+          from: String(player.name ?? ''),
+          to: cleanN,
+        });
+      }
+      if (cleanU && cleanU !== String(player.username ?? '').replace(/^@+/, '')) {
+        changes.push({
+          field: 'username',
+          label: 'اسم المستخدم',
+          from: String(player.username ?? ''),
+          to: cleanU,
+        });
+      }
+      if (changes.length > 0) {
+        const playerLabel = updated?.name || player.name || `@${player.username}`;
+        const parts = changes.map((c) => `${c.label} من ${c.from} إلى ${c.to}`);
+        await logAdminActivity(supabaseAdmin, {
+          actor: currentAdmin,
+          action: 'update_player',
+          summary: `قام ${formatActorPhrase(currentAdmin)} بتعديل بيانات اللاعب ${playerLabel}: ${parts.join('، ')}`,
+          targetType: 'player',
+          targetId: player.id,
+          targetName: playerLabel,
+          details: { changes, username: updated?.username || player.username },
+        });
+      }
+
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       return res.status(200).json({ success: true, message: 'تم تحديث بيانات المستخدم بنجاح', player: toSafePlayer(updated) });
     }
@@ -834,6 +929,14 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
         console.error('[Admin reset password error]:', resetErr);
         return res.status(500).json({ message: 'فشل إعادة تعيين كلمة المرور' });
       }
+      await logAdminActivity(supabaseAdmin, {
+        actor: currentAdmin,
+        action: 'reset_player_password',
+        summary: `قام ${formatActorPhrase(currentAdmin)} بإعادة تعيين كلمة مرور اللاعب ${player.name || `@${player.username}`}`,
+        targetType: 'player',
+        targetId: player.id,
+        targetName: player.name || player.username,
+      });
       return res.status(200).json({ success: true, message: 'تم إعادة تعيين كلمة المرور بنجاح' });
     }
 
@@ -850,6 +953,18 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
         return res.status(500).json({ message: 'فشل تغيير حالة الحظر' });
       }
 
+      const playerLabel = player.name || `@${player.username}`;
+      await logAdminActivity(supabaseAdmin, {
+        actor: currentAdmin,
+        action: updated.isBlocked ? 'block_player' : 'unblock_player',
+        summary: updated.isBlocked
+          ? `قام ${formatActorPhrase(currentAdmin)} بحظر اللاعب ${playerLabel}`
+          : `قام ${formatActorPhrase(currentAdmin)} بإلغاء حظر اللاعب ${playerLabel}`,
+        targetType: 'player',
+        targetId: player.id,
+        targetName: playerLabel,
+      });
+
       return res.status(200).json({
         success: true,
         message: updated.isBlocked ? 'تم حظر المستخدم ومنعه من تسجيل الدخول' : 'تم إلغاء حظر المستخدم بنجاح',
@@ -863,6 +978,12 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
   if (req.method === 'DELETE') {
     const id = Number(req.query.id);
     if (!id) return res.status(400).json({ message: 'معرف المستخدم مطلوب' });
+
+    const { data: targetBeforeDelete } = await supabaseAdmin
+      .from('players')
+      .select('id, name, username, points, cups')
+      .eq('id', id)
+      .maybeSingle();
 
     try {
       await supabaseAdmin
@@ -894,6 +1015,16 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
       console.error('[Admin delete player error]:', delErr);
       return res.status(500).json({ message: 'فشل حذف حساب المستخدم' });
     }
+    const targetLabel = targetBeforeDelete?.name || (targetBeforeDelete?.username ? `@${targetBeforeDelete.username}` : `#${id}`);
+    await logAdminActivity(supabaseAdmin, {
+      actor: currentAdmin,
+      action: 'delete_player',
+      summary: `قام ${formatActorPhrase(currentAdmin)} بحذف حساب اللاعب ${targetLabel}`,
+      targetType: 'player',
+      targetId: id,
+      targetName: targetLabel,
+      details: targetBeforeDelete ? { points: targetBeforeDelete.points ?? 0, cups: targetBeforeDelete.cups ?? 0 } : null,
+    });
     return res.status(200).json({ success: true, message: 'تم حذف حساب المستخدم نهائياً' });
   }
 
@@ -1180,7 +1311,12 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       .eq('status', 'new');
     if (countErr) return res.status(500).json({ message: 'تعذر تحميل البلاغات' });
 
+    const { count: totalCount } = await supabaseAdmin
+      .from('player_reports')
+      .select('id', { count: 'exact', head: true });
+
     const list = Array.isArray(rows) ? rows : [];
+    const baseTotal = Math.max(Number(totalCount ?? list.length), list.length);
     const ids = [...new Set(list.flatMap((r: any) => [r.reporter_id, r.reported_id]).filter((n: any) => Number.isSafeInteger(Number(n)) && Number(n) > 0).map(Number))];
     const players = new Map<number, any>();
     if (ids.length) {
@@ -1200,8 +1336,9 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     };
     return res.status(200).json({
       newCount: count ?? 0,
-      reports: list.map((r: any) => ({
+      reports: list.map((r: any, idx: number) => ({
         id: r.id,
+        reportNumber: r.report_number != null ? Number(r.report_number) : Math.max(1, baseTotal - idx),
         reason: r.reason,
         note: r.note ?? null,
         status: r.status,
@@ -1227,6 +1364,13 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       .maybeSingle();
     if (error) return res.status(500).json({ message: 'تعذر تحديث البلاغ' });
     if (!data) return res.status(404).json({ message: 'البلاغ غير موجود' });
+    await logAdminActivity(supabaseAdmin, {
+      actor: currentAdmin,
+      action: status === 'reviewed' ? 'review_report' : 'dismiss_report',
+      summary: `قام ${formatActorPhrase(currentAdmin)} بـ${status === 'reviewed' ? 'مراجعة' : 'تجاهل'} البلاغ (${data.id})`,
+      targetType: 'report',
+      targetId: data.id,
+    });
     return res.status(200).json({ id: data.id, status: data.status, reviewedAt: data.reviewed_at });
   }
 
@@ -1327,6 +1471,13 @@ async function handleRatings(req: VercelRequest, res: VercelResponse, currentAdm
       .maybeSingle();
     if (error) return res.status(500).json({ message: 'تعذر تحديث التقييم' });
     if (!data) return res.status(404).json({ message: 'التقييم غير موجود' });
+    await logAdminActivity(supabaseAdmin, {
+      actor: currentAdmin,
+      action: 'review_rating',
+      summary: `قام ${formatActorPhrase(currentAdmin)} بمراجعة تقييم في التطبيق`,
+      targetType: 'rating',
+      targetId: data.id,
+    });
     return res.status(200).json({ id: data.id, status: data.status, reviewedAt: data.reviewed_at });
   }
 

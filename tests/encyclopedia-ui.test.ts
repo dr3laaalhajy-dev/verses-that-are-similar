@@ -1,0 +1,49 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+
+describe('Encyclopedia UI redesign', () => {
+  const src = read('src/components/Encyclopedia.tsx');
+  const css = read('src/index.css');
+
+  it('renders required content type as a <select> dropdown with all 6 options', () => {
+    assert.match(src, /<label[\s\S]*htmlFor="encyclopedia-content-type"[\s\S]*نوع المحتوى المطلوب/);
+    assert.match(src, /<select[\s\S]*id="encyclopedia-content-type"[\s\S]*SECTION_OPTIONS\.map/);
+    for (const label of [
+      'المتشابهات القرآنية',
+      'التفاسير المعتمدة',
+      'معاني الكلمات',
+      'إعراب الآيات',
+      'القراءات القرآنية',
+      'أسباب النزول',
+    ]) {
+      assert.ok(src.includes(label), `missing option: ${label}`);
+    }
+  });
+
+  it('styles the content-type select via progressive @supports (appearance: base-select)', () => {
+    assert.match(css, /@supports \(appearance: base-select\)/);
+    assert.match(css, /\.encyclopedia-select::picker\(select\)/);
+    assert.match(css, /\.encyclopedia-select option::checkmark/);
+  });
+
+  it('enhances Surah selection & display with searchable picker, prev/next surah, and Quranic ayah ribbon', () => {
+    assert.match(src, /id="encyclopedia-surah-trigger"/);
+    assert.match(src, /aria-haspopup="listbox"/);
+    assert.match(src, /normalizeArabicText/);
+    assert.match(src, /السورة السابقة/);
+    assert.match(src, /السورة التالية/);
+    assert.match(src, /surahRevelationLabel/);
+    assert.match(src, /formatAyahCount/);
+    assert.match(src, /currentVerse\?\.text/);
+    assert.match(src, /QuranPedia/);
+  });
+
+  it('uses crisp UI colors and avoids emojis', () => {
+    assert.doesNotMatch(src, /[\u{1F300}-\u{1FAFF}]/u);
+    assert.match(src, /#faf8f2/);
+    assert.match(src, /#e7e0cc/);
+  });
+});

@@ -352,7 +352,7 @@ describe('admin: reports', () => {
     assert.deepEqual(Object.keys(r.body).sort(), ['newCount', 'reports']);
     const [first, second] = r.body.reports;
     assert.deepEqual(first, {
-      id: '11111111-1111-4111-8111-111111111111', reason: 'cheating', note: 'n', status: 'new',
+      id: '11111111-1111-4111-8111-111111111111', reportNumber: 2, reason: 'cheating', note: 'n', status: 'new',
       createdAt: '2026-12-10T10:00:00Z', reviewedAt: null,
       reporter: { id: 1, name: 'Alice', username: 'alice' },
       reported: { id: 2, name: 'Bob', username: 'bob', isBlocked: false },

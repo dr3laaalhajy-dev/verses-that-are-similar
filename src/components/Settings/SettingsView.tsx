@@ -172,7 +172,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       undefined,
       claims?.adminId != null ? Number(claims.adminId) : undefined,
       playerName || undefined,
-      result.canManageUsers
+      result.canManageUsers,
+      result.canAddAdmins
     );
     setPage('main');
     openAdminDashboard();

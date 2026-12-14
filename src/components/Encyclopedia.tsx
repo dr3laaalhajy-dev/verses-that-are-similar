@@ -1,9 +1,25 @@
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
-import { ArrowRight, BookOpen, ExternalLink, Globe, Sparkles, ChevronLeft, ChevronRight, Layers, FileText, CheckCircle2 } from 'lucide-react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import {
+  ArrowRight,
+  BookOpen,
+  ExternalLink,
+  Globe,
+  Sparkles,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  Layers,
+  FileText,
+  CheckCircle2,
+  Search,
+  Check,
+  RefreshCw,
+  X
+} from 'lucide-react';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { quranData } from '../services/QuranRepository';
+import { normalizeArabicText } from '../utils/arabic';
 
 interface EncyclopediaProps {
   onBack: () => void;
@@ -17,7 +33,18 @@ const SECTION_OPTIONS = [
   { id: 'e3rab', label: 'إعراب الآيات', icon: Sparkles },
   { id: 'qiraat', label: 'القراءات القرآنية', icon: Globe },
   { id: 'asbab', label: 'أسباب النزول', icon: CheckCircle2 },
-];
+] as const;
+
+function formatAyahCount(count: number): string {
+  if (count === 1) return 'آية واحدة';
+  if (count === 2) return 'آيتان';
+  if (count >= 3 && count <= 10) return `${count} آيات`;
+  return `${count} آية`;
+}
+
+function surahRevelationLabel(type?: string): string {
+  return type === 'medinan' ? 'مدنية' : 'مكية';
+}
 
 const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false }) => {
   const isNative = Capacitor.isNativePlatform();
@@ -26,20 +53,82 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
   const [selectedAyahNumber, setSelectedAyahNumber] = useState<number>(255); // Default to Ayat al-Kursi
   const [activeType, setActiveType] = useState<string>('similar');
   const [isLoadingIframe, setIsLoadingIframe] = useState<boolean>(true);
+  const [reloadNonce, setReloadNonce] = useState<number>(0);
 
-  const currentSurah = quranData.find(s => s.id === selectedSurahId) || quranData[0];
+  // Searchable Surah picker state
+  const [isSurahMenuOpen, setIsSurahMenuOpen] = useState<boolean>(false);
+  const [surahSearch, setSurahSearch] = useState<string>('');
+  const surahPickerRef = useRef<HTMLDivElement>(null);
+  const surahSearchInputRef = useRef<HTMLInputElement>(null);
+
+  const currentSurah = quranData.find((s) => s.id === selectedSurahId) || quranData[0];
   const maxAyahs = currentSurah?.verses?.length || 286;
+  const currentVerse = currentSurah?.verses?.find((v: any) => Number(v.id) === selectedAyahNumber) || currentSurah?.verses?.[0];
+  const activeOption = SECTION_OPTIONS.find((opt) => opt.id === activeType) || SECTION_OPTIONS[0];
+  const ActiveContentIcon = activeOption.icon;
+
+  const filteredSurahs = useMemo(() => {
+    const raw = surahSearch.trim();
+    if (!raw) return quranData;
+    const normQuery = normalizeArabicText(raw).replace(/^سورة\s+/, '').trim();
+    return quranData.filter((s: any) => {
+      if (String(s.id) === raw) return true;
+      const normName = normalizeArabicText(s.name || '');
+      return normName.includes(normQuery);
+    });
+  }, [surahSearch]);
+
+  // Close Surah picker on outside pointerdown or Escape
+  useEffect(() => {
+    if (!isSurahMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (surahPickerRef.current && !surahPickerRef.current.contains(e.target as Node)) {
+        setIsSurahMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsSurahMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isSurahMenuOpen]);
+
+  useEffect(() => {
+    if (isSurahMenuOpen) {
+      const id = window.setTimeout(() => surahSearchInputRef.current?.focus(), 20);
+      return () => window.clearTimeout(id);
+    }
+  }, [isSurahMenuOpen]);
 
   const handleSurahChange = (newSurahId: number) => {
-    setSelectedSurahId(newSurahId);
+    const clampedSurah = Math.max(1, Math.min(114, newSurahId));
+    setSelectedSurahId(clampedSurah);
     setSelectedAyahNumber(1);
     setIsLoadingIframe(true);
+    setIsSurahMenuOpen(false);
+    setSurahSearch('');
   };
 
   const handleAyahChange = (newAyah: number) => {
     const clamped = Math.max(1, Math.min(maxAyahs, newAyah));
     setSelectedAyahNumber(clamped);
     setIsLoadingIframe(true);
+  };
+
+  const handleContentTypeChange = (newType: string) => {
+    setActiveType(newType);
+    setIsLoadingIframe(true);
+  };
+
+  const handleReloadEmbed = () => {
+    setIsLoadingIframe(true);
+    setReloadNonce((n) => n + 1);
   };
 
   const handleOpenExternal = async () => {
@@ -49,7 +138,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
         await Browser.open({
           url,
           presentationStyle: 'fullscreen',
-          toolbarColor: darkMode ? '#0f172a' : '#064e3b',
+          toolbarColor: darkMode ? '#181d21' : '#064e3b',
         });
       } else {
         window.open(url, '_blank', 'noopener,noreferrer');
@@ -63,110 +152,371 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
   const embedUrl = `https://api.quranpedia.net/embed?surah=${selectedSurahId}&ayah=${selectedAyahNumber}&type=${activeType}&theme=${darkMode ? 'dark' : 'light'}&primary=064e3b`;
 
   return (
-    <div className={`flex flex-col min-h-screen overflow-y-auto font-inter pb-36 sm:pb-48 transition-colors ${
-      darkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
-    }`} dir="rtl">
+    <div
+      className={`min-h-screen overflow-y-auto pb-36 sm:pb-48 transition-colors ${
+        darkMode ? 'bg-obsidian-950 text-regalGold-100' : 'bg-[#faf8f2] text-[#1c1917]'
+      }`}
+      dir="rtl"
+    >
       {/* Top Navigation Bar */}
-      <motion.header 
-        initial={{ y: -30, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        className={`flex items-center justify-between px-3 sm:px-6 py-3.5 border-b shadow-sm z-30 shrink-0 transition-colors ${
-          darkMode ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-200'
+      <header
+        className={`sticky top-0 z-30 border-b backdrop-blur-md transition-colors ${
+          darkMode
+            ? 'bg-obsidian-900/95 border-regalGold-500/20'
+            : 'bg-white/95 border-[#e7e0cc]'
         }`}
       >
-        <div className="flex items-center gap-2 sm:gap-3">
-          <button
-            onClick={onBack}
-            className={`group flex items-center gap-1.5 p-1.5 md:p-2 pr-2.5 md:pr-3.5 rounded-xl transition-all border cursor-pointer ${
-              darkMode 
-                ? 'hover:bg-slate-800 text-slate-200 hover:text-emerald-400 border-transparent hover:border-slate-700'
-                : 'hover:bg-emerald-50 text-slate-600 hover:text-brand-emerald border-transparent hover:border-emerald-100'
-            }`}
-          >
-            <ArrowRight className="w-5 h-5" />
-            <span className="font-black text-xs md:text-sm">العودة للمكتبة</span>
-          </button>
-          <div className={`h-6 md:h-8 w-px mx-1 hidden sm:block ${
-            darkMode ? 'bg-slate-800' : 'bg-slate-200'
-          }`} />
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-brand-emerald/10 text-brand-emerald dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <Layers className="w-4 h-4 md:w-5 md:h-5" />
-            </div>
-            <div>
-              <h1 className={`text-xs sm:text-base md:text-lg font-black leading-tight ${
-                darkMode ? 'text-slate-100' : 'text-slate-800'
-              }`}>موسوعة المتشابهات وعلوم القرآن</h1>
-              <p className="text-[9px] sm:text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                مدمجة مباشرة داخل التطبيق عبر QuranPedia
-              </p>
-            </div>
-          </div>
-        </div>
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 py-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onBack}
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all active:scale-95 shrink-0 cursor-pointer ${
+                darkMode
+                  ? 'bg-obsidian-800 border-regalGold-500/20 text-regalGold-200 hover:bg-obsidian-700'
+                  : 'bg-[#faf8f2] border-[#e7e0cc] text-[#44403c] hover:bg-[#f5f0e4]'
+              }`}
+            >
+              <ArrowRight className="w-4 h-4" />
+              <span className="hidden sm:inline">العودة للمكتبة</span>
+              <span className="sm:hidden">رجوع</span>
+            </button>
 
-        <button
-          onClick={handleOpenExternal}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-[11px] sm:text-xs transition-all active:scale-95 cursor-pointer ${
-            darkMode
-              ? 'bg-slate-800 text-slate-200 hover:text-emerald-400 border-slate-700 hover:border-emerald-600'
-              : 'bg-white text-slate-700 hover:text-brand-emerald border-slate-200 hover:border-emerald-200 shadow-2xs'
-          }`}
-          title="فتح في نافذة متصفح مستقلة"
-        >
-          <ExternalLink className="w-3.5 h-3.5 text-brand-gold" />
-          <span className="hidden sm:inline">نافذة خارجية</span>
-        </button>
-      </motion.header>
-
-      {/* Main Content Area */}
-      <main className="flex-1 w-full max-w-6xl mx-auto p-2 sm:p-4 md:p-6 space-y-3 sm:space-y-4">
-        {/* Interactive Controls Card: Surah, Ayah & Section Picker */}
-        <div className={`p-3.5 sm:p-5 rounded-2xl md:rounded-3xl border shadow-sm transition-colors ${
-          darkMode ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200/90'
-        }`}>
-          {/* Row 1: Surah & Ayah Pickers */}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 sm:gap-3 items-center">
-            {/* Surah Selector */}
-            <div className="sm:col-span-6 flex flex-col gap-1">
-              <label className="text-[10px] sm:text-xs font-black text-slate-500 dark:text-slate-400">اختر السورة (114 سورة):</label>
-              <select
-                value={selectedSurahId}
-                onChange={(e) => handleSurahChange(Number(e.target.value))}
-                className={`w-full p-2.5 rounded-xl font-bold text-xs sm:text-sm border outline-none transition-all cursor-pointer ${
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
                   darkMode
-                    ? 'bg-slate-800 border-slate-700 text-slate-100 focus:border-emerald-500'
-                    : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-brand-emerald focus:bg-white'
+                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                    : 'bg-[#ecfdf5] border-[#a7f3d0] text-[#064e3b]'
                 }`}
               >
-                {quranData.map((s: any) => (
-                  <option key={s.id} value={s.id}>
-                    {s.id}. سورة {s.name} ({s.verses.length} آية)
-                  </option>
-                ))}
-              </select>
+                <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
+              </div>
+              <div className="min-w-0">
+                <h1
+                  className={`text-sm sm:text-base font-black truncate ${
+                    darkMode ? 'text-regalGold-100' : 'text-[#1c1917]'
+                  }`}
+                >
+                  الموسوعة القرآنية
+                </h1>
+                <p
+                  className={`text-[10px] sm:text-xs font-medium truncate ${
+                    darkMode ? 'text-regalGold-300/75' : 'text-[#78716c]'
+                  }`}
+                >
+                  موسوعة المتشابهات وعلوم القرآن عبر QuranPedia
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleReloadEmbed}
+              aria-label="تحديث محتوى الموسوعة"
+              title="تحديث المحتوى"
+              className={`p-2 rounded-xl border transition-all active:scale-95 cursor-pointer ${
+                darkMode
+                  ? 'bg-obsidian-800 border-regalGold-500/20 text-regalGold-200 hover:bg-obsidian-700'
+                  : 'bg-[#faf8f2] border-[#e7e0cc] text-[#57534e] hover:bg-[#f5f0e4]'
+              }`}
+            >
+              <RefreshCw className={`w-4 h-4 ${isLoadingIframe ? 'animate-spin' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenExternal}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border font-bold text-xs transition-all active:scale-95 cursor-pointer ${
+                darkMode
+                  ? 'bg-obsidian-800 border-regalGold-500/25 text-emerald-300 hover:bg-obsidian-700'
+                  : 'bg-[#064e3b] border-[#064e3b] text-white hover:bg-[#053f30]'
+              }`}
+              title="فتح في نافذة متصفح مستقلة"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">نافذة خارجية</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-4 space-y-3.5">
+        {/* Unified Controls Card */}
+        <section
+          aria-label="أدوات البحث في الموسوعة"
+          className={`p-3.5 sm:p-5 rounded-[20px] border transition-colors ${
+            darkMode
+              ? 'bg-obsidian-900 border-regalGold-500/20'
+              : 'bg-white border-[#e7e0cc] shadow-xs'
+          }`}
+        >
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
+            {/* 1. Surah Selector (Enhanced Display & Searchable Dropdown) */}
+            <div className="md:col-span-5 flex flex-col gap-1.5 relative" ref={surahPickerRef}>
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="encyclopedia-surah-trigger"
+                  className={`text-xs font-bold ${
+                    darkMode ? 'text-regalGold-300/80' : 'text-[#57534e]'
+                  }`}
+                >
+                  السورة (114 سورة)
+                </label>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSurahChange(selectedSurahId - 1)}
+                    disabled={selectedSurahId <= 1}
+                    title="السورة السابقة"
+                    aria-label="السورة السابقة"
+                    className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer ${
+                      darkMode
+                        ? 'bg-obsidian-800 border-regalGold-500/20 text-regalGold-200 hover:bg-obsidian-700'
+                        : 'bg-[#faf8f2] border-[#e7e0cc] text-[#57534e] hover:bg-[#f1ece0]'
+                    }`}
+                  >
+                    السابقة
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSurahChange(selectedSurahId + 1)}
+                    disabled={selectedSurahId >= 114}
+                    title="السورة التالية"
+                    aria-label="السورة التالية"
+                    className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer ${
+                      darkMode
+                        ? 'bg-obsidian-800 border-regalGold-500/20 text-regalGold-200 hover:bg-obsidian-700'
+                        : 'bg-[#faf8f2] border-[#e7e0cc] text-[#57534e] hover:bg-[#f1ece0]'
+                    }`}
+                  >
+                    التالية
+                  </button>
+                </div>
+              </div>
+
+              <button
+                id="encyclopedia-surah-trigger"
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={isSurahMenuOpen}
+                onClick={() => setIsSurahMenuOpen((prev) => !prev)}
+                className={`w-full h-12 px-3 rounded-xl border flex items-center justify-between gap-2.5 text-right transition-all cursor-pointer ${
+                  darkMode
+                    ? 'bg-obsidian-850 border-regalGold-500/25 hover:border-emerald-500/60 text-regalGold-100'
+                    : 'bg-[#faf8f2] border-[#e7e0cc] hover:border-[#064e3b] hover:bg-white text-[#1c1917]'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-7 h-7 rounded-lg text-xs font-black flex items-center justify-center shrink-0 ${
+                      darkMode
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-[#064e3b] text-white'
+                    }`}
+                  >
+                    {currentSurah.id}
+                  </span>
+                  <div className="min-w-0 flex items-center gap-2 flex-wrap">
+                    <span className="font-black text-sm truncate">سورة {currentSurah.name}</span>
+                    <span
+                      className={`text-[11px] font-bold px-2 py-0.5 rounded-md whitespace-nowrap ${
+                        darkMode
+                          ? 'bg-obsidian-800 text-regalGold-300'
+                          : 'bg-[#f1ece0] text-[#57534e]'
+                      }`}
+                    >
+                      {surahRevelationLabel(currentSurah.type)} • {formatAyahCount(maxAyahs)}
+                    </span>
+                  </div>
+                </div>
+                <ChevronDown
+                  className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                    isSurahMenuOpen ? 'rotate-180' : ''
+                  } ${darkMode ? 'text-regalGold-300' : 'text-[#78716c]'}`}
+                />
+              </button>
+
+              {isSurahMenuOpen && (
+                <div
+                  role="listbox"
+                  aria-label="قائمة سور القرآن الكريم"
+                  className={`absolute top-full right-0 left-0 mt-1.5 z-50 rounded-2xl border shadow-2xl overflow-hidden ${
+                    darkMode
+                      ? 'bg-obsidian-900 border-regalGold-500/25'
+                      : 'bg-white border-[#e7e0cc]'
+                  }`}
+                >
+                  <div
+                    className={`p-2.5 border-b ${
+                      darkMode ? 'border-regalGold-500/15 bg-obsidian-850' : 'border-[#efeae0] bg-[#faf8f2]'
+                    }`}
+                  >
+                    <div className="relative">
+                      <Search
+                        className={`w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 ${
+                          darkMode ? 'text-regalGold-300/70' : 'text-[#78716c]'
+                        }`}
+                      />
+                      <input
+                        ref={surahSearchInputRef}
+                        type="text"
+                        value={surahSearch}
+                        onChange={(e) => setSurahSearch(e.target.value)}
+                        placeholder="ابحث باسم السورة أو رقمها..."
+                        className={`w-full pr-9 pl-8 py-2 rounded-xl text-xs sm:text-sm font-bold border outline-none ${
+                          darkMode
+                            ? 'bg-obsidian-900 border-regalGold-500/20 text-regalGold-100 placeholder:text-regalGold-300/50 focus:border-emerald-500'
+                            : 'bg-white border-[#e7e0cc] text-[#1c1917] placeholder:text-[#a8a29e] focus:border-[#064e3b]'
+                        }`}
+                      />
+                      {surahSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setSurahSearch('')}
+                          aria-label="مسح البحث"
+                          className={`absolute left-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded cursor-pointer ${
+                            darkMode ? 'text-regalGold-300 hover:text-white' : 'text-[#78716c] hover:text-[#1c1917]'
+                          }`}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="max-h-72 overflow-y-auto p-1.5 space-y-0.5 custom-scrollbar">
+                    {filteredSurahs.length === 0 ? (
+                      <p
+                        className={`text-center py-6 text-xs font-bold ${
+                          darkMode ? 'text-regalGold-300/70' : 'text-[#78716c]'
+                        }`}
+                      >
+                        لا توجد سورة مطابقة للبحث
+                      </p>
+                    ) : (
+                      filteredSurahs.map((s: any) => {
+                        const isSelected = s.id === selectedSurahId;
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onClick={() => handleSurahChange(s.id)}
+                            className={`w-full px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-right transition-colors cursor-pointer ${
+                              isSelected
+                                ? darkMode
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : 'bg-[#ecfdf5] text-[#064e3b]'
+                                : darkMode
+                                  ? 'text-regalGold-100 hover:bg-obsidian-800'
+                                  : 'text-[#1c1917] hover:bg-[#faf8f2]'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className={`w-7 h-7 rounded-lg text-xs font-black flex items-center justify-center shrink-0 ${
+                                  isSelected
+                                    ? 'bg-[#064e3b] text-white'
+                                    : darkMode
+                                      ? 'bg-obsidian-800 text-regalGold-300'
+                                      : 'bg-[#f5f0e4] text-[#57534e]'
+                                }`}
+                              >
+                                {s.id}
+                              </span>
+                              <span className="font-bold text-sm truncate">سورة {s.name}</span>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span
+                                className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${
+                                  darkMode
+                                    ? 'bg-obsidian-800 text-regalGold-300/80'
+                                    : 'bg-[#f5f5f4] text-[#57534e]'
+                                }`}
+                              >
+                                {surahRevelationLabel(s.type)} • {formatAyahCount(s.verses.length)}
+                              </span>
+                              {isSelected && <Check className="w-4 h-4 shrink-0" />}
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Ayah Selector with Next / Prev Stepper */}
-            <div className="sm:col-span-6 flex flex-col gap-1">
-              <label className="text-[10px] sm:text-xs font-black text-slate-500 dark:text-slate-400">
-                رقم الآية (من 1 إلى {maxAyahs}):
+            {/* 2. Content Type Dropdown (نوع المحتوى المطلوب - قائمة منسدلة) */}
+            <div className="md:col-span-4 flex flex-col gap-1.5">
+              <label
+                htmlFor="encyclopedia-content-type"
+                className={`text-xs font-bold ${
+                  darkMode ? 'text-regalGold-300/80' : 'text-[#57534e]'
+                }`}
+              >
+                نوع المحتوى المطلوب
               </label>
-              <div className="flex items-center gap-1.5">
+              <div className="relative">
+                <ActiveContentIcon
+                  aria-hidden="true"
+                  className={`w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none z-10 ${
+                    darkMode ? 'text-emerald-400' : 'text-[#064e3b]'
+                  }`}
+                />
+                <select
+                  id="encyclopedia-content-type"
+                  name="contentType"
+                  value={activeType}
+                  onChange={(e) => handleContentTypeChange(e.target.value)}
+                  className={`encyclopedia-select ${darkMode ? 'is-dark' : ''} w-full h-12 pr-9 pl-3 rounded-xl font-bold text-sm border outline-none transition-all cursor-pointer ${
+                    darkMode
+                      ? 'bg-obsidian-850 border-regalGold-500/25 text-regalGold-100 focus:border-emerald-500'
+                      : 'bg-[#faf8f2] border-[#e7e0cc] text-[#1c1917] focus:border-[#064e3b] focus:bg-white'
+                  }`}
+                >
+                  {SECTION_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* 3. Ayah Number Stepper */}
+            <div className="md:col-span-3 flex flex-col gap-1.5">
+              <label
+                htmlFor="encyclopedia-ayah-input"
+                className={`text-xs font-bold ${
+                  darkMode ? 'text-regalGold-300/80' : 'text-[#57534e]'
+                }`}
+              >
+                رقم الآية (1 - {maxAyahs})
+              </label>
+              <div className="flex items-center gap-1.5 h-12">
                 <button
                   type="button"
                   onClick={() => handleAyahChange(selectedAyahNumber - 1)}
                   disabled={selectedAyahNumber <= 1}
-                  className={`p-2 rounded-xl border text-xs font-black disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 cursor-pointer ${
+                  className={`h-12 w-11 rounded-xl border flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 shrink-0 cursor-pointer ${
                     darkMode
-                      ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                      : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-obsidian-850 border-regalGold-500/25 text-regalGold-200 hover:bg-obsidian-800'
+                      : 'bg-[#faf8f2] border-[#e7e0cc] text-[#44403c] hover:bg-[#f1ece0]'
                   }`}
                   title="الآية السابقة"
+                  aria-label="الآية السابقة"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
 
                 <input
+                  id="encyclopedia-ayah-input"
                   type="number"
                   min={1}
                   max={maxAyahs}
@@ -183,10 +533,10 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
                       handleAyahChange(1);
                     }
                   }}
-                  className={`flex-1 p-2 rounded-xl text-center font-black text-sm sm:text-base border outline-none transition-all ${
+                  className={`flex-1 min-w-0 h-12 rounded-xl text-center font-black text-base border outline-none transition-all ${
                     darkMode
-                      ? 'bg-slate-800 border-slate-700 text-emerald-400 focus:border-emerald-500'
-                      : 'bg-slate-50 border-slate-200 text-brand-emerald focus:border-brand-emerald focus:bg-white'
+                      ? 'bg-obsidian-850 border-regalGold-500/25 text-emerald-400 focus:border-emerald-500'
+                      : 'bg-[#faf8f2] border-[#e7e0cc] text-[#064e3b] focus:border-[#064e3b] focus:bg-white'
                   }`}
                 />
 
@@ -194,72 +544,107 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
                   type="button"
                   onClick={() => handleAyahChange(selectedAyahNumber + 1)}
                   disabled={selectedAyahNumber >= maxAyahs}
-                  className={`p-2 rounded-xl border text-xs font-black disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 cursor-pointer ${
+                  className={`h-12 w-11 rounded-xl border flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 shrink-0 cursor-pointer ${
                     darkMode
-                      ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                      : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-obsidian-850 border-regalGold-500/25 text-regalGold-200 hover:bg-obsidian-800'
+                      : 'bg-[#faf8f2] border-[#e7e0cc] text-[#44403c] hover:bg-[#f1ece0]'
                   }`}
                   title="الآية التالية"
+                  aria-label="الآية التالية"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
               </div>
             </div>
           </div>
+        </section>
 
-          {/* Row 2: Section Tabs (المتشابهات، التفسير، المعاني، إلخ) */}
-          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80">
-            <span className="text-[10px] font-black text-slate-400 block mb-2">نوع المحتوى المطلوب:</span>
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-scrollbar">
-              {SECTION_OPTIONS.map((opt) => {
-                const Icon = opt.icon;
-                const isSelected = activeType === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    onClick={() => {
-                      setActiveType(opt.id);
-                      setIsLoadingIframe(true);
-                    }}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-black text-xs whitespace-nowrap transition-all active:scale-95 cursor-pointer ${
-                      isSelected
-                        ? (darkMode 
-                            ? 'bg-emerald-600 text-white shadow-md shadow-emerald-900/40' 
-                            : 'bg-brand-emerald text-white shadow-md shadow-emerald-900/15')
-                        : (darkMode
-                            ? 'bg-slate-800/90 text-slate-300 hover:bg-slate-800 hover:text-white border border-slate-700'
-                            : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900 border border-slate-200/60')
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
+        {/* Current Surah & Ayah Display Ribbon */}
+        <section
+          aria-label="تفاصيل السورة والآية المختارة"
+          className={`p-3.5 sm:p-4 rounded-[20px] border transition-colors ${
+            darkMode
+              ? 'bg-obsidian-900 border-regalGold-500/20'
+              : 'bg-white border-[#e7e0cc] shadow-xs'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-black ${
+                  darkMode
+                    ? 'bg-emerald-500/15 text-emerald-300'
+                    : 'bg-[#ecfdf5] text-[#064e3b]'
+                }`}
+              >
+                <span>سورة {currentSurah.name}</span>
+                <span>•</span>
+                <span>{surahRevelationLabel(currentSurah.type)}</span>
+              </span>
+              <span
+                className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${
+                  darkMode
+                    ? 'bg-obsidian-800 text-regalGold-200'
+                    : 'bg-[#faf8f2] border border-[#e7e0cc] text-[#57534e]'
+                }`}
+              >
+                الآية {selectedAyahNumber} من {maxAyahs}
+              </span>
             </div>
-          </div>
-        </div>
 
-        {/* The Embedded Iframe Container */}
-        <div className={`relative w-full rounded-2xl md:rounded-3xl border overflow-hidden shadow-lg transition-colors min-h-[480px] sm:min-h-[620px] md:min-h-[750px] ${
-          darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200/90'
-        }`}>
-          {/* Loading Indicator */}
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold ${
+                darkMode
+                  ? 'bg-amber-500/15 text-amber-300'
+                  : 'bg-[#fef3c7] text-[#92400e]'
+              }`}
+            >
+              <ActiveContentIcon className="w-3.5 h-3.5" />
+              <span>{activeOption.label}</span>
+            </span>
+          </div>
+
+          {currentVerse?.text && (
+            <p
+              className={`font-quran text-lg sm:text-xl leading-loose px-3.5 py-2.5 rounded-xl border ${
+                darkMode
+                  ? 'bg-obsidian-850/90 border-regalGold-500/15 text-regalGold-100'
+                  : 'bg-[#faf8f2] border-[#efeae0] text-[#1c1917]'
+              }`}
+            >
+              ﴿{currentVerse.text}﴾
+            </p>
+          )}
+        </section>
+
+        {/* Embedded QuranPedia Frame */}
+        <div
+          className={`relative w-full rounded-[20px] border overflow-hidden shadow-sm transition-colors min-h-[520px] sm:min-h-[640px] md:min-h-[760px] ${
+            darkMode ? 'bg-obsidian-900 border-regalGold-500/20' : 'bg-white border-[#e7e0cc]'
+          }`}
+        >
           {isLoadingIframe && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-white/80 dark:bg-slate-900/80 backdrop-blur-xs">
-              <div className="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mb-3" />
-              <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400 animate-pulse">
-                جاري تحميل محتوى الموسوعة...
+            <div
+              className={`absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 backdrop-blur-xs ${
+                darkMode ? 'bg-obsidian-900/85' : 'bg-[#faf8f2]/85'
+              }`}
+            >
+              <div className="w-10 h-10 border-4 border-[#064e3b] dark:border-emerald-400 border-t-transparent rounded-full animate-spin" />
+              <p
+                className={`text-xs sm:text-sm font-bold ${
+                  darkMode ? 'text-emerald-300' : 'text-[#064e3b]'
+                }`}
+              >
+                جاري تحميل {activeOption.label} — سورة {currentSurah.name}...
               </p>
             </div>
           )}
 
-          {/* IFrame embedding QuranPedia Official Embed API */}
           <iframe
-            key={embedUrl}
+            key={`${embedUrl}&reload=${reloadNonce}`}
             src={embedUrl}
             title={`موسوعة المتشابهات - سورة ${currentSurah.name} آية ${selectedAyahNumber}`}
-            className="w-full h-[480px] sm:h-[620px] md:h-[750px] border-none"
+            className="w-full h-[520px] sm:h-[640px] md:h-[760px] border-none"
             onLoad={() => setIsLoadingIframe(false)}
             allow="fullscreen"
           />

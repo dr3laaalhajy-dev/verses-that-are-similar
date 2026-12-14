@@ -22,6 +22,7 @@ export interface AdminSignIn {
   token: string;
   role: string;
   canManageUsers: boolean;
+  canAddAdmins?: boolean;
 }
 
 type Mode = 'login' | 'change' | 'activate';

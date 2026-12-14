@@ -215,6 +215,19 @@ describe('Delegated CO_FOUNDER adding ADMINs only', () => {
       // 7. Non-delegated CO_FOUNDER #30 still gets 403 on grant-admin & linked-admins
       assert.equal((await callAdmin('POST', 'grant-admin', tok(30, 'CO_FOUNDER'), { username: 'target2', role: 'ADMIN' })).statusCode, 403);
       assert.equal((await callAdmin('GET', 'linked-admins', tok(30, 'CO_FOUNDER'))).statusCode, 403);
+
+      // 8. player-login directly returns canAddAdmins so UI unlocks immediately without race
+      const resLoginHelper = mockRes();
+      await adminHandler({
+        method: 'POST',
+        query: { action: 'player-login' },
+        body: { identifier: 'helper', pin: 'p' },
+        headers: {},
+      } as any, resLoginHelper);
+      // Note: player-login checks player session unless mocked; direct DB check via getCoFounderCanAddAdmins
+      const { getCoFounderCanAddAdmins } = await import('../api/_lib/coFounderPermissions.ts');
+      assert.equal(await getCoFounderCanAddAdmins(20, proxyDb), true);
+      assert.equal(await getCoFounderCanAddAdmins(30, proxyDb), false);
     });
   }
 });

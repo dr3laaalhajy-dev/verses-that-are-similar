@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin as supabase } from './_lib/supabaseAdmin.js';
 import { authenticateAdminRequest } from './_lib/adminAuth.js';
+import { logAdminActivity, formatActorPhrase } from './_lib/adminActivity.js';
 
 /** Question-bank changes: admin only (Bearer admin token). Reading and get-mixed-questions stay public. */
 export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
@@ -12,9 +13,10 @@ export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
   'delete-question',
 ]);
 
-/** True when the request carries an admin token that the admins table still accepts. */
-async function hasAdminToken(req: VercelRequest): Promise<boolean> {
-  return (await authenticateAdminRequest(req)).ok;
+/** Returns the authenticated admin row when authorized, otherwise null. */
+async function getAdminActor(req: VercelRequest) {
+  const auth = await authenticateAdminRequest(req);
+  return auth.ok ? auth.admin : null;
 }
 
 // Fisher-Yates Shuffle
@@ -125,7 +127,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === 'POST') {
       const { action } = req.body || {};
 
-      if (ADMIN_ACTIONS.has(action) && !(await hasAdminToken(req))) {
+      const adminActor = ADMIN_ACTIONS.has(action) ? await getAdminActor(req) : null;
+      if (ADMIN_ACTIONS.has(action) && !adminActor) {
         return res.status(401).json({ error: 'غير مصرح: يجب تسجيل الدخول كمشرف لتعديل بنك الأسئلة' });
       }
 
@@ -148,6 +151,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .single();
 
         if (error) throw error;
+
+        await logAdminActivity(supabase, {
+          actor: adminActor,
+          action: 'who_am_i_add_category',
+          summary: `قام ${formatActorPhrase(adminActor)} بإضافة فئة جديدة في «من أنا؟»: ${trimmedName}`,
+          targetType: 'who_am_i_category',
+          targetId: category?.id,
+          targetName: trimmedName,
+        });
 
         return res.status(200).json({ success: true, category });
       }
@@ -188,6 +200,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .eq('category', oldCategory.name);
         }
 
+        await logAdminActivity(supabase, {
+          actor: adminActor,
+          action: 'who_am_i_update_category',
+          summary: oldCategory && oldCategory.name !== trimmedName
+            ? `قام ${formatActorPhrase(adminActor)} بتعديل اسم فئة في «من أنا؟» من «${oldCategory.name}» إلى «${trimmedName}»`
+            : `قام ${formatActorPhrase(adminActor)} بتعديل فئة في «من أنا؟»: ${trimmedName}`,
+          targetType: 'who_am_i_category',
+          targetId: id,
+          targetName: trimmedName,
+        });
+
         return res.status(200).json({ success: true, category: updated });
       }
 
@@ -206,6 +229,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
         const { error } = await q;
         if (error) throw error;
+
+        await logAdminActivity(supabase, {
+          actor: adminActor,
+          action: 'who_am_i_delete_category',
+          summary: `قام ${formatActorPhrase(adminActor)} بحذف فئة من «من أنا؟»: ${name || `#${id}`}`,
+          targetType: 'who_am_i_category',
+          targetId: id || name,
+          targetName: name || String(id),
+        });
 
         return res.status(200).json({ success: true });
       }
@@ -229,6 +261,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .single();
 
         if (error) throw error;
+
+        await logAdminActivity(supabase, {
+          actor: adminActor,
+          action: 'who_am_i_add_question',
+          summary: `قام ${formatActorPhrase(adminActor)} بإضافة سؤال جديد في «من أنا؟»: ${answer.trim()}`,
+          targetType: 'who_am_i_question',
+          targetId: question?.id,
+          targetName: answer.trim(),
+        });
 
         return res.status(200).json({ success: true, question });
       }
@@ -254,6 +295,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         if (error) throw error;
 
+        await logAdminActivity(supabase, {
+          actor: adminActor,
+          action: 'who_am_i_update_question',
+          summary: `قام ${formatActorPhrase(adminActor)} بتعديل سؤال في «من أنا؟»: ${answer ? answer.trim() : `#${id}`}`,
+          targetType: 'who_am_i_question',
+          targetId: id,
+          targetName: answer?.trim() || `#${id}`,
+        });
+
         return res.status(200).json({ success: true, question: updated });
       }
 
@@ -270,6 +320,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .eq('id', id);
 
         if (error) throw error;
+
+        await logAdminActivity(supabase, {
+          actor: adminActor,
+          action: 'who_am_i_delete_question',
+          summary: `قام ${formatActorPhrase(adminActor)} بحذف سؤال من «من أنا؟» (#${id})`,
+          targetType: 'who_am_i_question',
+          targetId: id,
+        });
 
         return res.status(200).json({ success: true });
       }

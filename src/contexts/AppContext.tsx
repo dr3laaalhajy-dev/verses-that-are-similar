@@ -1342,7 +1342,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     fetchCompletionChallenges();
   }, [fetchChallenges, fetchCompletionChallenges]);
 
-  const handleAdminLogin = (token: string, superAdmin?: boolean, role?: string, username?: string, id?: number, name?: string, canManageUsersFlag?: boolean) => {
+  const handleAdminLogin = (token: string, superAdmin?: boolean, role?: string, username?: string, id?: number, name?: string, canManageUsersFlag?: boolean, canAddAdminsFlag?: boolean) => {
     setAdminToken(token);
     setIsSuperAdmin(!!superAdmin);
     const resolvedRole = role || (superAdmin ? 'CO_FOUNDER' : 'ADMIN');
@@ -1355,6 +1355,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem('quran_admin_super', String(!!superAdmin));
     localStorage.setItem('quran_admin_role', resolvedRole);
     localStorage.setItem('quran_admin_can_manage_users', String(!!canManageUsersFlag));
+    localStorage.setItem('quran_admin_can_add_admins', String(!!canAddAdminsFlag));
     if (username) localStorage.setItem('quran_admin_username', username);
     if (id) localStorage.setItem('quran_admin_id', id.toString());
     if (name) localStorage.setItem('quran_admin_name', name);
@@ -1375,6 +1376,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.removeItem('quran_admin_name');
     localStorage.removeItem('quran_admin_id');
     localStorage.removeItem('quran_admin_can_manage_users');
+    localStorage.removeItem('quran_admin_can_add_admins');
     fetchChallenges(); // Refresh data after admin work
     setView('home');
   };
@@ -1443,6 +1445,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const serverCanManage = Boolean(data.canManageUsers);
           setCanManageUsers(serverCanManage);
           localStorage.setItem('quran_admin_can_manage_users', String(serverCanManage));
+          localStorage.setItem('quran_admin_can_add_admins', String(Boolean(data.canAddAdmins)));
           if (data.role) {
             setAdminRole(data.role);
             localStorage.setItem('quran_admin_role', data.role);

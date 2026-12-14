@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { supabaseAdmin } from './_lib/supabaseAdmin.js'
 import { authenticateAdminRequest } from './_lib/adminAuth.js'
+import { logAdminActivity, formatActorPhrase, challengeTypeArabic } from './_lib/adminActivity.js'
 
 const mapChallenges = (challenges: any[]) => 
   (challenges || []).map(c => {
@@ -25,7 +26,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (id) {
     // Admin token checked against the admins table (not revoked, current token_version).
-    if (!(await authenticateAdminRequest(req)).ok) {
+    const auth = await authenticateAdminRequest(req);
+    if (!auth.ok) {
       return res.status(401).json({ message: 'Unauthorized' })
     }
 
@@ -33,6 +35,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === 'PUT') {
       const { keyword, verses, category, level, type, audioUrl, options, correctText } = req.body
       try {
+        const { data: beforeRow } = await supabaseAdmin
+          .from('challenges')
+          .select('id, keyword, type, category, surah')
+          .eq('id', Number(id))
+          .maybeSingle();
+
         const updateData: any = {};
         if (keyword !== undefined) updateData.keyword = keyword;
         if (verses !== undefined) updateData.verses = verses;
@@ -52,6 +60,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .single();
 
         if (error) throw error;
+        const typeLabel = challengeTypeArabic(challenge?.type || beforeRow?.type);
+        const label = String(challenge?.keyword || beforeRow?.keyword || `#${id}`).slice(0, 60);
+        await logAdminActivity(supabaseAdmin, {
+          actor: auth.admin,
+          action: 'update_challenge',
+          summary: `قام ${formatActorPhrase(auth.admin)} بتعديل سؤال في قسم ${typeLabel}: «${label}»`,
+          targetType: 'challenge',
+          targetId: id,
+          targetName: label,
+        });
         return res.status(200).json(challenge)
       } catch (error: any) {
         console.error('Update Challenge API Crash:', {
@@ -69,12 +87,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // Protected DELETE
     if (req.method === 'DELETE') {
       try {
+        const { data: beforeRow } = await supabaseAdmin
+          .from('challenges')
+          .select('id, keyword, type, category, surah')
+          .eq('id', Number(id))
+          .maybeSingle();
+
         const { error } = await supabaseAdmin
           .from('challenges')
           .delete()
           .eq('id', Number(id));
 
         if (error) throw error;
+        const typeLabel = challengeTypeArabic(beforeRow?.type);
+        const label = String(beforeRow?.keyword || `#${id}`).slice(0, 60);
+        await logAdminActivity(supabaseAdmin, {
+          actor: auth.admin,
+          action: 'delete_challenge',
+          summary: `قام ${formatActorPhrase(auth.admin)} بحذف سؤال من قسم ${typeLabel}: «${label}»`,
+          targetType: 'challenge',
+          targetId: id,
+          targetName: label,
+        });
         return res.status(200).json({ message: 'Challenge deleted successfully' })
       } catch (error: any) {
         console.error('Delete Challenge API Crash:', {
@@ -166,7 +200,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Protected POST (Admin Only)
   if (req.method === 'POST') {
     // Admin token checked against the admins table (not revoked, current token_version).
-    if (!(await authenticateAdminRequest(req)).ok) {
+    const auth = await authenticateAdminRequest(req);
+    if (!auth.ok) {
       return res.status(401).json({ message: 'Unauthorized' })
     }
 
@@ -200,6 +235,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .single();
 
       if (error) throw error;
+      const typeLabel = challengeTypeArabic(challenge?.type || type);
+      const label = String(challenge?.keyword || keyword || surah || `#${challenge?.id}`).slice(0, 60);
+      await logAdminActivity(supabaseAdmin, {
+        actor: auth.admin,
+        action: 'create_challenge',
+        summary: `قام ${formatActorPhrase(auth.admin)} بإضافة سؤال جديد في قسم ${typeLabel}: «${label}»`,
+        targetType: 'challenge',
+        targetId: challenge?.id,
+        targetName: label,
+      });
       return res.status(201).json(challenge)
     } catch (error: any) {
       console.error('Create Challenge API Crash:', {

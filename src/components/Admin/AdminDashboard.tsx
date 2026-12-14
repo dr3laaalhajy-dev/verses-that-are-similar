@@ -7,7 +7,7 @@ import {
   Crown, Lock, KeyRound, Copy, Check, User, Menu, LogOut, UserX, UserCheck,
   Trophy, Star, RefreshCw, Eye, EyeOff, ShieldCheck, CheckCircle2, XCircle,
   Smartphone, Mail, ExternalLink, Clock, CheckCircle, Video, Play, Rocket,
-  HelpCircle, Bell, Lightbulb, AlertTriangle, Mic, PenLine, Flag
+  HelpCircle, Bell, Lightbulb, AlertTriangle, Mic, PenLine, Flag, Activity
 } from 'lucide-react';
 import { searchGroupedAyahsByStart, GroupedAyah } from '../../services/QuranRepository';
 import { ALL_QURAN_SURAHS, getJuzsForSurah, formatJuzsDescription, JUZ_NAMES_AR } from '../../services/JuzRepository';
@@ -18,6 +18,7 @@ import NotificationAdmin from './NotificationAdmin';
 import AdminPermissionsPanel from './AdminPermissionsPanel';
 import ReportsPanel from './ReportsPanel';
 import RatingsPanel from './RatingsPanel';
+import AdminActivityPanel from './AdminActivityPanel';
 import { supabase } from '../../services/supabase';
 
 interface Verse {
@@ -621,7 +622,7 @@ export default function AdminDashboard({
   onBackHome 
 }: AdminDashboardProps) {
   const [challenges, setChallenges] = useState<Challenge[]>([]);
-  const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'notifications' | 'reports' | 'ratings'>('STANDARD');
+  const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'notifications' | 'reports' | 'ratings' | 'activity'>('STANDARD');
   // New player reports (badge on the reports tab): read once per token, then kept by ReportsPanel.
   const [reportsNewCount, setReportsNewCount] = useState(0);
   // New app ratings (badge on the ratings tab): read once per token, then kept by RatingsPanel.
@@ -753,7 +754,9 @@ export default function AdminDashboard({
     if (typeof canManageUsers === 'boolean') return canManageUsers;
     return localStorage.getItem('quran_admin_can_manage_users') === 'true';
   });
-  const [activeCanAddAdmins, setActiveCanAddAdmins] = useState<boolean>(false);
+  const [activeCanAddAdmins, setActiveCanAddAdmins] = useState<boolean>(() => {
+    return localStorage.getItem('quran_admin_can_add_admins') === 'true';
+  });
 
   useEffect(() => {
     if (typeof canManageUsers === 'boolean') {
@@ -770,6 +773,7 @@ export default function AdminDashboard({
   const canManageUsersTab = isCurrentUserFounder || (isCurrentUserCoFounder && !!activeCanManageUsers);
   const canManageTestersTab = isCurrentUserFounder;
   const canManageAppUpdateTab = isCurrentUserFounder;
+  const canSeeActivityLogTab = isCurrentUserFounder;
   const canSeeSystemSection = isCurrentUserFounder || isCurrentUserCoFounder;
 
   // Founder-only controls (challenge visibility): the FOUNDER role, not a name or an id.
@@ -1021,10 +1025,13 @@ export default function AdminDashboard({
     if (activeTab === 'app_update' && !canManageAppUpdateTab) {
       setActiveTab('STANDARD');
     }
+    if (activeTab === 'activity' && !canSeeActivityLogTab) {
+      setActiveTab('STANDARD');
+    }
     if ((activeTab === 'reports' || activeTab === 'ratings' || activeTab === 'notifications') && !canSeeSystemSection) {
       setActiveTab('STANDARD');
     }
-  }, [activeTab, canSeeAdminsTab, canManageUsersTab, canManageTestersTab, canManageAppUpdateTab, canSeeSystemSection]);
+  }, [activeTab, canSeeAdminsTab, canManageUsersTab, canManageTestersTab, canManageAppUpdateTab, canSeeActivityLogTab, canSeeSystemSection]);
 
   // Synchronize activeTab if current tab is hidden and user is not viewing it intentionally
   useEffect(() => {
@@ -1193,6 +1200,7 @@ export default function AdminDashboard({
         const data = await res.json();
         const serverCanManage = Boolean(data.canManageUsers);
         const serverCanAddAdmins = Boolean(data.canAddAdmins);
+        localStorage.setItem('quran_admin_can_add_admins', String(serverCanAddAdmins));
         setActiveCanAddAdmins(serverCanAddAdmins);
         setActiveCanManageUsers(prev => {
           if (prev !== serverCanManage) {
@@ -1225,7 +1233,7 @@ export default function AdminDashboard({
     };
 
     const handleStorage = (e: StorageEvent) => {
-      if (e.key === 'quran_admin_can_manage_users') {
+      if (e.key === 'quran_admin_can_manage_users' || e.key === 'quran_admin_can_add_admins') {
         checkMyPermissions();
       }
     };
@@ -1645,7 +1653,7 @@ export default function AdminDashboard({
     setLevel('');
     setVerses([]);
     setSuggestions([]);
-    setType(activeTab === 'admins' || activeTab === 'users' || activeTab === 'testers' || activeTab === 'reports' || activeTab === 'ratings' || activeTab === 'videos' || activeTab === 'app_update' || activeTab === 'who_am_i' || activeTab === 'notifications' ? 'STANDARD' : activeTab);
+    setType(activeTab === 'admins' || activeTab === 'users' || activeTab === 'testers' || activeTab === 'reports' || activeTab === 'ratings' || activeTab === 'videos' || activeTab === 'app_update' || activeTab === 'who_am_i' || activeTab === 'notifications' || activeTab === 'activity' ? 'STANDARD' : activeTab);
     setAudioUrl('');
     setOptions(['', '', '', '']);
     setCorrectIndex(null);
@@ -1735,7 +1743,7 @@ export default function AdminDashboard({
             <div className="min-w-0">
               <h1 className="text-xs font-bold text-[#1c1917] dark:text-regalGold-100 leading-tight truncate">لوحة الإدارة</h1>
               <span className="text-[11px] text-[#065f46] dark:text-holyEmerald-400 font-medium block truncate">
-                {activeTab === 'STANDARD' ? 'المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : activeTab === 'SURAH' ? 'اسم السورة' : activeTab === 'videos' ? 'المكتبة المرئية' : activeTab === 'who_am_i' ? 'تحدي من أنا؟' : activeTab === 'users' ? 'إدارة المستخدمين' : activeTab === 'testers' ? 'طلبات Google Play' : activeTab === 'reports' ? 'البلاغات' : activeTab === 'ratings' ? 'التقييم والملاحظات' : activeTab === 'app_update' ? 'نظام تحديث التطبيق' : activeTab === 'notifications' ? 'نظام إرسال التنبيهات' : 'المشرفين'}
+                {activeTab === 'STANDARD' ? 'المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : activeTab === 'SURAH' ? 'اسم السورة' : activeTab === 'videos' ? 'المكتبة المرئية' : activeTab === 'who_am_i' ? 'تحدي من أنا؟' : activeTab === 'users' ? 'إدارة المستخدمين' : activeTab === 'testers' ? 'طلبات Google Play' : activeTab === 'reports' ? 'البلاغات' : activeTab === 'ratings' ? 'التقييم والملاحظات' : activeTab === 'app_update' ? 'نظام تحديث التطبيق' : activeTab === 'notifications' ? 'نظام إرسال التنبيهات' : activeTab === 'activity' ? 'سجل نشاط الإدارة' : 'المشرفين'}
               </span>
             </div>
           </div>
@@ -2231,6 +2239,33 @@ export default function AdminDashboard({
                   </span>
                 </button>
               )}
+
+              {/* سجل نشاط الإدارة: للمؤسس فقط */}
+              {canSeeActivityLogTab && (
+                <button
+                  type="button"
+                  data-admin-tab="activity"
+                  onClick={() => {
+                    resetForm();
+                    setActiveTab('activity');
+                    setIsMobileSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
+                    activeTab === 'activity'
+                      ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                      : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                      activeTab === 'activity' ? 'bg-white/15 text-white' : 'bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-400'
+                    }`}>
+                      <Activity className="w-3.5 h-3.5" />
+                    </span>
+                    <span>سجل نشاط المؤسس</span>
+                  </div>
+                </button>
+              )}
             </div>
           </div>
           )}
@@ -2260,7 +2295,7 @@ export default function AdminDashboard({
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 min-h-screen p-3 sm:p-4 lg:p-6 overflow-x-hidden">
         {/* Top Action Bar in Main Area (when viewing Questions tabs) */}
-        {activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'reports' && activeTab !== 'ratings' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && (
+        {activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'reports' && activeTab !== 'ratings' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && activeTab !== 'activity' && (
           <div className="max-w-5xl mx-auto mb-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-[36px] h-[36px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
@@ -3590,6 +3625,10 @@ export default function AdminDashboard({
         ) : activeTab === 'ratings' ? (
           canSeeSystemSection ? (
             <RatingsPanel token={token} onNewCount={setRatingsNewCount} />
+          ) : null
+        ) : activeTab === 'activity' ? (
+          canSeeActivityLogTab ? (
+            <AdminActivityPanel token={token} />
           ) : null
         ) : activeTab === 'notifications' ? (
           (isCurrentUserFounder || isCurrentUserCoFounder) ? (

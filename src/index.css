@@ -669,4 +669,86 @@ html.dark .gamified-game-theme input,
   border-color: #cbd5e1 !important;
 }
 
+/* Branded Customizable Select for Encyclopedia content type (with graceful native fallback) */
+@supports (appearance: base-select) {
+  .encyclopedia-select,
+  .encyclopedia-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .encyclopedia-select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .encyclopedia-select::picker(select) {
+    margin-top: 0.375rem;
+    padding: 0.375rem;
+    border-radius: 1rem;
+    border: 1px solid #e7e0cc;
+    background-color: #ffffff;
+    color: #1c1917;
+    box-shadow: 0 18px 40px -12px rgba(28, 25, 23, 0.18);
+    min-width: anchor-size(width);
+  }
+
+  .encyclopedia-select.is-dark::picker(select) {
+    border-color: rgba(212, 175, 55, 0.25);
+    background-color: #181d21;
+    color: #fdf8ed;
+    box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.55);
+  }
+
+  .encyclopedia-select::picker-icon {
+    color: #78716c;
+    transition: transform 0.2s ease;
+  }
+
+  .encyclopedia-select:open::picker-icon {
+    transform: rotate(180deg);
+  }
+
+  .encyclopedia-select option {
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .encyclopedia-select option:hover,
+  .encyclopedia-select option:focus {
+    background-color: #faf8f2;
+    color: #064e3b;
+  }
+
+  .encyclopedia-select option:checked {
+    background-color: #ecfdf5;
+    color: #064e3b;
+  }
+
+  .encyclopedia-select.is-dark option:hover,
+  .encyclopedia-select.is-dark option:focus {
+    background-color: #242b30;
+    color: #34d399;
+  }
+
+  .encyclopedia-select.is-dark option:checked {
+    background-color: rgba(16, 185, 129, 0.15);
+    color: #34d399;
+  }
+
+  .encyclopedia-select option::checkmark {
+    color: #064e3b;
+    margin-inline-start: auto;
+  }
+
+  .encyclopedia-select.is-dark option::checkmark {
+    color: #34d399;
+  }
+}
+
 

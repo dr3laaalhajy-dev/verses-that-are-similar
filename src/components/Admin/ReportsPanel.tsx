@@ -5,8 +5,8 @@
  * can manage users; the server checks again.
  * Loads once when the tab opens and on "تحديث" (no effect depends on the data it sets).
  */
-import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Ban, Check, Flag, Loader2, RefreshCw, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertCircle, Ban, Check, Flag, Hash, Loader2, RefreshCw, Search, X } from 'lucide-react';
 
 export interface AdminReportPlayer {
   id: number;
@@ -17,6 +17,7 @@ export interface AdminReportPlayer {
 
 export interface AdminReport {
   id: string;
+  reportNumber?: number;
   reason: string;
   note: string | null;
   status: 'new' | 'reviewed' | 'dismissed';
@@ -58,12 +59,14 @@ function formatTime(iso: string): string {
 
 export function ReportCard({
   report,
+  reportNumber,
   canManageUsers,
   busy,
   onStatus,
   onBlock,
 }: {
   report: AdminReport;
+  reportNumber?: number;
   canManageUsers: boolean;
   busy: boolean;
   onStatus: (r: AdminReport, status: 'reviewed' | 'dismissed') => void;
@@ -71,19 +74,30 @@ export function ReportCard({
 }) {
   const reporter = report.reporter ? at(report.reporter.username) || report.reporter.name : 'حساب محذوف';
   const reported = report.reported ? at(report.reported.username) || report.reported.name : 'حساب محذوف';
+  const displayNumber = reportNumber ?? report.reportNumber;
   return (
     <div
       data-report-card={report.id}
       className="bg-white dark:bg-obsidian-900 p-3.5 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-2.5"
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 font-bold text-[13px] text-[#1c1917] dark:text-regalGold-100">
+        <div className="flex items-center gap-2 font-bold text-[13px] text-[#1c1917] dark:text-regalGold-100 min-w-0">
           <span className="w-7 h-7 rounded-[8px] bg-[#fee2e2] dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-400 flex items-center justify-center shrink-0">
             <Flag className="w-3.5 h-3.5" />
           </span>
-          <span>{REPORT_REASON_LABELS[report.reason] || report.reason}</span>
+          {displayNumber != null && (
+            <span
+              data-report-number={displayNumber}
+              className="inline-flex items-center gap-0.5 text-[11px] px-2 py-0.5 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 font-mono tabular-nums shrink-0"
+              dir="ltr"
+            >
+              <Hash className="w-3 h-3" />
+              {displayNumber}
+            </span>
+          )}
+          <span className="truncate">{REPORT_REASON_LABELS[report.reason] || report.reason}</span>
         </div>
-        <span data-report-status={report.status} className={`text-[10px] px-2 py-0.5 rounded-lg font-bold ${STATUS_CLASS[report.status] || STATUS_CLASS.dismissed}`}>
+        <span data-report-status={report.status} className={`text-[10px] px-2 py-0.5 rounded-lg font-bold shrink-0 ${STATUS_CLASS[report.status] || STATUS_CLASS.dismissed}`}>
           {REPORT_STATUS_LABELS[report.status] || report.status}
         </span>
       </div>
@@ -160,6 +174,8 @@ export default function ReportsPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'new' | 'reviewed' | 'dismissed'>('ALL');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -227,27 +243,114 @@ export default function ReportsPanel({
     });
   };
 
+  const numberedReports = useMemo(
+    () =>
+      reports.map((r, idx) => ({
+        ...r,
+        reportNumber: r.reportNumber ?? Math.max(1, reports.length - idx),
+      })),
+    [reports]
+  );
+
+  const filteredReports = useMemo(() => {
+    const raw = searchQuery.trim();
+    const numericClean = raw.replace(/^#/, '').trim();
+    const isNumericSearch = /^\d+$/.test(numericClean);
+    const q = raw.toLowerCase();
+
+    return numberedReports.filter((r) => {
+      if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
+      if (!raw) return true;
+      if (isNumericSearch && String(r.reportNumber) === numericClean) return true;
+      const hay = [
+        String(r.reportNumber),
+        `#${r.reportNumber}`,
+        r.id,
+        REPORT_REASON_LABELS[r.reason] || r.reason,
+        r.note || '',
+        r.reporter?.name || '',
+        r.reporter?.username || '',
+        r.reported?.name || '',
+        r.reported?.username || '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [numberedReports, searchQuery, statusFilter]);
+
   return (
     <div className="space-y-3.5" data-reports-panel>
-      <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-[36px] h-[36px] rounded-[10px] bg-[#fee2e2] dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-400 flex items-center justify-center shrink-0">
-            <Flag className="w-[18px] h-[18px]" />
+      <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-[36px] h-[36px] rounded-[10px] bg-[#fee2e2] dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-400 flex items-center justify-center shrink-0">
+              <Flag className="w-[18px] h-[18px]" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-[15px] sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100 truncate">البلاغات</h3>
+              <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 truncate">بلاغات اللاعبين عن لاعبين آخرين</p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h3 className="text-[15px] sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100 truncate">البلاغات</h3>
-            <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 truncate">بلاغات اللاعبين عن لاعبين آخرين</p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading}
+            aria-label="تحديث"
+            className="w-9 h-9 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 hover:bg-[#f5f5f4] flex items-center justify-center disabled:opacity-50 cursor-pointer shrink-0"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+
+        {/* Search box + status filter */}
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-[#78716c]" />
+            <input
+              type="text"
+              data-reports-search
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ابحث برقم البلاغ (مثال: 12) أو اسم اللاعب أو التفاصيل..."
+              className="w-full pr-9 pl-8 py-2 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs sm:text-sm font-medium text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#a8a29e] outline-none focus:border-[#064e3b] dark:focus:border-holyEmerald-400"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="مسح البحث"
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#78716c] hover:text-[#1c1917] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {(
+              [
+                { id: 'ALL', label: 'الكل' },
+                { id: 'new', label: 'جديد' },
+                { id: 'reviewed', label: 'تمت المراجعة' },
+                { id: 'dismissed', label: 'تم التجاهل' },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setStatusFilter(f.id)}
+                className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                  statusFilter === f.id
+                    ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white'
+                    : 'bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 hover:bg-[#f5f5f4]'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => void load()}
-          disabled={loading}
-          aria-label="تحديث"
-          className="w-9 h-9 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 hover:bg-[#f5f5f4] flex items-center justify-center disabled:opacity-50 cursor-pointer shrink-0"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-        </button>
       </div>
 
       {error && (
@@ -266,10 +369,35 @@ export default function ReportsPanel({
           <Flag className="w-8 h-8 text-[#a8a29e] mx-auto mb-2" />
           <p className="text-[#57534e] dark:text-regalGold-200 font-bold text-sm">لا توجد بلاغات</p>
         </div>
+      ) : filteredReports.length === 0 ? (
+        <div className="py-12 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] dark:border-regalGold-500/20 space-y-2.5">
+          <Flag className="w-8 h-8 text-[#a8a29e] mx-auto" />
+          <p className="text-[#57534e] dark:text-regalGold-200 font-bold text-sm">لا توجد بلاغات مطابقة للبحث</p>
+          {(searchQuery || statusFilter !== 'ALL') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setStatusFilter('ALL');
+              }}
+              className="px-4 py-1.5 rounded-xl bg-[#064e3b] text-white text-xs font-bold cursor-pointer"
+            >
+              عرض كل البلاغات
+            </button>
+          )}
+        </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {reports.map((r) => (
-            <ReportCard key={r.id} report={r} canManageUsers={canManageUsers} busy={busyId === r.id} onStatus={setStatus} onBlock={block} />
+          {filteredReports.map((r) => (
+            <ReportCard
+              key={r.id}
+              report={r}
+              reportNumber={r.reportNumber}
+              canManageUsers={canManageUsers}
+              busy={busyId === r.id}
+              onStatus={setStatus}
+              onBlock={block}
+            />
           ))}
         </div>
       )}

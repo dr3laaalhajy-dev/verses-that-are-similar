@@ -13,11 +13,13 @@ async function readFallbackIds(db: any = supabaseAdmin): Promise<number[]> {
   try {
     const { data, error } = await db
       .from('system_settings')
-      .select('version_control')
+      .select('*')
       .eq('id', SETTINGS_FALLBACK_ROW_ID)
       .maybeSingle();
     if (error || !data) return [];
-    const list = data?.version_control?.coFounderAddAdminsIds;
+    const list =
+      data?.version_control?.coFounderAddAdminsIds ??
+      data?.versionControl?.coFounderAddAdminsIds;
     if (!Array.isArray(list)) return [];
     return list.map((x: unknown) => Number(x)).filter((n: number) => Number.isInteger(n) && n > 0);
   } catch {
@@ -27,16 +29,38 @@ async function readFallbackIds(db: any = supabaseAdmin): Promise<number[]> {
 
 async function writeFallbackIds(ids: number[], db: any = supabaseAdmin): Promise<void> {
   const unique = Array.from(new Set(ids.filter((n) => Number.isInteger(n) && n > 0)));
-  await db
-    .from('system_settings')
-    .upsert(
-      {
-        id: SETTINGS_FALLBACK_ROW_ID,
-        version_control: { coFounderAddAdminsIds: unique },
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'id' }
-    );
+  const payload = { coFounderAddAdminsIds: unique };
+  const nowIso = new Date().toISOString();
+
+  const tryUpsert = (row: Record<string, any>) =>
+    db.from('system_settings').upsert(row, { onConflict: 'id' });
+
+  let { error } = await tryUpsert({
+    id: SETTINGS_FALLBACK_ROW_ID,
+    version_control: payload,
+    versionControl: payload,
+    updated_at: nowIso,
+  });
+
+  if (error && isMissingColumnError(error)) {
+    ({ error } = await tryUpsert({
+      id: SETTINGS_FALLBACK_ROW_ID,
+      version_control: payload,
+      updated_at: nowIso,
+    }));
+  }
+
+  if (error && isMissingColumnError(error)) {
+    ({ error } = await tryUpsert({
+      id: SETTINGS_FALLBACK_ROW_ID,
+      versionControl: payload,
+      updatedAt: nowIso,
+    }));
+  }
+
+  if (error) {
+    throw error;
+  }
 }
 
 /**

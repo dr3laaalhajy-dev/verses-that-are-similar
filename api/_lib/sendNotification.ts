@@ -3,6 +3,7 @@ import { handleCors } from '../_lib/cors.js';
 import { broadcastNotification, resolveFullUrl } from '../_lib/broadcastNotification.js';
 import { supabaseAdmin } from '../_lib/supabaseAdmin.js';
 import { authenticateAdminRequest } from './adminAuth.js';
+import { logAdminActivity, formatActorPhrase } from './adminActivity.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -144,6 +145,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       : targetReceiverIds.length === 1
         ? `تم إرسال التنبيه وحفظه بنجاح للمستخدم (المعرف: ${targetReceiverIds[0]})`
         : 'تم إرسال التنبيه وحفظه بنجاح لجميع المشتركين';
+
+    await logAdminActivity(supabaseAdmin, {
+      actor: currentAdmin,
+      action: 'send_notification',
+      summary: `قام ${formatActorPhrase(currentAdmin)} بإرسال إشعار ${targetReceiverIds.length > 0 ? `لـ ${targetReceiverIds.length} مستخدم` : 'عام'}: «${cleanTitle}»`,
+      targetType: 'notification',
+      targetName: cleanTitle,
+    });
 
     return res.status(200).json({
       success: true,

@@ -26,6 +26,7 @@ export const ADMIN_STORAGE_KEYS = [
   'quran_admin_name',
   'quran_admin_id',
   'quran_admin_can_manage_users',
+  'quran_admin_can_add_admins',
 ] as const;
 
 export const PIN_MIN_LENGTH = 6;
