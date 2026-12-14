@@ -748,11 +748,12 @@ export default function AdminDashboard({
   const [isSavingChallenge, setIsSavingChallenge] = useState(false);
   const [isDeletingChallenge, setIsDeletingChallenge] = useState(null as number | null);
 
-  // Active permission state for Co-Founder to allow real-time instant sync
+  // Active permissions state for Co-Founder to allow real-time instant sync
   const [activeCanManageUsers, setActiveCanManageUsers] = useState<boolean>(() => {
     if (typeof canManageUsers === 'boolean') return canManageUsers;
     return localStorage.getItem('quran_admin_can_manage_users') === 'true';
   });
+  const [activeCanAddAdmins, setActiveCanAddAdmins] = useState<boolean>(false);
 
   useEffect(() => {
     if (typeof canManageUsers === 'boolean') {
@@ -764,10 +765,12 @@ export default function AdminDashboard({
   // Founder by role only (the server reads the role from the admins table).
   const isCurrentUserFounder = adminRole === 'FOUNDER';
   const isCurrentUserCoFounder = adminRole === 'CO_FOUNDER';
-  // Stage 6: the admins tab holds only the founder's permissions panel.
-  const canSeeAdminsTab = isCurrentUserFounder;
+  // Founder sees all; delegated CO_FOUNDER sees admins panel (add ADMIN only); plain ADMIN sees questions/challenges only.
+  const canSeeAdminsTab = isCurrentUserFounder || (isCurrentUserCoFounder && !!activeCanAddAdmins);
   const canManageUsersTab = isCurrentUserFounder || (isCurrentUserCoFounder && !!activeCanManageUsers);
-  const canManageTestersTab = isCurrentUserFounder || isCurrentUserCoFounder;
+  const canManageTestersTab = isCurrentUserFounder;
+  const canManageAppUpdateTab = isCurrentUserFounder;
+  const canSeeSystemSection = isCurrentUserFounder || isCurrentUserCoFounder;
 
   // Founder-only controls (challenge visibility): the FOUNDER role, not a name or an id.
   const isFounderAlaa = isCurrentUserFounder;
@@ -810,7 +813,7 @@ export default function AdminDashboard({
     } finally {
       setTestersLoading(false);
     }
-  }, [token]);
+  }, [token, canSeeSystemSection]);
 
   useEffect(() => {
     if (canManageTestersTab && token) {
@@ -1015,7 +1018,13 @@ export default function AdminDashboard({
     if (activeTab === 'testers' && !canManageTestersTab) {
       setActiveTab('STANDARD');
     }
-  }, [activeTab, canSeeAdminsTab, canManageUsersTab, canManageTestersTab]);
+    if (activeTab === 'app_update' && !canManageAppUpdateTab) {
+      setActiveTab('STANDARD');
+    }
+    if ((activeTab === 'reports' || activeTab === 'ratings' || activeTab === 'notifications') && !canSeeSystemSection) {
+      setActiveTab('STANDARD');
+    }
+  }, [activeTab, canSeeAdminsTab, canManageUsersTab, canManageTestersTab, canManageAppUpdateTab, canSeeSystemSection]);
 
   // Synchronize activeTab if current tab is hidden and user is not viewing it intentionally
   useEffect(() => {
@@ -1183,6 +1192,8 @@ export default function AdminDashboard({
       if (res.ok) {
         const data = await res.json();
         const serverCanManage = Boolean(data.canManageUsers);
+        const serverCanAddAdmins = Boolean(data.canAddAdmins);
+        setActiveCanAddAdmins(serverCanAddAdmins);
         setActiveCanManageUsers(prev => {
           if (prev !== serverCanManage) {
             localStorage.setItem('quran_admin_can_manage_users', String(serverCanManage));
@@ -1238,9 +1249,9 @@ export default function AdminDashboard({
     }
   }, [canManageUsersTab]);
 
-  // Badges of the reports and ratings tabs: once per token (each tab keeps its own current afterwards).
+  // Badges of the reports and ratings tabs: only for Founder and Co-Founder (plain ADMIN sees challenges only).
   useEffect(() => {
-    if (!token) return;
+    if (!token || !canSeeSystemSection) return;
     let alive = true;
     fetch('/api/admin?action=reports', { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => (r.ok ? r.json() : null))
@@ -1251,7 +1262,7 @@ export default function AdminDashboard({
       .then((d) => { if (alive && d) setRatingsNewCount(Number(d.newCount) || 0); })
       .catch(() => {});
     return () => { alive = false; };
-  }, [token]);
+  }, [token, canSeeSystemSection]);
 
   const fetchChallenges = async () => {
     try {
@@ -1993,7 +2004,8 @@ export default function AdminDashboard({
             </div>
           </div>
 
-          {/* Section 2: Management & System */}
+          {/* Section 2: Management & System (Founder and Co-Founder only; ADMIN sees challenges only) */}
+          {canSeeSystemSection && (
           <div>
             <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 px-1.5 mb-1.5 block">
               الإدارة والنظام
@@ -2157,8 +2169,8 @@ export default function AdminDashboard({
                 </button>
               )}
 
-              {/* نظام تحديث التطبيق وإصداراته */}
-              {(isCurrentUserFounder || isCurrentUserCoFounder) && (
+              {/* نظام تحديث التطبيق وإصداراته: للمؤسس فقط */}
+              {canManageAppUpdateTab && (
                 <button
                   type="button"
                   onClick={() => {
@@ -2221,6 +2233,7 @@ export default function AdminDashboard({
               )}
             </div>
           </div>
+          )}
         </div>
 
         {/* Sidebar Footer */}
@@ -3250,11 +3263,11 @@ export default function AdminDashboard({
             <div className="py-14 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] dark:border-regalGold-500/20 p-6">
               <Shield className="w-9 h-9 text-[#a8a29e] mx-auto mb-2" />
               <p className="text-[#1c1917] dark:text-regalGold-100 font-bold text-sm">ليس لديك صلاحية للوصول إلى قسم تجربة Google Play</p>
-              <p className="text-[#78716c] text-xs mt-1">هذا القسم متاح للمؤسس ومساعد المؤسس فقط</p>
+              <p className="text-[#78716c] text-xs mt-1">هذا القسم متاح للمؤسس فقط</p>
             </div>
           )
         ) : activeTab === 'app_update' ? (
-          (isCurrentUserFounder || isCurrentUserCoFounder) ? (
+          canManageAppUpdateTab ? (
             <div className="space-y-3.5">
               {/* Header Card */}
               <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -3571,9 +3584,13 @@ export default function AdminDashboard({
             </div>
           )
         ) : activeTab === 'reports' ? (
-          <ReportsPanel token={token} canManageUsers={canManageUsersTab} askConfirm={showConfirm} onNewCount={setReportsNewCount} />
+          canSeeSystemSection ? (
+            <ReportsPanel token={token} canManageUsers={canManageUsersTab} askConfirm={showConfirm} onNewCount={setReportsNewCount} />
+          ) : null
         ) : activeTab === 'ratings' ? (
-          <RatingsPanel token={token} onNewCount={setRatingsNewCount} />
+          canSeeSystemSection ? (
+            <RatingsPanel token={token} onNewCount={setRatingsNewCount} />
+          ) : null
         ) : activeTab === 'notifications' ? (
           (isCurrentUserFounder || isCurrentUserCoFounder) ? (
             <NotificationAdmin token={token} isFounder={isCurrentUserFounder} isCoFounder={isCurrentUserCoFounder} />
@@ -4668,8 +4685,8 @@ export default function AdminDashboard({
               </div>
             </div>
 
-            {/* Admin rights granted to player accounts (founder only; the server checks again) */}
-            {adminRole === 'FOUNDER' && <AdminPermissionsPanel token={token} />}
+            {/* Admin rights granted to player accounts (founder, or co-founder with canAddAdmins to add ADMINs only) */}
+            {canSeeAdminsTab && <AdminPermissionsPanel token={token} isFounder={isCurrentUserFounder} />}
 
           </div>
         ) : (

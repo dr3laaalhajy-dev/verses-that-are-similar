@@ -50,6 +50,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(401).json({ message: 'انتهت صلاحية الجلسة' })
     }
     const currentAdmin = auth.admin
+    if (currentAdmin.role !== 'FOUNDER') {
+      return res.status(403).json({ message: 'تحديثات التطبيق متاحة للمؤسس فقط' })
+    }
 
     const {
       latestAndroidVersionCode,

@@ -72,6 +72,16 @@ describe('linked admin card', () => {
     assert.doesNotMatch(h, /data-action=/);
     assert.doesNotMatch(h, /data-status=/);
     assert.match(text(h), /المؤسس/);
+    const badgeH = html(React.createElement(LinkedAdminCard, { admin: linked({ canAddAdmins: true, activated: true }) }));
+    assert.match(badgeH, /data-add-admins-badge/);
+    const ro = html(React.createElement(LinkedAdminCard, { admin: linked({ role: 'ADMIN', activated: true }), readOnly: true }));
+    assert.doesNotMatch(ro, /data-action=/);
+  });
+  test('delegated co-founder view locks role to ADMIN only', () => {
+    const h = html(React.createElement(AdminPermissionsPanel, { token: 't', isFounder: false }));
+    assert.match(h, /data-locked-role-admin/);
+    assert.match(text(h), /مشرف فقط/);
+    assert.doesNotMatch(text(h), /مساعد مؤسس/);
   });
 });
 
@@ -126,8 +136,11 @@ describe('the dashboard', () => {
   test('no emoji anywhere in the dashboard (lucide icons instead)', () => {
     assert.doesNotMatch(dash, /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{FE0F}]/u);
   });
-  test('the permissions section shows for the founder role only', () => {
-    assert.match(dash, /\{adminRole === 'FOUNDER' && <AdminPermissionsPanel token=\{token\} \/>\}/);
+  test('the permissions section shows for founder and delegated co-founder (add-admins), with founder flag', () => {
+    assert.match(dash, /\{canSeeAdminsTab && <AdminPermissionsPanel token=\{token\} isFounder=\{isCurrentUserFounder\} \/>\}/);
+    assert.match(dash, /const canManageTestersTab = isCurrentUserFounder;/);
+    assert.match(dash, /const canManageAppUpdateTab = isCurrentUserFounder;/);
+    assert.match(dash, /const canSeeSystemSection = isCurrentUserFounder \|\| isCurrentUserCoFounder;/);
   });
   test('stage 6: the old admin list is gone (only the permissions panel)', () => {
     assert.doesNotMatch(dash, /action=manage|toggle-user-permission|change-password|handleDeleteAdmin|fetchAdmins/);

@@ -17,6 +17,7 @@ export interface LinkedAdmin {
   adminId: number;
   role: string;
   canManageUsers: boolean;
+  canAddAdmins?: boolean;
   playerUsername: string | null;
   playerName: string | null;
   activated: boolean;
@@ -128,13 +129,14 @@ interface CardProps {
   admin: LinkedAdmin;
   busy?: boolean;
   now?: number;
+  readOnly?: boolean;
   onEdit?: (admin: LinkedAdmin) => void;
   onRevoke?: (admin: LinkedAdmin) => void;
   onReactivate?: (admin: LinkedAdmin) => void;
   onDelete?: (admin: LinkedAdmin) => void;
 }
 
-export function LinkedAdminCard({ admin, busy, now, onEdit, onRevoke, onReactivate, onDelete }: CardProps) {
+export function LinkedAdminCard({ admin, busy, now, readOnly = false, onEdit, onRevoke, onReactivate, onDelete }: CardProps) {
   const isFounder = admin.role === 'FOUNDER';
   const revoked = admin.revoked;
   const Icon = isFounder ? Crown : admin.role === 'CO_FOUNDER' ? Shield : Users;
@@ -177,10 +179,15 @@ export function LinkedAdminCard({ admin, busy, now, onEdit, onRevoke, onReactiva
                 إدارة المستخدمين
               </span>
             )}
+            {admin.role === 'CO_FOUNDER' && admin.canAddAdmins && !revoked && (
+              <span data-add-admins-badge className="text-[10px] px-2 py-0.5 rounded-lg font-bold border-[0.5px] bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 border-[#a7f3d0] dark:border-holyEmerald-500/30">
+                إضافة مشرفين
+              </span>
+            )}
           </div>
         </div>
         {busy && <Loader2 className="w-4 h-4 animate-spin text-[#78716c] shrink-0" />}
-        {!isFounder && (
+        {!isFounder && !readOnly && (
           <button
             type="button"
             data-action="delete"
@@ -195,7 +202,7 @@ export function LinkedAdminCard({ admin, busy, now, onEdit, onRevoke, onReactiva
         )}
       </div>
 
-      {!isFounder && (
+      {!isFounder && !readOnly && (
         <div className="flex flex-wrap gap-1.5 pt-2.5 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
           {!revoked && (
             <button
@@ -338,16 +345,29 @@ function RolePicker({ role, onChange }: { role: GrantRole; onChange: (r: GrantRo
   );
 }
 
-function ManageUsersSwitch({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+function PermissionSwitch({
+  title,
+  subtitle,
+  checked,
+  onChange,
+  dataAttr,
+}: {
+  title: string;
+  subtitle: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  dataAttr?: string;
+}) {
   return (
     <label className="flex items-center justify-between gap-3 p-3 bg-[#faf8f2] dark:bg-obsidian-850 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 cursor-pointer">
       <span className="flex flex-col text-right">
-        <span className="text-[13px] font-medium text-[#1c1917] dark:text-regalGold-100">إدارة المستخدمين</span>
-        <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">تعديل اللاعبين وحظرهم وحذفهم</span>
+        <span className="text-[13px] font-medium text-[#1c1917] dark:text-regalGold-100">{title}</span>
+        <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">{subtitle}</span>
       </span>
       <button
         type="button"
         role="switch"
+        data-permission-switch={dataAttr}
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={`relative w-[42px] h-6 rounded-xl transition-colors shrink-0 cursor-pointer ${checked ? 'bg-[#064e3b] dark:bg-holyEmerald-600' : 'bg-[#d6d3d1] dark:bg-obsidian-700'}`}
@@ -367,7 +387,7 @@ function ManageUsersSwitch({ checked, onChange }: { checked: boolean; onChange: 
 
 type Confirming = { kind: 'revoke' | 'reactivate' | 'delete'; admin: LinkedAdmin } | null;
 
-export default function AdminPermissionsPanel({ token }: { token: string }) {
+export default function AdminPermissionsPanel({ token, isFounder = true }: { token: string; isFounder?: boolean }) {
   const [admins, setAdmins] = useState<LinkedAdmin[]>([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -375,6 +395,7 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
   const [username, setUsername] = useState('');
   const [role, setRole] = useState<GrantRole>('ADMIN');
   const [manageUsers, setManageUsers] = useState(false);
+  const [addAdmins, setAddAdmins] = useState(false);
   const [granting, setGranting] = useState(false);
   const [grantError, setGrantError] = useState<string | null>(null);
 
@@ -383,6 +404,7 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
   const [editing, setEditing] = useState<LinkedAdmin | null>(null);
   const [editRole, setEditRole] = useState<GrantRole>('ADMIN');
   const [editManage, setEditManage] = useState(false);
+  const [editAddAdmins, setEditAddAdmins] = useState(false);
   const [confirming, setConfirming] = useState<Confirming>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -438,14 +460,17 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
     setGrantError(null);
     setNotice(null);
     try {
+      const effectiveRole: GrantRole = isFounder ? role : 'ADMIN';
       const data = await adminCall(token, 'POST', 'grant-admin', {
         username: clean,
-        role,
-        canManageUsers: role === 'CO_FOUNDER' && manageUsers
+        role: effectiveRole,
+        canManageUsers: isFounder && effectiveRole === 'CO_FOUNDER' && manageUsers,
+        ...(isFounder && effectiveRole === 'CO_FOUNDER' ? { canAddAdmins: addAdmins } : {}),
       });
       setUsername('');
       setRole('ADMIN');
       setManageUsers(false);
+      setAddAdmins(false);
       showCode({
         title: 'تم منح الصلاحية',
         playerLabel: `@${data.playerUsername || clean} · ${roleLabel(data.role)}`,
@@ -464,6 +489,7 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
     setDialogError(null);
     setEditRole(admin.role === 'CO_FOUNDER' ? 'CO_FOUNDER' : 'ADMIN');
     setEditManage(admin.role === 'CO_FOUNDER' && !!admin.canManageUsers);
+    setEditAddAdmins(admin.role === 'CO_FOUNDER' && !!admin.canAddAdmins);
     setEditing(admin);
   };
 
@@ -475,7 +501,8 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
       await adminCall(token, 'POST', 'set-admin-permissions', {
         adminId: editing.adminId,
         role: editRole,
-        canManageUsers: editRole === 'CO_FOUNDER' && editManage
+        canManageUsers: editRole === 'CO_FOUNDER' && editManage,
+        canAddAdmins: editRole === 'CO_FOUNDER' && editAddAdmins,
       });
       setNotice(`تم تعديل صلاحيات ${labelOf(editing)}`);
       setEditing(null);
@@ -531,8 +558,14 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
             <UserPlus className="w-[18px] h-[18px]" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-bold text-[#1c1917] dark:text-regalGold-100 text-[15px]">منح صلاحية إدارة للاعب</h3>
-            <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">يدخل صاحب الحساب لوحة الإدارة من حسابه في اللعبة بعد التفعيل</p>
+            <h3 className="font-bold text-[#1c1917] dark:text-regalGold-100 text-[15px]">
+              {isFounder ? 'منح صلاحية إدارة للاعب' : 'إضافة مشرف جديد'}
+            </h3>
+            <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">
+              {isFounder
+                ? 'يدخل صاحب الحساب لوحة الإدارة من حسابه في اللعبة بعد التفعيل'
+                : 'بصلاحيتك يمكنك إضافة مشرفين جدد فقط؛ يدخل المشرف بعد تفعيل حسابه'}
+            </p>
           </div>
         </div>
 
@@ -555,11 +588,46 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
 
           <div className="space-y-1">
             <span className="block text-xs text-[#57534e] dark:text-regalGold-300/75 mr-0.5">الدور</span>
-            <RolePicker role={role} onChange={(r) => { setRole(r); if (r !== 'CO_FOUNDER') setManageUsers(false); }} />
+            {isFounder ? (
+              <RolePicker
+                role={role}
+                onChange={(r) => {
+                  setRole(r);
+                  if (r !== 'CO_FOUNDER') {
+                    setManageUsers(false);
+                    setAddAdmins(false);
+                  }
+                }}
+              />
+            ) : (
+              <div
+                data-locked-role-admin
+                className="py-2.5 px-3 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs font-bold text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center gap-1.5"
+              >
+                <Users className="w-3.5 h-3.5" /> مشرف فقط
+              </div>
+            )}
           </div>
         </div>
 
-        {role === 'CO_FOUNDER' && <ManageUsersSwitch checked={manageUsers} onChange={setManageUsers} />}
+        {isFounder && role === 'CO_FOUNDER' && (
+          <div className="space-y-2">
+            <PermissionSwitch
+              title="إدارة المستخدمين"
+              subtitle="تعديل اللاعبين وحظرهم وحذفهم"
+              checked={manageUsers}
+              onChange={setManageUsers}
+              dataAttr="manage-users"
+            />
+            <PermissionSwitch
+              title="إضافة مشرفين فقط"
+              subtitle="السماح لهذا المساعد بإضافة مشرفين جدد دون مساعدي مؤسس"
+              checked={addAdmins}
+              onChange={setAddAdmins}
+              dataAttr="add-admins"
+            />
+          </div>
+        )}
 
         {grantError && (
           <div role="alert" className="flex items-start gap-2 bg-[#fee2e2]/70 dark:bg-rose-500/15 border-[0.5px] border-[#fecaca] dark:border-rose-500/30 text-[#b91c1c] dark:text-rose-300 rounded-xl p-3 text-xs font-medium">
@@ -624,6 +692,7 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
                 key={a.adminId}
                 admin={a}
                 busy={busyId === a.adminId}
+                readOnly={!isFounder}
                 onEdit={openEdit}
                 onRevoke={(admin) => { setDialogError(null); setConfirming({ kind: 'revoke', admin }); }}
                 onReactivate={(admin) => { setDialogError(null); setConfirming({ kind: 'reactivate', admin }); }}
@@ -648,8 +717,34 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
                 <h4 className="font-bold text-[#1c1917] dark:text-regalGold-100 text-[15px]">تعديل الصلاحيات</h4>
                 <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 truncate">{labelOf(editing)}</p>
               </div>
-              <RolePicker role={editRole} onChange={(r) => { setEditRole(r); if (r !== 'CO_FOUNDER') setEditManage(false); }} />
-              {editRole === 'CO_FOUNDER' && <ManageUsersSwitch checked={editManage} onChange={setEditManage} />}
+              <RolePicker
+                role={editRole}
+                onChange={(r) => {
+                  setEditRole(r);
+                  if (r !== 'CO_FOUNDER') {
+                    setEditManage(false);
+                    setEditAddAdmins(false);
+                  }
+                }}
+              />
+              {editRole === 'CO_FOUNDER' && (
+                <div className="space-y-2">
+                  <PermissionSwitch
+                    title="إدارة المستخدمين"
+                    subtitle="تعديل اللاعبين وحظرهم وحذفهم"
+                    checked={editManage}
+                    onChange={setEditManage}
+                    dataAttr="edit-manage-users"
+                  />
+                  <PermissionSwitch
+                    title="إضافة مشرفين فقط"
+                    subtitle="السماح لهذا المساعد بإضافة مشرفين جدد دون مساعدي مؤسس"
+                    checked={editAddAdmins}
+                    onChange={setEditAddAdmins}
+                    dataAttr="edit-add-admins"
+                  />
+                </div>
+              )}
               {dialogError && <p role="alert" className="text-xs font-medium text-[#b91c1c]">{dialogError}</p>}
               <div className="grid grid-cols-2 gap-2">
                 <button

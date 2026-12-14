@@ -107,10 +107,10 @@ describe('the app: no old admin login', () => {
     assert.match(app, /app\.setView\(app\.playerId \? 'settings' : 'home'\);/);
     assert.match(app, /if \(app\.adminToken \|\| localStorage\.getItem\('quran_admin_token'\)\) app\.clearAdminSession\(\);/);
   });
-  test('the dashboard: no old admin list, password change, delete or toggle; admins tab for the founder only', () => {
+  test('the dashboard: no old admin list, password change, delete or toggle; admins tab for founder or delegated co-founder', () => {
     const dash = read('src/components/Admin/AdminDashboard.tsx');
     assert.doesNotMatch(dash, /action=manage|change-password|toggle-user-permission|changingPasswordAdmin|isDeletingAdmin|fetchAdmins|interface Admin \{/);
-    assert.match(dash, /const canSeeAdminsTab = isCurrentUserFounder;/);
+    assert.match(dash, /const canSeeAdminsTab = isCurrentUserFounder \|\| \(isCurrentUserCoFounder && !!activeCanAddAdmins\);/);
   });
   test('no old admin wording anywhere in the app', () => {
     for (const f of ['src/App.tsx', 'src/components/Admin/AdminDashboard.tsx', 'src/components/auth/WelcomeGate.tsx', 'src/contexts/AppContext.tsx']) {
