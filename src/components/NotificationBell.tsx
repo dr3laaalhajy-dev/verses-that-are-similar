@@ -103,13 +103,38 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
 
   const { permission, requestPermissionAndRegister, isLoading: isFCMRegistering } = usePushNotifications(userId);
 
+  /**
+   * Check whether an item is unread:
+   * 1. If marked as read in database record (Single Source of Truth) -> read.
+   * 2. If marked in local storage map (instant client-side cache) -> read (unless updated_at is newer).
+   * 3. Otherwise -> unread.
+   */
+  const isItemUnread = (item: NotificationItem, currentMap?: ReadTimestampsMap): boolean => {
+    if (item.is_read === true) {
+      return false;
+    }
+
+    const map = currentMap || readMapRef.current;
+    const readTimestamp = map[item.id];
+
+    if (!readTimestamp) {
+      return true;
+    }
+
+    const effectiveTime = item.updated_at
+      ? new Date(item.updated_at).getTime()
+      : new Date(item.created_at).getTime();
+    const readTime = new Date(readTimestamp).getTime();
+
+    return effectiveTime > readTime;
+  };
+
   const visibleNotifications = useMemo(
     () => notifications.filter((item) => isNotificationAllowedByPreferences(item, app?.librarySettings)),
     [notifications, app?.librarySettings]
   );
   const visibleUnreadCount = useMemo(
-    () => visibleNotifications.filter((n) => isItemUnread(n)).length,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => visibleNotifications.filter((n) => isItemUnread(n, readMap)).length,
     [visibleNotifications, readMap, unreadCount]
   );
 
@@ -128,34 +153,6 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
       document.removeEventListener('mousedown', handleOutsideClick);
     };
   }, [isOpen]);
-
-  /**
-   * Check whether an item is unread:
-   * 1. If marked as read in database record (Single Source of Truth) -> read.
-   * 2. If marked in local storage map (instant client-side cache) -> read (unless updated_at is newer).
-   * 3. Otherwise -> unread.
-   */
-  const isItemUnread = (item: NotificationItem, currentMap?: ReadTimestampsMap): boolean => {
-    // 1. Database persistence check (Requirement 3)
-    if (item.is_read === true) {
-      return false;
-    }
-
-    // 2. Local storage cache check
-    const map = currentMap || readMapRef.current;
-    const readTimestamp = map[item.id];
-
-    if (!readTimestamp) {
-      return true;
-    }
-
-    const effectiveTime = item.updated_at
-      ? new Date(item.updated_at).getTime()
-      : new Date(item.created_at).getTime();
-    const readTime = new Date(readTimestamp).getTime();
-
-    return effectiveTime > readTime;
-  };
 
   const calculateUnread = (items: NotificationItem[], currentMap?: ReadTimestampsMap) => {
     const map = currentMap || readMapRef.current;

@@ -247,6 +247,10 @@ describe('Notification routing, preferences, Settings sub-toggles, and Admin tem
     assert.equal(isNotificationAllowedByPreferences(adhkarItem, { notificationsEnabled: true, adhkarNotifications: true }), true);
     assert.equal(isNotificationAllowedByPreferences(adhkarItem, { notificationsEnabled: true, adhkarNotifications: false }), false);
     assert.equal(isNotificationAllowedByPreferences(occItem, { notificationsEnabled: true, occasionsNotifications: false }), false);
+
+    // Ensure isItemUnread is declared before visibleUnreadCount useMemo (no TDZ ReferenceError)
+    const bellSrc = read('src/components/NotificationBell.tsx');
+    assert.ok(bellSrc.indexOf('const isItemUnread') < bellSrc.indexOf('const visibleUnreadCount'));
   });
 
   test('userPreferences and SettingsMenu support Adhkar & Occasions toggles', async () => {
