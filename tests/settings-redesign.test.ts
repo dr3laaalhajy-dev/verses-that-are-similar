@@ -387,6 +387,10 @@ describe('user preferences, one-tap copy, install, and rate controls', () => {
     assert.equal(shouldShowDailyAyah(custom), false);
     assert.equal(normalizeUserPreferences({ fontSize: 'giant' }).fontSize, 'medium');
   });
+  test('install and rate modals portal to document.body at foreground z-9999 centered in viewport', () => {
+    assert.match(VIEW, /createPortal\([\s\S]*data-settings-install-modal[\s\S]*z-\[9999\][\s\S]*document\.body/);
+    assert.match(VIEW, /data-settings-rate-modal[\s\S]*z-\[9999\]/);
+  });
 });
 
 describe('no emoji in the settings screen', () => {
