@@ -29,7 +29,8 @@ describe('Encyclopedia UI redesign', () => {
     assert.match(css, /\.encyclopedia-select option::checkmark/);
   });
 
-  it('enhances Surah selection & display with searchable picker, prev/next surah, and Quranic ayah ribbon', () => {
+  it('enhances Surah selection without duplicating the Ayah card and keeps the embed unboxed with auto-resize', () => {
+    const layout = read('src/components/layout/MainLayout.tsx');
     assert.match(src, /id="encyclopedia-surah-trigger"/);
     assert.match(src, /aria-haspopup="listbox"/);
     assert.match(src, /normalizeArabicText/);
@@ -37,7 +38,13 @@ describe('Encyclopedia UI redesign', () => {
     assert.match(src, /السورة التالية/);
     assert.match(src, /surahRevelationLabel/);
     assert.match(src, /formatAyahCount/);
-    assert.match(src, /currentVerse\?\.text/);
+    assert.doesNotMatch(src, /تفاصيل السورة والآية المختارة/);
+    assert.doesNotMatch(src, /currentVerse\?\.text/);
+    assert.match(src, /source === 'quranpedia-embed' &&/);
+    assert.match(src, /scrolling="no"/);
+    assert.doesNotMatch(src, /min-h-screen overflow-y-auto/);
+    assert.doesNotMatch(src, /rounded-\[20px\] border overflow-hidden/);
+    assert.match(layout, /app\.view === 'encyclopedia'\s*\n\s*\?\s*'w-full px-0 pt-0 pb-20 min-h-screen'/);
     assert.match(src, /QuranPedia/);
   });
 

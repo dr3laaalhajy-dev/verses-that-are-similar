@@ -337,6 +337,8 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
           ? (app.isPageModeActive ? 'max-w-[96rem] px-0 sm:px-2 md:px-4 pt-1 sm:pt-2 md:pt-3 min-h-screen overflow-y-auto' : 'max-w-6xl px-3 sm:px-6 pt-1 sm:pt-2 md:pt-3 min-h-screen overflow-y-auto')
           : (app.view === 'challenge' || app.view === 'speed_challenge' || app.view === 'islamic_quiz' || app.view === 'group_game' || app.view === 'skills_count_selection' || app.view === 'skills_menu' || app.view === 'speed_menu')
             ? 'max-w-4xl px-3 sm:px-4 pt-1 sm:pt-2 md:pt-3 pb-8 md:pb-12 min-h-screen overflow-y-auto'
+            : app.view === 'encyclopedia'
+            ? 'w-full px-0 pt-0 pb-20 min-h-screen'
             : app.view === 'settings'
             // Settings: no top gap, so an inner page's bar sits right under the app bar.
             ? 'max-w-6xl px-3 sm:px-6 pt-0 pb-20 min-h-screen overflow-y-auto'
