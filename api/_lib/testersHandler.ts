@@ -33,15 +33,19 @@ async function updateTesterFields(id: number | string, patch: Record<string, unk
   return { data: null, error: lastError };
 }
 
-async function insertPendingTester(cleanEmail: string) {
+async function insertWithSchemaFallback(basePayload: Record<string, unknown>) {
   const nowIso = new Date().toISOString();
-  const fallbackName = cleanEmail.split('@')[0] || 'tester';
+  const email = String(basePayload.email || '');
+  const fallbackName = email.split('@')[0] || 'tester';
   const candidates: Record<string, unknown>[] = [
-    { email: cleanEmail, status: 'PENDING', updatedAt: nowIso },
-    { email: cleanEmail, status: 'PENDING', updated_at: nowIso },
-    { email: cleanEmail, status: 'PENDING' },
-    { email: cleanEmail, name: fallbackName, status: 'PENDING', updatedAt: nowIso },
-    { email: cleanEmail, name: fallbackName, status: 'PENDING' },
+    { ...basePayload, updatedAt: nowIso },
+    { ...basePayload, updated_at: nowIso },
+    { ...basePayload },
+    { ...basePayload, createdAt: nowIso, updatedAt: nowIso },
+    { ...basePayload, created_at: nowIso, updated_at: nowIso },
+    { ...basePayload, name: fallbackName, updatedAt: nowIso },
+    { ...basePayload, name: fallbackName, updated_at: nowIso },
+    { ...basePayload, name: fallbackName },
   ];
   let lastError: any = null;
   for (const payload of candidates) {
@@ -58,6 +62,39 @@ async function insertPendingTester(cleanEmail: string) {
   return { data: null, error: lastError };
 }
 
+async function findTesterByEmail(cleanEmail: string) {
+  return supabaseAdmin
+    .from('app_testers')
+    .select('*')
+    .eq('email', cleanEmail)
+    .maybeSingle();
+}
+
+async function insertPendingTester(cleanEmail: string) {
+  let attempt = await insertWithSchemaFallback({ email: cleanEmail, status: 'PENDING' });
+  if (!attempt.error) return { data: attempt.data, error: null, alreadyExists: false };
+
+  // A 23505 after migrate-data.js (explicit id inserts) can mean app_testers_pkey collided
+  // because app_testers_id_seq was left behind MAX(id), OR email was concurrently inserted.
+  for (let i = 0; i < 5 && String(attempt.error?.code || '') === '23505'; i++) {
+    const { data: byEmail, error: checkErr } = await findTesterByEmail(cleanEmail);
+    if (!checkErr && byEmail) {
+      return { data: byEmail, error: null, alreadyExists: true };
+    }
+    const { data: topRows } = await supabaseAdmin
+      .from('app_testers')
+      .select('id')
+      .order('id', { ascending: false })
+      .limit(1);
+    const maxId = Array.isArray(topRows) && topRows.length > 0 ? Number(topRows[0]?.id) : 0;
+    const nextId = (Number.isFinite(maxId) && maxId > 0 ? maxId : 0) + 1 + i;
+    attempt = await insertWithSchemaFallback({ id: nextId, email: cleanEmail, status: 'PENDING' });
+    if (!attempt.error) return { data: attempt.data, error: null, alreadyExists: false };
+  }
+
+  return { data: null, error: attempt.error, alreadyExists: false };
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (handleCors(req, res)) return;
 
@@ -67,11 +104,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const email = req.query.email as string;
       if (email) {
         const cleanEmail = email.trim().toLowerCase();
-        const { data: tester, error } = await supabaseAdmin
-          .from('app_testers')
-          .select('*')
-          .eq('email', cleanEmail)
-          .maybeSingle();
+        const { data: tester, error } = await findTesterByEmail(cleanEmail);
 
         if (error) {
           console.error('[Testers] Supabase query error:', error.code, error.message);
@@ -85,11 +118,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             status: 'NOT_FOUND'
           });
         }
-        const isApproved = tester.status === 'APPROVED' || tester.status === 'EXPORTED' || tester.status === 'ADDED';
+        const normStatus = String(tester.status || 'PENDING').trim().toUpperCase();
+        const isApproved = normStatus === 'APPROVED' || normStatus === 'EXPORTED' || normStatus === 'ADDED';
         return res.status(200).json({
           success: true,
           registered: true,
-          status: isApproved ? 'APPROVED' : (tester.status || 'PENDING'),
+          status: isApproved ? 'APPROVED' : normStatus,
           internalTestUrl: isApproved ? INTERNAL_TEST_URL : null,
           createdAt: tester.created_at || tester.createdAt || null,
           approvedAt: tester.approved_at || tester.approvedAt || null
@@ -129,11 +163,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       // Check if already registered
-      const { data: existing, error: lookupErr } = await supabaseAdmin
-        .from('app_testers')
-        .select('*')
-        .eq('email', cleanEmail)
-        .maybeSingle();
+      const { data: existing, error: lookupErr } = await findTesterByEmail(cleanEmail);
 
       if (lookupErr) {
         console.error('[Testers] Lookup error:', lookupErr.code, lookupErr.message);
@@ -143,7 +173,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       if (existing) {
-        const isApproved = existing.status === 'APPROVED' || existing.status === 'EXPORTED' || existing.status === 'ADDED';
+        const normStatus = String(existing.status || 'PENDING').trim().toUpperCase();
+        const isApproved = normStatus === 'APPROVED' || normStatus === 'EXPORTED' || normStatus === 'ADDED';
         if (isApproved) {
           return res.status(200).json({
             success: true,
@@ -152,7 +183,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             internalTestUrl: INTERNAL_TEST_URL
           });
         }
-        if (existing.status === 'REJECTED') {
+        if (normStatus === 'REJECTED') {
           const { error: updErr } = await updateTesterFields(existing.id, { status: 'PENDING' });
           if (updErr) {
             console.error('[Testers] Re-activate update error:', updErr.code, updErr.message);
@@ -174,17 +205,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
-      // Create new pending tester request
+      // Create new pending tester request (handling pkey sequence lag if migrated with explicit ids)
       const { error: insertErr } = await insertPendingTester(cleanEmail);
       if (insertErr) {
-        // Handle concurrent duplicate email insert cleanly
-        if (String(insertErr.code || '') === '23505') {
-          return res.status(200).json({
-            success: true,
-            status: 'PENDING',
-            message: 'تم إرسال طلب انضمامك للتجربة بنجاح! سيتم مراجعة الطلب والموافقة عليه من قبل الإدارة قريباً.'
-          });
-        }
         console.error('[Testers] Insert error:', insertErr.code, insertErr.message);
         return res.status(500).json({
           error: 'حدث خطأ أثناء حفظ طلب الانضمام، يرجى المحاولة مرة أخرى'

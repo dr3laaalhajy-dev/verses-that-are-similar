@@ -14,6 +14,7 @@ class FakeDb {
   tables: Record<string, Row[]> = {};
   allowedCols: Record<string, Set<string>> = {};
   failingInsert = new Set<string>();
+  simulateSeqLag = false;
   seq = 0;
   from(t: string) { return new Query(this, t); }
   rows(t: string) { return (this.tables[t] ||= []); }
@@ -25,6 +26,7 @@ class Query {
   private payload: any = null;
   private orderCol: string | null = null;
   private orderAsc = true;
+  private max = Infinity;
   constructor(private db: FakeDb, private table: string) {}
   select(_c?: string) { return this; }
   eq(c: string, v: any) { this.filters.push((r) => String(r[c]) === String(v)); return this; }
@@ -35,6 +37,7 @@ class Query {
     this.orderAsc = o?.ascending !== false;
     return this;
   }
+  limit(n: number) { this.max = n; return this; }
   update(d: any) { this.op = 'update'; this.payload = d; return this; }
   insert(d: any) { this.op = 'insert'; this.payload = d; return this; }
   delete() { this.op = 'delete'; return this; }
@@ -66,6 +69,12 @@ class Query {
       for (const item of items) {
         const colErr = this.checkCols(item);
         if (colErr) return { data: null, error: colErr };
+        if (item.id === undefined && this.db.simulateSeqLag) {
+          const nextAutoId = 1;
+          if (all.some((r) => Number(r.id) === nextAutoId)) {
+            return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "app_testers_pkey"' } };
+          }
+        }
         const id = item.id ?? ++this.db.seq;
         const row = { id, created_at: new Date().toISOString(), ...item };
         all.push(row);
@@ -84,11 +93,15 @@ class Query {
       const col = this.orderCol;
       const asc = this.orderAsc;
       matched = matched.slice().sort((a, b) => {
+        if (typeof a[col] === 'number' && typeof b[col] === 'number') {
+          return asc ? a[col] - b[col] : b[col] - a[col];
+        }
         const av = String(a[col] ?? '');
         const bv = String(b[col] ?? '');
         return asc ? av.localeCompare(bv) : bv.localeCompare(av);
       });
     }
+    matched = matched.slice(0, this.max);
     if (this.op === 'update') matched.forEach((r) => Object.assign(r, this.payload));
     if (this.op === 'delete') this.db.tables[this.table] = all.filter((r) => !matched.includes(r));
     return { data: matched.map((r) => ({ ...r })), error: null };
@@ -209,5 +222,32 @@ describe('Google Play testers API and Admin dashboard testers tab', () => {
     assert.equal(res.body.success, true);
     assert.equal(db.rows('app_testers').length, 1);
     assert.equal(db.rows('app_testers')[0].status, 'APPROVED');
+  });
+
+  test('recovers from app_testers_pkey 23505 sequence lag (migrated rows) and normalizes lowercase status', async () => {
+    db.simulateSeqLag = true;
+    db.rows('app_testers').push({ id: 1, email: 'old@gmail.com', status: 'pending', created_at: '2026-11-10T00:00:00Z' });
+    db.rows('app_testers').push({ id: 5, email: 'old2@gmail.com', status: 'APPROVED', created_at: '2026-11-11T00:00:00Z' });
+
+    const submit = await call(settingsHandler, {
+      method: 'POST',
+      query: { target: 'testers' },
+      body: { email: 'newuser@gmail.com' },
+    });
+    assert.equal(submit.statusCode, 200);
+    assert.equal(submit.body.status, 'PENDING');
+
+    const inserted = db.rows('app_testers').find((r) => r.email === 'newuser@gmail.com');
+    assert.ok(inserted, 'new user should actually be saved in app_testers despite pkey sequence lag');
+    assert.equal(inserted.id, 6);
+
+    const adminGet = await call(adminHandler, {
+      method: 'GET',
+      query: { action: 'testers' },
+      token: founderToken(),
+    });
+    assert.equal(adminGet.statusCode, 200);
+    assert.equal(adminGet.body.stats.pending, 2);
+    assert.ok(adminGet.body.testers.every((t: any) => t.status === t.status.toUpperCase()));
   });
 });

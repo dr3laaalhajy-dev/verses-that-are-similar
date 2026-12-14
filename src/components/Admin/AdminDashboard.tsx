@@ -818,6 +818,14 @@ export default function AdminDashboard({
     }
   }, [canManageTestersTab, token, fetchTesters]);
 
+  useEffect(() => {
+    if (!canManageTestersTab || !token || activeTab !== 'testers') return;
+    const timer = setInterval(() => {
+      fetchTesters();
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [canManageTestersTab, token, activeTab, fetchTesters]);
+
   const handleTesterAction = async (subAction: 'approve' | 'reject' | 'delete' | 'reset-status' | 'approve-all' | 'mark-copied' | 'clear-approved' | 'delete-approved' | 'reset-to-approved', testerId?: number) => {
     if (!token) return;
     setTesterActionLoading(testerId ?? subAction);
@@ -875,7 +883,7 @@ export default function AdminDashboard({
   const [isClearingApproved, setIsClearingApproved] = useState(false);
 
   const pendingTestersList = useMemo(() => {
-    return testersList.filter(t => t.status === 'PENDING' || !t.status);
+    return testersList.filter(t => String(t.status || 'PENDING').trim().toUpperCase() === 'PENDING');
   }, [testersList]);
 
   // Newly approved testers waiting to be copied into Google Play Console
@@ -913,7 +921,11 @@ export default function AdminDashboard({
   };
 
   const filteredPendingTesters = useMemo(() => {
-    return testersList.filter(t => (t.status === 'PENDING' || !t.status) && (!testersSearch || t.email.toLowerCase().includes(testersSearch.toLowerCase())));
+    return testersList.filter(
+      t =>
+        String(t.status || 'PENDING').trim().toUpperCase() === 'PENDING' &&
+        (!testersSearch || (t.email || '').toLowerCase().includes(testersSearch.toLowerCase()))
+    );
   }, [testersList, testersSearch]);
 
   const filteredApprovedTesters = useMemo(() => {

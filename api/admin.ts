@@ -837,25 +837,16 @@ async function updateTesterRow(
   return { data: null, error: lastError };
 }
 
-async function upsertManualTester(cleanEmail: string) {
-  const { data: existing, error: selErr } = await supabaseAdmin
-    .from('app_testers')
-    .select('*')
-    .eq('email', cleanEmail)
-    .maybeSingle();
-  if (selErr) return { data: null, error: selErr };
-  if (existing?.id) {
-    const { data, error } = await updateTesterRow(existing.id, { status: 'APPROVED' });
-    return { data: Array.isArray(data) ? data[0] : data, error };
-  }
+async function insertManualTesterPayload(basePayload: Record<string, unknown>) {
   const nowIso = new Date().toISOString();
-  const fallbackName = cleanEmail.split('@')[0] || 'tester';
+  const email = String(basePayload.email || '');
+  const fallbackName = email.split('@')[0] || 'tester';
   const candidates: Record<string, unknown>[] = [
-    { email: cleanEmail, status: 'APPROVED', updatedAt: nowIso },
-    { email: cleanEmail, status: 'APPROVED', updated_at: nowIso },
-    { email: cleanEmail, status: 'APPROVED' },
-    { email: cleanEmail, name: fallbackName, status: 'APPROVED', updatedAt: nowIso },
-    { email: cleanEmail, name: fallbackName, status: 'APPROVED' },
+    { ...basePayload, updatedAt: nowIso },
+    { ...basePayload, updated_at: nowIso },
+    { ...basePayload },
+    { ...basePayload, name: fallbackName, updatedAt: nowIso },
+    { ...basePayload, name: fallbackName },
   ];
   let lastError: any = null;
   for (const payload of candidates) {
@@ -869,6 +860,32 @@ async function upsertManualTester(cleanEmail: string) {
     if (!isTesterColumnErr(error) && String(error?.code || '') !== '23502') break;
   }
   return { data: null, error: lastError };
+}
+
+async function upsertManualTester(cleanEmail: string) {
+  const { data: existing, error: selErr } = await supabaseAdmin
+    .from('app_testers')
+    .select('*')
+    .eq('email', cleanEmail)
+    .maybeSingle();
+  if (selErr) return { data: null, error: selErr };
+  if (existing?.id) {
+    const { data, error } = await updateTesterRow(existing.id, { status: 'APPROVED' });
+    return { data: Array.isArray(data) ? data[0] : data, error };
+  }
+  let attempt = await insertManualTesterPayload({ email: cleanEmail, status: 'APPROVED' });
+  for (let i = 0; i < 5 && String(attempt.error?.code || '') === '23505'; i++) {
+    const { data: byEmail } = await supabaseAdmin.from('app_testers').select('*').eq('email', cleanEmail).maybeSingle();
+    if (byEmail?.id) {
+      const { data, error } = await updateTesterRow(byEmail.id, { status: 'APPROVED' });
+      return { data: Array.isArray(data) ? data[0] : data, error };
+    }
+    const { data: topRows } = await supabaseAdmin.from('app_testers').select('id').order('id', { ascending: false }).limit(1);
+    const maxId = Array.isArray(topRows) && topRows.length > 0 ? Number(topRows[0]?.id) : 0;
+    const nextId = (Number.isFinite(maxId) && maxId > 0 ? maxId : 0) + 1 + i;
+    attempt = await insertManualTesterPayload({ id: nextId, email: cleanEmail, status: 'APPROVED' });
+  }
+  return attempt;
 }
 
 async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
@@ -899,11 +916,16 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
       const allTesters = (result.data || [])
         .map((t: any) => ({
           ...t,
+          status: String(t.status || 'PENDING').trim().toUpperCase(),
           createdAt: t.createdAt ?? t.created_at ?? null,
           approvedAt: t.approvedAt ?? t.approved_at ?? null,
           updatedAt: t.updatedAt ?? t.updated_at ?? null,
         }))
-        .sort((a: any, b: any) => Date.parse(String(b.createdAt || '')) - Date.parse(String(a.createdAt || '')));
+        .sort((a: any, b: any) => {
+          const ta = Date.parse(String(a.createdAt || ''));
+          const tb = Date.parse(String(b.createdAt || ''));
+          return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+        });
 
       const approvedTesters = allTesters.filter((t: any) => t.status === 'APPROVED');
       const pendingTesters = allTesters.filter((t: any) => t.status === 'PENDING' || !t.status);

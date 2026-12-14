@@ -351,7 +351,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!clean || !clean.includes('@') || !clean.includes('.') || clean.indexOf('@') >= clean.lastIndexOf('.')) return;
     if (!isSilent) setIsCheckingSavedStatus(true);
     try {
-      const res = await fetch(`/api/testers?email=${encodeURIComponent(clean)}`);
+      const res = await fetch(`/api/settings?target=testers&email=${encodeURIComponent(clean)}`);
       const data = await res.json();
       if (res.ok && data.success && data.registered) {
         if (data.status === 'APPROVED') {
@@ -421,7 +421,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTesterStatus('loading');
     setTesterMessage('');
     try {
-      const res = await fetch('/api/testers', {
+      const res = await fetch('/api/settings?target=testers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: clean })
