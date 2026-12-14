@@ -200,7 +200,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
               </span>
             </div>
             <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5 leading-relaxed">
-              فرسان التنافس في المتشابهات القرآنية والمسابقات الإسلامية
+              الترتيب العام لأفضل المتنافسين في متين
             </p>
           </div>
         </div>
@@ -436,6 +436,11 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
           )}
         </div>
       )}
+
+      {/* 4. Closing Quranic Verse */}
+      <p className="text-center quran-text text-sm sm:text-base text-[#78716c] dark:text-regalGold-300/80 pt-2 leading-relaxed">
+        ﴿وَفِي ذَٰلِكَ فَلْيَتَنَافَسِ الْمُتَنَافِسُونَ﴾
+      </p>
     </motion.div>
   );
 };
