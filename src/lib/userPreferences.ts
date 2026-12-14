@@ -12,6 +12,8 @@ export interface UserPreferences {
   showOnlineStatus: boolean;
   showDailyAyah: boolean;
   notificationsEnabled: boolean;
+  adhkarNotifications: boolean;
+  occasionsNotifications: boolean;
   appRating?: number;
   appRatingNote?: string;
   [key: string]: unknown;
@@ -24,6 +26,8 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   showOnlineStatus: true,
   showDailyAyah: true,
   notificationsEnabled: true,
+  adhkarNotifications: true,
+  occasionsNotifications: true,
 };
 
 export const FONT_SIZE_LABELS: { id: FontSizeOption; label: string }[] = [
@@ -55,6 +59,8 @@ export function normalizeUserPreferences(raw: unknown): UserPreferences {
     showOnlineStatus: obj.showOnlineStatus !== false,
     showDailyAyah: obj.showDailyAyah !== false,
     notificationsEnabled: obj.notificationsEnabled !== false,
+    adhkarNotifications: obj.adhkarNotifications !== false,
+    occasionsNotifications: obj.occasionsNotifications !== false,
     ...(typeof obj.appRating === 'number' && obj.appRating >= 1 && obj.appRating <= 5
       ? { appRating: Math.round(obj.appRating) }
       : {}),
@@ -110,6 +116,18 @@ export function shouldAcceptIncomingInvite(prefs: Pick<UserPreferences, 'receive
 
 export function shouldShowDailyAyah(prefs: Pick<UserPreferences, 'showDailyAyah'> | null | undefined): boolean {
   return prefs?.showDailyAyah !== false;
+}
+
+export function shouldSendAdhkarNotifications(
+  prefs: Partial<Pick<UserPreferences, 'notificationsEnabled' | 'adhkarNotifications'>> | null | undefined
+): boolean {
+  return prefs?.notificationsEnabled !== false && prefs?.adhkarNotifications !== false;
+}
+
+export function shouldSendOccasionsNotifications(
+  prefs: Partial<Pick<UserPreferences, 'notificationsEnabled' | 'occasionsNotifications'>> | null | undefined
+): boolean {
+  return prefs?.notificationsEnabled !== false && prefs?.occasionsNotifications !== false;
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {

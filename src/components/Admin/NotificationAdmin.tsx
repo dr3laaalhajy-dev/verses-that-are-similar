@@ -33,6 +33,10 @@ export const STATIC_APP_ROUTES: RouteOption[] = [
   { label: 'أذكار المسلم (الرئيسية) - Adhkar', value: '/adhkar', category: 'أذكار' },
   { label: 'أذكار الصباح - Morning Adhkar', value: '/adhkar/morning', category: 'أذكار' },
   { label: 'أذكار المساء - Evening Adhkar', value: '/adhkar/evening', category: 'أذكار' },
+  { label: 'مواسم الطاعات وسنن الأيام - Occasions', value: '/occasions', category: 'مواسم الطاعات' },
+  { label: 'مواسم الطاعات: صيام الخميس - Thursday Fasting', value: '/occasions?occasion=thursday', category: 'مواسم الطاعات' },
+  { label: 'مواسم الطاعات: صيام الإثنين - Monday Fasting', value: '/occasions?occasion=monday', category: 'مواسم الطاعات' },
+  { label: 'مواسم الطاعات: الأيام البيض - White Days', value: '/occasions?occasion=white-days', category: 'مواسم الطاعات' },
   { label: 'الأحاديث النبوية - Hadith', value: '/hadith', category: 'مسار رئيسي' },
   { label: 'مسابقة من أنا؟ الإسلامية - Islamic Quiz', value: '/islamic_quiz', category: 'تحدي' },
   { label: 'تحدي السرعة - Speed Challenge', value: '/speed_challenge', category: 'تحدي' },
@@ -242,28 +246,54 @@ interface NotificationHistoryItem {
 export interface NotificationTemplate {
   title: string;
   body: string;
+  targetUrl?: string;
 }
 
 export const NOTIFICATION_TEMPLATES: NotificationTemplate[] = [
   {
-    title: 'يوم الجمعة المبارك ✨',
-    body: 'لا تنسَ قراءة سورة الكهف، والإكثار من الصلاة على النبي ﷺ، والدعاء في ساعة الاستجابة.'
+    title: 'أذكار الصباح | ابدأ يومك بحفظ الله',
+    body: '«أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ» • أذكار الصباح حصنك الحصين وسبب لانشراح صدرك وتيسير يومك.',
+    targetUrl: '/adhkar/morning'
   },
   {
-    title: 'موسم طاعة مستمر 🌙',
-    body: 'تذكير بصيام هذا اليوم المبارك، تقبل الله منا ومنكم صالح الأعمال.'
+    title: 'أذكار المساء | حصنك ليلتك',
+    body: '«أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ» • أقبل الليل فحصّن نفسك وأهلك بأذكار المساء لتنعم بالسكينة والأمان.',
+    targetUrl: '/adhkar/evening'
   },
   {
-    title: 'وردك اليومي 📖',
-    body: 'لا تنسَ قراءة وردك اليومي من القرآن الكريم وأذكار المسلم المتاحة داخل التطبيق.'
+    title: 'غداً: صيام يوم الخميس',
+    body: 'يوم مبارك تُرفع فيه صحائف الأعمال الأسبوعية إلى رب العالمين، والصيام خير ما تُختم به الأعمال وتُعرض به.',
+    targetUrl: '/occasions?occasion=thursday'
   },
   {
-    title: 'تحدي جديد بانتظارك 🏆',
-    body: 'تمت إضافة أسئلة جديدة في تحدي "من أنا؟". ادخل الآن واختبر معلوماتك الإسلامية!'
+    title: 'غداً: صيام يوم الإثنين',
+    body: 'كان النبي ﷺ يتحرى صيام الإثنين ويقول: «تُعرَضُ الأعمالُ يومَ الإثنين والخميسِ، فأُحِبُّ أن يُعرَضَ عملي وأنا صائمٌ».',
+    targetUrl: '/occasions?occasion=monday'
   },
   {
-    title: 'جدد نيتك 🌟',
-    body: 'دقائق قليلة من وقتك في رحاب التطبيق قد تكون سبباً في رفع درجاتك. بادر الآن!'
+    title: 'يوم الجمعة المبارك',
+    body: 'لا تنسَ قراءة سورة الكهف، والإكثار من الصلاة على النبي ﷺ، والدعاء في ساعة الاستجابة.',
+    targetUrl: '/occasions?occasion=friday'
+  },
+  {
+    title: 'مواسم الطاعات وسنن الأيام',
+    body: 'تعرّف على أقرب مواسم الطاعات القادمة وفضائلها وسننها المستحبة.',
+    targetUrl: '/occasions'
+  },
+  {
+    title: 'وردك اليومي',
+    body: 'لا تنسَ قراءة وردك اليومي من القرآن الكريم وأذكار المسلم المتاحة داخل التطبيق.',
+    targetUrl: '/mushaf'
+  },
+  {
+    title: 'تحدي جديد بانتظارك',
+    body: 'تمت إضافة أسئلة جديدة في تحدي "من أنا؟". ادخل الآن واختبر معلوماتك الإسلامية!',
+    targetUrl: '/islamic_quiz'
+  },
+  {
+    title: 'جدد نيتك',
+    body: 'دقائق قليلة من وقتك في رحاب التطبيق قد تكون سبباً في رفع درجاتك. بادر الآن!',
+    targetUrl: '/challenges'
   }
 ];
 
@@ -643,6 +673,9 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
       const template = NOTIFICATION_TEMPLATES[Number(val)];
       setTitle(template.title);
       setBody(template.body);
+      if (template.targetUrl) {
+        setTargetUrl(template.targetUrl);
+      }
     }
   };
 

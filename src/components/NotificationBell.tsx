@@ -5,24 +5,13 @@ import { supabase } from '../services/supabase';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { useApp } from '../contexts/AppContext';
 import { router } from '../services/router';
+import {
+  getNotificationTargetRoute,
+  isNotificationAllowedByPreferences,
+  type NotificationItem,
+} from '../lib/notificationRouting';
 
-export interface NotificationItem {
-  id: string;
-  title: string;
-  body: string;
-  target_url?: string | null;
-  action_url?: string | null;
-  route?: string | null;
-  type?: string | null;
-  sender_role?: string;
-  sender_name?: string;
-  metadata?: any;
-  created_at: string;
-  updated_at?: string;
-  is_read?: boolean;
-  user_id?: string | null;
-  receiver_id?: string | null;
-}
+export { getNotificationTargetRoute, isNotificationAllowedByPreferences, type NotificationItem };
 
 /**
  * Validates whether a value is a valid UUID string
@@ -30,107 +19,6 @@ export interface NotificationItem {
 export const isValidUuid = (val: any): boolean => {
   if (!val || typeof val !== 'string') return false;
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim());
-};
-
-/**
- * Helper to dynamically extract or infer the destination route from notification fields or content.
- * Handles specific Adhkar destinations (Morning / Evening / etc.) even if the notification only had generic '/adhkar' or no route.
- */
-export const getNotificationTargetRoute = (item: NotificationItem): string | null => {
-  // 1. Direct explicit fields from database or metadata
-  const explicitRoute =
-    item.route ||
-    item.action_url ||
-    item.target_url ||
-    item.metadata?.route ||
-    item.metadata?.action_url ||
-    item.metadata?.target_url ||
-    null;
-
-  const titleText = (item.title || '').trim();
-  const bodyText = (item.body || '').trim();
-  const typeText = (item.type || item.metadata?.type || '').trim();
-  const fullContent = `${titleText} ${bodyText} ${typeText}`.toLowerCase();
-
-  // If an explicit route exists
-  if (explicitRoute && typeof explicitRoute === 'string' && explicitRoute.trim()) {
-    const trimmed = explicitRoute.trim();
-
-    // Check external URL
-    if (/^https?:\/\//i.test(trimmed)) {
-      return trimmed;
-    }
-
-    // If explicit route already targets a specific sub-adhkar category:
-    if (
-      trimmed.includes('/morning') ||
-      trimmed.includes('/evening') ||
-      trimmed.includes('category=') ||
-      trimmed.includes('type=')
-    ) {
-      return trimmed;
-    }
-
-    // If explicit route is a generic adhkar route (/adhkar, /library/adhkar, etc.)
-    // Inspect title/body to determine whether it's Morning or Evening Adhkar
-    if (
-      trimmed === '/adhkar' ||
-      trimmed === '/library/adhkar' ||
-      trimmed === 'adhkar' ||
-      trimmed === '/adhkar/' ||
-      trimmed === '/library/adhkar/'
-    ) {
-      if (fullContent.includes('صباح') || fullContent.includes('morning')) {
-        return '/library/adhkar/morning';
-      }
-      if (fullContent.includes('مساء') || fullContent.includes('evening')) {
-        return '/library/adhkar/evening';
-      }
-      if (fullContent.includes('نوم') || fullContent.includes('sleep')) {
-        return '/library/adhkar/hisn_2';
-      }
-      if (fullContent.includes('استيقاظ') || fullContent.includes('waking')) {
-        return '/library/adhkar/hisn_3';
-      }
-      if (fullContent.includes('بعد الصلاة') || fullContent.includes('الصلاة')) {
-        return '/library/adhkar/hisn_27';
-      }
-      return '/library/adhkar';
-    }
-
-    return trimmed;
-  }
-
-  // 2. If no explicit route field in database, infer from title and content
-  if (fullContent.includes('أذكار الصباح') || fullContent.includes('اذكار الصباح') || (fullContent.includes('صباح') && fullContent.includes('أذكار'))) {
-    return '/library/adhkar/morning';
-  }
-  if (fullContent.includes('أذكار المساء') || fullContent.includes('اذكار المساء') || (fullContent.includes('مساء') && fullContent.includes('أذكار'))) {
-    return '/library/adhkar/evening';
-  }
-  if (fullContent.includes('أذكار النوم') || fullContent.includes('اذكار النوم')) {
-    return '/library/adhkar/hisn_2';
-  }
-  if (fullContent.includes('أذكار الاستيقاظ') || fullContent.includes('اذكار الاستيقاظ')) {
-    return '/library/adhkar/hisn_3';
-  }
-  if (fullContent.includes('أذكار بعد الصلاة') || fullContent.includes('أذكار الصلاة')) {
-    return '/library/adhkar/hisn_27';
-  }
-  if (fullContent.includes('أذكار') || fullContent.includes('اذكار') || fullContent.includes('حصن المسلم')) {
-    return '/library/adhkar';
-  }
-  if (fullContent.includes('مصحف') || fullContent.includes('القرآن الكريم') || fullContent.includes('سورة')) {
-    return '/mushaf';
-  }
-  if (fullContent.includes('حديث') || fullContent.includes('أحاديث') || fullContent.includes('النووية')) {
-    return '/hadith';
-  }
-  if (fullContent.includes('متصدرين') || fullContent.includes('لوحة الشرف') || fullContent.includes('الترتيب')) {
-    return '/leaderboard';
-  }
-
-  return null;
 };
 
 export interface NotificationBellProps {
@@ -214,6 +102,16 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
   }, [readMap]);
 
   const { permission, requestPermissionAndRegister, isLoading: isFCMRegistering } = usePushNotifications(userId);
+
+  const visibleNotifications = useMemo(
+    () => notifications.filter((item) => isNotificationAllowedByPreferences(item, app?.librarySettings)),
+    [notifications, app?.librarySettings]
+  );
+  const visibleUnreadCount = useMemo(
+    () => visibleNotifications.filter((n) => isItemUnread(n)).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visibleNotifications, readMap, unreadCount]
+  );
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -436,6 +334,25 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
           app.setView('adhkar');
         }
         router.push(target);
+        return;
+      }
+
+      // Islamic Occasions & Sunan route (/occasions, /occasions?id=..., /occasions?occasion=...)
+      if (target.includes('/occasions') || target.startsWith('occasions')) {
+        let occasionId: string | null = null;
+        try {
+          const urlObj = new URL(target, window.location.origin);
+          occasionId = urlObj.searchParams.get('id') || urlObj.searchParams.get('occasion');
+          if (!occasionId && urlObj.pathname.startsWith('/occasions/')) {
+            occasionId = urlObj.pathname.replace('/occasions/', '').split('/')[0]?.trim() || null;
+          }
+        } catch {}
+        if (app.openOccasionById) {
+          app.openOccasionById(occasionId);
+        } else {
+          if (app.setSelectedOccasionId) app.setSelectedOccasionId(occasionId);
+          if (app.setIsOccasionsModalOpen) app.setIsOccasionsModalOpen(true);
+        }
         return;
       }
 
@@ -737,9 +654,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
         <Bell className="w-4 h-4 text-white" aria-hidden="true" />
 
         {/* Unread Badge */}
-        {unreadCount > 0 && (
+        {visibleUnreadCount > 0 && (
           <span className="absolute -top-1 -left-1 flex items-center justify-center min-w-[17px] h-[17px] px-1 text-[10px] font-bold text-white bg-red-600 rounded-full border-[1.5px] border-[#064e3b] dark:border-obsidian-950 tabular-nums">
-            {unreadCount > 9 ? '+9' : unreadCount}
+            {visibleUnreadCount > 9 ? '+9' : visibleUnreadCount}
           </span>
         )}
       </button>
@@ -768,9 +685,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
                 <div className="flex flex-col text-right min-w-0">
                   <div className="flex items-center gap-1.5">
                     <h3 className="text-sm font-bold text-[#1c1917] dark:text-regalGold-100 leading-tight">التنبيهات</h3>
-                    {unreadCount > 0 && (
+                    {visibleUnreadCount > 0 && (
                       <span className="px-1.5 py-0.5 text-[10px] font-bold bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/20 dark:text-holyEmerald-300 rounded-md tabular-nums">
-                        {unreadCount}
+                        {visibleUnreadCount}
                       </span>
                     )}
                   </div>
@@ -779,7 +696,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                {unreadCount > 0 && (
+                {visibleUnreadCount > 0 && (
                   <button
                     type="button"
                     onClick={markAllAsRead}
@@ -832,7 +749,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
                   <div className="w-6 h-6 border-2 border-[#064e3b] dark:border-holyEmerald-400 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
                   <span>جاري جلب التنبيهات...</span>
                 </div>
-              ) : notifications.length === 0 ? (
+              ) : visibleNotifications.length === 0 ? (
                 <div className="py-10 text-center px-4">
                   <div className="w-11 h-11 rounded-[14px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex items-center justify-center mx-auto mb-2.5 text-[#a8a29e]">
                     <Sparkles className="w-5 h-5" aria-hidden="true" />
@@ -841,7 +758,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
                   <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/70 mt-1 block">ستصلك أحدث المستجدات والتحديات هنا فور نشرها</span>
                 </div>
               ) : (
-                notifications.map((item) => {
+                visibleNotifications.map((item) => {
                   const unread = isItemUnread(item);
                   const targetRoute = getNotificationTargetRoute(item);
 

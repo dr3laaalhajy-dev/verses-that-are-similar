@@ -17,6 +17,7 @@ import WhoAmIAdmin from './WhoAmIAdmin';
 import NotificationAdmin from './NotificationAdmin';
 import AdminPermissionsPanel from './AdminPermissionsPanel';
 import ReportsPanel from './ReportsPanel';
+import RatingsPanel from './RatingsPanel';
 import { supabase } from '../../services/supabase';
 
 interface Verse {
@@ -620,9 +621,11 @@ export default function AdminDashboard({
   onBackHome 
 }: AdminDashboardProps) {
   const [challenges, setChallenges] = useState<Challenge[]>([]);
-  const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'notifications' | 'reports'>('STANDARD');
+  const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'notifications' | 'reports' | 'ratings'>('STANDARD');
   // New player reports (badge on the reports tab): read once per token, then kept by ReportsPanel.
   const [reportsNewCount, setReportsNewCount] = useState(0);
+  // New app ratings (badge on the ratings tab): read once per token, then kept by RatingsPanel.
+  const [ratingsNewCount, setRatingsNewCount] = useState(0);
   
   // App Version Control state
   const [versionControlData, setVersionControlData] = useState<{
@@ -1207,13 +1210,17 @@ export default function AdminDashboard({
     }
   }, [canManageUsersTab]);
 
-  // Badge of the reports tab: once per token (the tab itself keeps it current afterwards).
+  // Badges of the reports and ratings tabs: once per token (each tab keeps its own current afterwards).
   useEffect(() => {
     if (!token) return;
     let alive = true;
     fetch('/api/admin?action=reports', { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (alive && d) setReportsNewCount(Number(d.newCount) || 0); })
+      .catch(() => {});
+    fetch('/api/admin?action=ratings', { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (alive && d) setRatingsNewCount(Number(d.newCount) || 0); })
       .catch(() => {});
     return () => { alive = false; };
   }, [token]);
@@ -1599,7 +1606,7 @@ export default function AdminDashboard({
     setLevel('');
     setVerses([]);
     setSuggestions([]);
-    setType(activeTab === 'admins' || activeTab === 'users' || activeTab === 'testers' || activeTab === 'reports' || activeTab === 'videos' || activeTab === 'app_update' || activeTab === 'who_am_i' || activeTab === 'notifications' ? 'STANDARD' : activeTab);
+    setType(activeTab === 'admins' || activeTab === 'users' || activeTab === 'testers' || activeTab === 'reports' || activeTab === 'ratings' || activeTab === 'videos' || activeTab === 'app_update' || activeTab === 'who_am_i' || activeTab === 'notifications' ? 'STANDARD' : activeTab);
     setAudioUrl('');
     setOptions(['', '', '', '']);
     setCorrectIndex(null);
@@ -1689,7 +1696,7 @@ export default function AdminDashboard({
             <div className="min-w-0">
               <h1 className="text-xs font-bold text-[#1c1917] dark:text-regalGold-100 leading-tight truncate">لوحة الإدارة</h1>
               <span className="text-[11px] text-[#065f46] dark:text-holyEmerald-400 font-medium block truncate">
-                {activeTab === 'STANDARD' ? 'المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : activeTab === 'SURAH' ? 'اسم السورة' : activeTab === 'videos' ? 'المكتبة المرئية' : activeTab === 'who_am_i' ? 'تحدي من أنا؟' : activeTab === 'users' ? 'إدارة المستخدمين' : activeTab === 'testers' ? 'طلبات Google Play' : activeTab === 'reports' ? 'البلاغات' : activeTab === 'app_update' ? 'نظام تحديث التطبيق' : activeTab === 'notifications' ? 'نظام إرسال التنبيهات' : 'المشرفين'}
+                {activeTab === 'STANDARD' ? 'المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : activeTab === 'SURAH' ? 'اسم السورة' : activeTab === 'videos' ? 'المكتبة المرئية' : activeTab === 'who_am_i' ? 'تحدي من أنا؟' : activeTab === 'users' ? 'إدارة المستخدمين' : activeTab === 'testers' ? 'طلبات Google Play' : activeTab === 'reports' ? 'البلاغات' : activeTab === 'ratings' ? 'التقييم والملاحظات' : activeTab === 'app_update' ? 'نظام تحديث التطبيق' : activeTab === 'notifications' ? 'نظام إرسال التنبيهات' : 'المشرفين'}
               </span>
             </div>
           </div>
@@ -2054,6 +2061,36 @@ export default function AdminDashboard({
                 )}
               </button>
 
+              {/* تقييمات التطبيق وملاحظات اللاعبين: لكل مشرف */}
+              <button
+                type="button"
+                data-admin-tab="ratings"
+                onClick={() => {
+                  resetForm();
+                  setActiveTab('ratings');
+                  setIsMobileSidebarOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
+                  activeTab === 'ratings'
+                    ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                    : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                    activeTab === 'ratings' ? 'bg-white/15 text-white' : 'bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#b45309] dark:text-regalGold-400'
+                  }`}>
+                    <Star className="w-3.5 h-3.5" />
+                  </span>
+                  <span>التقييم والملاحظات</span>
+                </div>
+                {ratingsNewCount > 0 && (
+                  <span data-ratings-badge className="text-[10px] px-1.5 py-0.5 rounded-md font-bold bg-[#d97706] text-white tabular-nums">
+                    {ratingsNewCount}
+                  </span>
+                )}
+              </button>
+
               {/* طلبات تجربة Google Play */}
               {canManageTestersTab && (
                 <button
@@ -2182,7 +2219,7 @@ export default function AdminDashboard({
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 min-h-screen p-3 sm:p-4 lg:p-6 overflow-x-hidden">
         {/* Top Action Bar in Main Area (when viewing Questions tabs) */}
-        {activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'reports' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && (
+        {activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'reports' && activeTab !== 'ratings' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && (
           <div className="max-w-5xl mx-auto mb-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-[36px] h-[36px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
@@ -3433,6 +3470,8 @@ export default function AdminDashboard({
           )
         ) : activeTab === 'reports' ? (
           <ReportsPanel token={token} canManageUsers={canManageUsersTab} askConfirm={showConfirm} onNewCount={setReportsNewCount} />
+        ) : activeTab === 'ratings' ? (
+          <RatingsPanel token={token} onNewCount={setRatingsNewCount} />
         ) : activeTab === 'notifications' ? (
           (isCurrentUserFounder || isCurrentUserCoFounder) ? (
             <NotificationAdmin token={token} isFounder={isCurrentUserFounder} isCoFounder={isCurrentUserCoFounder} />

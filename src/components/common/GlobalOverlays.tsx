@@ -617,10 +617,11 @@ export const GlobalOverlays: React.FC = () => {
         onClose={() => {
           if (app.setIsOccasionsModalOpen) app.setIsOccasionsModalOpen(false);
           if (app.setShowIslamicOccasionsModal) app.setShowIslamicOccasionsModal(false);
+          if (app.setSelectedOccasionId) app.setSelectedOccasionId(null);
         }}
         occasions={app.upcomingOccasions || app.occasionsInfo}
         hijriDate={app.hijriDate}
-        initialSelectedId={app.nearestOccasion?.id}
+        initialSelectedId={app.selectedOccasionId || app.nearestOccasion?.id}
       />
 
       <GooglePlayTesterModal

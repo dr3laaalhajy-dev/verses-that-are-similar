@@ -4,6 +4,7 @@ import sendHandler from './_lib/sendNotification.js';
 import cronWirdHandler from './_lib/cronWird.js';
 import cronFridayHandler from './_lib/cronFriday.js';
 import cronAdhkarHandler from './_lib/cronAdhkar.js';
+import cronOccasionsHandler from './_lib/cronOccasions.js';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
 import { authenticateAdminRequest } from './_lib/adminAuth.js';
 import { requirePlayer } from './_lib/playerSession.js';
@@ -96,6 +97,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     if (job === 'adhkar' || job === 'cron-adhkar') {
       return await cronAdhkarHandler(req, res);
+    }
+    if (job === 'occasions' || job === 'cron-occasions') {
+      return await cronOccasionsHandler(req, res);
     }
 
     // 2. Send Notification Action (Delegates to send handler)

@@ -4,6 +4,7 @@ import { supabaseAdmin } from './_lib/supabaseAdmin.js'
 import testersHandler from './_lib/testersHandler.js'
 import versionControlHandler from './_lib/versionControlHandler.js'
 import wirdHandler from './_lib/wirdHandler.js'
+import appRatingHandler from './_lib/appRatingHandler.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const target = req.query.target as string | undefined;
@@ -18,6 +19,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (target === 'version-control') {
     return versionControlHandler(req, res);
+  }
+
+  if (target === 'app-rating') {
+    return appRatingHandler(req, res);
   }
 
   // Public GET: Anyone (players / visitors) can fetch system settings

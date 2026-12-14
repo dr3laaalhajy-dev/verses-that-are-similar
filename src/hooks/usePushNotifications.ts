@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../services/supabase';
 import { requestFCMToken, unregisterFCMToken, onForegroundMessage } from '../services/firebase';
+import { cancelAdhkarNotifications, cancelOccasionsNotifications } from '../services/adhkarNotificationService';
 
 const DISABLED_KEY = 'quran_notifications_disabled';
 
@@ -207,14 +208,9 @@ export function usePushNotifications(userId?: string | null, onNotificationRecei
         } catch {}
       }
 
-      // 3. Cancel Capacitor scheduled local Adhkar notifications if running in native wrapper
-      try {
-        const cap = typeof window !== 'undefined' ? (window as any).Capacitor : null;
-        const localPlugin = cap?.Plugins?.LocalNotifications;
-        if (localPlugin?.cancel) {
-          await localPlugin.cancel({ notifications: [{ id: 1001 }, { id: 1002 }] });
-        }
-      } catch {}
+      // 3. Cancel Capacitor scheduled local Adhkar & Occasions notifications if running in native wrapper
+      await cancelAdhkarNotifications();
+      await cancelOccasionsNotifications();
 
       try {
         localStorage.removeItem('fcm_device_token');

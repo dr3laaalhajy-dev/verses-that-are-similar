@@ -672,6 +672,9 @@ export const HomePage: React.FC<HomePageProps> = ({
         <button
           type="button"
           onClick={() => {
+            if (app?.setSelectedOccasionId) {
+              app.setSelectedOccasionId(null);
+            }
             if (typeof setIsOccasionsModalOpen === 'function') {
               setIsOccasionsModalOpen(true);
             }

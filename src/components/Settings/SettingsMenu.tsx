@@ -325,11 +325,19 @@ export function SettingsNotificationsRow({
   loading,
   hint,
   onToggle,
+  adhkarEnabled = true,
+  occasionsEnabled = true,
+  onToggleAdhkar,
+  onToggleOccasions,
 }: {
   granted: boolean;
   loading: boolean;
   hint: string | null;
   onToggle: () => void;
+  adhkarEnabled?: boolean;
+  occasionsEnabled?: boolean;
+  onToggleAdhkar?: () => void;
+  onToggleOccasions?: () => void;
 }) {
   return (
     <div className="border-b-[0.5px] border-[#efeae0] dark:border-zinc-800">
@@ -363,6 +371,65 @@ export function SettingsNotificationsRow({
           />
         </span>
       </button>
+      {onToggleAdhkar && onToggleOccasions && (
+        <div className="px-3.5 pb-3">
+          <div className="rounded-xl bg-[#faf8f2] dark:bg-zinc-900/70 border-[0.5px] border-[#efeae0] dark:border-zinc-800 divide-y-[0.5px] divide-[#efeae0] dark:divide-zinc-800 overflow-hidden">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={adhkarEnabled}
+            data-notification-pref="adhkar"
+            onClick={onToggleAdhkar}
+            className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-right hover:bg-[#f5f5f4]/60 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer"
+          >
+            <div className="min-w-0">
+              <span className="block text-xs font-bold text-[#1c1917] dark:text-zinc-100">
+                إشعارات أذكار الصباح والمساء
+              </span>
+              <span className="block text-[11px] text-[#78716c] dark:text-zinc-400 mt-0.5">
+                تذكير يومي بأذكار الصباح والمساء وفتحها مباشرة
+              </span>
+            </div>
+            <span
+              aria-hidden="true"
+              className={`relative w-[36px] h-5 rounded-xl shrink-0 transition-colors ${adhkarEnabled ? 'bg-[#064e3b] dark:bg-emerald-600' : 'bg-[#d6d3d1] dark:bg-zinc-700'}`}
+            >
+              <span
+                className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-all"
+                style={adhkarEnabled ? { left: 2 } : { right: 2 }}
+              />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={occasionsEnabled}
+            data-notification-pref="occasions"
+            onClick={onToggleOccasions}
+            className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-right hover:bg-[#f5f5f4]/60 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer"
+          >
+            <div className="min-w-0">
+              <span className="block text-xs font-bold text-[#1c1917] dark:text-zinc-100">
+                إشعارات مواسم الطاعات وسنن الأيام
+              </span>
+              <span className="block text-[11px] text-[#78716c] dark:text-zinc-400 mt-0.5">
+                تنبيه قبل كل موسم طاعة بيوم مع فضله وثوابه
+              </span>
+            </div>
+            <span
+              aria-hidden="true"
+              className={`relative w-[36px] h-5 rounded-xl shrink-0 transition-colors ${occasionsEnabled ? 'bg-[#064e3b] dark:bg-emerald-600' : 'bg-[#d6d3d1] dark:bg-zinc-700'}`}
+            >
+              <span
+                className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-all"
+                style={occasionsEnabled ? { left: 2 } : { right: 2 }}
+              />
+            </span>
+          </button>
+          </div>
+        </div>
+      )}
       {hint && (
         <p role="status" data-settings-push-hint className="px-3.5 pb-2.5 -mt-1 text-[11px] leading-relaxed text-[#78716c] dark:text-zinc-400">
           {hint}
@@ -392,6 +459,10 @@ export interface SettingsMenuProps {
   pushGranted: boolean;
   pushLoading: boolean;
   pushHint: string | null;
+  adhkarNotifications?: boolean;
+  occasionsNotifications?: boolean;
+  onToggleAdhkarNotifications?: () => void;
+  onToggleOccasionsNotifications?: () => void;
   showAdminRow: boolean;
   /** Under "لوحة الإدارة": enter with the PIN, or activate first. */
   adminRowSub?: string;
@@ -501,7 +572,11 @@ export function SettingsMenu(p: SettingsMenuProps) {
       <GroupLabel>التطبيق</GroupLabel>
       <Group>
         <SettingsNotificationsRow granted={p.pushGranted} loading={p.pushLoading} hint={p.pushHint}
-          onToggle={p.onToggleNotifications} />
+          onToggle={p.onToggleNotifications}
+          adhkarEnabled={p.adhkarNotifications !== false}
+          occasionsEnabled={p.occasionsNotifications !== false}
+          onToggleAdhkar={p.onToggleAdhkarNotifications}
+          onToggleOccasions={p.onToggleOccasionsNotifications} />
         <SettingsRow id="guide" icon={<BookOpen className={ICON} />} bg="#dbeafe" color="#1e3a8a"
           text="دليل متين" onClick={p.onOpenGuide} />
         <SettingsRow id="install" icon={<Download className={ICON} />} bg="#e0f2fe" color="#0369a1"

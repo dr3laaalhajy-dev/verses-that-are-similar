@@ -21,8 +21,11 @@ import {
   normalizeUserPreferences,
   shouldAcceptIncomingInvite,
   shouldBroadcastPresence,
+  shouldSendAdhkarNotifications,
+  shouldSendOccasionsNotifications,
   type UserPreferences,
 } from '../lib/userPreferences';
+import { syncScheduledIslamicNotifications } from '../services/adhkarNotificationService';
 import { quranData } from '../services/QuranRepository';
 import { HADITHS, Hadith } from '../services/HadithRepository';
 import {
@@ -805,9 +808,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Islamic Occasions & Sunan (مواسم الطاعات وسنن الأيام)
   const [isOccasionsModalOpen, setIsOccasionsModalOpen] = useState(false);
+  const [selectedOccasionId, setSelectedOccasionId] = useState<string | null>(null);
   const [hijriDate, setHijriDate] = useState<HijriDateInfo>(() => getHijriDate());
   const [upcomingOccasions, setUpcomingOccasions] = useState<IslamicOccasion[]>(() => getUpcomingOccasions(15));
   const [nearestOccasion, setNearestOccasion] = useState<IslamicOccasion>(() => getNearestOccasion());
+
+  const openOccasionById = useCallback((occasionIdOrKey?: string | null) => {
+    setSelectedOccasionId(occasionIdOrKey && occasionIdOrKey.trim() ? occasionIdOrKey.trim() : null);
+    setIsOccasionsModalOpen(true);
+  }, []);
 
   useEffect(() => {
     const h = getHijriDate();
@@ -1915,7 +1924,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     localStorage.setItem('quran_mushaf_settings', JSON.stringify(normalized));
     applyDocumentPreferences(normalized);
-  }, [librarySettings]);
+
+    const pushDisabled = typeof window !== 'undefined' && localStorage.getItem('quran_notifications_disabled') === 'true';
+    void syncScheduledIslamicNotifications({
+      enabled: !pushDisabled && normalized.notificationsEnabled !== false,
+      adhkarEnabled: shouldSendAdhkarNotifications(normalized),
+      occasionsEnabled: shouldSendOccasionsNotifications(normalized),
+      occasions: upcomingOccasions,
+    });
+  }, [librarySettings, upcomingOccasions]);
   const [currentPage, setCurrentPage] = useState<number>(() => {
     try {
       const saved = localStorage.getItem('quran_last_read_page');
@@ -2499,6 +2516,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
 
+      // 2b. Islamic Occasions & Sunan route (/occasions, /occasions?id=..., /occasions?occasion=...)
+      const isExplicitOccasions =
+        path === '/occasions' ||
+        path.startsWith('/occasions/') ||
+        params.get('view') === 'occasions';
+
+      if (isExplicitOccasions) {
+        const subId = path?.startsWith('/occasions/')
+          ? (path || '').replace('/occasions/', '').split('/')[0]?.split('?')[0]?.trim() || ''
+          : '';
+        const targetId = params.get('id') || params.get('occasion') || subId || null;
+        setIsMushafFullscreen(false);
+        setShowScores(false);
+        setSelectedOccasionId(targetId);
+        setIsOccasionsModalOpen(true);
+        return;
+      }
+
       // 3. Hadith route (/hadith, /library/hadith)
       if (path === '/hadith' || path.startsWith('/hadith/') || path === '/library/hadith' || path.startsWith('/library/hadith/')) {
         setIsMushafFullscreen(false);
@@ -2669,7 +2704,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       window.addEventListener('app_navigate', customNavigateListener);
     }
 
+    // Listen for Capacitor local notification taps (Adhkar & Occasions)
+    let capHandle: any = null;
+    try {
+      const cap = typeof window !== 'undefined' ? (window as any).Capacitor : null;
+      const localPlugin = cap?.Plugins?.LocalNotifications;
+      if (localPlugin && typeof localPlugin.addListener === 'function') {
+        capHandle = localPlugin.addListener('localNotificationActionPerformed', (action: any) => {
+          const notif = action?.notification || {};
+          const route = notif?.extra?.route || notif?.data?.route;
+          if (typeof route === 'string' && route.trim()) {
+            handleAppDeepLink(route.trim());
+          }
+        });
+      }
+    } catch {}
+
     return () => {
+      try {
+        if (capHandle && typeof capHandle.remove === 'function') capHandle.remove();
+      } catch {}
       if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('message', deepLinkListener);
       }
@@ -7769,6 +7823,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showStreakModal: isStreakModalOpen, setShowStreakModal: setIsStreakModalOpen,
     isOccasionsModalOpen, setIsOccasionsModalOpen,
     showIslamicOccasionsModal: isOccasionsModalOpen, setShowIslamicOccasionsModal: setIsOccasionsModalOpen,
+    selectedOccasionId, setSelectedOccasionId, openOccasionById,
     upcomingOccasions, occasionsInfo: upcomingOccasions,
     nearestOccasion, isOccasionToday,
     hijriDate, setHijriDate,

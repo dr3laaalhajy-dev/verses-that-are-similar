@@ -34,10 +34,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const result = await broadcastNotification({
       title: FRIDAY_TEMPLATE.title,
       body: FRIDAY_TEMPLATE.body,
+      targetUrl: '/occasions?occasion=friday',
       senderRole: 'SYSTEM_CRON',
       senderName: 'تذكير الجمعة الآلي',
       metadata: {
         type: 'FRIDAY_CRON',
+        route: '/occasions?occasion=friday',
+        extra: { route: '/occasions?occasion=friday' },
         scheduled: true,
         sentAt: new Date().toISOString()
       }

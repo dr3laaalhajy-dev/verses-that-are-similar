@@ -24,8 +24,13 @@ import {
   Download,
   Trash2,
   Gem,
-  Share2
+  Share2,
+  Loader2
 } from 'lucide-react';
+import {
+  APP_RATING_NOTE_MAX,
+  submitAppRating,
+} from '../../lib/appRating';
 import {
   applyAppRating,
   copyTextToClipboard,
@@ -34,6 +39,8 @@ import {
   shouldAcceptIncomingInvite,
   shouldBroadcastPresence,
   shouldShowDailyAyah,
+  shouldSendAdhkarNotifications,
+  shouldSendOccasionsNotifications,
   type FontSizeOption,
   type UserPreferences,
 } from '../../lib/userPreferences';
@@ -253,6 +260,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const prefs = normalizeUserPreferences(app.librarySettings);
   const [ratingInput, setRatingInput] = useState<number>(0);
   const [ratingNote, setRatingNote] = useState<string>('');
+  const [isSubmittingRating, setIsSubmittingRating] = useState<boolean>(false);
+  const [ratingError, setRatingError] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -551,17 +560,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleOpenRateModal = () => {
     setRatingInput(0);
     setRatingNote('');
+    setRatingError(null);
     setShowRateModal(true);
   };
 
-  const handleSubmitRating = (e: React.FormEvent) => {
+  const handleSubmitRating = async (e: React.FormEvent) => {
     e.preventDefault();
     if (ratingInput < 1) return;
+    if (isSubmittingRating) return;
+    setIsSubmittingRating(true);
+    setRatingError(null);
+    const result = await submitAppRating(ratingInput, ratingNote);
+    setIsSubmittingRating(false);
+    if (!result.ok) {
+      setRatingError(result.message);
+      toast.error(result.message);
+      return;
+    }
     app.setLibrarySettings?.((prev: UserPreferences) =>
       applyAppRating(prev, ratingInput, ratingNote),
     );
     setShowRateModal(false);
-    toast.success(`شكراً لك! تم حفظ تقييمك (${ratingInput} من 5)`);
+    toast.success(result.message || `شكراً لك! تم حفظ وإرسال تقييمك (${ratingInput} من 5)`);
   };
 
   const installRowSub = app.isPwaInstalled
@@ -620,6 +640,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onOpenRateApp={handleOpenRateModal}
             onOpenPage={openPage}
             onToggleNotifications={handleNotificationsToggle}
+            adhkarNotifications={shouldSendAdhkarNotifications(prefs)}
+            occasionsNotifications={shouldSendOccasionsNotifications(prefs)}
+            onToggleAdhkarNotifications={() => updatePreference({ adhkarNotifications: prefs.adhkarNotifications === false })}
+            onToggleOccasionsNotifications={() => updatePreference({ occasionsNotifications: prefs.occasionsNotifications === false })}
             onOpenGuide={() => setIsGuideOpen(true)}
             onOpenAdmin={handleAdminAccessClick}
             onOpenPrivacy={() => onOpenPrivacyPolicy?.('privacy')}
@@ -1314,8 +1338,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <button
                               key={starValue}
                               type="button"
-                              onClick={() => setRatingInput(starValue)}
+                              onClick={() => {
+                                setRatingInput(starValue);
+                                if (ratingError) setRatingError(null);
+                              }}
                               aria-label={`تقييم ${starValue} من 5`}
+                              aria-pressed={ratingInput === starValue}
                               className="p-1.5 rounded-xl hover:bg-[#fef3c7]/60 dark:hover:bg-zinc-800 transition-transform active:scale-90 cursor-pointer"
                             >
                               <Star
@@ -1333,25 +1361,55 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-[#57534e] dark:text-zinc-300 mb-1.5">
-                        ملاحظات أو اقتراحات (اختياري)
-                      </label>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label htmlFor="app-rating-note" className="block text-xs font-bold text-[#57534e] dark:text-zinc-300">
+                          ملاحظات أو اقتراحات (اختياري)
+                        </label>
+                        <span className="text-[11px] text-[#78716c] dark:text-zinc-400 tabular-nums" dir="ltr">
+                          {ratingNote.length}/{APP_RATING_NOTE_MAX}
+                        </span>
+                      </div>
                       <textarea
+                        id="app-rating-note"
+                        name="note"
                         rows={3}
+                        maxLength={APP_RATING_NOTE_MAX}
                         value={ratingNote}
-                        onChange={(e) => setRatingNote(e.target.value)}
+                        onChange={(e) => {
+                          setRatingNote(e.target.value);
+                          if (ratingError) setRatingError(null);
+                        }}
                         placeholder="اكتب اقتراحك أو الميزة التي تود إضافتها..."
                         className="w-full px-3.5 py-2.5 rounded-2xl bg-[#faf8f2] dark:bg-zinc-900 border border-[#e7e0cc] dark:border-zinc-700 text-xs text-[#1c1917] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#064e3b]/30"
                       />
                     </div>
 
+                    {ratingError && (
+                      <div
+                        role="alert"
+                        data-settings-rate-error
+                        className="p-2.5 rounded-xl bg-[#fee2e2]/80 border border-[#fecaca] text-[#b91c1c] text-xs font-medium flex items-center gap-2"
+                      >
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>{ratingError}</span>
+                      </div>
+                    )}
+
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="submit"
                         disabled={ratingInput < 1}
-                        className="flex-1 py-2.5 px-4 rounded-xl bg-[#064e3b] hover:bg-[#065f46] disabled:bg-[#d6d3d1] disabled:text-[#78716c] disabled:cursor-not-allowed dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500 text-white text-xs font-bold cursor-pointer transition-colors"
+                        aria-busy={isSubmittingRating}
+                        className="flex-1 py-2.5 px-4 rounded-xl bg-[#064e3b] hover:bg-[#065f46] disabled:bg-[#d6d3d1] disabled:text-[#78716c] disabled:cursor-not-allowed dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500 text-white text-xs font-bold cursor-pointer transition-colors flex items-center justify-center gap-1.5"
                       >
-                        حفظ التقييم
+                        {isSubmittingRating ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>جاري الإرسال...</span>
+                          </>
+                        ) : (
+                          <span>إرسال التقييم</span>
+                        )}
                       </button>
                       {app.handleShareApp && (
                         <button

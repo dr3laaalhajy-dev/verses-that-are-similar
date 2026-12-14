@@ -34,7 +34,7 @@ export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
   // founder only
   'grant-admin', 'revoke-admin', 'reactivate-admin', 'set-admin-permissions', 'linked-admins',
   // with an admin token (checked by adminAuth)
-  'me', 'users', 'testers', 'reports',
+  'me', 'users', 'testers', 'reports', 'ratings',
 ]);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -114,6 +114,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return handleTesters(req, res, currentAdmin);
     case 'reports':
       return handleReports(req, res, currentAdmin);
+    case 'ratings':
+      return handleRatings(req, res, currentAdmin);
     default:
       return res.status(400).json({ message: 'Invalid action' });
   }
@@ -1031,6 +1033,97 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       .maybeSingle();
     if (error) return res.status(500).json({ message: 'تعذر تحديث البلاغ' });
     if (!data) return res.status(404).json({ message: 'البلاغ غير موجود' });
+    return res.status(200).json({ id: data.id, status: data.status, reviewedAt: data.reviewed_at });
+  }
+
+  return res.status(405).json({ message: 'Method not allowed' });
+}
+
+// ---------------------------------------------------------------------------
+// App ratings & feedback notes (SQL 14). Any admin adminAuth accepts (FOUNDER, CO_FOUNDER, ADMIN).
+//   GET              newest/updated first (200 at most), summary stats, and 'new' count
+//   POST {ratingId, status: 'reviewed'}
+// ---------------------------------------------------------------------------
+export const RATINGS_LIMIT = 200;
+const RATING_REVIEW_STATUSES = ['reviewed'];
+
+async function handleRatings(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
+  if (req.method === 'GET') {
+    const { data: rows, error } = await supabaseAdmin
+      .from('app_ratings')
+      .select('id, player_id, rating, note, status, created_at, updated_at, reviewed_at')
+      .order('updated_at', { ascending: false })
+      .limit(RATINGS_LIMIT);
+    if (error) return res.status(500).json({ message: 'تعذر تحميل التقييمات' });
+
+    const { count, error: countErr } = await supabaseAdmin
+      .from('app_ratings')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'new');
+    if (countErr) return res.status(500).json({ message: 'تعذر تحميل التقييمات' });
+
+    const list = Array.isArray(rows) ? rows : [];
+    const ids = [...new Set(list.map((r: any) => r.player_id).filter((n: any) => Number.isSafeInteger(Number(n)) && Number(n) > 0).map(Number))];
+    const players = new Map<number, any>();
+    if (ids.length) {
+      const { data, error: pErr } = await supabaseAdmin
+        .from('players')
+        .select('id, name, username')
+        .in('id', ids);
+      if (pErr) return res.status(500).json({ message: 'تعذر تحميل التقييمات' });
+      for (const p of data || []) players.set(Number(p.id), p);
+    }
+
+    const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    let ratingSum = 0;
+    let notesCount = 0;
+    for (const r of list) {
+      const stars = Math.max(1, Math.min(5, Math.round(Number(r.rating) || 0)));
+      distribution[stars] = (distribution[stars] || 0) + 1;
+      ratingSum += stars;
+      if (typeof r.note === 'string' && r.note.trim()) notesCount += 1;
+    }
+    const averageRating = list.length > 0 ? Math.round((ratingSum / list.length) * 10) / 10 : 0;
+
+    const who = (id: any) => {
+      const p = id == null ? null : players.get(Number(id));
+      if (!p) return null;
+      return { id: Number(p.id), name: p.name ?? '', username: p.username ?? '' };
+    };
+
+    return res.status(200).json({
+      newCount: count ?? 0,
+      totalCount: list.length,
+      notesCount,
+      averageRating,
+      distribution,
+      ratings: list.map((r: any) => ({
+        id: r.id,
+        rating: Number(r.rating),
+        note: r.note ?? null,
+        status: r.status,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at ?? r.created_at,
+        reviewedAt: r.reviewed_at ?? null,
+        player: who(r.player_id),
+      })),
+    });
+  }
+
+  if (req.method === 'POST') {
+    const ratingId = typeof req.body?.ratingId === 'string' ? req.body.ratingId.trim() : '';
+    const status = req.body?.status;
+    if (!UUID_RE.test(ratingId) || !RATING_REVIEW_STATUSES.includes(status)) {
+      return res.status(400).json({ message: 'طلب غير صالح' });
+    }
+    const { data, error } = await supabaseAdmin
+      .from('app_ratings')
+      .update({ status, reviewed_at: new Date().toISOString(), reviewed_by: Number(currentAdmin.id) })
+      .eq('id', ratingId)
+      .select('id, status, reviewed_at')
+      .maybeSingle();
+    if (error) return res.status(500).json({ message: 'تعذر تحديث التقييم' });
+    if (!data) return res.status(404).json({ message: 'التقييم غير موجود' });
     return res.status(200).json({ id: data.id, status: data.status, reviewedAt: data.reviewed_at });
   }
 
