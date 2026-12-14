@@ -212,6 +212,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
+    // 3.5 Unregister FCM Device Token (when player disables notifications in app)
+    if (req.method === 'POST' && action === 'unregister-token') {
+      const tokenPlayer = await requireTokenPlayer(req, res);
+      if (!tokenPlayer) return;
+
+      const rawToken = req.body?.fcmToken || req.body?.token;
+      const cleanToken = typeof rawToken === 'string' ? rawToken.trim() : '';
+
+      try {
+        if (cleanToken) {
+          await supabase.from('device_tokens').delete().eq('token', cleanToken);
+          await supabase.from('device_tokens').delete().eq('fcm_token', cleanToken);
+        }
+        return res.status(200).json({ success: true, message: 'Device token unregistered successfully' });
+      } catch (err: any) {
+        console.error('[Notifications] Unregister token error:', err);
+        return res.status(500).json({
+          error: 'فشل إيقاف إشعارات الجهاز',
+          details: err?.message || 'Unknown unregistration error'
+        });
+      }
+    }
+
     // 4. GET: Fetch list of recent notifications exclusively from Supabase
     if (req.method === 'GET') {
       try {

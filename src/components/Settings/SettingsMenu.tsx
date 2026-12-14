@@ -52,7 +52,7 @@ export const SETTINGS_APP_VERSION = '2.5';
 
 export const SETTINGS_IPHONE_PUSH_HINT =
   'لمستخدمي الآيفون: أضف التطبيق إلى الشاشة الرئيسية أولاً "Add to Home Screen" لتتمكن من تفعيل واستقبال إشعارات الويب.';
-export const SETTINGS_PUSH_OFF_HINT = 'يمكنك إيقاف الإشعارات من إعدادات الجهاز';
+export const SETTINGS_PUSH_OFF_HINT = 'تم إيقاف الإشعارات وإلغاء تسجيل هذا الجهاز';
 
 /**
  * Inner page bar: flat and white, edge to edge right under the app bar (it cancels the main
@@ -346,10 +346,10 @@ export function SettingsNotificationsRow({
         <RowIcon bg="#d1fae5" color="#065f46"><Bell className="w-[18px] h-[18px]" /></RowIcon>
         <span className="flex-1 text-[15px] text-[#1c1917] dark:text-zinc-100">
           الإشعارات
-          {loading && <span className="text-xs text-[#78716c] dark:text-zinc-400 mr-2">جاري التفعيل...</span>}
+          {loading && <span className="text-xs text-[#78716c] dark:text-zinc-400 mr-2">جاري التحديث...</span>}
           {!loading && (
             <span className="block text-xs text-[#78716c] dark:text-zinc-400 mt-0.5">
-              {granted ? 'مفعّلة لتنبيهات التحديات والورد اليومي' : 'اضغط لتفعيل الإشعارات والتنبيهات'}
+              {granted ? 'مفعّلة لهذا الجهاز — اضغط للإيقاف' : 'متوقفة — اضغط لتفعيل الإشعارات'}
             </span>
           )}
         </span>

@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAnalytics, isSupported as isAnalyticsSupported, Analytics } from 'firebase/analytics';
-import { getMessaging, getToken, onMessage, isSupported, Messaging } from 'firebase/messaging';
+import { getMessaging, getToken, deleteToken, onMessage, isSupported, Messaging } from 'firebase/messaging';
 
 // Firebase Client Configuration - reads from Vite env variables with fallback to project settings
 export const firebaseConfig = {
@@ -127,6 +127,21 @@ export async function requestFCMToken(customVapidKey?: string): Promise<string |
   } catch (error) {
     console.error('[FCM] Error retrieving FCM device token:', error);
     return null;
+  }
+}
+
+/**
+ * Unregister FCM Device Token on the current browser/device so Web Push stops arriving.
+ */
+export async function unregisterFCMToken(): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  try {
+    const messaging = await getFCMMessaging();
+    if (!messaging) return false;
+    return await deleteToken(messaging);
+  } catch (err) {
+    console.warn('[FCM] Could not delete FCM token:', err);
+    return false;
   }
 }
 

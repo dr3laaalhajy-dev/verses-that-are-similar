@@ -11,6 +11,7 @@ export interface UserPreferences {
   receiveInvites: boolean;
   showOnlineStatus: boolean;
   showDailyAyah: boolean;
+  notificationsEnabled: boolean;
   appRating?: number;
   appRatingNote?: string;
   [key: string]: unknown;
@@ -22,6 +23,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   receiveInvites: true,
   showOnlineStatus: true,
   showDailyAyah: true,
+  notificationsEnabled: true,
 };
 
 export const FONT_SIZE_LABELS: { id: FontSizeOption; label: string }[] = [
@@ -52,8 +54,31 @@ export function normalizeUserPreferences(raw: unknown): UserPreferences {
     receiveInvites: obj.receiveInvites !== false,
     showOnlineStatus: obj.showOnlineStatus !== false,
     showDailyAyah: obj.showDailyAyah !== false,
-    ...(typeof obj.appRating === 'number' ? { appRating: obj.appRating } : {}),
+    notificationsEnabled: obj.notificationsEnabled !== false,
+    ...(typeof obj.appRating === 'number' && obj.appRating >= 1 && obj.appRating <= 5
+      ? { appRating: Math.round(obj.appRating) }
+      : {}),
     ...(typeof obj.appRatingNote === 'string' ? { appRatingNote: obj.appRatingNote } : {}),
+  };
+}
+
+/**
+ * Replaces the single saved rating with the user's latest selection so only the newest rating counts.
+ */
+export function applyAppRating(
+  prev: unknown,
+  stars: number,
+  note: string,
+): UserPreferences {
+  const normalized = normalizeUserPreferences(prev);
+  const clamped = Math.max(1, Math.min(5, Math.round(stars)));
+  if (!Number.isFinite(stars) || stars < 1) {
+    return normalized;
+  }
+  return {
+    ...normalized,
+    appRating: clamped,
+    appRatingNote: note.trim(),
   };
 }
 

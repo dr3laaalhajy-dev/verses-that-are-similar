@@ -1,14 +1,18 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../services/supabase';
-import { requestFCMToken, onForegroundMessage } from '../services/firebase';
+import { requestFCMToken, unregisterFCMToken, onForegroundMessage } from '../services/firebase';
+
+const DISABLED_KEY = 'quran_notifications_disabled';
 
 export interface UsePushNotificationsReturn {
   fcmToken: string | null;
   permission: NotificationPermission;
+  notificationsEnabled: boolean;
   isLoading: boolean;
   isSupported: boolean;
   error: string | null;
   requestPermissionAndRegister: () => Promise<string | null>;
+  disableNotifications: () => Promise<boolean>;
 }
 
 export function usePushNotifications(userId?: string | null, onNotificationReceived?: (payload: any) => void): UsePushNotificationsReturn {
@@ -30,6 +34,14 @@ export function usePushNotifications(userId?: string | null, onNotificationRecei
       }
     }
     return 'default';
+  });
+
+  const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(DISABLED_KEY) !== 'true';
+    } catch {
+      return true;
+    }
   });
 
   const [isLoading, setIsLoading] = useState(false);
@@ -104,6 +116,11 @@ export function usePushNotifications(userId?: string | null, onNotificationRecei
    * Request permission from browser or native Android bridge and register device token
    */
   const requestPermissionAndRegister = useCallback(async (): Promise<string | null> => {
+    try {
+      localStorage.removeItem(DISABLED_KEY);
+    } catch {}
+    setNotificationsEnabled(true);
+
     // 1. فحص بيئة تطبيق الأندرويد واستدعاء الجسر البرمجي إذا كان متاحاً
     if (typeof window !== 'undefined' && window.AndroidBridge) {
       if (window.AndroidBridge.requestNotificationPermission) {
@@ -150,6 +167,68 @@ export function usePushNotifications(userId?: string | null, onNotificationRecei
     }
   }, [isSupported, userId, saveTokenToDatabase]);
 
+  const disableNotifications = useCallback(async (): Promise<boolean> => {
+    setIsLoading(true);
+    setError(null);
+    setNotificationsEnabled(false);
+
+    let storedToken: string | null = fcmToken;
+    try {
+      if (!storedToken) {
+        storedToken = localStorage.getItem('fcm_device_token');
+      }
+      localStorage.setItem(DISABLED_KEY, 'true');
+    } catch {}
+
+    try {
+      if (typeof window !== 'undefined' && window.AndroidBridge?.disableNotifications) {
+        try {
+          window.AndroidBridge.disableNotifications();
+        } catch {}
+      }
+
+      // 1. Remove this device's FCM token from server so remote notifications stop immediately
+      await fetch('/api/notifications?action=unregister-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fcmToken: storedToken || undefined,
+          userId: userId || undefined,
+        }),
+      }).catch(() => {});
+
+      // 2. Delete FCM token + unsubscribe browser Web Push registration on this device
+      await unregisterFCMToken();
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        try {
+          const reg = await navigator.serviceWorker.getRegistration();
+          const sub = await reg?.pushManager?.getSubscription();
+          if (sub) await sub.unsubscribe();
+        } catch {}
+      }
+
+      // 3. Cancel Capacitor scheduled local Adhkar notifications if running in native wrapper
+      try {
+        const cap = typeof window !== 'undefined' ? (window as any).Capacitor : null;
+        const localPlugin = cap?.Plugins?.LocalNotifications;
+        if (localPlugin?.cancel) {
+          await localPlugin.cancel({ notifications: [{ id: 1001 }, { id: 1002 }] });
+        }
+      } catch {}
+
+      try {
+        localStorage.removeItem('fcm_device_token');
+      } catch {}
+      setFcmToken(null);
+      return true;
+    } catch (err: any) {
+      setError(err?.message || 'فشل إيقاف الإشعارات');
+      return false;
+    } finally {
+      setIsLoading(false);
+    }
+  }, [fcmToken, userId]);
+
   // استماع لنتيجة صلاحيات الإشعارات القادمة من جسر الأندرويد (AndroidBridge)
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -178,6 +257,9 @@ export function usePushNotifications(userId?: string | null, onNotificationRecei
     if (typeof window === 'undefined') return;
 
     const handleAndroidToken = async (event: any) => {
+      try {
+        if (localStorage.getItem(DISABLED_KEY) === 'true') return;
+      } catch {}
       const nativeToken = event?.detail?.token;
       if (nativeToken && typeof nativeToken === 'string' && nativeToken.trim().length > 10) {
         const cleanToken = nativeToken.trim();
@@ -210,6 +292,9 @@ export function usePushNotifications(userId?: string | null, onNotificationRecei
     let unsubscribe: (() => void) | null = null;
 
     onForegroundMessage((payload) => {
+      try {
+        if (localStorage.getItem(DISABLED_KEY) === 'true') return;
+      } catch {}
       if (onNotificationReceived) {
         onNotificationReceived(payload);
       }
@@ -225,10 +310,12 @@ export function usePushNotifications(userId?: string | null, onNotificationRecei
   return {
     fcmToken,
     permission,
+    notificationsEnabled,
     isLoading,
     isSupported,
     error,
-    requestPermissionAndRegister
+    requestPermissionAndRegister,
+    disableNotifications,
   };
 }
 

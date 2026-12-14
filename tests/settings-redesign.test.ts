@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  applyAppRating,
   FONT_SIZE_LABELS,
   normalizeUserPreferences,
   shouldAcceptIncomingInvite,
@@ -292,7 +293,7 @@ describe('notifications switch', () => {
     const { props } = makeProps({ pushLoading: true });
     const sw = byAttr(SettingsMenu(props), 'data-settings-row', 'notifications')[0];
     assert.equal(sw.props.disabled, true);
-    assert.ok(html(props).includes('جاري التفعيل...'));
+    assert.ok(html(props).includes('جاري التحديث...'));
   });
 
   test('the small line under the row', () => {
@@ -301,14 +302,19 @@ describe('notifications switch', () => {
     assert.ok(!html(makeProps().props).includes('data-settings-push-hint'));
   });
 
-  test('SettingsView: granted shows the device-settings line, otherwise the same enabling as before', () => {
+  test('SettingsView: turning off notifications disables and unregisters this device; turning on re-enables', () => {
     const block = VIEW.slice(VIEW.indexOf('const handleNotificationsToggle'), VIEW.indexOf('const openDeleteAccountModal'));
-    assert.match(block, /if \(isPushGranted\) \{\s*setPushHint\(SETTINGS_PUSH_OFF_HINT\);\s*return;\s*\}/);
-    assert.match(block, /window\.AndroidBridge\?\.requestNotificationPermission\) \{\s*window\.AndroidBridge\.requestNotificationPermission\(\);\s*\} else \{\s*requestPushPermission\(\);\s*\}/);
-    assert.equal(SETTINGS_PUSH_OFF_HINT, 'يمكنك إيقاف الإشعارات من إعدادات الجهاز');
-    assert.match(VIEW, /const isPushGranted = pushPermission === 'granted';/);
+    assert.match(block, /if \(isPushGranted\) \{\s*await disablePushNotifications\(\);/);
+    assert.match(block, /updatePreference\(\{ notificationsEnabled: false \}\);/);
+    assert.match(block, /window\.AndroidBridge\?\.requestNotificationPermission\) \{\s*window\.AndroidBridge\.requestNotificationPermission\(\);\s*\} else \{\s*await requestPushPermission\(\);\s*\}/);
+    assert.equal(SETTINGS_PUSH_OFF_HINT, 'تم إيقاف الإشعارات وإلغاء تسجيل هذا الجهاز');
+    assert.match(VIEW, /const isPushGranted = pushPermission === 'granted' && notificationsEnabled && prefs\.notificationsEnabled !== false;/);
     assert.match(VIEW, /pushLoading=\{isPushLoading\}/);
-    assert.match(VIEW, /pushHint=\{pushHint \|\| \(isPushGranted \? null : SETTINGS_IPHONE_PUSH_HINT\)\}/);
+    const notifHook = read('src/hooks/usePushNotifications.ts');
+    assert.match(notifHook, /action=unregister-token/);
+    assert.match(notifHook, /unregisterFCMToken/);
+    const notifApi = read('api/notifications.ts');
+    assert.match(notifApi, /action === 'unregister-token'/);
   });
 });
 
@@ -390,6 +396,29 @@ describe('user preferences, one-tap copy, install, and rate controls', () => {
   test('install and rate modals portal to document.body at foreground z-9999 centered in viewport', () => {
     assert.match(VIEW, /createPortal\([\s\S]*data-settings-install-modal[\s\S]*z-\[9999\][\s\S]*document\.body/);
     assert.match(VIEW, /data-settings-rate-modal[\s\S]*z-\[9999\]/);
+  });
+
+  test('rate modal opens with empty stars (0), requires selection, closes on save, and overwrites previous rating', () => {
+    assert.match(VIEW, /setRatingInput\(0\)/);
+    assert.doesNotMatch(VIEW, /prefs\.appRating \?\? 5/);
+    const submitBlock = VIEW.slice(VIEW.indexOf('const handleSubmitRating'), VIEW.indexOf('const installRowSub'));
+    assert.match(submitBlock, /if \(ratingInput < 1\) return;/);
+    assert.match(submitBlock, /applyAppRating\(prev, ratingInput, ratingNote\)/);
+    assert.match(submitBlock, /setShowRateModal\(false\)/);
+    assert.match(VIEW, /disabled=\{ratingInput < 1\}/);
+
+    const first = applyAppRating(undefined, 5, 'ممتاز');
+    assert.equal(first.appRating, 5);
+    assert.equal(first.appRatingNote, 'ممتاز');
+
+    // Re-rating replaces previous rating so only the last rating counts
+    const updated = applyAppRating(first, 3, 'جيد بعد التحديث');
+    assert.equal(updated.appRating, 3);
+    assert.equal(updated.appRatingNote, 'جيد بعد التحديث');
+
+    // Selecting 0 stars leaves previous rating intact
+    const ignoredZero = applyAppRating(updated, 0, '');
+    assert.equal(ignoredZero.appRating, 3);
   });
 });
 

@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useApp } from '../../contexts/AppContext';
+import { useApp, toast } from '../../contexts/AppContext';
 import { clearPlayerSession, logoutPlayerSession, savePlayerSession } from '../../lib/playerSession';
 import { clearLocalStorageKeepingLoginDevice } from '../../lib/loginDevice';
 import {
@@ -27,6 +27,7 @@ import {
   Share2
 } from 'lucide-react';
 import {
+  applyAppRating,
   copyTextToClipboard,
   normalizeUserPreferences,
   RATING_LABELS,
@@ -97,7 +98,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenAdminPanel
 }) => {
   const app = useApp();
-  const { permission: pushPermission, requestPermissionAndRegister: requestPushPermission, isLoading: isPushLoading } = usePushNotifications(playerUsername || playerName);
+  const {
+    permission: pushPermission,
+    notificationsEnabled,
+    requestPermissionAndRegister: requestPushPermission,
+    disableNotifications: disablePushNotifications,
+    isLoading: isPushLoading,
+  } = usePushNotifications(playerUsername || playerName);
 
   const handleLogoutClick = async () => {
     // 0. Revoke this device's session on the server; the local token is cleared even if this fails.
@@ -244,9 +251,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [showRateModal, setShowRateModal] = useState(false);
   const prefs = normalizeUserPreferences(app.librarySettings);
-  const [ratingInput, setRatingInput] = useState<number>(() => prefs.appRating ?? 5);
-  const [ratingNote, setRatingNote] = useState<string>(() => prefs.appRatingNote ?? '');
-  const [ratingSaved, setRatingSaved] = useState(false);
+  const [ratingInput, setRatingInput] = useState<number>(0);
+  const [ratingNote, setRatingNote] = useState<string>('');
 
   useEffect(() => {
     return () => {
@@ -481,18 +487,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
   };
 
-  // Notifications switch: on = permission granted. It cannot be turned off from the app.
+  // Notifications switch: turns device notifications on/off cleanly inside the app.
   const [pushHint, setPushHint] = useState<string | null>(null);
-  const isPushGranted = pushPermission === 'granted';
-  const handleNotificationsToggle = () => {
+  const isPushGranted = pushPermission === 'granted' && notificationsEnabled && prefs.notificationsEnabled !== false;
+  const handleNotificationsToggle = async () => {
     if (isPushGranted) {
+      await disablePushNotifications();
+      updatePreference({ notificationsEnabled: false });
       setPushHint(SETTINGS_PUSH_OFF_HINT);
+      toast.info('تم إيقاف الإشعارات وإلغاء تفعيلها على هذا الجهاز');
       return;
     }
+    updatePreference({ notificationsEnabled: true });
+    setPushHint(null);
     if (typeof window !== 'undefined' && window.AndroidBridge?.requestNotificationPermission) {
       window.AndroidBridge.requestNotificationPermission();
     } else {
-      requestPushPermission();
+      await requestPushPermission();
     }
   };
 
@@ -538,19 +549,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleOpenRateModal = () => {
-    setRatingSaved(false);
-    setRatingInput(prefs.appRating ?? 5);
-    setRatingNote(prefs.appRatingNote ?? '');
+    setRatingInput(0);
+    setRatingNote('');
     setShowRateModal(true);
   };
 
   const handleSubmitRating = (e: React.FormEvent) => {
     e.preventDefault();
-    updatePreference({
-      appRating: ratingInput,
-      appRatingNote: ratingNote.trim(),
-    });
-    setRatingSaved(true);
+    if (ratingInput < 1) return;
+    app.setLibrarySettings?.((prev: UserPreferences) =>
+      applyAppRating(prev, ratingInput, ratingNote),
+    );
+    setShowRateModal(false);
+    toast.success(`شكراً لك! تم حفظ تقييمك (${ratingInput} من 5)`);
   };
 
   const installRowSub = app.isPwaInstalled
@@ -593,7 +604,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onToggleShowOnlineStatus={() => updatePreference({ showOnlineStatus: !shouldBroadcastPresence(prefs) })}
             pushGranted={isPushGranted}
             pushLoading={isPushLoading}
-            pushHint={pushHint || (isPushGranted ? null : SETTINGS_IPHONE_PUSH_HINT)}
+            pushHint={
+              pushHint ||
+              (isPushGranted
+                ? null
+                : (!notificationsEnabled || prefs.notificationsEnabled === false)
+                  ? SETTINGS_PUSH_OFF_HINT
+                  : SETTINGS_IPHONE_PUSH_HINT)
+            }
             showAdminRow={hasAdminSession}
             adminRowSub={adminRowSubtitle(adminStatus)}
             installSub={installRowSub}
@@ -1284,6 +1302,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                   <form onSubmit={handleSubmitRating} className="space-y-4">
                     <div className="p-3.5 rounded-2xl bg-[#faf8f2] dark:bg-zinc-900 border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 text-center">
+                      {prefs.appRating && (
+                        <p className="text-[11px] font-medium text-[#78716c] dark:text-zinc-400 mb-2">
+                          تقييمك السابق المحفوظ: {prefs.appRating} من 5 (التقييم الجديد يستبدل السابق)
+                        </p>
+                      )}
                       <div className="flex items-center justify-center gap-2 mb-2" dir="ltr">
                         {[1, 2, 3, 4, 5].map((starValue) => {
                           const active = starValue <= ratingInput;
@@ -1291,10 +1314,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <button
                               key={starValue}
                               type="button"
-                              onClick={() => {
-                                setRatingInput(starValue);
-                                setRatingSaved(false);
-                              }}
+                              onClick={() => setRatingInput(starValue)}
                               aria-label={`تقييم ${starValue} من 5`}
                               className="p-1.5 rounded-xl hover:bg-[#fef3c7]/60 dark:hover:bg-zinc-800 transition-transform active:scale-90 cursor-pointer"
                             >
@@ -1307,8 +1327,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           );
                         })}
                       </div>
-                      <p className="text-xs font-bold text-[#064e3b] dark:text-emerald-400">
-                        {RATING_LABELS[ratingInput] || ''} ({ratingInput} / 5)
+                      <p className={`text-xs font-bold ${ratingInput > 0 ? 'text-[#064e3b] dark:text-emerald-400' : 'text-[#78716c] dark:text-zinc-400'}`}>
+                        {ratingInput > 0 ? `${RATING_LABELS[ratingInput] || ''} (${ratingInput} / 5)` : 'اختر عدد النجوم لتقييم التطبيق'}
                       </p>
                     </div>
 
@@ -1319,29 +1339,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <textarea
                         rows={3}
                         value={ratingNote}
-                        onChange={(e) => {
-                          setRatingNote(e.target.value);
-                          setRatingSaved(false);
-                        }}
+                        onChange={(e) => setRatingNote(e.target.value)}
                         placeholder="اكتب اقتراحك أو الميزة التي تود إضافتها..."
                         className="w-full px-3.5 py-2.5 rounded-2xl bg-[#faf8f2] dark:bg-zinc-900 border border-[#e7e0cc] dark:border-zinc-700 text-xs text-[#1c1917] dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#064e3b]/30"
                       />
                     </div>
 
-                    {ratingSaved && (
-                      <div
-                        role="status"
-                        className="p-3 rounded-2xl bg-[#d1fae5]/70 dark:bg-emerald-950/40 border border-[#a7f3d0] dark:border-emerald-800/50 text-xs font-bold text-[#065f46] dark:text-emerald-300 flex items-center gap-2"
-                      >
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>شكراً لك! تم حفظ تقييمك ({ratingInput} من 5).</span>
-                      </div>
-                    )}
-
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="submit"
-                        className="flex-1 py-2.5 px-4 rounded-xl bg-[#064e3b] hover:bg-[#065f46] text-white text-xs font-bold cursor-pointer transition-colors"
+                        disabled={ratingInput < 1}
+                        className="flex-1 py-2.5 px-4 rounded-xl bg-[#064e3b] hover:bg-[#065f46] disabled:bg-[#d6d3d1] disabled:text-[#78716c] disabled:cursor-not-allowed dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500 text-white text-xs font-bold cursor-pointer transition-colors"
                       >
                         حفظ التقييم
                       </button>
