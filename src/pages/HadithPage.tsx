@@ -169,25 +169,27 @@ export const HadithPage: React.FC<HadithPageProps> = ({
                   const snippet = (hadith.hadith || '')
                     .split('\n')
                     .filter((l) => l.trim())
-                    .slice(1, 4)
-                    .join(' ');
+                    .slice(1)
+                    .join(' ')
+                    .replace(/\s+/g, ' ')
+                    .trim();
 
                   return (
                     <button
                       key={hadith.id}
                       type="button"
                       onClick={() => setSelectedHadith(hadith)}
-                      className="w-full flex items-center gap-3 px-3.5 py-3 bg-transparent text-right cursor-pointer hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors group focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-[-2px]"
+                      className="w-full h-[84px] flex items-center gap-3 px-3.5 py-2.5 bg-transparent text-right cursor-pointer hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors group focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-[-2px]"
                     >
                       <span className="w-[36px] h-[36px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 font-bold text-sm tabular-nums flex items-center justify-center shrink-0">
                         {toArabicIndic(hadith.id)}
                       </span>
                       <span className="flex-1 min-w-0">
-                        <span className="block text-[15px] font-medium text-[#1c1917] dark:text-regalGold-100">
+                        <span className="block text-[15px] font-medium text-[#1c1917] dark:text-regalGold-100 truncate">
                           {hadith.title}
                         </span>
                         {snippet && (
-                          <span className="block text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5 line-clamp-2 leading-relaxed">
+                          <span className="text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5 line-clamp-2 leading-5 h-10 overflow-hidden">
                             {snippet}
                           </span>
                         )}

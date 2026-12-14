@@ -48,9 +48,13 @@ describe('Encyclopedia UI redesign', () => {
     assert.match(src, /QuranPedia/);
   });
 
-  it('uses crisp UI colors and avoids emojis', () => {
+  it('uses crisp UI colors, transparent app background, uniform Hadith clamping, and avoids emojis', () => {
+    const hadith = read('src/pages/HadithPage.tsx');
     assert.doesNotMatch(src, /[\u{1F300}-\u{1FAFF}]/u);
+    assert.doesNotMatch(src, /bg-\[#030712\]/);
     assert.match(src, /#faf8f2/);
     assert.match(src, /#e7e0cc/);
+    assert.doesNotMatch(hadith, /\bblock\b[^\n"]*line-clamp-2/);
+    assert.match(hadith, /h-\[84px\][\s\S]*line-clamp-2 leading-5 h-10 overflow-hidden/);
   });
 });

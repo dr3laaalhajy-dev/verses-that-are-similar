@@ -182,98 +182,102 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
 
   return (
     <div
-      className={`min-h-screen transition-colors ${
-        darkMode ? 'bg-[#030712] text-regalGold-100' : 'bg-white text-[#1c1917]'
-      }`}
+      className="w-full text-[#1c1917] dark:text-regalGold-100 transition-colors"
       dir="rtl"
     >
-      {/* Top Bar + Controls Strip */}
-      <div
-        className={`border-b transition-colors ${
-          darkMode
-            ? 'bg-obsidian-900 border-regalGold-500/20'
-            : 'bg-[#faf8f2] border-[#e7e0cc]'
-        }`}
-      >
-        <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-3 pb-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={onBack}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all active:scale-95 shrink-0 cursor-pointer ${
+      {/* Top Bar + Controls floating directly on the app's background */}
+      <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-3 sm:pt-4 pb-3.5 space-y-3">
+        <div
+          className={`p-3 sm:p-3.5 rounded-[18px] border-[0.5px] flex items-center justify-between gap-2 transition-colors ${
+            darkMode
+              ? 'bg-obsidian-900 border-regalGold-500/20'
+              : 'bg-white border-[#e7e0cc]'
+          }`}
+        >
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onBack}
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all active:scale-95 shrink-0 cursor-pointer ${
+                darkMode
+                  ? 'bg-obsidian-800 border-regalGold-500/20 text-regalGold-200 hover:bg-obsidian-700'
+                  : 'bg-[#faf8f2] border-[#e7e0cc] text-[#44403c] hover:bg-[#f5f0e4]'
+              }`}
+            >
+              <ArrowRight className="w-4 h-4" />
+              <span className="hidden sm:inline">العودة للمكتبة</span>
+              <span className="sm:hidden">رجوع</span>
+            </button>
+
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
                   darkMode
-                    ? 'bg-obsidian-800 border-regalGold-500/20 text-regalGold-200 hover:bg-obsidian-700'
-                    : 'bg-white border-[#e7e0cc] text-[#44403c] hover:bg-[#f5f0e4]'
+                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                    : 'bg-[#ecfdf5] border-[#a7f3d0] text-[#064e3b]'
                 }`}
               >
-                <ArrowRight className="w-4 h-4" />
-                <span className="hidden sm:inline">العودة للمكتبة</span>
-                <span className="sm:hidden">رجوع</span>
-              </button>
-
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
-                    darkMode
-                      ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
-                      : 'bg-[#ecfdf5] border-[#a7f3d0] text-[#064e3b]'
+                <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
+              </div>
+              <div className="min-w-0">
+                <h1
+                  className={`text-sm sm:text-base font-black truncate ${
+                    darkMode ? 'text-regalGold-100' : 'text-[#1c1917]'
                   }`}
                 >
-                  <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
-                </div>
-                <div className="min-w-0">
-                  <h1
-                    className={`text-sm sm:text-base font-black truncate ${
-                      darkMode ? 'text-regalGold-100' : 'text-[#1c1917]'
-                    }`}
-                  >
-                    الموسوعة القرآنية
-                  </h1>
-                  <p
-                    className={`text-[10px] sm:text-xs font-medium truncate ${
-                      darkMode ? 'text-regalGold-300/75' : 'text-[#78716c]'
-                    }`}
-                  >
-                    موسوعة المتشابهات وعلوم القرآن عبر QuranPedia
-                  </p>
-                </div>
+                  الموسوعة القرآنية
+                </h1>
+                <p
+                  className={`text-[10px] sm:text-xs font-medium truncate ${
+                    darkMode ? 'text-regalGold-300/75' : 'text-[#78716c]'
+                  }`}
+                >
+                  موسوعة المتشابهات وعلوم القرآن عبر QuranPedia
+                </p>
               </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={handleReloadEmbed}
-                aria-label="تحديث محتوى الموسوعة"
-                title="تحديث المحتوى"
-                className={`p-2 rounded-xl border transition-all active:scale-95 cursor-pointer ${
-                  darkMode
-                    ? 'bg-obsidian-800 border-regalGold-500/20 text-regalGold-200 hover:bg-obsidian-700'
-                    : 'bg-white border-[#e7e0cc] text-[#57534e] hover:bg-[#f5f0e4]'
-                }`}
-              >
-                <RefreshCw className={`w-4 h-4 ${isLoadingIframe ? 'animate-spin' : ''}`} />
-              </button>
-
-              <button
-                type="button"
-                onClick={handleOpenExternal}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border font-bold text-xs transition-all active:scale-95 cursor-pointer ${
-                  darkMode
-                    ? 'bg-obsidian-800 border-regalGold-500/25 text-emerald-300 hover:bg-obsidian-700'
-                    : 'bg-[#064e3b] border-[#064e3b] text-white hover:bg-[#053f30]'
-                }`}
-                title="فتح في نافذة متصفح مستقلة"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">نافذة خارجية</span>
-              </button>
             </div>
           </div>
 
-          {/* Search Controls */}
-          <section aria-label="أدوات البحث في الموسوعة">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleReloadEmbed}
+              aria-label="تحديث محتوى الموسوعة"
+              title="تحديث المحتوى"
+              className={`p-2 rounded-xl border transition-all active:scale-95 cursor-pointer ${
+                darkMode
+                  ? 'bg-obsidian-800 border-regalGold-500/20 text-regalGold-200 hover:bg-obsidian-700'
+                  : 'bg-[#faf8f2] border-[#e7e0cc] text-[#57534e] hover:bg-[#f5f0e4]'
+              }`}
+            >
+              <RefreshCw className={`w-4 h-4 ${isLoadingIframe ? 'animate-spin' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenExternal}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border font-bold text-xs transition-all active:scale-95 cursor-pointer ${
+                darkMode
+                  ? 'bg-obsidian-800 border-regalGold-500/25 text-emerald-300 hover:bg-obsidian-700'
+                  : 'bg-[#064e3b] border-[#064e3b] text-white hover:bg-[#053f30]'
+              }`}
+              title="فتح في نافذة متصفح مستقلة"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">نافذة خارجية</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Search Controls */}
+        <section
+          aria-label="أدوات البحث في الموسوعة"
+          className={`p-3.5 sm:p-4 rounded-[18px] border-[0.5px] transition-colors ${
+            darkMode
+              ? 'bg-obsidian-900 border-regalGold-500/20'
+              : 'bg-white border-[#e7e0cc]'
+          }`}
+        >
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
             {/* 1. Surah Selector (Enhanced Display & Searchable Dropdown) */}
             <div className="md:col-span-5 flex flex-col gap-1.5 relative" ref={surahPickerRef}>
@@ -296,7 +300,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
                     className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer ${
                       darkMode
                         ? 'bg-obsidian-800 border-regalGold-500/20 text-regalGold-200 hover:bg-obsidian-700'
-                        : 'bg-white border-[#e7e0cc] text-[#57534e] hover:bg-[#f1ece0]'
+                        : 'bg-[#faf8f2] border-[#e7e0cc] text-[#57534e] hover:bg-[#f1ece0]'
                     }`}
                   >
                     السابقة
@@ -310,7 +314,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
                     className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer ${
                       darkMode
                         ? 'bg-obsidian-800 border-regalGold-500/20 text-regalGold-200 hover:bg-obsidian-700'
-                        : 'bg-white border-[#e7e0cc] text-[#57534e] hover:bg-[#f1ece0]'
+                        : 'bg-[#faf8f2] border-[#e7e0cc] text-[#57534e] hover:bg-[#f1ece0]'
                     }`}
                   >
                     التالية
@@ -327,7 +331,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
                 className={`w-full h-12 px-3 rounded-xl border flex items-center justify-between gap-2.5 text-right transition-all cursor-pointer ${
                   darkMode
                     ? 'bg-obsidian-850 border-regalGold-500/25 hover:border-emerald-500/60 text-regalGold-100'
-                    : 'bg-white border-[#e7e0cc] hover:border-[#064e3b] text-[#1c1917]'
+                    : 'bg-[#faf8f2] border-[#e7e0cc] hover:border-[#064e3b] hover:bg-white text-[#1c1917]'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -497,7 +501,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
                   className={`encyclopedia-select ${darkMode ? 'is-dark' : ''} w-full h-12 pr-9 pl-3 rounded-xl font-bold text-sm border outline-none transition-all cursor-pointer ${
                     darkMode
                       ? 'bg-obsidian-850 border-regalGold-500/25 text-regalGold-100 focus:border-emerald-500'
-                      : 'bg-white border-[#e7e0cc] text-[#1c1917] focus:border-[#064e3b]'
+                      : 'bg-[#faf8f2] border-[#e7e0cc] text-[#1c1917] focus:border-[#064e3b] focus:bg-white'
                   }`}
                 >
                   {SECTION_OPTIONS.map((opt) => (
@@ -527,7 +531,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
                   className={`h-12 w-11 rounded-xl border flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 shrink-0 cursor-pointer ${
                     darkMode
                       ? 'bg-obsidian-850 border-regalGold-500/25 text-regalGold-200 hover:bg-obsidian-800'
-                      : 'bg-white border-[#e7e0cc] text-[#44403c] hover:bg-[#f1ece0]'
+                      : 'bg-[#faf8f2] border-[#e7e0cc] text-[#44403c] hover:bg-[#f1ece0]'
                   }`}
                   title="الآية السابقة"
                   aria-label="الآية السابقة"
@@ -556,7 +560,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
                   className={`flex-1 min-w-0 h-12 rounded-xl text-center font-black text-base border outline-none transition-all ${
                     darkMode
                       ? 'bg-obsidian-850 border-regalGold-500/25 text-emerald-400 focus:border-emerald-500'
-                      : 'bg-white border-[#e7e0cc] text-[#064e3b] focus:border-[#064e3b]'
+                      : 'bg-[#faf8f2] border-[#e7e0cc] text-[#064e3b] focus:border-[#064e3b] focus:bg-white'
                   }`}
                 />
 
@@ -567,7 +571,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
                   className={`h-12 w-11 rounded-xl border flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 shrink-0 cursor-pointer ${
                     darkMode
                       ? 'bg-obsidian-850 border-regalGold-500/25 text-regalGold-200 hover:bg-obsidian-800'
-                      : 'bg-white border-[#e7e0cc] text-[#44403c] hover:bg-[#f1ece0]'
+                      : 'bg-[#faf8f2] border-[#e7e0cc] text-[#44403c] hover:bg-[#f1ece0]'
                   }`}
                   title="الآية التالية"
                   aria-label="الآية التالية"
@@ -577,36 +581,27 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
               </div>
             </div>
           </div>
-          </section>
+        </section>
 
-          {/* Show the Ayah text only in Tafsir because QuranPedia omits the Ayah text in tafsir view */}
-          {activeType === 'tafsir' && currentVerse?.text && (
-            <p
-              aria-label="نص الآية للتفسير"
-              className={`font-quran text-lg sm:text-xl leading-loose px-4 py-3 rounded-xl border transition-colors ${
-                darkMode
-                  ? 'bg-obsidian-850/90 border-regalGold-500/20 text-regalGold-100'
-                  : 'bg-white border-[#e7e0cc] text-[#1c1917]'
-              }`}
-            >
-              ﴿{currentVerse.text}﴾
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* Open, Unboxed Full-Width QuranPedia Content */}
-      <div
-        className={`relative w-full transition-colors ${
-          darkMode ? 'bg-[#030712]' : 'bg-white'
-        }`}
-      >
-        {isLoadingIframe && (
-          <div
-            className={`absolute inset-x-0 top-0 h-[420px] z-10 flex flex-col items-center justify-center gap-3 ${
-              darkMode ? 'bg-[#030712]/90' : 'bg-white/90'
+        {/* Show the Ayah text only in Tafsir because QuranPedia omits the Ayah text in tafsir view */}
+        {activeType === 'tafsir' && currentVerse?.text && (
+          <p
+            aria-label="نص الآية للتفسير"
+            className={`font-quran text-lg sm:text-xl leading-loose px-4 py-3 rounded-[18px] border-[0.5px] transition-colors ${
+              darkMode
+                ? 'bg-obsidian-900 border-regalGold-500/20 text-regalGold-100'
+                : 'bg-white border-[#e7e0cc] text-[#1c1917]'
             }`}
           >
+            ﴿{currentVerse.text}﴾
+          </p>
+        )}
+      </div>
+
+      {/* Open, Unboxed Full-Width QuranPedia Content over the app background */}
+      <div className="relative w-full">
+        {isLoadingIframe && (
+          <div className="absolute inset-x-0 top-0 h-[420px] z-10 flex flex-col items-center justify-center gap-3 backdrop-blur-xs">
             <div className="w-10 h-10 border-4 border-[#064e3b] dark:border-emerald-400 border-t-transparent rounded-full animate-spin" />
             <p
               className={`text-xs sm:text-sm font-bold ${
