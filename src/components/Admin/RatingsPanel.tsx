@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Check, Loader2, MessageSquare, RefreshCw, Star, User } from 'lucide-react';
 import { RATING_LABELS } from '../../lib/userPreferences';
+import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 
 export interface AdminRatingPlayer {
   id: number;
@@ -294,6 +295,19 @@ export default function RatingsPanel({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onFocus = (e: Event) => {
+      const detail = (e as CustomEvent<ActivityNavigationTarget>)?.detail;
+      if (detail?.tab === 'ratings') {
+        setFilter('all');
+        setStarFilter(null);
+      }
+    };
+    window.addEventListener(ADMIN_FOCUS_EVENT, onFocus);
+    return () => window.removeEventListener(ADMIN_FOCUS_EVENT, onFocus);
+  }, []);
 
   const markReviewed = async (r: AdminAppRating) => {
     setBusyId(r.id);

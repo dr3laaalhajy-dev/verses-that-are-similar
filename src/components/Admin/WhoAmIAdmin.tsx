@@ -6,6 +6,7 @@ import {
   AlertCircle, RefreshCw, Layers, CheckCircle2, MessageSquare, Info
 } from 'lucide-react';
 import { composeWhoAmIAnswer, parseWhoAmIAnswer, WHO_AM_I_NAME_REQUIRED_MESSAGE } from '../../lib/whoAmI';
+import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 
 interface Category {
   id: string;
@@ -51,6 +52,20 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('ALL');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onFocus = (e: Event) => {
+      const detail = (e as CustomEvent<ActivityNavigationTarget>)?.detail;
+      if (detail?.tab === 'who_am_i') {
+        if (detail.subMode) setSubTab(detail.subMode);
+        setSearchQuery('');
+        setSelectedCategoryFilter('ALL');
+      }
+    };
+    window.addEventListener(ADMIN_FOCUS_EVENT, onFocus);
+    return () => window.removeEventListener(ADMIN_FOCUS_EVENT, onFocus);
+  }, []);
 
   // Modals
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -461,6 +476,7 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
               {questions.map((q, idx) => (
                 <div
                   key={q.id}
+                  data-who-am-i-question={q.id}
                   className="bg-white dark:bg-obsidian-900 p-3.5 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 hover:bg-[#faf8f2]/40 dark:hover:bg-obsidian-850/40 transition-colors flex flex-col justify-between gap-2.5"
                 >
                   <div className="space-y-2 flex-1">
@@ -552,6 +568,7 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
           {categories.map((cat) => (
             <div
               key={cat.id}
+              data-who-am-i-category={cat.id}
               className="bg-white dark:bg-obsidian-900 p-3.5 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex flex-col justify-between gap-2.5"
             >
               <div>

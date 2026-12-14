@@ -6,7 +6,8 @@
  * Loads once when the tab opens and on "تحديث" (no effect depends on the data it sets).
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Ban, Check, Flag, Hash, Loader2, RefreshCw, Search, X } from 'lucide-react';
+import { AlertCircle, Ban, Check, Edit3, Flag, Hash, Loader2, MessageSquareReply, RefreshCw, Search, Send, X } from 'lucide-react';
+import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 
 export interface AdminReportPlayer {
   id: number;
@@ -23,9 +24,16 @@ export interface AdminReport {
   status: 'new' | 'reviewed' | 'dismissed';
   createdAt: string;
   reviewedAt: string | null;
+  adminReply?: string | null;
+  adminRepliedAt?: string | null;
   reporter: AdminReportPlayer | null;
   reported: AdminReportPlayer | null;
 }
+
+export const QUICK_ADMIN_REPORT_REPLIES: ReadonlyArray<string> = [
+  'لم نرى أي مخالفة',
+  'تم رصد مخالفة وتم معاقبة الشخص ونشكرك على تبليغك',
+];
 
 export const REPORT_REASON_LABELS: Record<string, string> = {
   offensive_name: 'اسم مسيء',
@@ -64,17 +72,37 @@ export function ReportCard({
   busy,
   onStatus,
   onBlock,
+  onReply,
 }: {
   report: AdminReport;
   reportNumber?: number;
   canManageUsers: boolean;
   busy: boolean;
-  onStatus: (r: AdminReport, status: 'reviewed' | 'dismissed') => void;
+  onStatus: (r: AdminReport, status: 'reviewed' | 'dismissed', draftReply?: string) => void;
   onBlock: (r: AdminReport) => void;
+  onReply?: (r: AdminReport, reply: string) => void;
 }) {
   const reporter = report.reporter ? at(report.reporter.username) || report.reporter.name : 'حساب محذوف';
   const reported = report.reported ? at(report.reported.username) || report.reported.name : 'حساب محذوف';
   const displayNumber = reportNumber ?? report.reportNumber;
+  const savedReply = (report.adminReply || '').trim();
+  const [editingReply, setEditingReply] = useState(false);
+  const [replyDraft, setReplyDraft] = useState(savedReply);
+
+  useEffect(() => {
+    setReplyDraft((report.adminReply || '').trim());
+    if (report.adminReply) setEditingReply(false);
+  }, [report.id, report.adminReply]);
+
+  const showEditor = !savedReply || editingReply;
+  const cleanedDraft = replyDraft.trim();
+
+  const submitReply = () => {
+    if (!cleanedDraft || busy) return;
+    onReply?.(report, cleanedDraft);
+    setEditingReply(false);
+  };
+
   return (
     <div
       data-report-card={report.id}
@@ -115,13 +143,105 @@ export function ReportCard({
         )}
       </div>
       <div className="text-[11px] text-[#a8a29e]">{formatTime(report.createdAt)}</div>
+
+      {/* Saved admin reply OR reply editor box */}
+      <div data-report-reply-section className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 space-y-2">
+        {savedReply && !editingReply && (
+          <div
+            data-report-saved-reply
+            className="rounded-xl bg-[#ecfdf5] dark:bg-holyEmerald-950/35 border-[0.5px] border-[#a7f3d0] dark:border-holyEmerald-500/30 p-2.5 space-y-1.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#065f46] dark:text-holyEmerald-300">
+                <MessageSquareReply className="w-3.5 h-3.5" />
+                <span>رد الإدارة</span>
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setEditingReply(true)}
+                data-report-edit-reply
+                className="inline-flex items-center gap-1 text-[10px] font-bold text-[#047857] dark:text-holyEmerald-300 hover:underline cursor-pointer disabled:opacity-50"
+              >
+                <Edit3 className="w-3 h-3" />
+                <span>تعديل الرد</span>
+              </button>
+            </div>
+            <p className="text-xs text-[#064e3b] dark:text-regalGold-100 leading-relaxed break-words">{savedReply}</p>
+            {report.adminRepliedAt && (
+              <div className="text-[10px] text-[#047857]/75 dark:text-regalGold-300/60">{formatTime(report.adminRepliedAt)}</div>
+            )}
+          </div>
+        )}
+
+        {showEditor && (
+          <div data-report-reply-editor className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="inline-flex items-center gap-1 text-[11px] font-bold text-[#57534e] dark:text-regalGold-200">
+                <MessageSquareReply className="w-3.5 h-3.5 text-[#064e3b] dark:text-holyEmerald-400" />
+                <span>الرد على البلاغ</span>
+              </label>
+              {editingReply && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplyDraft(savedReply);
+                    setEditingReply(false);
+                  }}
+                  className="text-[10px] font-bold text-[#78716c] hover:text-[#1c1917] dark:text-regalGold-300 cursor-pointer"
+                >
+                  إلغاء
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {QUICK_ADMIN_REPORT_REPLIES.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setReplyDraft(preset)}
+                  data-report-quick-reply
+                  className="px-2 py-1 rounded-lg bg-[#faf8f2] hover:bg-[#f5f0e1] dark:bg-obsidian-850 dark:hover:bg-obsidian-800 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[10px] font-medium text-[#57534e] dark:text-regalGold-200 transition-colors cursor-pointer text-right disabled:opacity-50"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <textarea
+              rows={2}
+              maxLength={500}
+              value={replyDraft}
+              onChange={(e) => setReplyDraft(e.target.value)}
+              disabled={busy}
+              data-report-reply-input
+              placeholder="اكتب رد الإدارة للاعب (مثل: لم نرى أي مخالفة)..."
+              className="w-full px-2.5 py-2 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#a8a29e] outline-none focus:border-[#064e3b] dark:focus:border-holyEmerald-400 resize-none disabled:opacity-60"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] text-[#a8a29e] tabular-nums">{replyDraft.length}/500</span>
+              <button
+                type="button"
+                disabled={busy || !cleanedDraft}
+                onClick={submitReply}
+                data-report-action="reply"
+                className="px-3 py-1.5 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+              >
+                <Send className="w-3 h-3" />
+                <span>{savedReply ? 'تحديث الرد' : 'إرسال الرد'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
         {report.status === 'new' && (
           <>
             <button
               type="button"
               disabled={busy}
-              onClick={() => onStatus(report, 'reviewed')}
+              onClick={() => onStatus(report, 'reviewed', cleanedDraft || undefined)}
               data-report-action="reviewed"
               className="px-3 py-1.5 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
             >
@@ -131,7 +251,7 @@ export function ReportCard({
             <button
               type="button"
               disabled={busy}
-              onClick={() => onStatus(report, 'dismissed')}
+              onClick={() => onStatus(report, 'dismissed', cleanedDraft || undefined)}
               data-report-action="dismissed"
               className="px-3 py-1.5 rounded-xl bg-[#faf8f2] hover:bg-[#f5f5f4] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
             >
@@ -197,24 +317,83 @@ export default function ReportsPanel({
 
   useEffect(() => { void load(); }, [load]);
 
-  const setStatus = async (r: AdminReport, status: 'reviewed' | 'dismissed') => {
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onFocus = (e: Event) => {
+      const detail = (e as CustomEvent<ActivityNavigationTarget>)?.detail;
+      if (detail?.tab === 'reports') {
+        setStatusFilter('ALL');
+        setSearchQuery('');
+      }
+    };
+    window.addEventListener(ADMIN_FOCUS_EVENT, onFocus);
+    return () => window.removeEventListener(ADMIN_FOCUS_EVENT, onFocus);
+  }, []);
+
+  const setStatus = async (r: AdminReport, status: 'reviewed' | 'dismissed', draftReply?: string) => {
     setBusyId(r.id);
     setError(null);
     try {
+      const cleanReply = typeof draftReply === 'string' && draftReply.trim() ? draftReply.trim() : undefined;
+      const bodyPayload: Record<string, any> = { reportId: r.id, status };
+      if (cleanReply) bodyPayload.adminReply = cleanReply;
       const res = await fetch('/api/admin?action=reports', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ reportId: r.id, status }),
+        body: JSON.stringify(bodyPayload),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.message || 'تعذر تحديث البلاغ');
       setReports((prev) => {
-        const next = prev.map((x) => (x.id === r.id ? { ...x, status, reviewedAt: data.reviewedAt ?? new Date().toISOString() } : x));
+        const next = prev.map((x) =>
+          x.id === r.id
+            ? {
+                ...x,
+                status,
+                reviewedAt: data.reviewedAt ?? new Date().toISOString(),
+                ...(cleanReply ? { adminReply: data.adminReply ?? cleanReply, adminRepliedAt: data.adminRepliedAt ?? new Date().toISOString() } : {}),
+              }
+            : x
+        );
         onNewCount?.(next.filter((x) => x.status === 'new').length);
         return next;
       });
     } catch (e: any) {
       setError(e?.message || 'تعذر تحديث البلاغ');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const sendReply = async (r: AdminReport, reply: string) => {
+    setBusyId(r.id);
+    setError(null);
+    try {
+      const nextStatus = r.status === 'new' ? 'reviewed' : r.status;
+      const res = await fetch('/api/admin?action=reports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ reportId: r.id, adminReply: reply, status: nextStatus }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.message || 'تعذر إرسال الرد');
+      setReports((prev) => {
+        const next = prev.map((x) =>
+          x.id === r.id
+            ? {
+                ...x,
+                status: (data.status || nextStatus) as AdminReport['status'],
+                reviewedAt: data.reviewedAt ?? x.reviewedAt ?? new Date().toISOString(),
+                adminReply: data.adminReply ?? reply,
+                adminRepliedAt: data.adminRepliedAt ?? new Date().toISOString(),
+              }
+            : x
+        );
+        onNewCount?.(next.filter((x) => x.status === 'new').length);
+        return next;
+      });
+    } catch (e: any) {
+      setError(e?.message || 'تعذر إرسال الرد');
     } finally {
       setBusyId(null);
     }
@@ -268,6 +447,7 @@ export default function ReportsPanel({
         r.id,
         REPORT_REASON_LABELS[r.reason] || r.reason,
         r.note || '',
+        r.adminReply || '',
         r.reporter?.name || '',
         r.reporter?.username || '',
         r.reported?.name || '',
@@ -397,6 +577,7 @@ export default function ReportsPanel({
               busy={busyId === r.id}
               onStatus={setStatus}
               onBlock={block}
+              onReply={sendReply}
             />
           ))}
         </div>

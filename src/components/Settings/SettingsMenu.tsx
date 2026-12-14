@@ -16,6 +16,7 @@ import {
   Copy,
   Download,
   FileText,
+  Flag,
   Frame,
   Lock,
   LogOut,
@@ -23,6 +24,7 @@ import {
   Pencil,
   Radio,
   ShieldCheck,
+  Sparkles,
   Star,
   Sun,
   Trash2,
@@ -34,13 +36,14 @@ import { PlayerAvatar } from '../common/PlayerAvatar';
 import { FONT_SIZE_LABELS, type FontSizeOption } from '../../lib/userPreferences';
 
 /** The inner pages; 'main' is the grouped list. */
-export type SettingsPageId = 'main' | 'profile' | 'password' | 'blocked' | 'avatar' | 'frames' | 'certificates' | 'notifications' | 'admin';
+export type SettingsPageId = 'main' | 'profile' | 'password' | 'blocked' | 'myReports' | 'avatar' | 'frames' | 'certificates' | 'notifications' | 'admin';
 
 /** Title of each inner page (also the row text in the list). */
 export const SETTINGS_PAGE_TITLES: Record<Exclude<SettingsPageId, 'main'>, string> = {
   profile: 'البيانات الشخصية',
   password: 'كلمة المرور',
   blocked: 'اللاعبون المحظورون',
+  myReports: 'بلاغاتي',
   avatar: 'صورة البروفايل',
   frames: 'إطارات الصورة',
   certificates: 'إنجازاتي',
@@ -456,6 +459,9 @@ export interface SettingsMenuProps {
   onInstallApp?: () => void;
   rateSub?: string;
   onOpenRateApp?: () => void;
+  showWhatsNewRow?: boolean;
+  whatsNewSub?: string;
+  onOpenWhatsNew?: () => void;
   onOpenPage: (page: Exclude<SettingsPageId, 'main'>) => void;
   onToggleNotifications: () => void;
   onOpenGuide: () => void;
@@ -496,6 +502,9 @@ export function SettingsMenu(p: SettingsMenuProps) {
           text={SETTINGS_PAGE_TITLES.password} onClick={() => p.onOpenPage('password')} />
         <SettingsRow id="blocked" icon={<Ban className={ICON} />} bg="#fee2e2" color="#b91c1c"
           text={SETTINGS_PAGE_TITLES.blocked} onClick={() => p.onOpenPage('blocked')} />
+        <SettingsRow id="myReports" icon={<Flag className={ICON} />} bg="#ffedd5" color="#9a3412"
+          text={SETTINGS_PAGE_TITLES.myReports} sub="متابعة بلاغاتك وردود الإدارة"
+          onClick={() => p.onOpenPage('myReports')} />
       </Group>
 
       <GroupLabel>إنجازاتك</GroupLabel>
@@ -574,6 +583,11 @@ export function SettingsMenu(p: SettingsMenuProps) {
         <SettingsRow id="rate" icon={<Star className={ICON} />} bg="#fef3c7" color="#b45309"
           text="تقييم التطبيق" sub={p.rateSub || 'شاركنا تقييمك وملاحظاتك'}
           onClick={p.onOpenRateApp ?? (() => {})} />
+        {p.showWhatsNewRow !== false && (
+          <SettingsRow id="whatsNew" icon={<Sparkles className={ICON} />} bg="#d1fae5" color="#065f46"
+            text="التحديثات الجديدة" sub={p.whatsNewSub || 'تعرف على أبرز الإضافات والتحسينات'}
+            onClick={p.onOpenWhatsNew ?? (() => {})} arrow={false} />
+        )}
         {p.showAdminRow && (
           <SettingsRow id="admin" icon={<ShieldCheck className={ICON} />} bg="#d1fae5" color="#065f46"
             text={SETTINGS_PAGE_TITLES.admin} sub={p.adminRowSub} onClick={p.onOpenAdmin} />

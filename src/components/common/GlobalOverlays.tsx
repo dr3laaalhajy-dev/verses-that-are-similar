@@ -21,6 +21,7 @@ import { FriendsModal } from '../friends/FriendsModal';
 import { PublicProfileModal } from '../profile/PublicProfileModal';
 import { RoomInviteModal } from '../friends/RoomInviteModal';
 import { GuideButton } from '../guide/GuideModal';
+import WhatsNewModal from '../WhatsNewModal';
 
 export const GlobalOverlays: React.FC = () => {
   const app = useApp();
@@ -990,6 +991,18 @@ export const GlobalOverlays: React.FC = () => {
           name: app.playerName,
           username: app.playerUsername,
           uniquePlayerId: app.uniquePlayerId
+        }}
+      />
+
+      {/* 11. What's New Updates Modal (auto once per update, replayable from Settings) */}
+      <WhatsNewModal
+        isOpen={Boolean(app.isWhatsNewOpen)}
+        album={app.activeWhatsNewAlbum ?? null}
+        darkMode={Boolean(app.librarySettings?.darkMode)}
+        onClose={() => app.closeWhatsNewModal?.()}
+        onNavigateRoute={(route) => {
+          app.closeWhatsNewModal?.();
+          app.navigateToRoute?.(route);
         }}
       />
     </>

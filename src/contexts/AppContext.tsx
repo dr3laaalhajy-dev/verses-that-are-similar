@@ -16,6 +16,7 @@ import { ADMIN_SESSION_ENDED_MESSAGE, installAdminSessionGuard } from '../lib/ad
 import { fetchBlockedPlayers, isInviteFromBlocked, type BlockedPlayer } from '../lib/playerBlocks';
 import { clearLocalStorageKeepingLoginDevice, loginDeviceField } from '../lib/loginDevice';
 import { loginRetryUntil as retryUntilFromAnswer } from '../lib/loginCountdown';
+import { whatsNewViewKey, type WhatsNewAlbum } from '../components/WhatsNewModal';
 import {
   applyDocumentPreferences,
   normalizeUserPreferences,
@@ -1061,6 +1062,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [hasAgreedToPrivacy, setHasAgreedToPrivacy] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [privacyModalInitialTab, setPrivacyModalInitialTab] = useState<'privacy' | 'terms'>('privacy');
+  const [activeWhatsNewAlbum, setActiveWhatsNewAlbum] = useState<WhatsNewAlbum | null>(null);
+  const [isWhatsNewOpen, setIsWhatsNewOpen] = useState(false);
+  const whatsNewAutoCheckedRef = useRef<string | null>(null);
+
+  const openWhatsNewModal = useCallback(() => {
+    setIsWhatsNewOpen(true);
+  }, []);
+
+  const closeWhatsNewModal = useCallback(() => {
+    setIsWhatsNewOpen(false);
+    try {
+      const key = whatsNewViewKey(activeWhatsNewAlbum);
+      if (key) localStorage.setItem('quran_seen_whats_new_key', key);
+    } catch {}
+  }, [activeWhatsNewAlbum]);
+
+  useEffect(() => {
+    if (!playerName || pendingDeletionRestore) return;
+    const sessionCheckKey = String(playerId || playerName);
+    if (whatsNewAutoCheckedRef.current === sessionCheckKey) return;
+    whatsNewAutoCheckedRef.current = sessionCheckKey;
+
+    let cancelled = false;
+    fetch('/api/settings?target=whats-new')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const album = data.activeAlbum as WhatsNewAlbum | null;
+        setActiveWhatsNewAlbum(album);
+        if (album && Array.isArray(album.slides) && album.slides.length > 0 && view !== 'admin') {
+          const seenKey = whatsNewViewKey(album);
+          if (seenKey && localStorage.getItem('quran_seen_whats_new_key') !== seenKey) {
+            setIsWhatsNewOpen(true);
+          }
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [playerId, playerName, pendingDeletionRestore, view]);
 
   const openPrivacyModal = useCallback((tab: 'privacy' | 'terms' = 'privacy') => {
     setPrivacyModalInitialTab(tab);
@@ -7891,6 +7934,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Modals & Overlays
     showAboutModal, setShowAboutModal,
+    activeWhatsNewAlbum, setActiveWhatsNewAlbum,
+    isWhatsNewOpen, setIsWhatsNewOpen,
+    openWhatsNewModal, closeWhatsNewModal,
     showPrivacyModal, setShowPrivacyModal,
     privacyModalInitialTab, setPrivacyModalInitialTab,
     openPrivacyModal,

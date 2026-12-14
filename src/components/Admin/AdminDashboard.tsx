@@ -18,7 +18,13 @@ import NotificationAdmin from './NotificationAdmin';
 import AdminPermissionsPanel from './AdminPermissionsPanel';
 import ReportsPanel from './ReportsPanel';
 import RatingsPanel from './RatingsPanel';
-import AdminActivityPanel from './AdminActivityPanel';
+import AdminActivityPanel, { type AdminActivityLogItem } from './AdminActivityPanel';
+import WhatsNewAdminSection from './WhatsNewAdminSection';
+import {
+  dispatchAdminFocusTarget,
+  resolveActivityNavigationTarget,
+  scrollAndGlowAdminTarget,
+} from '../../lib/adminActivityNavigation';
 import { supabase } from '../../services/supabase';
 
 interface Verse {
@@ -1723,6 +1729,48 @@ export default function AdminDashboard({
     });
   }, [usersList, usersFilter, usersSearch]);
 
+  const highlightCleanupRef = React.useRef<(() => void) | null>(null);
+  useEffect(() => {
+    return () => {
+      highlightCleanupRef.current?.();
+    };
+  }, []);
+
+  const handleNavigateFromActivity = (entry: AdminActivityLogItem) => {
+    const target = resolveActivityNavigationTarget(entry);
+    if (!target) return;
+
+    highlightCleanupRef.current?.();
+    setActiveTab(target.tab);
+
+    if (target.tab === 'users') {
+      setUsersFilter('all');
+      const hasLoadedUser = target.targetId
+        ? usersList.some((u) => String(u.id) === String(target.targetId))
+        : false;
+      if (!hasLoadedUser && target.fallbackSearch) {
+        const cleanQ = target.fallbackSearch.replace(/^@+/, '').trim();
+        setUsersSearch(cleanQ);
+        void fetchUsers(cleanQ);
+      } else {
+        setUsersSearch('');
+        if (usersList.length === 0) void fetchUsers('');
+      }
+    } else if (target.tab === 'STANDARD' || target.tab === 'COMPLETION' || target.tab === 'SURAH') {
+      setSearchQuery('');
+    }
+
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => dispatchAdminFocusTarget(target), 60);
+    }
+    if (target.highlightSelector) {
+      highlightCleanupRef.current = scrollAndGlowAdminTarget(target.highlightSelector, {
+        durationMs: 2800,
+        maxWaitMs: 3200,
+      });
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#fdfbf7] dark:bg-obsidian-950 text-[#1c1917] dark:text-regalGold-100 font-sans flex flex-col lg:flex-row relative" dir="rtl">
       {/* Mobile & iPad Top Navbar (shown below lg breakpoint) */}
@@ -2478,6 +2526,7 @@ export default function AdminDashboard({
                           {filteredUsers.map(user => (
                             <tr
                               key={user.id}
+                              data-user-item={user.id}
                               className={`hover:bg-[#faf8f2]/70 dark:hover:bg-obsidian-850/60 transition-colors ${user.isBlocked ? 'bg-[#fee2e2]/20' : ''}`}
                             >
                               {/* User Info */}
@@ -2636,6 +2685,7 @@ export default function AdminDashboard({
                     {filteredUsers.map(user => (
                       <div
                         key={user.id}
+                        data-user-item={user.id}
                         className={`bg-white dark:bg-obsidian-900 p-3.5 rounded-[16px] border-[0.5px] flex flex-col justify-between gap-2.5 ${
                           user.isBlocked
                             ? 'border-[#fecaca] bg-[#fee2e2]/15'
@@ -3610,6 +3660,9 @@ export default function AdminDashboard({
                   </div>
                 </div>
               )}
+
+              {/* Founder-managed What's New Showcase Albums */}
+              <WhatsNewAdminSection token={token} askConfirm={showConfirm} />
             </div>
           ) : (
             <div className="py-14 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] p-6">
@@ -3628,7 +3681,7 @@ export default function AdminDashboard({
           ) : null
         ) : activeTab === 'activity' ? (
           canSeeActivityLogTab ? (
-            <AdminActivityPanel token={token} />
+            <AdminActivityPanel token={token} onNavigateEntry={handleNavigateFromActivity} />
           ) : null
         ) : activeTab === 'notifications' ? (
           (isCurrentUserFounder || isCurrentUserCoFounder) ? (
@@ -4565,6 +4618,7 @@ export default function AdminDashboard({
               ) : challenges.filter(c => ((c.type === 'AUDIO' || !c.type) ? 'STANDARD' : c.type) === activeTab).map(c => (
                 <motion.div
                   key={c.id}
+                  data-challenge-card={c.id}
                   layout
                   className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 hover:border-[#064e3b]/40 transition-colors flex flex-col justify-between gap-2.5"
                 >

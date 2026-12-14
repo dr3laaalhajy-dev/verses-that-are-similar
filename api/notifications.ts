@@ -8,6 +8,12 @@ import cronOccasionsHandler from './_lib/cronOccasions.js';
 import { purgeExpiredPendingDeletions } from './_lib/scheduledDeletion.js';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
 import { authenticateAdminRequest } from './_lib/adminAuth.js';
+import { fetchAdminActivityLogs } from './_lib/adminActivity.js';
+import {
+  extractSentNotificationIds,
+  filterAdminNotificationHistory,
+  isNotificationOwnedByAdmin,
+} from './_lib/notificationHistoryScope.js';
 import { requirePlayer } from './_lib/playerSession.js';
 import { identifierMatchesPlayer, isEmptyClaim } from './_lib/playerAuth.js';
 const supabase = supabaseAdmin;
@@ -65,11 +71,32 @@ async function checkNotificationOwner(
 }
 
 /**
- * Admin token: allowed. Otherwise the player token is required and the notification must be
- * theirs. Returns true when the request may continue (a response was sent otherwise).
+ * Admin token: FOUNDER can manage any notification; non-FOUNDER admins can only manage
+ * notifications they sent. Otherwise the player token is required and the notification
+ * must belong to that player. Returns true when allowed (response sent otherwise).
  */
 async function guardNotification(req: VercelRequest, res: VercelResponse, id: string, allowBroadcast: boolean): Promise<boolean> {
-  if (await isAdminRequest(req)) return true;
+  const adminAuth = await authenticateAdminRequest(req);
+  if (adminAuth.ok) {
+    if (adminAuth.admin.role === 'FOUNDER') return true;
+    const { data: row } = await supabase
+      .from('notifications')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+    if (!row) {
+      res.status(404).json({ error: 'Notification not found' });
+      return false;
+    }
+    const logs = await fetchAdminActivityLogs(supabase, { limit: 200 });
+    const sentIds = extractSentNotificationIds(logs, adminAuth.admin.id);
+    if (isNotificationOwnedByAdmin(row, adminAuth.admin, sentIds)) return true;
+    res.status(403).json({
+      error: 'صلاحيات غير كافية',
+      message: 'يمكنك تعديل أو حذف التنبيهات التي أرسلتها فقط'
+    });
+    return false;
+  }
   const player = await requireTokenPlayer(req, res);
   if (!player) return false;
   return checkNotificationOwner(String(id), player, res, allowBroadcast);
@@ -254,7 +281,62 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
-    // 4. GET: Fetch list of recent notifications exclusively from Supabase
+    // 4. GET: Admin-scoped notification history OR player recent notifications
+    if (req.method === 'GET' && action === 'admin-history') {
+      const adminAuth = await authenticateAdminRequest(req);
+      if (!adminAuth.ok) {
+        return res.status(401).json({ error: 'غير مصرح', message: 'رمز الجلسة غير صالح أو منتهي الصلاحية' });
+      }
+      const currentAdmin = adminAuth.admin;
+      if (currentAdmin.role !== 'FOUNDER' && currentAdmin.role !== 'CO_FOUNDER') {
+        return res.status(403).json({ error: 'صلاحيات غير كافية', message: 'سجل التنبيهات متاح للمؤسس ومساعد المؤسس فقط' });
+      }
+      try {
+        const limit = Math.min(100, Math.max(1, parseInt((req.query.limit as string) || '50', 10)));
+        const fetchLimit = currentAdmin.role === 'FOUNDER' ? limit : 200;
+        const { data, error } = await supabase
+          .from('notifications')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(fetchLimit);
+
+        if (error) {
+          console.warn('[Notifications] Admin history fetch warning:', error.message);
+        }
+
+        let sentIds = new Set<string>();
+        if (currentAdmin.role !== 'FOUNDER') {
+          const logs = await fetchAdminActivityLogs(supabase, { limit: 200 });
+          sentIds = extractSentNotificationIds(logs, currentAdmin.id);
+        }
+
+        const scoped = filterAdminNotificationHistory(data || [], currentAdmin, sentIds, limit);
+
+        let deviceTokensCount: number | null = null;
+        try {
+          const { count } = await supabase
+            .from('device_tokens')
+            .select('*', { count: 'exact', head: true });
+          if (count !== null) deviceTokensCount = count;
+        } catch {
+          // Non-blocking count read
+        }
+
+        return res.status(200).json({
+          success: true,
+          scope: currentAdmin.role === 'FOUNDER' ? 'all' : 'own',
+          notifications: scoped,
+          deviceTokensCount,
+        });
+      } catch (err: any) {
+        console.error('[Notifications] Admin history error:', err);
+        return res.status(500).json({
+          error: 'فشل جلب سجل التنبيهات',
+          details: err?.message || 'Database query error'
+        });
+      }
+    }
+
     if (req.method === 'GET') {
       try {
         const limit = Math.min(50, Math.max(1, parseInt((req.query.limit as string) || '20', 10)));

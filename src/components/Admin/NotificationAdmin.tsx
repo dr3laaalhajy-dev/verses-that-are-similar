@@ -230,6 +230,7 @@ export interface NotificationAdminProps {
   token: string;
   isFounder: boolean;
   isCoFounder: boolean;
+  highlightNotificationId?: string | null;
 }
 
 interface NotificationHistoryItem {
@@ -301,7 +302,8 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplate[] = [
 export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
   token,
   isFounder,
-  isCoFounder
+  isCoFounder,
+  highlightNotificationId,
 }) => {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -680,28 +682,24 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
     }
   };
 
-  // Fetch sent notifications and device tokens count exclusively from Supabase (Single Source of Truth)
+  // Fetch sent notifications scoped by role (FOUNDER = full history, other admins = own sent only)
   const fetchHistoryAndStats = async () => {
     setIsLoadingHistory(true);
     try {
-      // 1. Fetch recent notifications exclusively from Supabase
-      const { data, error } = await supabase
-        .from('notifications')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(30);
-
-      if (!error && data) {
-        setHistory(data);
-      }
-
-      // 2. Query device tokens count from Supabase
-      const { count } = await supabase
-        .from('device_tokens')
-        .select('*', { count: 'exact', head: true });
-
-      if (count !== null) {
-        setTokensCount(count);
+      const res = await fetch('/api/notifications?action=admin-history&limit=50', {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data && Array.isArray(data.notifications)) {
+          setHistory(data.notifications);
+        }
+        if (data && typeof data.deviceTokensCount === 'number') {
+          setTokensCount(data.deviceTokensCount);
+        }
       }
     } catch (err) {
       console.warn('[NotificationAdmin] Fetch history warning:', err);
@@ -712,7 +710,8 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
 
   useEffect(() => {
     fetchHistoryAndStats();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, isFounder]);
 
   const handleSendNotification = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1363,11 +1362,18 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
         {/* Right: Sent Notifications History (5 cols) */}
         <div className="lg:col-span-5 bg-white dark:bg-obsidian-900 rounded-[18px] p-4 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-3">
           <div className="flex items-center justify-between pb-2.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[#78716c]" />
-              <h3 className="font-bold text-[15px] text-[#1c1917] dark:text-regalGold-100">
-                سجل التنبيهات السابقة
-              </h3>
+            <div className="flex items-center gap-2 min-w-0">
+              <Clock className="w-4 h-4 text-[#78716c] shrink-0" />
+              <div className="min-w-0">
+                <h3 className="font-bold text-[15px] text-[#1c1917] dark:text-regalGold-100">
+                  سجل التنبيهات السابقة
+                </h3>
+                <p data-notification-history-scope className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 truncate">
+                  {isFounder
+                    ? 'السجل الكامل لجميع تنبيهات الإدارة والنظام'
+                    : 'يعرض التنبيهات التي قمت بإرسالها فقط'}
+                </p>
+              </div>
             </div>
             <button
               type="button"
@@ -1398,7 +1404,12 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                 return (
                 <div
                   key={item.id}
-                  className="p-3 rounded-[14px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-right space-y-1.5"
+                  data-notification-history-id={item.id}
+                  className={`p-3 rounded-[14px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-right space-y-1.5 ${
+                    highlightNotificationId && String(highlightNotificationId) === String(item.id)
+                      ? 'ring-2 ring-[#d4af37]'
+                      : ''
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <h4 className="text-xs sm:text-[13px] font-bold text-[#1c1917] dark:text-regalGold-100 leading-snug">

@@ -13,6 +13,23 @@ export interface BlockedPlayer {
   blockedAt?: string | null;
 }
 
+export interface MyReportItem {
+  id: string;
+  reportNumber?: number;
+  reason: ReportReason | string;
+  note: string | null;
+  status: 'new' | 'reviewed' | 'dismissed' | string;
+  createdAt: string;
+  reviewedAt: string | null;
+  adminReply: string | null;
+  adminRepliedAt: string | null;
+  reported: {
+    id: number;
+    name: string;
+    username: string;
+  } | null;
+}
+
 export type ReportReason = 'offensive_name' | 'offensive_behavior' | 'cheating' | 'other';
 
 export const REPORT_REASON_OPTIONS: ReadonlyArray<{ value: ReportReason; label: string }> = [
@@ -86,6 +103,38 @@ export async function fetchBlockedPlayers(fetchImpl: typeof fetch = fetch): Prom
         username: String(p.username || ''),
         uniquePlayerId: typeof p.uniquePlayerId === 'string' ? p.uniquePlayerId : null,
         blockedAt: typeof p.blockedAt === 'string' ? p.blockedAt : null,
+      }));
+  } catch {
+    return null;
+  }
+}
+
+/** Reports submitted by the signed-in player and any admin replies, or null on network/server failure. */
+export async function fetchMyReports(fetchImpl: typeof fetch = fetch): Promise<MyReportItem[] | null> {
+  try {
+    const res = await fetchImpl('/api/friends?action=my-reports');
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    if (!data || !Array.isArray(data.reports)) return null;
+    return data.reports
+      .filter((r: any) => r && typeof r.id === 'string')
+      .map((r: any) => ({
+        id: r.id,
+        reportNumber: r.reportNumber != null ? Number(r.reportNumber) : undefined,
+        reason: String(r.reason || ''),
+        note: typeof r.note === 'string' && r.note ? r.note : null,
+        status: String(r.status || 'new'),
+        createdAt: String(r.createdAt || ''),
+        reviewedAt: typeof r.reviewedAt === 'string' ? r.reviewedAt : null,
+        adminReply: typeof r.adminReply === 'string' && r.adminReply ? r.adminReply : null,
+        adminRepliedAt: typeof r.adminRepliedAt === 'string' ? r.adminRepliedAt : null,
+        reported: r.reported && Number.isSafeInteger(Number(r.reported.id))
+          ? {
+              id: Number(r.reported.id),
+              name: String(r.reported.name || ''),
+              username: String(r.reported.username || ''),
+            }
+          : null,
       }));
   } catch {
     return null;

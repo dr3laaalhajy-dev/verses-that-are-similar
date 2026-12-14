@@ -38,6 +38,14 @@ import {
   formatActorPhrase,
   type ActivityDiffItem,
 } from './_lib/adminActivity.js';
+import {
+  ADMIN_REPLY_MAX,
+  cleanAdminReply,
+  isReportReplyColumnError,
+  notifyReporterOfReply,
+  readFallbackReportReplies,
+  writeFallbackReportReply,
+} from './_lib/reportReplies.js';
 
 /** Every action of this endpoint (stage 6). Anything else answers 404. */
 export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
@@ -1299,11 +1307,22 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 async function handleReports(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
   if (req.method === 'GET') {
-    const { data: rows, error } = await supabaseAdmin
+    const firstRes = await supabaseAdmin
       .from('player_reports')
-      .select('id, reporter_id, reported_id, reason, note, status, created_at, reviewed_at')
+      .select('id, reporter_id, reported_id, reason, note, status, created_at, reviewed_at, admin_reply, admin_replied_at')
       .order('created_at', { ascending: false })
       .limit(REPORTS_LIMIT);
+    let rows: any[] | null = firstRes.data;
+    let error = firstRes.error;
+    if (error && isReportReplyColumnError(error)) {
+      const fallbackRes = await supabaseAdmin
+        .from('player_reports')
+        .select('id, reporter_id, reported_id, reason, note, status, created_at, reviewed_at')
+        .order('created_at', { ascending: false })
+        .limit(REPORTS_LIMIT);
+      rows = fallbackRes.data;
+      error = fallbackRes.error;
+    }
     if (error) return res.status(500).json({ message: 'تعذر تحميل البلاغات' });
     const { count, error: countErr } = await supabaseAdmin
       .from('player_reports')
@@ -1314,6 +1333,8 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     const { count: totalCount } = await supabaseAdmin
       .from('player_reports')
       .select('id', { count: 'exact', head: true });
+
+    const fallbackReplies = await readFallbackReportReplies(supabaseAdmin);
 
     const list = Array.isArray(rows) ? rows : [];
     const baseTotal = Math.max(Number(totalCount ?? list.length), list.length);
@@ -1336,41 +1357,135 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     };
     return res.status(200).json({
       newCount: count ?? 0,
-      reports: list.map((r: any, idx: number) => ({
-        id: r.id,
-        reportNumber: r.report_number != null ? Number(r.report_number) : Math.max(1, baseTotal - idx),
-        reason: r.reason,
-        note: r.note ?? null,
-        status: r.status,
-        createdAt: r.created_at,
-        reviewedAt: r.reviewed_at ?? null,
-        reporter: who(r.reporter_id, false),
-        reported: who(r.reported_id, true),
-      })),
+      reports: list.map((r: any, idx: number) => {
+        const fb = fallbackReplies[String(r.id)];
+        const reply = r.admin_reply ?? fb?.reply ?? null;
+        const repliedAt = r.admin_replied_at ?? fb?.repliedAt ?? null;
+        return {
+          id: r.id,
+          reportNumber: r.report_number != null ? Number(r.report_number) : Math.max(1, baseTotal - idx),
+          reason: r.reason,
+          note: r.note ?? null,
+          status: r.status,
+          createdAt: r.created_at,
+          reviewedAt: r.reviewed_at ?? null,
+          ...(reply ? { adminReply: reply, adminRepliedAt: repliedAt } : {}),
+          reporter: who(r.reporter_id, false),
+          reported: who(r.reported_id, true),
+        };
+      }),
     });
   }
 
   if (req.method === 'POST') {
     const reportId = typeof req.body?.reportId === 'string' ? req.body.reportId.trim() : '';
-    const status = req.body?.status;
-    if (!UUID_RE.test(reportId) || !REPORT_REVIEW_STATUSES.includes(status)) {
+    const hasStatus = req.body?.status !== undefined && req.body?.status !== null && req.body?.status !== '';
+    const hasReplyField = Object.prototype.hasOwnProperty.call(req.body || {}, 'adminReply');
+    const cleanedReply = hasReplyField ? cleanAdminReply(req.body?.adminReply) : null;
+
+    if (!UUID_RE.test(reportId)) {
       return res.status(400).json({ message: 'طلب غير صالح' });
     }
-    const { data, error } = await supabaseAdmin
+    if (hasStatus && !REPORT_REVIEW_STATUSES.includes(req.body?.status)) {
+      return res.status(400).json({ message: 'طلب غير صالح' });
+    }
+    if (cleanedReply && cleanedReply.length > ADMIN_REPLY_MAX) {
+      return res.status(400).json({ message: `رد الإدارة يجب ألا يزيد على ${ADMIN_REPLY_MAX} حرفاً` });
+    }
+    if (!hasStatus && (!hasReplyField || !cleanedReply)) {
+      return res.status(400).json({ message: 'يرجى كتابة رد الإدارة أو اختيار حالة البلاغ' });
+    }
+
+    const { data: existing, error: findErr } = await supabaseAdmin
       .from('player_reports')
-      .update({ status, reviewed_at: new Date().toISOString(), reviewed_by: Number(currentAdmin.id) })
+      .select('id, reporter_id, status, reviewed_at')
+      .eq('id', reportId)
+      .maybeSingle();
+    if (findErr) return res.status(500).json({ message: 'تعذر تحديث البلاغ' });
+    if (!existing) return res.status(404).json({ message: 'البلاغ غير موجود' });
+
+    const nextStatus = hasStatus
+      ? (req.body.status as 'reviewed' | 'dismissed')
+      : existing.status === 'new'
+        ? 'reviewed'
+        : existing.status;
+    const nowIso = new Date().toISOString();
+    const reviewedAt = nextStatus === 'reviewed' || nextStatus === 'dismissed'
+      ? (hasStatus || !existing.reviewed_at ? nowIso : existing.reviewed_at)
+      : existing.reviewed_at;
+
+    const corePatch: Record<string, any> = {
+      status: nextStatus,
+      reviewed_at: reviewedAt,
+      reviewed_by: Number(currentAdmin.id),
+    };
+    const fullPatch: Record<string, any> = hasReplyField
+      ? {
+          ...corePatch,
+          admin_reply: cleanedReply,
+          admin_replied_at: cleanedReply ? nowIso : null,
+        }
+      : corePatch;
+
+    let usedFallback = false;
+    let { data, error } = await supabaseAdmin
+      .from('player_reports')
+      .update(fullPatch)
       .eq('id', reportId)
       .select('id, status, reviewed_at')
       .maybeSingle();
+
+    if (error && hasReplyField && isReportReplyColumnError(error)) {
+      usedFallback = true;
+      ({ data, error } = await supabaseAdmin
+        .from('player_reports')
+        .update(corePatch)
+        .eq('id', reportId)
+        .select('id, status, reviewed_at')
+        .maybeSingle());
+    }
     if (error) return res.status(500).json({ message: 'تعذر تحديث البلاغ' });
     if (!data) return res.status(404).json({ message: 'البلاغ غير موجود' });
+
+    if (hasReplyField && cleanedReply && usedFallback) {
+      await writeFallbackReportReply(data.id, { reply: cleanedReply, repliedAt: nowIso }, supabaseAdmin);
+    }
+
+    const actionName = hasReplyField && cleanedReply
+      ? 'reply_report'
+      : nextStatus === 'reviewed'
+        ? 'review_report'
+        : 'dismiss_report';
+    const summaryText = hasReplyField && cleanedReply
+      ? `قام ${formatActorPhrase(currentAdmin)} بالرد على البلاغ (${data.id}): "${cleanedReply.slice(0, 80)}"`
+      : `قام ${formatActorPhrase(currentAdmin)} بـ${nextStatus === 'reviewed' ? 'مراجعة' : 'تجاهل'} البلاغ (${data.id})`;
+
     await logAdminActivity(supabaseAdmin, {
       actor: currentAdmin,
-      action: status === 'reviewed' ? 'review_report' : 'dismiss_report',
-      summary: `قام ${formatActorPhrase(currentAdmin)} بـ${status === 'reviewed' ? 'مراجعة' : 'تجاهل'} البلاغ (${data.id})`,
+      action: actionName,
+      summary: summaryText,
       targetType: 'report',
       targetId: data.id,
+      ...(hasReplyField && cleanedReply ? { details: { adminReply: cleanedReply } } : {}),
     });
+
+    if (hasReplyField && cleanedReply && existing.reporter_id) {
+      await notifyReporterOfReply({
+        reporterId: existing.reporter_id,
+        replyText: cleanedReply,
+        db: supabaseAdmin,
+      });
+    }
+
+    if (hasReplyField) {
+      return res.status(200).json({
+        id: data.id,
+        status: data.status,
+        reviewedAt: data.reviewed_at,
+        adminReply: cleanedReply,
+        adminRepliedAt: cleanedReply ? nowIso : null,
+      });
+    }
     return res.status(200).json({ id: data.id, status: data.status, reviewedAt: data.reviewed_at });
   }
 

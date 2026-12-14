@@ -81,6 +81,35 @@
   }
 }
 
+@keyframes adminTargetPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.78), 0 0 26px rgba(16, 185, 129, 0.45);
+    background-color: rgba(254, 243, 199, 0.85);
+  }
+  35% {
+    box-shadow: 0 0 0 5px rgba(212, 175, 55, 0.55), 0 0 28px rgba(16, 185, 129, 0.35);
+    background-color: rgba(254, 243, 199, 0.5);
+  }
+  75% {
+    box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.3), 0 0 14px rgba(16, 185, 129, 0.18);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0);
+  }
+}
+
+.admin-target-glow {
+  position: relative;
+  outline: 2px solid #d4af37 !important;
+  outline-offset: 2px;
+  animation: adminTargetPulse 2.8s ease-out forwards;
+  transition: background-color 0.35s ease, box-shadow 0.35s ease;
+}
+
+.dark .admin-target-glow {
+  outline-color: #34d399 !important;
+}
+
 @layer utilities {
   .glass {
     @apply bg-white/70 backdrop-blur-md border border-white/40 shadow-premium;

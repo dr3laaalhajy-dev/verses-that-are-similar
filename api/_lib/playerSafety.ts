@@ -11,8 +11,15 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { requirePlayer } from './playerSession.js';
+import { isReportReplyColumnError, readFallbackReportReplies } from './reportReplies.js';
 
-export const SAFETY_ACTIONS: ReadonlySet<string> = new Set(['report-player', 'block-player', 'unblock-player', 'blocked-list']);
+export const SAFETY_ACTIONS: ReadonlySet<string> = new Set([
+  'report-player',
+  'block-player',
+  'unblock-player',
+  'blocked-list',
+  'my-reports',
+]);
 
 export const REPORT_REASONS = ['offensive_name', 'offensive_behavior', 'cheating', 'other'] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
@@ -98,7 +105,7 @@ export async function isBlockedBetween(a: unknown, b: unknown, db: any = supabas
 }
 
 export async function handleSafetyAction(action: string, req: VercelRequest, res: VercelResponse) {
-  const wantsGet = action === 'blocked-list';
+  const wantsGet = action === 'blocked-list' || action === 'my-reports';
   if (req.method !== (wantsGet ? 'GET' : 'POST')) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -108,6 +115,7 @@ export async function handleSafetyAction(action: string, req: VercelRequest, res
 
   try {
     if (action === 'blocked-list') return await blockedList(me, res);
+    if (action === 'my-reports') return await myReportsList(me, res);
 
     const target = await findTarget(req.body);
     if (!target) return res.status(404).json({ error: MSG.notFound });
@@ -207,4 +215,75 @@ async function blockedList(me: number, res: VercelResponse) {
     })
     .filter(Boolean);
   return res.status(200).json({ blocked });
+}
+
+/** Reports submitted by the current player along with their status and any admin reply. */
+async function myReportsList(me: number, res: VercelResponse) {
+  const firstRes = await supabaseAdmin
+    .from('player_reports')
+    .select('id, reported_id, reason, note, status, created_at, reviewed_at, admin_reply, admin_replied_at')
+    .eq('reporter_id', me)
+    .order('created_at', { ascending: false })
+    .limit(100);
+  let rows: any[] | null = firstRes.data;
+  let error = firstRes.error;
+
+  if (error && isReportReplyColumnError(error)) {
+    const fallbackRes = await supabaseAdmin
+      .from('player_reports')
+      .select('id, reported_id, reason, note, status, created_at, reviewed_at')
+      .eq('reporter_id', me)
+      .order('created_at', { ascending: false })
+      .limit(100);
+    rows = fallbackRes.data;
+    error = fallbackRes.error;
+  }
+  if (error) throw new Error('my-reports');
+
+  const list = Array.isArray(rows) ? rows : [];
+  const fallbackReplies = await readFallbackReportReplies(supabaseAdmin);
+
+  const reportedIds = [
+    ...new Set(
+      list
+        .map((r: any) => Number(r.reported_id))
+        .filter((n) => Number.isSafeInteger(n) && n > 0)
+    ),
+  ];
+  const players = new Map<number, any>();
+  if (reportedIds.length) {
+    const { data, error: pErr } = await supabaseAdmin
+      .from('players')
+      .select('id, name, username')
+      .in('id', reportedIds);
+    if (pErr) throw new Error('players');
+    for (const p of data || []) players.set(Number(p.id), p);
+  }
+
+  const reports = list.map((r: any, idx: number) => {
+    const p = r.reported_id == null ? null : players.get(Number(r.reported_id));
+    const fb = fallbackReplies[String(r.id)];
+    const adminReply = r.admin_reply ?? fb?.reply ?? null;
+    const adminRepliedAt = r.admin_replied_at ?? fb?.repliedAt ?? null;
+    return {
+      id: String(r.id),
+      reportNumber: r.report_number != null ? Number(r.report_number) : list.length - idx,
+      reason: String(r.reason || ''),
+      note: r.note ?? null,
+      status: String(r.status || 'new'),
+      createdAt: String(r.created_at || ''),
+      reviewedAt: r.reviewed_at ?? null,
+      adminReply,
+      adminRepliedAt,
+      reported: p
+        ? {
+            id: Number(p.id),
+            name: String(p.name ?? ''),
+            username: String(p.username ?? ''),
+          }
+        : null,
+    };
+  });
+
+  return res.status(200).json({ reports });
 }

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertCircle,
+  ArrowUpLeft,
   Clock,
   Crown,
   Loader2,
@@ -11,6 +12,7 @@ import {
   Users,
   X
 } from 'lucide-react';
+import { resolveActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 
 export interface AdminActivityDiff {
   field: string;
@@ -67,14 +69,44 @@ function formatTime(iso: string): string {
   return d.toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export function ActivityLogCard({ entry }: { entry: AdminActivityLogItem }) {
+export function ActivityLogCard({
+  entry,
+  onNavigate,
+}: {
+  entry: AdminActivityLogItem;
+  onNavigate?: (entry: AdminActivityLogItem) => void;
+}) {
   const Icon = entry.actorRole === 'FOUNDER' ? Crown : entry.actorRole === 'CO_FOUNDER' ? Shield : Users;
   const changes = Array.isArray(entry.details?.changes) ? entry.details!.changes! : [];
+  const navTarget = resolveActivityNavigationTarget(entry);
+  const clickable = Boolean(navTarget && onNavigate);
+
+  const handleActivate = () => {
+    if (clickable) onNavigate!(entry);
+  };
 
   return (
     <div
       data-activity-item={entry.id}
-      className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-2.5"
+      data-activity-clickable={clickable ? 'true' : undefined}
+      role={clickable ? 'button' : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      onClick={clickable ? handleActivate : undefined}
+      onKeyDown={
+        clickable
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleActivate();
+              }
+            }
+          : undefined
+      }
+      className={`bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-2.5 transition-all ${
+        clickable
+          ? 'cursor-pointer hover:border-[#064e3b] dark:hover:border-holyEmerald-400 hover:shadow-sm active:scale-[0.995]'
+          : ''
+      }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -117,11 +149,26 @@ export function ActivityLogCard({ entry }: { entry: AdminActivityLogItem }) {
           ))}
         </div>
       )}
+
+      {clickable && (
+        <div className="flex justify-end pt-0.5">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#064e3b] dark:text-holyEmerald-300">
+            <span>الانتقال إلى العنصر</span>
+            <ArrowUpLeft className="w-3.5 h-3.5" />
+          </span>
+        </div>
+      )}
     </div>
   );
 }
 
-export default function AdminActivityPanel({ token }: { token: string }) {
+export default function AdminActivityPanel({
+  token,
+  onNavigateEntry,
+}: {
+  token: string;
+  onNavigateEntry?: (entry: AdminActivityLogItem) => void;
+}) {
   const [logs, setLogs] = useState<AdminActivityLogItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -266,7 +313,7 @@ export default function AdminActivityPanel({ token }: { token: string }) {
       ) : (
         <div className="space-y-2.5">
           {filteredLogs.map((entry) => (
-            <ActivityLogCard key={entry.id} entry={entry} />
+            <ActivityLogCard key={entry.id} entry={entry} onNavigate={onNavigateEntry} />
           ))}
         </div>
       )}

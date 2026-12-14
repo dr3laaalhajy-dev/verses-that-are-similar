@@ -5,6 +5,7 @@ import testersHandler from './_lib/testersHandler.js'
 import versionControlHandler from './_lib/versionControlHandler.js'
 import wirdHandler from './_lib/wirdHandler.js'
 import appRatingHandler from './_lib/appRatingHandler.js'
+import whatsNewHandler from './_lib/whatsNewHandler.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const target = req.query.target as string | undefined;
@@ -23,6 +24,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (target === 'app-rating') {
     return appRatingHandler(req, res);
+  }
+
+  if (target === 'whats-new') {
+    return whatsNewHandler(req, res);
   }
 
   // Public GET: Anyone (players / visitors) can fetch system settings

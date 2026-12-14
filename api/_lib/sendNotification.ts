@@ -64,6 +64,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // 4. Mandatory Supabase persistence using Service Role client (Single Source of Truth)
     let savedNotification: any = null;
+    let savedIds: string[] = [];
     try {
       const insertRows = targetReceiverIds.length > 0
         ? targetReceiverIds.map(rId => ({
@@ -72,7 +73,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             receiver_id: rId,
             ...(cleanTargetUrl ? { target_url: cleanTargetUrl } : {}),
             ...(senderRole ? { sender_role: senderRole } : {}),
-            ...(senderName ? { sender_name: senderName } : {})
+            ...(senderName ? { sender_name: senderName } : {}),
+            sender_admin_id: Number(currentAdmin.id)
           }))
         : [{
             title: cleanTitle,
@@ -80,28 +82,54 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             receiver_id: null,
             ...(cleanTargetUrl ? { target_url: cleanTargetUrl } : {}),
             ...(senderRole ? { sender_role: senderRole } : {}),
-            ...(senderName ? { sender_name: senderName } : {})
+            ...(senderName ? { sender_name: senderName } : {}),
+            sender_admin_id: Number(currentAdmin.id)
           }];
 
       const { data, error } = await supabaseAdmin.from('notifications').insert(insertRows).select();
 
       if (error) {
         console.error('Failed to save notification to Supabase:', error);
-        // Schema fallback in case target_url, sender_role, or sender_name columns are not yet in Supabase schema
+        // Schema fallback in case optional columns (sender_admin_id, target_url, sender_role, sender_name) are missing
         if (error.code === 'PGRST204' || error.code === '42703' || error.message?.includes('column')) {
-          console.warn('[sendNotification] Schema column mismatch on notifications table, retrying with core columns...');
-          const retryRows = targetReceiverIds.length > 0
-            ? targetReceiverIds.map(rId => ({ title: cleanTitle, body: cleanBody, receiver_id: rId }))
-            : [{ title: cleanTitle, body: cleanBody, receiver_id: null }];
-          const retry = await supabaseAdmin.from('notifications').insert(retryRows).select();
-          if (retry.error) {
-            console.error('Failed to save notification to Supabase (core retry):', retry.error);
-          } else if (retry.data && retry.data.length > 0) {
-            savedNotification = retry.data[0];
+          console.warn('[sendNotification] Schema column mismatch on notifications table, retrying...');
+          const withMetaRows = targetReceiverIds.length > 0
+            ? targetReceiverIds.map(rId => ({
+                title: cleanTitle,
+                body: cleanBody,
+                receiver_id: rId,
+                ...(cleanTargetUrl ? { target_url: cleanTargetUrl } : {}),
+                ...(senderRole ? { sender_role: senderRole } : {}),
+                ...(senderName ? { sender_name: senderName } : {})
+              }))
+            : [{
+                title: cleanTitle,
+                body: cleanBody,
+                receiver_id: null,
+                ...(cleanTargetUrl ? { target_url: cleanTargetUrl } : {}),
+                ...(senderRole ? { sender_role: senderRole } : {}),
+                ...(senderName ? { sender_name: senderName } : {})
+              }];
+          const metaRetry = await supabaseAdmin.from('notifications').insert(withMetaRows).select();
+          if (!metaRetry.error && Array.isArray(metaRetry.data) && metaRetry.data.length > 0) {
+            savedNotification = metaRetry.data[0];
+            savedIds = metaRetry.data.map((r: any) => String(r.id)).filter(Boolean);
+          } else {
+            const retryRows = targetReceiverIds.length > 0
+              ? targetReceiverIds.map(rId => ({ title: cleanTitle, body: cleanBody, receiver_id: rId }))
+              : [{ title: cleanTitle, body: cleanBody, receiver_id: null }];
+            const retry = await supabaseAdmin.from('notifications').insert(retryRows).select();
+            if (retry.error) {
+              console.error('Failed to save notification to Supabase (core retry):', retry.error);
+            } else if (retry.data && retry.data.length > 0) {
+              savedNotification = retry.data[0];
+              savedIds = retry.data.map((r: any) => String(r.id)).filter(Boolean);
+            }
           }
         }
       } else if (data && data.length > 0) {
         savedNotification = data[0];
+        savedIds = data.map((r: any) => String(r.id)).filter(Boolean);
       }
     } catch (dbEx: any) {
       console.error('[sendNotification] Exception saving notification in Supabase:', dbEx?.message || dbEx);
@@ -151,7 +179,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       action: 'send_notification',
       summary: `قام ${formatActorPhrase(currentAdmin)} بإرسال إشعار ${targetReceiverIds.length > 0 ? `لـ ${targetReceiverIds.length} مستخدم` : 'عام'}: «${cleanTitle}»`,
       targetType: 'notification',
+      targetId: savedIds[0] ?? null,
       targetName: cleanTitle,
+      details: {
+        notificationIds: savedIds,
+        receiverIds: targetReceiverIds,
+      },
     });
 
     return res.status(200).json({

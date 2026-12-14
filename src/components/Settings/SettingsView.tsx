@@ -55,6 +55,7 @@ import { AvatarPicker } from './AvatarPicker';
 import { GuideModal } from '../guide/GuideModal';
 import { AdminAccessScreen, type AdminSignIn } from './AdminAccessScreen';
 import BlockedPlayersPage from './BlockedPlayersPage';
+import MyReportsPage from './MyReportsPage';
 import { adminRowSubtitle, canUseSavedAdminToken, readTokenClaims } from '../../lib/adminAccess';
 import {
   SettingsMenu,
@@ -145,6 +146,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (typeof window !== 'undefined') {
       window.location.href = '/login';
     }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/settings?target=whats-new', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && 'activeAlbum' in data) {
+          app?.setActiveWhatsNewAlbum?.(data.activeAlbum || null);
+        }
+      })
+      .catch(() => {
+        // Silent fallback: keep existing activeWhatsNewAlbum state
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleOpenWhatsNew = async () => {
+    if (app?.activeWhatsNewAlbum?.slides?.length) {
+      app?.openWhatsNewModal?.();
+      return;
+    }
+    try {
+      const res = await fetch('/api/settings?target=whats-new', { cache: 'no-store' });
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      if (data?.activeAlbum?.slides?.length) {
+        app?.setActiveWhatsNewAlbum?.(data.activeAlbum);
+        app?.openWhatsNewModal?.();
+        return;
+      }
+    } catch {
+      // Fall through to info toast
+    }
+    toast.info('لا توجد تحديثات جديدة منشورة حالياً');
   };
 
   // "لوحة الإدارة": straight to the dashboard with this player's own unexpired admin token,
@@ -578,11 +615,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, []);
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('page') === 'myReports') {
+      setPage('myReports');
+    }
+  }, []);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
     const onOpenSettingsPage = (e: Event) => {
       const targetPage = (e as CustomEvent<{ page?: SettingsPageId }>)?.detail?.page;
       if (targetPage === 'admin') {
         setPendingAdminPage(true);
         app.refreshPlayerAdminStatus?.();
+      } else if (targetPage === 'myReports') {
+        openPage('myReports');
       }
     };
     window.addEventListener('matin:open-settings-page', onOpenSettingsPage);
@@ -717,6 +762,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onInstallApp={handleInstallClick}
             rateSub={rateRowSub}
             onOpenRateApp={handleOpenRateModal}
+            showWhatsNewRow={true}
+            whatsNewSub={
+              app?.activeWhatsNewAlbum?.slides?.length
+                ? app.activeWhatsNewAlbum.versionLabel
+                  ? `تحديث ${app.activeWhatsNewAlbum.versionLabel} — ${app.activeWhatsNewAlbum.title}`
+                  : app.activeWhatsNewAlbum.title
+                : 'لا توجد تحديثات منشورة حالياً'
+            }
+            onOpenWhatsNew={() => void handleOpenWhatsNew()}
             onOpenPage={openPage}
             onToggleNotifications={handleNotificationsToggle}
             adhkarNotifications={shouldSendAdhkarNotifications(prefs)}
@@ -743,6 +797,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {page === 'blocked' && (
           <SettingsSubPage page="blocked" onBack={() => openPage('main')}>
             <BlockedPlayersPage />
+          </SettingsSubPage>
+        )}
+
+        {/* Reports submitted by this player and admin replies */}
+        {page === 'myReports' && (
+          <SettingsSubPage page="myReports" onBack={() => openPage('main')} bare>
+            <MyReportsPage />
           </SettingsSubPage>
         )}
 
