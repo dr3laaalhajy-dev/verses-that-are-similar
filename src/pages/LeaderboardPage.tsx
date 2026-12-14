@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Trophy, RotateCcw, Users, Sparkles, Star, Flame, Crown } from 'lucide-react';
+import { Trophy, Users, Sparkles, Star, Flame, Crown } from 'lucide-react';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
 import { GuideButton } from '../components/guide/GuideModal';
 
@@ -186,37 +186,29 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
     >
       {/* 1. Settings-Aligned Compact Header Card */}
       <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 px-3 py-2.5 sm:px-4 sm:py-3">
-        <div className="flex items-center justify-between gap-1.5 sm:gap-2.5 flex-nowrap">
-          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2 flex-nowrap">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
             <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] sm:rounded-[11px] bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-400/25 text-[#92400e] dark:text-amber-300 flex items-center justify-center shrink-0">
               <Trophy className="w-4 h-4 sm:w-[18px] sm:h-[18px]" aria-hidden="true" />
             </div>
-            <h2 className="text-[14px] sm:text-lg font-bold text-[#1c1917] dark:text-regalGold-100 whitespace-nowrap truncate">
+            <h2 className="text-[15px] sm:text-lg font-bold text-[#1c1917] dark:text-regalGold-100 whitespace-nowrap truncate">
               لوحة المتصدرين
             </h2>
-            <span className="inline-flex items-center text-[10px] sm:text-[11px] font-medium px-1.5 sm:px-2 py-0.5 rounded-md sm:rounded-lg bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 whitespace-nowrap shrink-0">
-              أفضل ١٠ متصدرين
-            </span>
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <div className="flex items-center shrink-0">
             <GuideButton topicId="points" />
-            <button
-              onClick={() => syncLeaderboard()}
-              disabled={isSyncing}
-              type="button"
-              title="تحديث القائمة"
-              aria-label="تحديث القائمة"
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800 hover:text-[#064e3b] dark:hover:text-holyEmerald-400 flex items-center justify-center transition-colors active:scale-95 cursor-pointer disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
-            >
-              <RotateCcw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden="true" />
-            </button>
           </div>
         </div>
 
-        <p className="text-[11px] sm:text-xs text-[#78716c] dark:text-regalGold-300/75 mt-2 pt-1.5 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 leading-relaxed">
-          الترتيب العام لأفضل المتنافسين في متين
-        </p>
+        <div className="flex items-center justify-between gap-2 mt-2 pt-1.5 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+          <p className="text-[11px] sm:text-xs text-[#78716c] dark:text-regalGold-300/75 leading-relaxed">
+            الترتيب العام لأفضل المتنافسين في متين
+          </p>
+          <span className="inline-flex items-center text-[10px] sm:text-[11px] font-medium px-1.5 sm:px-2 py-0.5 rounded-md sm:rounded-lg bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 whitespace-nowrap shrink-0">
+            أفضل ١٠ متصدرين
+          </span>
+        </div>
       </div>
 
       {/* 2. Summary & Legend Grouped Card */}

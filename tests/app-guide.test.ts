@@ -366,7 +366,7 @@ describe('entry points', () => {
     const hub = read('src/pages/ChallengesHubPage.tsx');
     assert.match(hub, /<HubHeader[\s\S]{0,300}<GuideButton topicId="solo" \/>\s*<\/HubHeader>/);
     const board = read('src/pages/LeaderboardPage.tsx');
-    assert.match(board, /<GuideButton topicId="points" \/>\s*<button\s*onClick=\{\(\) => syncLeaderboard\(\)\}/);
+    assert.match(board, /لوحة المتصدرين[\s\S]{0,400}<GuideButton topicId="points" \/>/);
   });
 
   test('streak window: "اعرف المزيد" opens the daily topic', () => {
