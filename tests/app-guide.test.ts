@@ -12,6 +12,7 @@ import * as oldPath from '../src/content/groupGuide.ts';
 import { START_GUIDE } from '../src/content/guide/start.ts';
 import { ACCOUNT_GUIDE } from '../src/content/guide/account.ts';
 import { FRIENDS_GUIDE } from '../src/content/guide/friends.ts';
+import { GOOGLE_PLAY_GUIDE } from '../src/content/guide/googlePlay.ts';
 import { AVATAR_COUNT } from '../api/_lib/avatars.ts';
 import { DAILY_GUIDE } from '../src/content/guide/daily.ts';
 import { READING_GUIDE } from '../src/content/guide/reading.ts';
@@ -78,10 +79,11 @@ const topicText = (t: { sections: { items: string[] }[] }) => t.sections.flatMap
 
 describe('phase 2 topics: start, friends, account', () => {
   test('listed in reading order', () => {
-    assert.deepEqual(GUIDE_TOPICS.map((t) => t.id), ['start', 'home', 'reading', 'library', 'daily', 'solo', 'group', 'points', 'achievements', 'friends', 'account']);
+    assert.deepEqual(GUIDE_TOPICS.map((t) => t.id), ['start', 'home', 'reading', 'library', 'daily', 'solo', 'group', 'points', 'achievements', 'friends', 'account', 'google-play']);
     assert.deepEqual(START_GUIDE.sections.map((s) => s.id), ['register', 'navigation', 'device']);
     assert.deepEqual(FRIENDS_GUIDE.sections.map((s) => s.id), ['add', 'requests', 'list', 'invite']);
-    assert.deepEqual(ACCOUNT_GUIDE.sections.map((s) => s.id), ['name', 'password', 'avatar', 'frames', 'notifications', 'privacy', 'delete']);
+    assert.deepEqual(ACCOUNT_GUIDE.sections.map((s) => s.id), ['name', 'password', 'blocked', 'avatar', 'frames', 'display', 'play-privacy', 'notifications', 'app-tools', 'privacy', 'delete']);
+    assert.deepEqual(GOOGLE_PLAY_GUIDE.sections.map((s) => s.id), ['why', 'request', 'install']);
   });
 
   test('password length is the server rule', () => {
@@ -408,8 +410,19 @@ describe('entry points', () => {
   test('settings guide topic: the names it gives are the row names', () => {
     const menu = read('src/components/Settings/SettingsMenu.tsx');
     const text = topicText(ACCOUNT_GUIDE) + topicText(ACHIEVEMENTS_GUIDE);
-    for (const name of ['البيانات الشخصية', 'كلمة المرور', 'إطارات الصورة', 'إنجازاتي', 'حذف الحساب نهائياً', 'تسجيل الخروج', 'القانونية']) {
+    for (const name of [
+      'البيانات الشخصية', 'كلمة المرور', 'المحظورون', 'إطارات الصورة', 'إنجازاتي',
+      'الوضع الليلي', 'حجم الخط', 'آية اليوم',
+      'استقبال دعوات الأصدقاء', 'إظهار حالة متصل الآن',
+      'إشعارات أذكار الصباح والمساء', 'إشعارات مواسم الطاعات',
+      'تثبيت التطبيق', 'تقييم التطبيق', 'حذف الحساب نهائياً', 'تسجيل الخروج', 'القانونية'
+    ]) {
       assert.ok(menu.includes(name) && text.includes(name), name);
+    }
+    const gpModal = read('src/components/GooglePlayTesterModal.tsx');
+    const gpText = topicText(GOOGLE_PLAY_GUIDE);
+    for (const phrase of ['Become a tester', 'Download it on Google Play', 'Gmail']) {
+      assert.ok(gpModal.includes(phrase) && gpText.includes(phrase), phrase);
     }
   });
 });
@@ -428,10 +441,12 @@ describe('guide window', () => {
 });
 
 describe('fix-guide-text', () => {
-  test('notifications: no wird reminder (its settings window has no button)', () => {
+  test('notifications: includes adhkar and occasions controls with no wird reminder', () => {
     const section = ACCOUNT_GUIDE.sections.find((s) => s.id === 'notifications')!;
-    assert.deepEqual(section.items, ['فعّل الإشعارات على جهازك ليصلك التذكير بالأذكار والمسابقات.']);
-    assert.ok(!section.items.join(' ').includes('الورد'));
+    const joined = section.items.join(' ');
+    assert.ok(joined.includes('إشعارات أذكار الصباح والمساء'));
+    assert.ok(joined.includes('إشعارات مواسم الطاعات'));
+    assert.ok(!joined.includes('الورد'));
   });
 
   test('the start topic lists the library without the visual library', () => {

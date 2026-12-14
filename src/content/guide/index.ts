@@ -7,6 +7,7 @@ import { ACCOUNT_GUIDE } from './account';
 import { ACHIEVEMENTS_GUIDE } from './achievements';
 import { DAILY_GUIDE } from './daily';
 import { FRIENDS_GUIDE } from './friends';
+import { GOOGLE_PLAY_GUIDE } from './googlePlay';
 import { GROUP_GUIDE } from './group';
 import { HOME_GUIDE } from './home';
 import { LIBRARY_GUIDE } from './library';
@@ -22,7 +23,7 @@ export const APP_GUIDE_SUBTITLE = 'شرح التطبيق وقواعده خطوة
 
 export const GUIDE_TOPICS: GuideTopic[] = [
   START_GUIDE, HOME_GUIDE, READING_GUIDE, LIBRARY_GUIDE, DAILY_GUIDE, SOLO_GUIDE, GROUP_GUIDE,
-  POINTS_GUIDE, ACHIEVEMENTS_GUIDE, FRIENDS_GUIDE, ACCOUNT_GUIDE,
+  POINTS_GUIDE, ACHIEVEMENTS_GUIDE, FRIENDS_GUIDE, ACCOUNT_GUIDE, GOOGLE_PLAY_GUIDE,
 ];
 
 /**
@@ -30,7 +31,7 @@ export const GUIDE_TOPICS: GuideTopic[] = [
  * the app. "الأصدقاء" and "الحساب والإعدادات" are about one's own account, so they are left out.
  */
 export const VISITOR_GUIDE_TOPIC_IDS: readonly string[] = [
-  'start', 'home', 'reading', 'library', 'daily', 'solo', 'group', 'points', 'achievements',
+  'start', 'home', 'reading', 'library', 'daily', 'solo', 'group', 'points', 'achievements', 'google-play',
 ];
 
 export function findGuideTopic(id: string | null | undefined): GuideTopic | null {
