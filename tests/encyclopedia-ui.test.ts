@@ -44,6 +44,7 @@ describe('Encyclopedia UI redesign', () => {
     assert.match(src, /scrolling="no"/);
     assert.doesNotMatch(src, /min-h-screen overflow-y-auto/);
     assert.doesNotMatch(src, /rounded-\[20px\] border overflow-hidden/);
+    assert.match(src, /max-w-5xl mx-auto px-3 sm:px-6[\s\S]*<iframe/);
     assert.match(layout, /app\.view === 'encyclopedia'\s*\n\s*\?\s*'w-full px-0 pt-0 pb-20 min-h-screen'/);
     assert.match(src, /QuranPedia/);
   });

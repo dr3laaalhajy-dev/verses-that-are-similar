@@ -182,11 +182,11 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
 
   return (
     <div
-      className="w-full text-[#1c1917] dark:text-regalGold-100 transition-colors"
+      className="w-full overflow-x-clip text-[#1c1917] dark:text-regalGold-100 transition-colors"
       dir="rtl"
     >
-      {/* Top Bar + Controls floating directly on the app's background */}
-      <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-3 sm:pt-4 pb-3.5 space-y-3">
+      {/* Top Bar + Controls + Embed sharing exact same responsive width on desktop & mobile */}
+      <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-3 sm:pt-4 pb-6 space-y-3">
         <div
           className={`p-3 sm:p-3.5 rounded-[18px] border-[0.5px] flex items-center justify-between gap-2 transition-colors ${
             darkMode
@@ -328,13 +328,13 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
                 aria-haspopup="listbox"
                 aria-expanded={isSurahMenuOpen}
                 onClick={() => setIsSurahMenuOpen((prev) => !prev)}
-                className={`w-full h-12 px-3 rounded-xl border flex items-center justify-between gap-2.5 text-right transition-all cursor-pointer ${
+                className={`w-full min-h-12 py-1.5 px-3 rounded-xl border flex items-center justify-between gap-2 text-right transition-all cursor-pointer ${
                   darkMode
                     ? 'bg-obsidian-850 border-regalGold-500/25 hover:border-emerald-500/60 text-regalGold-100'
                     : 'bg-[#faf8f2] border-[#e7e0cc] hover:border-[#064e3b] hover:bg-white text-[#1c1917]'
                 }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
                   <span
                     className={`w-7 h-7 rounded-lg text-xs font-black flex items-center justify-center shrink-0 ${
                       darkMode
@@ -344,7 +344,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
                   >
                     {currentSurah.id}
                   </span>
-                  <div className="min-w-0 flex items-center gap-2 flex-wrap">
+                  <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
                     <span className="font-black text-sm truncate">سورة {currentSurah.name}</span>
                     <span
                       className={`text-[11px] font-bold px-2 py-0.5 rounded-md whitespace-nowrap ${
@@ -596,33 +596,32 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
             ﴿{currentVerse.text}﴾
           </p>
         )}
-      </div>
+        {/* Open, Unboxed QuranPedia Content matching exact width of top cards */}
+        <div className="relative w-full">
+          {isLoadingIframe && (
+            <div className="absolute inset-x-0 top-0 h-[420px] z-10 flex flex-col items-center justify-center gap-3 backdrop-blur-xs">
+              <div className="w-10 h-10 border-4 border-[#064e3b] dark:border-emerald-400 border-t-transparent rounded-full animate-spin" />
+              <p
+                className={`text-xs sm:text-sm font-bold ${
+                  darkMode ? 'text-emerald-300' : 'text-[#064e3b]'
+                }`}
+              >
+                جاري تحميل {activeOption.label} — سورة {currentSurah.name}...
+              </p>
+            </div>
+          )}
 
-      {/* Open, Unboxed Full-Width QuranPedia Content over the app background */}
-      <div className="relative w-full">
-        {isLoadingIframe && (
-          <div className="absolute inset-x-0 top-0 h-[420px] z-10 flex flex-col items-center justify-center gap-3 backdrop-blur-xs">
-            <div className="w-10 h-10 border-4 border-[#064e3b] dark:border-emerald-400 border-t-transparent rounded-full animate-spin" />
-            <p
-              className={`text-xs sm:text-sm font-bold ${
-                darkMode ? 'text-emerald-300' : 'text-[#064e3b]'
-              }`}
-            >
-              جاري تحميل {activeOption.label} — سورة {currentSurah.name}...
-            </p>
-          </div>
-        )}
-
-        <iframe
-          key={`${embedUrl}&reload=${reloadNonce}`}
-          src={embedUrl}
-          aria-label={`موسوعة المتشابهات - سورة ${currentSurah.name} آية ${selectedAyahNumber}`}
-          scrolling="no"
-          style={{ height: `${iframeHeight}px` }}
-          className="w-full block border-0"
-          onLoad={() => setIsLoadingIframe(false)}
-          allow="fullscreen"
-        />
+          <iframe
+            key={`${embedUrl}&reload=${reloadNonce}`}
+            src={embedUrl}
+            aria-label={`موسوعة المتشابهات - سورة ${currentSurah.name} آية ${selectedAyahNumber}`}
+            scrolling="no"
+            style={{ height: `${iframeHeight}px` }}
+            className="w-full block border-0"
+            onLoad={() => setIsLoadingIframe(false)}
+            allow="fullscreen"
+          />
+        </div>
       </div>
     </div>
   );
