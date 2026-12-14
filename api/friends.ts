@@ -9,6 +9,7 @@ import { attachAvatarIds } from './_lib/playerAvatar.js';
 import { isValidAvatarId } from './_lib/avatars.js';
 import { decideKhatmaPages, khatmaSummary, utcDay, type KhatmaRow } from './_lib/khatma.js';
 import { SAFETY_ACTIONS, handleSafetyAction, isBlockedBetween, MSG as SAFETY_MSG } from './_lib/playerSafety.js';
+import { getPendingDeletion, getPendingDeletionPlayerIds } from './_lib/scheduledDeletion.js';
 
 // Actions that act on behalf of a player (REQUIRE_PLAYER_TOKEN on): the acting player comes from
 // the token and these fields (naming the actor, never the other player) must match it.
@@ -302,7 +303,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         'id, name, username, uniquePlayerId, points, cups, streak, activeFrame, equippedNameColor, seerahCompleted, generalCompleted, quranCompleted',
         searchPlayers
       );
-      const players: any[] | null = found.data ? await attachAvatarIds(supabaseAdmin, found.data.map(p => withShownStreak(p))) : null;
+      const pendingDeletionIds = await getPendingDeletionPlayerIds(supabaseAdmin);
+      const visibleFound = found.data
+        ? found.data.filter(p => !pendingDeletionIds.has(Number(p.id)))
+        : null;
+      const players: any[] | null = visibleFound ? await attachAvatarIds(supabaseAdmin, visibleFound.map(p => withShownStreak(p))) : null;
       const error: any = found.error;
       if (error) {
         console.warn('[Friends Search] Error:', error.message);
@@ -352,7 +357,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const requester = await resolvePlayer(requesterId);
       const target = await resolvePlayer(targetId);
 
-      if (!requester || !target) {
+      if (!requester || !target || (await getPendingDeletion(supabaseAdmin, target))) {
         return res.status(404).json({ error: 'لم يتم العثور على اللاعب المطلوب' });
       }
 
@@ -574,6 +579,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const outgoingRequests: any[] = [];
       const seenFriendIds = new Set<number>();
       const staleFriendshipIds: Array<string | number> = [];
+      const pendingDeletionIds = await getPendingDeletionPlayerIds(supabaseAdmin);
 
       for (const f of (friendships || [])) {
         const reqId = Number(f.user_id || f.requesterId);
@@ -586,6 +592,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (playersFetchOk && f.id != null) {
             staleFriendshipIds.push(f.id);
           }
+          continue;
+        }
+
+        // Hide friendships with pending-deletion players during the 3-day window without deleting rows.
+        if (pendingDeletionIds.has(reqId) || pendingDeletionIds.has(addId)) {
           continue;
         }
 
@@ -643,7 +654,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const viewerId = req.query.viewerId || req.body?.viewerId;
 
       const target = await resolvePlayer(targetId);
-      if (!target) {
+      if (!target || (await getPendingDeletion(supabaseAdmin, target))) {
         return res.status(404).json({ error: 'لم يتم العثور على اللاعب' });
       }
 

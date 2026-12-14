@@ -407,9 +407,9 @@ describe('account deletion with the new tables', () => {
     const { cleanupPlayerData } = await import('../api/_lib/accountDeletion.ts');
     await cleanupPlayerData(proxyDb, { id: 2, name: 'Bob', username: 'bob', uniquePlayerId: 'MT-BBBB' } as any);
     assert.ok(!db.log.some((c) => c.table === 'player_reports' || c.table === 'player_blocks'));
-    const reg = read('api/player-register.ts');
-    const block = reg.slice(reg.indexOf("action === 'delete-account'"));
-    assert.ok(block.indexOf('cleanupPlayerData(supabaseAdmin, player,') < block.indexOf(".from('players')"));
+    const sched = read('api/_lib/scheduledDeletion.ts');
+    const permBlock = sched.slice(sched.indexOf('export async function permanentlyDeletePlayer'));
+    assert.ok(permBlock.indexOf('cleanupPlayerData(db, player, options)') < permBlock.indexOf(".from('players')"));
   });
 });
 

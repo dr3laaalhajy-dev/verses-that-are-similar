@@ -8,6 +8,7 @@ import { enforcePlayerActor, type ActorSpec } from './_lib/playerAuth.js';
 import { dailyActivityUpdate, hasStreakColumns, isDailyActivityBody, selectWithStreakColumns, shownStreak } from './_lib/playerStreak.js';
 import { streakDayOf } from './_lib/streakDay.js';
 import { attachAvatarIds } from './_lib/playerAvatar.js';
+import { getPendingDeletionPlayerIds } from './_lib/scheduledDeletion.js';
 
 /**
  * Security sprint C1a — server rules for POST /api/player-score.
@@ -75,11 +76,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const today = streakDayOf();
         // Preset pictures (09 SQL); unchanged rows when the column is missing.
         const withAvatars = await attachAvatarIds(supabaseAdmin, players);
+        const pendingDeletionIds = await getPendingDeletionPlayerIds(supabaseAdmin);
 
         const playerMap = new Map<string, LeaderboardUser>();
 
         for (const player of withAvatars) {
-          if (player.isBlocked) continue;
+          if (player.isBlocked || pendingDeletionIds.has(Number(player.id))) continue;
           const normalized = (player.name || '').trim().toLowerCase();
           if (!normalized) continue;
 

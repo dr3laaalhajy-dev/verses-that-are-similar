@@ -348,10 +348,11 @@ test('delete-account requires correct password', async () => {
   seedPlayers([{ id: 1, name: 'Ali', username: 'ali', password: await bcrypt.hash('pw1234', 4) }]);
   const wrong = await call(registerHandler, 'POST', { body: { action: 'delete-account', username: 'ali', password: 'nope' } });
   assert.equal(wrong.statusCode, 401);
-  assert.equal(tables.players.length, 1);
+  assert.equal(tables.players[0].scheduledDeleteAt, undefined);
   const ok = await call(registerHandler, 'POST', { body: { action: 'delete-account', username: 'ali', password: 'pw1234' } });
   assert.equal(ok.statusCode, 200);
-  assert.equal(tables.players.length, 0);
+  assert.equal(ok.body.scheduled, true);
+  assert.ok(tables.players[0].scheduledDeleteAt);
 });
 
 test('GET player-register / player-score / users/me never return password', async () => {

@@ -323,7 +323,8 @@ describe('player-register', () => {
     assert.ok(player(1));
     const r = await reg(cases['delete-account'], t);
     assert.equal(r.statusCode, 200);
-    assert.equal(player(1), undefined);
+    assert.equal(r.body.scheduled, true);
+    assert.ok(player(1)?.scheduledDeleteAt);
     assert.ok(player(2));
   });
 
@@ -334,7 +335,8 @@ describe('player-register', () => {
     assert.equal(player(1).name, 'Alice 2');
     const d = await reg(cases['delete-account']);
     assert.equal(d.statusCode, 200);
-    assert.equal(player(1), undefined);
+    assert.equal(d.body.scheduled, true);
+    assert.ok(player(1)?.scheduledDeleteAt);
   });
 
   test('public actions stay public with the switch on (login, register, check-session, logout, GET)', async () => {

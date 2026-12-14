@@ -29,7 +29,16 @@ import {
 import { enforcePlayerActor, rejectUnlistedAction, type ActorSpec } from './_lib/playerAuth.js';
 import { isValidAvatarId } from './_lib/avatars.js';
 import { isMissingAvatarColumn, logMissingAvatarColumn } from './_lib/playerAvatar.js';
-import { cleanupPlayerData } from './_lib/accountDeletion.js';
+import {
+  ACCOUNT_DELETION_GRACE_DAYS,
+  ACCOUNT_PENDING_DELETION_MESSAGE,
+  ACCOUNT_PERMANENTLY_DELETED_MESSAGE,
+  schedulePlayerDeletion,
+  getPendingDeletion,
+  clearPendingDeletion,
+  permanentlyDeletePlayer,
+  purgeExpiredPendingDeletions
+} from './_lib/scheduledDeletion.js';
 import {
   beginLoginAttempt,
   recordLoginFailure,
@@ -238,6 +247,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       await recordLoginSuccess(supabaseAdmin, attempt);
 
+      const pending = await getPendingDeletion(supabaseAdmin, player);
+      let accountRestored = false;
+      if (pending) {
+        if (pending.expired) {
+          await permanentlyDeletePlayer(supabaseAdmin, player);
+          return res.status(401).json({
+            error: ACCOUNT_PERMANENTLY_DELETED_MESSAGE,
+            permanentlyDeleted: true
+          });
+        }
+        const confirmRestore = req.body?.confirmRestore === true || req.body?.confirmRestore === 'true';
+        if (!confirmRestore) {
+          return res.status(200).json({
+            success: false,
+            requiresRestoreConfirmation: true,
+            code: 'ACCOUNT_PENDING_DELETION',
+            message: ACCOUNT_PENDING_DELETION_MESSAGE,
+            deletedAt: pending.deletedAt,
+            scheduledDeleteAt: pending.scheduledDeleteAt
+          });
+        }
+        await clearPendingDeletion(supabaseAdmin, Number(player.id));
+        accountRestored = true;
+      }
+
       // Progressive upgrade: legacy plaintext password matched -> re-save as bcrypt hash
       if (check.needsUpgrade) {
         try {
@@ -261,6 +295,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(200).json({
         success: true,
+        ...(accountRestored ? { restored: true, message: 'تم إلغاء حذف حسابك واستعادته بنجاح' } : {}),
         player: toSafePlayer(player),
         ...sessionFields(session)
       });
@@ -537,31 +572,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(401).json({ error: 'كلمة المرور غير صحيحة' });
       }
 
-      // Revoke all sessions first (the FK also deletes them with the player row).
+      // Revoke all sessions first so the player is logged out cleanly across devices.
       try {
         await revokeAllPlayerSessions(Number(player.id), 'account_deleted');
       } catch (e: any) {
         console.error('[player-register] revoke before account deletion failed:', e?.message ?? 'unknown');
       }
 
-      // Remove or anonymize what the player left in other tables (unique identities
-      // only, never the display name). Group rooms are kept: only this player's entry
-      // is anonymized. A failed table does not stop the account from being deleted.
-      // deviceToken (optional): this device's FCM token, removed by exact match only.
-      const { failedTables } = await cleanupPlayerData(supabaseAdmin, player, { deviceToken });
-
-      // Delete player (always, even after a partial cleanup, so the account is not left behind)
-      const { error: delErr } = await supabaseAdmin
-        .from('players')
-        .delete()
-        .eq('id', player.id);
-
-      if (delErr) throw delErr;
+      // Schedule permanent deletion after the 3-day grace window instead of wiping data immediately.
+      // Only this device's push token is removed now; restoring via login within 3 days keeps the account intact.
+      const scheduled = await schedulePlayerDeletion(supabaseAdmin, Number(player.id), { deviceToken });
 
       return res.status(200).json({
         success: true,
-        message: 'تم حذف حسابك وكافة البيانات المرتبطة به نهائياً وبنجاح',
-        ...(failedTables.length ? { partial: true, failedTables } : {})
+        scheduled: true,
+        graceDays: ACCOUNT_DELETION_GRACE_DAYS,
+        deletedAt: scheduled.deletedAt,
+        scheduledDeleteAt: scheduled.scheduledDeleteAt,
+        message: 'تم جدولة حذف حسابك نهائياً بعد 3 أيام. يمكنك التراجع عن هذا القرار بتسجيل الدخول قبل انتهاء المدة.'
       });
     }
 
@@ -600,6 +628,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({
         error: NEW_PASSWORD_TOO_SHORT_MESSAGE
       });
+    }
+
+    // Purge expired scheduled deletions before checking availability so old usernames/names are freed.
+    try {
+      await purgeExpiredPendingDeletions(supabaseAdmin);
+    } catch (purgeErr) {
+      console.error('[player-register] purge expired deletions before register failed:', purgeErr);
     }
 
     // 1. Check if the username is already taken

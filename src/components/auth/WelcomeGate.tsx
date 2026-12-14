@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Lock, UserPlus, User, AtSign, ArrowLeft, LogIn, Eye, EyeOff,
-  ArrowRight, BookOpen, DoorOpen, MessageCircle, Loader2
+  ArrowRight, BookOpen, DoorOpen, MessageCircle, Loader2, RotateCcw, AlertTriangle
 } from 'lucide-react';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
@@ -538,6 +538,54 @@ export const WelcomeGate: React.FC = () => {
       onClose={() => setIsGuideOpen(false)}
       topicIds={VISITOR_GUIDE_TOPIC_IDS}
     />
+
+    {app.pendingDeletionRestore && (
+      <div
+        dir="rtl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="restore-account-dialog-title"
+        className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+      >
+        <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-sm w-full shadow-2xl border border-amber-200 text-center animate-in zoom-in-95 duration-200">
+          <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto mb-4">
+            <AlertTriangle className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <h3
+            id="restore-account-dialog-title"
+            className="text-base sm:text-lg font-black text-slate-900 leading-relaxed mb-2.5"
+          >
+            {app.pendingDeletionRestore.message}
+          </h3>
+          <p className="text-xs sm:text-sm font-semibold text-slate-600 leading-relaxed mb-5">
+            إذا ضغطت على نعم، سيتم إلغاء حذف حسابك واستعادته فوراً بكامل نقاطك وكؤوسك وأصدقائك. وإذا لم تسجل الدخول قبل انتهاء مهلة الـ 3 أيام، فسيُحذف الحساب نهائياً ولا يمكن استرداده إطلاقاً.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <button
+              type="button"
+              disabled={isSending}
+              onClick={() => app.confirmRestoreAccount()}
+              className="flex-1 py-3 px-4 rounded-2xl bg-brand-emerald text-white font-black text-xs sm:text-sm shadow-lg shadow-brand-emerald/20 hover:bg-brand-emerald/90 transition-all active:scale-95 disabled:opacity-70 flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {isSending ? (
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <RotateCcw className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span>نعم، استعادة الحساب</span>
+            </button>
+            <button
+              type="button"
+              disabled={isSending}
+              onClick={() => app.cancelRestoreAccount()}
+              className="flex-1 py-3 px-4 rounded-2xl bg-slate-100 text-slate-700 font-bold text-xs sm:text-sm hover:bg-slate-200 transition-all active:scale-95 disabled:opacity-70 cursor-pointer"
+            >
+              لا، إبقاء قرار الحذف
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
     </>
   );
 };

@@ -311,26 +311,28 @@ describe('account deletion: column types and failures', () => {
   });
 });
 
-describe('account deletion: delete-account handler', () => {
-  const src = readFileSync(new URL('../api/player-register.ts', import.meta.url), 'utf8');
-  const start = src.indexOf("action === 'delete-account'");
-  const block = src.slice(start, src.indexOf('REGISTER MODE', start));
+describe('account deletion: delete-account & permanent purge handlers', () => {
+  const regSrc = readFileSync(new URL('../api/player-register.ts', import.meta.url), 'utf8');
+  const start = regSrc.indexOf("action === 'delete-account'");
+  const block = regSrc.slice(start, regSrc.indexOf('REGISTER MODE', start));
+  const schedSrc = readFileSync(new URL('../api/_lib/scheduledDeletion.ts', import.meta.url), 'utf8');
 
-  it('cleans up before deleting the player row, and no longer deletes rooms', () => {
-    const cleanup = block.indexOf('cleanupPlayerData(supabaseAdmin, player,');
-    const del = block.indexOf(".from('players')");
-    assert.ok(cleanup > 0 && del > cleanup);
+  it('schedules 3-day deletion on delete-account with deviceToken and revokes sessions first', () => {
+    const revokeIdx = block.indexOf("revokeAllPlayerSessions(Number(player.id), 'account_deleted')");
+    const schedIdx = block.indexOf('schedulePlayerDeletion(supabaseAdmin, Number(player.id), { deviceToken })');
+    assert.ok(revokeIdx > 0 && schedIdx > revokeIdx);
     assert.doesNotMatch(block, /from\('rooms'\)/);
     assert.doesNotMatch(block, /\.or\(/);
   });
 
-  it('passes the device token from the body to the cleanup', () => {
-    assert.match(block, /cleanupPlayerData\(supabaseAdmin, player, \{ deviceToken \}\)/);
-  });
-
-  it('reports partial=true with the failed table names', () => {
-    assert.match(block, /failedTables\.length \? \{ partial: true, failedTables \} : \{\}/);
-    assert.doesNotMatch(block.slice(block.indexOf('cleanupPlayerData'), block.indexOf(".from('players')")), /return res/);
+  it('permanentlyDeletePlayer cleans up before deleting the player row and preserves rooms', () => {
+    const fnStart = schedSrc.indexOf('export async function permanentlyDeletePlayer');
+    const fnBlock = schedSrc.slice(fnStart, schedSrc.indexOf('export async function getPendingDeletionPlayerIds'));
+    const cleanup = fnBlock.indexOf('cleanupPlayerData(db, player, options)');
+    const del = fnBlock.indexOf(".from('players')");
+    assert.ok(cleanup > 0 && del > cleanup);
+    assert.doesNotMatch(fnBlock, /from\('rooms'\)/);
+    assert.doesNotMatch(fnBlock, /\.or\(/);
   });
 });
 

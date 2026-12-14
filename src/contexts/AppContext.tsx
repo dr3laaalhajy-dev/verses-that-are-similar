@@ -1052,6 +1052,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // When the server answers 429 (too many wrong logins): the time (ms) the form may try again.
   // Kept in memory only; the server stays the reference.
   const [loginRetryUntil, setLoginRetryUntil] = useState<number | null>(null);
+  const [pendingDeletionRestore, setPendingDeletionRestore] = useState<{
+    message: string;
+    username: string;
+    password: string;
+    scheduledDeleteAt?: string;
+  } | null>(null);
   const [hasAgreedToPrivacy, setHasAgreedToPrivacy] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [privacyModalInitialTab, setPrivacyModalInitialTab] = useState<'privacy' | 'terms'>('privacy');
@@ -1453,6 +1459,143 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     verifyAdmin();
   }, [adminToken]);
 
+  const applyLoginSuccessData = (data: any) => {
+    const p = data.player;
+    replacePlayerSession(data);
+    applyAvatarId(p.avatarId);
+    setPlayerName(p.name);
+    setPlayerUsername(p.username);
+    localStorage.setItem('quran_player_name', p.name);
+    if (p.username) localStorage.setItem('quran_player_username', p.username);
+    if (p.uniquePlayerId) {
+      setUniquePlayerId(p.uniquePlayerId);
+      localStorage.setItem('quran_unique_player_id', p.uniquePlayerId);
+    }
+
+    // Sync player stats from database
+    if (p.points !== undefined) {
+      setTotalPoints(p.points);
+      localStorage.setItem('quran_total_points', p.points.toString());
+    }
+    if (p.cups !== undefined) {
+      setCups(p.cups);
+      localStorage.setItem('quran_total_cups', p.cups.toString());
+      localStorage.setItem('quran_cups', p.cups.toString());
+    }
+    if (Array.isArray(p.completedChallengeIds)) {
+      setCompletedChallengeIds(new Set(p.completedChallengeIds));
+      localStorage.setItem('quran_completed_ids', JSON.stringify(p.completedChallengeIds));
+      localStorage.setItem('quran_completed_challenges', JSON.stringify(p.completedChallengeIds));
+    }
+
+    if (p.activeFrame === 'seerah' || p.activeFrame === 'general') {
+      setActiveFrame(p.activeFrame);
+      setIsNameDecorated(true);
+      setShowProfileDecoration(true);
+      localStorage.setItem('quran_active_frame', p.activeFrame);
+      localStorage.setItem('quran_name_decorated', 'true');
+      localStorage.setItem('quran_show_decoration', 'true');
+    } else {
+      setActiveFrame(null);
+      setIsNameDecorated(false);
+      setShowProfileDecoration(false);
+      localStorage.removeItem('quran_active_frame');
+      localStorage.removeItem('quran_name_decorated');
+      localStorage.removeItem('quran_show_decoration');
+    }
+
+    // Requirement 2: Sync completed challenges to certificates
+    const localCertsRawAuth = localStorage.getItem('quran_user_certificates');
+    let authHasSeerah = false;
+    let authHasGeneral = false;
+    try {
+      const parsed = JSON.parse(localCertsRawAuth || '[]');
+      if (Array.isArray(parsed)) {
+        authHasSeerah = parsed.some((c: any) => c.category === 'seerah');
+        authHasGeneral = parsed.some((c: any) => c.category === 'general');
+      }
+    } catch (_) {}
+
+    // Self-heal Supabase if local certs or active frame exist but DB flags are false
+    if ((!p.seerahCompleted && (authHasSeerah || p.activeFrame === 'seerah')) || (!p.generalCompleted && (authHasGeneral || p.activeFrame === 'general'))) {
+      const authHeal: any = {};
+      if (!p.seerahCompleted && (authHasSeerah || p.activeFrame === 'seerah')) {
+        authHeal.seerahCompleted = true;
+        p.seerahCompleted = true;
+      }
+      if (!p.generalCompleted && (authHasGeneral || p.activeFrame === 'general')) {
+        authHeal.generalCompleted = true;
+        p.generalCompleted = true;
+      }
+      supabase.from('players').update(authHeal).eq('id', p.id).then(() => {}, () => {});
+    }
+
+    if (p.seerahCompleted || p.generalCompleted) {
+      setUserCertificates(prev => {
+        const certs = [...prev];
+        if (p.seerahCompleted && !certs.some(c => c.category === 'seerah')) {
+          certs.push({ category: 'seerah', date: 'مُعتمدة', name: p.name });
+        }
+        if (p.generalCompleted && !certs.some(c => c.category === 'general')) {
+          certs.push({ category: 'general', date: 'مُعتمدة', name: p.name });
+        }
+        localStorage.setItem('quran_user_certificates', JSON.stringify(certs));
+        return certs;
+      });
+    }
+
+    if (data.restored) {
+      toast.success(data.message || 'تم إلغاء حذف حسابك واستعادته بنجاح');
+    }
+  };
+
+  const confirmRestoreAccount = async () => {
+    if (!pendingDeletionRestore) return;
+    setIsRegistering(true);
+    setRegistrationError(null);
+    try {
+      const res = await fetch('/api/player-register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'login',
+          username: pendingDeletionRestore.username,
+          password: pendingDeletionRestore.password,
+          confirmRestore: true,
+          ...loginDeviceField()
+        })
+      });
+      let data: any = {};
+      try {
+        data = await res.json();
+      } catch {
+        data = {};
+      }
+      if (!res.ok) {
+        const retryUntil = retryUntilFromAnswer(res.status, data);
+        if (retryUntil) {
+          setLoginRetryUntil(retryUntil);
+        } else {
+          setRegistrationError(data.error || data.message || 'تعذر استعادة الحساب');
+        }
+        setPendingDeletionRestore(null);
+        return;
+      }
+      setPendingDeletionRestore(null);
+      applyLoginSuccessData({ ...data, restored: true });
+    } catch (err: any) {
+      console.error('Confirm restore account failed:', err);
+      setRegistrationError(err?.message || 'تعذر الاتصال بالخادم');
+      setPendingDeletionRestore(null);
+    } finally {
+      setIsRegistering(false);
+    }
+  };
+
+  const cancelRestoreAccount = () => {
+    setPendingDeletionRestore(null);
+  };
+
   const handlePlayerAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!hasAgreedToPrivacy) {
@@ -1566,89 +1709,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return;
         }
 
-        const p = data.player;
-        replacePlayerSession(data);
-        applyAvatarId(p.avatarId);
-        setPlayerName(p.name);
-        setPlayerUsername(p.username);
-        localStorage.setItem('quran_player_name', p.name);
-        if (p.username) localStorage.setItem('quran_player_username', p.username);
-        if (p.uniquePlayerId) {
-          setUniquePlayerId(p.uniquePlayerId);
-          localStorage.setItem('quran_unique_player_id', p.uniquePlayerId);
-        }
-
-        // Sync player stats from database
-        if (p.points !== undefined) {
-          setTotalPoints(p.points);
-          localStorage.setItem('quran_total_points', p.points.toString());
-        }
-        if (p.cups !== undefined) {
-          setCups(p.cups);
-          localStorage.setItem('quran_total_cups', p.cups.toString());
-          localStorage.setItem('quran_cups', p.cups.toString());
-        }
-        if (Array.isArray(p.completedChallengeIds)) {
-          setCompletedChallengeIds(new Set(p.completedChallengeIds));
-          localStorage.setItem('quran_completed_ids', JSON.stringify(p.completedChallengeIds));
-          localStorage.setItem('quran_completed_challenges', JSON.stringify(p.completedChallengeIds));
-        }
-
-        if (p.activeFrame === 'seerah' || p.activeFrame === 'general') {
-          setActiveFrame(p.activeFrame);
-          setIsNameDecorated(true);
-          setShowProfileDecoration(true);
-          localStorage.setItem('quran_active_frame', p.activeFrame);
-          localStorage.setItem('quran_name_decorated', 'true');
-          localStorage.setItem('quran_show_decoration', 'true');
-        } else {
-          setActiveFrame(null);
-          setIsNameDecorated(false);
-          setShowProfileDecoration(false);
-          localStorage.removeItem('quran_active_frame');
-          localStorage.removeItem('quran_name_decorated');
-          localStorage.removeItem('quran_show_decoration');
-        }
-
-        // Requirement 2: Sync completed challenges to certificates
-        const localCertsRawAuth = localStorage.getItem('quran_user_certificates');
-        let authHasSeerah = false;
-        let authHasGeneral = false;
-        try {
-          const parsed = JSON.parse(localCertsRawAuth || '[]');
-          if (Array.isArray(parsed)) {
-            authHasSeerah = parsed.some((c: any) => c.category === 'seerah');
-            authHasGeneral = parsed.some((c: any) => c.category === 'general');
-          }
-        } catch (_) {}
-
-        // Self-heal Supabase if local certs or active frame exist but DB flags are false
-        if ((!p.seerahCompleted && (authHasSeerah || p.activeFrame === 'seerah')) || (!p.generalCompleted && (authHasGeneral || p.activeFrame === 'general'))) {
-          const authHeal: any = {};
-          if (!p.seerahCompleted && (authHasSeerah || p.activeFrame === 'seerah')) {
-            authHeal.seerahCompleted = true;
-            p.seerahCompleted = true;
-          }
-          if (!p.generalCompleted && (authHasGeneral || p.activeFrame === 'general')) {
-            authHeal.generalCompleted = true;
-            p.generalCompleted = true;
-          }
-          supabase.from('players').update(authHeal).eq('id', p.id).then(() => {}, () => {});
-        }
-
-        if (p.seerahCompleted || p.generalCompleted) {
-          setUserCertificates(prev => {
-            const certs = [...prev];
-            if (p.seerahCompleted && !certs.some(c => c.category === 'seerah')) {
-              certs.push({ category: 'seerah', date: 'مُعتمدة', name: p.name });
-            }
-            if (p.generalCompleted && !certs.some(c => c.category === 'general')) {
-              certs.push({ category: 'general', date: 'مُعتمدة', name: p.name });
-            }
-            localStorage.setItem('quran_user_certificates', JSON.stringify(certs));
-            return certs;
+        if (data.requiresRestoreConfirmation) {
+          setPendingDeletionRestore({
+            message: data.message || 'لقد قمت بحذف حسابك نهائياً، هل تريد التراجع عن هذا القرار؟',
+            username: cleanIdentifier,
+            password: cleanPassword,
+            scheduledDeleteAt: data.scheduledDeleteAt
           });
+          return;
         }
+
+        applyLoginSuccessData(data);
       }
     } catch (err: any) {
       console.error('Player auth failed:', err);
@@ -7763,6 +7834,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isAuthSubmitting: isRegistering, setIsAuthSubmitting: setIsRegistering,
     registrationError, setRegistrationError,
     loginRetryUntil, setLoginRetryUntil,
+    pendingDeletionRestore,
+    confirmRestoreAccount,
+    cancelRestoreAccount,
     hasAgreedToPrivacy, setHasAgreedToPrivacy,
     handlePlayerAuth,
     handlePlayerAuthSubmit: handlePlayerAuth,

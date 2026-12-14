@@ -5,6 +5,7 @@ import cronWirdHandler from './_lib/cronWird.js';
 import cronFridayHandler from './_lib/cronFriday.js';
 import cronAdhkarHandler from './_lib/cronAdhkar.js';
 import cronOccasionsHandler from './_lib/cronOccasions.js';
+import { purgeExpiredPendingDeletions } from './_lib/scheduledDeletion.js';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
 import { authenticateAdminRequest } from './_lib/adminAuth.js';
 import { requirePlayer } from './_lib/playerSession.js';
@@ -100,6 +101,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     if (job === 'occasions' || job === 'cron-occasions') {
       return await cronOccasionsHandler(req, res);
+    }
+    if (job === 'cleanup-deleted' || job === 'cron-cleanup-deleted') {
+      if (req.method !== 'GET' && req.method !== 'POST') {
+        return res.status(405).json({ error: 'Method Not Allowed' });
+      }
+      const cronSecret = process.env.CRON_SECRET;
+      const authHeader = req.headers['authorization'];
+      const querySecret = typeof req.query.secret === 'string' ? req.query.secret : null;
+      const secretOk = Boolean(cronSecret && (authHeader === `Bearer ${cronSecret}` || querySecret === cronSecret));
+      if (cronSecret && !secretOk && !(await isAdminRequest(req))) {
+        return res.status(401).json({ success: false, message: 'غير مصرح: مفتاح CRON_SECRET غير صحيح أو مفقود' });
+      }
+      const result = await purgeExpiredPendingDeletions(supabaseAdmin);
+      return res.status(200).json({ success: true, ...result });
     }
 
     // 2. Send Notification Action (Delegates to send handler)
