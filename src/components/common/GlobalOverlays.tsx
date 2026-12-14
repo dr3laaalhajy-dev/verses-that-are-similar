@@ -622,6 +622,14 @@ export const GlobalOverlays: React.FC = () => {
         occasions={app.upcomingOccasions || app.occasionsInfo}
         hijriDate={app.hijriDate}
         initialSelectedId={app.selectedOccasionId || app.nearestOccasion?.id}
+        onOpenMushafPage={(page) => {
+          app.setCurrentPage?.(page);
+          app.setIsPageModeActive?.(true);
+          app.setView?.('mushaf');
+        }}
+        onOpenAdhkar={() => {
+          app.setView?.('adhkar');
+        }}
       />
 
       <GooglePlayTesterModal

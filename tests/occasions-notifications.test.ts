@@ -114,6 +114,48 @@ describe('occasions engine and 1-day-before reminders', () => {
     const list = getUpcomingOccasions(15, new Date(2026, 11, 16));
     const matched = findOccasionByIdOrKey(list, 'thursday');
     assert.ok(matched && matched.id.startsWith('thursday-'));
+    assert.equal(list.length, 15);
+  });
+
+  test('formatOccasionShareMessage formats all sections in exact order with app URL for every occasion', async () => {
+    const {
+      getUpcomingOccasions,
+      formatOccasionShareMessage,
+    } = await import('../api/_lib/islamicOccasions.ts');
+
+    const occasions = getUpcomingOccasions(15, new Date(2026, 11, 14));
+    const laylatQadr = occasions.find((o) => o.id.startsWith('laylat-qadr-'));
+    assert.ok(laylatQadr);
+
+    const qadrMsg = formatOccasionShareMessage(laylatQadr, 'https://mateen-quran.vercel.app');
+    const orderedSections = [
+      laylatQadr.title,
+      laylatQadr.shortDescription,
+      'الدليل من السنة',
+      laylatQadr.hadith,
+      'فضل هذه المناسبة وثوابها:',
+      laylatQadr.virtue,
+      'كيف تغتنم هذا اليوم؟',
+      laylatQadr.recommendedActs[0],
+      `https://mateen-quran.vercel.app/occasions?id=${encodeURIComponent(laylatQadr.id)}`,
+    ];
+    let pos = 0;
+    for (const part of orderedSections) {
+      const idx = qadrMsg.indexOf(part, pos);
+      assert.ok(idx >= pos, `expected section "${part}" in order`);
+      pos = idx + part.length;
+    }
+
+    // Verify all 15 occasions produce complete messages ending with the app link
+    for (const occ of occasions) {
+      const msg = formatOccasionShareMessage(occ);
+      assert.ok(msg.includes(occ.title), occ.id);
+      assert.ok(msg.includes(occ.shortDescription), occ.id);
+      assert.ok(msg.includes('الدليل من السنة'), occ.id);
+      assert.ok(msg.includes('فضل هذه المناسبة وثوابها:'), occ.id);
+      assert.ok(msg.includes('كيف تغتنم هذا اليوم؟'), occ.id);
+      assert.ok(msg.includes(`https://mateen-quran.vercel.app/occasions?id=${encodeURIComponent(occ.id)}`), occ.id);
+    }
   });
 
   test('Thursday evening finds Friday sunan (daysRemaining=1)', async () => {
@@ -204,6 +246,21 @@ describe('IslamicOccasionsModal Settings-aligned redesign', () => {
     assert.ok(html.includes('border-[#e7e0cc]'));
     assert.ok(html.includes(`data-occasion-pill="${thursday.id}"`));
     assert.ok(html.includes('aria-pressed="true"'));
+    assert.ok(html.includes('data-occasion-share'));
+    assert.ok(html.includes('data-occasion-copy'));
+
+    const fridayHtml = renderToStaticMarkup(
+      React.createElement(IslamicOccasionsModal, {
+        isOpen: true,
+        onClose: () => {},
+        occasions,
+        hijriDate: getHijriDate(new Date(2026, 11, 14)),
+        initialSelectedId: 'friday',
+        onOpenMushafPage: () => {},
+      })
+    );
+    assert.ok(fridayHtml.includes('data-occasion-quick-action="kahf"'));
+    assert.ok(fridayHtml.includes('قراءة سورة الكهف في المصحف'));
   });
 });
 

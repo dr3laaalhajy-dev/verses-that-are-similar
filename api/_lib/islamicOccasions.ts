@@ -560,6 +560,32 @@ function buildUpcomingOccasionsFromBase(limit: number, baseUtcNoon: Date): Islam
     });
   }
 
+  // 15. شهر الله المحرم (1 محرم)
+  const nextMuharram = findNextHijriDate(1, 1, baseUtcNoon);
+  if (nextMuharram) {
+    occasions.push({
+      id: `muharram-${nextMuharram.hijri.year}`,
+      title: 'شهر الله المحرم وبداية العام الهجري',
+      categoryLabel: 'أفضل الصيام بعد رمضان',
+      timingBadge: formatBadge(nextMuharram.daysRemaining),
+      daysRemaining: nextMuharram.daysRemaining,
+      hijriDateText: `1 محرم ${nextMuharram.hijri.year} هـ`,
+      gregorianDateText: formatGregorianAr(nextMuharram.date),
+      shortDescription: 'أول الأشهر الحرم وأفضل شهر لصيام التطوع بعد رمضان',
+      virtue: 'شهر عظيم نسبه النبي ﷺ إلى الله تشريفاً له، وأخبر أن صيام التطوع فيه أفضل الصيام بعد شهر رمضان المبارك.',
+      hadith: '«أَفْضَلُ الصِّيَامِ بَعْدَ رَمَضَانَ، شَهْرُ اللهِ الْمُحَرَّمُ، وَأَفْضَلُ الصَّلَاةِ بَعْدَ الْفَرِيضَةِ، صَلَاةُ اللَّيْلِ»',
+      hadithSource: 'صحيح مسلم (1163)',
+      recommendedActs: [
+        'الإكثار من صيام التطوع خلال شهر الله المحرم',
+        'تعظيم الشهر الحرام باجتناب الظلم والمعاصي',
+        'الإقبال على قيام الليل والقرآن مع مطلع العام الهجري',
+        'الاستعداد لصيام يومي تاسوعاء وعاشوراء',
+      ],
+      type: 'annual_season',
+      iconType: 'moon',
+    });
+  }
+
   occasions.sort((a, b) => a.daysRemaining - b.daysRemaining);
   return occasions.slice(0, limit);
 }
@@ -654,4 +680,50 @@ export function formatOccasionReminderNotification(occ: IslamicOccasion): Occasi
     targetUrl: `/occasions?id=${encodeURIComponent(occ.id)}`,
     daysRemaining: occ.daysRemaining,
   };
+}
+
+export const DEFAULT_APP_PUBLIC_URL = 'https://mateen-quran.vercel.app';
+
+/**
+ * Formats a complete, structured Arabic share message for any Islamic occasion:
+ * Title -> Short description -> Hadith -> Virtue & reward -> Recommended acts -> App link.
+ */
+export function formatOccasionShareMessage(
+  occ: IslamicOccasion,
+  appBaseUrl: string = DEFAULT_APP_PUBLIC_URL
+): string {
+  const cleanBase = String(appBaseUrl || DEFAULT_APP_PUBLIC_URL).trim().replace(/\/+$/, '') || DEFAULT_APP_PUBLIC_URL;
+  const occasionUrl = `${cleanBase}/occasions?id=${encodeURIComponent(occ.id)}`;
+
+  const parts: string[] = [
+    occ.title,
+    occ.shortDescription,
+    `الموعد: ${occ.timingBadge} (${occ.hijriDateText})`,
+    '',
+    `الدليل من السنة (${occ.hadithSource}):`,
+    occ.hadith,
+  ];
+
+  if (occ.hadithExplanation) {
+    parts.push(`الفائدة: ${occ.hadithExplanation}`);
+  }
+
+  parts.push('', 'فضل هذه المناسبة وثوابها:', occ.virtue);
+
+  if (Array.isArray(occ.recommendedActs) && occ.recommendedActs.length > 0) {
+    parts.push('', 'كيف تغتنم هذا اليوم؟');
+    for (const act of occ.recommendedActs) {
+      parts.push(`• ${act}`);
+    }
+  }
+
+  parts.push(
+    '',
+    '«مَن دَلَّ على خيرٍ فله مثلُ أجرِ فاعله»',
+    '',
+    'تطبيق متين — مواسم الطاعات وسنن الأيام:',
+    occasionUrl
+  );
+
+  return parts.join('\n');
 }

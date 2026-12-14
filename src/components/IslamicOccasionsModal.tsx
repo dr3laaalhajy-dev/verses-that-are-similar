@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useId } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, Moon, Sunrise, Calendar, Sparkles, Heart, CheckCircle2,
-  Share2, Check, BookOpen, Clock, Bell
+  Share2, Check, BookOpen, Clock, Bell, Copy
 } from 'lucide-react';
 import {
   IslamicOccasion,
@@ -10,7 +10,10 @@ import {
   getUpcomingOccasions,
   getHijriDate,
   findOccasionByIdOrKey,
+  formatOccasionShareMessage,
+  DEFAULT_APP_PUBLIC_URL,
 } from '../services/IslamicOccasionsService';
+import { copyTextToClipboard } from '../lib/userPreferences';
 
 export interface IslamicOccasionsModalProps {
   isOpen: boolean;
@@ -18,6 +21,8 @@ export interface IslamicOccasionsModalProps {
   occasions?: IslamicOccasion[];
   hijriDate?: HijriDateInfo;
   initialSelectedId?: string | null;
+  onOpenMushafPage?: (page: number) => void;
+  onOpenAdhkar?: () => void;
 }
 
 const OCCASION_ICON_COLORS: Record<IslamicOccasion['type'], { bg: string; fg: string }> = {
@@ -35,6 +40,8 @@ export default function IslamicOccasionsModal({
   occasions,
   hijriDate,
   initialSelectedId,
+  onOpenMushafPage,
+  onOpenAdhkar,
 }: IslamicOccasionsModalProps) {
   const titleId = useId();
 
@@ -78,15 +85,46 @@ export default function IslamicOccasionsModal({
     return safeOccasions.find((o) => o.id === selectedId) || safeOccasions[0];
   }, [safeOccasions, selectedId]);
 
-  const handleShare = () => {
-    if (!currentOccasion) return;
-    const text = `مواسم الطاعات | ${currentOccasion.title}\nالموعد: ${currentOccasion.timingBadge} (${currentOccasion.hijriDateText})\n\nقال رسول الله ﷺ:\n${currentOccasion.hadith}\n[${currentOccasion.hadithSource}]\n\nفضلها: ${currentOccasion.virtue}\n\nتطبيق متين`;
+  const buildShareText = () => {
+    if (!currentOccasion) return '';
+    let baseUrl = DEFAULT_APP_PUBLIC_URL;
+    if (typeof window !== 'undefined') {
+      const origin = window.location.origin || '';
+      if (/^https?:\/\//i.test(origin) && !/localhost|127\.0\.0\.1/i.test(origin)) {
+        baseUrl = origin;
+      }
+    }
+    return formatOccasionShareMessage(currentOccasion, baseUrl);
+  };
 
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(text).catch(() => {});
+  const handleCopy = async () => {
+    const text = buildShareText();
+    if (!text) return;
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     }
+  };
+
+  const handleShare = async () => {
+    if (!currentOccasion) return;
+    const text = buildShareText();
+    if (!text) return;
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: currentOccasion.title,
+          text,
+        });
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+
+    await handleCopy();
   };
 
   const renderIcon = (type: IslamicOccasion['iconType'], className = 'w-5 h-5') => {
@@ -249,35 +287,98 @@ export default function IslamicOccasionsModal({
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={handleShare}
-                        data-occasion-share
-                        className="shrink-0 px-3 py-2 rounded-xl bg-[#faf8f2] hover:bg-[#f5f5f4] dark:bg-zinc-900 dark:hover:bg-zinc-800 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 text-[#065f46] dark:text-emerald-400 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-                        title="مشاركة الحديث وفضل المناسبة"
-                      >
-                        {copied ? (
-                          <>
-                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>تم النسخ</span>
-                          </>
-                        ) : (
-                          <>
-                            <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span className="hidden sm:inline">مشاركة ونشر الأجر</span>
-                            <span className="sm:hidden">مشاركة</span>
-                          </>
-                        )}
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={handleShare}
+                          data-occasion-share
+                          className="px-3 py-2 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                          title="مشاركة الرسالة كاملة مع رابط التطبيق"
+                        >
+                          <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>مشاركة</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCopy}
+                          data-occasion-copy
+                          aria-label={copied ? 'تم نسخ الرسالة' : 'نسخ الرسالة'}
+                          className="px-2.5 py-2 rounded-xl bg-[#faf8f2] hover:bg-[#f5f5f4] dark:bg-zinc-900 dark:hover:bg-zinc-800 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 text-[#065f46] dark:text-emerald-400 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                          title="نسخ رسالة المشاركة"
+                        >
+                          {copied ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>تم النسخ</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span className="hidden sm:inline">نسخ</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
 
                     <p className="text-xs text-[#57534e] dark:text-zinc-300 bg-[#faf8f2] dark:bg-zinc-900/60 border-[0.5px] border-[#efeae0] dark:border-zinc-800 rounded-xl px-3 py-2">
                       {currentOccasion.shortDescription}
                     </p>
 
-                    <div className="flex items-center gap-2 text-[11px] text-[#78716c] dark:text-zinc-400">
-                      <Bell className="w-3.5 h-3.5 text-[#065f46] dark:text-emerald-400 shrink-0" aria-hidden="true" />
-                      <span>يصلك تذكير آلي بفضل هذه المناسبة قبل موعدها بيوم واحد</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-[11px] text-[#78716c] dark:text-zinc-400">
+                        <Bell className="w-3.5 h-3.5 text-[#065f46] dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                        <span>يصلك تذكير آلي بفضل هذه المناسبة قبل موعدها بيوم واحد</span>
+                      </div>
+
+                      {currentOccasion.type === 'friday' && onOpenMushafPage && (
+                        <button
+                          type="button"
+                          data-occasion-quick-action="kahf"
+                          onClick={() => {
+                            onClose();
+                            onOpenMushafPage(293);
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-[#d1fae5]/70 hover:bg-[#d1fae5] dark:bg-emerald-950/60 text-[#065f46] dark:text-emerald-300 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>قراءة سورة الكهف في المصحف</span>
+                        </button>
+                      )}
+
+                      {(currentOccasion.id.startsWith('ramadan-') ||
+                        currentOccasion.id.startsWith('laylat-qadr-') ||
+                        currentOccasion.id.startsWith('shaban-')) &&
+                        onOpenMushafPage && (
+                          <button
+                            type="button"
+                            data-occasion-quick-action="mushaf"
+                            onClick={() => {
+                              onClose();
+                              onOpenMushafPage(1);
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-[#d1fae5]/70 hover:bg-[#d1fae5] dark:bg-emerald-950/60 text-[#065f46] dark:text-emerald-300 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>فتح المصحف الشريف</span>
+                          </button>
+                        )}
+
+                      {(currentOccasion.type === 'dhikr' || currentOccasion.id.startsWith('tashreeq-')) &&
+                        onOpenAdhkar && (
+                          <button
+                            type="button"
+                            data-occasion-quick-action="adhkar"
+                            onClick={() => {
+                              onClose();
+                              onOpenAdhkar();
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-[#fef3c7]/80 hover:bg-[#fef3c7] dark:bg-amber-950/60 text-[#92400e] dark:text-amber-300 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>فتح أذكار المسلم</span>
+                          </button>
+                        )}
                     </div>
                   </div>
 
