@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle, Check, Clock, Copy, Crown, KeyRound, Loader2, Pencil, RefreshCw, Shield,
-  ShieldCheck, ShieldOff, UserPlus, Users, X
+  ShieldCheck, ShieldOff, Trash2, UserPlus, Users, X
 } from 'lucide-react';
 
 export type GrantRole = 'ADMIN' | 'CO_FOUNDER';
@@ -131,9 +131,10 @@ interface CardProps {
   onEdit?: (admin: LinkedAdmin) => void;
   onRevoke?: (admin: LinkedAdmin) => void;
   onReactivate?: (admin: LinkedAdmin) => void;
+  onDelete?: (admin: LinkedAdmin) => void;
 }
 
-export function LinkedAdminCard({ admin, busy, now, onEdit, onRevoke, onReactivate }: CardProps) {
+export function LinkedAdminCard({ admin, busy, now, onEdit, onRevoke, onReactivate, onDelete }: CardProps) {
   const isFounder = admin.role === 'FOUNDER';
   const revoked = admin.revoked;
   const Icon = isFounder ? Crown : admin.role === 'CO_FOUNDER' ? Shield : Users;
@@ -179,6 +180,19 @@ export function LinkedAdminCard({ admin, busy, now, onEdit, onRevoke, onReactiva
           </div>
         </div>
         {busy && <Loader2 className="w-4 h-4 animate-spin text-[#78716c] shrink-0" />}
+        {!isFounder && (
+          <button
+            type="button"
+            data-action="delete"
+            disabled={busy}
+            onClick={() => onDelete?.(admin)}
+            title="حذف من قائمة المشرفين"
+            aria-label="حذف المشرف"
+            className="w-8 h-8 rounded-[10px] bg-[#fee2e2]/70 hover:bg-[#fee2e2] dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-[#b91c1c] dark:text-rose-300 border-[0.5px] border-[#fecaca] dark:border-rose-500/30 flex items-center justify-center shrink-0 transition-colors active:scale-95 disabled:opacity-40 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       {!isFounder && (
@@ -351,7 +365,7 @@ function ManageUsersSwitch({ checked, onChange }: { checked: boolean; onChange: 
 // The panel
 // ---------------------------------------------------------------------------
 
-type Confirming = { kind: 'revoke' | 'reactivate'; admin: LinkedAdmin } | null;
+type Confirming = { kind: 'revoke' | 'reactivate' | 'delete'; admin: LinkedAdmin } | null;
 
 export default function AdminPermissionsPanel({ token }: { token: string }) {
   const [admins, setAdmins] = useState<LinkedAdmin[]>([]);
@@ -483,6 +497,11 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
         await adminCall(token, 'POST', 'revoke-admin', { adminId: admin.adminId });
         setNotice(`تم سحب صلاحية ${labelOf(admin)}`);
         setConfirming(null);
+      } else if (kind === 'delete') {
+        await adminCall(token, 'POST', 'revoke-admin', { adminId: admin.adminId, remove: true });
+        setNotice(`تم سحب صلاحية ${labelOf(admin)} وحذف بطاقته`);
+        setAdmins((prev) => prev.filter((item) => item.adminId !== admin.adminId));
+        setConfirming(null);
       } else {
         const data = await adminCall(token, 'POST', 'reactivate-admin', { adminId: admin.adminId });
         setConfirming(null);
@@ -608,6 +627,7 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
                 onEdit={openEdit}
                 onRevoke={(admin) => { setDialogError(null); setConfirming({ kind: 'revoke', admin }); }}
                 onReactivate={(admin) => { setDialogError(null); setConfirming({ kind: 'reactivate', admin }); }}
+                onDelete={(admin) => { setDialogError(null); setConfirming({ kind: 'delete', admin }); }}
               />
             ))}
           </div>
@@ -657,18 +677,32 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
           <ModalShell label="تأكيد" onClose={busyId ? undefined : () => setConfirming(null)}>
             <div className="space-y-4">
               <div className="flex items-center gap-3 pl-8">
-                <div className={`w-[38px] h-[38px] rounded-[11px] flex items-center justify-center shrink-0 ${confirming.kind === 'revoke' ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'}`}>
-                  {confirming.kind === 'revoke' ? <ShieldOff className="w-[18px] h-[18px]" /> : <RefreshCw className="w-[18px] h-[18px]" />}
+                <div className={`w-[38px] h-[38px] rounded-[11px] flex items-center justify-center shrink-0 ${confirming.kind === 'reactivate' ? 'bg-[#d1fae5] text-[#065f46]' : 'bg-[#fee2e2] text-[#b91c1c]'}`}>
+                  {confirming.kind === 'delete' ? (
+                    <Trash2 className="w-[18px] h-[18px]" />
+                  ) : confirming.kind === 'revoke' ? (
+                    <ShieldOff className="w-[18px] h-[18px]" />
+                  ) : (
+                    <RefreshCw className="w-[18px] h-[18px]" />
+                  )}
                 </div>
                 <div className="min-w-0">
-                  <h4 className="font-bold text-[#1c1917] dark:text-regalGold-100 text-[15px]">{confirming.kind === 'revoke' ? 'سحب الصلاحية' : 'إعادة التفعيل'}</h4>
+                  <h4 className="font-bold text-[#1c1917] dark:text-regalGold-100 text-[15px]">
+                    {confirming.kind === 'delete'
+                      ? 'حذف المشرف'
+                      : confirming.kind === 'revoke'
+                        ? 'سحب الصلاحية'
+                        : 'إعادة التفعيل'}
+                  </h4>
                   <p className="text-[11px] text-[#78716c] truncate">{labelOf(confirming.admin)}</p>
                 </div>
               </div>
               <p className="text-xs sm:text-[13px] text-[#57534e] dark:text-regalGold-200 leading-relaxed">
-                {confirming.kind === 'revoke'
-                  ? 'سيفقد هذا الحساب الدخول إلى لوحة الإدارة فوراً، ويُلغى رمزه السري وأي رمز تفعيل لم يُستعمل.'
-                  : 'سيُلغى الرمز السري الحالي ويخرج من لوحة الإدارة، ويظهر لك رمز تفعيل جديد صالح لمدة 24 ساعة.'}
+                {confirming.kind === 'delete'
+                  ? 'ستُسحب صلاحية هذا الحساب من لوحة الإدارة فوراً وتُحذف بطاقته نهائياً من قائمة المشرفين والصلاحيات.'
+                  : confirming.kind === 'revoke'
+                    ? 'سيفقد هذا الحساب الدخول إلى لوحة الإدارة فوراً، ويُلغى رمزه السري وأي رمز تفعيل لم يُستعمل، وتبقى بطاقته في القائمة بحالة مسحوب.'
+                    : 'سيُلغى الرمز السري الحالي ويخرج من لوحة الإدارة، ويظهر لك رمز تفعيل جديد صالح لمدة 24 ساعة.'}
               </p>
               {dialogError && <p role="alert" className="text-xs font-medium text-[#b91c1c]">{dialogError}</p>}
               <div className="grid grid-cols-2 gap-2">
@@ -685,11 +719,11 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
                   onClick={runConfirmed}
                   disabled={busyId !== null}
                   className={`py-2.5 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer ${
-                    confirming.kind === 'revoke' ? 'bg-[#b91c1c] hover:bg-[#991b1b]' : 'bg-[#064e3b] hover:bg-[#053e2f]'
+                    confirming.kind === 'reactivate' ? 'bg-[#064e3b] hover:bg-[#053e2f]' : 'bg-[#b91c1c] hover:bg-[#991b1b]'
                   }`}
                 >
                   {busyId !== null && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {confirming.kind === 'revoke' ? 'سحب' : 'إعادة التفعيل'}
+                  {confirming.kind === 'delete' ? 'حذف نهائياً' : confirming.kind === 'revoke' ? 'سحب' : 'إعادة التفعيل'}
                 </button>
               </div>
             </div>

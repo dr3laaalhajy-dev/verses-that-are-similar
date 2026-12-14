@@ -418,7 +418,7 @@ async function handleGrantAdmin(req: VercelRequest, res: VercelResponse, founder
   }
 }
 
-/** POST ?action=revoke-admin { adminId } (founder). */
+/** POST ?action=revoke-admin { adminId, remove? } (founder). */
 async function handleRevokeAdmin(req: VercelRequest, res: VercelResponse, founder: { id: number }) {
   try {
     const target = await findAdminById(Number(req.body?.adminId));
@@ -437,10 +437,20 @@ async function handleRevokeAdmin(req: VercelRequest, res: VercelResponse, founde
       })
       .eq('id', target.id);
     if (error) throw error;
+
+    if (req.body?.remove === true) {
+      const { error: deleteErr } = await supabaseAdmin
+        .from('admins')
+        .delete()
+        .eq('id', target.id);
+      if (deleteErr) throw deleteErr;
+      return res.status(200).json({ success: true, adminId: Number(target.id), deleted: true });
+    }
+
     return res.status(200).json({ success: true, adminId: Number(target.id) });
   } catch (error: any) {
     console.error(`[admin] revoke failed (code ${String(error?.code || 'exception')})`);
-    return res.status(500).json({ message: 'فشل سحب الصلاحية' });
+    return res.status(500).json({ message: req.body?.remove === true ? 'فشل حذف المشرف' : 'فشل سحب الصلاحية' });
   }
 }
 

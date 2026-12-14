@@ -54,7 +54,7 @@ describe('linked admin card', () => {
     assert.match(t, /مساعد مؤسس/);
     assert.match(t, /بانتظار التفعيل · ينتهي خلال 2 ساعة/);
     assert.match(t, /إدارة المستخدمين/);
-    for (const a of ['edit', 'revoke', 'reactivate']) assert.match(h, new RegExp(`data-action="${a}"`));
+    for (const a of ['edit', 'revoke', 'reactivate', 'delete']) assert.match(h, new RegExp(`data-action="${a}"`));
   });
   test('pending with an expired code says so', () => {
     assert.match(text(html(React.createElement(LinkedAdminCard, { admin: linked(), now: NOW }))), /انتهى الرمز/);
@@ -65,6 +65,7 @@ describe('linked admin card', () => {
     assert.match(revoked, /data-status="revoked"/);
     assert.doesNotMatch(revoked, /data-action="edit"|data-action="revoke"/);
     assert.match(revoked, /data-action="reactivate"/);
+    assert.match(revoked, /data-action="delete"/);
   });
   test('the founder: no buttons, no status', () => {
     const h = html(React.createElement(LinkedAdminCard, { admin: linked({ role: 'FOUNDER', activated: true }) }));

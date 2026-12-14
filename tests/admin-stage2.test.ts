@@ -316,6 +316,18 @@ describe('revoke-admin and reactivate-admin', () => {
     assert.equal((await playerLogin('pin-player-2')).statusCode, 401);
     assert.deepEqual((await call('GET', 'status', { auth: P2 })).body, { admin: false });
   });
+  test('revoke with remove:true revokes and deletes the row from admins and linked-admins', async () => {
+    const id = await activeAdmin();
+    const r = await founderCall('POST', 'revoke-admin', { adminId: id, remove: true });
+    assert.equal(r.statusCode, 200);
+    assert.deepEqual(r.body, { success: true, adminId: id, deleted: true });
+    assert.equal(adminRow(60), undefined);
+    assert.equal((await playerLogin('pin-player-2')).statusCode, 401);
+    assert.deepEqual((await call('GET', 'status', { auth: P2 })).body, { admin: false });
+    const listed = (await founderCall('GET', 'linked-admins')).body.admins.some((a: Row) => a.adminId === id);
+    assert.equal(listed, false);
+    assert.equal((await founderCall('POST', 'revoke-admin', { adminId: 5, remove: true })).statusCode, 403);
+  });
   test('revoke refused: the founder, himself, not found', async () => {
     assert.equal((await founderCall('POST', 'revoke-admin', { adminId: 5 })).statusCode, 403);
     assert.equal((await founderCall('POST', 'revoke-admin', { adminId: 999 })).statusCode, 404);
