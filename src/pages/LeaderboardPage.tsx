@@ -127,29 +127,29 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
   };
 
   const renderMetricPills = (points: number, trophies: number, playerStreak: number, compact = false) => (
-    <div className={`flex items-center gap-1 sm:gap-1.5 shrink-0 ${compact ? 'flex-wrap justify-center' : ''}`}>
+    <div className={`flex items-center gap-1 sm:gap-1.5 shrink-0 ${compact ? 'justify-center' : ''}`}>
       <span
         title="النقاط الإجمالية"
-        className="inline-flex items-center gap-1 px-2 py-1 rounded-[9px] bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-500/25 text-[#92400e] dark:text-amber-300"
+        className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-[7px] sm:rounded-[9px] bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-500/25 text-[#92400e] dark:text-amber-300"
       >
-        <Star className="w-3 h-3 fill-current shrink-0" aria-hidden="true" />
-        <span className="font-bold text-[11px] sm:text-xs tabular-nums">{points}</span>
+        <Star className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-current shrink-0" aria-hidden="true" />
+        <span className="font-bold text-[10px] sm:text-xs tabular-nums">{points}</span>
       </span>
 
       <span
         title="عدد الكؤوس من التحديات الجماعية"
-        className="inline-flex items-center gap-1 px-2 py-1 rounded-[9px] bg-[#fef9c3] dark:bg-yellow-500/15 border-[0.5px] border-[#fde047] dark:border-yellow-500/25 text-[#854d0e] dark:text-yellow-300"
+        className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-[7px] sm:rounded-[9px] bg-[#fef9c3] dark:bg-yellow-500/15 border-[0.5px] border-[#fde047] dark:border-yellow-500/25 text-[#854d0e] dark:text-yellow-300"
       >
-        <Trophy className="w-3 h-3 shrink-0" aria-hidden="true" />
-        <span className="font-bold text-[11px] sm:text-xs tabular-nums">{trophies}</span>
+        <Trophy className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" aria-hidden="true" />
+        <span className="font-bold text-[10px] sm:text-xs tabular-nums">{trophies}</span>
       </span>
 
       <span
         title="عدد الشعلات / أيام حل التحدي اليومي المتتالية"
-        className="inline-flex items-center gap-1 px-2 py-1 rounded-[9px] bg-[#ffedd5] dark:bg-orange-500/15 border-[0.5px] border-[#fed7aa] dark:border-orange-500/25 text-[#9a3412] dark:text-orange-300"
+        className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-[7px] sm:rounded-[9px] bg-[#ffedd5] dark:bg-orange-500/15 border-[0.5px] border-[#fed7aa] dark:border-orange-500/25 text-[#9a3412] dark:text-orange-300"
       >
-        <Flame className="w-3 h-3 fill-current shrink-0" aria-hidden="true" />
-        <span className="font-bold text-[11px] sm:text-xs tabular-nums">{playerStreak}</span>
+        <Flame className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-current shrink-0" aria-hidden="true" />
+        <span className="font-bold text-[10px] sm:text-xs tabular-nums">{playerStreak}</span>
       </span>
     </div>
   );
@@ -181,50 +181,49 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -12 }}
-      className="w-full max-w-3xl mx-auto pt-3 pb-28 sm:pb-36 px-1 sm:px-2 text-right text-[#1c1917] dark:text-regalGold-100 space-y-3.5"
+      className="w-full max-w-3xl mx-auto pt-2.5 pb-28 sm:pb-36 px-1 sm:px-2 text-right text-[#1c1917] dark:text-regalGold-100 space-y-3"
       dir="rtl"
     >
-      {/* 1. Settings-Aligned Header Card */}
-      <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-3.5 sm:p-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-[13px] bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-400/25 text-[#92400e] dark:text-amber-300 flex items-center justify-center shrink-0">
-            <Trophy className="w-5 h-5" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-lg sm:text-xl font-bold text-[#1c1917] dark:text-regalGold-100 text-balance">
-                لوحة المتصدرين
-              </h2>
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-lg bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 whitespace-nowrap">
-                أفضل ١٠ متصدرين
-              </span>
+      {/* 1. Settings-Aligned Compact Header Card */}
+      <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 px-3 py-2.5 sm:px-4 sm:py-3">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2.5 flex-nowrap">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] sm:rounded-[11px] bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-400/25 text-[#92400e] dark:text-amber-300 flex items-center justify-center shrink-0">
+              <Trophy className="w-4 h-4 sm:w-[18px] sm:h-[18px]" aria-hidden="true" />
             </div>
-            <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5 leading-relaxed">
-              الترتيب العام لأفضل المتنافسين في متين
-            </p>
+            <h2 className="text-[14px] sm:text-lg font-bold text-[#1c1917] dark:text-regalGold-100 whitespace-nowrap truncate">
+              لوحة المتصدرين
+            </h2>
+            <span className="inline-flex items-center text-[10px] sm:text-[11px] font-medium px-1.5 sm:px-2 py-0.5 rounded-md sm:rounded-lg bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 whitespace-nowrap shrink-0">
+              أفضل ١٠ متصدرين
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <GuideButton topicId="points" />
+            <button
+              onClick={() => syncLeaderboard()}
+              disabled={isSyncing}
+              type="button"
+              title="تحديث القائمة"
+              aria-label="تحديث القائمة"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800 hover:text-[#064e3b] dark:hover:text-holyEmerald-400 flex items-center justify-center transition-colors active:scale-95 cursor-pointer disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
+            >
+              <RotateCcw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden="true" />
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <GuideButton topicId="points" />
-          <button
-            onClick={() => syncLeaderboard()}
-            disabled={isSyncing}
-            type="button"
-            title="تحديث القائمة"
-            aria-label="تحديث القائمة"
-            className="w-9 h-9 rounded-full bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800 hover:text-[#064e3b] dark:hover:text-holyEmerald-400 flex items-center justify-center transition-colors active:scale-95 cursor-pointer disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
-          >
-            <RotateCcw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden="true" />
-          </button>
-        </div>
+        <p className="text-[11px] sm:text-xs text-[#78716c] dark:text-regalGold-300/75 mt-2 pt-1.5 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 leading-relaxed">
+          الترتيب العام لأفضل المتنافسين في متين
+        </p>
       </div>
 
       {/* 2. Summary & Legend Grouped Card */}
       <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
-        <div className="px-3.5 py-2.5 sm:px-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs text-[#78716c] dark:text-regalGold-300/80">
-            <span className="w-7 h-7 rounded-[9px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 flex items-center justify-center shrink-0">
+        <div className="px-3 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[11px] sm:text-xs text-[#78716c] dark:text-regalGold-300/80">
+            <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-[8px] sm:rounded-[9px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 flex items-center justify-center shrink-0">
               <Users className="w-3.5 h-3.5" aria-hidden="true" />
             </span>
             <span>
@@ -237,7 +236,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
           </div>
 
           {playerName && (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[10px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[11px] flex-wrap">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-[9px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[11px] flex-wrap">
               <span className="text-[#78716c] dark:text-regalGold-300/75">
                 حسابك: <strong className="font-bold text-[#1c1917] dark:text-regalGold-100">{playerName}</strong>
               </span>
@@ -249,46 +248,51 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
           )}
         </div>
 
-        <div className="px-3.5 py-2 sm:px-4 bg-[#faf8f2]/70 dark:bg-obsidian-850/60 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <span className="text-[#78716c] dark:text-regalGold-300/75 font-medium">مؤشرات الترتيب:</span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[8px] bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 font-medium">
-              <Star className="w-3 h-3 fill-current" aria-hidden="true" />
+        <div className="px-3 py-1.5 sm:px-4 bg-[#faf8f2]/70 dark:bg-obsidian-850/60 flex items-center justify-between gap-2 text-[10px] sm:text-[11px]">
+          <span className="text-[#78716c] dark:text-regalGold-300/75 font-medium shrink-0">مؤشرات الترتيب:</span>
+          <div className="flex items-center gap-1 sm:gap-1.5">
+            <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-[7px] bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 font-medium">
+              <Star className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-current" aria-hidden="true" />
               <span>النقاط</span>
             </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[8px] bg-[#fef9c3] dark:bg-yellow-500/15 text-[#854d0e] dark:text-yellow-300 font-medium">
-              <Trophy className="w-3 h-3" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-[7px] bg-[#fef9c3] dark:bg-yellow-500/15 text-[#854d0e] dark:text-yellow-300 font-medium">
+              <Trophy className="w-2.5 h-2.5 sm:w-3 sm:h-3" aria-hidden="true" />
               <span>الكؤوس</span>
             </span>
             <span
               title="عدد الشعلات / أيام حل التحدي اليومي المتتالية"
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[8px] bg-[#ffedd5] dark:bg-orange-500/15 text-[#9a3412] dark:text-orange-300 font-medium"
+              className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-[7px] bg-[#ffedd5] dark:bg-orange-500/15 text-[#9a3412] dark:text-orange-300 font-medium"
             >
-              <Flame className="w-3 h-3 fill-current" aria-hidden="true" />
+              <Flame className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-current" aria-hidden="true" />
               <span>الشعلات</span>
             </span>
           </div>
         </div>
       </div>
 
-      {/* 3. Leaderboard Content */}
+      {/* 3. Quranic Verse above Top 3 */}
+      <p className="text-center quran-text text-sm sm:text-base text-[#78716c] dark:text-regalGold-300/80 pt-0.5 leading-relaxed">
+        ﴿وَفِي ذَٰلِكَ فَلْيَتَنَافَسِ الْمُتَنَافِسُونَ﴾
+      </p>
+
+      {/* 4. Leaderboard Content */}
       {isSyncing && leaderboard.length === 0 ? (
-        <div className="text-center py-12 bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+        <div className="text-center py-10 bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
           <div className="w-8 h-8 border-2 border-[#064e3b] dark:border-holyEmerald-400 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
           <p className="text-[#78716c] dark:text-regalGold-300/80 font-medium text-xs sm:text-sm">
             جاري جلب قائمة الأبطال والمتصدرين...
           </p>
         </div>
       ) : leaderboard.length === 0 ? (
-        <div className="text-center py-12 bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+        <div className="text-center py-10 bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
           <Sparkles className="w-9 h-9 text-[#a8a29e] dark:text-regalGold-300/50 mx-auto mb-2.5" aria-hidden="true" />
           <p className="text-[#78716c] dark:text-regalGold-300/80 font-medium text-xs sm:text-sm">
             كن أول من يسجل اسمه ويتصدر القائمة!
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {/* Podium Section: Top 3 (stacked compact rows on mobile, 3-column podium cards on iPad & Desktop) */}
+        <div className="space-y-3.5">
+          {/* Podium Section: Top 3 (compact horizontal rows on mobile, 3-column podium cards on iPad & Desktop) */}
           <div>
             <div className="text-xs text-[#78716c] dark:text-regalGold-300/75 mb-1.5 mx-1.5">
               المراكز الأولى
@@ -313,7 +317,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: index * 0.04 }}
                     onClick={() => onOpenPlayerProfile?.(player)}
-                    className={`w-full text-right sm:text-center rounded-[18px] border-[0.5px] p-3 sm:p-3.5 transition-colors cursor-pointer flex flex-row sm:flex-col items-center justify-between sm:justify-center gap-2.5 min-h-[56px] hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2 ${
+                    className={`w-full text-right sm:text-center rounded-[16px] sm:rounded-[18px] border-[0.5px] px-3 py-2 sm:p-3.5 transition-colors cursor-pointer flex flex-row sm:flex-col items-center justify-between sm:justify-center gap-2 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2 ${
                       index === 0
                         ? 'bg-[#fffdf7] dark:bg-obsidian-900 border-[#d97706]/40 dark:border-amber-500/35'
                         : 'bg-white dark:bg-obsidian-900 border-[#e7e0cc] dark:border-regalGold-500/20'
@@ -324,16 +328,16 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
                     }`}
                   >
                     {/* Right/Top identity block */}
-                    <div className="flex flex-row sm:flex-col items-center gap-2.5 sm:gap-2 min-w-0 flex-1 sm:flex-none w-full sm:w-auto">
-                      <div className="flex items-center gap-2 sm:justify-center shrink-0">
+                    <div className="flex flex-row sm:flex-col items-center gap-2 sm:gap-2 min-w-0 flex-1 sm:flex-none w-full sm:w-auto">
+                      <div className="flex items-center gap-1.5 sm:gap-2 sm:justify-center shrink-0">
                         {renderRankBadge(index)}
                         {renderAvatarWithFrame(player, isCurrentPlayer, 'md')}
                       </div>
 
                       <div className="min-w-0 text-right sm:text-center">
-                        <div className="flex items-center sm:justify-center gap-1.5 flex-wrap">
+                        <div className="flex items-center sm:justify-center gap-1 flex-wrap">
                           <span
-                            className={`font-bold text-xs sm:text-sm leading-snug truncate max-w-[130px] sm:max-w-[165px] ${
+                            className={`font-bold text-xs sm:text-sm leading-snug truncate max-w-[115px] sm:max-w-[165px] ${
                               isPlayerElite && !customColor
                                 ? `text-transparent bg-clip-text bg-gradient-to-r ${style.textColor}`
                                 : 'text-[#1c1917] dark:text-regalGold-100'
@@ -343,13 +347,13 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
                             {player.name}
                           </span>
                           {isCurrentPlayer && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#064e3b] dark:bg-holyEmerald-600 text-white shrink-0">
+                            <span className="text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#064e3b] dark:bg-holyEmerald-600 text-white shrink-0">
                               أنت
                             </span>
                           )}
                         </div>
                         {player.username && (
-                          <div className="text-[10px] text-[#a8a29e] dark:text-regalGold-300/60 truncate mt-0.5">
+                          <div className="text-[10px] text-[#a8a29e] dark:text-regalGold-300/60 truncate">
                             @{player.username.replace(/^@+/, '')}
                           </div>
                         )}
@@ -393,7 +397,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
                       animate={{ opacity: 1 }}
                       transition={{ delay: Math.min(index * 0.025, 0.25) }}
                       onClick={() => onOpenPlayerProfile?.(player)}
-                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3 text-right transition-colors cursor-pointer min-h-[52px] hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#064e3b] ${
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5 text-right transition-colors cursor-pointer min-h-[48px] hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#064e3b] ${
                         isCurrentPlayer ? 'bg-[#d1fae5]/25 dark:bg-holyEmerald-500/10' : ''
                       }`}
                     >
@@ -414,13 +418,13 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
                               {player.name}
                             </span>
                             {isCurrentPlayer && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#064e3b] dark:bg-holyEmerald-600 text-white shrink-0">
+                              <span className="text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#064e3b] dark:bg-holyEmerald-600 text-white shrink-0">
                                 أنت
                               </span>
                             )}
                           </div>
                           {player.username && (
-                            <div className="text-[10px] text-[#a8a29e] dark:text-regalGold-300/60 truncate mt-0.5">
+                            <div className="text-[10px] text-[#a8a29e] dark:text-regalGold-300/60 truncate">
                               @{player.username.replace(/^@+/, '')}
                             </div>
                           )}
@@ -436,11 +440,6 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
           )}
         </div>
       )}
-
-      {/* 4. Closing Quranic Verse */}
-      <p className="text-center quran-text text-sm sm:text-base text-[#78716c] dark:text-regalGold-300/80 pt-2 leading-relaxed">
-        ﴿وَفِي ذَٰلِكَ فَلْيَتَنَافَسِ الْمُتَنَافِسُونَ﴾
-      </p>
     </motion.div>
   );
 };
