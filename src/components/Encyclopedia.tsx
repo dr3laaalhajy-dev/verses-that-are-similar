@@ -46,6 +46,9 @@ function surahRevelationLabel(type?: string): string {
   return type === 'medinan' ? 'مدنية' : 'مكية';
 }
 
+const QURANPEDIA_EMBED_ORIGIN = 'https://api.quranpedia.net';
+const DEFAULT_IFRAME_HEIGHT = 780;
+
 const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false }) => {
   const isNative = Capacitor.isNativePlatform();
 
@@ -54,6 +57,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
   const [activeType, setActiveType] = useState<string>('similar');
   const [isLoadingIframe, setIsLoadingIframe] = useState<boolean>(true);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
+  const [iframeHeight, setIframeHeight] = useState<number>(DEFAULT_IFRAME_HEIGHT);
 
   // Searchable Surah picker state
   const [isSurahMenuOpen, setIsSurahMenuOpen] = useState<boolean>(false);
@@ -66,6 +70,27 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
   const currentVerse = currentSurah?.verses?.find((v: any) => Number(v.id) === selectedAyahNumber) || currentSurah?.verses?.[0];
   const activeOption = SECTION_OPTIONS.find((opt) => opt.id === activeType) || SECTION_OPTIONS[0];
   const ActiveContentIcon = activeOption.icon;
+
+  // Listen to QuranPedia's ResizeObserver postMessage so Search Controls, full Ayah, and QuranPedia scroll together seamlessly
+  useEffect(() => {
+    const handleEmbedMessage = (event: MessageEvent) => {
+      if (event.origin !== QURANPEDIA_EMBED_ORIGIN) return;
+      const payload = event.data;
+      if (
+        payload &&
+        typeof payload === 'object' &&
+        payload.source === 'quranpedia-embed' &&
+        payload.type === 'resize'
+      ) {
+        const nextHeight = Number(payload.height);
+        if (Number.isFinite(nextHeight) && nextHeight > 0) {
+          setIframeHeight(Math.max(520, Math.ceil(nextHeight) + 16));
+        }
+      }
+    };
+    window.addEventListener('message', handleEmbedMessage);
+    return () => window.removeEventListener('message', handleEmbedMessage);
+  }, []);
 
   const filteredSurahs = useMemo(() => {
     const raw = surahSearch.trim();
@@ -111,6 +136,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
     setSelectedSurahId(clampedSurah);
     setSelectedAyahNumber(1);
     setIsLoadingIframe(true);
+    setIframeHeight(DEFAULT_IFRAME_HEIGHT);
     setIsSurahMenuOpen(false);
     setSurahSearch('');
   };
@@ -119,15 +145,18 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
     const clamped = Math.max(1, Math.min(maxAyahs, newAyah));
     setSelectedAyahNumber(clamped);
     setIsLoadingIframe(true);
+    setIframeHeight(DEFAULT_IFRAME_HEIGHT);
   };
 
   const handleContentTypeChange = (newType: string) => {
     setActiveType(newType);
     setIsLoadingIframe(true);
+    setIframeHeight(DEFAULT_IFRAME_HEIGHT);
   };
 
   const handleReloadEmbed = () => {
     setIsLoadingIframe(true);
+    setIframeHeight(DEFAULT_IFRAME_HEIGHT);
     setReloadNonce((n) => n + 1);
   };
 
@@ -156,10 +185,10 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
       className="w-full flex-1 min-h-0 flex flex-col overflow-hidden text-[#1c1917] dark:text-regalGold-100 transition-colors"
       dir="rtl"
     >
-      {/* Top Bar + Controls + Embed sharing exact same responsive width; scroll happens ONLY inside the iframe */}
-      <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-2.5 sm:pt-3 pb-2 flex-1 min-h-0 flex flex-col gap-2 sm:gap-2.5">
+      {/* Fixed Encyclopedia Title Card */}
+      <div className="shrink-0 w-full max-w-5xl mx-auto px-3 sm:px-6 pt-2.5 sm:pt-3 pb-2">
         <div
-          className={`shrink-0 p-2.5 sm:p-3.5 rounded-[18px] border-[0.5px] flex items-center justify-between gap-2 transition-colors ${
+          className={`p-2.5 sm:p-3.5 rounded-[18px] border-[0.5px] flex items-center justify-between gap-2 transition-colors ${
             darkMode
               ? 'bg-obsidian-900 border-regalGold-500/20'
               : 'bg-white border-[#e7e0cc]'
@@ -239,16 +268,20 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
             </button>
           </div>
         </div>
+      </div>
 
-        {/* Search Controls */}
-        <section
-          aria-label="أدوات البحث في الموسوعة"
-          className={`shrink-0 p-2.5 sm:p-3.5 rounded-[18px] border-[0.5px] transition-colors ${
-            darkMode
-              ? 'bg-obsidian-900 border-regalGold-500/20'
-              : 'bg-white border-[#e7e0cc]'
-          }`}
-        >
+      {/* Unified Scroll Area: Search Controls + Full Unclipped Tafsir Ayah + QuranPedia scroll together */}
+      <div className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-clip">
+        <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 pb-4 space-y-2.5">
+          {/* Search Controls */}
+          <section
+            aria-label="أدوات البحث في الموسوعة"
+            className={`p-2.5 sm:p-3.5 rounded-[18px] border-[0.5px] transition-colors ${
+              darkMode
+                ? 'bg-obsidian-900 border-regalGold-500/20'
+                : 'bg-white border-[#e7e0cc]'
+            }`}
+          >
           <div className="grid grid-cols-12 gap-2 sm:gap-3 items-end">
             {/* 1. Surah Selector (Enhanced Display & Searchable Dropdown) */}
             <div className="col-span-12 md:col-span-5 flex flex-col gap-1 relative" ref={surahPickerRef}>
@@ -554,53 +587,53 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
           </div>
         </section>
 
-        {/* Show the Ayah text only in Tafsir because QuranPedia omits the Ayah text in tafsir view */}
-        {activeType === 'tafsir' && currentVerse?.text && (
-          <p
-            aria-label="نص الآية للتفسير"
-            className={`shrink-0 max-h-28 overflow-y-auto font-quran text-base sm:text-xl leading-loose px-3.5 py-2.5 rounded-[18px] border-[0.5px] transition-colors ${
-              darkMode
-                ? 'bg-obsidian-900 border-regalGold-500/20 text-regalGold-100'
-                : 'bg-white border-[#e7e0cc] text-[#1c1917]'
-            }`}
-          >
-            ﴿{currentVerse.text}﴾
-          </p>
-        )}
-
-        {/* Open QuranPedia Frame: full card width on desktop & mobile, viewport-fitted so scroll is strictly internal */}
-        <div className="relative flex-1 min-h-0 w-full min-w-0">
-          {isLoadingIframe && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 backdrop-blur-xs">
-              <div className="w-10 h-10 border-4 border-[#064e3b] dark:border-emerald-400 border-t-transparent rounded-full animate-spin" />
-              <p
-                className={`text-xs sm:text-sm font-bold ${
-                  darkMode ? 'text-emerald-300' : 'text-[#064e3b]'
-                }`}
-              >
-                جاري تحميل {activeOption.label} — سورة {currentSurah.name}...
-              </p>
-            </div>
+          {/* Show full Ayah without clipping only in Tafsir because QuranPedia omits the Ayah text in tafsir view */}
+          {activeType === 'tafsir' && currentVerse?.text && (
+            <p
+              aria-label="نص الآية للتفسير"
+              className={`font-quran text-base sm:text-xl leading-loose px-3.5 py-2.5 rounded-[18px] border-[0.5px] transition-colors ${
+                darkMode
+                  ? 'bg-obsidian-900 border-regalGold-500/20 text-regalGold-100'
+                  : 'bg-white border-[#e7e0cc] text-[#1c1917]'
+              }`}
+            >
+              ﴿{currentVerse.text}﴾
+            </p>
           )}
 
-          <iframe
-            key={`${embedUrl}&reload=${reloadNonce}`}
-            src={embedUrl}
-            aria-label={`موسوعة المتشابهات - سورة ${currentSurah.name} آية ${selectedAyahNumber}`}
-            width="100%"
-            height="100%"
-            scrolling="yes"
-            style={{
-              width: '100%',
-              minWidth: '100%',
-              maxWidth: '100%',
-              height: '100%',
-              display: 'block',
-              border: 0,
-            }}
-            onLoad={() => setIsLoadingIframe(false)}
-            allow="fullscreen"
-          />
+          {/* Open QuranPedia Frame: full card width on desktop & mobile, expands dynamically with unified scroll */}
+          <div className="relative w-full min-w-0">
+            {isLoadingIframe && (
+              <div className="absolute inset-x-0 top-0 h-[420px] z-10 flex flex-col items-center justify-center gap-3 backdrop-blur-xs">
+                <div className="w-10 h-10 border-4 border-[#064e3b] dark:border-emerald-400 border-t-transparent rounded-full animate-spin" />
+                <p
+                  className={`text-xs sm:text-sm font-bold ${
+                    darkMode ? 'text-emerald-300' : 'text-[#064e3b]'
+                  }`}
+                >
+                  جاري تحميل {activeOption.label} — سورة {currentSurah.name}...
+                </p>
+              </div>
+            )}
+
+            <iframe
+              key={`${embedUrl}&reload=${reloadNonce}`}
+              src={embedUrl}
+              aria-label={`موسوعة المتشابهات - سورة ${currentSurah.name} آية ${selectedAyahNumber}`}
+              width="100%"
+              scrolling="auto"
+              style={{
+                width: '100%',
+                minWidth: '100%',
+                maxWidth: '100%',
+                height: `${iframeHeight}px`,
+                display: 'block',
+                border: 0,
+              }}
+              onLoad={() => setIsLoadingIframe(false)}
+              allow="fullscreen"
+            />
+          </div>
         </div>
       </div>
     </div>

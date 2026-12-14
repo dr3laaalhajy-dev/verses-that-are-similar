@@ -40,9 +40,12 @@ describe('Encyclopedia UI redesign', () => {
     assert.match(src, /formatAyahCount/);
     assert.doesNotMatch(src, /تفاصيل السورة والآية المختارة/);
     assert.match(src, /activeType === 'tafsir' && currentVerse\?\.text/);
-    assert.match(src, /scrolling="yes"/);
+    assert.doesNotMatch(src, /aria-label="نص الآية للتفسير"[\s\S]{0,120}max-h-/);
+    assert.match(src, /source === 'quranpedia-embed' &&/);
+    assert.match(src, /scrolling="auto"/);
     assert.match(src, /width="100%"/);
     assert.match(src, /minWidth: '100%'/);
+    assert.match(src, /flex-1 min-h-0 w-full overflow-y-auto/);
     assert.doesNotMatch(src, /min-h-screen overflow-y-auto/);
     assert.doesNotMatch(src, /rounded-\[20px\] border overflow-hidden/);
     assert.match(src, /max-w-5xl mx-auto px-3 sm:px-6[\s\S]*<iframe/);
