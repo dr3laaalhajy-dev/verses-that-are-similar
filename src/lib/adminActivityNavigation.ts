@@ -8,6 +8,7 @@ export type AdminNavTab =
   | 'users'
   | 'testers'
   | 'app_update'
+  | 'whats_new'
   | 'notifications'
   | 'reports'
   | 'ratings'
@@ -124,7 +125,7 @@ export function resolveActivityNavigationTarget(
       };
     case 'whats_new':
       return {
-        tab: 'app_update',
+        tab: 'whats_new',
         targetId,
         highlightSelector: escapedId ? `[data-whats-new-album="${escapedId}"]` : null,
       };

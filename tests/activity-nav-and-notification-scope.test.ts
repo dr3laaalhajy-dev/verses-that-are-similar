@@ -230,7 +230,7 @@ describe('Founder Activity Log navigation & 3s highlight', () => {
     );
     assert.deepEqual(
       resolveActivityNavigationTarget({ targetType: 'whats_new', targetId: 'upd-3' }),
-      { tab: 'app_update', targetId: 'upd-3', highlightSelector: '[data-whats-new-album="upd-3"]' }
+      { tab: 'whats_new', targetId: 'upd-3', highlightSelector: '[data-whats-new-album="upd-3"]' }
     );
   });
 

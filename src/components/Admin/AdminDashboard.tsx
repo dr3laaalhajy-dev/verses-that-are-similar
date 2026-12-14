@@ -628,7 +628,7 @@ export default function AdminDashboard({
   onBackHome 
 }: AdminDashboardProps) {
   const [challenges, setChallenges] = useState<Challenge[]>([]);
-  const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'notifications' | 'reports' | 'ratings' | 'activity'>('STANDARD');
+  const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'whats_new' | 'notifications' | 'reports' | 'ratings' | 'activity'>('STANDARD');
   // New player reports (badge on the reports tab): read once per token, then kept by ReportsPanel.
   const [reportsNewCount, setReportsNewCount] = useState(0);
   // New app ratings (badge on the ratings tab): read once per token, then kept by RatingsPanel.
@@ -779,6 +779,7 @@ export default function AdminDashboard({
   const canManageUsersTab = isCurrentUserFounder || (isCurrentUserCoFounder && !!activeCanManageUsers);
   const canManageTestersTab = isCurrentUserFounder;
   const canManageAppUpdateTab = isCurrentUserFounder;
+  const canManageWhatsNewTab = isCurrentUserFounder;
   const canSeeActivityLogTab = isCurrentUserFounder;
   const canSeeSystemSection = isCurrentUserFounder || isCurrentUserCoFounder;
 
@@ -1031,13 +1032,16 @@ export default function AdminDashboard({
     if (activeTab === 'app_update' && !canManageAppUpdateTab) {
       setActiveTab('STANDARD');
     }
+    if (activeTab === 'whats_new' && !canManageWhatsNewTab) {
+      setActiveTab('STANDARD');
+    }
     if (activeTab === 'activity' && !canSeeActivityLogTab) {
       setActiveTab('STANDARD');
     }
     if ((activeTab === 'reports' || activeTab === 'ratings' || activeTab === 'notifications') && !canSeeSystemSection) {
       setActiveTab('STANDARD');
     }
-  }, [activeTab, canSeeAdminsTab, canManageUsersTab, canManageTestersTab, canManageAppUpdateTab, canSeeActivityLogTab, canSeeSystemSection]);
+  }, [activeTab, canSeeAdminsTab, canManageUsersTab, canManageTestersTab, canManageAppUpdateTab, canManageWhatsNewTab, canSeeActivityLogTab, canSeeSystemSection]);
 
   // Synchronize activeTab if current tab is hidden and user is not viewing it intentionally
   useEffect(() => {
@@ -1659,7 +1663,7 @@ export default function AdminDashboard({
     setLevel('');
     setVerses([]);
     setSuggestions([]);
-    setType(activeTab === 'admins' || activeTab === 'users' || activeTab === 'testers' || activeTab === 'reports' || activeTab === 'ratings' || activeTab === 'videos' || activeTab === 'app_update' || activeTab === 'who_am_i' || activeTab === 'notifications' || activeTab === 'activity' ? 'STANDARD' : activeTab);
+    setType(activeTab === 'admins' || activeTab === 'users' || activeTab === 'testers' || activeTab === 'reports' || activeTab === 'ratings' || activeTab === 'videos' || activeTab === 'app_update' || activeTab === 'whats_new' || activeTab === 'who_am_i' || activeTab === 'notifications' || activeTab === 'activity' ? 'STANDARD' : activeTab);
     setAudioUrl('');
     setOptions(['', '', '', '']);
     setCorrectIndex(null);
@@ -1791,7 +1795,7 @@ export default function AdminDashboard({
             <div className="min-w-0">
               <h1 className="text-xs font-bold text-[#1c1917] dark:text-regalGold-100 leading-tight truncate">لوحة الإدارة</h1>
               <span className="text-[11px] text-[#065f46] dark:text-holyEmerald-400 font-medium block truncate">
-                {activeTab === 'STANDARD' ? 'المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : activeTab === 'SURAH' ? 'اسم السورة' : activeTab === 'videos' ? 'المكتبة المرئية' : activeTab === 'who_am_i' ? 'تحدي من أنا؟' : activeTab === 'users' ? 'إدارة المستخدمين' : activeTab === 'testers' ? 'طلبات Google Play' : activeTab === 'reports' ? 'البلاغات' : activeTab === 'ratings' ? 'التقييم والملاحظات' : activeTab === 'app_update' ? 'نظام تحديث التطبيق' : activeTab === 'notifications' ? 'نظام إرسال التنبيهات' : activeTab === 'activity' ? 'سجل نشاط الإدارة' : 'المشرفين'}
+                {activeTab === 'STANDARD' ? 'المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : activeTab === 'SURAH' ? 'اسم السورة' : activeTab === 'videos' ? 'المكتبة المرئية' : activeTab === 'who_am_i' ? 'تحدي من أنا؟' : activeTab === 'users' ? 'إدارة المستخدمين' : activeTab === 'testers' ? 'طلبات Google Play' : activeTab === 'reports' ? 'البلاغات' : activeTab === 'ratings' ? 'التقييم والملاحظات' : activeTab === 'app_update' ? 'نظام تحديث التطبيق' : activeTab === 'whats_new' ? 'التحديثات الجديدة' : activeTab === 'notifications' ? 'نظام إرسال التنبيهات' : activeTab === 'activity' ? 'سجل نشاط الإدارة' : 'المشرفين'}
               </span>
             </div>
           </div>
@@ -2257,6 +2261,33 @@ export default function AdminDashboard({
                 </button>
               )}
 
+              {/* واجهة عرض التحديثات الجديدة للمستخدمين: للمؤسس فقط */}
+              {canManageWhatsNewTab && (
+                <button
+                  type="button"
+                  data-admin-tab="whats_new"
+                  onClick={() => {
+                    resetForm();
+                    setActiveTab('whats_new');
+                    setIsMobileSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
+                    activeTab === 'whats_new'
+                      ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                      : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                      activeTab === 'whats_new' ? 'bg-white/15 text-white' : 'bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400'
+                    }`}>
+                      <Sparkles className="w-3.5 h-3.5" />
+                    </span>
+                    <span>عرض التحديثات الجديدة</span>
+                  </div>
+                </button>
+              )}
+
               {/* نظام إرسال التنبيهات والإشعارات */}
               {(isCurrentUserFounder || isCurrentUserCoFounder) && (
                 <button
@@ -2343,7 +2374,7 @@ export default function AdminDashboard({
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 min-h-screen p-3 sm:p-4 lg:p-6 overflow-x-hidden">
         {/* Top Action Bar in Main Area (when viewing Questions tabs) */}
-        {activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'reports' && activeTab !== 'ratings' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && activeTab !== 'activity' && (
+        {activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'reports' && activeTab !== 'ratings' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'whats_new' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && activeTab !== 'activity' && (
           <div className="max-w-5xl mx-auto mb-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-[36px] h-[36px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
@@ -3660,14 +3691,21 @@ export default function AdminDashboard({
                   </div>
                 </div>
               )}
-
-              {/* Founder-managed What's New Showcase Albums */}
-              <WhatsNewAdminSection token={token} askConfirm={showConfirm} />
             </div>
           ) : (
             <div className="py-14 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] p-6">
               <Shield className="w-9 h-9 text-[#a8a29e] mx-auto mb-2" />
               <p className="text-[#1c1917] font-bold text-sm">ليس لديك صلاحية للوصول إلى نظام تحديثات التطبيق</p>
+              <p className="text-[#78716c] text-xs mt-1">هذا القسم متاح للمؤسس فقط</p>
+            </div>
+          )
+        ) : activeTab === 'whats_new' ? (
+          canManageWhatsNewTab ? (
+            <WhatsNewAdminSection token={token} askConfirm={showConfirm} />
+          ) : (
+            <div className="py-14 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] p-6">
+              <Shield className="w-9 h-9 text-[#a8a29e] mx-auto mb-2" />
+              <p className="text-[#1c1917] dark:text-regalGold-100 font-bold text-sm">ليس لديك صلاحية للوصول إلى إدارة عرض التحديثات الجديدة</p>
               <p className="text-[#78716c] text-xs mt-1">هذا القسم متاح للمؤسس فقط</p>
             </div>
           )

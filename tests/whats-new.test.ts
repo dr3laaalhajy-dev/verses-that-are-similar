@@ -6,6 +6,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import bcrypt from 'bcryptjs';
 import { signAdminToken } from '../api/_lib/jwt.ts';
 import WhatsNewModal, { whatsNewViewKey } from '../src/components/WhatsNewModal.tsx';
+import WhatsNewAdminSection, {
+  parseWhatsNewCodeInput,
+  WHATS_NEW_AI_PROMPT_TEMPLATE,
+  WHATS_NEW_CODE_SAMPLE,
+  WHATS_NEW_EMPTY_AI_TEMPLATE,
+} from '../src/components/Admin/WhatsNewAdminSection.tsx';
 import SettingsMenu from '../src/components/Settings/SettingsMenu.tsx';
 
 type Row = Record<string, any>;
@@ -260,6 +266,63 @@ describe("What's New UI, Settings & no emojis", () => {
     );
     assert.match(withSub, /data-settings-row="whatsNew"/);
     assert.match(withSub, /v2\.6/);
+  });
+
+  it('Code-to-Design parser converts JSON (with or without markdown fences / trailing commas) & rejects bad inputs', () => {
+    const sampleRes = parseWhatsNewCodeInput(WHATS_NEW_CODE_SAMPLE);
+    assert.equal(sampleRes.ok, true);
+    if (sampleRes.ok) {
+      assert.equal(sampleRes.album.slides.length, 2);
+      assert.equal(sampleRes.album.slides[0].highlights.length, 2);
+    }
+
+    const fenced = [
+      '```json',
+      '{',
+      '  "title": "تحديث النسخة الذهبية",',
+      '  "versionLabel": "v2.7",',
+      '  "slides": [',
+      '    { "title": "سجل بلاغاتي", "highlights": ["متابعة حالة البلاغ", { "title": "رد الإدارة", "desc": "يظهر مباشرة" }], },',
+      '  ],',
+      '}',
+      '```',
+    ].join('\n');
+    const fencedRes = parseWhatsNewCodeInput(fenced);
+    assert.equal(fencedRes.ok, true);
+    if (fencedRes.ok) {
+      assert.equal(fencedRes.album.title, 'تحديث النسخة الذهبية');
+      assert.equal(fencedRes.album.slides[0].highlights[0].title, 'متابعة حالة البلاغ');
+      assert.equal(fencedRes.album.slides[0].highlights[1].desc, 'يظهر مباشرة');
+    }
+
+    const emptyRes = parseWhatsNewCodeInput('   ');
+    assert.equal(emptyRes.ok, false);
+
+    const badJson = parseWhatsNewCodeInput('{bad json');
+    assert.equal(badJson.ok, false);
+  });
+
+  it('AdminDashboard puts WhatsNewAdminSection in its own whats_new tab (separate from app_update) and renders import button', () => {
+    const dash = readFileSync(new URL('../src/components/Admin/AdminDashboard.tsx', import.meta.url), 'utf8');
+    assert.match(dash, /data-admin-tab="whats_new"/);
+    assert.match(dash, /activeTab === 'whats_new' \? \(\s*canManageWhatsNewTab \? \(\s*<WhatsNewAdminSection/);
+    const appUpdateSection = dash.slice(dash.indexOf("activeTab === 'app_update'"), dash.indexOf("activeTab === 'whats_new'"));
+    assert.ok(!appUpdateSection.includes('<WhatsNewAdminSection'), 'WhatsNewAdminSection must not stay inside app_update tab');
+
+    const sectionHtml = renderToStaticMarkup(
+      React.createElement(WhatsNewAdminSection, { token: 't', askConfirm: () => {} })
+    );
+    assert.match(sectionHtml, /data-whats-new-import-code/);
+    assert.match(sectionHtml, /استيراد من كود/);
+    assert.match(sectionHtml, /data-whats-new-ai-guide/);
+    assert.match(sectionHtml, /data-whats-new-copy-blank/);
+    assert.match(sectionHtml, /data-whats-new-copy-ai-prompt/);
+    assert.match(sectionHtml, /data-whats-new-blank-template/);
+
+    const parsedBlank = JSON.parse(WHATS_NEW_EMPTY_AI_TEMPLATE);
+    assert.equal(parsedBlank.title, '');
+    assert.equal(Array.isArray(parsedBlank.slides), true);
+    assert.ok(WHATS_NEW_AI_PROMPT_TEMPLATE.includes(WHATS_NEW_EMPTY_AI_TEMPLATE));
   });
 
   it('new What\'s New files contain zero emojis', () => {

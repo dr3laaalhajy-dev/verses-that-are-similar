@@ -3,8 +3,12 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
+  BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  Code2,
+  Copy,
   Eye,
   Image as ImageIcon,
   Loader2,
@@ -16,11 +20,209 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { copyTextToClipboard } from '../../lib/userPreferences';
 import WhatsNewModal, {
   WHATS_NEW_ICON_OPTIONS,
   type WhatsNewAlbum,
+  type WhatsNewHighlight,
   type WhatsNewSlide,
 } from '../WhatsNewModal';
+
+const VALID_ICON_IDS = new Set(WHATS_NEW_ICON_OPTIONS.map((o) => o.id));
+
+function sanitizeImportImageUrl(val: unknown): string {
+  if (typeof val !== 'string') return '';
+  const trimmed = val.trim();
+  if (!trimmed) return '';
+  if (/^https:\/\//i.test(trimmed)) return trimmed.slice(0, 1024);
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(trimmed) && trimmed.length <= 900_000) {
+    return trimmed;
+  }
+  return '';
+}
+
+export const WHATS_NEW_EMPTY_AI_TEMPLATE = JSON.stringify(
+  {
+    title: '',
+    versionLabel: '',
+    isActive: true,
+    slides: [
+      {
+        tag: '',
+        title: '',
+        subtitle: '',
+        icon: 'sparkles',
+        highlights: [
+          { title: '', desc: '' },
+          { title: '', desc: '' },
+        ],
+        ctaRoute: '',
+        ctaLabel: '',
+        imageUrl: '',
+      },
+    ],
+  },
+  null,
+  2
+);
+
+export const WHATS_NEW_AI_PROMPT_TEMPLATE = [
+  'أريدك أن تعبئ لي قالب JSON التالي لعرض التحديثات الجديدة في تطبيق متين بناءً على الميزات التي سأذكرها لك.',
+  'التزم بهذه القواعد بدقة:',
+  '- أخرج كود JSON صالحاً فقط دون أي نص خارجه.',
+  '- أضف شريحة لكل ميزة أو مجموعة تحسينات داخل المصفوفة slides (من 1 إلى 8 شرائح).',
+  `- حقل icon يقبل فقط إحدى هذه القيم: ${WHATS_NEW_ICON_OPTIONS.map((o) => `${o.id} (${o.label})`).join(' | ')}`,
+  `- حقل tag المقترح: "ميزة جديدة" أو "تحسين المظهر" أو "الأمان والحماية" أو "تطوير الإدارة" أو "إصلاح مشكلة".`,
+  '- حقلا ctaRoute و ctaLabel اختياريان؛ اتركهما "" عند عدم الحاجة، والمسارات المتاحة هي: /encyclopedia , /mushaf , /leaderboard , /challenges , /adhkar , /friends , /settings , /settings?page=myReports',
+  '- اترك imageUrl فارغاً "" إلا إذا وفرت لك رابطاً بصيغة https://.',
+  '',
+  'النسخة الفاضية:',
+  WHATS_NEW_EMPTY_AI_TEMPLATE,
+  '',
+  'الميزات والتحديثات التي أريد تحويلها إلى هذا الكود هي:',
+  '[اكتب هنا التحديثات الجديدة...]',
+].join('\n');
+
+export const WHATS_NEW_CODE_SAMPLE = JSON.stringify(
+  {
+    title: 'تحديث التحسينات الشاملة',
+    versionLabel: 'v2.6',
+    isActive: false,
+    slides: [
+      {
+        tag: 'ميزة جديدة',
+        title: 'الموسوعة وسجل بلاغاتي',
+        subtitle: 'تطوير واجهة الموسوعة القرآنية وإضافة متابعة البلاغات وردود الإدارة مباشرة من الإعدادات.',
+        icon: 'sparkles',
+        highlights: [
+          { title: 'متابعة البلاغات', desc: 'استعرض حالة بلاغاتك ورد الإدارة الرسمي فور إرساله.' },
+          { title: 'تحديث الموسوعة', desc: 'واجهة مطوّرة واختيار سريع للسور والآيات.' },
+        ],
+        ctaRoute: '/encyclopedia',
+        ctaLabel: 'افتح الموسوعة الآن',
+      },
+      {
+        tag: 'تطوير الإدارة',
+        title: 'لوحة تحكم وتنبيهات أدق',
+        subtitle: 'ربط سجل نشاطات المؤسس بالتوجه المباشر مع تخصيص سجل التنبيهات لكل مشرف.',
+        icon: 'shield',
+        highlights: [
+          { title: 'انتقال ذكي من السجل', desc: 'اضغط على أي نشاط للتوجه إلى العنصر وإضاءته تلقائياً.' },
+        ],
+      },
+    ],
+  },
+  null,
+  2
+);
+
+export type ParseWhatsNewCodeResult =
+  | {
+      ok: true;
+      album: {
+        title: string;
+        versionLabel: string;
+        isActive?: boolean;
+        slides: WhatsNewSlide[];
+      };
+    }
+  | { ok: false; error: string };
+
+/**
+ * Parses a pasted JSON code block (tolerating markdown ```json fences and trailing commas)
+ * into a validated WhatsNewAlbum draft ready for instant visual preview & saving.
+ */
+export function parseWhatsNewCodeInput(rawCode: string): ParseWhatsNewCodeResult {
+  const raw = String(rawCode || '').trim();
+  if (!raw) {
+    return { ok: false, error: 'يرجى لصق كود التحديث أولاً' };
+  }
+
+  let cleaned = raw;
+  const fenceMatch = cleaned.match(/^```(?:json|js|ts|javascript|typescript)?\s*\n?([\s\S]*?)\n?```$/i);
+  if (fenceMatch && fenceMatch[1] != null) {
+    cleaned = fenceMatch[1].trim();
+  }
+  // Remove trailing commas before closing object/array brackets
+  cleaned = cleaned.replace(/,\s*([}\]])/g, '$1');
+
+  let parsed: any;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    return { ok: false, error: 'صيغة الكود غير صحيحة — تأكد من نسخ كود JSON كاملاً دون نقص' };
+  }
+
+  const root = parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.album && typeof parsed.album === 'object'
+    ? parsed.album
+    : parsed;
+
+  const rawSlides: any[] = Array.isArray(root)
+    ? root
+    : Array.isArray(root?.slides)
+      ? root.slides
+      : [];
+
+  if (rawSlides.length === 0) {
+    return { ok: false, error: 'لم يتم العثور على شرائح (slides) صالحة داخل الكود' };
+  }
+
+  const normalizedSlides: WhatsNewSlide[] = rawSlides
+    .slice(0, 12)
+    .map((s: any, idx: number): WhatsNewSlide => {
+      const iconCandidate = String(s?.icon || '').trim();
+      const rawHighlights: any[] = Array.isArray(s?.highlights) ? s.highlights : [];
+      const highlights: WhatsNewHighlight[] = rawHighlights
+        .slice(0, 6)
+        .map((h: any): WhatsNewHighlight | null => {
+          if (typeof h === 'string') {
+            const t = h.trim().slice(0, 120);
+            return t ? { title: t, desc: '' } : null;
+          }
+          if (h && typeof h === 'object') {
+            const t = String(h.title || '').trim().slice(0, 120);
+            const d = String(h.desc || '').trim().slice(0, 200);
+            return t || d ? { title: t, desc: d } : null;
+          }
+          return null;
+        })
+        .filter((h): h is WhatsNewHighlight => Boolean(h));
+
+      const ctaRoute = typeof s?.ctaRoute === 'string' && s.ctaRoute.startsWith('/') ? s.ctaRoute.slice(0, 120) : '';
+      const ctaLabel = ctaRoute && typeof s?.ctaLabel === 'string' ? s.ctaLabel.trim().slice(0, 40) : '';
+
+      return {
+        id: typeof s?.id === 'string' && s.id.trim() ? s.id.trim().slice(0, 64) : `slide-${Date.now()}-${idx + 1}`,
+        tag: String(s?.tag || '').trim().slice(0, 40) || 'ميزة جديدة',
+        title: String(s?.title || '').trim().slice(0, 120),
+        subtitle: String(s?.subtitle || '').trim().slice(0, 280),
+        icon: VALID_ICON_IDS.has(iconCandidate) ? iconCandidate : 'sparkles',
+        highlights,
+        imageUrl: sanitizeImportImageUrl(s?.imageUrl),
+        ctaRoute,
+        ctaLabel: ctaLabel || (ctaRoute ? 'انتقل الآن' : ''),
+      };
+    })
+    .filter((s) => s.title.length > 0);
+
+  if (normalizedSlides.length === 0) {
+    return { ok: false, error: 'كل شريحة يجب أن تحتوي على عنوان (title) غير فارغ' };
+  }
+
+  const albumObj = Array.isArray(root) ? null : root;
+  const parsedTitle = String(albumObj?.title || '').trim().slice(0, 120) || 'تحديثات تطبيق متين';
+  const parsedVersion = String(albumObj?.versionLabel || '').trim().slice(0, 40) || 'جديد';
+
+  return {
+    ok: true,
+    album: {
+      title: parsedTitle,
+      versionLabel: parsedVersion,
+      ...(typeof albumObj?.isActive === 'boolean' ? { isActive: albumObj.isActive } : {}),
+      slides: normalizedSlides,
+    },
+  };
+}
 
 const TAG_PRESETS = [
   'ميزة جديدة',
@@ -116,6 +318,59 @@ export default function WhatsNewAdminSection({
   const [bumpRevision, setBumpRevision] = useState(false);
   const [slides, setSlides] = useState<WhatsNewSlide[]>([createEmptySlide(1)]);
   const [previewAlbum, setPreviewAlbum] = useState<WhatsNewAlbum | null>(null);
+
+  // Quick Code-to-Design importer modal
+  const [isCodeModalOpen, setIsCodeModalOpen] = useState(false);
+  const [codeInput, setCodeInput] = useState('');
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [isGuideExpanded, setIsGuideExpanded] = useState(true);
+  const [copiedKind, setCopiedKind] = useState<'blank' | 'prompt' | null>(null);
+
+  const handleCopyHelper = async (kind: 'blank' | 'prompt', text: string) => {
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      setCopiedKind(kind);
+      window.setTimeout(() => {
+        setCopiedKind((prev) => (prev === kind ? null : prev));
+      }, 2200);
+    }
+  };
+
+  const liveCodeParse = codeInput.trim() ? parseWhatsNewCodeInput(codeInput) : null;
+
+  const openCodeImporter = () => {
+    setCodeError(null);
+    setCodeInput('');
+    setIsCodeModalOpen(true);
+  };
+
+  const applyCodeToDesign = () => {
+    const res = parseWhatsNewCodeInput(codeInput);
+    if (!('album' in res)) {
+      setCodeError(res.error);
+      return;
+    }
+    const { album } = res;
+    setError(null);
+    setCodeError(null);
+    setEditingId(null);
+    setTitle(album.title);
+    setVersionLabel(album.versionLabel);
+    setIsActive(typeof album.isActive === 'boolean' ? album.isActive : albums.every((a) => !a.isActive));
+    setBumpRevision(false);
+    setSlides(album.slides);
+    setIsEditorOpen(true);
+    setIsCodeModalOpen(false);
+    setPreviewAlbum({
+      id: 'preview-from-code',
+      title: album.title,
+      versionLabel: album.versionLabel,
+      isActive: typeof album.isActive === 'boolean' ? album.isActive : true,
+      revision: 1,
+      slides: album.slides,
+    });
+    setNotice('تم تحويل الكود إلى التصميم بنجاح؛ راجع المعاينة ثم اضغط «حفظ ألبوم التحديثات» للنشر');
+  };
 
   const syncActiveUpward = useCallback(
     (list: WhatsNewAlbum[]) => {
@@ -406,6 +661,15 @@ export default function WhatsNewAdminSection({
             className="w-9 h-9 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 flex items-center justify-center cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={openCodeImporter}
+            data-whats-new-import-code
+            className="px-3.5 py-2 rounded-xl bg-[#fef3c7]/80 hover:bg-[#fef3c7] dark:bg-regalGold-500/15 dark:hover:bg-regalGold-500/25 border-[0.5px] border-[#fde68a] dark:border-regalGold-500/30 text-[#92400e] dark:text-regalGold-300 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+          >
+            <Code2 className="w-4 h-4" />
+            <span>استيراد من كود</span>
           </button>
           <button
             type="button"
@@ -888,6 +1152,252 @@ export default function WhatsNewAdminSection({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* AI Authoring Guide & Blank JSON Template */}
+      <div
+        data-whats-new-ai-guide
+        className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden"
+      >
+        <button
+          type="button"
+          onClick={() => setIsGuideExpanded((v) => !v)}
+          className="w-full p-3.5 sm:p-4 flex items-center justify-between gap-3 text-right hover:bg-[#faf8f2]/70 dark:hover:bg-obsidian-850/60 transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-9 h-9 rounded-[10px] bg-[#dbeafe] dark:bg-sky-500/15 text-[#1e3a8a] dark:text-sky-300 flex items-center justify-center shrink-0">
+              <BookOpen className="w-[18px] h-[18px]" />
+            </span>
+            <div className="min-w-0">
+              <h4 className="text-sm font-bold text-[#1c1917] dark:text-regalGold-100 truncate">
+                طريقة كتابة الكود والقالب الفارغ للذكاء الاصطناعي (AI)
+              </h4>
+              <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 truncate">
+                انسخ القالب الفارغ أو البرومبت الجاهز وأرسله لأي AI مع قائمة إضافاتك ليجهّز لك الكود فوراً
+              </p>
+            </div>
+          </div>
+          <ChevronDown className={`w-4 h-4 text-[#78716c] shrink-0 transition-transform ${isGuideExpanded ? 'rotate-180' : ''}`} />
+        </button>
+
+        {isGuideExpanded && (
+          <div className="px-3.5 sm:px-4 pb-4 pt-1 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 space-y-3.5">
+            {/* Field explanations */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div className="p-2.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 space-y-1">
+                <div className="font-bold text-[#064e3b] dark:text-holyEmerald-300">حقول الألبوم الرئيسية</div>
+                <p className="text-[11px] text-[#57534e] dark:text-regalGold-200 leading-relaxed">
+                  <code className="font-mono font-bold" dir="ltr">title</code>: عنوان التحديث العام.{' '}
+                  <code className="font-mono font-bold" dir="ltr">versionLabel</code>: رقم الإصدار مثل <code dir="ltr">v2.7</code>.{' '}
+                  <code className="font-mono font-bold" dir="ltr">isActive</code>: اجعلها <code dir="ltr">true</code> للإظهار للمستخدمين عند الحفظ أو <code dir="ltr">false</code> للمسودة.
+                </p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 space-y-1">
+                <div className="font-bold text-[#064e3b] dark:text-holyEmerald-300">حقول كل شريحة (slides)</div>
+                <p className="text-[11px] text-[#57534e] dark:text-regalGold-200 leading-relaxed">
+                  <code className="font-mono font-bold" dir="ltr">tag</code> (الوسم)، <code className="font-mono font-bold" dir="ltr">title</code> (العنوان)،{' '}
+                  <code className="font-mono font-bold" dir="ltr">subtitle</code> (الوصف)،{' '}
+                  <code className="font-mono font-bold" dir="ltr">highlights</code> (نقاط <code dir="ltr">title</code> و <code dir="ltr">desc</code>)، وزر انتقال اختياري (<code dir="ltr">ctaRoute</code> + <code dir="ltr">ctaLabel</code>).
+                </p>
+              </div>
+            </div>
+
+            {/* Allowed icons & routes pills */}
+            <div className="p-2.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 space-y-1.5">
+              <div className="text-[11px] font-bold text-[#57534e] dark:text-regalGold-200">
+                قيم الأيقونات المدعومة في <code className="font-mono" dir="ltr">icon</code>:
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {WHATS_NEW_ICON_OPTIONS.map((o) => (
+                  <span
+                    key={o.id}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[10px] font-medium text-[#1c1917] dark:text-regalGold-100"
+                  >
+                    <code className="font-mono font-bold text-[#065f46] dark:text-holyEmerald-300" dir="ltr">{o.id}</code>
+                    <span className="text-[#78716c]">({o.label})</span>
+                  </span>
+                ))}
+              </div>
+              <div className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 pt-1">
+                المسارات المتاحة لـ <code className="font-mono font-bold" dir="ltr">ctaRoute</code>:{' '}
+                <span className="font-mono text-[10px]" dir="ltr">
+                  /encyclopedia , /mushaf , /leaderboard , /challenges , /adhkar , /friends , /settings , /settings?page=myReports
+                </span>
+              </div>
+            </div>
+
+            {/* Blank JSON copy box */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#1c1917] dark:text-regalGold-100">
+                  النسخة الفاضية الجاهزة (أعطها لأي AI مع قائمة إضافاتك):
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyHelper('blank', WHATS_NEW_EMPTY_AI_TEMPLATE)}
+                    data-whats-new-copy-blank
+                    className="px-3 py-1.5 rounded-xl bg-[#faf8f2] hover:bg-[#f5f0e1] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedKind === 'blank' ? <Check className="w-3.5 h-3.5 text-[#065f46]" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedKind === 'blank' ? 'تم نسخ القالب الفارغ' : 'نسخ النسخة الفاضية'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyHelper('prompt', WHATS_NEW_AI_PROMPT_TEMPLATE)}
+                    data-whats-new-copy-ai-prompt
+                    className="px-3 py-1.5 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedKind === 'prompt' ? <Check className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
+                    <span>{copiedKind === 'prompt' ? 'تم نسخ البرومبت الكامل' : 'نسخ برومبت جاهز + القالب لأي AI'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <pre
+                dir="ltr"
+                data-whats-new-blank-template
+                className="p-3 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[11px] font-mono text-[#1c1917] dark:text-regalGold-100 overflow-x-auto max-h-64 leading-relaxed text-left"
+              >
+                {WHATS_NEW_EMPTY_AI_TEMPLATE}
+              </pre>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Code-to-Design Modal */}
+      {isCodeModalOpen && (
+        <div
+          data-whats-new-code-modal
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs overflow-y-auto"
+          onClick={() => setIsCodeModalOpen(false)}
+        >
+          <div
+            dir="rtl"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-obsidian-900 w-full max-w-xl rounded-[20px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-4 sm:p-5 space-y-3.5 max-h-[90vh] overflow-y-auto shadow-xl"
+          >
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-9 h-9 rounded-[10px] bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-300 flex items-center justify-center shrink-0">
+                  <Code2 className="w-[18px] h-[18px]" />
+                </span>
+                <div className="min-w-0">
+                  <h4 className="text-sm sm:text-[15px] font-bold text-[#1c1917] dark:text-regalGold-100 truncate">
+                    تحويل كود إلى تصميم التحديثات
+                  </h4>
+                  <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 truncate">
+                    الصق كود JSON هنا واضغط أوكي ليظهر التصميم الفخم فوراً
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCodeModalOpen(false)}
+                aria-label="إغلاق"
+                className="w-8 h-8 rounded-full text-[#78716c] hover:text-[#1c1917] hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-[#57534e] dark:text-regalGold-200">
+                كود التحديث (JSON):
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCodeError(null);
+                    setCodeInput(WHATS_NEW_CODE_SAMPLE);
+                  }}
+                  data-whats-new-fill-sample
+                  className="px-2.5 py-1 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[11px] font-bold text-[#064e3b] dark:text-holyEmerald-300 cursor-pointer"
+                >
+                  تعبئة مثال جاهز
+                </button>
+                {codeInput && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCodeInput('');
+                      setCodeError(null);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[11px] font-bold text-[#78716c] cursor-pointer"
+                  >
+                    مسح
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <textarea
+              rows={11}
+              dir="ltr"
+              value={codeInput}
+              onChange={(e) => {
+                setCodeInput(e.target.value);
+                if (codeError) setCodeError(null);
+              }}
+              data-whats-new-code-input
+              placeholder={'{\n  "title": "تحديث جديد",\n  "versionLabel": "v2.6",\n  "slides": [ ... ]\n}'}
+              className="w-full px-3 py-2.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs font-mono text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#a8a29e] outline-none focus:border-[#064e3b] dark:focus:border-holyEmerald-400 resize-y"
+            />
+
+            {liveCodeParse && (
+              <div
+                className={`p-2.5 rounded-xl border-[0.5px] text-xs font-bold flex items-center gap-2 ${
+                  'album' in liveCodeParse
+                    ? 'bg-[#ecfdf5] dark:bg-holyEmerald-950/30 border-[#a7f3d0] text-[#065f46] dark:text-holyEmerald-300'
+                    : 'bg-[#fef3c7]/60 dark:bg-amber-950/30 border-[#fde68a] text-[#92400e] dark:text-amber-300'
+                }`}
+              >
+                {'album' in liveCodeParse ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>
+                      جاهز للتحويل: «{liveCodeParse.album.title}» ({liveCodeParse.album.versionLabel}) — {liveCodeParse.album.slides.length} شرائح
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{liveCodeParse.error}</span>
+                  </>
+                )}
+              </div>
+            )}
+
+            {codeError && !liveCodeParse && (
+              <div className="p-2.5 rounded-xl bg-[#fee2e2]/70 border-[0.5px] border-[#fecaca] text-[#b91c1c] text-xs font-bold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{codeError}</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+              <button
+                type="button"
+                onClick={() => setIsCodeModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs font-bold text-[#57534e] dark:text-regalGold-200 cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                onClick={applyCodeToDesign}
+                data-whats-new-convert-btn
+                className="px-5 py-2 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>أوكي — تحويل للديزاين ومعاينة</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
