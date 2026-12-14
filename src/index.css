@@ -178,6 +178,14 @@
     background: rgba(6, 78, 59, 0.2);
   }
 
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
   .glass-emerald {
     @apply bg-emerald-50/60 backdrop-blur-xl border border-emerald-100/50 shadow-premium;
   }

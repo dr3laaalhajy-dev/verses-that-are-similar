@@ -40,9 +40,9 @@ export const REPORT_STATUS_LABELS: Record<string, string> = {
 };
 
 const STATUS_CLASS: Record<string, string> = {
-  new: 'bg-amber-100 text-amber-800',
-  reviewed: 'bg-emerald-100 text-emerald-800',
-  dismissed: 'bg-slate-100 text-slate-600',
+  new: 'bg-[#fef3c7] text-[#92400e] dark:bg-regalGold-500/15 dark:text-regalGold-300',
+  reviewed: 'bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-400',
+  dismissed: 'bg-[#f5f5f4] text-[#57534e] dark:bg-obsidian-850 dark:text-regalGold-300/75',
 };
 
 const at = (u?: string | null) => {
@@ -72,49 +72,73 @@ export function ReportCard({
   const reporter = report.reporter ? at(report.reporter.username) || report.reporter.name : 'حساب محذوف';
   const reported = report.reported ? at(report.reported.username) || report.reported.name : 'حساب محذوف';
   return (
-    <div data-report-card={report.id} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
+    <div
+      data-report-card={report.id}
+      className="bg-white dark:bg-obsidian-900 p-3.5 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-2.5"
+    >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 font-black text-sm text-slate-800 dark:text-slate-100">
-          <Flag className="w-4 h-4 text-red-500" />
+        <div className="flex items-center gap-2 font-bold text-[13px] text-[#1c1917] dark:text-regalGold-100">
+          <span className="w-7 h-7 rounded-[8px] bg-[#fee2e2] dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-400 flex items-center justify-center shrink-0">
+            <Flag className="w-3.5 h-3.5" />
+          </span>
           <span>{REPORT_REASON_LABELS[report.reason] || report.reason}</span>
         </div>
-        <span data-report-status={report.status} className={`text-[10px] px-2 py-0.5 rounded-full font-black ${STATUS_CLASS[report.status] || STATUS_CLASS.dismissed}`}>
+        <span data-report-status={report.status} className={`text-[10px] px-2 py-0.5 rounded-lg font-bold ${STATUS_CLASS[report.status] || STATUS_CLASS.dismissed}`}>
           {REPORT_STATUS_LABELS[report.status] || report.status}
         </span>
       </div>
       {report.note && (
-        <p className="text-xs text-slate-600 dark:text-slate-300 font-bold bg-slate-50 dark:bg-slate-800 rounded-xl p-2.5 break-words">{report.note}</p>
+        <p className="text-xs text-[#57534e] dark:text-regalGold-200 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 rounded-xl p-2.5 break-words">
+          {report.note}
+        </p>
       )}
-      <div className="text-xs font-bold text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1" dir="rtl">
-        <span className="text-slate-700 dark:text-slate-200" dir="ltr">{reporter}</span>
+      <div className="text-xs text-[#78716c] dark:text-regalGold-300/75 flex flex-wrap items-center gap-1" dir="rtl">
+        <span className="text-[#1c1917] dark:text-regalGold-100 font-medium" dir="ltr">{reporter}</span>
         <span>أبلغ عن</span>
-        <span className="text-slate-700 dark:text-slate-200" dir="ltr">{reported}</span>
-        {report.reported?.isBlocked && <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-black">محظور</span>}
+        <span className="text-[#1c1917] dark:text-regalGold-100 font-medium" dir="ltr">{reported}</span>
+        {report.reported?.isBlocked && (
+          <span className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fee2e2] text-[#b91c1c] font-bold">محظور</span>
+        )}
       </div>
-      <div className="text-[11px] text-slate-400 font-bold">{formatTime(report.createdAt)}</div>
-      <div className="flex flex-wrap items-center gap-2 pt-1">
+      <div className="text-[11px] text-[#a8a29e]">{formatTime(report.createdAt)}</div>
+      <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
         {report.status === 'new' && (
           <>
-            <button type="button" disabled={busy} onClick={() => onStatus(report, 'reviewed')} data-report-action="reviewed"
-              className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-50 cursor-pointer">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onStatus(report, 'reviewed')}
+              data-report-action="reviewed"
+              className="px-3 py-1.5 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+            >
               <Check className="w-3.5 h-3.5" />
               <span>تمت المراجعة</span>
             </button>
-            <button type="button" disabled={busy} onClick={() => onStatus(report, 'dismissed')} data-report-action="dismissed"
-              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-black flex items-center gap-1.5 disabled:opacity-50 cursor-pointer">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onStatus(report, 'dismissed')}
+              data-report-action="dismissed"
+              className="px-3 py-1.5 rounded-xl bg-[#faf8f2] hover:bg-[#f5f5f4] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+            >
               <X className="w-3.5 h-3.5" />
               <span>تجاهل</span>
             </button>
           </>
         )}
         {canManageUsers && report.reported && !report.reported.isBlocked && (
-          <button type="button" disabled={busy} onClick={() => onBlock(report)} data-report-action="block"
-            className="px-3 py-2 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-xs font-black flex items-center gap-1.5 disabled:opacity-50 cursor-pointer">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onBlock(report)}
+            data-report-action="block"
+            className="px-3 py-1.5 rounded-xl border-[0.5px] border-[#fecaca] bg-[#fee2e2]/50 text-[#b91c1c] hover:bg-[#fee2e2] dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+          >
             <Ban className="w-3.5 h-3.5" />
             <span>حظر اللاعب</span>
           </button>
         )}
-        {busy && <Loader2 className="w-4 h-4 animate-spin text-slate-400" />}
+        {busy && <Loader2 className="w-4 h-4 animate-spin text-[#78716c]" />}
       </div>
     </div>
   );
@@ -204,41 +228,46 @@ export default function ReportsPanel({
   };
 
   return (
-    <div className="space-y-4" data-reports-panel>
-      <div className="bg-white dark:bg-slate-900 p-5 rounded-[2rem] border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
-            <Flag className="w-5 h-5" />
+    <div className="space-y-3.5" data-reports-panel>
+      <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-[36px] h-[36px] rounded-[10px] bg-[#fee2e2] dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-400 flex items-center justify-center shrink-0">
+            <Flag className="w-[18px] h-[18px]" />
           </div>
-          <div>
-            <h3 className="text-base md:text-lg font-black text-slate-800 dark:text-slate-100">البلاغات</h3>
-            <p className="text-xs text-slate-400 font-bold mt-0.5">بلاغات اللاعبين عن لاعبين آخرين</p>
+          <div className="min-w-0">
+            <h3 className="text-[15px] sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100 truncate">البلاغات</h3>
+            <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 truncate">بلاغات اللاعبين عن لاعبين آخرين</p>
           </div>
         </div>
-        <button type="button" onClick={() => void load()} disabled={loading} aria-label="تحديث"
-          className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center disabled:opacity-50 cursor-pointer">
+        <button
+          type="button"
+          onClick={() => void load()}
+          disabled={loading}
+          aria-label="تحديث"
+          className="w-9 h-9 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 hover:bg-[#f5f5f4] flex items-center justify-center disabled:opacity-50 cursor-pointer shrink-0"
+        >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
         </button>
       </div>
 
       {error && (
-        <div data-reports-error className="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-black flex items-center gap-2">
+        <div data-reports-error className="p-3 rounded-xl bg-[#fee2e2]/70 border-[0.5px] border-[#fecaca] text-[#b91c1c] text-xs font-medium flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {loading && reports.length === 0 ? (
-        <div data-reports-loading className="py-16 flex items-center justify-center text-slate-400">
-          <Loader2 className="w-6 h-6 animate-spin" />
+        <div data-reports-loading className="py-12 flex items-center justify-center text-[#78716c] bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+          <Loader2 className="w-5 h-5 animate-spin" />
         </div>
       ) : reports.length === 0 && !error ? (
-        <div data-reports-empty className="py-16 text-center bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-200 dark:border-slate-700">
-          <Flag className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-          <p className="text-slate-500 font-black text-sm">لا توجد بلاغات</p>
+        <div data-reports-empty className="py-12 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] dark:border-regalGold-500/20">
+          <Flag className="w-8 h-8 text-[#a8a29e] mx-auto mb-2" />
+          <p className="text-[#57534e] dark:text-regalGold-200 font-bold text-sm">لا توجد بلاغات</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {reports.map((r) => (
             <ReportCard key={r.id} report={r} canManageUsers={canManageUsers} busy={busyId === r.id} onStatus={setStatus} onBlock={block} />
           ))}

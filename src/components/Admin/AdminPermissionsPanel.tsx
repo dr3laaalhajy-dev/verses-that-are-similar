@@ -86,14 +86,14 @@ async function adminCall(token: string, method: 'GET' | 'POST', action: string, 
 // ---------------------------------------------------------------------------
 
 const ROLE_STYLES: Record<string, string> = {
-  FOUNDER: 'bg-amber-50 text-amber-700 border-amber-200',
-  CO_FOUNDER: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-  ADMIN: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+  FOUNDER: 'bg-[#fef3c7] text-[#92400e] border-[#e7e0cc] dark:bg-regalGold-500/15 dark:text-regalGold-300 dark:border-regalGold-500/30',
+  CO_FOUNDER: 'bg-[#dbeafe] text-[#1e3a8a] border-[#bfdbfe] dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
+  ADMIN: 'bg-[#d1fae5] text-[#065f46] border-[#a7f3d0] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-400 dark:border-holyEmerald-500/30'
 };
 
 export function RoleBadge({ role }: { role: string }) {
   return (
-    <span data-role-badge className={`text-[10px] px-2 py-0.5 rounded-full font-black border ${ROLE_STYLES[role] || ROLE_STYLES.ADMIN}`}>
+    <span data-role-badge className={`text-[10px] px-2 py-0.5 rounded-lg font-bold border-[0.5px] ${ROLE_STYLES[role] || ROLE_STYLES.ADMIN}`}>
       {roleLabel(role)}
     </span>
   );
@@ -103,21 +103,21 @@ export function StatusBadge({ admin, now }: { admin: LinkedAdmin; now?: number }
   const status = adminStatus(admin);
   if (status === 'revoked') {
     return (
-      <span data-status="revoked" className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-black border bg-red-50 text-red-600 border-red-200">
+      <span data-status="revoked" className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-lg font-bold border-[0.5px] bg-[#fee2e2] text-[#b91c1c] border-[#fecaca] dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30">
         <ShieldOff className="w-3 h-3" /> مسحوب
       </span>
     );
   }
   if (status === 'active') {
     return (
-      <span data-status="active" className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-black border bg-emerald-50 text-emerald-700 border-emerald-200">
+      <span data-status="active" className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-lg font-bold border-[0.5px] bg-[#d1fae5] text-[#065f46] border-[#a7f3d0] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-400 dark:border-holyEmerald-500/30">
         <ShieldCheck className="w-3 h-3" /> مفعّل
       </span>
     );
   }
   const remaining = formatRemaining(admin.activationExpiresAt, now);
   return (
-    <span data-status="pending" className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-black border bg-amber-50 text-amber-700 border-amber-200">
+    <span data-status="pending" className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-lg font-bold border-[0.5px] bg-[#fef3c7] text-[#92400e] border-[#fde68a] dark:bg-regalGold-500/15 dark:text-regalGold-300 dark:border-regalGold-500/30">
       <Clock className="w-3 h-3" />
       {remaining ? `بانتظار التفعيل · ${remaining}` : 'بانتظار التفعيل · انتهى الرمز'}
     </span>
@@ -137,47 +137,81 @@ export function LinkedAdminCard({ admin, busy, now, onEdit, onRevoke, onReactiva
   const isFounder = admin.role === 'FOUNDER';
   const revoked = admin.revoked;
   const Icon = isFounder ? Crown : admin.role === 'CO_FOUNDER' ? Shield : Users;
-  const iconStyle = isFounder ? 'bg-amber-100 text-amber-600' : admin.role === 'CO_FOUNDER' ? 'bg-indigo-100 text-indigo-600' : 'bg-brand-emerald/10 text-brand-emerald';
-  const btn = 'flex-1 min-w-[6.5rem] flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-black transition-all active:scale-95 disabled:opacity-40';
+  const iconStyle = isFounder
+    ? 'bg-[#fef3c7] text-[#92400e] dark:bg-regalGold-500/15 dark:text-regalGold-400'
+    : admin.role === 'CO_FOUNDER'
+    ? 'bg-[#dbeafe] text-[#1e3a8a] dark:bg-sky-500/15 dark:text-sky-300'
+    : 'bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-400';
+  const btn = 'flex-1 min-w-[5.5rem] flex items-center justify-center gap-1 py-2 px-2.5 rounded-xl text-[11px] font-bold transition-colors active:scale-[0.98] disabled:opacity-40 cursor-pointer';
 
   return (
-    <div data-linked-admin={admin.adminId} className={`bg-white p-4 rounded-[1.5rem] border shadow-sm flex flex-col gap-3 ${revoked ? 'border-slate-200 opacity-80' : isFounder ? 'border-amber-200' : 'border-slate-200'}`}>
-      <div className="flex items-start gap-3 min-w-0">
-        <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${iconStyle}`}>
-          <Icon className="w-5 h-5" />
+    <div
+      data-linked-admin={admin.adminId}
+      className={`bg-white dark:bg-obsidian-900 p-3.5 rounded-[16px] border-[0.5px] flex flex-col gap-2.5 ${
+        revoked
+          ? 'border-[#e7e0cc] dark:border-regalGold-500/15 opacity-75'
+          : isFounder
+          ? 'border-[#d4af37]/60 dark:border-regalGold-500/35'
+          : 'border-[#e7e0cc] dark:border-regalGold-500/20'
+      }`}
+    >
+      <div className="flex items-start gap-2.5 min-w-0">
+        <div className={`w-[34px] h-[34px] rounded-[10px] flex items-center justify-center shrink-0 ${iconStyle}`}>
+          <Icon className="w-[18px] h-[18px]" />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="font-black text-slate-800 text-sm truncate">{admin.playerName || admin.playerUsername || '—'}</div>
+          <div className="font-bold text-[#1c1917] dark:text-regalGold-100 text-[14px] truncate">
+            {admin.playerName || admin.playerUsername || '—'}
+          </div>
           {admin.playerUsername && (
-            <div className="text-[11px] text-slate-400 font-mono font-bold truncate text-right" dir="ltr">@{admin.playerUsername}</div>
+            <div className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 font-mono truncate text-right" dir="ltr">
+              @{admin.playerUsername}
+            </div>
           )}
-          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+          <div className="flex flex-wrap items-center gap-1 mt-1.5">
             <RoleBadge role={admin.role} />
             {!isFounder && <StatusBadge admin={admin} now={now} />}
             {admin.role === 'CO_FOUNDER' && admin.canManageUsers && !revoked && (
-              <span className="text-[10px] px-2 py-0.5 rounded-full font-black border bg-slate-50 text-slate-600 border-slate-200">إدارة المستخدمين</span>
+              <span className="text-[10px] px-2 py-0.5 rounded-lg font-bold border-[0.5px] bg-[#faf8f2] dark:bg-obsidian-850 text-[#57534e] dark:text-regalGold-200 border-[#e7e0cc] dark:border-regalGold-500/20">
+                إدارة المستخدمين
+              </span>
             )}
           </div>
         </div>
-        {busy && <Loader2 className="w-4 h-4 animate-spin text-slate-400 shrink-0" />}
+        {busy && <Loader2 className="w-4 h-4 animate-spin text-[#78716c] shrink-0" />}
       </div>
 
       {!isFounder && (
-        <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
+        <div className="flex flex-wrap gap-1.5 pt-2.5 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
           {!revoked && (
-            <button type="button" data-action="edit" disabled={busy} onClick={() => onEdit?.(admin)}
-              className={`${btn} bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200`}>
-              <Pencil className="w-3.5 h-3.5" /> تعديل الصلاحيات
+            <button
+              type="button"
+              data-action="edit"
+              disabled={busy}
+              onClick={() => onEdit?.(admin)}
+              className={`${btn} bg-[#faf8f2] dark:bg-obsidian-850 text-[#1c1917] dark:text-regalGold-100 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20`}
+            >
+              <Pencil className="w-3.5 h-3.5 text-[#57534e] dark:text-regalGold-300" /> تعديل الصلاحيات
             </button>
           )}
           {!revoked && (
-            <button type="button" data-action="revoke" disabled={busy} onClick={() => onRevoke?.(admin)}
-              className={`${btn} bg-red-50 text-red-600 hover:bg-red-100 border border-red-100`}>
+            <button
+              type="button"
+              data-action="revoke"
+              disabled={busy}
+              onClick={() => onRevoke?.(admin)}
+              className={`${btn} bg-[#fee2e2]/70 dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-300 hover:bg-[#fee2e2] border-[0.5px] border-[#fecaca] dark:border-rose-500/30`}
+            >
               <ShieldOff className="w-3.5 h-3.5" /> سحب الصلاحية
             </button>
           )}
-          <button type="button" data-action="reactivate" disabled={busy} onClick={() => onReactivate?.(admin)}
-            className={`${btn} bg-brand-emerald/10 text-brand-emerald hover:bg-brand-emerald/20 border border-brand-emerald/20`}>
+          <button
+            type="button"
+            data-action="reactivate"
+            disabled={busy}
+            onClick={() => onReactivate?.(admin)}
+            className={`${btn} bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#d1fae5] border-[0.5px] border-[#a7f3d0] dark:border-holyEmerald-500/30`}
+          >
             <RefreshCw className="w-3.5 h-3.5" /> إعادة التفعيل
           </button>
         </div>
@@ -188,16 +222,21 @@ export function LinkedAdminCard({ admin, busy, now, onEdit, onRevoke, onReactiva
 
 function ModalShell({ children, onClose, label }: { children: React.ReactNode; onClose?: () => void; label: string }) {
   return (
-    <div className="fixed inset-0 z-[1000] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label={label}>
+    <div className="fixed inset-0 z-[1000] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label={label}>
       <motion.div
-        initial={{ scale: 0.95, opacity: 0 }}
+        initial={{ scale: 0.96, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.95, opacity: 0 }}
-        className="relative bg-white rounded-[2rem] p-5 sm:p-6 w-full max-w-md shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto"
+        exit={{ scale: 0.96, opacity: 0 }}
+        className="relative bg-white dark:bg-obsidian-900 rounded-[20px] p-5 w-full max-w-md border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 max-h-[90vh] overflow-y-auto"
       >
         {onClose && (
-          <button type="button" onClick={onClose} aria-label="إغلاق" className="absolute top-4 left-4 p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100">
-            <X className="w-5 h-5" />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="إغلاق"
+            className="absolute top-3.5 left-3.5 w-8 h-8 flex items-center justify-center text-[#78716c] hover:text-[#1c1917] rounded-full hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
           </button>
         )}
         {children}
@@ -209,38 +248,46 @@ function ModalShell({ children, onClose, label }: { children: React.ReactNode; o
 /** The one-time code window body. Once closed, the code is gone from the page. */
 export function ActivationCodeView({ info, copied, onCopy, onClose }: { info: ActivationCodeInfo; copied: boolean; onCopy: () => void; onClose: () => void }) {
   return (
-    <div className="space-y-4" data-activation-code-view>
+    <div className="space-y-3.5" data-activation-code-view>
       <div className="flex items-center gap-3 pl-8">
-        <div className="w-11 h-11 rounded-2xl bg-brand-emerald/10 text-brand-emerald flex items-center justify-center shrink-0">
-          <KeyRound className="w-5 h-5" />
+        <div className="w-[38px] h-[38px] rounded-[11px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
+          <KeyRound className="w-[18px] h-[18px]" />
         </div>
         <div className="min-w-0">
-          <h4 className="font-black text-slate-800 text-base">{info.title}</h4>
-          <p className="text-[11px] text-slate-400 font-bold truncate">{info.playerLabel}</p>
+          <h4 className="font-bold text-[#1c1917] dark:text-regalGold-100 text-[15px]">{info.title}</h4>
+          <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 truncate">{info.playerLabel}</p>
         </div>
       </div>
 
-      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-center">
-        <div data-code dir="ltr" className="font-mono font-black text-3xl sm:text-4xl tracking-[0.2em] text-slate-900 select-all">{info.code}</div>
-        <button type="button" onClick={onCopy}
-          className="mt-3 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 active:scale-95 transition-all">
-          {copied ? <Check className="w-3.5 h-3.5 text-brand-emerald" /> : <Copy className="w-3.5 h-3.5" />}
+      <div className="bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-2xl p-4 text-center">
+        <div data-code dir="ltr" className="font-mono font-black text-3xl sm:text-4xl tracking-[0.2em] text-[#1c1917] dark:text-regalGold-100 select-all">
+          {info.code}
+        </div>
+        <button
+          type="button"
+          onClick={onCopy}
+          className="mt-3 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 hover:bg-[#f5f5f4] active:scale-95 transition-colors cursor-pointer"
+        >
+          {copied ? <Check className="w-3.5 h-3.5 text-[#065f46]" /> : <Copy className="w-3.5 h-3.5 text-[#78716c]" />}
           {copied ? 'تم النسخ' : 'نسخ الرمز'}
         </button>
       </div>
 
-      <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
+      <div className="flex items-center gap-2 text-xs text-[#78716c] dark:text-regalGold-300/75">
         <Clock className="w-4 h-4 shrink-0" />
         <span>{formatRemaining(info.expiresAt) || 'صالح لمدة 24 ساعة'}</span>
       </div>
 
-      <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-3 text-xs font-black leading-6">
-        <AlertCircle className="w-4 h-4 shrink-0 mt-1" />
+      <div className="flex items-start gap-2 bg-[#fef3c7]/70 dark:bg-regalGold-500/15 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/30 text-[#92400e] dark:text-regalGold-300 rounded-xl p-3 text-xs font-medium leading-relaxed">
+        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
         <span>{CODE_ONCE_WARNING}</span>
       </div>
 
-      <button type="button" onClick={onClose}
-        className="w-full py-3 rounded-2xl bg-slate-900 text-white font-black text-sm hover:bg-slate-800 active:scale-95 transition-all">
+      <button
+        type="button"
+        onClick={onClose}
+        className="w-full py-2.5 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white font-bold text-sm active:scale-[0.98] transition-colors cursor-pointer"
+      >
         تم، أغلق
       </button>
     </div>
@@ -249,15 +296,23 @@ export function ActivationCodeView({ info, copied, onCopy, onClose }: { info: Ac
 
 function RolePicker({ role, onChange }: { role: GrantRole; onChange: (r: GrantRole) => void }) {
   const option = (value: GrantRole, label: string, Icon: typeof Users) => (
-    <button type="button" aria-pressed={role === value} onClick={() => onChange(value)}
-      className={`py-2.5 px-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-2 ${
-        role === value ? (value === 'CO_FOUNDER' ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20' : 'bg-white shadow text-slate-800') : 'text-slate-400 hover:text-slate-600'
-      }`}>
-      <Icon className="w-4 h-4" /> {label}
+    <button
+      type="button"
+      aria-pressed={role === value}
+      onClick={() => onChange(value)}
+      className={`py-2 px-3 rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+        role === value
+          ? value === 'CO_FOUNDER'
+            ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white'
+            : 'bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100'
+          : 'text-[#78716c] dark:text-regalGold-300/75 hover:text-[#1c1917]'
+      }`}
+    >
+      <Icon className="w-3.5 h-3.5" /> {label}
     </button>
   );
   return (
-    <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-50 rounded-2xl border border-slate-200">
+    <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#faf8f2] dark:bg-obsidian-850 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
       {option('ADMIN', 'مشرف', Users)}
       {option('CO_FOUNDER', 'مساعد مؤسس', Shield)}
     </div>
@@ -266,14 +321,22 @@ function RolePicker({ role, onChange }: { role: GrantRole; onChange: (r: GrantRo
 
 function ManageUsersSwitch({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex items-center justify-between gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-200 cursor-pointer">
+    <label className="flex items-center justify-between gap-3 p-3 bg-[#faf8f2] dark:bg-obsidian-850 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 cursor-pointer">
       <span className="flex flex-col text-right">
-        <span className="text-xs font-black text-slate-700">إدارة المستخدمين</span>
-        <span className="text-[10px] text-slate-400 font-bold">تعديل اللاعبين وحظرهم وحذفهم</span>
+        <span className="text-[13px] font-medium text-[#1c1917] dark:text-regalGold-100">إدارة المستخدمين</span>
+        <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">تعديل اللاعبين وحظرهم وحذفهم</span>
       </span>
-      <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)}
-        className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${checked ? 'bg-brand-emerald' : 'bg-slate-300'}`}>
-        <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${checked ? 'left-0.5' : 'left-[1.375rem]'}`} />
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className={`relative w-[42px] h-6 rounded-xl transition-colors shrink-0 cursor-pointer ${checked ? 'bg-[#064e3b] dark:bg-holyEmerald-600' : 'bg-[#d6d3d1] dark:bg-obsidian-700'}`}
+      >
+        <span
+          className="absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-xs transition-all"
+          style={checked ? { left: 2 } : { right: 2 }}
+        />
       </button>
     </label>
   );
@@ -433,91 +496,114 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
     }
   };
 
-  const input = 'w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-brand-emerald focus:bg-white transition-all font-bold text-sm';
+  const input = 'w-full px-3.5 py-2.5 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-xl outline-none focus:border-[#065f46] dark:focus:border-holyEmerald-400 focus:bg-white dark:focus:bg-obsidian-900 transition-colors font-medium text-sm text-[#1c1917] dark:text-regalGold-100';
 
   return (
-    <section className="space-y-5" data-admin-permissions>
+    <section className="space-y-3.5" data-admin-permissions>
       {/* Grant form */}
-      <form onSubmit={submitGrant} className="bg-white p-5 sm:p-6 rounded-[2rem] border border-slate-200 shadow-sm space-y-4">
+      <form onSubmit={submitGrant} className="bg-white dark:bg-obsidian-900 p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-3.5">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-brand-emerald/10 text-brand-emerald flex items-center justify-center shrink-0">
-            <UserPlus className="w-5 h-5" />
+          <div className="w-[36px] h-[36px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
+            <UserPlus className="w-[18px] h-[18px]" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-black text-slate-800 text-base">منح صلاحية إدارة للاعب</h3>
-            <p className="text-[11px] text-slate-400 font-bold">يدخل صاحب الحساب لوحة الإدارة من حسابه في اللعبة بعد التفعيل</p>
+            <h3 className="font-bold text-[#1c1917] dark:text-regalGold-100 text-[15px]">منح صلاحية إدارة للاعب</h3>
+            <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">يدخل صاحب الحساب لوحة الإدارة من حسابه في اللعبة بعد التفعيل</p>
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <label htmlFor="grant-username" className="block text-[11px] font-black text-slate-500 mr-1">اسم المستخدم</label>
-          <input id="grant-username" type="text" value={username} dir="ltr" autoComplete="off" autoCapitalize="none" spellCheck={false}
-            onChange={(e) => { setUsername(e.target.value); setGrantError(null); }}
-            placeholder="@username" className={`${input} font-mono text-left`} />
-        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label htmlFor="grant-username" className="block text-xs text-[#57534e] dark:text-regalGold-300/75 mr-0.5">اسم المستخدم</label>
+            <input
+              id="grant-username"
+              type="text"
+              value={username}
+              dir="ltr"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              onChange={(e) => { setUsername(e.target.value); setGrantError(null); }}
+              placeholder="@username"
+              className={`${input} font-mono text-left`}
+            />
+          </div>
 
-        <div className="space-y-1.5">
-          <span className="block text-[11px] font-black text-slate-500 mr-1">الدور</span>
-          <RolePicker role={role} onChange={(r) => { setRole(r); if (r !== 'CO_FOUNDER') setManageUsers(false); }} />
+          <div className="space-y-1">
+            <span className="block text-xs text-[#57534e] dark:text-regalGold-300/75 mr-0.5">الدور</span>
+            <RolePicker role={role} onChange={(r) => { setRole(r); if (r !== 'CO_FOUNDER') setManageUsers(false); }} />
+          </div>
         </div>
 
         {role === 'CO_FOUNDER' && <ManageUsersSwitch checked={manageUsers} onChange={setManageUsers} />}
 
         {grantError && (
-          <div role="alert" className="flex items-start gap-2 bg-red-50 border border-red-100 text-red-600 rounded-2xl p-3 text-xs font-black">
-            <AlertCircle className="w-4 h-4 shrink-0" /> <span>{grantError}</span>
+          <div role="alert" className="flex items-start gap-2 bg-[#fee2e2]/70 dark:bg-rose-500/15 border-[0.5px] border-[#fecaca] dark:border-rose-500/30 text-[#b91c1c] dark:text-rose-300 rounded-xl p-3 text-xs font-medium">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /> <span>{grantError}</span>
           </div>
         )}
 
-        <button type="submit" disabled={granting || !cleanGrantUsername(username)}
-          className="w-full flex items-center justify-center gap-2 py-3.5 bg-brand-emerald text-white rounded-2xl font-black text-sm shadow-lg shadow-brand-emerald/20 hover:bg-brand-emerald/90 active:scale-95 transition-all disabled:opacity-50">
+        <button
+          type="submit"
+          disabled={granting || !cleanGrantUsername(username)}
+          className="w-full sm:w-auto sm:min-w-[140px] flex items-center justify-center gap-2 py-2.5 px-6 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 dark:hover:bg-holyEmerald-500 text-white rounded-xl font-bold text-[13px] active:scale-[0.98] transition-colors disabled:opacity-50 cursor-pointer"
+        >
           {granting ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
           منح
         </button>
       </form>
 
       {/* Linked admins */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-3 px-1">
-          <h3 className="font-black text-slate-800 text-base flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-brand-emerald" /> المشرفون المرتبطون بحسابات اللعب
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-3 px-1.5">
+          <h3 className="text-xs text-[#78716c] dark:text-regalGold-300/75 flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-400" /> المشرفون المرتبطون بحسابات اللعب
           </h3>
-          <button type="button" onClick={load} disabled={loading} aria-label="تحديث القائمة"
-            className="p-2.5 text-slate-400 hover:text-brand-emerald hover:bg-brand-emerald/10 rounded-xl transition-colors disabled:opacity-40">
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          <button
+            type="button"
+            onClick={load}
+            disabled={loading}
+            aria-label="تحديث القائمة"
+            className="w-8 h-8 flex items-center justify-center text-[#78716c] hover:text-[#064e3b] hover:bg-white dark:hover:bg-obsidian-900 rounded-xl border-[0.5px] border-transparent hover:border-[#e7e0cc] transition-colors disabled:opacity-40 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
 
         {notice && (
-          <div role="status" className="flex items-center gap-2 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-2xl p-3 text-xs font-black">
+          <div role="status" className="flex items-center gap-2 bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 border-[0.5px] border-[#a7f3d0] dark:border-holyEmerald-500/30 text-[#065f46] dark:text-holyEmerald-300 rounded-xl p-3 text-xs font-medium">
             <Check className="w-4 h-4 shrink-0" /> <span className="flex-1">{notice}</span>
-            <button type="button" aria-label="إخفاء" onClick={() => setNotice(null)} className="p-1 rounded-lg hover:bg-emerald-100"><X className="w-3.5 h-3.5" /></button>
+            <button type="button" aria-label="إخفاء" onClick={() => setNotice(null)} className="p-1 rounded-lg hover:bg-white/40 cursor-pointer"><X className="w-3.5 h-3.5" /></button>
           </div>
         )}
 
         {loading && admins.length === 0 ? (
-          <div className="py-10 flex items-center justify-center gap-2 text-slate-400 font-bold text-sm bg-white rounded-[1.5rem] border border-slate-200">
+          <div className="py-10 flex items-center justify-center gap-2 text-[#78716c] text-xs bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
             <Loader2 className="w-4 h-4 animate-spin" /> جاري تحميل المشرفين...
           </div>
         ) : listError ? (
-          <div role="alert" className="py-8 px-4 text-center bg-white rounded-[1.5rem] border border-red-100 space-y-3">
-            <AlertCircle className="w-8 h-8 text-red-400 mx-auto" />
-            <p className="text-sm font-black text-red-600">{listError}</p>
-            <button type="button" onClick={load} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-black">إعادة المحاولة</button>
+          <div role="alert" className="py-8 px-4 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#fecaca] space-y-3">
+            <AlertCircle className="w-7 h-7 text-[#b91c1c] mx-auto" />
+            <p className="text-sm font-bold text-[#b91c1c]">{listError}</p>
+            <button type="button" onClick={load} className="px-4 py-2 rounded-xl bg-[#064e3b] text-white text-xs font-bold cursor-pointer">إعادة المحاولة</button>
           </div>
         ) : admins.length === 0 ? (
-          <div className="py-10 px-4 text-center bg-white rounded-[1.5rem] border border-dashed border-slate-200">
-            <Users className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-            <p className="text-sm font-black text-slate-600">لا يوجد مشرفون مرتبطون بعد</p>
-            <p className="text-[11px] font-bold text-slate-400 mt-1">امنح الصلاحية لحساب لاعب من النموذج أعلاه</p>
+          <div className="py-10 px-4 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] dark:border-regalGold-500/20">
+            <Users className="w-8 h-8 text-[#a8a29e] mx-auto mb-2" />
+            <p className="text-sm font-bold text-[#1c1917] dark:text-regalGold-100">لا يوجد مشرفون مرتبطون بعد</p>
+            <p className="text-[11px] text-[#78716c] mt-1">امنح الصلاحية لحساب لاعب من النموذج أعلاه</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {admins.map((a) => (
-              <LinkedAdminCard key={a.adminId} admin={a} busy={busyId === a.adminId}
+              <LinkedAdminCard
+                key={a.adminId}
+                admin={a}
+                busy={busyId === a.adminId}
                 onEdit={openEdit}
                 onRevoke={(admin) => { setDialogError(null); setConfirming({ kind: 'revoke', admin }); }}
-                onReactivate={(admin) => { setDialogError(null); setConfirming({ kind: 'reactivate', admin }); }} />
+                onReactivate={(admin) => { setDialogError(null); setConfirming({ kind: 'reactivate', admin }); }}
+              />
             ))}
           </div>
         )}
@@ -534,17 +620,27 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
           <ModalShell label="تعديل الصلاحيات" onClose={busyId ? undefined : () => setEditing(null)}>
             <div className="space-y-4">
               <div className="pl-8">
-                <h4 className="font-black text-slate-800 text-base">تعديل الصلاحيات</h4>
-                <p className="text-[11px] text-slate-400 font-bold truncate">{labelOf(editing)}</p>
+                <h4 className="font-bold text-[#1c1917] dark:text-regalGold-100 text-[15px]">تعديل الصلاحيات</h4>
+                <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 truncate">{labelOf(editing)}</p>
               </div>
               <RolePicker role={editRole} onChange={(r) => { setEditRole(r); if (r !== 'CO_FOUNDER') setEditManage(false); }} />
               {editRole === 'CO_FOUNDER' && <ManageUsersSwitch checked={editManage} onChange={setEditManage} />}
-              {dialogError && <p role="alert" className="text-xs font-black text-red-600">{dialogError}</p>}
+              {dialogError && <p role="alert" className="text-xs font-medium text-[#b91c1c]">{dialogError}</p>}
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setEditing(null)} disabled={busyId !== null}
-                  className="py-3 rounded-2xl bg-slate-100 text-slate-600 font-black text-sm hover:bg-slate-200 disabled:opacity-50">إلغاء</button>
-                <button type="button" onClick={saveEdit} disabled={busyId !== null}
-                  className="py-3 rounded-2xl bg-brand-emerald text-white font-black text-sm flex items-center justify-center gap-2 disabled:opacity-50">
+                <button
+                  type="button"
+                  onClick={() => setEditing(null)}
+                  disabled={busyId !== null}
+                  className="py-2.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] text-[#57534e] dark:text-regalGold-200 font-bold text-xs hover:bg-[#f5f5f4] disabled:opacity-50 cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  onClick={saveEdit}
+                  disabled={busyId !== null}
+                  className="py-2.5 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] text-white font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
                   {busyId !== null ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} حفظ
                 </button>
               </div>
@@ -556,25 +652,37 @@ export default function AdminPermissionsPanel({ token }: { token: string }) {
           <ModalShell label="تأكيد" onClose={busyId ? undefined : () => setConfirming(null)}>
             <div className="space-y-4">
               <div className="flex items-center gap-3 pl-8">
-                <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${confirming.kind === 'revoke' ? 'bg-red-50 text-red-500' : 'bg-brand-emerald/10 text-brand-emerald'}`}>
-                  {confirming.kind === 'revoke' ? <ShieldOff className="w-5 h-5" /> : <RefreshCw className="w-5 h-5" />}
+                <div className={`w-[38px] h-[38px] rounded-[11px] flex items-center justify-center shrink-0 ${confirming.kind === 'revoke' ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'}`}>
+                  {confirming.kind === 'revoke' ? <ShieldOff className="w-[18px] h-[18px]" /> : <RefreshCw className="w-[18px] h-[18px]" />}
                 </div>
                 <div className="min-w-0">
-                  <h4 className="font-black text-slate-800 text-base">{confirming.kind === 'revoke' ? 'سحب الصلاحية' : 'إعادة التفعيل'}</h4>
-                  <p className="text-[11px] text-slate-400 font-bold truncate">{labelOf(confirming.admin)}</p>
+                  <h4 className="font-bold text-[#1c1917] dark:text-regalGold-100 text-[15px]">{confirming.kind === 'revoke' ? 'سحب الصلاحية' : 'إعادة التفعيل'}</h4>
+                  <p className="text-[11px] text-[#78716c] truncate">{labelOf(confirming.admin)}</p>
                 </div>
               </div>
-              <p className="text-sm font-bold text-slate-600 leading-7">
+              <p className="text-xs sm:text-[13px] text-[#57534e] dark:text-regalGold-200 leading-relaxed">
                 {confirming.kind === 'revoke'
                   ? 'سيفقد هذا الحساب الدخول إلى لوحة الإدارة فوراً، ويُلغى رمزه السري وأي رمز تفعيل لم يُستعمل.'
                   : 'سيُلغى الرمز السري الحالي ويخرج من لوحة الإدارة، ويظهر لك رمز تفعيل جديد صالح لمدة 24 ساعة.'}
               </p>
-              {dialogError && <p role="alert" className="text-xs font-black text-red-600">{dialogError}</p>}
+              {dialogError && <p role="alert" className="text-xs font-medium text-[#b91c1c]">{dialogError}</p>}
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setConfirming(null)} disabled={busyId !== null}
-                  className="py-3 rounded-2xl bg-slate-100 text-slate-600 font-black text-sm hover:bg-slate-200 disabled:opacity-50">إلغاء</button>
-                <button type="button" onClick={runConfirmed} disabled={busyId !== null}
-                  className={`py-3 rounded-2xl text-white font-black text-sm flex items-center justify-center gap-2 disabled:opacity-50 ${confirming.kind === 'revoke' ? 'bg-red-500 hover:bg-red-600' : 'bg-brand-emerald hover:bg-brand-emerald/90'}`}>
+                <button
+                  type="button"
+                  onClick={() => setConfirming(null)}
+                  disabled={busyId !== null}
+                  className="py-2.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] text-[#57534e] dark:text-regalGold-200 font-bold text-xs hover:bg-[#f5f5f4] disabled:opacity-50 cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  onClick={runConfirmed}
+                  disabled={busyId !== null}
+                  className={`py-2.5 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer ${
+                    confirming.kind === 'revoke' ? 'bg-[#b91c1c] hover:bg-[#991b1b]' : 'bg-[#064e3b] hover:bg-[#053e2f]'
+                  }`}
+                >
                   {busyId !== null && <Loader2 className="w-4 h-4 animate-spin" />}
                   {confirming.kind === 'revoke' ? 'سحب' : 'إعادة التفعيل'}
                 </button>

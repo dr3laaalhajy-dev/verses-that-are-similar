@@ -266,31 +266,47 @@ export const GlobalOverlays: React.FC = () => {
             onClick={() => app.setSelectedHadith(null)}
           >
             <motion.div
-              initial={{ scale: 0.9, y: 20 }}
+              initial={{ scale: 0.95, y: 12 }}
               animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.9, y: 20 }}
-              className={`relative w-full max-w-4xl max-h-[90vh] overflow-y-auto overflow-x-hidden p-5 md:p-12 rounded-3xl shadow-2xl transition-all duration-500 theme-transition border ${app.librarySettings.darkMode ? 'lib-dark' : 'bg-white border-slate-100'}`}
+              exit={{ scale: 0.95, y: 12 }}
+              className={`relative w-full max-w-3xl max-h-[90vh] overflow-y-auto overflow-x-hidden p-5 md:p-8 rounded-[22px] transition-colors duration-300 theme-transition border-[0.5px] ${
+                app.librarySettings.darkMode
+                  ? 'lib-dark bg-obsidian-950 border-regalGold-500/20'
+                  : 'bg-[#fdfbf7] border-[#e7e0cc]'
+              }`}
               onClick={(e) => e.stopPropagation()}
             >
               <button
+                type="button"
+                aria-label="إغلاق"
                 onClick={() => app.setSelectedHadith(null)}
-                className="absolute top-4 md:top-8 left-4 md:left-8 p-2 md:p-3 rounded-xl md:rounded-2xl bg-slate-100 text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all z-20"
+                className="sticky top-0 mr-auto mb-2 w-9 h-9 rounded-full bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 hover:text-[#b91c1c] hover:bg-[#fee2e2]/60 flex items-center justify-center transition-colors z-20 cursor-pointer"
               >
-                <X className="w-5 h-5 md:w-6 md:h-6" />
+                <X className="w-4 h-4" />
               </button>
 
-              <div className="relative z-10 space-y-8 md:space-y-12 pb-6 md:pb-10" dir="rtl">
-                <div className="text-center space-y-3 md:space-y-4">
-                  <div className="w-16 h-16 md:w-20 md:h-20 bg-teal-600 rounded-2xl md:rounded-3xl flex items-center justify-center mx-auto mb-4 md:mb-6 shadow-xl shadow-teal-600/30">
-                    <Quote className="w-8 h-8 md:w-10 md:h-10 text-white" />
+              <div className="relative z-10 space-y-5 pb-4" dir="rtl">
+                <div className="text-center space-y-2.5">
+                  <div className="w-14 h-14 bg-[#d1fae5] dark:bg-holyEmerald-500/15 border-[0.5px] border-[#065f46]/15 dark:border-holyEmerald-400/25 rounded-[16px] flex items-center justify-center mx-auto">
+                    <Quote className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400" />
                   </div>
-                  <h2 className="text-xl md:text-4xl font-black text-teal-900 font-quran px-6">{app.selectedHadith.title}</h2>
-                  <div className="h-1 w-16 md:w-24 bg-teal-500/20 rounded-full mx-auto" />
+                  <h2 className="text-xl md:text-2xl font-bold text-[#1c1917] dark:text-regalGold-100 font-quran px-4">
+                    {app.selectedHadith.title}
+                  </h2>
+                  <div className="h-0.5 w-16 bg-[#e7e0cc] dark:bg-regalGold-500/30 rounded-full mx-auto" />
                 </div>
 
-                <div className="space-y-6 md:space-y-8">
-                  <div className={`p-5 md:p-8 rounded-2xl md:rounded-[2.5rem] border shadow-lg transition-colors ${app.librarySettings.darkMode ? 'bg-slate-900/90 border-slate-800 text-slate-100' : 'bg-white/90 border-slate-200/80 text-slate-900 shadow-md'}`}>
-                    <h3 className="text-xs md:text-sm font-black text-teal-600 uppercase tracking-widest mb-4 opacity-80 border-b border-teal-500/20 pb-2">نص الحديث الشريف</h3>
+                <div className="space-y-4">
+                  <div
+                    className={`p-4 md:p-6 rounded-[18px] border-[0.5px] transition-colors ${
+                      app.librarySettings.darkMode
+                        ? 'bg-obsidian-900 border-regalGold-500/20 text-regalGold-100'
+                        : 'bg-white border-[#e7e0cc] text-[#1c1917]'
+                    }`}
+                  >
+                    <h3 className="text-xs font-bold text-[#065f46] dark:text-holyEmerald-400 mb-3 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 pb-2">
+                      نص الحديث الشريف
+                    </h3>
                     <div className="w-full space-y-3" dir="rtl">
                       {app.selectedHadith.hadith
                         .split('\n')
@@ -299,7 +315,9 @@ export const GlobalOverlays: React.FC = () => {
                         .map((line: string, i: number) => (
                           <p
                             key={i}
-                            className={`text-base sm:text-lg md:text-xl font-bold leading-relaxed md:leading-loose text-justify w-full ${app.librarySettings.darkMode ? 'text-slate-100' : 'text-slate-800'}`}
+                            className={`text-base sm:text-lg md:text-xl font-bold leading-relaxed md:leading-loose text-justify w-full ${
+                              app.librarySettings.darkMode ? 'text-regalGold-100' : 'text-[#1c1917]'
+                            }`}
                             style={{ textAlign: 'justify', textJustify: 'inter-word', textAlignLast: 'right' }}
                           >
                             {line}
@@ -308,8 +326,16 @@ export const GlobalOverlays: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className={`p-5 md:p-8 rounded-2xl md:rounded-[2.5rem] border shadow-lg transition-colors ${app.librarySettings.darkMode ? 'bg-teal-950/40 border-teal-900/60 text-slate-100' : 'bg-teal-50/60 border-teal-100 text-slate-900 shadow-md'}`}>
-                    <h3 className="text-xs md:text-sm font-black text-teal-600 uppercase tracking-widest mb-4 opacity-80 border-b border-teal-500/20 pb-2">الشرح والفوائد</h3>
+                  <div
+                    className={`p-4 md:p-6 rounded-[18px] border-[0.5px] transition-colors ${
+                      app.librarySettings.darkMode
+                        ? 'bg-obsidian-900/70 border-regalGold-500/20 text-regalGold-100'
+                        : 'bg-[#faf8f2] border-[#e7e0cc] text-[#1c1917]'
+                    }`}
+                  >
+                    <h3 className="text-xs font-bold text-[#92400e] dark:text-regalGold-400 mb-3 border-b-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/15 pb-2">
+                      الشرح والفوائد
+                    </h3>
                     <div className="w-full space-y-3" dir="rtl">
                       {app.selectedHadith.description
                         .split(/\n\s*\n/)
@@ -317,7 +343,9 @@ export const GlobalOverlays: React.FC = () => {
                         .map((paragraph: string, i: number) => (
                           <p
                             key={i}
-                            className={`text-sm sm:text-base md:text-xl font-medium leading-relaxed md:leading-loose text-justify w-full ${app.librarySettings.darkMode ? 'text-slate-200' : 'text-slate-800'}`}
+                            className={`text-sm sm:text-base md:text-lg font-medium leading-relaxed md:leading-loose text-justify w-full ${
+                              app.librarySettings.darkMode ? 'text-regalGold-200' : 'text-[#1c1917]'
+                            }`}
                             style={{ textAlign: 'justify', textJustify: 'inter-word', textAlignLast: 'right' }}
                           >
                             {paragraph.split('\n').join(' ')}
@@ -327,10 +355,11 @@ export const GlobalOverlays: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex justify-center pt-4 md:pt-8">
+                <div className="flex justify-center pt-2">
                   <button
+                    type="button"
                     onClick={() => app.setSelectedHadith(null)}
-                    className="px-10 py-4 md:px-12 md:py-5 bg-teal-600 text-white rounded-2xl md:rounded-3xl font-black text-base md:text-lg shadow-xl shadow-teal-600/30 hover:bg-teal-700 transition-all active:scale-95"
+                    className="px-8 py-3 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 dark:hover:bg-holyEmerald-500 text-white rounded-xl font-bold text-sm transition-colors active:scale-95 cursor-pointer"
                   >
                     تمت القراءة
                   </button>
