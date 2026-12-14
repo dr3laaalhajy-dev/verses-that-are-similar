@@ -2,7 +2,8 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Confetti from 'react-confetti';
 import {
-  Flame, X, Quote, AlertCircle, Lock, Loader2, BookOpen, RefreshCw, Smartphone, Share2, Check
+  Flame, X, Quote, AlertCircle, Lock, Loader2, BookOpen, RefreshCw, Smartphone, Share2, Check,
+  Sparkles, Code2, Lightbulb, Heart, Clock, ChevronLeft, Trophy
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { supabase } from '../../services/supabase';
@@ -23,6 +24,13 @@ import { GuideButton } from '../guide/GuideModal';
 
 export const GlobalOverlays: React.FC = () => {
   const app = useApp();
+  const [aboutTab, setAboutTab] = React.useState<'overview' | 'team'>('overview');
+
+  React.useEffect(() => {
+    if (app.showAboutModal) {
+      setAboutTab('overview');
+    }
+  }, [app.showAboutModal]);
 
   // Body scroll lock for modal dialogs in GlobalOverlays
   React.useEffect(() => {
@@ -135,124 +143,291 @@ export const GlobalOverlays: React.FC = () => {
         </motion.div>
       )}
 
-      {/* 3. About Modal */}
+      {/* 3. About Modal (Completely Redesigned with Two Distinct Interactive Content Views) */}
       <AnimatePresence>
         {app.showAboutModal && (
           <div
-            className="fixed inset-0 z-[1000] flex items-center justify-center p-4 md:p-6 bg-slate-900/60 backdrop-blur-xl"
+            className="fixed inset-0 z-[1000] flex items-center justify-center p-3 sm:p-5 bg-black/50 backdrop-blur-xs overflow-y-auto"
             onClick={() => app.setShowAboutModal(false)}
+            dir="rtl"
           >
             <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
+              initial={{ scale: 0.96, opacity: 0, y: 12 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              className="bg-white rounded-3xl md:rounded-[3rem] p-6 md:p-10 max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl relative text-center border border-emerald-100"
+              exit={{ scale: 0.96, opacity: 0, y: 12 }}
+              className="bg-[#fdfbf7] dark:bg-obsidian-950 rounded-[20px] max-w-lg w-full max-h-[90dvh] overflow-hidden shadow-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 flex flex-col text-right text-[#1c1917] dark:text-regalGold-100"
               onClick={(e) => e.stopPropagation()}
             >
-              <button
-                onClick={() => app.setShowAboutModal(false)}
-                className="absolute top-4 left-4 p-2 text-slate-400 hover:text-red-500 rounded-xl hover:bg-slate-100 transition-colors"
-                title="إغلاق"
-              >
-                <X className="w-5 h-5 md:w-6 md:h-6" />
-              </button>
-
-              <div className="w-20 h-20 bg-gradient-to-br from-emerald-50 to-teal-50 rounded-3xl flex items-center justify-center mx-auto mb-3 shadow-md border border-brand-gold/30 p-2">
-                <img src="/logo.webp" className="w-full h-full object-contain drop-shadow-sm" alt="شعار متين" />
-              </div>
-
-              <div className="flex items-center justify-center mb-1">
-                <img src="/matin-title.webp" className="h-9 md:h-10 object-contain drop-shadow-xs" alt="متين" />
-              </div>
-              <h3 className="text-xs md:text-sm font-bold text-slate-500 mb-4">
-                عن تطبيق متين لعلوم ومتشابهات القرآن الكريم
-              </h3>
-
-              <div className="space-y-3.5 my-6 text-right">
-                <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-100">
-                  <span className="text-[10px] md:text-xs font-black text-brand-emerald block mb-1">
-                    إعداد وبرمجة التطبيق
-                  </span>
-                  <p className="text-sm md:text-base font-black text-slate-800">
-                    د. علاء الدين الحجي
-                  </p>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-100">
-                  <span className="text-[10px] md:text-xs font-black text-amber-700 block mb-1">
-                    صاحب فكرة التطبيق
-                  </span>
-                  <p className="text-sm md:text-base font-black text-slate-800">
-                    د. عمر سمير طبش
-                  </p>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-center">
-                  <p className="text-slate-600 font-bold text-xs md:text-sm leading-relaxed">
-                    لا تنسونا من صالح دعائكم، هذا التطبيق صدقة جارية عني وعن أخي عمر وعن والدينا وأحبائنا.
-                  </p>
-                </div>
-              </div>
-
-              {!app.isNativeApp && (
-                <div className="flex flex-col gap-2 mb-2.5">
+              {/* Flat Top Bar & Two-View Tab Switcher */}
+              <div className="bg-white dark:bg-obsidian-900 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 px-4 pt-3.5 pb-0 shrink-0">
+                <div className="flex items-center justify-between gap-2 pb-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-10 h-10 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-1.5 flex items-center justify-center shrink-0">
+                      <img src="/logo.webp" className="w-full h-full object-contain" alt="شعار متين" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100 leading-tight truncate">
+                        عن تطبيق متين
+                      </h3>
+                      <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 truncate">
+                        لعلوم ومتشابهات القرآن الكريم
+                      </p>
+                    </div>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      app.setShowAboutModal(false);
-                      app.setShowGooglePlayModal(true);
-                    }}
-                    className="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl font-black text-sm shadow-md flex items-center justify-center gap-2.5 border border-slate-700/80 transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
+                    onClick={() => app.setShowAboutModal(false)}
+                    aria-label="إغلاق"
+                    className="w-8 h-8 rounded-full bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] dark:text-regalGold-200 hover:text-[#b91c1c] flex items-center justify-center transition-colors cursor-pointer shrink-0"
                   >
-                    <GooglePlayLogo className="w-5 h-5" />
-                    <span>تطبيق متين على Google Play</span>
-                    {app.testerStatus === 'approved' && (
-                      <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/40">
-                        تم القبول ✓
-                      </span>
-                    )}
-                    {app.testerStatus === 'pending' && (
-                      <span className="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full border border-amber-500/40">
-                        قيد المراجعة ⏳
-                      </span>
-                    )}
+                    <X className="w-4 h-4" aria-hidden="true" />
                   </button>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={app.handleShareApp}
-                      className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl font-black text-xs md:text-sm border border-slate-200 flex items-center justify-center gap-2 transition-all hover:scale-[1.01] active:scale-95 cursor-pointer"
-                      title="مشاركة رابط التطبيق"
-                    >
-                      {app.shareCopied ? (
-                        <>
-                          <Check className="w-4 h-4 text-emerald-600" />
-                          <span>تم نسخ الرابط بنجاح</span>
-                        </>
-                      ) : (
-                        <>
-                          <Share2 className="w-4 h-4 text-slate-600" />
-                          <span>مشاركة رابط تطبيق متين</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
                 </div>
-              )}
 
-              <div className="mb-2.5">
-                <GuideButton
-                  text="دليل متين"
-                  className="w-full justify-center py-2.5 px-4 !rounded-2xl md:text-sm border border-brand-emerald/20"
-                />
+                {/* Two Distinct Content Modes */}
+                <div className="flex items-center gap-1" role="tablist" aria-label="أقسام التعريف بالتطبيق">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={aboutTab === 'overview'}
+                    onClick={() => setAboutTab('overview')}
+                    className={`flex-1 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors cursor-pointer ${
+                      aboutTab === 'overview'
+                        ? 'border-[#064e3b] dark:border-holyEmerald-400 text-[#064e3b] dark:text-holyEmerald-400'
+                        : 'border-transparent text-[#78716c] dark:text-regalGold-300/70 hover:text-[#1c1917] dark:hover:text-regalGold-100'
+                    }`}
+                  >
+                    التطبيق والمزايا
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={aboutTab === 'team'}
+                    onClick={() => setAboutTab('team')}
+                    className={`flex-1 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-colors cursor-pointer ${
+                      aboutTab === 'team'
+                        ? 'border-[#064e3b] dark:border-holyEmerald-400 text-[#064e3b] dark:text-holyEmerald-400'
+                        : 'border-transparent text-[#78716c] dark:text-regalGold-300/70 hover:text-[#1c1917] dark:hover:text-regalGold-100'
+                    }`}
+                  >
+                    الفريق والصدقة الجارية
+                  </button>
+                </div>
               </div>
 
-              <button
-                onClick={() => app.setShowAboutModal(false)}
-                className="w-full py-3.5 bg-brand-emerald text-white rounded-2xl font-black text-sm shadow-lg shadow-brand-emerald/20 hover:bg-brand-emerald/90 transition-all active:scale-[0.98]"
-              >
-                إغلاق
-              </button>
+              {/* Scrollable Content */}
+              <div className="p-3.5 sm:p-4 overflow-y-auto space-y-3 flex-1">
+                {aboutTab === 'overview' ? (
+                  <>
+                    {/* Identity Hero Card */}
+                    <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-4 flex items-center gap-3.5">
+                      <div className="w-14 h-14 rounded-[16px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-2 flex items-center justify-center shrink-0">
+                        <img src="/logo.webp" className="w-full h-full object-contain" alt="شعار متين" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <img
+                            src={app.librarySettings?.darkMode ? '/matin-title-light.webp' : '/matin-title.webp'}
+                            className="h-6 sm:h-7 w-auto object-contain"
+                            alt="متين"
+                          />
+                          <span className="px-2 py-0.5 rounded-md bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 text-[10px] font-bold">
+                            منصة قرآنية متكاملة
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 mt-1 leading-relaxed">
+                          رحلة يومية تجمع بين تلاوة كتاب الله، إتقان المتشابهات، والتنافس الشريف في العلوم الشرعية.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Grouped Features Card (Settings Style) */}
+                    <div>
+                      <div className="text-xs text-[#78716c] dark:text-regalGold-300/75 mb-1.5 mx-1">
+                        أبرز ركائز التطبيق
+                      </div>
+                      <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
+                        <div className="px-3.5 py-3 flex items-start gap-3">
+                          <span className="w-9 h-9 rounded-[11px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 flex items-center justify-center shrink-0 mt-0.5">
+                            <BookOpen className="w-[18px] h-[18px]" aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-xs sm:text-sm font-bold text-[#1c1917] dark:text-regalGold-100">
+                              المصحف الشريف والمكتبة الإسلامية
+                            </div>
+                            <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 mt-0.5 leading-relaxed">
+                              تلاوة ميسرة، تفسير، أذكار المسلم اليومية، الأربعون النووية، وكتاب متشابهات الألفاظ.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="px-3.5 py-3 flex items-start gap-3">
+                          <span className="w-9 h-9 rounded-[11px] bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                            <Trophy className="w-[18px] h-[18px]" aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-xs sm:text-sm font-bold text-[#1c1917] dark:text-regalGold-100">
+                              تحديات المتشابهات والمنافسات
+                            </div>
+                            <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 mt-0.5 leading-relaxed">
+                              تحديات فردية وجماعية مع الأصدقاء، مسابقات السيرة والفقه، وشهادات إنجاز موثقة.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="px-3.5 py-3 flex items-start gap-3">
+                          <span className="w-9 h-9 rounded-[11px] bg-[#dbeafe] dark:bg-sky-500/15 text-[#1e3a8a] dark:text-sky-300 flex items-center justify-center shrink-0 mt-0.5">
+                            <Sparkles className="w-[18px] h-[18px]" aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-xs sm:text-sm font-bold text-[#1c1917] dark:text-regalGold-100">
+                              ختمة التلاوة والورد اليومي
+                            </div>
+                            <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 mt-0.5 leading-relaxed">
+                              متابعة تلقائية للصفحات المقروءة والورد القرآني وسلسلة التحدي اليومي.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {/* Method 2: Waqf Dedication, Team & Distribution */}
+                    <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-4 text-center space-y-2">
+                      <div className="w-9 h-9 rounded-[11px] bg-[#fee2e2] dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-300 flex items-center justify-center mx-auto">
+                        <Heart className="w-4 h-4 fill-current" aria-hidden="true" />
+                      </div>
+                      <div className="text-xs font-bold text-[#064e3b] dark:text-holyEmerald-300">
+                        صدقة جارية لوجه الله تعالى
+                      </div>
+                      <p className="text-xs sm:text-[13px] text-[#1c1917] dark:text-regalGold-100 leading-relaxed">
+                        لا تنسونا من صالح دعائكم، هذا التطبيق صدقة جارية عني وعن أخي عمر وعن والدينا وأحبائنا.
+                      </p>
+                    </div>
+
+                    {/* Team Grouped Card */}
+                    <div>
+                      <div className="text-xs text-[#78716c] dark:text-regalGold-300/75 mb-1.5 mx-1">
+                        فريق العمل والإعداد
+                      </div>
+                      <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
+                        <div className="px-3.5 py-3 flex items-center gap-3">
+                          <span className="w-9 h-9 rounded-[11px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 flex items-center justify-center shrink-0">
+                            <Code2 className="w-[18px] h-[18px]" aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 block">
+                              إعداد وبرمجة التطبيق
+                            </span>
+                            <p className="text-sm font-bold text-[#1c1917] dark:text-regalGold-100">
+                              د. علاء الدين الحجي
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="px-3.5 py-3 flex items-center gap-3">
+                          <span className="w-9 h-9 rounded-[11px] bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 flex items-center justify-center shrink-0">
+                            <Lightbulb className="w-[18px] h-[18px]" aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 block">
+                              صاحب فكرة التطبيق
+                            </span>
+                            <p className="text-sm font-bold text-[#1c1917] dark:text-regalGold-100">
+                              د. عمر سمير طبش
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Google Play & Share Card */}
+                    {!app.isNativeApp && (
+                      <div>
+                        <div className="text-xs text-[#78716c] dark:text-regalGold-300/75 mb-1.5 mx-1">
+                          تحميل ومشاركة
+                        </div>
+                        <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              app.setShowAboutModal(false);
+                              app.setShowGooglePlayModal(true);
+                            }}
+                            className="w-full px-3.5 py-3 flex items-center justify-between gap-2.5 text-right hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors cursor-pointer"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span className="w-9 h-9 rounded-[11px] bg-[#1c1917] text-white flex items-center justify-center shrink-0">
+                                <GooglePlayLogo className="w-4 h-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <span className="text-xs sm:text-sm font-bold text-[#1c1917] dark:text-regalGold-100 block truncate">
+                                  تطبيق متين على Google Play
+                                </span>
+                                <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 block">
+                                  الانضمام لنسخة الأندرويد التجريبية
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {app.testerStatus === 'approved' && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#d1fae5] text-[#065f46] px-2 py-0.5 rounded-md">
+                                  <Check className="w-3 h-3" aria-hidden="true" />
+                                  <span>تم القبول</span>
+                                </span>
+                              )}
+                              {app.testerStatus === 'pending' && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#fef3c7] text-[#92400e] px-2 py-0.5 rounded-md">
+                                  <Clock className="w-3 h-3" aria-hidden="true" />
+                                  <span>قيد المراجعة</span>
+                                </span>
+                              )}
+                              <ChevronLeft className="w-4 h-4 text-[#a8a29e]" aria-hidden="true" />
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={app.handleShareApp}
+                            className="w-full px-3.5 py-3 flex items-center justify-between gap-2.5 text-right hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors cursor-pointer"
+                            title="مشاركة رابط التطبيق"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span className="w-9 h-9 rounded-[11px] bg-[#f5f5f4] dark:bg-obsidian-800 text-[#57534e] dark:text-regalGold-200 flex items-center justify-center shrink-0">
+                                {app.shareCopied ? (
+                                  <Check className="w-4 h-4 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" />
+                                ) : (
+                                  <Share2 className="w-4 h-4" aria-hidden="true" />
+                                )}
+                              </span>
+                              <span className="text-xs sm:text-sm font-bold text-[#1c1917] dark:text-regalGold-100">
+                                {app.shareCopied ? 'تم نسخ الرابط بنجاح' : 'مشاركة رابط تطبيق متين'}
+                              </span>
+                            </div>
+                            <ChevronLeft className="w-4 h-4 text-[#a8a29e] shrink-0" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Footer Actions (Always displays GuideButton with text="دليل متين" + Close) */}
+              <div className="px-4 py-3 bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 flex items-center gap-2 shrink-0">
+                <GuideButton
+                  text="دليل متين"
+                  className="flex-1 justify-center py-2.5 px-4 !rounded-[12px] text-xs sm:text-sm border-[0.5px] border-[#065f46]/25"
+                />
+                <button
+                  type="button"
+                  onClick={() => app.setShowAboutModal(false)}
+                  className="flex-1 py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[12px] font-bold text-xs sm:text-sm transition-colors cursor-pointer active:scale-[0.98]"
+                >
+                  إغلاق
+                </button>
+              </div>
             </motion.div>
           </div>
         )}
