@@ -808,15 +808,103 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
   return res.status(405).json({ message: 'Method not allowed' });
 }
 
+const isTesterColumnErr = (err: any): boolean => {
+  const code = String(err?.code || '');
+  return code === '42703' || code === 'PGRST204' || /column .* does not exist|schema cache/i.test(String(err?.message || ''));
+};
+
+async function updateTesterRow(
+  id: number | null,
+  patch: Record<string, unknown>,
+  filter?: (q: any) => any
+) {
+  const nowIso = new Date().toISOString();
+  const candidates: Record<string, unknown>[] = [
+    { ...patch, updatedAt: nowIso },
+    { ...patch, updated_at: nowIso },
+    patch,
+  ];
+  let lastError: any = null;
+  for (const payload of candidates) {
+    let q = supabaseAdmin.from('app_testers').update(payload);
+    if (id !== null) q = q.eq('id', id);
+    if (filter) q = filter(q);
+    const { data, error } = await q.select();
+    if (!error) return { data, error: null };
+    lastError = error;
+    if (!isTesterColumnErr(error)) break;
+  }
+  return { data: null, error: lastError };
+}
+
+async function upsertManualTester(cleanEmail: string) {
+  const { data: existing, error: selErr } = await supabaseAdmin
+    .from('app_testers')
+    .select('*')
+    .eq('email', cleanEmail)
+    .maybeSingle();
+  if (selErr) return { data: null, error: selErr };
+  if (existing?.id) {
+    const { data, error } = await updateTesterRow(existing.id, { status: 'APPROVED' });
+    return { data: Array.isArray(data) ? data[0] : data, error };
+  }
+  const nowIso = new Date().toISOString();
+  const fallbackName = cleanEmail.split('@')[0] || 'tester';
+  const candidates: Record<string, unknown>[] = [
+    { email: cleanEmail, status: 'APPROVED', updatedAt: nowIso },
+    { email: cleanEmail, status: 'APPROVED', updated_at: nowIso },
+    { email: cleanEmail, status: 'APPROVED' },
+    { email: cleanEmail, name: fallbackName, status: 'APPROVED', updatedAt: nowIso },
+    { email: cleanEmail, name: fallbackName, status: 'APPROVED' },
+  ];
+  let lastError: any = null;
+  for (const payload of candidates) {
+    const { data, error } = await supabaseAdmin
+      .from('app_testers')
+      .insert(payload)
+      .select()
+      .single();
+    if (!error) return { data, error: null };
+    lastError = error;
+    if (!isTesterColumnErr(error) && String(error?.code || '') !== '23502') break;
+  }
+  return { data: null, error: lastError };
+}
+
 async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
   if (req.method === 'GET') {
     try {
-      const { data: testers } = await supabaseAdmin
+      let result = await supabaseAdmin
         .from('app_testers')
         .select('*')
         .order('createdAt', { ascending: false });
 
-      const allTesters = testers || [];
+      if (result.error && isTesterColumnErr(result.error)) {
+        result = await supabaseAdmin
+          .from('app_testers')
+          .select('*')
+          .order('created_at', { ascending: false });
+      }
+      if (result.error && isTesterColumnErr(result.error)) {
+        result = await supabaseAdmin
+          .from('app_testers')
+          .select('*');
+      }
+
+      if (result.error) {
+        console.error('Fetch testers DB error:', result.error.code, result.error.message);
+        return res.status(500).json({ message: 'فشل في جلب طلبات المختبرين' });
+      }
+
+      const allTesters = (result.data || [])
+        .map((t: any) => ({
+          ...t,
+          createdAt: t.createdAt ?? t.created_at ?? null,
+          approvedAt: t.approvedAt ?? t.approved_at ?? null,
+          updatedAt: t.updatedAt ?? t.updated_at ?? null,
+        }))
+        .sort((a: any, b: any) => Date.parse(String(b.createdAt || '')) - Date.parse(String(a.createdAt || '')));
+
       const approvedTesters = allTesters.filter((t: any) => t.status === 'APPROVED');
       const pendingTesters = allTesters.filter((t: any) => t.status === 'PENDING' || !t.status);
       const rejectedTesters = allTesters.filter((t: any) => t.status === 'REJECTED');
@@ -846,63 +934,47 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
       if (subAction === 'approve') {
         const id = Number(testerId);
         if (!id) return res.status(400).json({ message: 'معرّف الطلب غير صالح' });
-        const { data: updated, error } = await supabaseAdmin
-          .from('app_testers')
-          .update({ status: 'APPROVED', updatedAt: new Date().toISOString() })
-          .eq('id', id)
-          .select()
-          .single();
+        const { data, error } = await updateTesterRow(id, { status: 'APPROVED' });
         if (error) throw error;
+        const updated = Array.isArray(data) ? data[0] : data;
         return res.status(200).json({ success: true, message: 'تم قبول طلب المختبر بنجاح', tester: updated });
       }
 
       if (subAction === 'reject') {
         const id = Number(testerId);
         if (!id) return res.status(400).json({ message: 'معرّف الطلب غير صالح' });
-        const { data: updated, error } = await supabaseAdmin
-          .from('app_testers')
-          .update({ status: 'REJECTED', updatedAt: new Date().toISOString() })
-          .eq('id', id)
-          .select()
-          .single();
+        const { data, error } = await updateTesterRow(id, { status: 'REJECTED' });
         if (error) throw error;
+        const updated = Array.isArray(data) ? data[0] : data;
         return res.status(200).json({ success: true, message: 'تم رفض الطلب', tester: updated });
       }
 
       if (subAction === 'reset-status') {
         const id = Number(testerId);
         if (!id) return res.status(400).json({ message: 'معرّف الطلب غير صالح' });
-        const { data: updated, error } = await supabaseAdmin
-          .from('app_testers')
-          .update({ status: 'PENDING', updatedAt: new Date().toISOString() })
-          .eq('id', id)
-          .select()
-          .single();
+        const { data, error } = await updateTesterRow(id, { status: 'PENDING' });
         if (error) throw error;
+        const updated = Array.isArray(data) ? data[0] : data;
         return res.status(200).json({ success: true, message: 'تم إعادة حالة الطلب إلى قيد الانتظار', tester: updated });
       }
 
       if (subAction === 'delete') {
         const id = Number(testerId);
         if (!id) return res.status(400).json({ message: 'معرّف الطلب غير صالح' });
-        await supabaseAdmin.from('app_testers').delete().eq('id', id);
+        const { error } = await supabaseAdmin.from('app_testers').delete().eq('id', id);
+        if (error) throw error;
         return res.status(200).json({ success: true, message: 'تم حذف الطلب بنجاح' });
       }
 
       if (subAction === 'approve-all') {
-        await supabaseAdmin
-          .from('app_testers')
-          .update({ status: 'APPROVED', updatedAt: new Date().toISOString() })
-          .or('status.eq.PENDING,status.is.null');
+        const { error } = await updateTesterRow(null, { status: 'APPROVED' }, (q) => q.or('status.eq.PENDING,status.is.null'));
+        if (error) throw error;
         return res.status(200).json({ success: true, message: 'تم قبول جميع الطلبات المعلقة بنجاح' });
       }
 
       if (subAction === 'clear-approved' || subAction === 'mark-copied') {
-        const { data: resData } = await supabaseAdmin
-          .from('app_testers')
-          .update({ status: 'EXPORTED', updatedAt: new Date().toISOString() })
-          .eq('status', 'APPROVED')
-          .select();
+        const { data: resData, error } = await updateTesterRow(null, { status: 'EXPORTED' }, (q) => q.eq('status', 'APPROVED'));
+        if (error) throw error;
         const count = resData?.length || 0;
         return res.status(200).json({
           success: true,
@@ -912,11 +984,12 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
       }
 
       if (subAction === 'delete-approved') {
-        const { data: resData } = await supabaseAdmin
+        const { data: resData, error } = await supabaseAdmin
           .from('app_testers')
           .delete()
           .or('status.eq.APPROVED,status.eq.EXPORTED,status.eq.ADDED')
           .select();
+        if (error) throw error;
         const count = resData?.length || 0;
         return res.status(200).json({
           success: true,
@@ -928,13 +1001,9 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
       if (subAction === 'reset-to-approved') {
         const id = Number(testerId);
         if (!id) return res.status(400).json({ message: 'معرّف الطلب غير صالح' });
-        const { data: updated, error } = await supabaseAdmin
-          .from('app_testers')
-          .update({ status: 'APPROVED', updatedAt: new Date().toISOString() })
-          .eq('id', id)
-          .select()
-          .single();
+        const { data, error } = await updateTesterRow(id, { status: 'APPROVED' });
         if (error) throw error;
+        const updated = Array.isArray(data) ? data[0] : data;
         return res.status(200).json({ success: true, message: 'تمت إعادة الطلب إلى قائمة المقبولين للنسخ', tester: updated });
       }
 
@@ -943,11 +1012,7 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
         if (!clean || !clean.includes('@') || !clean.includes('.')) {
           return res.status(400).json({ message: 'يرجى إدخال بريد إلكتروني صحيح' });
         }
-        const { data: tester, error } = await supabaseAdmin
-          .from('app_testers')
-          .upsert({ email: clean, name: clean.split('@')[0], status: 'APPROVED', updatedAt: new Date().toISOString() }, { onConflict: 'email' })
-          .select()
-          .single();
+        const { data: tester, error } = await upsertManualTester(clean);
         if (error) throw error;
         return res.status(200).json({ success: true, message: 'تمت إضافة البريد واعتماده بنجاح', tester });
       }
@@ -1054,7 +1119,16 @@ async function handleRatings(req: VercelRequest, res: VercelResponse, currentAdm
       .select('id, player_id, rating, note, status, created_at, updated_at, reviewed_at')
       .order('updated_at', { ascending: false })
       .limit(RATINGS_LIMIT);
-    if (error) return res.status(500).json({ message: 'تعذر تحميل التقييمات' });
+    if (error) {
+      const code = String(error.code || '');
+      if (code === 'PGRST205' || code === '42P01') {
+        console.error(`[admin/ratings] public.app_ratings missing (${code}) — run supabase/hotfix/14-app-ratings.sql`);
+        return res.status(500).json({
+          message: 'تعذر تحميل التقييمات: جدول التقييمات غير مهيأ في قاعدة البيانات (شغّل 14-app-ratings.sql)',
+        });
+      }
+      return res.status(500).json({ message: 'تعذر تحميل التقييمات' });
+    }
 
     const { count, error: countErr } = await supabaseAdmin
       .from('app_ratings')

@@ -4,7 +4,7 @@ import {
   Users, Search, UserPlus, UserCheck, X, Check, Copy, Flame,
   Trophy, Star, Clock, AlertCircle, Loader2, CheckCircle2, UserX
 } from 'lucide-react';
-import { useApp } from '../../contexts/AppContext';
+import { useApp, toast } from '../../contexts/AppContext';
 import { withoutBlocked } from '../../lib/playerBlocks';
 import { friendsRealtimeService } from '../../services/friendsRealtimeService';
 import { PlayerAvatar } from '../common/PlayerAvatar';
@@ -171,6 +171,9 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
         setSearchResults(prev =>
           prev.map(p => p.id === target.id ? { ...p, status: data.status || 'PENDING_SENT' } : p)
         );
+        fetchFriendsData();
+      } else {
+        toast.error(data?.error || 'تعذر إرسال طلب الصداقة');
         fetchFriendsData();
       }
     } catch (e) {

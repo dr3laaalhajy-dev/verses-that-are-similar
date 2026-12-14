@@ -378,7 +378,23 @@ export default function RatingsPanel({
         >
           <Loader2 className="w-5 h-5 animate-spin" />
         </div>
-      ) : ratings.length === 0 && !error ? (
+      ) : error && ratings.length === 0 ? (
+        <div
+          data-ratings-error-empty
+          className="py-10 px-4 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-3"
+        >
+          <AlertCircle className="w-8 h-8 text-[#b91c1c] mx-auto" aria-hidden="true" />
+          <p className="text-sm font-bold text-[#1c1917] dark:text-regalGold-100">تعذر عرض التقييمات</p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="px-4 py-2 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>إعادة المحاولة</span>
+          </button>
+        </div>
+      ) : ratings.length === 0 ? (
         <div
           data-ratings-empty
           className="py-12 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] dark:border-regalGold-500/20"

@@ -49,8 +49,21 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
     const viewerId = app.playerId || app.uniquePlayerId || app.playerUsername || app.playerName;
     if (!viewerId) return;
 
-    // 3. عزل الأخطاء (Safe Try-Catch)
-    // 1. استعلام Supabase: التحقق من طلبات الصداقة المعلقة
+    // 1. Primary API: Fetch from backend API (/api/friends?action=list) so deleted/blocked accounts are excluded
+    try {
+      const res = await fetch(`/api/friends?action=list&viewerId=${encodeURIComponent(String(viewerId))}`);
+      if (res.ok) {
+        const data = await res.json();
+        const incoming = (data.incomingRequests || []).length;
+        setPendingFriendRequestsCount(incoming);
+        if (app.setPendingFriendRequestsCount) app.setPendingFriendRequestsCount(incoming);
+        return;
+      }
+    } catch (e) {
+      console.error('[Friendships] Safe catch - API fetch error:', e);
+    }
+
+    // 2. Fallback: direct Supabase count when API is unreachable
     try {
       const { count, data, error } = await supabase
         .from('friendships')
@@ -59,7 +72,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         .in('status', ['pending', 'PENDING']);
 
       if (error) {
-        // إذا كان الجدول غير منشأ بعد في Supabase، نتجاهل الخطأ ونعتمد على الـ API البديل بسلاسة
         if (error.code === 'PGRST204' || error.code === '42P01' || error.message?.includes('schema cache')) {
           // هادئ: لا يطبع خطأ أحمر في الكونسول
         } else {
@@ -69,23 +81,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         const total = typeof count === 'number' ? count : (Array.isArray(data) ? (data as any[]).length : 0);
         setPendingFriendRequestsCount(total);
         if (app.setPendingFriendRequestsCount) app.setPendingFriendRequestsCount(total);
-        return;
       }
     } catch (err) {
       console.error('[Friendships] Safe catch error:', err);
-    }
-
-    // 2. Primary / Fallback API: Fetch from backend API (/api/friends?action=list)
-    try {
-      const res = await fetch(`/api/friends?action=list&viewerId=${encodeURIComponent(String(viewerId))}`);
-      if (res.ok) {
-        const data = await res.json();
-        const incoming = (data.incomingRequests || []).length;
-        setPendingFriendRequestsCount(incoming);
-        if (app.setPendingFriendRequestsCount) app.setPendingFriendRequestsCount(incoming);
-      }
-    } catch (e) {
-      console.error('[Friendships] Safe catch - API fetch error:', e);
     }
   }, [app.playerId, app.uniquePlayerId, app.playerUsername, app.playerName, app.setPendingFriendRequestsCount]);
 

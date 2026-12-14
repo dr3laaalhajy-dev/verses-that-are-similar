@@ -40,35 +40,76 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const session = await requirePlayer(req, res);
   if (!session) return;
 
-  const rating = parseRatingStars(req.body?.rating);
+  const rawBody =
+    typeof req.body === 'string'
+      ? (() => {
+          try {
+            return JSON.parse(req.body);
+          } catch {
+            return {};
+          }
+        })()
+      : req.body;
+
+  const rating = parseRatingStars(rawBody?.rating);
   if (!rating) {
     return res.status(400).json({ error: APP_RATING_MSG.badRating });
   }
 
-  const note = cleanRatingNote(req.body?.note);
+  const note = cleanRatingNote(rawBody?.note);
   if (note && note.length > APP_RATING_NOTE_MAX) {
     return res.status(400).json({ error: APP_RATING_MSG.noteTooLong });
   }
 
   try {
     const nowIso = new Date().toISOString();
-    const { error } = await supabaseAdmin
+    const rowPayload = {
+      player_id: session.playerId,
+      rating,
+      note,
+      status: 'new',
+      updated_at: nowIso,
+      reviewed_at: null,
+      reviewed_by: null,
+    };
+    let { error } = await supabaseAdmin
       .from('app_ratings')
-      .upsert(
-        {
-          player_id: session.playerId,
-          rating,
-          note,
-          status: 'new',
-          updated_at: nowIso,
-          reviewed_at: null,
-          reviewed_by: null,
-        },
-        { onConflict: 'player_id' }
-      );
+      .upsert(rowPayload, { onConflict: 'player_id' });
+
+    // Fallback if the table exists without the unique constraint on player_id (42P10).
+    if (error && String(error.code || '') === '42P10') {
+      const { data: existing, error: selErr } = await supabaseAdmin
+        .from('app_ratings')
+        .select('id')
+        .eq('player_id', session.playerId)
+        .limit(1)
+        .maybeSingle();
+      if (!selErr) {
+        if (existing?.id) {
+          ({ error } = await supabaseAdmin
+            .from('app_ratings')
+            .update({
+              rating,
+              note,
+              status: 'new',
+              updated_at: nowIso,
+              reviewed_at: null,
+              reviewed_by: null,
+            })
+            .eq('id', existing.id));
+        } else {
+          ({ error } = await supabaseAdmin.from('app_ratings').insert(rowPayload));
+        }
+      }
+    }
 
     if (error) {
-      console.error(`[appRating] save failed (code ${String(error.code || 'unknown')})`);
+      const code = String(error.code || 'unknown');
+      if (code === 'PGRST205' || code === '42P01') {
+        console.error(`[appRating] save failed (code ${code}): public.app_ratings missing (run supabase/hotfix/14-app-ratings.sql)`);
+      } else {
+        console.error(`[appRating] save failed (code ${code})`);
+      }
       return res.status(500).json({ error: APP_RATING_MSG.failed });
     }
 

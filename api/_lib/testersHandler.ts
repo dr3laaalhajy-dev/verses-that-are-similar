@@ -4,6 +4,60 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 
 const INTERNAL_TEST_URL = 'https://play.google.com/apps/testing/com.mateen.game';
 
+const SCHEMA_COLUMN_ERRORS = new Set(['42703', 'PGRST204']);
+
+function isColumnError(err: any): boolean {
+  const code = String(err?.code || '');
+  return SCHEMA_COLUMN_ERRORS.has(code) || /column .* does not exist|schema cache/i.test(String(err?.message || ''));
+}
+
+async function updateTesterFields(id: number | string, patch: Record<string, unknown>) {
+  const nowIso = new Date().toISOString();
+  const candidates: Record<string, unknown>[] = [
+    { ...patch, updatedAt: nowIso },
+    { ...patch, updated_at: nowIso },
+    patch,
+  ];
+  let lastError: any = null;
+  for (const payload of candidates) {
+    const { data, error } = await supabaseAdmin
+      .from('app_testers')
+      .update(payload)
+      .eq('id', id)
+      .select()
+      .maybeSingle();
+    if (!error) return { data, error: null };
+    lastError = error;
+    if (!isColumnError(error)) break;
+  }
+  return { data: null, error: lastError };
+}
+
+async function insertPendingTester(cleanEmail: string) {
+  const nowIso = new Date().toISOString();
+  const fallbackName = cleanEmail.split('@')[0] || 'tester';
+  const candidates: Record<string, unknown>[] = [
+    { email: cleanEmail, status: 'PENDING', updatedAt: nowIso },
+    { email: cleanEmail, status: 'PENDING', updated_at: nowIso },
+    { email: cleanEmail, status: 'PENDING' },
+    { email: cleanEmail, name: fallbackName, status: 'PENDING', updatedAt: nowIso },
+    { email: cleanEmail, name: fallbackName, status: 'PENDING' },
+  ];
+  let lastError: any = null;
+  for (const payload of candidates) {
+    const { data, error } = await supabaseAdmin
+      .from('app_testers')
+      .insert(payload)
+      .select()
+      .maybeSingle();
+    if (!error) return { data, error: null };
+    lastError = error;
+    const code = String(error?.code || '');
+    if (!isColumnError(error) && code !== '23502') break;
+  }
+  return { data: null, error: lastError };
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (handleCors(req, res)) return;
 
@@ -20,7 +74,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .maybeSingle();
 
         if (error) {
-          console.warn('[Testers] Supabase query warn:', error.message);
+          console.error('[Testers] Supabase query error:', error.code, error.message);
+          return res.status(500).json({ error: 'تعذر التحقق من حالة الطلب حالياً' });
         }
 
         if (!tester) {
@@ -36,8 +91,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           registered: true,
           status: isApproved ? 'APPROVED' : (tester.status || 'PENDING'),
           internalTestUrl: isApproved ? INTERNAL_TEST_URL : null,
-          createdAt: tester.created_at || tester.createdAt,
-          approvedAt: tester.approved_at || tester.approvedAt
+          createdAt: tester.created_at || tester.createdAt || null,
+          approvedAt: tester.approved_at || tester.approvedAt || null
         });
       }
 
@@ -54,8 +109,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // POST: Submit request to join beta test
   if (req.method === 'POST') {
     try {
-      const { email } = req.body || {};
-      const cleanEmail = (email || '').trim().toLowerCase();
+      const rawBody =
+        typeof req.body === 'string'
+          ? (() => {
+              try {
+                return JSON.parse(req.body);
+              } catch {
+                return {};
+              }
+            })()
+          : req.body;
+      const { email } = rawBody || {};
+      const cleanEmail = String(email || '').trim().toLowerCase();
 
       if (!cleanEmail || !cleanEmail.includes('@') || !cleanEmail.includes('.')) {
         return res.status(400).json({
@@ -64,11 +129,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       // Check if already registered
-      const { data: existing } = await supabaseAdmin
+      const { data: existing, error: lookupErr } = await supabaseAdmin
         .from('app_testers')
         .select('*')
         .eq('email', cleanEmail)
         .maybeSingle();
+
+      if (lookupErr) {
+        console.error('[Testers] Lookup error:', lookupErr.code, lookupErr.message);
+        return res.status(500).json({
+          error: 'حدث خطأ أثناء التحقق من البريد الإلكتروني، حاول مرة أخرى'
+        });
+      }
 
       if (existing) {
         const isApproved = existing.status === 'APPROVED' || existing.status === 'EXPORTED' || existing.status === 'ADDED';
@@ -81,10 +153,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           });
         }
         if (existing.status === 'REJECTED') {
-          await supabaseAdmin
-            .from('app_testers')
-            .update({ status: 'PENDING', updated_at: new Date().toISOString() })
-            .eq('id', existing.id);
+          const { error: updErr } = await updateTesterFields(existing.id, { status: 'PENDING' });
+          if (updErr) {
+            console.error('[Testers] Re-activate update error:', updErr.code, updErr.message);
+            return res.status(500).json({
+              error: 'حدث خطأ أثناء إعادة إرسال طلب الانضمام'
+            });
+          }
 
           return res.status(200).json({
             success: true,
@@ -100,12 +175,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       // Create new pending tester request
-      await supabaseAdmin
-        .from('app_testers')
-        .insert({
-          email: cleanEmail,
-          status: 'PENDING'
+      const { error: insertErr } = await insertPendingTester(cleanEmail);
+      if (insertErr) {
+        // Handle concurrent duplicate email insert cleanly
+        if (String(insertErr.code || '') === '23505') {
+          return res.status(200).json({
+            success: true,
+            status: 'PENDING',
+            message: 'تم إرسال طلب انضمامك للتجربة بنجاح! سيتم مراجعة الطلب والموافقة عليه من قبل الإدارة قريباً.'
+          });
+        }
+        console.error('[Testers] Insert error:', insertErr.code, insertErr.message);
+        return res.status(500).json({
+          error: 'حدث خطأ أثناء حفظ طلب الانضمام، يرجى المحاولة مرة أخرى'
         });
+      }
 
       return res.status(200).json({
         success: true,

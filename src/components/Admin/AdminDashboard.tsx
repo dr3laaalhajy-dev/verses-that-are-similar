@@ -781,6 +781,7 @@ export default function AdminDashboard({
     createdAt: string;
   }[]>([]);
   const [testersLoading, setTestersLoading] = useState(false);
+  const [testersError, setTestersError] = useState<string | null>(null);
   const [testersSearch, setTestersSearch] = useState('');
   const [testerActionLoading, setTesterActionLoading] = useState<number | string | null>(null);
   const [approvedCommaSeparated, setApprovedCommaSeparated] = useState('');
@@ -791,17 +792,21 @@ export default function AdminDashboard({
   const fetchTesters = useCallback(async () => {
     if (!token) return;
     setTestersLoading(true);
+    setTestersError(null);
     try {
       const res = await fetch('/api/admin?action=testers', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
         setTestersList(data.testers || []);
         setApprovedCommaSeparated(data.approvedCommaSeparated || '');
+      } else {
+        setTestersError(data?.message || 'فشل في جلب طلبات المختبرين');
       }
     } catch (err) {
       console.error('Fetch testers error:', err);
+      setTestersError('تعذر الاتصال بالخادم لجلب طلبات المختبرين');
     } finally {
       setTestersLoading(false);
     }
@@ -2769,6 +2774,16 @@ export default function AdminDashboard({
                   )}
                 </div>
               </div>
+
+              {testersError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-[#fee2e2]/80 border-[0.5px] border-[#fecaca] text-[#b91c1c] text-xs font-bold flex items-center gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{testersError}</span>
+                </div>
+              )}
 
               {/* Compact 3-Column Stats Cards */}
               <div className="grid grid-cols-3 gap-2 sm:gap-3">

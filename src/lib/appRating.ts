@@ -47,6 +47,9 @@ export async function submitAppRating(
           ? data.error
           : '';
     if (!res.ok) {
+      if (res.status === 401 && !message) {
+        return { ok: false, message: 'انتهت جلسة الدخول، يرجى إعادة تسجيل الدخول ثم المحاولة' };
+      }
       return { ok: false, message: message || APP_RATING_NETWORK_ERROR };
     }
     return { ok: true, message: message || APP_RATING_SENT_MESSAGE };

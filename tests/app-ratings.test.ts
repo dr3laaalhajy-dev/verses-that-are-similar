@@ -383,8 +383,19 @@ describe('client helper, SettingsView, RatingsPanel, and AdminDashboard UI', () 
     const errFetch = (async () => new Response(JSON.stringify({ error: 'خطأ من الخادم' }), { status: 400 })) as unknown as typeof fetch;
     assert.deepEqual(await L.submitAppRating(4, 'جيد', errFetch), { ok: false, message: 'خطأ من الخادم' });
 
+    const unauthFetch = (async () => new Response(JSON.stringify({ code: 'SESSION_INVALID' }), { status: 401 })) as unknown as typeof fetch;
+    const unauthRes = await L.submitAppRating(4, 'جيد', unauthFetch);
+    assert.equal(unauthRes.ok, false);
+    assert.ok(unauthRes.message.includes('جلسة الدخول'));
+
     const downFetch = (async () => { throw new Error('offline'); }) as unknown as typeof fetch;
     assert.deepEqual(await L.submitAppRating(4, 'جيد', downFetch), { ok: false, message: L.APP_RATING_NETWORK_ERROR });
+  });
+
+  test('RatingsPanel renders dedicated error empty state instead of 0.0 summary on failure', () => {
+    const panel = read('src/components/Admin/RatingsPanel.tsx');
+    assert.match(panel, /error && ratings\.length === 0/);
+    assert.match(panel, /data-ratings-error-empty/);
   });
 
   test('SettingsView submits rating to server before closing and handles errors', () => {

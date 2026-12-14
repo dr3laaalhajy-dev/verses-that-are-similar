@@ -410,6 +410,31 @@ describe('friends', () => {
       assert.ok(![401, 403].includes(r.statusCode), `${q.action}: ${r.statusCode}`);
     }
   });
+
+  test('list omits and prunes friendships whose other player account was deleted', async () => {
+    db.rows('friendships').push(
+      { id: 91, user_id: 1, friend_id: 999, status: 'ACCEPTED' },
+      { id: 92, user_id: 888, friend_id: 1, status: 'PENDING' },
+      { id: 93, user_id: 1, friend_id: 777, status: 'PENDING' },
+    );
+    const r = await fr({ method: 'GET', query: { action: 'list', viewerId: '1' } }, await tokenFor(1));
+    assert.equal(r.statusCode, 200);
+    assert.deepEqual(r.body.friends.map((f: any) => f.id), [3]);
+    assert.deepEqual(r.body.incomingRequests.map((f: any) => f.id), [2]);
+    assert.deepEqual(r.body.outgoingRequests, []);
+    // Orphaned friendships were pruned from DB; active ones remain
+    assert.deepEqual(db.rows('friendships').map((f) => f.id), [11, 12]);
+  });
+
+  test('remove-friend cleans up orphaned friendship for a deleted playerId', async () => {
+    db.rows('friendships').push({ id: 99, user_id: 1, friend_id: 999, status: 'ACCEPTED' });
+    const r = await fr({ body: { action: 'remove-friend', viewerId: 1, friendId: 999 } }, await tokenFor(1));
+    assert.equal(r.statusCode, 200);
+    assert.equal(db.rows('friendships').some((f) => f.id === 99), false);
+
+    const missing = await fr({ body: { action: 'remove-friend', viewerId: 1, friendId: 5555 } }, await tokenFor(1));
+    assert.equal(missing.statusCode, 404);
+  });
 });
 
 // ---------------------------------------------------------------------------

@@ -417,9 +417,45 @@ describe('user preferences, one-tap copy, install, and rate controls', () => {
     assert.equal(shouldShowDailyAyah(custom), false);
     assert.equal(normalizeUserPreferences({ fontSize: 'giant' }).fontSize, 'medium');
   });
-  test('install and rate modals portal to document.body at foreground z-9999 centered in viewport', () => {
+  test('install, rate, delete, logout, and username modals portal to document.body at foreground z-9999 centered in viewport', () => {
+    assert.match(VIEW, /createPortal\([\s\S]*data-settings-username-modal[\s\S]*z-\[9999\][\s\S]*document\.body/);
+    assert.match(VIEW, /createPortal\([\s\S]*data-settings-logout-modal[\s\S]*z-\[9999\][\s\S]*document\.body/);
+    assert.match(VIEW, /createPortal\([\s\S]*data-settings-delete-modal[\s\S]*z-\[9999\][\s\S]*document\.body/);
     assert.match(VIEW, /createPortal\([\s\S]*data-settings-install-modal[\s\S]*z-\[9999\][\s\S]*document\.body/);
     assert.match(VIEW, /data-settings-rate-modal[\s\S]*z-\[9999\]/);
+  });
+
+  test('logout button opens confirmation modal before executing logout', () => {
+    assert.match(VIEW, /const handleLogoutClick = \(\) => \{\s*setShowLogoutConfirmModal\(true\);\s*\};/);
+    assert.match(VIEW, /هل أنت متأكد من تسجيل الخروج؟/);
+    assert.match(VIEW, /data-settings-logout-confirm/);
+    assert.match(VIEW, /onClick=\{executeLogout\}/);
+  });
+
+  test('StreakModal and DailyMysteryBox match Settings design language without emojis', () => {
+    const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{2713}\u{2714}\u{FE0F}]/u;
+    for (const file of ['src/components/StreakModal.tsx', 'src/components/DailyMysteryBox.tsx']) {
+      const src = read(file);
+      assert.doesNotMatch(src, EMOJI, file);
+      assert.match(src, /createPortal\([\s\S]*z-\[9999\][\s\S]*document\.body/, file);
+      assert.match(src, /bg-\[#faf8f2\]/, file);
+      assert.match(src, /border-\[#e7e0cc\]/, file);
+      assert.match(src, /bg-\[#064e3b\]/, file);
+    }
+    const streak = read('src/components/StreakModal.tsx');
+    assert.match(streak, /نظام الاستمرار اليومي:/);
+    assert.match(streak, /لا تفوّت يوماً:/);
+    const gift = read('src/components/DailyMysteryBox.tsx');
+    assert.match(gift, /صندوق اليوم: اضغط لكشف التحدي/);
+    assert.match(gift, /افتح واكشف التحدي/);
+
+    const gp = read('src/components/GooglePlayTesterModal.tsx');
+    assert.doesNotMatch(gp, EMOJI, 'GooglePlayTesterModal');
+    assert.match(gp, /createPortal\([\s\S]*data-google-play-modal[\s\S]*z-\[9999\][\s\S]*document\.body/);
+    assert.match(gp, /data-google-play-button/);
+    assert.match(gp, /bg-\[#faf8f2\]/);
+    assert.match(gp, /border-\[#e7e0cc\]/);
+    assert.match(gp, /bg-\[#064e3b\]/);
   });
 
   test('rate modal opens with empty stars (0), requires selection, closes on save, and overwrites previous rating', () => {

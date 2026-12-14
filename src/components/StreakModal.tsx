@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Flame, X, Clock, AlertTriangle, ShieldCheck, Zap, ArrowLeft, Sparkles } from 'lucide-react';
@@ -18,7 +18,8 @@ export const StreakModal: React.FC<StreakModalProps> = ({
   streakInfo,
   onStartChallenge,
 }) => {
-  // Body scroll lock when modal is open
+  const titleId = useId();
+
   useEffect(() => {
     if (isOpen) {
       document.body.classList.add('overflow-hidden');
@@ -30,170 +31,238 @@ export const StreakModal: React.FC<StreakModalProps> = ({
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const { streak, status, isGracePeriod, timeLeftFormatted } = streakInfo;
 
-  return typeof document !== 'undefined' ? createPortal(
+  const headerIconStyle =
+    status === 'active'
+      ? { background: '#ffedd5', color: '#9a3412' }
+      : status === 'warning'
+        ? { background: '#fef3c7', color: '#92400e' }
+        : { background: '#f5f5f4', color: '#57534e' };
+
+  const streakUnit =
+    streak === 1 ? 'يوم' : streak === 2 ? 'يومان' : streak > 10 ? 'يوماً' : 'أيام';
+
+  return createPortal(
     <AnimatePresence>
       <div
-        className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto"
+        dir="rtl"
+        data-streak-modal
+        className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md overscroll-contain overflow-y-auto"
         onClick={onClose}
       >
         <motion.div
-          initial={{ scale: 0.9, opacity: 0, y: 20 }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          initial={{ scale: 0.94, opacity: 0, y: 12 }}
           animate={{ scale: 1, opacity: 1, y: 0 }}
-          exit={{ scale: 0.9, opacity: 0, y: 20 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+          exit={{ scale: 0.94, opacity: 0, y: 12 }}
+          transition={{ duration: 0.18, ease: 'easeOut' }}
           onClick={(e) => e.stopPropagation()}
-          className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-white rounded-3xl p-6 md:p-8 shadow-2xl text-center border border-slate-100"
-          dir="rtl"
+          className="relative w-full max-w-md my-auto max-h-[90dvh] bg-[#faf8f2] dark:bg-[#151518] rounded-3xl shadow-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 flex flex-col overflow-hidden text-right"
         >
-          {/* Close button */}
-          <button
-            onClick={onClose}
-            className="absolute top-4 left-4 p-2 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
-
-          {/* Flame Showcase Icon */}
-          <div className="relative mx-auto my-3 w-28 h-28 flex items-center justify-center">
-            {status === 'active' ? (
-              <>
-                <div className="absolute inset-0 bg-gradient-to-tr from-orange-500/30 to-amber-400/40 rounded-full blur-xl animate-pulse" />
-                <motion.div
-                  animate={{ scale: [1, 1.08, 1], rotate: [-2, 2, -2] }}
-                  transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-                  className="w-24 h-24 rounded-3xl bg-gradient-to-tr from-orange-600 via-amber-500 to-yellow-400 flex items-center justify-center text-white shadow-xl shadow-orange-500/40 relative z-10 border border-amber-200/50"
-                >
-                  <Flame className="w-14 h-14 fill-current drop-shadow-md" />
-                </motion.div>
-              </>
-            ) : status === 'warning' ? (
-              <>
-                <div className="absolute inset-0 bg-gradient-to-tr from-amber-500/20 to-rose-400/20 rounded-full blur-lg animate-pulse" />
-                <motion.div
-                  animate={{ scale: [1, 1.04, 1] }}
-                  transition={{ duration: 1.5, repeat: Infinity }}
-                  className="w-24 h-24 rounded-3xl bg-gradient-to-tr from-slate-700 via-amber-700 to-amber-600 flex items-center justify-center text-amber-200 shadow-xl relative z-10 border border-amber-400/40"
-                >
-                  <Flame className="w-14 h-14 fill-amber-200/40 text-amber-300 drop-shadow-sm" />
-                  <div className="absolute -top-1 -right-1 w-7 h-7 bg-amber-500 text-white rounded-full flex items-center justify-center text-xs font-bold shadow-md">
-                    <Clock className="w-4 h-4" />
-                  </div>
-                </motion.div>
-              </>
-            ) : (
-              <div className="w-24 h-24 rounded-3xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-400">
-                <Flame className="w-12 h-12 stroke-[1.5]" />
+          {/* Flat Settings-style Header Bar */}
+          <div className="bg-white dark:bg-[#181D21] border-b-[0.5px] border-[#e7e0cc] dark:border-zinc-800 px-4 py-3 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className="w-[38px] h-[38px] rounded-[11px] flex items-center justify-center shrink-0"
+                style={headerIconStyle}
+              >
+                <Flame className="w-[18px] h-[18px]" aria-hidden="true" />
               </div>
-            )}
-          </div>
-
-          {/* Title & Streak Number */}
-          <div className="mb-4">
-            <div className="flex items-center justify-center gap-2 mb-1">
-              <span className="text-4xl md:text-5xl font-black text-slate-900 tabular-nums">
-                {streak}
-              </span>
-              <span className="text-lg md:text-xl font-bold text-slate-600">
-                {streak === 1 ? 'يوم' : streak === 2 ? 'يومان' : streak > 10 ? 'يوماً' : 'أيام'} متتالية
-              </span>
+              <div className="min-w-0">
+                <h2
+                  id={titleId}
+                  className="text-[15px] sm:text-base font-bold text-[#1c1917] dark:text-zinc-100 truncate"
+                >
+                  شعلة الاستمرار اليومي
+                </h2>
+                <p className="text-xs text-[#78716c] dark:text-zinc-400 truncate">
+                  {status === 'active'
+                    ? 'سلسلتك مشتعلة اليوم'
+                    : status === 'warning'
+                      ? 'بانتظار إكمال تحدي اليوم'
+                      : 'ابدأ سلسلتك اليومية'}
+                </p>
+              </div>
             </div>
 
-            {/* Status Badge */}
-            {status === 'active' && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-orange-50 text-orange-700 border border-orange-200/70 rounded-full text-xs font-black">
-                <Sparkles className="w-3.5 h-3.5 text-orange-500" />
-                <span>الشعلة مشتعلة ومتقدة بنجاح</span>
-              </span>
-            )}
-
-            {status === 'warning' && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-800 border border-amber-300 rounded-full text-xs font-black animate-pulse">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                <span>لم تُكمل تحدي اليوم بعد • الشعلة في خطر</span>
-              </span>
-            )}
-
-            {status === 'zero' && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 text-slate-600 rounded-full text-xs font-bold">
-                <span>سلسلة غير نشطة • ابدأ الآن</span>
-              </span>
-            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="إغلاق"
+              className="w-8 h-8 rounded-full bg-[#faf8f2] hover:bg-[#f5f5f4] dark:bg-zinc-800 dark:hover:bg-zinc-700 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 text-[#57534e] dark:text-zinc-300 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
 
-          {/* Countdown & Rule Box */}
-          <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 text-right mb-5 space-y-2.5">
-            {status === 'active' && timeLeftFormatted && (
-              <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
-                <span className="text-xs font-bold text-slate-500">أنجزت تحدي اليوم • تبقى الشعلة حتى منتصف ليل الغد (UTC) خلال:</span>
-                <span className="text-base font-black text-orange-600 tabular-nums">
-                  {timeLeftFormatted}
-                </span>
+          {/* Scrollable Grouped Body */}
+          <div className="p-4 space-y-3 overflow-y-auto overscroll-contain flex-1">
+            {/* Hero Summary Card */}
+            <div className="bg-white dark:bg-[#181D21] rounded-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 p-4 text-center">
+              <div className="relative mx-auto mb-3 w-20 h-20 flex items-center justify-center">
+                {status === 'active' ? (
+                  <>
+                    <div className="absolute inset-0 bg-orange-400/20 dark:bg-orange-500/15 rounded-full blur-lg animate-pulse" />
+                    <motion.div
+                      animate={{ scale: [1, 1.05, 1] }}
+                      transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+                      className="relative z-10 w-16 h-16 rounded-2xl bg-[#ffedd5] dark:bg-orange-950/60 border border-[#fed7aa] dark:border-orange-700/50 text-[#ea580c] dark:text-orange-400 flex items-center justify-center"
+                    >
+                      <Flame className="w-9 h-9 fill-current" aria-hidden="true" />
+                    </motion.div>
+                  </>
+                ) : status === 'warning' ? (
+                  <>
+                    <div className="absolute inset-0 bg-amber-400/20 dark:bg-amber-500/15 rounded-full blur-lg animate-pulse" />
+                    <motion.div
+                      animate={{ scale: [1, 1.04, 1] }}
+                      transition={{ duration: 1.6, repeat: Infinity }}
+                      className="relative z-10 w-16 h-16 rounded-2xl bg-[#fef3c7] dark:bg-amber-950/60 border border-[#fde68a] dark:border-amber-700/50 text-[#b45309] dark:text-amber-300 flex items-center justify-center"
+                    >
+                      <Flame className="w-9 h-9 fill-amber-500/25" aria-hidden="true" />
+                      <span className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#d97706] text-white flex items-center justify-center border-2 border-white dark:border-[#181D21]">
+                        <Clock className="w-3 h-3" aria-hidden="true" />
+                      </span>
+                    </motion.div>
+                  </>
+                ) : (
+                  <div className="w-16 h-16 rounded-2xl bg-[#faf8f2] dark:bg-zinc-900 border-[0.5px] border-dashed border-[#d6d3d1] dark:border-zinc-700 text-[#a8a29e] dark:text-zinc-500 flex items-center justify-center">
+                    <Flame className="w-8 h-8 stroke-[1.5]" aria-hidden="true" />
+                  </div>
+                )}
               </div>
-            )}
 
-            {status === 'warning' && (
-              <div className="flex items-center justify-between pb-2 border-b border-amber-200 bg-amber-50/60 -mx-4 -mt-4 p-3 rounded-t-2xl">
-                <span className="text-xs font-bold text-amber-900 flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5 text-amber-600" />
-                  <span>الوقت المتبقي حتى منتصف الليل بالتوقيت العالمي (UTC):</span>
+              <div className="flex items-baseline justify-center gap-2 mb-2">
+                <span className="text-4xl font-bold text-[#1c1917] dark:text-zinc-100 tabular-nums">
+                  {streak}
                 </span>
-                <span className="text-base font-black text-amber-700 tabular-nums">
-                  {timeLeftFormatted}
+                <span className="text-base font-bold text-[#57534e] dark:text-zinc-300">
+                  {streakUnit} متتالية
                 </span>
               </div>
-            )}
 
-            <div className="text-xs text-slate-600 font-medium leading-relaxed space-y-1.5">
-              <div className="flex items-start gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>
-                  <strong>نظام الاستمرار اليومي:</strong> كل يوم تُكمل فيه <strong>التحدي اليومي</strong> تزيد سلسلتك يوماً واحداً (مرة واحدة في اليوم).
+              {status === 'active' && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#ffedd5] dark:bg-orange-950/50 text-[#9a3412] dark:text-orange-300 border-[0.5px] border-[#fed7aa] dark:border-orange-800/40 text-xs font-bold">
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>الشعلة مشتعلة ومتقدة بنجاح</span>
                 </span>
-              </div>
-              <div className="flex items-start gap-2">
-                <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <span>
-                  <strong>لا تفوّت يوماً:</strong> {STREAK_DEADLINE_TEXT}. إذا مرّ يوم كامل بلا تحدٍّ تنكسر السلسلة وتبدأ من جديد. اليوم يُحسب بالتوقيت العالمي (UTC) للجميع.
+              )}
+
+              {status === 'warning' && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#fef3c7] dark:bg-amber-950/50 text-[#92400e] dark:text-amber-300 border-[0.5px] border-[#fde68a] dark:border-amber-800/40 text-xs font-bold">
+                  <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>لم تُكمل تحدي اليوم بعد • الشعلة في خطر</span>
                 </span>
+              )}
+
+              {status === 'zero' && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#f5f5f4] dark:bg-zinc-800 text-[#57534e] dark:text-zinc-300 text-xs font-bold">
+                  <span>سلسلة غير نشطة • ابدأ الآن</span>
+                </span>
+              )}
+
+              {status === 'active' && timeLeftFormatted && (
+                <div className="mt-3 p-2.5 rounded-xl bg-[#faf8f2] dark:bg-zinc-900 border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 flex items-center justify-between gap-3 text-right">
+                  <span className="text-[11px] font-medium text-[#57534e] dark:text-zinc-400 leading-relaxed">
+                    أنجزت تحدي اليوم • تبقى الشعلة حتى منتصف ليل الغد (UTC) خلال:
+                  </span>
+                  <span className="text-sm font-bold text-[#9a3412] dark:text-orange-300 tabular-nums shrink-0" dir="ltr">
+                    {timeLeftFormatted}
+                  </span>
+                </div>
+              )}
+
+              {status === 'warning' && timeLeftFormatted && (
+                <div className="mt-3 p-2.5 rounded-xl bg-[#fef3c7]/60 dark:bg-amber-950/30 border-[0.5px] border-[#fde68a] dark:border-amber-800/40 flex items-center justify-between gap-3 text-right">
+                  <span className="text-[11px] font-bold text-[#92400e] dark:text-amber-200 flex items-center gap-1.5 leading-relaxed">
+                    <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>الوقت المتبقي حتى منتصف الليل بالتوقيت العالمي (UTC):</span>
+                  </span>
+                  <span className="text-sm font-bold text-[#92400e] dark:text-amber-200 tabular-nums shrink-0" dir="ltr">
+                    {timeLeftFormatted}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Grouped Rules Card (Settings List Language) */}
+            <div className="bg-white dark:bg-[#181D21] rounded-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 divide-y-[0.5px] divide-[#efeae0] dark:divide-zinc-800 overflow-hidden">
+              <div className="flex items-start gap-3 px-3.5 py-3">
+                <span
+                  className="w-[34px] h-[34px] rounded-[10px] flex items-center justify-center shrink-0 mt-0.5"
+                  style={{ background: '#d1fae5', color: '#065f46' }}
+                >
+                  <ShieldCheck className="w-[18px] h-[18px]" aria-hidden="true" />
+                </span>
+                <p className="text-xs leading-relaxed text-[#44403c] dark:text-zinc-300">
+                  <strong className="text-[#1c1917] dark:text-zinc-100">نظام الاستمرار اليومي:</strong>{' '}
+                  كل يوم تُكمل فيه <strong className="text-[#1c1917] dark:text-zinc-100">التحدي اليومي</strong> تزيد سلسلتك يوماً واحداً (مرة واحدة في اليوم).
+                </p>
               </div>
-              <div className="flex justify-center pt-1">
+
+              <div className="flex items-start gap-3 px-3.5 py-3">
+                <span
+                  className="w-[34px] h-[34px] rounded-[10px] flex items-center justify-center shrink-0 mt-0.5"
+                  style={{ background: '#fef3c7', color: '#92400e' }}
+                >
+                  <Clock className="w-[18px] h-[18px]" aria-hidden="true" />
+                </span>
+                <p className="text-xs leading-relaxed text-[#44403c] dark:text-zinc-300">
+                  <strong className="text-[#1c1917] dark:text-zinc-100">لا تفوّت يوماً:</strong>{' '}
+                  {STREAK_DEADLINE_TEXT}. إذا مرّ يوم كامل بلا تحدٍّ تنكسر السلسلة وتبدأ من جديد. اليوم يُحسب بالتوقيت العالمي (UTC) للجميع.
+                </p>
+              </div>
+
+              <div className="px-3.5 py-2.5 flex justify-center bg-[#faf8f2]/60 dark:bg-zinc-900/40">
                 <GuideButton topicId="daily" text="اعرف المزيد" />
               </div>
             </div>
-          </div>
 
-          {/* Action Buttons */}
-          <div className="space-y-2">
-            <button
-              onClick={() => {
-                onClose();
-                onStartChallenge();
-              }}
-              className="w-full py-3.5 px-4 bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 text-white rounded-2xl font-black text-sm transition-all shadow-lg shadow-emerald-700/20 active:scale-98 flex items-center justify-center gap-2"
-            >
-              <Zap className="w-4 h-4 text-amber-300" />
-              <span>
-                {isGracePeriod
-                  ? 'أكمل تحدي اليوم الآن وحافظ على سلسلتك'
-                  : 'الانتقال إلى التحدي اليومي'}
-              </span>
-              <ArrowLeft className="w-4 h-4" />
-            </button>
+            {/* Action Buttons */}
+            <div className="space-y-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onStartChallenge();
+                }}
+                className="w-full py-3 px-4 rounded-xl bg-[#064e3b] hover:bg-[#065f46] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm transition-colors active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Zap className="w-4 h-4 text-[#fde68a]" aria-hidden="true" />
+                <span>
+                  {isGracePeriod
+                    ? 'أكمل تحدي اليوم الآن وحافظ على سلسلتك'
+                    : 'الانتقال إلى التحدي اليومي'}
+                </span>
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              </button>
 
-            <button
-              onClick={onClose}
-              className="w-full py-2.5 text-slate-500 hover:text-slate-700 font-bold text-xs transition-colors"
-            >
-              إغلاق
-            </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full py-2.5 px-4 rounded-xl bg-white dark:bg-[#181D21] hover:bg-[#f5f5f4] dark:hover:bg-zinc-800 border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 text-[#57534e] dark:text-zinc-300 font-bold text-xs transition-colors cursor-pointer"
+              >
+                إغلاق
+              </button>
+            </div>
           </div>
         </motion.div>
       </div>
     </AnimatePresence>,
     document.body
-  ) : null;
+  );
 };

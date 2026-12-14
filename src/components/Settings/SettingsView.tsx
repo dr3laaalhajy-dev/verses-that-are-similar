@@ -25,7 +25,8 @@ import {
   Trash2,
   Gem,
   Share2,
-  Loader2
+  Loader2,
+  LogOut
 } from 'lucide-react';
 import {
   APP_RATING_NOTE_MAX,
@@ -114,7 +115,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     isLoading: isPushLoading,
   } = usePushNotifications(playerUsername || playerName);
 
-  const handleLogoutClick = async () => {
+  const handleLogoutClick = () => {
+    setShowLogoutConfirmModal(true);
+  };
+
+  const executeLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
     // 0. Revoke this device's session on the server; the local token is cleared even if this fails.
     await logoutPlayerSession();
 
@@ -246,12 +253,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isChangingPass, setIsChangingPass] = useState(false);
   const [passwordMsg, setPasswordMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Delete Account State
+  // Delete Account & Logout Confirmation State
   const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
   const [deletePasswordInput, setDeletePasswordInput] = useState('');
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
   const [showDeletePass, setShowDeletePass] = useState(false);
+  const [showLogoutConfirmModal, setShowLogoutConfirmModal] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   // Preferences, one-tap copy, install & rate modals
   const [copiedUniqueId, setCopiedUniqueId] = useState(false);
@@ -270,9 +279,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     };
   }, []);
 
-  // Body & root scroll lock when confirmation modals are open
+  // Body & root scroll lock + Escape dismissal when confirmation modals are open
   useEffect(() => {
-    const anyModalOpen = showUsernameConfirmModal || showDeleteAccountModal || showInstallModal || showRateModal;
+    const anyModalOpen =
+      showUsernameConfirmModal ||
+      showDeleteAccountModal ||
+      showLogoutConfirmModal ||
+      showInstallModal ||
+      showRateModal;
     if (anyModalOpen) {
       document.documentElement.classList.add('overflow-hidden');
       document.body.classList.add('overflow-hidden');
@@ -280,11 +294,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       document.documentElement.classList.remove('overflow-hidden');
       document.body.classList.remove('overflow-hidden');
     }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (showRateModal) setShowRateModal(false);
+      else if (showInstallModal) setShowInstallModal(false);
+      else if (showLogoutConfirmModal && !isLoggingOut) setShowLogoutConfirmModal(false);
+      else if (showDeleteAccountModal && !isDeletingAccount) setShowDeleteAccountModal(false);
+      else if (showUsernameConfirmModal && !isUpdatingProfile) setShowUsernameConfirmModal(false);
+    };
+    if (anyModalOpen) {
+      window.addEventListener('keydown', onKeyDown);
+    }
     return () => {
       document.documentElement.classList.remove('overflow-hidden');
       document.body.classList.remove('overflow-hidden');
+      window.removeEventListener('keydown', onKeyDown);
     };
-  }, [showUsernameConfirmModal, showDeleteAccountModal, showInstallModal, showRateModal]);
+  }, [
+    showUsernameConfirmModal,
+    showDeleteAccountModal,
+    showLogoutConfirmModal,
+    showInstallModal,
+    showRateModal,
+    isLoggingOut,
+    isDeletingAccount,
+    isUpdatingProfile,
+  ]);
 
   // Handle Profile Update Submission
   const handleSaveProfileClick = (e: React.FormEvent) => {
@@ -1098,144 +1133,235 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
 
       {/* ================================================= */}
-      {/* 30-DAY USERNAME CHANGE CONFIRMATION MODAL         */}
-      {/* ================================================= */}
-      <AnimatePresence>
-        {showUsernameConfirmModal && (
-          <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md overflow-y-auto">
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 15 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 15 }}
-              className="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl border border-amber-200 text-center relative max-h-[90vh] overflow-y-auto"
-            >
-              <div className="w-14 h-14 bg-amber-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-amber-600 border border-amber-200">
-                <AlertTriangle className="w-7 h-7" />
-              </div>
-
-              <h3 className="text-lg sm:text-xl font-black text-slate-900 mb-2">
-                تأكيد تغيير اسم المستخدم
-              </h3>
-
-              <div className="p-4 bg-amber-50/70 border border-amber-200/80 rounded-2xl mb-5 text-right">
-                <p className="text-xs sm:text-sm font-bold text-amber-950 leading-relaxed">
-                  هل أنت متأكد من تغيير اسم المستخدم؟
-                </p>
-                <p className="text-xs font-semibold text-amber-900/90 mt-2 leading-relaxed">
-                  إذا ضغطت على <strong>نعم</strong>، فلن يمكنك تغيير اسم المستخدم إلا بعد <strong>30 يوماً</strong>.
-                </p>
-                <div className="mt-3 pt-2 border-t border-amber-200/60 text-xs font-bold text-slate-700">
-                  الاسم الجديد سيكون: <span className="text-emerald-700 font-mono" dir="ltr">@{usernameInput.trim().replace(/^@+/, '')}</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={executeProfileUpdate}
-                  disabled={isUpdatingProfile}
-                  className="py-3 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl font-black text-xs sm:text-sm transition-all shadow-md shadow-emerald-700/20 cursor-pointer disabled:opacity-50"
-                >
-                  {isUpdatingProfile ? 'جاري التغيير...' : 'نعم، متأكد وتغيير'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowUsernameConfirmModal(false)}
-                  className="py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer"
-                >
-                  إلغاء وتراجع
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* ================================================= */}
-      {/* DELETE ACCOUNT CONFIRMATION MODAL                 */}
-      {/* ================================================= */}
-      <AnimatePresence>
-        {showDeleteAccountModal && (
-          <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md overflow-y-auto">
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 15 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 15 }}
-              className="bg-white dark:bg-[#151518] rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl border border-red-200 dark:border-red-900/40 text-center relative max-h-[90vh] overflow-y-auto"
-            >
-              <div className="w-14 h-14 bg-red-50 dark:bg-red-950/40 rounded-2xl flex items-center justify-center mx-auto mb-4 text-red-600 border border-red-200 dark:border-red-900/50">
-                <Trash2 className="w-7 h-7" />
-              </div>
-
-              <h3 className="text-lg sm:text-xl font-black text-red-600 mb-2">
-                هل أنت متأكد من حذف حسابك نهائياً؟
-              </h3>
-
-              <div className="p-4 bg-red-50/70 dark:bg-red-950/30 border border-red-200/80 dark:border-red-900/40 rounded-2xl mb-4 text-right">
-                <p className="text-xs sm:text-sm font-bold text-red-950 dark:text-red-200 leading-relaxed">
-                  تحذير: سيتم حذف حسابك <span className="font-mono text-red-700 dark:text-red-400 font-black" dir="ltr">@{playerUsername || playerName}</span> وكافة النقاط والكؤوس ومراحل التحديات وسجلاتك نهائياً من قاعدة البيانات ولا يمكن استرجاعها مطلقاً.
-                </p>
-              </div>
-
-              {deleteAccountError && (
-                <div className="mb-4 p-3 bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-300 text-xs font-bold rounded-xl border border-red-200 dark:border-red-800/40 text-right">
-                  {deleteAccountError}
-                </div>
-              )}
-
-              <form onSubmit={handleDeleteAccount} className="space-y-4 text-right">
-                <div>
-                  <label className="block text-xs font-black text-slate-700 dark:text-gray-200 mb-1.5">
-                    أدخل كلمة المرور لتأكيد الحذف:
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showDeletePass ? 'text' : 'password'}
-                      value={deletePasswordInput}
-                      onChange={(e) => setDeletePasswordInput(e.target.value)}
-                      placeholder="كلمة مرور حسابك"
-                      required
-                      className="w-full px-4 py-3 pl-11 rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-gray-100 font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowDeletePass(!showDeletePass)}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-gray-200 cursor-pointer"
-                    >
-                      {showDeletePass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 pt-2">
-                  <button
-                    type="submit"
-                    disabled={isDeletingAccount}
-                    className="py-3 px-4 bg-red-600 hover:bg-red-700 active:scale-95 text-white rounded-xl font-black text-xs sm:text-sm transition-all shadow-md shadow-red-700/20 cursor-pointer disabled:opacity-50"
-                  >
-                    {isDeletingAccount ? 'جاري الحذف...' : 'نعم، حذف نهائي'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowDeleteAccountModal(false)}
-                    disabled={isDeletingAccount}
-                    className="py-3 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-gray-200 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer"
-                  >
-                    إلغاء وتراجع
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* ================================================= */}
-      {/* INSTALL & RATE MODALS (Top-level Portal)          */}
+      {/* ALL SETTINGS MODALS (Top-level Portal)            */}
       {/* ================================================= */}
       {typeof document !== 'undefined' &&
         createPortal(
           <AnimatePresence>
+            {showUsernameConfirmModal && (
+              <div
+                dir="rtl"
+                data-settings-username-modal
+                onClick={() => { if (!isUpdatingProfile) setShowUsernameConfirmModal(false); }}
+                className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md overscroll-contain overflow-y-auto"
+              >
+                <motion.div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="settings-username-modal-title"
+                  initial={{ scale: 0.92, opacity: 0, y: 12 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  exit={{ scale: 0.92, opacity: 0, y: 12 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="bg-white dark:bg-[#181D21] rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl border border-[#e7e0cc] dark:border-zinc-800 text-center relative my-auto max-h-[90dvh] overflow-y-auto overscroll-contain"
+                >
+                  <div className="w-12 h-12 bg-[#fef3c7] dark:bg-amber-950/40 rounded-2xl flex items-center justify-center mx-auto mb-3.5 text-[#92400e] dark:text-amber-300 border border-[#fde68a] dark:border-amber-900/50">
+                    <AlertTriangle className="w-6 h-6" aria-hidden="true" />
+                  </div>
+
+                  <h3 id="settings-username-modal-title" className="text-base sm:text-lg font-bold text-[#1c1917] dark:text-zinc-100 mb-2">
+                    تأكيد تغيير اسم المستخدم
+                  </h3>
+
+                  <div className="p-3.5 bg-[#faf8f2] dark:bg-zinc-900 border border-[#e7e0cc] dark:border-zinc-800 rounded-2xl mb-4 text-right">
+                    <p className="text-xs sm:text-sm font-bold text-[#1c1917] dark:text-zinc-100 leading-relaxed">
+                      هل أنت متأكد من تغيير اسم المستخدم؟
+                    </p>
+                    <p className="text-xs font-medium text-[#57534e] dark:text-zinc-300 mt-1.5 leading-relaxed">
+                      إذا ضغطت على <strong>نعم</strong>، فلن يمكنك تغيير اسم المستخدم إلا بعد <strong>30 يوماً</strong>.
+                    </p>
+                    <div className="mt-2.5 pt-2 border-t border-[#efeae0] dark:border-zinc-800 text-xs font-bold text-[#57534e] dark:text-zinc-300">
+                      الاسم الجديد سيكون: <span className="text-[#065f46] dark:text-emerald-400 font-mono" dir="ltr">@{usernameInput.trim().replace(/^@+/, '')}</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={executeProfileUpdate}
+                      disabled={isUpdatingProfile}
+                      className="py-2.5 px-4 bg-[#064e3b] hover:bg-[#065f46] active:scale-[0.99] text-white rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      {isUpdatingProfile ? 'جاري التغيير...' : 'نعم، متأكد وتغيير'}
+                    </button>
+                    <button
+                      type="button"
+                      autoFocus
+                      onClick={() => setShowUsernameConfirmModal(false)}
+                      disabled={isUpdatingProfile}
+                      className="py-2.5 px-4 bg-[#f5f5f4] hover:bg-[#e7e5e4] dark:bg-zinc-800 dark:hover:bg-zinc-700 text-[#1c1917] dark:text-zinc-200 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer"
+                    >
+                      إلغاء وتراجع
+                    </button>
+                  </div>
+                </motion.div>
+              </div>
+            )}
+
+            {showLogoutConfirmModal && (
+              <div
+                dir="rtl"
+                data-settings-logout-modal
+                onClick={() => { if (!isLoggingOut) setShowLogoutConfirmModal(false); }}
+                className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md overscroll-contain overflow-y-auto"
+              >
+                <motion.div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="settings-logout-modal-title"
+                  initial={{ scale: 0.92, opacity: 0, y: 12 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  exit={{ scale: 0.92, opacity: 0, y: 12 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="bg-white dark:bg-[#181D21] rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl border border-[#e7e0cc] dark:border-zinc-800 text-center relative my-auto max-h-[90dvh] overflow-y-auto overscroll-contain"
+                >
+                  <button
+                    type="button"
+                    onClick={() => { if (!isLoggingOut) setShowLogoutConfirmModal(false); }}
+                    aria-label="إغلاق"
+                    className="absolute top-4 left-4 w-8 h-8 rounded-full bg-[#faf8f2] dark:bg-zinc-800 text-[#57534e] dark:text-zinc-300 flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+
+                  <div className="w-12 h-12 bg-[#f5f5f4] dark:bg-zinc-800 rounded-2xl flex items-center justify-center mx-auto mb-3.5 text-[#57534e] dark:text-zinc-200 border border-[#e7e0cc] dark:border-zinc-700">
+                    <LogOut className="w-6 h-6" aria-hidden="true" />
+                  </div>
+
+                  <h3 id="settings-logout-modal-title" className="text-base sm:text-lg font-bold text-[#1c1917] dark:text-zinc-100 mb-2">
+                    هل أنت متأكد من تسجيل الخروج؟
+                  </h3>
+
+                  <p className="text-xs sm:text-sm text-[#78716c] dark:text-zinc-400 leading-relaxed mb-5">
+                    سيتم تسجيل خروجك من هذا الجهاز، وسيبقى حسابك ونقاطك وإنجازاتك محفوظة كما هي.
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={executeLogout}
+                      disabled={isLoggingOut}
+                      data-settings-logout-confirm
+                      className="py-2.5 px-4 bg-[#b91c1c] hover:bg-[#991b1b] active:scale-[0.99] text-white rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+                    >
+                      {isLoggingOut ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>جاري الخروج...</span>
+                        </>
+                      ) : (
+                        <span>نعم، تسجيل الخروج</span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      autoFocus
+                      onClick={() => setShowLogoutConfirmModal(false)}
+                      disabled={isLoggingOut}
+                      data-settings-logout-cancel
+                      className="py-2.5 px-4 bg-[#f5f5f4] hover:bg-[#e7e5e4] dark:bg-zinc-800 dark:hover:bg-zinc-700 text-[#1c1917] dark:text-zinc-200 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer"
+                    >
+                      إلغاء
+                    </button>
+                  </div>
+                </motion.div>
+              </div>
+            )}
+
+            {showDeleteAccountModal && (
+              <div
+                dir="rtl"
+                data-settings-delete-modal
+                onClick={() => { if (!isDeletingAccount) setShowDeleteAccountModal(false); }}
+                className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md overscroll-contain overflow-y-auto"
+              >
+                <motion.div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="settings-delete-modal-title"
+                  initial={{ scale: 0.92, opacity: 0, y: 12 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  exit={{ scale: 0.92, opacity: 0, y: 12 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="bg-white dark:bg-[#181D21] rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl border border-[#fecaca] dark:border-red-900/40 text-center relative my-auto max-h-[90dvh] overflow-y-auto overscroll-contain"
+                >
+                  <button
+                    type="button"
+                    onClick={() => { if (!isDeletingAccount) setShowDeleteAccountModal(false); }}
+                    aria-label="إغلاق"
+                    className="absolute top-4 left-4 w-8 h-8 rounded-full bg-[#faf8f2] dark:bg-zinc-800 text-[#57534e] dark:text-zinc-300 flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+
+                  <div className="w-12 h-12 bg-[#fee2e2] dark:bg-red-950/40 rounded-2xl flex items-center justify-center mx-auto mb-3.5 text-[#b91c1c] dark:text-red-400 border border-[#fecaca] dark:border-red-900/50">
+                    <Trash2 className="w-6 h-6" aria-hidden="true" />
+                  </div>
+
+                  <h3 id="settings-delete-modal-title" className="text-base sm:text-lg font-bold text-[#b91c1c] dark:text-red-400 mb-2">
+                    هل أنت متأكد من حذف حسابك نهائياً؟
+                  </h3>
+
+                  <div className="p-3.5 bg-[#fef2f2] dark:bg-red-950/30 border border-[#fecaca] dark:border-red-900/40 rounded-2xl mb-4 text-right">
+                    <p className="text-xs sm:text-sm font-medium text-[#7f1d1d] dark:text-red-200 leading-relaxed">
+                      تحذير: سيتم حذف حسابك <span className="font-mono text-[#b91c1c] dark:text-red-400 font-bold" dir="ltr">@{playerUsername || playerName}</span> وكافة النقاط والكؤوس ومراحل التحديات وسجلاتك نهائياً من قاعدة البيانات ولا يمكن استرجاعها مطلقاً.
+                    </p>
+                  </div>
+
+                  {deleteAccountError && (
+                    <div role="alert" className="mb-4 p-3 bg-[#fee2e2] dark:bg-red-950/50 text-[#b91c1c] dark:text-red-300 text-xs font-bold rounded-xl border border-[#fecaca] dark:border-red-800/40 text-right">
+                      {deleteAccountError}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleDeleteAccount} className="space-y-4 text-right">
+                    <div>
+                      <label htmlFor="delete-account-password" className="block text-xs font-bold text-[#57534e] dark:text-zinc-300 mb-1.5">
+                        أدخل كلمة المرور لتأكيد الحذف:
+                      </label>
+                      <div className="relative">
+                        <input
+                          id="delete-account-password"
+                          type={showDeletePass ? 'text' : 'password'}
+                          value={deletePasswordInput}
+                          onChange={(e) => setDeletePasswordInput(e.target.value)}
+                          placeholder="كلمة مرور حسابك"
+                          required
+                          className="w-full px-4 py-3 pl-11 rounded-2xl bg-[#faf8f2] dark:bg-zinc-900 border border-[#e7e0cc] dark:border-zinc-700 text-[#1c1917] dark:text-zinc-100 font-bold text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowDeletePass(!showDeletePass)}
+                          aria-label={showDeletePass ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-[#78716c] hover:text-[#1c1917] dark:hover:text-zinc-200 cursor-pointer"
+                        >
+                          {showDeletePass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5 pt-1">
+                      <button
+                        type="submit"
+                        disabled={isDeletingAccount}
+                        className="py-2.5 px-4 bg-[#b91c1c] hover:bg-[#991b1b] active:scale-[0.99] text-white rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        {isDeletingAccount ? 'جاري الحذف...' : 'نعم، حذف نهائي'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowDeleteAccountModal(false)}
+                        disabled={isDeletingAccount}
+                        className="py-2.5 px-4 bg-[#f5f5f4] hover:bg-[#e7e5e4] dark:bg-zinc-800 dark:hover:bg-zinc-700 text-[#1c1917] dark:text-zinc-200 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer"
+                      >
+                        إلغاء وتراجع
+                      </button>
+                    </div>
+                  </form>
+                </motion.div>
+              </div>
+            )}
+
             {showInstallModal && (
               <div
                 dir="rtl"

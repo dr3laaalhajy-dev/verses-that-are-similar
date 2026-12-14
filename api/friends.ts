@@ -491,7 +491,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const viewer = await resolvePlayer(viewerId);
       const friend = await resolvePlayer(friendId);
 
-      if (!viewer || !friend) {
+      if (!viewer) {
+        return res.status(404).json({ error: 'اللاعب غير موجود' });
+      }
+
+      if (!friend) {
+        const orphanId = Number(friendId);
+        if (Number.isInteger(orphanId) && orphanId > 0) {
+          const { data: deletedRows } = await supabaseAdmin
+            .from('friendships')
+            .delete()
+            .or(`and(user_id.eq.${viewer.id},friend_id.eq.${orphanId}),and(user_id.eq.${orphanId},friend_id.eq.${viewer.id})`)
+            .select('id');
+          if (Array.isArray(deletedRows) && deletedRows.length > 0) {
+            return res.status(200).json({ success: true, message: 'تمت إزالة الصداقة بنجاح' });
+          }
+        }
         return res.status(404).json({ error: 'اللاعب غير موجود' });
       }
 
@@ -536,8 +551,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const playerMap = new Map<number, any>();
+      let playersFetchOk = true;
       if (otherPlayerIds.size > 0) {
-        const { data: players } = await selectWithStreakColumns(
+        const { data: players, error: pErr } = await selectWithStreakColumns(
           'id, name, username, uniquePlayerId, points, cups, streak, activeFrame, equippedNameColor, seerahCompleted, generalCompleted, quranCompleted, createdAt',
           (columns) => supabaseAdmin
             .from('players')
@@ -545,19 +561,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .in('id', Array.from(otherPlayerIds))
         );
 
-        (await attachAvatarIds(supabaseAdmin, players)).forEach((p: any) => playerMap.set(p.id, withShownStreak(p)));
+        if (pErr) {
+          playersFetchOk = false;
+          console.warn('[Friends List] Failed to load players:', pErr.message);
+        } else {
+          (await attachAvatarIds(supabaseAdmin, players)).forEach((p: any) => playerMap.set(p.id, withShownStreak(p)));
+        }
       }
 
       const friends: any[] = [];
       const incomingRequests: any[] = [];
       const outgoingRequests: any[] = [];
       const seenFriendIds = new Set<number>();
+      const staleFriendshipIds: Array<string | number> = [];
 
       for (const f of (friendships || [])) {
         const reqId = Number(f.user_id || f.requesterId);
         const addId = Number(f.friend_id || f.addresseeId);
-        const requesterData = playerMap.get(reqId) || { id: reqId, name: 'لاعب' };
-        const addresseeData = playerMap.get(addId) || { id: addId, name: 'لاعب' };
+        const requesterData = playerMap.get(reqId);
+        const addresseeData = playerMap.get(addId);
+
+        // Omit (and clean up) orphaned friendships where either player account no longer exists.
+        if (!requesterData || !addresseeData || reqId === addId) {
+          if (playersFetchOk && f.id != null) {
+            staleFriendshipIds.push(f.id);
+          }
+          continue;
+        }
 
         if (f.status === 'ACCEPTED') {
           const friendData = reqId === viewer.id ? addresseeData : requesterData;
@@ -583,6 +613,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               requestedAt: f.createdAt || f.created_at
             });
           }
+        }
+      }
+
+      if (playersFetchOk && staleFriendshipIds.length > 0) {
+        try {
+          await supabaseAdmin
+            .from('friendships')
+            .delete()
+            .in('id', staleFriendshipIds);
+        } catch (cleanupErr) {
+          console.warn('[Friends List] Failed to prune orphaned friendships:', cleanupErr);
         }
       }
 
