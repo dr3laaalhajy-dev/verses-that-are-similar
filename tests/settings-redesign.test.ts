@@ -20,6 +20,8 @@ import {
 import {
   SettingsMenu,
   SettingsSubPage,
+  SettingsNotificationsRow,
+  NotificationsSettingsPage,
   SETTINGS_APP_VERSION,
   SETTINGS_IPHONE_PUSH_HINT,
   SETTINGS_PAGE_TITLES,
@@ -178,7 +180,7 @@ describe('every row opens its page, and the page goes back to the list', () => {
   });
 
   test('the inner pages', () => {
-    assert.deepEqual(pages, ['profile', 'password', 'blocked', 'avatar', 'frames', 'certificates']);
+    assert.deepEqual(pages, ['profile', 'password', 'blocked', 'avatar', 'frames', 'certificates', 'notifications']);
   });
 
   for (const page of pages) {
@@ -277,29 +279,51 @@ describe('logout and account deletion keep their handlers', () => {
   });
 });
 
-describe('notifications switch', () => {
-  test('on when granted, off otherwise; tapping calls the toggle', () => {
+describe('notifications page and switches', () => {
+  test('notifications row in main settings opens the notifications inner page', () => {
+    const { props, calls } = makeProps();
+    const row = byAttr(SettingsMenu(props), 'data-settings-row', 'notifications')[0];
+    row.props.onClick();
+    assert.deepEqual(calls, ['open:notifications']);
+  });
+
+  test('on when granted, off otherwise; tapping calls the toggle inside the notifications page', () => {
     for (const granted of [true, false]) {
-      const { props, calls } = makeProps({ pushGranted: granted });
-      const sw = byAttr(SettingsMenu(props), 'data-settings-row', 'notifications')[0];
+      let toggled = false;
+      const pageEl = React.createElement(NotificationsSettingsPage, {
+        granted,
+        loading: false,
+        hint: null,
+        onToggle: () => { toggled = true; },
+        adhkarEnabled: true,
+        occasionsEnabled: true,
+        onToggleAdhkar: () => {},
+        onToggleOccasions: () => {},
+      });
+      const sw = byAttr(pageEl, 'data-settings-row', 'notifications')[0];
       assert.equal(sw.props.role, 'switch');
       assert.equal(sw.props['aria-checked'], granted);
       sw.props.onClick();
-      assert.deepEqual(calls, ['toggle-push']);
+      assert.equal(toggled, true);
     }
   });
 
   test('disabled while loading', () => {
-    const { props } = makeProps({ pushLoading: true });
-    const sw = byAttr(SettingsMenu(props), 'data-settings-row', 'notifications')[0];
+    const rowEl = SettingsNotificationsRow({ granted: false, loading: true, hint: null, onToggle: () => {} });
+    const sw = byAttr(rowEl, 'data-settings-row', 'notifications')[0];
     assert.equal(sw.props.disabled, true);
-    assert.ok(html(props).includes('جاري التحديث...'));
+    assert.ok(renderToStaticMarkup(rowEl).includes('جاري التحديث...'));
   });
 
   test('the small line under the row', () => {
-    const { props } = makeProps({ pushHint: SETTINGS_IPHONE_PUSH_HINT });
-    assert.ok(html(props).includes('Add to Home Screen'));
-    assert.ok(!html(makeProps().props).includes('data-settings-push-hint'));
+    const withHint = renderToStaticMarkup(
+      React.createElement(SettingsNotificationsRow, { granted: false, loading: false, hint: SETTINGS_IPHONE_PUSH_HINT, onToggle: () => {} })
+    );
+    assert.ok(withHint.includes('Add to Home Screen'));
+    const noHint = renderToStaticMarkup(
+      React.createElement(SettingsNotificationsRow, { granted: false, loading: false, hint: null, onToggle: () => {} })
+    );
+    assert.ok(!noHint.includes('data-settings-push-hint'));
   });
 
   test('SettingsView: turning off notifications disables and unregisters this device; turning on re-enables', () => {

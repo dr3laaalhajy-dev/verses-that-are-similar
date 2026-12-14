@@ -261,9 +261,9 @@ describe('Notification routing, preferences, Settings sub-toggles, and Admin tem
     assert.equal(prefs.shouldSendAdhkarNotifications({ notificationsEnabled: true, adhkarNotifications: false }), false);
     assert.equal(prefs.shouldSendOccasionsNotifications({ notificationsEnabled: true, occasionsNotifications: false }), false);
 
-    const { SettingsNotificationsRow } = await import('../src/components/Settings/SettingsMenu.tsx');
+    const { NotificationsSettingsPage } = await import('../src/components/Settings/SettingsMenu.tsx');
     const rowHtml = renderToStaticMarkup(
-      React.createElement(SettingsNotificationsRow, {
+      React.createElement(NotificationsSettingsPage, {
         granted: true,
         loading: false,
         hint: null,
@@ -274,10 +274,12 @@ describe('Notification routing, preferences, Settings sub-toggles, and Admin tem
         onToggleOccasions: () => {},
       })
     );
-    assert.ok(rowHtml.includes('data-notification-pref="adhkar"'));
-    assert.ok(rowHtml.includes('data-notification-pref="occasions"'));
+    assert.ok(rowHtml.includes('data-notifications-settings-page'));
+    assert.ok(rowHtml.includes('تفعيل الإشعارات'));
+    assert.ok(rowHtml.includes('data-settings-row="adhkarNotifications"'));
+    assert.ok(rowHtml.includes('data-settings-row="occasionsNotifications"'));
     assert.ok(rowHtml.includes('إشعارات أذكار الصباح والمساء'));
-    assert.ok(rowHtml.includes('إشعارات مواسم الطاعات وسنن الأيام'));
+    assert.ok(rowHtml.includes('إشعارات مواسم الطاعات'));
   });
 
   test('adhkarNotificationService computes 1-day-before schedule and schedules Adhkar & Occasions', async () => {

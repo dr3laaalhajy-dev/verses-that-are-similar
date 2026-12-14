@@ -58,6 +58,7 @@ import { adminRowSubtitle, canUseSavedAdminToken, readTokenClaims } from '../../
 import {
   SettingsMenu,
   SettingsSubPage,
+  NotificationsSettingsPage,
   SETTINGS_IPHONE_PUSH_HINT,
   SETTINGS_PUSH_OFF_HINT,
   type SettingsPageId
@@ -1065,6 +1066,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     cups={cups}
                     userCertificates={userCertificates}
                   />
+          </SettingsSubPage>
+        )}
+
+        {/* Notifications settings inner page */}
+        {page === 'notifications' && (
+          <SettingsSubPage page="notifications" onBack={() => openPage('main')}>
+            <NotificationsSettingsPage
+              granted={isPushGranted}
+              loading={isPushLoading}
+              hint={
+                pushHint ||
+                (isPushGranted
+                  ? null
+                  : (!notificationsEnabled || prefs.notificationsEnabled === false)
+                    ? SETTINGS_PUSH_OFF_HINT
+                    : SETTINGS_IPHONE_PUSH_HINT)
+              }
+              onToggle={handleNotificationsToggle}
+              adhkarEnabled={shouldSendAdhkarNotifications(prefs)}
+              occasionsEnabled={shouldSendOccasionsNotifications(prefs)}
+              onToggleAdhkar={() => updatePreference({ adhkarNotifications: prefs.adhkarNotifications === false })}
+              onToggleOccasions={() => updatePreference({ occasionsNotifications: prefs.occasionsNotifications === false })}
+            />
           </SettingsSubPage>
         )}
       </div>

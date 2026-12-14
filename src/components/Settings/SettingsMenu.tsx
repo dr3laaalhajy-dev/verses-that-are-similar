@@ -34,7 +34,7 @@ import { PlayerAvatar } from '../common/PlayerAvatar';
 import { FONT_SIZE_LABELS, type FontSizeOption } from '../../lib/userPreferences';
 
 /** The inner pages; 'main' is the grouped list. */
-export type SettingsPageId = 'main' | 'profile' | 'password' | 'blocked' | 'avatar' | 'frames' | 'certificates' | 'admin';
+export type SettingsPageId = 'main' | 'profile' | 'password' | 'blocked' | 'avatar' | 'frames' | 'certificates' | 'notifications' | 'admin';
 
 /** Title of each inner page (also the row text in the list). */
 export const SETTINGS_PAGE_TITLES: Record<Exclude<SettingsPageId, 'main'>, string> = {
@@ -44,6 +44,7 @@ export const SETTINGS_PAGE_TITLES: Record<Exclude<SettingsPageId, 'main'>, strin
   avatar: 'صورة البروفايل',
   frames: 'إطارات الصورة',
   certificates: 'إنجازاتي',
+  notifications: 'إشعارات',
   admin: 'لوحة الإدارة',
 };
 
@@ -319,8 +320,61 @@ export function SettingsFontSizeRow({
   );
 }
 
-/** Notifications row: a switch. On = permission granted (it cannot be taken back from the app). */
+/** Notifications toggle row inside the Notifications settings page. */
 export function SettingsNotificationsRow({
+  granted,
+  loading,
+  hint,
+  onToggle,
+}: {
+  granted: boolean;
+  loading: boolean;
+  hint: string | null;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="border-b-[0.5px] border-[#efeae0] dark:border-zinc-800">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={granted}
+        aria-busy={loading}
+        disabled={loading}
+        data-settings-row="notifications"
+        onClick={onToggle}
+        className={`${ROW_CLASS} border-b-0 disabled:cursor-wait`}
+      >
+        <RowIcon bg="#d1fae5" color="#065f46"><Bell className="w-[18px] h-[18px]" /></RowIcon>
+        <span className="flex-1 text-[15px] text-[#1c1917] dark:text-zinc-100">
+          تفعيل الإشعارات
+          {loading && <span className="text-xs text-[#78716c] dark:text-zinc-400 mr-2">جاري التحديث...</span>}
+          {!loading && (
+            <span className="block text-xs text-[#78716c] dark:text-zinc-400 mt-0.5">
+              {granted ? 'مفعّلة لهذا الجهاز — اضغط للإيقاف' : 'متوقفة — اضغط لتفعيل الإشعارات'}
+            </span>
+          )}
+        </span>
+        <span
+          aria-hidden="true"
+          className={`relative w-[42px] h-6 rounded-xl shrink-0 transition-colors ${granted ? 'bg-[#064e3b] dark:bg-emerald-600' : 'bg-[#d6d3d1] dark:bg-zinc-700'} ${loading ? 'opacity-60' : ''}`}
+        >
+          <span
+            className="absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-all"
+            style={granted ? { left: 2 } : { right: 2 }}
+          />
+        </span>
+      </button>
+      {hint && (
+        <p role="status" data-settings-push-hint className="px-3.5 pb-2.5 -mt-1 text-[11px] leading-relaxed text-[#78716c] dark:text-zinc-400">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Dedicated inner page for Notifications: main push switch, Adhkar notifications, and Occasions notifications. */
+export function NotificationsSettingsPage({
   granted,
   loading,
   hint,
@@ -340,101 +394,33 @@ export function SettingsNotificationsRow({
   onToggleOccasions?: () => void;
 }) {
   return (
-    <div className="border-b-[0.5px] border-[#efeae0] dark:border-zinc-800">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={granted}
-        aria-busy={loading}
-        disabled={loading}
-        data-settings-row="notifications"
-        onClick={onToggle}
-        className={`${ROW_CLASS} border-b-0 disabled:cursor-wait`}
-      >
-        <RowIcon bg="#d1fae5" color="#065f46"><Bell className="w-[18px] h-[18px]" /></RowIcon>
-        <span className="flex-1 text-[15px] text-[#1c1917] dark:text-zinc-100">
-          الإشعارات
-          {loading && <span className="text-xs text-[#78716c] dark:text-zinc-400 mr-2">جاري التحديث...</span>}
-          {!loading && (
-            <span className="block text-xs text-[#78716c] dark:text-zinc-400 mt-0.5">
-              {granted ? 'مفعّلة لهذا الجهاز — اضغط للإيقاف' : 'متوقفة — اضغط لتفعيل الإشعارات'}
-            </span>
-          )}
-        </span>
-        <span
-          aria-hidden="true"
-          className={`relative w-[42px] h-6 rounded-xl shrink-0 transition-colors ${granted ? 'bg-[#064e3b] dark:bg-emerald-600' : 'bg-[#d6d3d1] dark:bg-zinc-700'} ${loading ? 'opacity-60' : ''}`}
-        >
-          <span
-            className="absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-all"
-            style={granted ? { left: 2 } : { right: 2 }}
-          />
-        </span>
-      </button>
-      {onToggleAdhkar && onToggleOccasions && (
-        <div className="px-3.5 pb-3">
-          <div className="rounded-xl bg-[#faf8f2] dark:bg-zinc-900/70 border-[0.5px] border-[#efeae0] dark:border-zinc-800 divide-y-[0.5px] divide-[#efeae0] dark:divide-zinc-800 overflow-hidden">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={adhkarEnabled}
-            data-notification-pref="adhkar"
-            onClick={onToggleAdhkar}
-            className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-right hover:bg-[#f5f5f4]/60 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer"
-          >
-            <div className="min-w-0">
-              <span className="block text-xs font-bold text-[#1c1917] dark:text-zinc-100">
-                إشعارات أذكار الصباح والمساء
-              </span>
-              <span className="block text-[11px] text-[#78716c] dark:text-zinc-400 mt-0.5">
-                تذكير يومي بأذكار الصباح والمساء وفتحها مباشرة
-              </span>
-            </div>
-            <span
-              aria-hidden="true"
-              className={`relative w-[36px] h-5 rounded-xl shrink-0 transition-colors ${adhkarEnabled ? 'bg-[#064e3b] dark:bg-emerald-600' : 'bg-[#d6d3d1] dark:bg-zinc-700'}`}
-            >
-              <span
-                className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-all"
-                style={adhkarEnabled ? { left: 2 } : { right: 2 }}
-              />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={occasionsEnabled}
-            data-notification-pref="occasions"
-            onClick={onToggleOccasions}
-            className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-right hover:bg-[#f5f5f4]/60 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer"
-          >
-            <div className="min-w-0">
-              <span className="block text-xs font-bold text-[#1c1917] dark:text-zinc-100">
-                إشعارات مواسم الطاعات وسنن الأيام
-              </span>
-              <span className="block text-[11px] text-[#78716c] dark:text-zinc-400 mt-0.5">
-                تنبيه قبل كل موسم طاعة بيوم مع فضله وثوابه
-              </span>
-            </div>
-            <span
-              aria-hidden="true"
-              className={`relative w-[36px] h-5 rounded-xl shrink-0 transition-colors ${occasionsEnabled ? 'bg-[#064e3b] dark:bg-emerald-600' : 'bg-[#d6d3d1] dark:bg-zinc-700'}`}
-            >
-              <span
-                className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-all"
-                style={occasionsEnabled ? { left: 2 } : { right: 2 }}
-              />
-            </span>
-          </button>
-          </div>
-        </div>
-      )}
-      {hint && (
-        <p role="status" data-settings-push-hint className="px-3.5 pb-2.5 -mt-1 text-[11px] leading-relaxed text-[#78716c] dark:text-zinc-400">
-          {hint}
-        </p>
-      )}
+    <div data-notifications-settings-page className="[&>*:last-child]:border-b-0">
+      <SettingsNotificationsRow
+        granted={granted}
+        loading={loading}
+        hint={hint}
+        onToggle={onToggle}
+      />
+      <SettingsSwitchRow
+        id="adhkarNotifications"
+        icon={<Sun className={ICON} />}
+        bg="#fef3c7"
+        color="#92400e"
+        text="إشعارات أذكار الصباح والمساء"
+        sub="تذكير يومي بأذكار الصباح والمساء وفتحها مباشرة"
+        checked={adhkarEnabled}
+        onToggle={onToggleAdhkar}
+      />
+      <SettingsSwitchRow
+        id="occasionsNotifications"
+        icon={<Moon className={ICON} />}
+        bg="#d1fae5"
+        color="#065f46"
+        text="إشعارات مواسم الطاعات"
+        sub="تنبيه قبل كل موسم طاعة بيوم مع فضله وثوابه"
+        checked={occasionsEnabled}
+        onToggle={onToggleOccasions}
+      />
     </div>
   );
 }
@@ -571,12 +557,15 @@ export function SettingsMenu(p: SettingsMenuProps) {
 
       <GroupLabel>التطبيق</GroupLabel>
       <Group>
-        <SettingsNotificationsRow granted={p.pushGranted} loading={p.pushLoading} hint={p.pushHint}
-          onToggle={p.onToggleNotifications}
-          adhkarEnabled={p.adhkarNotifications !== false}
-          occasionsEnabled={p.occasionsNotifications !== false}
-          onToggleAdhkar={p.onToggleAdhkarNotifications}
-          onToggleOccasions={p.onToggleOccasionsNotifications} />
+        <SettingsRow
+          id="notifications"
+          icon={<Bell className={ICON} />}
+          bg="#d1fae5"
+          color="#065f46"
+          text={SETTINGS_PAGE_TITLES.notifications}
+          sub={p.pushGranted ? 'مفعّلة — اضغط لإدارة الإشعارات' : 'متوقفة — اضغط لتفعيل وإدارة الإشعارات'}
+          onClick={() => p.onOpenPage('notifications')}
+        />
         <SettingsRow id="guide" icon={<BookOpen className={ICON} />} bg="#dbeafe" color="#1e3a8a"
           text="دليل متين" onClick={p.onOpenGuide} />
         <SettingsRow id="install" icon={<Download className={ICON} />} bg="#e0f2fe" color="#0369a1"
