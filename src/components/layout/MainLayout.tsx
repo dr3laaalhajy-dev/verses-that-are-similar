@@ -135,12 +135,14 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
 
   // Full-screen game (no app bars): a room's challenge, and "من أنا؟" while it is played.
   const isImmersive = isImmersiveRoomView(app.view, app.room);
+  // Encyclopedia keeps the scroll strictly inside the embedded QuranPedia frame.
+  const isEncyclopediaViewport = app.view === 'encyclopedia' && !isImmersive;
 
   return (
-    <>
+    <div className={isEncyclopediaViewport ? 'h-[100dvh] max-h-[100dvh] w-full flex flex-col overflow-hidden' : undefined}>
       {/* Top Header */}
       {(!app.isMushafFullscreen && app.view !== 'mushaf' && !isImmersive) && (
-        <header className="w-full sticky top-0 z-50 bg-[#064e3b] dark:bg-obsidian-950 text-white dark:text-regalGold-100 border-b-[0.5px] border-white/15 dark:border-regalGold-500/20 transition-colors duration-300 pt-[env(safe-area-inset-top,0px)]">
+        <header className="w-full shrink-0 sticky top-0 z-50 bg-[#064e3b] dark:bg-obsidian-950 text-white dark:text-regalGold-100 border-b-[0.5px] border-white/15 dark:border-regalGold-500/20 transition-colors duration-300 pt-[env(safe-area-inset-top,0px)]">
           <div className="w-full max-w-full box-border px-3 sm:px-6 md:px-8 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] py-2 flex items-center justify-between gap-1.5 sm:gap-4 relative z-10">
 
             {/* Logo & Title */}
@@ -329,28 +331,32 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
       {/* Login / register gate for a visitor (not shown in the admin screen) */}
       <WelcomeGate />
 
-      {/* Main Content with PullToRefresh */}
-      <PullToRefresh onRefresh={app.handlePullToRefresh}>
-        <main className={`w-full ${isImmersive
-          ? 'h-[100dvh] max-h-[100dvh] overflow-hidden p-0 m-0'
-          : app.view === 'mushaf'
-          ? (app.isPageModeActive ? 'max-w-[96rem] px-0 sm:px-2 md:px-4 pt-1 sm:pt-2 md:pt-3 min-h-screen overflow-y-auto' : 'max-w-6xl px-3 sm:px-6 pt-1 sm:pt-2 md:pt-3 min-h-screen overflow-y-auto')
-          : (app.view === 'challenge' || app.view === 'speed_challenge' || app.view === 'islamic_quiz' || app.view === 'group_game' || app.view === 'skills_count_selection' || app.view === 'skills_menu' || app.view === 'speed_menu')
-            ? 'max-w-4xl px-3 sm:px-4 pt-1 sm:pt-2 md:pt-3 pb-8 md:pb-12 min-h-screen overflow-y-auto'
-            : app.view === 'encyclopedia'
-            ? 'w-full px-0 pt-0 pb-20 min-h-screen'
-            : app.view === 'settings'
-            // Settings: no top gap, so an inner page's bar sits right under the app bar.
-            ? 'max-w-6xl px-3 sm:px-6 pt-0 pb-20 min-h-screen overflow-y-auto'
-            : 'max-w-6xl px-3 sm:px-6 pt-4 sm:pt-6 md:pt-10 pb-20 min-h-screen overflow-y-auto'
-        } mx-auto relative z-10`}>
+      {/* Main Content */}
+      {isEncyclopediaViewport ? (
+        <main className="w-full flex-1 min-h-0 flex flex-col overflow-hidden p-0 m-0 relative z-10">
           {children}
         </main>
-      </PullToRefresh>
+      ) : (
+        <PullToRefresh onRefresh={app.handlePullToRefresh}>
+          <main className={`w-full ${isImmersive
+            ? 'h-[100dvh] max-h-[100dvh] overflow-hidden p-0 m-0'
+            : app.view === 'mushaf'
+            ? (app.isPageModeActive ? 'max-w-[96rem] px-0 sm:px-2 md:px-4 pt-1 sm:pt-2 md:pt-3 min-h-screen overflow-y-auto' : 'max-w-6xl px-3 sm:px-6 pt-1 sm:pt-2 md:pt-3 min-h-screen overflow-y-auto')
+            : (app.view === 'challenge' || app.view === 'speed_challenge' || app.view === 'islamic_quiz' || app.view === 'group_game' || app.view === 'skills_count_selection' || app.view === 'skills_menu' || app.view === 'speed_menu')
+              ? 'max-w-4xl px-3 sm:px-4 pt-1 sm:pt-2 md:pt-3 pb-8 md:pb-12 min-h-screen overflow-y-auto'
+              : app.view === 'settings'
+              // Settings: no top gap, so an inner page's bar sits right under the app bar.
+              ? 'max-w-6xl px-3 sm:px-6 pt-0 pb-20 min-h-screen overflow-y-auto'
+              : 'max-w-6xl px-3 sm:px-6 pt-4 sm:pt-6 md:pt-10 pb-20 min-h-screen overflow-y-auto'
+          } mx-auto relative z-10`}>
+            {children}
+          </main>
+        </PullToRefresh>
+      )}
 
-      {/* Fixed Bottom Navigation Bar */}
+      {/* Fixed Bottom Navigation Bar (in-flow shrink-0 for Encyclopedia so nothing is covered) */}
       {app.view !== 'mushaf' && !isImmersive && (
-        <nav className="fixed bottom-0 left-0 right-0 w-full z-50 bg-[#064e3b]/95 dark:bg-obsidian-950/95 border-t-[0.5px] border-white/15 dark:border-regalGold-500/20 backdrop-blur-xl py-1.5 px-2 sm:px-6 transition-colors duration-300 select-none pb-[max(0.375rem,env(safe-area-inset-bottom,0px))]">
+        <nav className={`${isEncyclopediaViewport ? 'relative shrink-0' : 'fixed bottom-0 left-0 right-0'} w-full z-50 bg-[#064e3b]/95 dark:bg-obsidian-950/95 border-t-[0.5px] border-white/15 dark:border-regalGold-500/20 backdrop-blur-xl py-1.5 px-2 sm:px-6 transition-colors duration-300 select-none pb-[max(0.375rem,env(safe-area-inset-bottom,0px))]`}>
           <div className="max-w-lg mx-auto flex items-center justify-around">
             {/* 1. الرئيسية */}
             <Link
@@ -516,7 +522,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
       )}
 
       {/* Mushaf Mode is handled natively within MushafPage component */}
-    </>
+    </div>
   );
 };
 

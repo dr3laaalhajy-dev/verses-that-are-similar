@@ -46,9 +46,6 @@ function surahRevelationLabel(type?: string): string {
   return type === 'medinan' ? 'مدنية' : 'مكية';
 }
 
-const QURANPEDIA_EMBED_ORIGIN = 'https://api.quranpedia.net';
-const DEFAULT_IFRAME_HEIGHT = 760;
-
 const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false }) => {
   const isNative = Capacitor.isNativePlatform();
 
@@ -57,7 +54,6 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
   const [activeType, setActiveType] = useState<string>('similar');
   const [isLoadingIframe, setIsLoadingIframe] = useState<boolean>(true);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
-  const [iframeHeight, setIframeHeight] = useState<number>(DEFAULT_IFRAME_HEIGHT);
 
   // Searchable Surah picker state
   const [isSurahMenuOpen, setIsSurahMenuOpen] = useState<boolean>(false);
@@ -70,27 +66,6 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
   const currentVerse = currentSurah?.verses?.find((v: any) => Number(v.id) === selectedAyahNumber) || currentSurah?.verses?.[0];
   const activeOption = SECTION_OPTIONS.find((opt) => opt.id === activeType) || SECTION_OPTIONS[0];
   const ActiveContentIcon = activeOption.icon;
-
-  // Listen to QuranPedia's official ResizeObserver postMessage so the iframe expands openly with one unified page scroll
-  useEffect(() => {
-    const handleEmbedMessage = (event: MessageEvent) => {
-      if (event.origin !== QURANPEDIA_EMBED_ORIGIN) return;
-      const payload = event.data;
-      if (
-        payload &&
-        typeof payload === 'object' &&
-        payload.source === 'quranpedia-embed' &&
-        payload.type === 'resize'
-      ) {
-        const nextHeight = Number(payload.height);
-        if (Number.isFinite(nextHeight) && nextHeight > 0) {
-          setIframeHeight(Math.max(480, Math.ceil(nextHeight)));
-        }
-      }
-    };
-    window.addEventListener('message', handleEmbedMessage);
-    return () => window.removeEventListener('message', handleEmbedMessage);
-  }, []);
 
   const filteredSurahs = useMemo(() => {
     const raw = surahSearch.trim();
@@ -136,7 +111,6 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
     setSelectedSurahId(clampedSurah);
     setSelectedAyahNumber(1);
     setIsLoadingIframe(true);
-    setIframeHeight(DEFAULT_IFRAME_HEIGHT);
     setIsSurahMenuOpen(false);
     setSurahSearch('');
   };
@@ -145,18 +119,15 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
     const clamped = Math.max(1, Math.min(maxAyahs, newAyah));
     setSelectedAyahNumber(clamped);
     setIsLoadingIframe(true);
-    setIframeHeight(DEFAULT_IFRAME_HEIGHT);
   };
 
   const handleContentTypeChange = (newType: string) => {
     setActiveType(newType);
     setIsLoadingIframe(true);
-    setIframeHeight(DEFAULT_IFRAME_HEIGHT);
   };
 
   const handleReloadEmbed = () => {
     setIsLoadingIframe(true);
-    setIframeHeight(DEFAULT_IFRAME_HEIGHT);
     setReloadNonce((n) => n + 1);
   };
 
@@ -182,13 +153,13 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
 
   return (
     <div
-      className="w-full overflow-x-clip text-[#1c1917] dark:text-regalGold-100 transition-colors"
+      className="w-full flex-1 min-h-0 flex flex-col overflow-hidden text-[#1c1917] dark:text-regalGold-100 transition-colors"
       dir="rtl"
     >
-      {/* Top Bar + Controls + Embed sharing exact same responsive width on desktop & mobile */}
-      <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-3 sm:pt-4 pb-6 space-y-3">
+      {/* Top Bar + Controls + Embed sharing exact same responsive width; scroll happens ONLY inside the iframe */}
+      <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-2.5 sm:pt-3 pb-2 flex-1 min-h-0 flex flex-col gap-2 sm:gap-2.5">
         <div
-          className={`p-3 sm:p-3.5 rounded-[18px] border-[0.5px] flex items-center justify-between gap-2 transition-colors ${
+          className={`shrink-0 p-2.5 sm:p-3.5 rounded-[18px] border-[0.5px] flex items-center justify-between gap-2 transition-colors ${
             darkMode
               ? 'bg-obsidian-900 border-regalGold-500/20'
               : 'bg-white border-[#e7e0cc]'
@@ -272,15 +243,15 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
         {/* Search Controls */}
         <section
           aria-label="أدوات البحث في الموسوعة"
-          className={`p-3.5 sm:p-4 rounded-[18px] border-[0.5px] transition-colors ${
+          className={`shrink-0 p-2.5 sm:p-3.5 rounded-[18px] border-[0.5px] transition-colors ${
             darkMode
               ? 'bg-obsidian-900 border-regalGold-500/20'
               : 'bg-white border-[#e7e0cc]'
           }`}
         >
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
+          <div className="grid grid-cols-12 gap-2 sm:gap-3 items-end">
             {/* 1. Surah Selector (Enhanced Display & Searchable Dropdown) */}
-            <div className="md:col-span-5 flex flex-col gap-1.5 relative" ref={surahPickerRef}>
+            <div className="col-span-12 md:col-span-5 flex flex-col gap-1 relative" ref={surahPickerRef}>
               <div className="flex items-center justify-between">
                 <label
                   htmlFor="encyclopedia-surah-trigger"
@@ -328,7 +299,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
                 aria-haspopup="listbox"
                 aria-expanded={isSurahMenuOpen}
                 onClick={() => setIsSurahMenuOpen((prev) => !prev)}
-                className={`w-full min-h-12 py-1.5 px-3 rounded-xl border flex items-center justify-between gap-2 text-right transition-all cursor-pointer ${
+                className={`w-full min-h-10 sm:min-h-11 py-1 px-2.5 sm:px-3 rounded-xl border flex items-center justify-between gap-2 text-right transition-all cursor-pointer ${
                   darkMode
                     ? 'bg-obsidian-850 border-regalGold-500/25 hover:border-emerald-500/60 text-regalGold-100'
                     : 'bg-[#faf8f2] border-[#e7e0cc] hover:border-[#064e3b] hover:bg-white text-[#1c1917]'
@@ -477,10 +448,10 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
             </div>
 
             {/* 2. Content Type Dropdown (نوع المحتوى المطلوب - قائمة منسدلة) */}
-            <div className="md:col-span-4 flex flex-col gap-1.5">
+            <div className="col-span-7 md:col-span-4 flex flex-col gap-1 min-w-0">
               <label
                 htmlFor="encyclopedia-content-type"
-                className={`text-xs font-bold ${
+                className={`text-[11px] sm:text-xs font-bold truncate ${
                   darkMode ? 'text-regalGold-300/80' : 'text-[#57534e]'
                 }`}
               >
@@ -489,7 +460,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
               <div className="relative">
                 <ActiveContentIcon
                   aria-hidden="true"
-                  className={`w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none z-10 ${
+                  className={`w-4 h-4 absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 pointer-events-none z-10 ${
                     darkMode ? 'text-emerald-400' : 'text-[#064e3b]'
                   }`}
                 />
@@ -498,7 +469,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
                   name="contentType"
                   value={activeType}
                   onChange={(e) => handleContentTypeChange(e.target.value)}
-                  className={`encyclopedia-select ${darkMode ? 'is-dark' : ''} w-full h-12 pr-9 pl-3 rounded-xl font-bold text-sm border outline-none transition-all cursor-pointer ${
+                  className={`encyclopedia-select ${darkMode ? 'is-dark' : ''} w-full h-10 sm:h-11 pr-8 sm:pr-9 pl-2 sm:pl-3 rounded-xl font-bold text-xs sm:text-sm border outline-none transition-all cursor-pointer ${
                     darkMode
                       ? 'bg-obsidian-850 border-regalGold-500/25 text-regalGold-100 focus:border-emerald-500'
                       : 'bg-[#faf8f2] border-[#e7e0cc] text-[#1c1917] focus:border-[#064e3b] focus:bg-white'
@@ -514,21 +485,21 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
             </div>
 
             {/* 3. Ayah Number Stepper */}
-            <div className="md:col-span-3 flex flex-col gap-1.5">
+            <div className="col-span-5 md:col-span-3 flex flex-col gap-1 min-w-0">
               <label
                 htmlFor="encyclopedia-ayah-input"
-                className={`text-xs font-bold ${
+                className={`text-[11px] sm:text-xs font-bold truncate ${
                   darkMode ? 'text-regalGold-300/80' : 'text-[#57534e]'
                 }`}
               >
                 رقم الآية (1 - {maxAyahs})
               </label>
-              <div className="flex items-center gap-1.5 h-12">
+              <div className="flex items-center gap-1 sm:gap-1.5 h-10 sm:h-11">
                 <button
                   type="button"
                   onClick={() => handleAyahChange(selectedAyahNumber - 1)}
                   disabled={selectedAyahNumber <= 1}
-                  className={`h-12 w-11 rounded-xl border flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 shrink-0 cursor-pointer ${
+                  className={`h-10 sm:h-11 w-9 sm:w-10 rounded-xl border flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 shrink-0 cursor-pointer ${
                     darkMode
                       ? 'bg-obsidian-850 border-regalGold-500/25 text-regalGold-200 hover:bg-obsidian-800'
                       : 'bg-[#faf8f2] border-[#e7e0cc] text-[#44403c] hover:bg-[#f1ece0]'
@@ -557,7 +528,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
                       handleAyahChange(1);
                     }
                   }}
-                  className={`flex-1 min-w-0 h-12 rounded-xl text-center font-black text-base border outline-none transition-all ${
+                  className={`flex-1 min-w-0 h-10 sm:h-11 rounded-xl text-center font-black text-sm sm:text-base border outline-none transition-all ${
                     darkMode
                       ? 'bg-obsidian-850 border-regalGold-500/25 text-emerald-400 focus:border-emerald-500'
                       : 'bg-[#faf8f2] border-[#e7e0cc] text-[#064e3b] focus:border-[#064e3b] focus:bg-white'
@@ -568,7 +539,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
                   type="button"
                   onClick={() => handleAyahChange(selectedAyahNumber + 1)}
                   disabled={selectedAyahNumber >= maxAyahs}
-                  className={`h-12 w-11 rounded-xl border flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 shrink-0 cursor-pointer ${
+                  className={`h-10 sm:h-11 w-9 sm:w-10 rounded-xl border flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed transition-all active:scale-95 shrink-0 cursor-pointer ${
                     darkMode
                       ? 'bg-obsidian-850 border-regalGold-500/25 text-regalGold-200 hover:bg-obsidian-800'
                       : 'bg-[#faf8f2] border-[#e7e0cc] text-[#44403c] hover:bg-[#f1ece0]'
@@ -587,7 +558,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
         {activeType === 'tafsir' && currentVerse?.text && (
           <p
             aria-label="نص الآية للتفسير"
-            className={`font-quran text-lg sm:text-xl leading-loose px-4 py-3 rounded-[18px] border-[0.5px] transition-colors ${
+            className={`shrink-0 max-h-28 overflow-y-auto font-quran text-base sm:text-xl leading-loose px-3.5 py-2.5 rounded-[18px] border-[0.5px] transition-colors ${
               darkMode
                 ? 'bg-obsidian-900 border-regalGold-500/20 text-regalGold-100'
                 : 'bg-white border-[#e7e0cc] text-[#1c1917]'
@@ -596,10 +567,11 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
             ﴿{currentVerse.text}﴾
           </p>
         )}
-        {/* Open, Unboxed QuranPedia Content matching exact width of top cards */}
-        <div className="relative w-full">
+
+        {/* Open QuranPedia Frame: full card width on desktop & mobile, viewport-fitted so scroll is strictly internal */}
+        <div className="relative flex-1 min-h-0 w-full min-w-0">
           {isLoadingIframe && (
-            <div className="absolute inset-x-0 top-0 h-[420px] z-10 flex flex-col items-center justify-center gap-3 backdrop-blur-xs">
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 backdrop-blur-xs">
               <div className="w-10 h-10 border-4 border-[#064e3b] dark:border-emerald-400 border-t-transparent rounded-full animate-spin" />
               <p
                 className={`text-xs sm:text-sm font-bold ${
@@ -615,9 +587,17 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
             key={`${embedUrl}&reload=${reloadNonce}`}
             src={embedUrl}
             aria-label={`موسوعة المتشابهات - سورة ${currentSurah.name} آية ${selectedAyahNumber}`}
-            scrolling="no"
-            style={{ height: `${iframeHeight}px` }}
-            className="w-full block border-0"
+            width="100%"
+            height="100%"
+            scrolling="yes"
+            style={{
+              width: '100%',
+              minWidth: '100%',
+              maxWidth: '100%',
+              height: '100%',
+              display: 'block',
+              border: 0,
+            }}
             onLoad={() => setIsLoadingIframe(false)}
             allow="fullscreen"
           />

@@ -29,7 +29,7 @@ describe('Encyclopedia UI redesign', () => {
     assert.match(css, /\.encyclopedia-select option::checkmark/);
   });
 
-  it('enhances Surah selection without duplicating the Ayah card and keeps the embed unboxed with auto-resize', () => {
+  it('enhances Surah selection, keeps ayah only for tafsir, fits card width on mobile/desktop, and locks outer scroll', () => {
     const layout = read('src/components/layout/MainLayout.tsx');
     assert.match(src, /id="encyclopedia-surah-trigger"/);
     assert.match(src, /aria-haspopup="listbox"/);
@@ -40,12 +40,13 @@ describe('Encyclopedia UI redesign', () => {
     assert.match(src, /formatAyahCount/);
     assert.doesNotMatch(src, /تفاصيل السورة والآية المختارة/);
     assert.match(src, /activeType === 'tafsir' && currentVerse\?\.text/);
-    assert.match(src, /source === 'quranpedia-embed' &&/);
-    assert.match(src, /scrolling="no"/);
+    assert.match(src, /scrolling="yes"/);
+    assert.match(src, /width="100%"/);
+    assert.match(src, /minWidth: '100%'/);
     assert.doesNotMatch(src, /min-h-screen overflow-y-auto/);
     assert.doesNotMatch(src, /rounded-\[20px\] border overflow-hidden/);
     assert.match(src, /max-w-5xl mx-auto px-3 sm:px-6[\s\S]*<iframe/);
-    assert.match(layout, /app\.view === 'encyclopedia'\s*\n\s*\?\s*'w-full px-0 pt-0 pb-20 min-h-screen'/);
+    assert.match(layout, /isEncyclopediaViewport[\s\S]*h-\[100dvh\] max-h-\[100dvh\] w-full flex flex-col overflow-hidden/);
     assert.match(src, /QuranPedia/);
   });
 

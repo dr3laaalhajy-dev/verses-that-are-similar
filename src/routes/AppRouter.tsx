@@ -597,7 +597,7 @@ export const AppRouter: React.FC = () => {
           initial={{ opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.98 }}
-          className="w-full"
+          className="w-full flex-1 min-h-0 flex flex-col"
         >
           <Encyclopedia onBack={goToLibrary} darkMode={app.librarySettings.darkMode} />
         </motion.div>
