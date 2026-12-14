@@ -136,10 +136,10 @@ export const SearchableRouteInput: React.FC<SearchableRouteInputProps> = ({
           onFocus={() => setIsOpen(true)}
           placeholder={placeholder}
           disabled={disabled}
-          className="w-full px-4 py-3 pl-16 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:border-amber-500 font-bold text-sm text-slate-800 dark:text-slate-100 transition-all text-left placeholder:text-right"
+          className="w-full px-3.5 py-2.5 pl-14 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 focus:bg-white dark:focus:bg-obsidian-900 focus:outline-none focus:border-[#065f46] dark:focus:border-holyEmerald-400 font-medium text-sm text-[#1c1917] dark:text-regalGold-100 transition-colors text-left placeholder:text-right"
           dir="ltr"
         />
-        <div className="absolute left-2.5 flex items-center gap-1">
+        <div className="absolute left-2 flex items-center gap-1">
           {value ? (
             <button
               type="button"
@@ -147,7 +147,7 @@ export const SearchableRouteInput: React.FC<SearchableRouteInputProps> = ({
                 onChange('');
                 setIsOpen(false);
               }}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              className="p-1 rounded-lg text-[#78716c] hover:text-[#1c1917] dark:hover:text-regalGold-100 hover:bg-[#e7e0cc]/40 transition-colors cursor-pointer"
               title="مسح الحقل"
             >
               <X className="w-3.5 h-3.5" />
@@ -156,7 +156,7 @@ export const SearchableRouteInput: React.FC<SearchableRouteInputProps> = ({
           <button
             type="button"
             onClick={() => setIsOpen(prev => !prev)}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+            className="p-1 rounded-lg text-[#78716c] hover:text-[#1c1917] dark:hover:text-regalGold-100 hover:bg-[#e7e0cc]/40 transition-colors cursor-pointer"
             title="عرض الاقتراحات"
           >
             <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
@@ -172,15 +172,15 @@ export const SearchableRouteInput: React.FC<SearchableRouteInputProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
             transition={{ duration: 0.15 }}
-            className="absolute top-full left-0 right-0 mt-1.5 z-[1100] max-h-60 overflow-y-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 p-1.5 space-y-1"
+            className="absolute top-full left-0 right-0 mt-1.5 z-[1100] max-h-60 overflow-y-auto bg-white dark:bg-obsidian-900 rounded-2xl shadow-lg border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-1.5 space-y-1"
           >
             {/* Custom URL indicator when user typed something custom */}
             {value && value.trim() && !hasExactMatch && (
-              <div className="p-2 mb-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-right">
-                <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+              <div className="p-2 mb-1 rounded-xl bg-[#fef3c7]/70 dark:bg-regalGold-500/15 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/30 text-right">
+                <span className="text-[11px] font-bold text-[#92400e] dark:text-regalGold-300 flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#92400e] dark:bg-regalGold-400 shrink-0" />
                   <span>اعتماد الرابط المخصص الحالي:</span>
-                  <span className="font-mono text-xs text-amber-900 dark:text-amber-200 mr-auto" dir="ltr">{value}</span>
+                  <span className="font-mono text-xs text-[#1c1917] dark:text-regalGold-200 mr-auto" dir="ltr">{value}</span>
                 </span>
               </div>
             )}
@@ -194,23 +194,23 @@ export const SearchableRouteInput: React.FC<SearchableRouteInputProps> = ({
                     onChange(opt.value);
                     setIsOpen(false);
                   }}
-                  className={`w-full text-right p-2.5 rounded-xl hover:bg-amber-500/10 dark:hover:bg-amber-500/20 transition-all flex items-center justify-between gap-3 group cursor-pointer ${
+                  className={`w-full text-right p-2 rounded-xl hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors flex items-center justify-between gap-2.5 group cursor-pointer ${
                     value === opt.value
-                      ? 'bg-amber-500/15 text-amber-900 dark:text-amber-200 font-black'
-                      : 'text-slate-700 dark:text-slate-200'
+                      ? 'bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 font-bold'
+                      : 'text-[#1c1917] dark:text-regalGold-100'
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0 opacity-60 group-hover:opacity-100" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#065f46] dark:bg-holyEmerald-400 shrink-0 opacity-60 group-hover:opacity-100" />
                     <span className="text-xs font-bold truncate">{opt.label}</span>
                   </div>
-                  <span className="text-[10px] font-mono font-bold text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-lg shrink-0" dir="ltr">
+                  <span className="text-[10px] font-mono text-[#78716c] dark:text-regalGold-300/75 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 px-2 py-0.5 rounded-lg shrink-0" dir="ltr">
                     {opt.value}
                   </span>
                 </button>
               ))
             ) : (
-              <div className="p-3 text-center text-xs font-bold text-slate-400">
+              <div className="p-3 text-center text-xs text-[#78716c]">
                 لا توجد مسارات مطابقة للاقتراحات — سيتم حفظ الرابط المخصص الذي كتبته
               </div>
             )}
@@ -862,36 +862,36 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
   };
 
   return (
-    <div className="space-y-6 text-right" dir="rtl">
+    <div className="space-y-3.5 text-right text-[#1c1917] dark:text-regalGold-100" dir="rtl">
       {/* Top Banner */}
-      <div className="bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-600/10 border border-amber-300/60 rounded-3xl p-5 sm:p-7 relative overflow-hidden shadow-xs">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative z-10">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shadow-md shadow-orange-500/20 shrink-0">
-              <Bell className="w-6 h-6 animate-bounce" />
+      <div className="bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[18px] p-3.5 sm:p-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-[38px] h-[38px] rounded-[11px] bg-[#ffedd5] dark:bg-orange-500/15 text-[#9a3412] dark:text-orange-300 flex items-center justify-center shrink-0">
+              <Bell className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-xl sm:text-2xl font-black text-slate-800 dark:text-slate-100">
-                  إرسال التنبيهات الشاملة (Push & In-App)
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-[15px] sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100">
+                  إرسال التنبيهات الشاملة
                 </h2>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3 text-amber-600" />
+                <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-300 inline-flex items-center gap-1">
+                  <ShieldCheck className="w-3 h-3" />
                   <span>خاص بالمؤسسين</span>
                 </span>
               </div>
-              <p className="text-xs sm:text-sm font-bold text-slate-500 dark:text-slate-400 mt-1">
-                بث التنبيهات المباشرة لجميع المستخدمين فوراً عبر Supabase Realtime وإشعارات هواتف Firebase (FCM).
+              <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5 truncate">
+                بث التنبيهات المباشرة عبر Realtime وإشعارات الهواتف (FCM)
               </p>
             </div>
           </div>
 
           {/* Quick Stats Pill */}
-          <div className="flex items-center gap-2 bg-white/90 dark:bg-slate-800/90 px-4 py-2 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xs">
-            <Smartphone className="w-4 h-4 text-orange-500" />
+          <div className="flex items-center gap-2 bg-[#faf8f2] dark:bg-obsidian-850 px-3 py-1.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 shrink-0">
+            <Smartphone className="w-4 h-4 text-[#9a3412] dark:text-orange-300" />
             <div className="text-right">
-              <span className="text-[10px] font-bold text-slate-400 block leading-tight">الأجهزة المسجلة:</span>
-              <span className="text-sm font-black text-slate-800 dark:text-slate-100 tabular-nums">
+              <span className="text-[10px] text-[#78716c] dark:text-regalGold-300/75 block leading-tight">الأجهزة المسجلة:</span>
+              <span className="text-xs sm:text-sm font-bold text-[#1c1917] dark:text-regalGold-100 tabular-nums">
                 {tokensCount !== null ? `${tokensCount} جهاز` : 'جاري الحساب...'}
               </span>
             </div>
@@ -899,40 +899,40 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
         {/* Left: Compose Form (7 cols) */}
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-7 border border-slate-200/80 dark:border-slate-800 shadow-sm">
-          <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-150 dark:border-slate-800">
+        <div className="lg:col-span-7 bg-white dark:bg-obsidian-900 rounded-[18px] p-4 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+          <div className="flex items-center justify-between pb-3 mb-3.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
             <div className="flex items-center gap-2">
-              <Radio className="w-4 h-4 text-emerald-600 animate-pulse" />
-              <h3 className="font-black text-base text-slate-800 dark:text-slate-100">
+              <Radio className="w-4 h-4 text-[#065f46] dark:text-holyEmerald-400" />
+              <h3 className="font-bold text-[15px] text-[#1c1917] dark:text-regalGold-100">
                 إنشاء تنبيه فوري جديد
               </h3>
             </div>
-            <span className="text-[11px] font-bold text-slate-400">
+            <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">
               يصل للجرس وللهواتف المقفلة
             </span>
           </div>
 
           {resultMessage && (
             <motion.div
-              initial={{ opacity: 0, y: -8 }}
+              initial={{ opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
-              className={`p-4 rounded-2xl mb-5 flex items-start gap-3 text-xs sm:text-sm font-bold border ${
+              className={`p-3 rounded-xl mb-3.5 flex items-start gap-2.5 text-xs font-medium border-[0.5px] ${
                 resultMessage.type === 'success'
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                  : 'bg-red-50 text-red-800 border-red-200'
+                  ? 'bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 border-[#a7f3d0] dark:border-holyEmerald-500/30'
+                  : 'bg-[#fee2e2]/70 dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-300 border-[#fecaca] dark:border-rose-500/30'
               }`}
             >
               {resultMessage.type === 'success' ? (
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
               ) : (
-                <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               )}
               <div className="flex-1 space-y-1">
                 <p>{resultMessage.text}</p>
                 {resultMessage.stats && (
-                  <div className="text-[11px] opacity-80 flex flex-wrap gap-3 pt-1">
+                  <div className="text-[11px] opacity-80 flex flex-wrap gap-3 pt-0.5">
                     <span>إجمالي الأجهزة: {resultMessage.stats.totalTokens}</span>
                     <span>تم تسليم FCM: {resultMessage.stats.pushSuccessCount}</span>
                   </div>
@@ -941,12 +941,12 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
             </motion.div>
           )}
 
-          <form onSubmit={handleSendNotification} className="space-y-4">
+          <form onSubmit={handleSendNotification} className="space-y-3.5">
             {/* اختيار قالب جاهز */}
             <div>
-              <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5 flex items-center justify-between">
+              <label className="block text-xs text-[#57534e] dark:text-regalGold-300/75 mb-1 flex items-center justify-between">
                 <span>اختر قالباً جاهزاً (اختياري)</span>
-                <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1">
+                <span className="text-[10px] text-[#92400e] dark:text-regalGold-400 font-bold flex items-center gap-1">
                   <Sparkles className="w-3 h-3" />
                   قوالب إسلامية جاهزة
                 </span>
@@ -954,7 +954,7 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
               <select
                 value={selectedTemplateIndex}
                 onChange={handleTemplateChange}
-                className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 focus:bg-white focus:outline-none focus:border-amber-500 font-bold text-sm text-slate-800 dark:text-slate-100 transition-all cursor-pointer"
+                className="w-full px-3.5 py-2.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 focus:bg-white focus:outline-none focus:border-[#065f46] font-bold text-xs sm:text-sm text-[#1c1917] dark:text-regalGold-100 transition-colors cursor-pointer"
               >
                 <option value="">-- كتابة إشعار جديد --</option>
                 {NOTIFICATION_TEMPLATES.map((tmpl, index) => (
@@ -966,69 +966,69 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
             </div>
 
             {/* تحديد المستلم (للكل أو لعدة مستخدمين محددين) */}
-            <div className="bg-slate-50/70 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
-              <label className="block text-xs font-black text-slate-700 dark:text-slate-200 flex items-center justify-between">
+            <div className="bg-[#faf8f2] dark:bg-obsidian-850 p-3 rounded-2xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-2.5">
+              <label className="block text-xs font-bold text-[#1c1917] dark:text-regalGold-100 flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-amber-500" />
+                  <Users className="w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-400" />
                   <span>تحديد وجهة الإرسال (المستلم)</span>
                 </span>
-                <span className="text-[10px] text-slate-400 font-bold">
+                <span className="text-[10px] text-[#78716c] dark:text-regalGold-300/75">
                   عام أو موجه لعدة مستخدمين
                 </span>
               </label>
 
               {/* أزرار الاختيار: للجميع أو لمستخدمين محددين */}
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setSendTarget('all');
                     setSelectedUserIds([]);
                   }}
-                  className={`p-3 rounded-2xl border flex items-center gap-2.5 transition-all cursor-pointer text-right ${
+                  className={`p-2.5 rounded-xl border-[0.5px] flex items-center gap-2 transition-colors cursor-pointer text-right ${
                     sendTarget === 'all'
-                      ? 'bg-amber-500/10 border-amber-500 text-amber-900 dark:text-amber-200 ring-2 ring-amber-500/20 shadow-xs'
-                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-slate-300 text-slate-700 dark:text-slate-300'
+                      ? 'bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 border-[#065f46] dark:border-holyEmerald-400 text-[#064e3b] dark:text-holyEmerald-300'
+                      : 'bg-white dark:bg-obsidian-900 border-[#e7e0cc] dark:border-regalGold-500/20 hover:bg-[#f5f5f4] text-[#57534e] dark:text-regalGold-200'
                   }`}
                 >
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                    sendTarget === 'all' ? 'bg-amber-500 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-700 text-slate-400'
+                  <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                    sendTarget === 'all' ? 'bg-[#064e3b] text-white' : 'bg-[#faf8f2] dark:bg-obsidian-850 text-[#78716c]'
                   }`}>
-                    <Globe className="w-4 h-4" />
+                    <Globe className="w-3.5 h-3.5" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-black truncate">إرسال للجميع</span>
+                      <span className="text-xs font-bold truncate">إرسال للجميع</span>
                       {sendTarget === 'all' && (
-                        <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0 mr-1" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#064e3b] dark:bg-holyEmerald-400 shrink-0 mr-1" />
                       )}
                     </div>
-                    <span className="text-[10px] text-slate-400 block truncate">كافة اللاعبين (Global)</span>
+                    <span className="text-[10px] text-[#78716c] dark:text-regalGold-300/75 block truncate">كافة اللاعبين</span>
                   </div>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setSendTarget('targeted')}
-                  className={`p-3 rounded-2xl border flex items-center gap-2.5 transition-all cursor-pointer text-right ${
+                  className={`p-2.5 rounded-xl border-[0.5px] flex items-center gap-2 transition-colors cursor-pointer text-right ${
                     sendTarget === 'targeted'
-                      ? 'bg-amber-500/10 border-amber-500 text-amber-900 dark:text-amber-200 ring-2 ring-amber-500/20 shadow-xs'
-                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-slate-300 text-slate-700 dark:text-slate-300'
+                      ? 'bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 border-[#065f46] dark:border-holyEmerald-400 text-[#064e3b] dark:text-holyEmerald-300'
+                      : 'bg-white dark:bg-obsidian-900 border-[#e7e0cc] dark:border-regalGold-500/20 hover:bg-[#f5f5f4] text-[#57534e] dark:text-regalGold-200'
                   }`}
                 >
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                    sendTarget === 'targeted' ? 'bg-amber-500 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-700 text-slate-400'
+                  <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                    sendTarget === 'targeted' ? 'bg-[#064e3b] text-white' : 'bg-[#faf8f2] dark:bg-obsidian-850 text-[#78716c]'
                   }`}>
-                    <UserCheck className="w-4 h-4" />
+                    <UserCheck className="w-3.5 h-3.5" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-black truncate">مستخدمون محددون</span>
+                      <span className="text-xs font-bold truncate">مستخدمون محددون</span>
                       {sendTarget === 'targeted' && (
-                        <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0 mr-1" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#064e3b] dark:bg-holyEmerald-400 shrink-0 mr-1" />
                       )}
                     </div>
-                    <span className="text-[10px] text-slate-400 block truncate">
+                    <span className="text-[10px] text-[#78716c] dark:text-regalGold-300/75 block truncate">
                       {selectedUserIds.length > 0 ? `تم تحديد (${selectedUserIds.length})` : 'اختيار عدة لاعبين'}
                     </span>
                   </div>
@@ -1042,35 +1042,35 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: 'auto' }}
                     exit={{ opacity: 0, height: 0 }}
-                    className="pt-2 border-t border-slate-200 dark:border-slate-700/80 space-y-2.5"
+                    className="pt-2 border-t-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/15 space-y-2.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <label className="text-[11px] font-black text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                          <User className="w-3.5 h-3.5 text-amber-500" />
+                        <label className="text-[11px] font-bold text-[#1c1917] dark:text-regalGold-100 flex items-center gap-1">
+                          <User className="w-3.5 h-3.5 text-[#065f46]" />
                           <span>تحديد المستخدمين المستلمين <span className="text-red-500">*</span></span>
                         </label>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-200">
+                        <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-300">
                           {selectedUserIds.length} محدد
                         </span>
                       </div>
 
-                      {/* أزرار الإجراءات السريعة: تحديد الكل، إلغاء التحديد، تحديث القائمة */}
+                      {/* أزرار الإجراءات السريعة */}
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={handleSelectAllUsers}
-                          className="px-2 py-1 text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-300/60 dark:border-amber-700/60 rounded-lg transition-all cursor-pointer flex items-center gap-1"
+                          className="px-2 py-1 text-[10px] font-bold text-[#065f46] dark:text-holyEmerald-300 bg-[#d1fae5]/70 hover:bg-[#d1fae5] rounded-lg transition-colors cursor-pointer flex items-center gap-1"
                           title="تحديد جميع اللاعبين الظاهرين"
                         >
-                          <CheckSquare className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                          <CheckSquare className="w-3 h-3" />
                           <span>تحديد الكل</span>
                         </button>
                         {selectedUserIds.length > 0 && (
                           <button
                             type="button"
                             onClick={handleDeselectAllUsers}
-                            className="px-2 py-1 text-[10px] font-bold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 border border-red-200 dark:border-red-800/60 rounded-lg transition-all cursor-pointer flex items-center gap-1"
+                            className="px-2 py-1 text-[10px] font-bold text-[#b91c1c] bg-[#fee2e2]/70 hover:bg-[#fee2e2] rounded-lg transition-colors cursor-pointer flex items-center gap-1"
                             title="إلغاء التحديد"
                           >
                             <X className="w-3 h-3" />
@@ -1081,7 +1081,7 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                           type="button"
                           onClick={fetchRegisteredUsers}
                           disabled={isLoadingUsers}
-                          className="p-1 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 rounded-lg cursor-pointer transition-colors"
+                          className="p-1 text-[#78716c] hover:text-[#064e3b] rounded-lg cursor-pointer transition-colors"
                           title="تحديث قائمة اللاعبين"
                         >
                           <RefreshCw className={`w-3.5 h-3.5 ${isLoadingUsers ? 'animate-spin' : ''}`} />
@@ -1089,23 +1089,23 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                       </div>
                     </div>
 
-                    {/* رقاقات المستخدمين المحددين (Selected Users Chips) */}
+                    {/* رقاقات المستخدمين المحددين */}
                     {selectedUserIds.length > 0 && (
-                      <div className="p-2.5 rounded-2xl bg-amber-500/10 border border-amber-300/80 dark:border-amber-700/60 space-y-1.5">
-                        <span className="text-[10px] font-black text-amber-900 dark:text-amber-200 block">
+                      <div className="p-2 rounded-xl bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-1.5">
+                        <span className="text-[10px] font-bold text-[#78716c] block">
                           المستخدمون المختارون ({selectedUserIds.length}):
                         </span>
-                        <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
+                        <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto pr-1">
                           {selectedUserIds.map((id) => (
                             <span
                               key={id}
-                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-amber-300 dark:border-amber-700 shadow-xs"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#faf8f2] dark:bg-obsidian-850 text-[#1c1917] dark:text-regalGold-100 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20"
                             >
                               <span>{userMap[id] || `لاعب #${id}`}</span>
                               <button
                                 type="button"
                                 onClick={() => handleToggleUser(id)}
-                                className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/40 rounded-full p-0.5 cursor-pointer"
+                                className="text-[#b91c1c] hover:bg-[#fee2e2] rounded-full p-0.5 cursor-pointer"
                                 title="إزالة من القائمة"
                               >
                                 <X className="w-2.5 h-2.5" />
@@ -1118,34 +1118,34 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
 
                     {/* حقل البحث لتصفية القائمة */}
                     <div className="relative">
-                      <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Search className="w-4 h-4 text-[#78716c] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="text"
                         value={userSearchQuery}
                         onChange={(e) => setUserSearchQuery(e.target.value)}
-                        placeholder="ابحث بالاسم، اسم المستخدم، أو الـ ID لتحديد اللاعبين..."
-                        className="w-full pr-10 pl-9 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:border-amber-500 font-bold text-xs text-slate-800 dark:text-slate-100 transition-all"
+                        placeholder="ابحث بالاسم، اسم المستخدم، أو الـ ID..."
+                        className="w-full pr-9 pl-8 py-2 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-white dark:bg-obsidian-900 focus:outline-none focus:border-[#065f46] font-medium text-xs text-[#1c1917] dark:text-regalGold-100 transition-colors"
                       />
                       {userSearchQuery && (
                         <button
                           type="button"
                           onClick={() => setUserSearchQuery('')}
-                          className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                          className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#78716c] hover:text-[#1c1917] p-0.5 cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
 
-                    {/* قائمة اللاعبين مع صناديق الاختيار (Checkboxes Multi-Select List) */}
-                    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-inner max-h-60 overflow-y-auto p-1.5 space-y-1">
+                    {/* قائمة اللاعبين */}
+                    <div className="bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-xl max-h-56 overflow-y-auto p-1 space-y-1">
                       {isLoadingUsers ? (
-                        <div className="py-6 text-center text-slate-400 text-xs font-bold flex items-center justify-center gap-2">
-                          <Loader2 className="w-4 h-4 animate-spin text-amber-500" />
+                        <div className="py-5 text-center text-[#78716c] text-xs flex items-center justify-center gap-2">
+                          <Loader2 className="w-4 h-4 animate-spin text-[#065f46]" />
                           <span>جاري تحميل قائمة اللاعبين...</span>
                         </div>
                       ) : filteredUsers.length === 0 ? (
-                        <div className="py-5 text-center text-slate-400 text-xs font-bold">
+                        <div className="py-5 text-center text-[#78716c] text-xs">
                           {userSearchQuery ? 'لا يوجد لاعب مطابق للبحث' : 'لم يتم العثور على لاعبين مسجلين'}
                         </div>
                       ) : (
@@ -1159,42 +1159,41 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                               key={u.id}
                               type="button"
                               onClick={() => handleToggleUser(u.id)}
-                              className={`w-full p-2.5 rounded-xl text-right flex items-center justify-between gap-2.5 transition-all cursor-pointer border ${
+                              className={`w-full p-2 rounded-lg text-right flex items-center justify-between gap-2 transition-colors cursor-pointer border-[0.5px] ${
                                 isSelected
-                                  ? 'bg-amber-500/10 dark:bg-amber-500/20 border-amber-300 dark:border-amber-600 text-amber-950 dark:text-amber-100 shadow-xs'
-                                  : 'bg-white dark:bg-slate-800/80 border-slate-100 dark:border-slate-700/60 hover:border-slate-300 text-slate-700 dark:text-slate-300'
+                                  ? 'bg-[#d1fae5]/60 dark:bg-holyEmerald-500/15 border-[#065f46]/40 text-[#064e3b] dark:text-holyEmerald-300'
+                                  : 'bg-transparent border-transparent hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 text-[#1c1917] dark:text-regalGold-100'
                               }`}
                             >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                {/* صندوق الاختيار Checkbox */}
+                              <div className="flex items-center gap-2 min-w-0">
                                 <div className="shrink-0">
                                   {isSelected ? (
-                                    <CheckSquare className="w-4 h-4 text-amber-500 fill-amber-500/20" />
+                                    <CheckSquare className="w-4 h-4 text-[#065f46] dark:text-holyEmerald-400" />
                                   ) : (
-                                    <Square className="w-4 h-4 text-slate-300 dark:text-slate-600" />
+                                    <Square className="w-4 h-4 text-[#a8a29e]" />
                                   )}
                                 </div>
-                                <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-xs font-bold shrink-0">
-                                  <User className={`w-3.5 h-3.5 ${isSelected ? 'text-amber-500' : 'text-slate-400'}`} />
+                                <div className="w-6 h-6 rounded-full bg-[#faf8f2] dark:bg-obsidian-850 flex items-center justify-center shrink-0">
+                                  <User className={`w-3.5 h-3.5 ${isSelected ? 'text-[#065f46]' : 'text-[#78716c]'}`} />
                                 </div>
                                 <div className="min-w-0">
-                                  <span className="text-xs font-black block truncate">
+                                  <span className="text-xs font-bold block truncate">
                                     {displayName}
                                   </span>
                                   {u.username && u.username !== u.name && (
-                                    <span className="text-[10px] text-slate-400 block truncate" dir="ltr">
+                                    <span className="text-[10px] text-[#78716c] block truncate" dir="ltr">
                                       @{u.username}
                                     </span>
                                   )}
                                 </div>
                               </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
+                              <div className="flex items-center gap-1 shrink-0">
                                 {u.cups !== undefined && u.cups !== null && (
-                                  <span className="text-[9px] font-bold text-amber-600 bg-amber-50 dark:bg-amber-900/30 px-1.5 py-0.5 rounded-md">
-                                    🏆 {u.cups}
+                                  <span className="text-[9px] font-bold text-[#92400e] bg-[#fef3c7] dark:bg-regalGold-500/15 dark:text-regalGold-300 px-1.5 py-0.5 rounded-md">
+                                    {u.cups} كأس
                                   </span>
                                 )}
-                                <span className="text-[9px] font-mono font-bold text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded-md">
+                                <span className="text-[9px] font-mono text-[#78716c] bg-[#faf8f2] dark:bg-obsidian-850 px-1.5 py-0.5 rounded-md">
                                   #{u.id}
                                 </span>
                               </div>
@@ -1209,7 +1208,7 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
+              <label className="block text-xs text-[#57534e] dark:text-regalGold-300/75 mb-1">
                 عنوان التنبيه <span className="text-red-500">*</span>
               </label>
               <input
@@ -1217,17 +1216,17 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 maxLength={100}
-                placeholder="مثال: تحدي سورة البقرة متاح الآن! 🌟"
-                className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 focus:bg-white focus:outline-none focus:border-amber-500 font-bold text-sm text-slate-800 dark:text-slate-100 transition-all"
+                placeholder="مثال: تحدي سورة البقرة متاح الآن!"
+                className="w-full px-3.5 py-2.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 focus:bg-white focus:outline-none focus:border-[#065f46] font-medium text-sm text-[#1c1917] dark:text-regalGold-100 transition-colors"
                 required
               />
-              <span className="text-[10px] text-slate-400 block mt-1">
+              <span className="text-[10px] text-[#78716c] block mt-1">
                 {title.length}/100 حرف
               </span>
             </div>
 
             <div>
-              <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
+              <label className="block text-xs text-[#57534e] dark:text-regalGold-300/75 mb-1">
                 نص التنبيه <span className="text-red-500">*</span>
               </label>
               <textarea
@@ -1236,22 +1235,22 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                 rows={4}
                 maxLength={350}
                 placeholder="مثال: انضم إلى قاعة الانتظار وتنافس مع زملائك على صدارة المتصدرين..."
-                className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 focus:bg-white focus:outline-none focus:border-amber-500 font-bold text-sm text-slate-800 dark:text-slate-100 transition-all leading-relaxed"
+                className="w-full px-3.5 py-2.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 focus:bg-white focus:outline-none focus:border-[#065f46] font-medium text-sm text-[#1c1917] dark:text-regalGold-100 transition-colors leading-relaxed"
                 required
               />
-              <span className="text-[10px] text-slate-400 block mt-1">
+              <span className="text-[10px] text-[#78716c] block mt-1">
                 {body.length}/350 حرف
               </span>
             </div>
 
-            {/* رابط التوجيه (اختياري) - حقل بحث ذكي وتصفية منسدلة */}
+            {/* رابط التوجيه */}
             <div>
-              <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5 flex items-center justify-between">
+              <label className="block text-xs text-[#57534e] dark:text-regalGold-300/75 mb-1 flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
-                  <Link2 className="w-3.5 h-3.5 text-amber-500" />
+                  <Link2 className="w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-400" />
                   <span>رابط التوجيه (اختياري)</span>
                 </span>
-                <span className="text-[10px] text-slate-400 font-bold">
+                <span className="text-[10px] text-[#78716c]">
                   بحث ذكي في المسارات والتحديات
                 </span>
               </label>
@@ -1261,17 +1260,17 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                 options={availableRoutes}
                 placeholder="مثال: ابحث عن سورة، تحدي، أو اكتب /challenges"
               />
-              <span className="text-[10px] text-slate-400 block mt-1 text-right">
-                ابحث باسم السورة أو التحدي (مثل: السيرة، الكهف، المتصدرين) أو اكتب رابطاً مخصصاً بالكامل
+              <span className="text-[10px] text-[#78716c] block mt-1 text-right">
+                ابحث باسم السورة أو التحدي (مثل: السيرة، الكهف، المتصدرين) أو اكتب رابطاً مخصصاً
               </span>
             </div>
 
             {/* Quick Templates */}
-            <div className="pt-1">
-              <span className="text-[10px] font-black text-slate-400 block mb-2">
+            <div className="pt-0.5">
+              <span className="text-[11px] text-[#78716c] block mb-1.5">
                 نماذج جاهزة سريعة:
               </span>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {NOTIFICATION_TEMPLATES.map((tmpl, idx) => (
                   <button
                     key={idx}
@@ -1281,10 +1280,10 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                       setTitle(tmpl.title);
                       setBody(tmpl.body);
                     }}
-                    className={`px-2.5 py-1 text-[11px] font-bold rounded-xl transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 text-[11px] font-bold rounded-lg border-[0.5px] transition-colors cursor-pointer ${
                       selectedTemplateIndex === String(idx)
-                        ? 'bg-amber-500 text-white shadow-xs'
-                        : 'bg-slate-100 dark:bg-slate-800 hover:bg-amber-100 hover:text-amber-900 text-slate-600 dark:text-slate-300'
+                        ? 'bg-[#064e3b] text-white border-[#064e3b]'
+                        : 'bg-[#faf8f2] dark:bg-obsidian-850 border-[#e7e0cc] dark:border-regalGold-500/20 hover:bg-[#f5f5f4] text-[#57534e] dark:text-regalGold-200'
                     }`}
                   >
                     {tmpl.title}
@@ -1294,32 +1293,32 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
             </div>
 
             {/* Submit Button */}
-            <div className="pt-4">
+            <div className="pt-2">
               <button
                 type="submit"
                 disabled={isSending || !title.trim() || !body.trim() || (sendTarget === 'targeted' && selectedUserIds.length === 0)}
-                className="w-full py-3.5 sm:py-4 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-700 text-white rounded-2xl font-black text-sm sm:text-base shadow-lg shadow-orange-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full py-3 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 dark:hover:bg-holyEmerald-500 text-white rounded-xl font-bold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSending ? (
                   <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin" />
                     <span>جاري إرسال وبث التنبيه...</span>
                   </>
                 ) : sendTarget === 'targeted' ? (
                   <>
-                    <Send className="w-5 h-5 rotate-180" />
+                    <Send className="w-4 h-4 rotate-180" />
                     <span>
                       {selectedUserIds.length === 0
                         ? 'يرجى تحديد مستخدمين للإرسال'
                         : selectedUserIds.length === 1
-                          ? `إرسال التنبيه إلى (${userMap[selectedUserIds[0]] || selectedUserIds[0]}) 🎯`
-                          : `إرسال التنبيه إلى ${selectedUserIds.length} مستخدمين محددين 🎯`}
+                          ? `إرسال التنبيه إلى (${userMap[selectedUserIds[0]] || selectedUserIds[0]})`
+                          : `إرسال التنبيه إلى ${selectedUserIds.length} مستخدمين محددين`}
                     </span>
                   </>
                 ) : (
                   <>
-                    <Send className="w-5 h-5 rotate-180" />
-                    <span>إرسال التنبيه لجميع المشتركين 🚀</span>
+                    <Send className="w-4 h-4 rotate-180" />
+                    <span>إرسال التنبيه لجميع المشتركين</span>
                   </>
                 )}
               </button>
@@ -1328,11 +1327,11 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
         </div>
 
         {/* Right: Sent Notifications History (5 cols) */}
-        <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-7 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-150 dark:border-slate-800">
+        <div className="lg:col-span-5 bg-white dark:bg-obsidian-900 rounded-[18px] p-4 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-3">
+          <div className="flex items-center justify-between pb-2.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
             <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-slate-400" />
-              <h3 className="font-black text-base text-slate-800 dark:text-slate-100">
+              <Clock className="w-4 h-4 text-[#78716c]" />
+              <h3 className="font-bold text-[15px] text-[#1c1917] dark:text-regalGold-100">
                 سجل التنبيهات السابقة
               </h3>
             </div>
@@ -1340,7 +1339,7 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
               type="button"
               onClick={fetchHistoryAndStats}
               disabled={isLoadingHistory}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer"
+              className="w-8 h-8 rounded-xl text-[#78716c] hover:text-[#1c1917] hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 flex items-center justify-center transition-colors cursor-pointer"
               title="تحديث السجل"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoadingHistory ? 'animate-spin' : ''}`} />
@@ -1348,27 +1347,27 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
           </div>
 
           {isLoadingHistory ? (
-            <div className="py-12 text-center text-slate-400 font-bold text-xs">
-              <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-amber-500" />
+            <div className="py-10 text-center text-[#78716c] text-xs">
+              <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-[#065f46]" />
               <span>جاري تحميل السجل...</span>
             </div>
           ) : history.length === 0 ? (
-            <div className="py-12 text-center text-slate-400 px-4">
-              <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-30" />
-              <p className="text-xs font-bold">لم يتم إرسال أي تنبيهات بعد</p>
+            <div className="py-10 text-center text-[#78716c] px-4">
+              <MessageSquare className="w-7 h-7 mx-auto mb-2 opacity-40" />
+              <p className="text-xs font-medium">لم يتم إرسال أي تنبيهات بعد</p>
             </div>
           ) : (
-            <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
+            <div className="space-y-2.5 max-h-[480px] overflow-y-auto pr-0.5">
               {history.map((item) => (
                 <div
                   key={item.id}
-                  className="p-3.5 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 hover:border-amber-200 transition-all text-right space-y-1"
+                  className="p-3 rounded-[14px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-right space-y-1.5"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <h4 className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100 leading-snug">
+                    <h4 className="text-xs sm:text-[13px] font-bold text-[#1c1917] dark:text-regalGold-100 leading-snug">
                       {item.title}
                     </h4>
-                    <span className="text-[9px] font-bold text-slate-400 shrink-0">
+                    <span className="text-[10px] text-[#78716c] shrink-0">
                       {new Date(item.created_at).toLocaleDateString('ar-SA', {
                         day: 'numeric',
                         month: 'short',
@@ -1377,61 +1376,58 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                       })}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 font-medium leading-relaxed">
+                  <p className="text-[11px] text-[#57534e] dark:text-regalGold-200 leading-relaxed">
                     {item.body}
                   </p>
                   {item.target_url && (
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-xl border border-amber-300/40 w-fit" dir="ltr">
+                    <div className="flex items-center gap-1 text-[10px] font-bold text-[#92400e] dark:text-regalGold-300 bg-[#fef3c7]/70 dark:bg-regalGold-500/15 px-2 py-0.5 rounded-lg w-fit" dir="ltr">
                       <ExternalLink className="w-3 h-3 shrink-0" />
-                      <span className="truncate max-w-[220px]">{item.target_url}</span>
+                      <span className="truncate max-w-[200px]">{item.target_url}</span>
                     </div>
                   )}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                      <span className="text-[10px] font-medium text-[#065f46] dark:text-holyEmerald-400">
                         بواسطة: {item.sender_name || (item.sender_role === 'FOUNDER' ? 'المؤسس' : 'مساعد المؤسس')}
                       </span>
                       {item.receiver_id ? (
-                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 flex items-center gap-1">
-                          <User className="w-2.5 h-2.5 text-indigo-500" />
+                        <span className="px-2 py-0.5 rounded-md text-[9px] font-bold bg-[#dbeafe] dark:bg-sky-500/15 text-[#1e3a8a] dark:text-sky-300 flex items-center gap-1">
+                          <User className="w-2.5 h-2.5" />
                           <span>موجه: {userMap[String(item.receiver_id)] || `ID ${item.receiver_id}`}</span>
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-50 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
-                          <Globe className="w-2.5 h-2.5 text-emerald-500" />
+                        <span className="px-2 py-0.5 rounded-md text-[9px] font-bold bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center gap-1">
+                          <Globe className="w-2.5 h-2.5" />
                           <span>للجميع</span>
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      {/* زر تعديل */}
+                    <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => handleOpenEdit(item)}
-                        className="px-2.5 py-1 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-300/60 dark:border-amber-700/60 rounded-xl flex items-center gap-1 transition-all cursor-pointer active:scale-95"
+                        className="px-2 py-1 text-[10px] font-bold text-[#92400e] dark:text-regalGold-300 bg-[#fef3c7]/70 hover:bg-[#fef3c7] rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
                         title="تعديل هذا التنبيه"
                       >
-                        <Pencil className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                        <Pencil className="w-3 h-3" />
                         <span>تعديل</span>
                       </button>
 
-                      {/* زر حذف */}
                       <button
                         type="button"
                         onClick={() => handleDelete(item)}
                         disabled={deletingId === item.id}
-                        className="px-2.5 py-1 text-[11px] font-bold text-red-700 dark:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-300/60 dark:border-red-700/60 rounded-xl flex items-center gap-1 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+                        className="px-2 py-1 text-[10px] font-bold text-[#b91c1c] dark:text-rose-300 bg-[#fee2e2]/70 hover:bg-[#fee2e2] rounded-lg flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
                         title="حذف هذا التنبيه"
                       >
                         {deletingId === item.id ? (
-                          <Loader2 className="w-3 h-3 animate-spin text-red-600" />
+                          <Loader2 className="w-3 h-3 animate-spin" />
                         ) : (
-                          <Trash2 className="w-3 h-3 text-red-600 dark:text-red-400" />
+                          <Trash2 className="w-3 h-3" />
                         )}
                         <span>حذف</span>
                       </button>
 
-                      {/* زر إعادة استخدام */}
                       <button
                         type="button"
                         onClick={() => {
@@ -1440,7 +1436,7 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                           setBody(item.body);
                           setTargetUrl(item.target_url || '');
                         }}
-                        className="text-[11px] font-bold text-slate-500 hover:text-slate-700 dark:text-slate-400 hover:underline px-1 cursor-pointer"
+                        className="text-[10px] font-bold text-[#78716c] hover:text-[#1c1917] hover:underline px-1 cursor-pointer"
                         title="إعادة تعبئة حقول الإرسال"
                       >
                         إعادة استخدام
@@ -1457,39 +1453,39 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
       {/* Edit Notification Modal */}
       <AnimatePresence>
         {editingItem && (
-          <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md overflow-y-auto">
+          <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-xs overflow-y-auto">
             <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 15 }}
+              initial={{ scale: 0.96, opacity: 0, y: 10 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 15 }}
-              className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 max-w-lg w-full shadow-2xl border border-slate-200 dark:border-slate-800 text-right space-y-4 relative max-h-[90vh] overflow-y-auto"
+              exit={{ scale: 0.96, opacity: 0, y: 10 }}
+              className="bg-white dark:bg-obsidian-900 rounded-[20px] p-5 max-w-lg w-full border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-right space-y-3.5 relative max-h-[90vh] overflow-y-auto"
             >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-150 dark:border-slate-800">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
+              <div className="flex items-center justify-between pb-3 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-[34px] h-[34px] rounded-[10px] bg-[#fef3c7] text-[#92400e] flex items-center justify-center">
                     <Pencil className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="font-black text-base text-slate-800 dark:text-slate-100">
+                    <h3 className="font-bold text-[15px] text-[#1c1917] dark:text-regalGold-100">
                       تعديل التنبيه وبث التحديث
                     </h3>
-                    <p className="text-[11px] font-bold text-slate-400">
-                      سيتم تحديث النص فوراً لدى جميع المستخدمين المتصلين دون تحديث الصفحة
+                    <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">
+                      سيتم تحديث النص فوراً لدى المستخدمين دون تحديث الصفحة
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setEditingItem(null)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  className="w-8 h-8 rounded-full text-[#78716c] hover:text-[#1c1917] hover:bg-[#faf8f2] flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleSaveEdit} className="space-y-4">
+              <form onSubmit={handleSaveEdit} className="space-y-3.5">
                 <div>
-                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
+                  <label className="block text-xs text-[#57534e] dark:text-regalGold-300/75 mb-1">
                     عنوان التنبيه <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -1497,13 +1493,13 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                     value={editTitle}
                     onChange={(e) => setEditTitle(e.target.value)}
                     maxLength={100}
-                    className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:border-amber-500 font-bold text-sm text-slate-800 dark:text-slate-100 transition-all"
+                    className="w-full px-3.5 py-2.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 focus:bg-white focus:outline-none focus:border-[#065f46] font-medium text-sm text-[#1c1917] dark:text-regalGold-100 transition-colors"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5">
+                  <label className="block text-xs text-[#57534e] dark:text-regalGold-300/75 mb-1">
                     نص التنبيه <span className="text-red-500">*</span>
                   </label>
                   <textarea
@@ -1511,14 +1507,14 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                     onChange={(e) => setEditBody(e.target.value)}
                     rows={4}
                     maxLength={350}
-                    className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:border-amber-500 font-bold text-sm text-slate-800 dark:text-slate-100 transition-all leading-relaxed"
+                    className="w-full px-3.5 py-2.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 focus:bg-white focus:outline-none focus:border-[#065f46] font-medium text-sm text-[#1c1917] dark:text-regalGold-100 transition-colors leading-relaxed"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-black text-slate-700 dark:text-slate-200 mb-1.5 flex items-center gap-1.5">
-                    <Link2 className="w-3.5 h-3.5 text-amber-500" />
+                  <label className="block text-xs text-[#57534e] dark:text-regalGold-300/75 mb-1 flex items-center gap-1.5">
+                    <Link2 className="w-3.5 h-3.5 text-[#065f46]" />
                     <span>رابط التوجيه (اختياري)</span>
                   </label>
                   <SearchableRouteInput
@@ -1529,28 +1525,28 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                   />
                 </div>
 
-                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-150 dark:border-slate-800">
+                <div className="flex items-center justify-end gap-2 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
                   <button
                     type="button"
                     onClick={() => setEditingItem(null)}
                     disabled={isUpdating}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold text-xs sm:text-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-[#faf8f2] border-[0.5px] border-[#e7e0cc] text-[#57534e] font-bold text-xs hover:bg-[#f5f5f4] transition-colors cursor-pointer"
                   >
                     إلغاء
                   </button>
                   <button
                     type="submit"
                     disabled={isUpdating || !editTitle.trim() || !editBody.trim()}
-                    className="px-5 py-2.5 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-black text-xs sm:text-sm rounded-xl shadow-md shadow-orange-500/20 flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                    className="px-4 py-2 bg-[#064e3b] hover:bg-[#053e2f] text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     {isUpdating ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         <span>جاري حفظ التعديل...</span>
                       </>
                     ) : (
                       <>
-                        <Save className="w-4 h-4" />
+                        <Save className="w-3.5 h-3.5" />
                         <span>حفظ التعديلات والبث اللحظي</span>
                       </>
                     )}

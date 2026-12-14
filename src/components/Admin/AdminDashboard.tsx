@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Plus, Edit2, Trash2, Save, X, BookOpen,
   LayoutDashboard, Search, Sparkles, AlertCircle, ArrowRight,
-  Hash, List, ChevronDown, ChevronUp, Users, Shield, Loader2, Home,
+  Hash, List, ChevronDown, ChevronUp, ChevronLeft, Users, Shield, Loader2, Home,
   Crown, Lock, KeyRound, Copy, Check, User, Menu, LogOut, UserX, UserCheck,
   Trophy, Star, RefreshCw, Eye, EyeOff, ShieldCheck, CheckCircle2, XCircle,
   Smartphone, Mail, ExternalLink, Clock, CheckCircle, Video, Play, Rocket,
@@ -1670,50 +1670,63 @@ export default function AdminDashboard({
   }, [usersList, usersFilter, usersSearch]);
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans flex flex-col md:flex-row relative" dir="rtl">
-      {/* Mobile Top Navbar (shown only on small screens) */}
-      <div className="md:hidden bg-white/95 backdrop-blur-xl border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 z-40 shadow-xs">
-        <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-[#fdfbf7] dark:bg-obsidian-950 text-[#1c1917] dark:text-regalGold-100 font-sans flex flex-col lg:flex-row relative" dir="rtl">
+      {/* Mobile & iPad Top Navbar (shown below lg breakpoint) */}
+      <div className="lg:hidden bg-white dark:bg-obsidian-900 border-b-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 px-3.5 py-2.5 flex items-center justify-between sticky top-0 z-40">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => setIsMobileSidebarOpen(true)}
-            className="p-2.5 rounded-2xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition-all active:scale-95"
+            className="w-9 h-9 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 hover:bg-[#f5f5f4] flex items-center justify-center transition-colors active:scale-95 cursor-pointer shrink-0"
             aria-label="القائمة الجانبية"
           >
-            <Menu className="w-5 h-5" />
+            <Menu className="w-[18px] h-[18px]" />
           </button>
-          <div className="flex items-center gap-2">
-            <div className="bg-brand-emerald p-1.5 rounded-xl text-white shadow-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
               <LayoutDashboard className="w-4 h-4" />
             </div>
-            <div>
-              <h1 className="text-xs font-black text-slate-800 leading-tight">لوحة التحكم</h1>
-              <span className="text-[10px] text-brand-emerald font-bold">
+            <div className="min-w-0">
+              <h1 className="text-xs font-bold text-[#1c1917] dark:text-regalGold-100 leading-tight truncate">لوحة الإدارة</h1>
+              <span className="text-[11px] text-[#065f46] dark:text-holyEmerald-400 font-medium block truncate">
                 {activeTab === 'STANDARD' ? 'المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : activeTab === 'SURAH' ? 'اسم السورة' : activeTab === 'videos' ? 'المكتبة المرئية' : activeTab === 'who_am_i' ? 'تحدي من أنا؟' : activeTab === 'users' ? 'إدارة المستخدمين' : activeTab === 'testers' ? 'طلبات Google Play' : activeTab === 'reports' ? 'البلاغات' : activeTab === 'app_update' ? 'نظام تحديث التطبيق' : activeTab === 'notifications' ? 'نظام إرسال التنبيهات' : 'المشرفين'}
               </span>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className={`hidden sm:inline-flex text-[10px] px-2 py-0.5 rounded-lg font-bold border-[0.5px] ${
+            isCurrentUserFounder
+              ? 'bg-[#fef3c7] text-[#92400e] border-[#e7e0cc]'
+              : isCurrentUserCoFounder
+                ? 'bg-[#dbeafe] text-[#1e3a8a] border-[#bfdbfe]'
+                : 'bg-[#d1fae5] text-[#065f46] border-[#a7f3d0]'
+          }`}>
+            {isCurrentUserFounder ? 'المؤسس' : isCurrentUserCoFounder ? 'مساعد مؤسس' : 'مشرف'}
+          </span>
           <button
+            type="button"
             onClick={onBackHome}
-            className="p-2 rounded-xl bg-brand-gold/15 text-brand-emerald hover:bg-brand-gold/25 transition-all"
+            className="w-9 h-9 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#f5f5f4] flex items-center justify-center transition-colors cursor-pointer"
             title="الرئيسية"
+            aria-label="الرئيسية"
           >
             <Home className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={onLogout}
-            className="p-2 rounded-xl bg-slate-100 text-slate-500 hover:bg-red-50 hover:text-red-500 transition-all"
+            className="w-9 h-9 rounded-xl bg-[#fee2e2]/60 dark:bg-rose-500/15 border-[0.5px] border-[#fecaca] dark:border-rose-500/30 text-[#b91c1c] dark:text-rose-300 hover:bg-[#fee2e2] flex items-center justify-center transition-colors cursor-pointer"
             title="خروج"
+            aria-label="خروج"
           >
             <LogOut className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* Backdrop for Mobile Sidebar Drawer */}
+      {/* Backdrop for Mobile & iPad Sidebar Drawer */}
       <AnimatePresence>
         {isMobileSidebarOpen && (
           <motion.div
@@ -1721,63 +1734,68 @@ export default function AdminDashboard({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setIsMobileSidebarOpen(false)}
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 md:hidden"
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 lg:hidden"
           />
         )}
       </AnimatePresence>
 
       {/* Sidebar (Right-hand in RTL) */}
       <aside className={`
-        fixed md:sticky top-0 right-0 z-50 md:z-30 h-screen
-        w-72 md:w-80 bg-white/95 md:bg-white/90 dark:bg-slate-900/95 md:dark:bg-slate-900/90 backdrop-blur-xl border-l border-slate-200/80 dark:border-slate-800
-        flex flex-col justify-between transition-transform duration-300 ease-in-out shadow-2xl md:shadow-none
-        ${isMobileSidebarOpen ? 'translate-x-0' : 'translate-x-full md:translate-x-0'}
+        fixed lg:sticky top-0 right-0 z-50 lg:z-30 h-dvh lg:h-screen
+        w-72 lg:w-64 xl:w-72 bg-white dark:bg-obsidian-900 border-l-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20
+        flex flex-col justify-between transition-transform duration-300 ease-in-out
+        ${isMobileSidebarOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'}
       `}>
         {/* Top Header of Sidebar */}
-        <div className="p-5 md:p-6 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-3">
-              <div className="bg-brand-emerald p-2.5 rounded-2xl shadow-lg shadow-brand-emerald/20 text-white flex-shrink-0">
-                <LayoutDashboard className="w-5 h-5" />
+        <div className="p-3.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-[10px] bg-[#064e3b] dark:bg-holyEmerald-600 text-white flex items-center justify-center shrink-0">
+                <LayoutDashboard className="w-[18px] h-[18px]" />
               </div>
-              <div>
-                <h2 className="text-base font-black text-slate-800 dark:text-slate-100 leading-tight">إدارة المتشابهات</h2>
-                <p className="text-[10px] font-black text-slate-400 tracking-wider uppercase">لوحة التحكم المركزية</p>
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-[#1c1917] dark:text-regalGold-100 leading-tight truncate">إدارة متين</h2>
+                <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 truncate">لوحة التحكم المركزية</p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setIsMobileSidebarOpen(false)}
-              className="md:hidden p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="lg:hidden w-8 h-8 text-[#78716c] hover:text-[#1c1917] rounded-full hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 flex items-center justify-center transition-colors cursor-pointer"
+              aria-label="إغلاق القائمة"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Current Logged In Admin Profile Card */}
-          <div className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700 shadow-xs">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-xs shrink-0 ${
-              isCurrentUserFounder ? 'bg-amber-500 shadow-amber-500/20' : isCurrentUserCoFounder ? 'bg-indigo-600 shadow-indigo-600/20' : 'bg-brand-emerald shadow-emerald-500/20'
+          {/* Current Logged In Admin Profile Card (Settings-style) */}
+          <div className="flex items-center gap-2.5 p-2.5 rounded-[14px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+            <div className={`w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 ${
+              isCurrentUserFounder
+                ? 'bg-[#fef3c7] text-[#92400e] dark:bg-regalGold-500/15 dark:text-regalGold-400'
+                : isCurrentUserCoFounder
+                ? 'bg-[#dbeafe] text-[#1e3a8a] dark:bg-sky-500/15 dark:text-sky-300'
+                : 'bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-400'
             }`}>
-              {isCurrentUserFounder ? <Crown className="w-5 h-5" /> : isCurrentUserCoFounder ? <Shield className="w-5 h-5" /> : <Users className="w-5 h-5" />}
+              {isCurrentUserFounder ? <Crown className="w-[18px] h-[18px]" /> : isCurrentUserCoFounder ? <Shield className="w-[18px] h-[18px]" /> : <Users className="w-[18px] h-[18px]" />}
             </div>
-            <div className="flex flex-col text-right leading-tight min-w-0">
+            <div className="flex flex-col text-right leading-tight min-w-0 flex-1">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-xs md:text-sm font-black text-slate-800 dark:text-slate-100 truncate">
+                <span className="text-xs font-bold text-[#1c1917] dark:text-regalGold-100 truncate">
                   {currentName || (currentUsername ? (currentUsername.startsWith('@') ? currentUsername : `@${currentUsername}`) : 'المشرف')}
                 </span>
-                <span className={`text-[9px] px-2 py-0.5 rounded-full font-black shrink-0 ${
-                  isCurrentUserFounder 
-                    ? 'bg-amber-100 text-amber-800 border border-amber-200' 
-                    : isCurrentUserCoFounder 
-                      ? 'bg-indigo-100 text-indigo-800 border border-indigo-200' 
-                      : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-bold shrink-0 ${
+                  isCurrentUserFounder
+                    ? 'bg-[#fef3c7] text-[#92400e]'
+                    : isCurrentUserCoFounder
+                      ? 'bg-[#dbeafe] text-[#1e3a8a]'
+                      : 'bg-[#d1fae5] text-[#065f46]'
                 }`}>
                   {isCurrentUserFounder ? 'المؤسس' : isCurrentUserCoFounder ? 'مساعد مؤسس' : 'مشرف'}
                 </span>
               </div>
               {currentUsername && (
-                <span className="text-[10px] text-slate-400 font-mono font-medium truncate mt-0.5" dir="ltr">
+                <span className="text-[10px] text-[#78716c] dark:text-regalGold-300/75 font-mono truncate mt-0.5" dir="ltr">
                   {currentUsername.startsWith('@') ? currentUsername : `@${currentUsername}`}
                 </span>
               )}
@@ -1785,14 +1803,14 @@ export default function AdminDashboard({
           </div>
         </div>
 
-        {/* Navigation Sections */}
-        <div className="flex-1 overflow-y-auto p-4 md:p-5 space-y-6">
+        {/* Navigation Sections (Settings Grouped List Style) */}
+        <div className="flex-1 overflow-y-auto p-3 space-y-4">
           {/* Section 1: Challenges & Questions */}
           <div>
-            <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider px-3 mb-2 block">
+            <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 px-1.5 mb-1.5 block">
               أقسام الأسئلة والتحديات
             </span>
-            <div className="space-y-1.5">
+            <div className="bg-white dark:bg-obsidian-900 rounded-[14px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
               {/* المتشابهات */}
               {(!localSettings.hideAudioChallenge || (isFounderAlaa && activeTab === 'STANDARD')) && (
                 <button
@@ -1802,18 +1820,22 @@ export default function AdminDashboard({
                     setActiveTab('STANDARD');
                     setIsMobileSidebarOpen(false);
                   }}
-                  className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs md:text-sm font-black transition-all ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
                     activeTab === 'STANDARD'
-                      ? 'bg-brand-emerald text-white shadow-lg shadow-brand-emerald/20'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                      : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <BookOpen className="w-4 h-4" />
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                      activeTab === 'STANDARD' ? 'bg-white/15 text-white' : 'bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400'
+                    }`}>
+                      <BookOpen className="w-3.5 h-3.5" />
+                    </span>
                     <span>المتشابهات</span>
                   </div>
                   {localSettings.hideAudioChallenge && isFounderAlaa && (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 font-black inline-flex items-center gap-0.5">مخفي <Lock className="w-2.5 h-2.5" /></span>
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-[#fef3c7] text-[#92400e] font-bold inline-flex items-center gap-0.5">مخفي <Lock className="w-2.5 h-2.5" /></span>
                   )}
                 </button>
               )}
@@ -1827,18 +1849,22 @@ export default function AdminDashboard({
                     setActiveTab('COMPLETION');
                     setIsMobileSidebarOpen(false);
                   }}
-                  className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs md:text-sm font-black transition-all ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
                     activeTab === 'COMPLETION'
-                      ? 'bg-brand-emerald text-white shadow-lg shadow-brand-emerald/20'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                      : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <Edit2 className="w-4 h-4" />
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                      activeTab === 'COMPLETION' ? 'bg-white/15 text-white' : 'bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-400'
+                    }`}>
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </span>
                     <span>تكملة الآية</span>
                   </div>
                   {localSettings.hideCompletionChallenge && isFounderAlaa && (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 font-black inline-flex items-center gap-0.5">مخفي <Lock className="w-2.5 h-2.5" /></span>
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-[#fef3c7] text-[#92400e] font-bold inline-flex items-center gap-0.5">مخفي <Lock className="w-2.5 h-2.5" /></span>
                   )}
                 </button>
               )}
@@ -1852,18 +1878,22 @@ export default function AdminDashboard({
                     setActiveTab('SURAH');
                     setIsMobileSidebarOpen(false);
                   }}
-                  className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs md:text-sm font-black transition-all ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
                     activeTab === 'SURAH'
-                      ? 'bg-brand-emerald text-white shadow-lg shadow-brand-emerald/20'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                      : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <Hash className="w-4 h-4" />
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                      activeTab === 'SURAH' ? 'bg-white/15 text-white' : 'bg-[#dbeafe] dark:bg-sky-500/15 text-[#1e3a8a] dark:text-sky-300'
+                    }`}>
+                      <Hash className="w-3.5 h-3.5" />
+                    </span>
                     <span>اسم السورة</span>
                   </div>
                   {localSettings.hideSurahChallenge && isFounderAlaa && (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 font-black inline-flex items-center gap-0.5">مخفي <Lock className="w-2.5 h-2.5" /></span>
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-[#fef3c7] text-[#92400e] font-bold inline-flex items-center gap-0.5">مخفي <Lock className="w-2.5 h-2.5" /></span>
                   )}
                 </button>
               )}
@@ -1877,18 +1907,22 @@ export default function AdminDashboard({
                     setActiveTab('videos');
                     setIsMobileSidebarOpen(false);
                   }}
-                  className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs md:text-sm font-black transition-all ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
                     activeTab === 'videos'
-                      ? 'bg-brand-emerald text-white shadow-lg shadow-brand-emerald/20'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                      : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <Video className="w-4 h-4" />
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                      activeTab === 'videos' ? 'bg-white/15 text-white' : 'bg-[#ffedd5] dark:bg-orange-500/15 text-[#9a3412] dark:text-orange-300'
+                    }`}>
+                      <Video className="w-3.5 h-3.5" />
+                    </span>
                     <span>المكتبة المرئية</span>
                   </div>
                   {localSettings.hideIslamicVideos && isFounderAlaa && (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 font-black inline-flex items-center gap-0.5">مخفي <Lock className="w-2.5 h-2.5" /></span>
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-[#fef3c7] text-[#92400e] font-bold inline-flex items-center gap-0.5">مخفي <Lock className="w-2.5 h-2.5" /></span>
                   )}
                 </button>
               )}
@@ -1901,244 +1935,276 @@ export default function AdminDashboard({
                   setActiveTab('who_am_i');
                   setIsMobileSidebarOpen(false);
                 }}
-                className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs md:text-sm font-black transition-all ${
+                className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
                   activeTab === 'who_am_i'
-                    ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                    : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
                 }`}
               >
-                <div className="flex items-center gap-3">
-                  <HelpCircle className="w-4 h-4" />
+                <div className="flex items-center gap-2.5">
+                  <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                    activeTab === 'who_am_i' ? 'bg-white/15 text-white' : 'bg-[#dbeafe] dark:bg-sky-500/15 text-[#1e3a8a] dark:text-sky-300'
+                  }`}>
+                    <HelpCircle className="w-3.5 h-3.5" />
+                  </span>
                   <span>تحدي من أنا؟</span>
                 </div>
-                <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-black ${
-                  activeTab === 'who_am_i' ? 'bg-white/20 text-white' : 'bg-indigo-50 text-indigo-700'
+                <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-bold ${
+                  activeTab === 'who_am_i' ? 'bg-white/20 text-white' : 'bg-[#dbeafe] text-[#1e3a8a]'
                 }`}>
-                  جديد <Sparkles className="w-3 h-3 inline-block" />
+                  جديد
                 </span>
               </button>
             </div>
           </div>
 
           {/* Section 2: Management & System */}
-          {(canManageUsersTab || canSeeAdminsTab) && (
-            <div>
-              <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider px-3 mb-2 block">
-                الإدارة والنظام
-              </span>
-              <div className="space-y-1.5">
-                {/* إدارة المستخدمين */}
-                {canManageUsersTab && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetForm();
-                      setActiveTab('users');
-                      setIsMobileSidebarOpen(false);
-                      fetchUsers(usersSearch);
-                    }}
-                    className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs md:text-sm font-black transition-all ${
-                      activeTab === 'users'
-                        ? 'bg-brand-emerald text-white shadow-lg shadow-brand-emerald/20'
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Users className="w-4 h-4" />
-                      <span>إدارة المستخدمين</span>
-                    </div>
-                    {usersList.length > 0 && (
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
-                        activeTab === 'users' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                      }`}>
-                        {usersList.length}
-                      </span>
-                    )}
-                  </button>
-                )}
-
-                {/* المشرفين والصلاحيات */}
-                {canSeeAdminsTab && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetForm();
-                      setActiveTab('admins');
-                      setIsMobileSidebarOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs md:text-sm font-black transition-all ${
-                      activeTab === 'admins'
-                        ? 'bg-brand-emerald text-white shadow-lg shadow-brand-emerald/20'
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Shield className="w-4 h-4" />
-                      <span>المشرفين والصلاحيات</span>
-                    </div>
-                  </button>
-                )}
-
-                {/* بلاغات اللاعبين: لكل مشرف */}
+          <div>
+            <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 px-1.5 mb-1.5 block">
+              الإدارة والنظام
+            </span>
+            <div className="bg-white dark:bg-obsidian-900 rounded-[14px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
+              {/* إدارة المستخدمين */}
+              {canManageUsersTab && (
                 <button
                   type="button"
-                  data-admin-tab="reports"
                   onClick={() => {
                     resetForm();
-                    setActiveTab('reports');
+                    setActiveTab('users');
                     setIsMobileSidebarOpen(false);
+                    fetchUsers(usersSearch);
                   }}
-                  className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs md:text-sm font-black transition-all ${
-                    activeTab === 'reports'
-                      ? 'bg-brand-emerald text-white shadow-lg shadow-brand-emerald/20'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
+                    activeTab === 'users'
+                      ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                      : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <Flag className="w-4 h-4 text-red-500" />
-                    <span>البلاغات</span>
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                      activeTab === 'users' ? 'bg-white/15 text-white' : 'bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400'
+                    }`}>
+                      <Users className="w-3.5 h-3.5" />
+                    </span>
+                    <span>إدارة المستخدمين</span>
                   </div>
-                  {reportsNewCount > 0 && (
-                    <span data-reports-badge className="text-[10px] px-2 py-0.5 rounded-full font-black bg-red-500 text-white">
-                      {reportsNewCount}
+                  {usersList.length > 0 && (
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-bold tabular-nums ${
+                      activeTab === 'users' ? 'bg-white/20 text-white' : 'bg-[#faf8f2] dark:bg-obsidian-850 text-[#78716c]'
+                    }`}>
+                      {usersList.length}
                     </span>
                   )}
                 </button>
+              )}
 
-                {/* طلبات تجربة Google Play */}
-                {canManageTestersTab && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetForm();
-                      setActiveTab('testers');
-                      setIsMobileSidebarOpen(false);
-                      fetchTesters();
-                    }}
-                    className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs md:text-sm font-black transition-all ${
-                      activeTab === 'testers'
-                        ? 'bg-brand-emerald text-white shadow-lg shadow-brand-emerald/20'
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Smartphone className="w-4 h-4 text-emerald-500" />
-                      <span>طلبات Google Play</span>
-                    </div>
-                    {pendingTestersList.length > 0 ? (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full font-black bg-amber-500 text-slate-950 animate-pulse">
-                        {pendingTestersList.length} معلّق
-                      </span>
-                    ) : testersList.length > 0 ? (
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
-                        activeTab === 'testers' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                      }`}>
-                        {testersList.length}
-                      </span>
-                    ) : null}
-                  </button>
-                )}
-
-                {/* نظام تحديث التطبيق وإصداراته */}
-                {(isCurrentUserFounder || isCurrentUserCoFounder) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetForm();
-                      setActiveTab('app_update');
-                      setIsMobileSidebarOpen(false);
-                      fetchVersionControl();
-                    }}
-                    className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs md:text-sm font-black transition-all ${
-                      activeTab === 'app_update'
-                        ? 'bg-brand-emerald text-white shadow-lg shadow-brand-emerald/20'
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Rocket className="w-4 h-4 text-emerald-500" />
-                      <span>تحديثات التطبيق</span>
-                    </div>
-                    {versionControlData.isForceUpdate && (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full font-black bg-rose-500 text-white">
-                        إجباري
-                      </span>
-                    )}
-                  </button>
-                )}
-
-                {/* نظام إرسال التنبيهات والإشعارات */}
-                {(isCurrentUserFounder || isCurrentUserCoFounder) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetForm();
-                      setActiveTab('notifications');
-                      setIsMobileSidebarOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between p-3 rounded-2xl text-xs md:text-sm font-black transition-all ${
-                      activeTab === 'notifications'
-                        ? 'bg-amber-500 text-white shadow-lg shadow-amber-500/20'
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Bell className="w-4 h-4 text-amber-500" />
-                      <span>إرسال التنبيهات</span>
-                    </div>
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
-                      activeTab === 'notifications' ? 'bg-white/25 text-white' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200'
+              {/* المشرفين والصلاحيات */}
+              {canSeeAdminsTab && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetForm();
+                    setActiveTab('admins');
+                    setIsMobileSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
+                    activeTab === 'admins'
+                      ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                      : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                      activeTab === 'admins' ? 'bg-white/15 text-white' : 'bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-400'
                     }`}>
-                      للمؤسسين
+                      <Shield className="w-3.5 h-3.5" />
                     </span>
-                  </button>
+                    <span>المشرفين والصلاحيات</span>
+                  </div>
+                </button>
+              )}
+
+              {/* بلاغات اللاعبين: لكل مشرف */}
+              <button
+                type="button"
+                data-admin-tab="reports"
+                onClick={() => {
+                  resetForm();
+                  setActiveTab('reports');
+                  setIsMobileSidebarOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
+                  activeTab === 'reports'
+                    ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                    : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                    activeTab === 'reports' ? 'bg-white/15 text-white' : 'bg-[#fee2e2] dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-400'
+                  }`}>
+                    <Flag className="w-3.5 h-3.5" />
+                  </span>
+                  <span>البلاغات</span>
+                </div>
+                {reportsNewCount > 0 && (
+                  <span data-reports-badge className="text-[10px] px-1.5 py-0.5 rounded-md font-bold bg-[#b91c1c] text-white tabular-nums">
+                    {reportsNewCount}
+                  </span>
                 )}
-              </div>
+              </button>
+
+              {/* طلبات تجربة Google Play */}
+              {canManageTestersTab && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetForm();
+                    setActiveTab('testers');
+                    setIsMobileSidebarOpen(false);
+                    fetchTesters();
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
+                    activeTab === 'testers'
+                      ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                      : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                      activeTab === 'testers' ? 'bg-white/15 text-white' : 'bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400'
+                    }`}>
+                      <Smartphone className="w-3.5 h-3.5" />
+                    </span>
+                    <span>طلبات Google Play</span>
+                  </div>
+                  {pendingTestersList.length > 0 ? (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-md font-bold bg-[#fef3c7] text-[#92400e]">
+                      {pendingTestersList.length} معلّق
+                    </span>
+                  ) : testersList.length > 0 ? (
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-bold tabular-nums ${
+                      activeTab === 'testers' ? 'bg-white/20 text-white' : 'bg-[#faf8f2] dark:bg-obsidian-850 text-[#78716c]'
+                    }`}>
+                      {testersList.length}
+                    </span>
+                  ) : null}
+                </button>
+              )}
+
+              {/* نظام تحديث التطبيق وإصداراته */}
+              {(isCurrentUserFounder || isCurrentUserCoFounder) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetForm();
+                    setActiveTab('app_update');
+                    setIsMobileSidebarOpen(false);
+                    fetchVersionControl();
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
+                    activeTab === 'app_update'
+                      ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                      : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                      activeTab === 'app_update' ? 'bg-white/15 text-white' : 'bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400'
+                    }`}>
+                      <Rocket className="w-3.5 h-3.5" />
+                    </span>
+                    <span>تحديثات التطبيق</span>
+                  </div>
+                  {versionControlData.isForceUpdate && (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded-md font-bold bg-[#b91c1c] text-white">
+                      إجباري
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {/* نظام إرسال التنبيهات والإشعارات */}
+              {(isCurrentUserFounder || isCurrentUserCoFounder) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetForm();
+                    setActiveTab('notifications');
+                    setIsMobileSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
+                    activeTab === 'notifications'
+                      ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                      : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                      activeTab === 'notifications' ? 'bg-white/15 text-white' : 'bg-[#ffedd5] dark:bg-orange-500/15 text-[#9a3412] dark:text-orange-300'
+                    }`}>
+                      <Bell className="w-3.5 h-3.5" />
+                    </span>
+                    <span>إرسال التنبيهات</span>
+                  </div>
+                  <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-bold ${
+                    activeTab === 'notifications' ? 'bg-white/20 text-white' : 'bg-[#fef3c7] text-[#92400e]'
+                  }`}>
+                    للمؤسسين
+                  </span>
+                </button>
+              )}
             </div>
-          )}
+          </div>
         </div>
 
         {/* Sidebar Footer */}
-        <div className="p-4 md:p-5 border-t border-slate-100 dark:border-slate-800 space-y-2">
+        <div className="p-3 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={onBackHome}
-            className="w-full flex items-center justify-center gap-2 p-3 bg-brand-gold/15 text-brand-emerald dark:text-amber-400 rounded-2xl font-black text-xs md:text-sm hover:bg-brand-gold/25 transition-all active:scale-98"
+            className="flex items-center justify-center gap-1.5 py-2.5 px-2 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#065f46] dark:text-holyEmerald-400 rounded-xl font-bold text-xs hover:bg-[#f5f5f4] transition-colors cursor-pointer"
           >
-            <Home className="w-4 h-4" />
-            <span>العودة للرئيسية</span>
+            <Home className="w-3.5 h-3.5" />
+            <span>الرئيسية</span>
           </button>
           <button
             type="button"
             onClick={onLogout}
-            className="w-full flex items-center justify-center gap-2 p-3 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-2xl font-black text-xs md:text-sm transition-all active:scale-98"
+            className="flex items-center justify-center gap-1.5 py-2.5 px-2 bg-[#fee2e2]/60 dark:bg-rose-500/15 border-[0.5px] border-[#fecaca] dark:border-rose-500/30 text-[#b91c1c] dark:text-rose-300 hover:bg-[#fee2e2] rounded-xl font-bold text-xs transition-colors cursor-pointer"
           >
-            <LogOut className="w-4 h-4" />
-            <span>تسجيل الخروج</span>
+            <LogOut className="w-3.5 h-3.5" />
+            <span>خروج</span>
           </button>
         </div>
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 min-w-0 min-h-screen p-4 md:p-8 overflow-x-hidden">
+      <div className="flex-1 min-w-0 min-h-screen p-3 sm:p-4 lg:p-6 overflow-x-hidden">
         {/* Top Action Bar in Main Area (when viewing Questions tabs) */}
         {activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'reports' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && (
-          <div className="mb-6 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 md:p-5 rounded-2xl md:rounded-[2rem] border border-slate-200/80 dark:border-slate-800 shadow-xs">
-            <div>
-              <h2 className="text-base md:text-lg font-black text-slate-800 dark:text-slate-100">
-                {activeTab === 'STANDARD' ? 'تحدي المتشابهات القرآنية' : activeTab === 'COMPLETION' ? 'تحدي تكملة الآية' : 'تحدي معرفة اسم السورة'}
-              </h2>
-              <p className="text-xs text-slate-400 font-bold">
-                إدارة بنك الأسئلة والآيات وتعديلها أو حذفها
-              </p>
+          <div className="max-w-5xl mx-auto mb-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-[36px] h-[36px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
+                {activeTab === 'STANDARD' ? <BookOpen className="w-[18px] h-[18px]" /> : activeTab === 'COMPLETION' ? <Edit2 className="w-[18px] h-[18px]" /> : <Hash className="w-[18px] h-[18px]" />}
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-[15px] sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100 truncate">
+                  {activeTab === 'STANDARD' ? 'تحدي المتشابهات القرآنية' : activeTab === 'COMPLETION' ? 'تحدي تكملة الآية' : 'تحدي معرفة اسم السورة'}
+                </h2>
+                <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 truncate">
+                  إدارة بنك الأسئلة والآيات وتعديلها أو حذفها
+                </p>
+              </div>
             </div>
 
             <button
+              type="button"
               onClick={() => {
                 setType(activeTab as any);
                 setIsAdding(true);
               }}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 bg-brand-emerald text-white rounded-2xl font-black text-xs md:text-sm shadow-lg shadow-brand-emerald/20 hover:bg-brand-emerald/90 transition-all active:scale-95 whitespace-nowrap"
+              className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 dark:hover:bg-holyEmerald-500 text-white rounded-xl font-bold text-xs transition-colors active:scale-[0.98] whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>
@@ -2148,25 +2214,25 @@ export default function AdminDashboard({
           </div>
         )}
 
-        <main className="max-w-6xl mx-auto">
+        <main className="max-w-5xl mx-auto">
         {activeTab === 'users' ? (
           canManageUsersTab ? (
-            <div className="space-y-6">
+            <div className="space-y-3.5">
               {/* Top Banner / Header */}
-              <div className="bg-white p-6 md:p-8 rounded-[2.5rem] border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-5">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-12 h-12 rounded-2xl bg-brand-emerald/10 text-brand-emerald flex items-center justify-center shadow-xs shrink-0">
-                    <Users className="w-6 h-6" />
+              <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-[36px] h-[36px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
+                    <Users className="w-[18px] h-[18px]" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-lg md:text-xl font-black text-slate-800">إدارة المستخدمين وحسابات اللاعبين</h3>
-                      <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-black border border-emerald-200">
+                      <h3 className="text-[15px] sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100">إدارة المستخدمين وحسابات اللاعبين</h3>
+                      <span className="text-[10px] px-2 py-0.5 rounded-lg bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 font-bold">
                         خاص بالمؤسس والمساعدين المصرح لهم
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 font-bold mt-0.5">
-                      تعديل بيانات اللاعبين، تغيير النقاط والكؤوس، تعيين كلمات المرور، أو حظر وحذف الحسابات
+                    <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5 truncate">
+                      تعديل بيانات اللاعبين، النقاط والكؤوس، كلمات المرور، والحظر أو الحذف
                     </p>
                   </div>
                 </div>
@@ -2175,54 +2241,54 @@ export default function AdminDashboard({
                   type="button"
                   onClick={() => fetchUsers(usersSearch)}
                   disabled={usersLoading}
-                  className="flex items-center justify-center gap-2 px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl font-black text-xs md:text-sm transition-all active:scale-95 shrink-0"
+                  className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#faf8f2] dark:bg-obsidian-850 hover:bg-[#f5f5f4] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 rounded-xl font-bold text-xs transition-colors active:scale-95 shrink-0 cursor-pointer"
                 >
-                  <RefreshCw className={`w-4 h-4 ${usersLoading ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-400 ${usersLoading ? 'animate-spin' : ''}`} />
                   <span>تحديث القائمة</span>
                 </button>
               </div>
 
-              {/* Stats Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-xs flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                    <Users className="w-6 h-6" />
+              {/* Compact Stats Cards (3 cols across mobile/tablet/desktop) */}
+              <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                <div className="bg-white dark:bg-obsidian-900 p-2.5 sm:p-3.5 rounded-[14px] sm:rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex items-center gap-2.5">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] bg-[#dbeafe] dark:bg-sky-500/15 text-[#1e3a8a] dark:text-sky-300 flex items-center justify-center shrink-0">
+                    <Users className="w-4 h-4" />
                   </div>
-                  <div>
-                    <div className="text-2xl font-black text-slate-800">{usersList.length}</div>
-                    <div className="text-xs font-bold text-slate-400">إجمالي الحسابات المسجلة</div>
+                  <div className="min-w-0">
+                    <div className="text-base sm:text-xl font-bold text-[#1c1917] dark:text-regalGold-100 tabular-nums leading-tight">{usersList.length}</div>
+                    <div className="text-[10px] sm:text-xs text-[#78716c] dark:text-regalGold-300/75 truncate">الإجمالي</div>
                   </div>
                 </div>
 
-                <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-xs flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="w-6 h-6" />
+                <div className="bg-white dark:bg-obsidian-900 p-2.5 sm:p-3.5 rounded-[14px] sm:rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex items-center gap-2.5">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="w-4 h-4" />
                   </div>
-                  <div>
-                    <div className="text-2xl font-black text-emerald-600">
+                  <div className="min-w-0">
+                    <div className="text-base sm:text-xl font-bold text-[#065f46] dark:text-holyEmerald-400 tabular-nums leading-tight">
                       {usersList.filter(u => !u.isBlocked).length}
                     </div>
-                    <div className="text-xs font-bold text-slate-400">حسابات نشطة ومفعلة</div>
+                    <div className="text-[10px] sm:text-xs text-[#78716c] dark:text-regalGold-300/75 truncate">نشط</div>
                   </div>
                 </div>
 
-                <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-xs flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
-                    <UserX className="w-6 h-6" />
+                <div className="bg-white dark:bg-obsidian-900 p-2.5 sm:p-3.5 rounded-[14px] sm:rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex items-center gap-2.5">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] bg-[#fee2e2] dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-400 flex items-center justify-center shrink-0">
+                    <UserX className="w-4 h-4" />
                   </div>
-                  <div>
-                    <div className="text-2xl font-black text-red-600">
+                  <div className="min-w-0">
+                    <div className="text-base sm:text-xl font-bold text-[#b91c1c] dark:text-rose-400 tabular-nums leading-tight">
                       {usersList.filter(u => u.isBlocked).length}
                     </div>
-                    <div className="text-xs font-bold text-slate-400">حسابات محظورة من الدخول</div>
+                    <div className="text-[10px] sm:text-xs text-[#78716c] dark:text-regalGold-300/75 truncate">محظور</div>
                   </div>
                 </div>
               </div>
 
               {/* Search and Filters */}
-              <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div className="relative w-full sm:w-96">
-                  <Search className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <div className="bg-white dark:bg-obsidian-900 p-3 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+                <div className="relative flex-1 sm:max-w-sm">
+                  <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#78716c]" />
                   <input
                     type="text"
                     value={usersSearch}
@@ -2231,16 +2297,16 @@ export default function AdminDashboard({
                       if (e.key === 'Enter') fetchUsers(usersSearch);
                     }}
                     placeholder="ابحث بالاسم أو اسم المستخدم (@username)..."
-                    className="w-full pr-10 pl-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs md:text-sm font-bold outline-none focus:border-brand-emerald transition-all"
+                    className="w-full pr-9 pl-3 py-2 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-xl text-xs sm:text-[13px] font-medium text-[#1c1917] dark:text-regalGold-100 outline-none focus:border-[#065f46] focus:bg-white transition-colors"
                   />
                 </div>
 
-                <div className="flex items-center gap-1.5 w-full sm:w-auto bg-slate-100/80 p-1 rounded-xl">
+                <div className="flex items-center gap-1 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-1 rounded-xl">
                   <button
                     type="button"
                     onClick={() => setUsersFilter('all')}
-                    className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg text-xs font-black transition-all ${
-                      usersFilter === 'all' ? 'bg-white text-slate-800 shadow-xs' : 'text-slate-500 hover:text-slate-700'
+                    className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      usersFilter === 'all' ? 'bg-[#064e3b] text-white' : 'text-[#57534e] dark:text-regalGold-200 hover:text-[#1c1917]'
                     }`}
                   >
                     الكل ({usersList.length})
@@ -2248,8 +2314,8 @@ export default function AdminDashboard({
                   <button
                     type="button"
                     onClick={() => setUsersFilter('active')}
-                    className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg text-xs font-black transition-all ${
-                      usersFilter === 'active' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-500 hover:text-slate-700'
+                    className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      usersFilter === 'active' ? 'bg-[#064e3b] text-white' : 'text-[#57534e] dark:text-regalGold-200 hover:text-[#1c1917]'
                     }`}
                   >
                     النشطة ({usersList.filter(u => !u.isBlocked).length})
@@ -2257,8 +2323,8 @@ export default function AdminDashboard({
                   <button
                     type="button"
                     onClick={() => setUsersFilter('blocked')}
-                    className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg text-xs font-black transition-all ${
-                      usersFilter === 'blocked' ? 'bg-white text-red-700 shadow-xs' : 'text-slate-500 hover:text-slate-700'
+                    className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      usersFilter === 'blocked' ? 'bg-[#b91c1c] text-white' : 'text-[#57534e] dark:text-regalGold-200 hover:text-[#1c1917]'
                     }`}
                   >
                     المحظورة ({usersList.filter(u => u.isBlocked).length})
@@ -2268,57 +2334,57 @@ export default function AdminDashboard({
 
               {/* Users List Container */}
               {usersLoading ? (
-                <div className="py-20 text-center bg-white rounded-[2rem] border border-slate-100 shadow-xs">
-                  <Loader2 className="w-10 h-10 animate-spin text-brand-emerald/30 mx-auto mb-3" />
-                  <p className="text-slate-400 font-bold text-sm">جاري تحميل بيانات المستخدمين...</p>
+                <div className="py-12 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+                  <Loader2 className="w-7 h-7 animate-spin text-[#065f46] mx-auto mb-2" />
+                  <p className="text-[#78716c] text-xs font-medium">جاري تحميل بيانات المستخدمين...</p>
                 </div>
               ) : filteredUsers.length === 0 ? (
-                <div className="py-16 text-center bg-white rounded-3xl border border-dashed border-slate-200 p-8 shadow-xs">
-                  <Users className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-                  <p className="text-slate-700 font-black text-base">لا يوجد مستخدمين مطابقين</p>
-                  <p className="text-slate-400 font-bold text-xs mt-1">تأكد من دقة البحث أو الفلاتر المحددة</p>
+                <div className="py-12 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] dark:border-regalGold-500/20 p-6">
+                  <Users className="w-9 h-9 text-[#a8a29e] mx-auto mb-2" />
+                  <p className="text-[#1c1917] dark:text-regalGold-100 font-bold text-sm">لا يوجد مستخدمون مطابقون</p>
+                  <p className="text-[#78716c] text-xs mt-1">تأكد من دقة البحث أو الفلاتر المحددة</p>
                 </div>
               ) : (
                 <>
-                  {/* Desktop View: Table (hidden md:block) */}
-                  <div className="hidden md:block bg-white rounded-[2rem] border border-slate-200/90 shadow-xs overflow-hidden">
+                  {/* Desktop View: Clean Settings-Aligned Table (hidden lg:block) */}
+                  <div className="hidden lg:block bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden">
                     <div className="overflow-x-auto">
                       <table className="w-full text-right border-collapse">
                         <thead>
-                          <tr className="bg-slate-50/90 border-b border-slate-100 text-slate-400 font-black text-xs uppercase tracking-wider">
-                            <th className="py-4 px-6">المستخدم</th>
-                            <th className="py-4 px-4">الحالة</th>
-                            <th className="py-4 px-4 text-center"><span className="inline-flex items-center gap-1">النقاط <Star className="w-3.5 h-3.5 shrink-0" /></span></th>
-                            <th className="py-4 px-4 text-center"><span className="inline-flex items-center gap-1">الكؤوس <Trophy className="w-3.5 h-3.5 shrink-0" /></span></th>
-                            <th className="py-4 px-4">الإنجازات</th>
-                            <th className="py-4 px-4">تاريخ الانضمام</th>
-                            <th className="py-4 px-6 text-center">الإجراءات</th>
+                          <tr className="bg-[#faf8f2] dark:bg-obsidian-850 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-[#78716c] dark:text-regalGold-300/75 font-bold text-[11px]">
+                            <th className="py-3 px-4">المستخدم</th>
+                            <th className="py-3 px-3">الحالة</th>
+                            <th className="py-3 px-3 text-center"><span className="inline-flex items-center gap-1">النقاط <Star className="w-3 h-3 shrink-0" /></span></th>
+                            <th className="py-3 px-3 text-center"><span className="inline-flex items-center gap-1">الكؤوس <Trophy className="w-3 h-3 shrink-0" /></span></th>
+                            <th className="py-3 px-3">الإنجازات</th>
+                            <th className="py-3 px-3">تاريخ الانضمام</th>
+                            <th className="py-3 px-4 text-center">الإجراءات</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 text-sm">
+                        <tbody className="divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15 text-xs">
                           {filteredUsers.map(user => (
-                            <tr 
-                              key={user.id} 
-                              className={`hover:bg-slate-50/80 transition-colors ${user.isBlocked ? 'bg-red-50/20' : ''}`}
+                            <tr
+                              key={user.id}
+                              className={`hover:bg-[#faf8f2]/70 dark:hover:bg-obsidian-850/60 transition-colors ${user.isBlocked ? 'bg-[#fee2e2]/20' : ''}`}
                             >
                               {/* User Info */}
-                              <td className="py-4 px-6">
-                                <div className="flex items-center gap-3">
+                              <td className="py-2.5 px-4">
+                                <div className="flex items-center gap-2.5">
                                   <div className="relative shrink-0">
-                                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm ${
-                                      user.isBlocked ? 'bg-red-100 text-red-600' : 'bg-brand-emerald/10 text-brand-emerald'
+                                    <div className={`w-8 h-8 rounded-[9px] flex items-center justify-center font-bold text-xs ${
+                                      user.isBlocked ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'
                                     }`}>
                                       {user.name?.charAt(0) || 'م'}
                                     </div>
                                     {user.activeFrame && (
-                                      <div className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-400 border-2 border-white shadow-xs" title="إطار مخصص مفعّل" />
+                                      <div className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#d4af37] border border-white" title="إطار مخصص مفعّل" />
                                     )}
                                   </div>
                                   <div className="min-w-0">
-                                    <div className="font-black text-slate-800 text-sm truncate leading-tight">
+                                    <div className="font-bold text-[#1c1917] dark:text-regalGold-100 text-[13px] truncate leading-tight">
                                       {user.name}
                                     </div>
-                                    <div className="text-xs font-mono font-bold text-slate-400 truncate mt-0.5" dir="ltr">
+                                    <div className="text-[11px] font-mono text-[#78716c] dark:text-regalGold-300/75 truncate mt-0.5" dir="ltr">
                                       @{user.username?.replace(/^@+/, '')}
                                     </div>
                                   </div>
@@ -2326,63 +2392,62 @@ export default function AdminDashboard({
                               </td>
 
                               {/* Status */}
-                              <td className="py-4 px-4 whitespace-nowrap">
-                                <span className={`text-[10px] px-2.5 py-1 rounded-full font-black inline-flex items-center gap-1 ${
-                                  user.isBlocked 
-                                    ? 'bg-red-100 text-red-700 border border-red-200' 
-                                    : 'bg-emerald-100 text-emerald-700 border border-emerald-200'
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <span className={`text-[10px] px-2 py-0.5 rounded-lg font-bold inline-flex items-center ${
+                                  user.isBlocked
+                                    ? 'bg-[#fee2e2] text-[#b91c1c]'
+                                    : 'bg-[#d1fae5] text-[#065f46]'
                                 }`}>
-                                  {user.isBlocked ? 'محظور من الدخول' : 'نشط ومفعل'}
+                                  {user.isBlocked ? 'محظور' : 'نشط'}
                                 </span>
                               </td>
 
                               {/* Points */}
-                              <td className="py-4 px-4 text-center whitespace-nowrap">
-                                <span className="font-black font-mono text-brand-emerald text-sm">
+                              <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                                <span className="font-bold font-mono text-[#065f46] dark:text-holyEmerald-400 text-[13px] tabular-nums">
                                   {user.points.toLocaleString('ar-EG')}
                                 </span>
                               </td>
 
                               {/* Cups */}
-                              <td className="py-4 px-4 text-center whitespace-nowrap">
-                                <span className="font-black font-mono text-amber-600 text-sm">
+                              <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                                <span className="font-bold font-mono text-[#92400e] dark:text-regalGold-400 text-[13px] tabular-nums">
                                   {user.cups.toLocaleString('ar-EG')}
                                 </span>
                               </td>
 
                               {/* Achievements */}
-                              <td className="py-4 px-4">
+                              <td className="py-2.5 px-3">
                                 <div className="flex flex-wrap items-center gap-1">
                                   {user.seerahCompleted && (
-                                    <span className="text-[9px] px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-black border border-emerald-100 whitespace-nowrap">
-                                      <Trophy className="w-3 h-3 inline-block" /> السيرة
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-[#d1fae5] text-[#065f46] font-bold whitespace-nowrap inline-flex items-center gap-0.5">
+                                      <Trophy className="w-2.5 h-2.5" /> السيرة
                                     </span>
                                   )}
                                   {user.generalCompleted && (
-                                    <span className="text-[9px] px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 font-black border border-blue-100 whitespace-nowrap">
-                                      <Star className="w-3 h-3 inline-block" /> عامة
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-[#dbeafe] text-[#1e3a8a] font-bold whitespace-nowrap inline-flex items-center gap-0.5">
+                                      <Star className="w-2.5 h-2.5" /> عامة
                                     </span>
                                   )}
                                   {user.quranCompleted && (
-                                    <span className="text-[9px] px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-black border border-amber-100 whitespace-nowrap">
-                                      <BookOpen className="w-3 h-3 inline-block" /> قرآن
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-[#fef3c7] text-[#92400e] font-bold whitespace-nowrap inline-flex items-center gap-0.5">
+                                      <BookOpen className="w-2.5 h-2.5" /> قرآن
                                     </span>
                                   )}
                                   {!user.seerahCompleted && !user.generalCompleted && !user.quranCompleted && (
-                                    <span className="text-slate-300 text-xs font-bold">-</span>
+                                    <span className="text-[#a8a29e] text-xs">-</span>
                                   )}
                                 </div>
                               </td>
 
                               {/* Joined Date */}
-                              <td className="py-4 px-4 whitespace-nowrap text-xs text-slate-500 font-bold">
+                              <td className="py-2.5 px-3 whitespace-nowrap text-[11px] text-[#78716c]">
                                 {user.createdAt ? new Date(user.createdAt).toLocaleDateString('ar-EG') : '-'}
                               </td>
 
                               {/* Actions */}
-                              <td className="py-4 px-6 text-center whitespace-nowrap">
-                                <div className="flex items-center justify-center gap-1.5">
-                                  {/* Edit Button */}
+                              <td className="py-2.5 px-4 text-center whitespace-nowrap">
+                                <div className="flex items-center justify-center gap-1">
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -2392,13 +2457,12 @@ export default function AdminDashboard({
                                       setEditUserPoints(user.points);
                                       setEditUserCups(user.cups);
                                     }}
-                                    className="p-2 rounded-xl bg-slate-50 hover:bg-brand-emerald/10 text-slate-500 hover:text-brand-emerald transition-all"
+                                    className="w-8 h-8 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 hover:text-[#064e3b] text-[#57534e] dark:text-regalGold-200 flex items-center justify-center transition-colors cursor-pointer"
                                     title="تعديل بيانات الحساب والنقاط"
                                   >
-                                    <Edit2 className="w-4 h-4" />
+                                    <Edit2 className="w-3.5 h-3.5" />
                                   </button>
 
-                                  {/* Reset Password Button */}
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -2406,45 +2470,43 @@ export default function AdminDashboard({
                                       setNewUserPassword('');
                                       setShowPasswordText(false);
                                     }}
-                                    className="p-2 rounded-xl bg-slate-50 hover:bg-amber-50 text-slate-500 hover:text-amber-600 transition-all"
+                                    className="w-8 h-8 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 hover:text-[#92400e] text-[#57534e] dark:text-regalGold-200 flex items-center justify-center transition-colors cursor-pointer"
                                     title="إعادة تعيين كلمة المرور"
                                   >
-                                    <KeyRound className="w-4 h-4" />
+                                    <KeyRound className="w-3.5 h-3.5" />
                                   </button>
 
-                                  {/* Block / Unblock Button */}
                                   <button
                                     type="button"
                                     onClick={() => handleToggleBlockUser(user)}
                                     disabled={isTogglingBlock === user.id}
-                                    className={`p-2 rounded-xl transition-all ${
+                                    className={`w-8 h-8 rounded-lg border-[0.5px] flex items-center justify-center transition-colors cursor-pointer ${
                                       user.isBlocked
-                                        ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
-                                        : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                                        ? 'bg-[#d1fae5]/70 border-[#a7f3d0] text-[#065f46]'
+                                        : 'bg-[#fef3c7]/70 border-[#fde68a] text-[#92400e]'
                                     }`}
                                     title={user.isBlocked ? 'إلغاء الحظر والسماح بالدخول' : 'حظر اللاعب ومنعه من تسجيل الدخول'}
                                   >
                                     {isTogglingBlock === user.id ? (
-                                      <Loader2 className="w-4 h-4 animate-spin" />
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                     ) : user.isBlocked ? (
-                                      <UserCheck className="w-4 h-4" />
+                                      <UserCheck className="w-3.5 h-3.5" />
                                     ) : (
-                                      <UserX className="w-4 h-4" />
+                                      <UserX className="w-3.5 h-3.5" />
                                     )}
                                   </button>
 
-                                  {/* Delete Button */}
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteUser(user)}
                                     disabled={isDeletingUser === user.id}
-                                    className="p-2 rounded-xl text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all disabled:opacity-30"
+                                    className="w-8 h-8 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] hover:text-[#b91c1c] hover:bg-[#fee2e2] flex items-center justify-center transition-colors disabled:opacity-30 cursor-pointer"
                                     title="حذف الحساب نهائياً"
                                   >
                                     {isDeletingUser === user.id ? (
-                                      <Loader2 className="w-4 h-4 animate-spin" />
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                     ) : (
-                                      <Trash2 className="w-4 h-4" />
+                                      <Trash2 className="w-3.5 h-3.5" />
                                     )}
                                   </button>
                                 </div>
@@ -2456,94 +2518,92 @@ export default function AdminDashboard({
                     </div>
                   </div>
 
-                  {/* Mobile View: Cards Grid (block md:hidden) */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:hidden">
+                  {/* Mobile & iPad View: Compact Cards Grid (block lg:hidden) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 lg:hidden">
                     {filteredUsers.map(user => (
-                      <motion.div
+                      <div
                         key={user.id}
-                        layout
-                        className={`bg-white p-5 rounded-[2rem] border shadow-xs flex flex-col justify-between gap-4 transition-all ${
+                        className={`bg-white dark:bg-obsidian-900 p-3.5 rounded-[16px] border-[0.5px] flex flex-col justify-between gap-2.5 ${
                           user.isBlocked
-                            ? 'border-red-200 bg-red-50/20'
-                            : 'border-slate-200/90 hover:border-brand-emerald/30 hover:shadow-md'
+                            ? 'border-[#fecaca] bg-[#fee2e2]/15'
+                            : 'border-[#e7e0cc] dark:border-regalGold-500/20'
                         }`}
                       >
-                        {/* Top: Avatar, Name, Username, Block Status */}
-                        <div>
-                          <div className="flex items-start justify-between gap-3 mb-3">
-                            <div className="flex items-center gap-3 min-w-0">
+                        <div className="space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
                               <div className="relative shrink-0">
-                                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-base ${
-                                  user.isBlocked ? 'bg-red-100 text-red-600' : 'bg-brand-emerald/10 text-brand-emerald'
+                                <div className={`w-9 h-9 rounded-[10px] flex items-center justify-center font-bold text-sm ${
+                                  user.isBlocked ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'
                                 }`}>
                                   {user.name?.charAt(0) || 'م'}
                                 </div>
                                 {user.activeFrame && (
-                                  <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-400 border border-white shadow-xs" title="إطار مخصص مفعّل" />
+                                  <div className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#d4af37] border border-white" title="إطار مخصص مفعّل" />
                                 )}
                               </div>
 
                               <div className="min-w-0">
-                                <h4 className="font-black text-slate-800 text-sm md:text-base truncate leading-tight">
+                                <h4 className="font-bold text-[#1c1917] dark:text-regalGold-100 text-[14px] truncate leading-tight">
                                   {user.name}
                                 </h4>
-                                <span className="text-xs font-mono font-bold text-slate-400 truncate block mt-0.5" dir="ltr">
+                                <span className="text-[11px] font-mono text-[#78716c] truncate block mt-0.5" dir="ltr">
                                   @{user.username?.replace(/^@+/, '')}
                                 </span>
                               </div>
                             </div>
 
-                            <span className={`text-[10px] px-2.5 py-1 rounded-full font-black shrink-0 ${
-                              user.isBlocked 
-                                ? 'bg-red-100 text-red-700 border border-red-200' 
-                                : 'bg-emerald-100 text-emerald-700 border border-emerald-200'
+                            <span className={`text-[10px] px-2 py-0.5 rounded-lg font-bold shrink-0 ${
+                              user.isBlocked
+                                ? 'bg-[#fee2e2] text-[#b91c1c]'
+                                : 'bg-[#d1fae5] text-[#065f46]'
                             }`}>
-                              {user.isBlocked ? 'محظور من الدخول' : 'نشط ومفعل'}
+                              {user.isBlocked ? 'محظور' : 'نشط'}
                             </span>
                           </div>
 
-                          {/* Score & Badges */}
-                          <div className="grid grid-cols-2 gap-2 bg-slate-50/80 p-2.5 rounded-xl border border-slate-100 text-xs font-black">
-                            <div className="flex items-center gap-1.5 text-slate-700">
-                              <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0" />
+                          {/* Compact Score Bar */}
+                          <div className="grid grid-cols-2 gap-2 bg-[#faf8f2] dark:bg-obsidian-850 px-2.5 py-1.5 rounded-xl border-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-xs">
+                            <div className="flex items-center gap-1.5 text-[#57534e] dark:text-regalGold-200">
+                              <Star className="w-3.5 h-3.5 text-[#92400e] dark:text-regalGold-400 shrink-0" />
                               <span>النقاط:</span>
-                              <span className="text-brand-emerald font-black font-mono">{user.points}</span>
+                              <span className="text-[#065f46] dark:text-holyEmerald-400 font-bold font-mono tabular-nums">{user.points}</span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-slate-700">
-                              <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                            <div className="flex items-center gap-1.5 text-[#57534e] dark:text-regalGold-200">
+                              <Trophy className="w-3.5 h-3.5 text-[#92400e] dark:text-regalGold-400 shrink-0" />
                               <span>الكؤوس:</span>
-                              <span className="text-amber-600 font-black font-mono">{user.cups}</span>
+                              <span className="text-[#92400e] dark:text-regalGold-400 font-bold font-mono tabular-nums">{user.cups}</span>
                             </div>
                           </div>
 
-                          {/* Achievements tags */}
-                          <div className="flex flex-wrap items-center gap-1 mt-2.5">
-                            {user.seerahCompleted && (
-                              <span className="text-[9px] px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-black border border-emerald-100">
-                                <Trophy className="w-3 h-3 inline-block" /> السيرة
-                              </span>
-                            )}
-                            {user.generalCompleted && (
-                              <span className="text-[9px] px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 font-black border border-blue-100">
-                                <Star className="w-3 h-3 inline-block" /> عامة
-                              </span>
-                            )}
-                            {user.quranCompleted && (
-                              <span className="text-[9px] px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-black border border-amber-100">
-                                <BookOpen className="w-3 h-3 inline-block" /> قرآن
-                              </span>
-                            )}
-                            {user.createdAt && (
-                              <span className="text-[9px] text-slate-400 font-bold mr-auto">
-                                انضم: {new Date(user.createdAt).toLocaleDateString('ar-EG')}
-                              </span>
-                            )}
-                          </div>
+                          {(user.seerahCompleted || user.generalCompleted || user.quranCompleted || user.createdAt) && (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {user.seerahCompleted && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-[#d1fae5] text-[#065f46] font-bold inline-flex items-center gap-0.5">
+                                  <Trophy className="w-2.5 h-2.5" /> السيرة
+                                </span>
+                              )}
+                              {user.generalCompleted && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-[#dbeafe] text-[#1e3a8a] font-bold inline-flex items-center gap-0.5">
+                                  <Star className="w-2.5 h-2.5" /> عامة
+                                </span>
+                              )}
+                              {user.quranCompleted && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-[#fef3c7] text-[#92400e] font-bold inline-flex items-center gap-0.5">
+                                  <BookOpen className="w-2.5 h-2.5" /> قرآن
+                                </span>
+                              )}
+                              {user.createdAt && (
+                                <span className="text-[10px] text-[#a8a29e] mr-auto">
+                                  {new Date(user.createdAt).toLocaleDateString('ar-EG')}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         {/* Action Buttons Row */}
-                        <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-1.5">
-                          {/* Edit Info Button */}
+                        <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => {
@@ -2553,14 +2613,13 @@ export default function AdminDashboard({
                               setEditUserPoints(user.points);
                               setEditUserCups(user.cups);
                             }}
-                            className="flex-1 py-2 px-2.5 rounded-xl bg-slate-50 hover:bg-brand-emerald/10 text-slate-600 hover:text-brand-emerald font-black text-xs transition-all flex items-center justify-center gap-1.5"
+                            className="flex-1 py-1.5 px-2 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 hover:bg-[#f5f5f4] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
                             title="تعديل بيانات الحساب والنقاط"
                           >
-                            <Edit2 className="w-3.5 h-3.5" />
+                            <Edit2 className="w-3 h-3 text-[#065f46]" />
                             <span>تعديل</span>
                           </button>
 
-                          {/* Reset Password Button */}
                           <button
                             type="button"
                             onClick={() => {
@@ -2568,93 +2627,91 @@ export default function AdminDashboard({
                               setNewUserPassword('');
                               setShowPasswordText(false);
                             }}
-                            className="flex-1 py-2 px-2.5 rounded-xl bg-slate-50 hover:bg-amber-50 text-slate-600 hover:text-amber-600 font-black text-xs transition-all flex items-center justify-center gap-1.5"
+                            className="flex-1 py-1.5 px-2 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 hover:bg-[#f5f5f4] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
                             title="إعادة تعيين كلمة المرور"
                           >
-                            <KeyRound className="w-3.5 h-3.5" />
+                            <KeyRound className="w-3 h-3 text-[#92400e]" />
                             <span>كلمة المرور</span>
                           </button>
 
-                          {/* Block / Unblock Button */}
                           <button
                             type="button"
                             onClick={() => handleToggleBlockUser(user)}
                             disabled={isTogglingBlock === user.id}
-                            className={`p-2 rounded-xl text-xs font-black transition-all ${
+                            className={`w-8 h-8 rounded-lg border-[0.5px] flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
                               user.isBlocked
-                                ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
-                                : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                                ? 'bg-[#d1fae5]/70 border-[#a7f3d0] text-[#065f46]'
+                                : 'bg-[#fef3c7]/70 border-[#fde68a] text-[#92400e]'
                             }`}
                             title={user.isBlocked ? 'إلغاء الحظر والسماح بالدخول' : 'حظر اللاعب ومنعه من تسجيل الدخول'}
                           >
                             {isTogglingBlock === user.id ? (
-                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             ) : user.isBlocked ? (
-                              <UserCheck className="w-4 h-4" />
+                              <UserCheck className="w-3.5 h-3.5" />
                             ) : (
-                              <UserX className="w-4 h-4" />
+                              <UserX className="w-3.5 h-3.5" />
                             )}
                           </button>
 
-                          {/* Delete User Button */}
                           <button
                             type="button"
                             onClick={() => handleDeleteUser(user)}
                             disabled={isDeletingUser === user.id}
-                            className="p-2 rounded-xl text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all text-xs font-black disabled:opacity-30"
+                            className="w-8 h-8 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] hover:text-[#b91c1c] hover:bg-[#fee2e2] flex items-center justify-center transition-colors disabled:opacity-30 cursor-pointer shrink-0"
                             title="حذف الحساب نهائياً"
                           >
                             {isDeletingUser === user.id ? (
-                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             ) : (
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             )}
                           </button>
                         </div>
-                      </motion.div>
+                      </div>
                     ))}
                   </div>
                 </>
               )}
             </div>
           ) : (
-            <div className="py-20 text-center bg-white rounded-3xl border border-dashed border-slate-200 p-8 shadow-xs">
-              <Shield className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <p className="text-slate-600 font-black text-base">ليس لديك صلاحية للوصول إلى قسم إدارة المستخدمين</p>
-              <p className="text-slate-400 font-bold text-xs mt-1">يتطلب هذا القسم تفويضاً خاصاً من المؤسس (علاء)</p>
+            <div className="py-14 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] dark:border-regalGold-500/20 p-6">
+              <Shield className="w-9 h-9 text-[#a8a29e] mx-auto mb-2" />
+              <p className="text-[#1c1917] dark:text-regalGold-100 font-bold text-sm">ليس لديك صلاحية للوصول إلى قسم إدارة المستخدمين</p>
+              <p className="text-[#78716c] text-xs mt-1">يتطلب هذا القسم تفويضاً خاصاً من المؤسس</p>
             </div>
           )
         ) : activeTab === 'testers' ? (
           canManageTestersTab ? (
-            <div className="space-y-6">
+            <div className="space-y-3.5">
               {/* Top Banner / Header */}
-              <div className="bg-white p-6 md:p-8 rounded-[2.5rem] border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-5">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-emerald to-emerald-600 text-white flex items-center justify-center shadow-md shadow-brand-emerald/20 shrink-0">
-                    <Smartphone className="w-6 h-6" />
+              <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-[36px] h-[36px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
+                    <Smartphone className="w-[18px] h-[18px]" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-lg md:text-xl font-black text-slate-800">قبول طلبات تجربة التطبيق على Google Play</h3>
-                      <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-black border border-emerald-200">
+                      <h3 className="text-[15px] sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100">طلبات تجربة Google Play</h3>
+                      <span className="text-[10px] px-2 py-0.5 rounded-lg bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 font-bold">
                         خاص بالمؤسس ومساعد المؤسس
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 font-bold mt-0.5">
-                      مراجعة طلبات الانضمام للاختبار الداخلي (Internal Testing) واعتماد حسابات المختبرين وتجهيزها لـ Google Play Console
+                    <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5 truncate">
+                      مراجعة طلبات الاختبار الداخلي وتصدير قائمة المختبرين لـ Google Play Console
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 self-end md:self-auto flex-wrap">
+                <div className="flex items-center gap-2 self-end sm:self-auto flex-wrap shrink-0">
                   <button
                     type="button"
                     onClick={() => fetchTesters()}
                     disabled={testersLoading}
-                    className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-black text-xs transition-all active:scale-95 shrink-0"
+                    className="flex items-center justify-center gap-1.5 px-3 py-2 bg-[#faf8f2] dark:bg-obsidian-850 hover:bg-[#f5f5f4] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 rounded-xl font-bold text-xs transition-colors shrink-0 cursor-pointer"
                     title="تحديث القائمة"
                   >
-                    <RefreshCw className={`w-4 h-4 ${testersLoading ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`w-3.5 h-3.5 text-[#065f46] ${testersLoading ? 'animate-spin' : ''}`} />
                     <span>تحديث</span>
                   </button>
 
@@ -2663,12 +2720,12 @@ export default function AdminDashboard({
                       type="button"
                       onClick={() => handleTesterAction('approve-all')}
                       disabled={testerActionLoading !== null}
-                      className="flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-xs transition-all shadow-md shadow-emerald-600/20 active:scale-95 shrink-0"
+                      className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#064e3b] hover:bg-[#053e2f] text-white rounded-xl font-bold text-xs transition-colors shrink-0 cursor-pointer"
                     >
                       {testerActionLoading === 'approve-all' ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
-                        <CheckCircle2 className="w-4 h-4" />
+                        <CheckCircle2 className="w-3.5 h-3.5" />
                       )}
                       <span>قبول جميع المعلقين ({filteredPendingTesters.length})</span>
                     </button>
@@ -2676,49 +2733,49 @@ export default function AdminDashboard({
                 </div>
               </div>
 
-              {/* Stats Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-gradient-to-br from-amber-500/10 to-amber-500/5 border border-amber-300/40 p-5 rounded-2xl flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-black text-amber-700">طلبات قيد المراجعة</p>
-                    <p className="text-2xl font-black text-amber-900 mt-1">{pendingTestersList.length}</p>
+              {/* Compact 3-Column Stats Cards */}
+              <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                <div className="bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-2.5 sm:p-3.5 rounded-[14px] sm:rounded-[16px] flex items-center gap-2.5">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-400 flex items-center justify-center shrink-0">
+                    <Clock className="w-4 h-4" />
                   </div>
-                  <div className="w-12 h-12 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-md shadow-amber-500/20">
-                    <Clock className="w-6 h-6" />
-                  </div>
-                </div>
-
-                <div className="bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 border border-emerald-300/40 p-5 rounded-2xl flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-black text-emerald-700">المختبرون المقبولون</p>
-                    <p className="text-2xl font-black text-emerald-900 mt-1">{approvedTestersList.length}</p>
-                  </div>
-                  <div className="w-12 h-12 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-600/20">
-                    <CheckCircle className="w-6 h-6" />
+                  <div className="min-w-0">
+                    <p className="text-base sm:text-xl font-bold text-[#92400e] dark:text-regalGold-400 tabular-nums leading-tight">{pendingTestersList.length}</p>
+                    <p className="text-[10px] sm:text-xs text-[#78716c] truncate">قيد المراجعة</p>
                   </div>
                 </div>
 
-                <div className="bg-gradient-to-br from-slate-100 to-slate-50 border border-slate-200 p-5 rounded-2xl flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-black text-slate-600">إجمالي الطلبات</p>
-                    <p className="text-2xl font-black text-slate-800 mt-1">{testersList.length}</p>
+                <div className="bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-2.5 sm:p-3.5 rounded-[14px] sm:rounded-[16px] flex items-center gap-2.5">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
+                    <CheckCircle className="w-4 h-4" />
                   </div>
-                  <div className="w-12 h-12 rounded-xl bg-slate-700 text-white flex items-center justify-center shadow-md shadow-slate-700/20">
-                    <Users className="w-6 h-6" />
+                  <div className="min-w-0">
+                    <p className="text-base sm:text-xl font-bold text-[#065f46] dark:text-holyEmerald-400 tabular-nums leading-tight">{approvedTestersList.length}</p>
+                    <p className="text-[10px] sm:text-xs text-[#78716c] truncate">مقبولون</p>
+                  </div>
+                </div>
+
+                <div className="bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-2.5 sm:p-3.5 rounded-[14px] sm:rounded-[16px] flex items-center gap-2.5">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] bg-[#f5f5f4] dark:bg-obsidian-850 text-[#57534e] dark:text-regalGold-200 flex items-center justify-center shrink-0">
+                    <Users className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-base sm:text-xl font-bold text-[#1c1917] dark:text-regalGold-100 tabular-nums leading-tight">{testersList.length}</p>
+                    <p className="text-[10px] sm:text-xs text-[#78716c] truncate">الإجمالي</p>
                   </div>
                 </div>
               </div>
 
               {/* Search Bar & Manual Add Form */}
-              <div className="bg-white p-4 md:p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+              <div className="bg-white dark:bg-obsidian-900 p-3 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5">
                 <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-[#78716c] absolute right-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={testersSearch}
                     onChange={(e) => setTestersSearch(e.target.value)}
                     placeholder="البحث بالبريد الإلكتروني..."
-                    className="w-full pr-10 pl-4 py-2.5 text-xs md:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-brand-emerald focus:bg-white transition-all font-medium"
+                    className="w-full pr-9 pl-3 py-2 text-xs sm:text-[13px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-xl focus:outline-none focus:border-[#065f46] focus:bg-white transition-colors font-medium text-[#1c1917] dark:text-regalGold-100"
                     dir="ltr"
                   />
                 </div>
@@ -2728,14 +2785,14 @@ export default function AdminDashboard({
                     type="email"
                     value={manualTesterEmail}
                     onChange={(e) => setManualTesterEmail(e.target.value)}
-                    placeholder="إضافة بريد مختبر واعتماده يدوياً..."
-                    className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-brand-emerald focus:bg-white transition-all w-52 sm:w-64"
+                    placeholder="إضافة بريد مختبر يدوياً..."
+                    className="flex-1 md:w-56 px-3 py-2 text-xs bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-xl focus:outline-none focus:border-[#065f46] focus:bg-white transition-colors text-[#1c1917] dark:text-regalGold-100"
                     dir="ltr"
                   />
                   <button
                     type="submit"
                     disabled={isAddingManualTester || !manualTesterEmail.trim()}
-                    className="px-4 py-2 bg-brand-emerald hover:bg-emerald-800 disabled:opacity-50 text-white rounded-xl font-black text-xs transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    className="px-3.5 py-2 bg-[#064e3b] hover:bg-[#053e2f] disabled:opacity-50 text-white rounded-xl font-bold text-xs transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
                   >
                     {isAddingManualTester ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                     <span>إضافة وقبول</span>
@@ -2743,59 +2800,59 @@ export default function AdminDashboard({
                 </form>
               </div>
 
-              {/* SECTION 1: Pending Requests (طلبات الانضمام قيد الانتظار) */}
-              <div className="bg-white rounded-[2rem] border border-slate-200 shadow-sm overflow-hidden">
-                <div className="p-5 md:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center">
-                      <Clock className="w-4 h-4" />
+              {/* SECTION 1: Pending Requests */}
+              <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden">
+                <div className="p-3.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-[8px] bg-[#fef3c7] text-[#92400e] flex items-center justify-center">
+                      <Clock className="w-3.5 h-3.5" />
                     </div>
-                    <h4 className="font-black text-sm md:text-base text-slate-800">
+                    <h4 className="font-bold text-sm text-[#1c1917] dark:text-regalGold-100">
                       طلبات الانضمام بانتظار الموافقة ({filteredPendingTesters.length})
                     </h4>
                   </div>
                   {filteredPendingTesters.length > 0 && (
-                    <span className="text-xs text-amber-600 font-bold bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
-                      اضغط «قبول» للموافقة ونقل البريد لقائمة Google Play
+                    <span className="text-[11px] text-[#92400e] font-bold bg-[#fef3c7]/70 px-2.5 py-0.5 rounded-lg">
+                      اضغط «قبول» لنقل البريد لقائمة Google Play
                     </span>
                   )}
                 </div>
 
                 {filteredPendingTesters.length === 0 ? (
-                  <div className="py-12 text-center text-slate-400">
-                    <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto mb-2 opacity-80" />
-                    <p className="font-black text-sm text-slate-700">لا توجد طلبات معلقة حالياً</p>
-                    <p className="text-xs text-slate-400 mt-1">كافة طلبات الانضمام تمت مراجعتها واعتمادها</p>
+                  <div className="py-10 text-center text-[#78716c]">
+                    <CheckCircle2 className="w-9 h-9 text-[#065f46] mx-auto mb-2 opacity-75" />
+                    <p className="font-bold text-sm text-[#1c1917] dark:text-regalGold-100">لا توجد طلبات معلقة حالياً</p>
+                    <p className="text-xs text-[#78716c] mt-0.5">كافة طلبات الانضمام تمت مراجعتها واعتمادها</p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-100">
+                  <div className="divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
                     {filteredPendingTesters.map((tester) => (
-                      <div key={tester.id} className="p-4 md:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50 transition-colors">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                      <div key={tester.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-[9px] bg-[#fef3c7] text-[#92400e] flex items-center justify-center shrink-0">
                             <Mail className="w-4 h-4" />
                           </div>
-                          <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-black text-xs md:text-sm text-slate-800 select-all" dir="ltr">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-bold text-xs sm:text-[13px] text-[#1c1917] dark:text-regalGold-100 select-all truncate" dir="ltr">
                                 {tester.email}
                               </span>
-                              <span className="text-[10px] px-2 py-0.5 rounded-full font-black bg-amber-100 text-amber-800 border border-amber-200">
+                              <span className="text-[10px] px-2 py-0.5 rounded-lg font-bold bg-[#fef3c7] text-[#92400e]">
                                 طلب جديد
                               </span>
                             </div>
-                            <p className="text-[11px] text-slate-400 font-medium mt-0.5">
-                              تاريخ الطلب: {new Date(tester.createdAt).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            <p className="text-[11px] text-[#78716c] mt-0.5">
+                              {new Date(tester.createdAt).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 self-end sm:self-auto">
+                        <div className="flex items-center gap-1.5 self-end sm:self-auto shrink-0">
                           <button
                             type="button"
                             onClick={() => handleTesterAction('approve', tester.id)}
                             disabled={testerActionLoading === tester.id}
-                            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-xs transition-all shadow-sm flex items-center gap-1.5 active:scale-95 cursor-pointer"
+                            className="px-3 py-1.5 bg-[#064e3b] hover:bg-[#053e2f] text-white rounded-xl font-bold text-xs transition-colors flex items-center gap-1 active:scale-95 cursor-pointer"
                           >
                             {testerActionLoading === tester.id ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2809,7 +2866,7 @@ export default function AdminDashboard({
                             type="button"
                             onClick={() => handleTesterAction('reject', tester.id)}
                             disabled={testerActionLoading === tester.id}
-                            className="px-3 py-2 bg-slate-100 hover:bg-amber-100 text-slate-600 hover:text-amber-700 rounded-xl font-black text-xs transition-all cursor-pointer"
+                            className="w-8 h-8 bg-[#faf8f2] border-[0.5px] border-[#e7e0cc] hover:bg-[#fef3c7] text-[#57534e] hover:text-[#92400e] rounded-xl flex items-center justify-center transition-colors cursor-pointer"
                             title="رفض الطلب"
                           >
                             <XCircle className="w-3.5 h-3.5" />
@@ -2819,7 +2876,7 @@ export default function AdminDashboard({
                             type="button"
                             onClick={() => handleTesterAction('delete', tester.id)}
                             disabled={testerActionLoading === tester.id}
-                            className="px-3 py-2 bg-slate-100 hover:bg-rose-100 text-slate-400 hover:text-rose-600 rounded-xl font-black text-xs transition-all cursor-pointer"
+                            className="w-8 h-8 bg-[#faf8f2] border-[0.5px] border-[#e7e0cc] hover:bg-[#fee2e2] text-[#78716c] hover:text-[#b91c1c] rounded-xl flex items-center justify-center transition-colors cursor-pointer"
                             title="حذف نهائي"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -2831,26 +2888,26 @@ export default function AdminDashboard({
                 )}
               </div>
 
-              {/* SECTION 2: Approved Testers & Google Play Console Email List (Comma-Separated) */}
-              <div className="bg-white rounded-[2rem] border border-slate-200 shadow-sm overflow-hidden">
-                <div className="p-5 md:p-6 bg-gradient-to-r from-emerald-950 via-slate-900 to-teal-950 text-white">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              {/* SECTION 2: Approved Testers & Google Play Console Email List */}
+              <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden">
+                <div className="p-3.5 sm:p-4 bg-[#064e3b] text-white space-y-3">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className="font-black text-sm md:text-base text-white">
-                          قائمة البريد المباشرة لـ Google Play Console (مفصولة بفواصل)
+                        <h4 className="font-bold text-sm text-white">
+                          قائمة البريد لـ Google Play Console
                         </h4>
-                        <span className="text-[10px] px-2.5 py-0.5 rounded-full font-black bg-brand-gold text-slate-950">
-                          {approvedTestersList.length} مختبر معتمد جديد
+                        <span className="text-[10px] px-2 py-0.5 rounded-lg font-bold bg-[#fef3c7] text-[#92400e]">
+                          {approvedTestersList.length} معتمد جديد
                         </span>
                         {exportedTestersList.length > 0 && (
-                          <span className="text-[10px] px-2 py-0.5 rounded-full font-black bg-white/10 text-emerald-200 border border-white/10">
+                          <span className="text-[10px] px-2 py-0.5 rounded-lg font-bold bg-white/15 text-white">
                             {exportedTestersList.length} أُضيفوا سابقاً
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-emerald-100/80 font-medium mt-1 flex items-start gap-1">
-                        <Lightbulb className="w-3.5 h-3.5 shrink-0 mt-0.5" /> انسخ هذه القائمة والصقها في Google Play Console. سيتم نسخ الإيميلات وحذفها تلقائياً من القائمة أدناه حتى لا تظهر مجدداً أو تتكرر في Console وتسبب خطأ.
+                      <p className="text-[11px] text-white/80 mt-1 flex items-start gap-1">
+                        <Lightbulb className="w-3.5 h-3.5 shrink-0 mt-0.5" /> انسخ القائمة والصقها في Google Play Console؛ سيتم نسخها وحذفها تلقائياً من هنا لتجنب التكرار.
                       </p>
                     </div>
 
@@ -2858,47 +2915,47 @@ export default function AdminDashboard({
                       type="button"
                       onClick={copyApprovedEmails}
                       disabled={!approvedEmailsCsv || isClearingApproved}
-                      className={`px-5 py-3 rounded-xl font-black text-xs md:text-sm transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer ${
+                      className={`px-4 py-2 rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-1.5 shrink-0 cursor-pointer ${
                         copiedEmailsSuccess
-                          ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30'
-                          : 'bg-gradient-to-r from-brand-gold to-amber-500 hover:from-amber-400 hover:to-amber-500 text-slate-900 shadow-md active:scale-95 disabled:opacity-50'
+                          ? 'bg-[#10b981] text-white'
+                          : 'bg-[#fef3c7] hover:bg-[#fde68a] text-[#1c1917] active:scale-95 disabled:opacity-50'
                       }`}
                     >
                       {isClearingApproved ? (
                         <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           <span>جاري النسخ والحذف...</span>
                         </>
                       ) : copiedEmailsSuccess ? (
                         <>
-                          <Check className="w-4 h-4" />
-                          <span>تم النسخ وحذفها من القائمة!</span>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>تم النسخ وحذفها!</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="w-4 h-4" />
-                          <span>نسخ جميع الإيميلات وحذفها من القائمة</span>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>نسخ الإيميلات وحذفها</span>
                         </>
                       )}
                     </button>
                   </div>
 
                   {/* Comma-separated preview box */}
-                  <div className="mt-4 bg-slate-950/70 border border-emerald-500/30 rounded-xl p-3.5">
+                  <div className="bg-black/25 border border-white/15 rounded-xl p-3">
                     <textarea
                       readOnly
-                      value={approvedEmailsCsv || 'لا توجد إيميلات مقبولة جديدة بانتظار الإضافة. عند الضغط على «قبول» لأي طلب، سيظهر بريده هنا فوراً، وفور نسخه سيُحذف تلقائياً من القائمة.'}
-                      className="w-full bg-transparent text-xs text-emerald-200/90 font-mono resize-none focus:outline-none select-all"
+                      value={approvedEmailsCsv || 'لا توجد إيميلات مقبولة جديدة بانتظار الإضافة.'}
+                      className="w-full bg-transparent text-xs text-white/90 font-mono resize-none focus:outline-none select-all"
                       rows={3}
                       dir="ltr"
                     />
                   </div>
 
-                  {/* Public Testing Opt-in Link Banner for Admin */}
-                  <div className="mt-3.5 pt-3 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-2 text-emerald-200 flex-wrap">
-                      <span className="font-bold">رابط قبول الاختبار المباشر (Opt-in Link):</span>
-                      <code className="bg-slate-900/90 text-amber-300 px-2.5 py-1 rounded-lg border border-white/10 font-mono text-[11px] select-all" dir="ltr">
+                  {/* Opt-in Link */}
+                  <div className="pt-2 border-t border-white/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-2 text-white/85 flex-wrap">
+                      <span>رابط الاختبار:</span>
+                      <code className="bg-black/25 text-[#fde68a] px-2 py-0.5 rounded-lg font-mono select-all" dir="ltr">
                         https://play.google.com/apps/testing/com.mateen.game
                       </code>
                     </div>
@@ -2906,7 +2963,7 @@ export default function AdminDashboard({
                       href="https://play.google.com/apps/testing/com.mateen.game"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-amber-300 hover:text-amber-200 underline font-bold flex items-center gap-1 shrink-0"
+                      className="text-[#fde68a] hover:underline font-bold flex items-center gap-1 shrink-0"
                     >
                       <span>فتح الرابط</span>
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -2915,44 +2972,44 @@ export default function AdminDashboard({
                 </div>
 
                 {/* Approved Testers List */}
-                <div className="p-5 md:p-6 border-b border-slate-100 flex items-center justify-between">
+                <div className="p-3.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 flex items-center justify-between">
                   <div>
-                    <h5 className="font-black text-xs md:text-sm text-slate-700">
-                      المختبرون المقبولون الجدد بانتظار النسخ ({filteredApprovedTesters.length})
+                    <h5 className="font-bold text-xs sm:text-[13px] text-[#1c1917] dark:text-regalGold-100">
+                      المختبرون المقبولون الجدد ({filteredApprovedTesters.length})
                     </h5>
-                    <p className="text-[11px] text-slate-400 font-medium mt-0.5">
-                      تُحذف الإيميلات تلقائياً من هنا فور نسخها لتفادي إرسالها لـ Google Play أكثر من مرة
+                    <p className="text-[11px] text-[#78716c] mt-0.5">
+                      تُحذف تلقائياً فور النسخ لتفادي إرسالها أكثر من مرة
                     </p>
                   </div>
-                  <span className="text-xs text-emerald-600 font-bold bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-100 hidden sm:inline-block">
-                    وصول التطبيق مفعل لديهم
+                  <span className="text-[11px] text-[#065f46] font-bold bg-[#d1fae5] px-2.5 py-0.5 rounded-lg hidden sm:inline-block">
+                    الوصول مفعل
                   </span>
                 </div>
 
                 {filteredApprovedTesters.length === 0 ? (
-                  <div className="py-12 text-center text-slate-400">
-                    <CheckCircle className="w-10 h-10 text-emerald-300 mx-auto mb-2 opacity-70" />
-                    <p className="font-bold text-xs text-slate-600">لا توجد إيميلات مقبولة جديدة بحاجة للنسخ</p>
-                    <p className="text-[11px] text-slate-400 mt-1">كافة الإيميلات المقبولة تم نسخها وحذفها من القائمة السابقة بنجاح</p>
+                  <div className="py-10 text-center text-[#78716c]">
+                    <CheckCircle className="w-8 h-8 text-[#065f46] mx-auto mb-2 opacity-60" />
+                    <p className="font-bold text-xs text-[#1c1917] dark:text-regalGold-100">لا توجد إيميلات مقبولة جديدة</p>
+                    <p className="text-[11px] text-[#78716c] mt-0.5">تم نسخ كافة الإيميلات السابقة بنجاح</p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
+                  <div className="divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15 max-h-80 overflow-y-auto">
                     {filteredApprovedTesters.map((tester) => (
-                      <div key={tester.id} className="p-4 md:p-5 flex items-center justify-between gap-4 hover:bg-slate-50 transition-colors">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                      <div key={tester.id} className="p-3.5 flex items-center justify-between gap-3 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-[9px] bg-[#d1fae5] text-[#065f46] flex items-center justify-center shrink-0">
                             <CheckCircle className="w-4 h-4" />
                           </div>
-                          <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-black text-xs md:text-sm text-slate-800 select-all" dir="ltr">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-bold text-xs sm:text-[13px] text-[#1c1917] dark:text-regalGold-100 select-all truncate" dir="ltr">
                                 {tester.email}
                               </span>
-                              <span className="text-[10px] px-2 py-0.5 rounded-full font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                جديد بانتظار الإضافة
+                              <span className="text-[10px] px-2 py-0.5 rounded-lg font-bold bg-[#d1fae5] text-[#065f46]">
+                                جديد
                               </span>
                             </div>
-                            <p className="text-[11px] text-slate-400 font-medium mt-0.5">
+                            <p className="text-[11px] text-[#78716c] mt-0.5">
                               {tester.approvedAt
                                 ? `تاريخ القبول: ${new Date(tester.approvedAt).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`
                                 : `تاريخ التسجيل: ${new Date(tester.createdAt).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' })}`}
@@ -2960,12 +3017,12 @@ export default function AdminDashboard({
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             onClick={() => handleTesterAction('reset-status', tester.id)}
                             disabled={testerActionLoading === tester.id}
-                            className="px-3 py-1.5 text-xs text-amber-700 hover:bg-amber-50 rounded-lg font-bold border border-amber-200 transition-colors cursor-pointer"
+                            className="px-2.5 py-1 text-[11px] text-[#92400e] bg-[#fef3c7]/70 hover:bg-[#fef3c7] rounded-lg font-bold transition-colors cursor-pointer"
                             title="إعادة حالة الطلب للانتظار"
                           >
                             إلغاء القبول
@@ -2975,10 +3032,10 @@ export default function AdminDashboard({
                             type="button"
                             onClick={() => handleTesterAction('delete', tester.id)}
                             disabled={testerActionLoading === tester.id}
-                            className="p-1.5 text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                            className="w-7 h-7 text-[#78716c] hover:text-[#b91c1c] hover:bg-[#fee2e2] rounded-lg flex items-center justify-center transition-colors cursor-pointer"
                             title="حذف من القائمة نهائياً"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>
@@ -2988,15 +3045,15 @@ export default function AdminDashboard({
 
                 {/* Collapsible Archive: Exported / Already Added Testers */}
                 {exportedTestersList.length > 0 && (
-                  <div className="border-t border-slate-200 bg-slate-50/60 p-4 sm:p-5">
-                    <div className="flex items-center justify-between gap-3">
+                  <div className="border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 bg-[#faf8f2] dark:bg-obsidian-850 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => setShowExportedTesters(!showExportedTesters)}
-                        className="flex items-center gap-2 text-xs md:text-sm font-black text-slate-700 hover:text-brand-emerald cursor-pointer"
+                        className="flex items-center gap-1.5 text-xs font-bold text-[#1c1917] dark:text-regalGold-100 hover:text-[#065f46] cursor-pointer"
                       >
                         <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${showExportedTesters ? 'rotate-180' : ''}`} />
-                        <span>سجل المختبرين المضافين مسبقاً لـ Google Play ({exportedTestersList.length})</span>
+                        <span>سجل المختبرين المضافين مسبقاً ({exportedTestersList.length})</span>
                       </button>
 
                       <button
@@ -3007,28 +3064,28 @@ export default function AdminDashboard({
                           }
                         }}
                         disabled={testerActionLoading === 'delete-approved'}
-                        className="text-[11px] text-rose-600 hover:text-rose-700 font-bold hover:underline cursor-pointer"
+                        className="text-[11px] text-[#b91c1c] font-bold hover:underline cursor-pointer"
                       >
                         حذف السجل نهائياً
                       </button>
                     </div>
 
                     {showExportedTesters && (
-                      <div className="mt-3 divide-y divide-slate-200/70 bg-white rounded-xl border border-slate-200 overflow-hidden max-h-72 overflow-y-auto">
+                      <div className="mt-2.5 divide-y-[0.5px] divide-[#efeae0] bg-white dark:bg-obsidian-900 rounded-xl border-[0.5px] border-[#e7e0cc] overflow-hidden max-h-64 overflow-y-auto">
                         {filteredExportedTesters.map((tester) => (
-                          <div key={tester.id} className="p-3 sm:p-3.5 flex items-center justify-between gap-3 text-xs">
-                            <div className="flex items-center gap-2.5">
-                              <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0" />
-                              <span className="font-mono text-slate-700 select-all" dir="ltr">{tester.email}</span>
-                              <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                                مضاف لـ Google Play
+                          <div key={tester.id} className="p-2.5 sm:p-3 flex items-center justify-between gap-2.5 text-xs">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#78716c] shrink-0" />
+                              <span className="font-mono text-[#1c1917] dark:text-regalGold-100 select-all truncate" dir="ltr">{tester.email}</span>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-md font-bold bg-[#f5f5f4] text-[#57534e] shrink-0">
+                                مضاف
                               </span>
                             </div>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5 shrink-0">
                               <button
                                 type="button"
                                 onClick={() => handleTesterAction('reset-to-approved', tester.id)}
-                                className="text-[11px] text-emerald-700 hover:underline font-bold cursor-pointer"
+                                className="text-[11px] text-[#065f46] hover:underline font-bold cursor-pointer"
                                 title="إعادة إلى قائمة النسخ إذا أردت نسخه مجدداً"
                               >
                                 إعادة للنسخ
@@ -3036,7 +3093,7 @@ export default function AdminDashboard({
                               <button
                                 type="button"
                                 onClick={() => handleTesterAction('delete', tester.id)}
-                                className="p-1 text-slate-300 hover:text-rose-500 cursor-pointer"
+                                className="p-1 text-[#78716c] hover:text-[#b91c1c] cursor-pointer"
                                 title="حذف نهائي"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -3051,83 +3108,83 @@ export default function AdminDashboard({
               </div>
             </div>
           ) : (
-            <div className="py-20 text-center bg-white rounded-3xl border border-dashed border-slate-200 p-8 shadow-xs">
-              <Shield className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <p className="text-slate-600 font-black text-base">ليس لديك صلاحية للوصول إلى قسم تجربة Google Play</p>
-              <p className="text-slate-400 font-bold text-xs mt-1">هذا القسم متاح للمؤسس ومساعد المؤسس فقط</p>
+            <div className="py-14 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] dark:border-regalGold-500/20 p-6">
+              <Shield className="w-9 h-9 text-[#a8a29e] mx-auto mb-2" />
+              <p className="text-[#1c1917] dark:text-regalGold-100 font-bold text-sm">ليس لديك صلاحية للوصول إلى قسم تجربة Google Play</p>
+              <p className="text-[#78716c] text-xs mt-1">هذا القسم متاح للمؤسس ومساعد المؤسس فقط</p>
             </div>
           )
         ) : activeTab === 'app_update' ? (
           (isCurrentUserFounder || isCurrentUserCoFounder) ? (
-            <div className="space-y-6">
+            <div className="space-y-3.5">
               {/* Header Card */}
-              <div className="bg-white p-6 md:p-8 rounded-[2.5rem] border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-5">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-emerald to-emerald-600 text-white flex items-center justify-center shadow-md shadow-brand-emerald/20 shrink-0">
-                    <Rocket className="w-6 h-6" />
+              <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-[36px] h-[36px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
+                    <Rocket className="w-[18px] h-[18px]" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-lg md:text-xl font-black text-slate-800">نظام إدارة ونشر تحديثات التطبيق (App Update System)</h3>
-                      <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-black border border-amber-200 inline-flex items-center gap-1">
+                      <h3 className="text-[15px] sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100">نظام إدارة ونشر تحديثات التطبيق</h3>
+                      <span className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-300 font-bold inline-flex items-center gap-1">
                         خاص بالمؤسس <Crown className="w-3 h-3" />
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 font-bold mt-0.5">
+                    <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5 truncate">
                       التحكم في إرسال التحديثات لجميع مستخدمي التطبيق وحفظها في Firebase Realtime Database
                     </p>
                   </div>
                 </div>
 
                 {versionControlData.updatedAt && (
-                  <div className="text-left md:text-right text-[11px] text-slate-400 font-bold bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-100">
-                    آخر تحديث منشور: {new Date(versionControlData.updatedAt).toLocaleDateString('ar-EG')} - {new Date(versionControlData.updatedAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+                  <div className="text-[11px] text-[#78716c] bg-[#faf8f2] dark:bg-obsidian-850 px-3 py-1.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 shrink-0">
+                    آخر تحديث: {new Date(versionControlData.updatedAt).toLocaleDateString('ar-EG')} - {new Date(versionControlData.updatedAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
                   </div>
                 )}
               </div>
 
               {/* Status Banner Messages */}
               {publishSuccessMessage && (
-                <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl flex items-center gap-3 font-bold text-sm shadow-xs animate-in fade-in">
-                  <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
+                <div className="p-3 bg-[#d1fae5]/70 border-[0.5px] border-[#a7f3d0] text-[#065f46] rounded-xl flex items-center gap-2.5 font-medium text-xs">
+                  <CheckCircle className="w-4 h-4 shrink-0" />
                   <span>{publishSuccessMessage}</span>
                 </div>
               )}
 
               {publishErrorMessage && (
-                <div className="p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl flex items-center gap-3 font-bold text-sm shadow-xs animate-in fade-in">
-                  <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+                <div className="p-3 bg-[#fee2e2]/70 border-[0.5px] border-[#fecaca] text-[#b91c1c] rounded-xl flex items-center gap-2.5 font-medium text-xs">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{publishErrorMessage}</span>
                 </div>
               )}
 
-              {/* Alert Active Toggle Control Card (Instant Disable/Enable) */}
-              <div className="bg-white p-5 md:p-6 rounded-[2rem] border border-slate-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5">
-                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-inner ${
-                    versionControlData.isUpdateActive ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
+              {/* Alert Active Toggle Control Card */}
+              <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`w-[36px] h-[36px] rounded-[10px] flex items-center justify-center shrink-0 ${
+                    versionControlData.isUpdateActive ? 'bg-[#d1fae5] text-[#065f46]' : 'bg-[#fee2e2] text-[#b91c1c]'
                   }`}>
                     {versionControlData.isUpdateActive ? (
-                      <CheckCircle className="w-6 h-6" />
+                      <CheckCircle className="w-[18px] h-[18px]" />
                     ) : (
-                      <AlertCircle className="w-6 h-6" />
+                      <AlertCircle className="w-[18px] h-[18px]" />
                     )}
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-black text-slate-800 text-sm md:text-base">حالة ظهور تنبيه التحديث للمستخدمين:</span>
-                      <span className={`text-[11px] font-black px-3 py-0.5 rounded-full ${
-                        versionControlData.isUpdateActive 
-                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' 
-                          : 'bg-rose-100 text-rose-800 border border-rose-200'
+                      <span className="font-bold text-[#1c1917] dark:text-regalGold-100 text-[13px] sm:text-sm">حالة ظهور تنبيه التحديث للمستخدمين:</span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg ${
+                        versionControlData.isUpdateActive
+                          ? 'bg-[#d1fae5] text-[#065f46]'
+                          : 'bg-[#fee2e2] text-[#b91c1c]'
                       }`}>
-                        {versionControlData.isUpdateActive ? <span className="inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> التنبيه نشط ويظهر للمستخدمين</span> : <span className="inline-flex items-center gap-1"><XCircle className="w-3.5 h-3.5 shrink-0" /> التنبيه معطل ومخفي عن الجميع</span>}
+                        {versionControlData.isUpdateActive ? <span className="inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3 shrink-0" /> نشط ويظهر للمستخدمين</span> : <span className="inline-flex items-center gap-1"><XCircle className="w-3 h-3 shrink-0" /> معطل ومخفي</span>}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 font-bold mt-1 leading-relaxed">
-                      {versionControlData.isUpdateActive 
-                        ? 'تظهر نافذة BottomSheet التحديث فوراً لأي مستخدم يملك إصداراً أقل من الرقم المنشور.' 
-                        : 'تم إيقاف النافذة بالكامل؛ لن تظهر لأي مستخدم وستختفي فوراً من شاشات المستخدمين المفتوحة أمامهم.'}
+                    <p className="text-xs text-[#78716c] mt-0.5 leading-relaxed">
+                      {versionControlData.isUpdateActive
+                        ? 'تظهر نافذة التحديث فوراً لأي مستخدم يملك إصداراً أقل من الرقم المنشور.'
+                        : 'تم إيقاف النافذة بالكامل؛ لن تظهر لأي مستخدم.'}
                     </p>
                   </div>
                 </div>
@@ -3138,29 +3195,29 @@ export default function AdminDashboard({
                       type="button"
                       disabled={isPublishingUpdate}
                       onClick={() => handleToggleUpdateActive(false)}
-                      className="w-full sm:w-auto px-6 py-3 bg-rose-500 hover:bg-rose-600 text-white rounded-2xl font-black text-xs md:text-sm shadow-md shadow-rose-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
+                      className="w-full sm:w-auto px-4 py-2 bg-[#b91c1c] hover:bg-[#991b1b] text-white rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
-                      <XCircle className="w-4 h-4" /><span>إيقاف ظهور نافذة التحديث</span>
+                      <XCircle className="w-4 h-4" /><span>إيقاف نافذة التحديث</span>
                     </button>
                   ) : (
                     <button
                       type="button"
                       disabled={isPublishingUpdate}
                       onClick={() => handleToggleUpdateActive(true)}
-                      className="w-full sm:w-auto px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-black text-xs md:text-sm shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
+                      className="w-full sm:w-auto px-4 py-2 bg-[#064e3b] hover:bg-[#053e2f] text-white rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
-                      <CheckCircle2 className="w-4 h-4" /><span>تفعيل ظهور نافذة التحديث</span>
+                      <CheckCircle2 className="w-4 h-4" /><span>تفعيل نافذة التحديث</span>
                     </button>
                   )}
                 </div>
               </div>
 
               {/* Update Form Card */}
-              <form onSubmit={handlePublishAppUpdate} className="bg-white p-6 md:p-8 rounded-[2.5rem] border border-slate-200 shadow-sm space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <form onSubmit={handlePublishAppUpdate} className="bg-white dark:bg-obsidian-900 p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   {/* Version Code Input */}
-                  <div className="space-y-2">
-                    <label className="block text-xs md:text-sm font-black text-slate-800">
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-[#1c1917] dark:text-regalGold-100">
                       رقم إصدار الأندرويد الأحدث (latestAndroidVersionCode) <span className="text-rose-500">*</span>
                     </label>
                     <input
@@ -3173,47 +3230,46 @@ export default function AdminDashboard({
                         setVersionControlData({ ...versionControlData, latestAndroidVersionCode: val, latestVersionCode: val });
                       }}
                       onFocus={(e) => e.target.select()}
-                      className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:border-brand-emerald focus:ring-2 focus:ring-brand-emerald/10 outline-hidden font-bold text-slate-800 text-sm transition-all"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46] focus:bg-white outline-hidden font-bold text-[#1c1917] dark:text-regalGold-100 text-sm transition-colors"
                       placeholder="مثال: 2 أو 3 أو 10"
                     />
-                    <p className="text-[11px] text-slate-400 font-bold">
-                      يتم مقارنته حصرياً مع BuildConfig.VERSION_CODE في تطبيق الأندرويد، ولا يؤثر إطلاقاً على مستخدمي الويب.
+                    <p className="text-[11px] text-[#78716c]">
+                      يتم مقارنته حصرياً مع BuildConfig.VERSION_CODE في تطبيق الأندرويد.
                     </p>
                   </div>
 
                   {/* Force Update Toggle Switch */}
-                  <div className="space-y-2">
-                    <label className="block text-xs md:text-sm font-black text-slate-800">
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-[#1c1917] dark:text-regalGold-100">
                       نوع التحديث (إجباري أم اختياري)
                     </label>
-                    <div 
+                    <div
                       onClick={() => setVersionControlData({ ...versionControlData, isForceUpdate: !versionControlData.isForceUpdate })}
-                      className={`p-3 rounded-2xl border flex items-center justify-between cursor-pointer transition-all select-none ${
-                        versionControlData.isForceUpdate 
-                          ? 'bg-rose-50 border-rose-200 text-rose-900' 
-                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                      className={`p-2.5 rounded-xl border-[0.5px] flex items-center justify-between cursor-pointer transition-colors select-none ${
+                        versionControlData.isForceUpdate
+                          ? 'bg-[#fee2e2]/60 border-[#fecaca] text-[#b91c1c]'
+                          : 'bg-[#faf8f2] dark:bg-obsidian-850 border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100'
                       }`}
                     >
                       <div>
-                        <div className="font-black text-sm flex items-center gap-2">
-                          {versionControlData.isForceUpdate ? <AlertTriangle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+                        <div className="font-bold text-xs sm:text-[13px] flex items-center gap-1.5">
+                          {versionControlData.isForceUpdate ? <AlertTriangle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4 text-[#065f46]" />}
                           <span>{versionControlData.isForceUpdate ? 'تحديث إجباري (إلزامي)' : 'تحديث اختياري'}</span>
                         </div>
-                        <p className="text-[11px] opacity-80 font-bold mt-0.5">
-                          {versionControlData.isForceUpdate 
-                            ? 'يمنع المستخدم من إغلاق التنبيه حتى يقوم بالتحديث' 
+                        <p className="text-[11px] opacity-80 mt-0.5">
+                          {versionControlData.isForceUpdate
+                            ? 'يمنع المستخدم من إغلاق التنبيه حتى يقوم بالتحديث'
                             : 'يتيح للمستخدم النقر على "لاحقاً" والاستمرار باللعب'}
                         </p>
                       </div>
 
-                      {/* Switch Pill (Isolated with dir="ltr" to prevent RTL thumb truncation/clipping) */}
-                      <div 
+                      <div
                         dir="ltr"
-                        className={`w-12 h-7 rounded-full p-1 flex items-center transition-colors shrink-0 ${
-                          versionControlData.isForceUpdate ? 'bg-rose-500' : 'bg-slate-300'
+                        className={`w-11 h-6 rounded-xl p-0.5 flex items-center transition-colors shrink-0 ${
+                          versionControlData.isForceUpdate ? 'bg-[#b91c1c]' : 'bg-[#d6d3d1]'
                         }`}
                       >
-                        <div className={`w-5 h-5 rounded-full bg-white shadow-md transition-transform duration-200 ${
+                        <div className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform duration-200 ${
                           versionControlData.isForceUpdate ? 'translate-x-5' : 'translate-x-0'
                         }`} />
                       </div>
@@ -3222,60 +3278,57 @@ export default function AdminDashboard({
                 </div>
 
                 {/* Update Notes Multi-line */}
-                <div className="space-y-2">
-                  <label className="block text-xs md:text-sm font-black text-slate-800">
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-[#1c1917] dark:text-regalGold-100">
                     نص التحديث ("ما الجديد في هذا الإصدار؟") <span className="text-rose-500">*</span>
                   </label>
                   <textarea
-                    rows={5}
+                    rows={4}
                     required
                     value={versionControlData.updateNotes}
                     onChange={(e) => setVersionControlData({ ...versionControlData, updateNotes: e.target.value })}
-                    className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:border-brand-emerald focus:ring-2 focus:ring-brand-emerald/10 outline-hidden font-bold text-slate-800 text-sm transition-all leading-relaxed"
-                    placeholder="مثال:&#10;• ميزة جديدة: نظام التفاعلات الحية أثناء التحدي الجماعي&#10;• تحسين سرعة المزامنة والانتقال بين الأسئلة&#10;• نظام الكؤوس للمراكز الثلاثة الأولى"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46] focus:bg-white outline-hidden font-medium text-[#1c1917] dark:text-regalGold-100 text-sm transition-colors leading-relaxed"
+                    placeholder="مثال:&#10;• ميزة جديدة: نظام التفاعلات الحية أثناء التحدي الجماعي&#10;• تحسين سرعة المزامنة والانتقال بين الأسئلة"
                   />
-                  <p className="text-[11px] text-slate-400 font-bold">
-                    سيظهر هذا النص في نافذة التنبيه المنبثقة ليقرأ المستخدم تفاصيل المميزات والتحسينات الجديدة.
+                  <p className="text-[11px] text-[#78716c]">
+                    سيظهر هذا النص في نافذة التنبيه المنبثقة ليقرأ المستخدم تفاصيل التحسينات الجديدة.
                   </p>
                 </div>
 
                 {/* Google Play Link */}
-                <div className="space-y-2">
-                  <label className="block text-xs md:text-sm font-black text-slate-800">
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-[#1c1917] dark:text-regalGold-100">
                     رابط التطبيق الرسمي على متجر Google Play
                   </label>
                   <input
                     type="url"
                     value={versionControlData.playStoreLink}
                     onChange={(e) => setVersionControlData({ ...versionControlData, playStoreLink: e.target.value })}
-                    className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:border-brand-emerald focus:ring-2 focus:ring-brand-emerald/10 outline-hidden font-bold text-slate-800 text-sm transition-all"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46] focus:bg-white outline-hidden font-medium text-[#1c1917] dark:text-regalGold-100 text-sm transition-colors"
                     placeholder="https://play.google.com/store/apps/details?id=com.mateen.game"
                   />
-                  <p className="text-[11px] text-slate-400 font-bold">
-                    رابط التحميل والتحديث الرسمي الوحيد المعتمد للمستخدمين.
-                  </p>
                 </div>
 
                 {/* Actions */}
-                <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-end gap-3">
+                <div className="pt-3 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 flex flex-col sm:flex-row items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setIsPreviewUpdateModalOpen(true)}
-                    className="w-full sm:w-auto px-6 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl font-black text-xs md:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                    className="w-full sm:w-auto px-4 py-2.5 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] text-[#57534e] dark:text-regalGold-200 hover:bg-[#f5f5f4] rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Eye className="w-4 h-4" />
-                    <span>معاينة نافذة التنبيه للمستخدم</span>
+                    <span>معاينة نافذة التنبيه</span>
                   </button>
 
                   <button
                     type="submit"
                     disabled={isPublishingUpdate}
-                    className="w-full sm:w-auto px-8 py-3.5 bg-gradient-to-r from-brand-emerald to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white rounded-2xl font-black text-xs md:text-sm shadow-lg shadow-brand-emerald/25 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-50"
+                    className="w-full sm:w-auto px-5 py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     {isPublishingUpdate ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>جاري نشر التحديث في Firebase...</span>
+                        <span>جاري نشر التحديث...</span>
                       </>
                     ) : (
                       <>
@@ -3287,114 +3340,80 @@ export default function AdminDashboard({
                 </div>
               </form>
 
-              {/* Preview Modal for Founder (Modern BottomSheet Style) */}
+              {/* Preview Modal for Founder */}
               {isPreviewUpdateModalOpen && (
-                <div 
-                  className="fixed inset-0 z-[1000] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/75 backdrop-blur-md transition-all"
+                <div
+                  className="fixed inset-0 z-[1000] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/65 backdrop-blur-xs transition-all"
                   dir="rtl"
                   onClick={() => setIsPreviewUpdateModalOpen(false)}
                 >
-                  <div 
+                  <div
                     onClick={(e) => e.stopPropagation()}
-                    className="bg-white w-full max-w-md rounded-t-[2.5rem] sm:rounded-[2.5rem] shadow-2xl border-t sm:border border-slate-200/80 p-6 sm:p-8 text-center space-y-4 max-h-[92vh] overflow-y-auto animate-in fade-in slide-in-from-bottom-6 duration-300 relative"
+                    className="bg-white dark:bg-obsidian-900 w-full max-w-md rounded-t-[24px] sm:rounded-[20px] border-t sm:border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-5 text-center space-y-3.5 max-h-[92vh] overflow-y-auto relative"
                   >
-                    {/* Top Drag Handle Indicator */}
-                    <div className="w-12 h-1.5 bg-slate-300/80 rounded-full mx-auto -mt-1 mb-2" />
+                    <div className="w-10 h-1 bg-[#e7e0cc] rounded-full mx-auto mb-1" />
 
-                    {/* Preview Mode Badge */}
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black bg-amber-50 text-amber-700 border border-amber-200/80 mb-1">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-[#fef3c7] text-[#92400e]">
                       <Eye className="w-3 h-3" /><span>وضع المعاينة الحية للمؤسس</span>
                     </div>
 
-                    {/* Modern Rocket Illustration with Ambient Glow */}
-                    <div className="relative mx-auto w-20 h-20 flex items-center justify-center">
-                      <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-emerald-500/30 via-teal-400/20 to-sky-500/20 blur-lg animate-pulse" />
-                      <div className="relative w-20 h-20 rounded-3xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-teal-400 p-0.5 shadow-xl shadow-emerald-500/20 flex items-center justify-center">
-                        <div className="w-full h-full bg-white rounded-[22px] flex items-center justify-center">
-                          <svg className="w-10 h-10 text-emerald-600 transform -rotate-45" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/>
-                            <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/>
-                            <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/>
-                            <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>
-                          </svg>
-                        </div>
-                      </div>
+                    <div className="mx-auto w-14 h-14 rounded-2xl bg-[#d1fae5] text-[#064e3b] flex items-center justify-center">
+                      <Rocket className="w-7 h-7" />
                     </div>
 
-                    {/* Version Badge Pill */}
                     <div>
-                      <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-black bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-800 border border-emerald-200/80 shadow-xs">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-[#faf8f2] border-[0.5px] border-[#e7e0cc] text-[#065f46]">
                         إصدار جديد متوفر v{versionControlData.latestAndroidVersionCode}
                       </span>
                     </div>
 
-                    {/* Title & Subtitle */}
                     <div>
-                      <h3 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                      <h3 className="text-lg font-bold text-[#1c1917] dark:text-regalGold-100">
                         تحديث جديد متاح
                       </h3>
-                      <p className="text-xs text-slate-500 font-bold mt-1">
+                      <p className="text-xs text-[#78716c] mt-0.5">
                         قم بالتحديث الآن للحصول على أفضل تجربة وأحدث الميزات
                       </p>
                     </div>
 
-                    {/* Scrollable Update Notes */}
-                    <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 text-right space-y-1.5 shadow-inner">
-                      <div className="flex items-center gap-1.5 text-xs text-slate-500 font-black">
-                        <svg className="w-3.5 h-3.5 text-emerald-600" viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
-                        </svg>
-                        <span>ما الجديد في هذا التحديث:</span>
-                      </div>
+                    <div className="p-3.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-right space-y-1.5">
+                      <div className="text-xs text-[#065f46] font-bold">ما الجديد في هذا التحديث:</div>
                       <div className="max-h-36 overflow-y-auto pr-1">
-                        <p className="text-xs sm:text-sm text-slate-700 font-bold whitespace-pre-wrap leading-relaxed">
-                          {versionControlData.updateNotes || '• تحسينات شاملة في استقرار الغرف وسرعة التزامن.\n• تجربة لعب أسرع وأكثر مرونة.\n• إصلاحات أمنية وتوافقية عامة.'}
+                        <p className="text-xs text-[#1c1917] dark:text-regalGold-100 whitespace-pre-wrap leading-relaxed">
+                          {versionControlData.updateNotes || '• تحسينات شاملة في استقرار الغرف وسرعة التزامن.\n• تجربة لعب أسرع وأكثر مرونة.'}
                         </p>
                       </div>
                     </div>
 
-                    {/* Action Buttons */}
-                    <div className="space-y-2.5 pt-1">
-                      {/* Primary Button: Official Google Play Store */}
+                    <div className="space-y-2 pt-1">
                       {versionControlData.playStoreLink && (
                         <button
                           type="button"
                           onClick={() => window.open(versionControlData.playStoreLink, '_blank')}
-                          className="w-full py-3.5 px-4 bg-slate-950 hover:bg-slate-900 text-white rounded-2xl font-black text-sm shadow-lg shadow-slate-950/20 transition-all flex items-center justify-center gap-3 cursor-pointer active:scale-98 group border border-slate-800"
+                          className="w-full py-2.5 px-4 bg-[#064e3b] hover:bg-[#053e2f] text-white rounded-xl font-bold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
                         >
-                          {/* Official Google Play Logo */}
-                          <svg className="w-6 h-6 shrink-0 transition-transform group-hover:scale-110" viewBox="0 0 512 512" fill="none">
-                            <path fill="#4285F4" d="M47.7 20.3C44.7 23.4 43 28.1 43 34.2v443.6c0 6.1 1.7 10.8 4.7 13.9l1.6 1.5 248.5-248.5v-5.8L49.3 18.8l-1.6 1.5z"/>
-                            <path fill="#FBBC04" d="M379.8 322.9l-82-82v-5.8l82-82 1.9 1.1 97.2 55.2c27.7 15.7 27.7 41.5 0 57.3l-97.2 55.2-1.9 1z"/>
-                            <path fill="#EA4335" d="M297.8 240.9L47.7 491.7c9.1 9.6 24.1 10.8 40.7 1.4l293.3-166.7-83.9-85.5z"/>
-                            <path fill="#34A853" d="M297.8 271.1l83.9-85.5L88.4 18.9c-16.6-9.4-31.6-8.2-40.7 1.4L297.8 271.1z"/>
-                          </svg>
-                          <div className="flex flex-col text-right leading-tight">
-                            <span className="text-[10px] text-slate-400 font-bold">تحديث رسمي عبر</span>
-                            <span className="text-sm font-black text-white">متجر Google Play</span>
-                          </div>
+                          <span>متجر Google Play</span>
+                          <ExternalLink className="w-4 h-4" />
                         </button>
                       )}
 
-                      {/* Force Update Notice or Later Dismiss Button */}
                       {!versionControlData.isForceUpdate ? (
                         <button
                           type="button"
                           onClick={() => setIsPreviewUpdateModalOpen(false)}
-                          className="w-full py-2.5 text-slate-400 hover:text-slate-600 text-xs font-bold cursor-pointer transition-colors"
+                          className="w-full py-2 text-[#78716c] hover:text-[#1c1917] text-xs font-bold cursor-pointer transition-colors"
                         >
                           إغلاق نافذة المعاينة
                         </button>
                       ) : (
-                        <div className="space-y-2 pt-1">
-                          <div className="bg-rose-50 border border-rose-200/80 rounded-xl py-2 px-3 text-rose-600 text-[11.5px] font-black flex items-center justify-center gap-1.5 shadow-xs">
+                        <div className="space-y-1.5 pt-1">
+                          <div className="bg-[#fee2e2]/70 border-[0.5px] border-[#fecaca] rounded-xl py-2 px-3 text-[#b91c1c] text-[11px] font-bold flex items-center justify-center gap-1.5">
                             <AlertTriangle className="w-3.5 h-3.5 shrink-0" /><span>هذا التحديث إجباري: لن يتمكن المستخدم من إغلاق النافذة.</span>
                           </div>
                           <button
                             type="button"
                             onClick={() => setIsPreviewUpdateModalOpen(false)}
-                            className="w-full py-1.5 text-slate-400 hover:text-slate-600 text-xs font-bold cursor-pointer hover:underline"
+                            className="w-full py-1.5 text-[#78716c] hover:text-[#1c1917] text-xs font-bold cursor-pointer hover:underline"
                           >
                             (إغلاق المعاينة كمسؤول)
                           </button>
@@ -3406,10 +3425,10 @@ export default function AdminDashboard({
               )}
             </div>
           ) : (
-            <div className="py-20 text-center bg-white rounded-3xl border border-dashed border-slate-200 p-8 shadow-xs">
-              <Shield className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <p className="text-slate-600 font-black text-base">ليس لديك صلاحية للوصول إلى نظام تحديثات التطبيق</p>
-              <p className="text-slate-400 font-bold text-xs mt-1">هذا القسم متاح للمؤسس فقط</p>
+            <div className="py-14 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] p-6">
+              <Shield className="w-9 h-9 text-[#a8a29e] mx-auto mb-2" />
+              <p className="text-[#1c1917] font-bold text-sm">ليس لديك صلاحية للوصول إلى نظام تحديثات التطبيق</p>
+              <p className="text-[#78716c] text-xs mt-1">هذا القسم متاح للمؤسس فقط</p>
             </div>
           )
         ) : activeTab === 'reports' ? (
@@ -3418,104 +3437,100 @@ export default function AdminDashboard({
           (isCurrentUserFounder || isCurrentUserCoFounder) ? (
             <NotificationAdmin token={token} isFounder={isCurrentUserFounder} isCoFounder={isCurrentUserCoFounder} />
           ) : (
-            <div className="py-20 text-center bg-white rounded-3xl border border-dashed border-slate-200 p-8 shadow-xs">
-              <Shield className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <p className="text-slate-600 font-black text-base">ليس لديك صلاحية للوصول إلى نظام إرسال التنبيهات</p>
-              <p className="text-slate-400 font-bold text-xs mt-1">هذا القسم متاح للمؤسس ومساعد المؤسس فقط</p>
+            <div className="py-14 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] p-6">
+              <Shield className="w-9 h-9 text-[#a8a29e] mx-auto mb-2" />
+              <p className="text-[#1c1917] font-bold text-sm">ليس لديك صلاحية للوصول إلى نظام إرسال التنبيهات</p>
+              <p className="text-[#78716c] text-xs mt-1">هذا القسم متاح للمؤسس ومساعد المؤسس فقط</p>
             </div>
           )
         ) : activeTab !== 'admins' ? (
           <>
             {/* Founder Alaa's Global Challenge Visibility Control - Collapsible Dropdown */}
             {isFounderAlaa && (
-              <div className="mb-8 rounded-2xl md:rounded-[2rem] bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-white border border-amber-300/40 shadow-sm overflow-hidden transition-all">
-                {/* Header / Dropdown Trigger */}
+              <div className="mb-3.5 rounded-[18px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setIsSettingsDropdownOpen(prev => !prev)}
-                  className="w-full p-4 md:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 text-right hover:bg-amber-500/5 transition-colors cursor-pointer select-none"
+                  className="w-full p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-right hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors cursor-pointer select-none"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-lg shadow-amber-500/20 shrink-0">
-                      <Crown className="w-5 h-5 md:w-6 md:h-6" />
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-[36px] h-[36px] rounded-[10px] bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-400 flex items-center justify-center shrink-0">
+                      <Crown className="w-[18px] h-[18px]" />
                     </div>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base md:text-lg font-black text-slate-800">إدارة ظهور التحديات للعامة</h3>
-                        <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-black border border-amber-200">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h3 className="text-sm sm:text-[15px] font-bold text-[#1c1917] dark:text-regalGold-100">إدارة ظهور التحديات للعامة</h3>
+                        <span className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-300 font-bold">
                           خاص بالمؤسس
                         </span>
                       </div>
-                      <p className="text-[11px] md:text-xs text-slate-500 font-bold mt-0.5">
-                        إخفاء أو إظهار التحديات من الشريط العلوي وشاشات التحدي مع بقاء كافة البيانات المضافة محفوظة
+                      <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 mt-0.5 truncate">
+                        إخفاء أو إظهار التحديات مع بقاء كافة البيانات المضافة محفوظة
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 self-end md:self-auto">
-                    {/* Status Badges */}
-                    <div className="hidden sm:flex items-center gap-1.5 text-[10px] font-black">
-                      <span className={`px-2 py-0.5 rounded-lg border ${localSettings.hideAudioChallenge ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
+                  <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                    <div className="hidden md:flex items-center gap-1 text-[10px] font-bold">
+                      <span className={`px-2 py-0.5 rounded-md ${localSettings.hideAudioChallenge ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'}`}>
                         المتشابهات: {localSettings.hideAudioChallenge ? 'مخفي' : 'ظاهر'}
                       </span>
-                      <span className={`px-2 py-0.5 rounded-lg border ${localSettings.hideCompletionChallenge ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
+                      <span className={`px-2 py-0.5 rounded-md ${localSettings.hideCompletionChallenge ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'}`}>
                         التكملة: {localSettings.hideCompletionChallenge ? 'مخفي' : 'ظاهر'}
                       </span>
-                      <span className={`px-2 py-0.5 rounded-lg border ${localSettings.hideSurahChallenge ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
+                      <span className={`px-2 py-0.5 rounded-md ${localSettings.hideSurahChallenge ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'}`}>
                         السورة: {localSettings.hideSurahChallenge ? 'مخفي' : 'ظاهر'}
                       </span>
-                      <span className={`px-2 py-0.5 rounded-lg border ${localSettings.hideIslamicVideos ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
-                        المكتبة المرئية: {localSettings.hideIslamicVideos ? 'مخفية' : 'ظاهرة'}
+                      <span className={`px-2 py-0.5 rounded-md ${localSettings.hideIslamicVideos ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'}`}>
+                        المرئية: {localSettings.hideIslamicVideos ? 'مخفية' : 'ظاهرة'}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-100/80 hover:bg-amber-100 text-amber-900 text-xs font-black border border-amber-200 shadow-sm transition-all">
-                      <span>{isSettingsDropdownOpen ? 'طي القائمة' : 'تعديل خيارات الظهور'}</span>
+                    <div className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 text-xs font-bold">
+                      <span>{isSettingsDropdownOpen ? 'طي' : 'خيارات الظهور'}</span>
                       <motion.div
                         animate={{ rotate: isSettingsDropdownOpen ? 180 : 0 }}
                         transition={{ duration: 0.2 }}
                       >
-                        <ChevronDown className="w-4 h-4 text-amber-700" />
+                        <ChevronDown className="w-3.5 h-3.5 text-[#78716c]" />
                       </motion.div>
                     </div>
                   </div>
                 </button>
 
-                {/* Dropdown Body */}
                 <AnimatePresence>
                   {isSettingsDropdownOpen && (
                     <motion.div
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: 'auto', opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.25, ease: 'easeInOut' }}
-                      className="border-t border-amber-200/60 p-4 md:p-6 bg-white/70"
+                      transition={{ duration: 0.2 }}
+                      className="border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 p-3.5 bg-[#faf8f2]/50 dark:bg-obsidian-850/40"
                     >
-                      {/* Explanatory Banner */}
-                      <div className="mb-4 p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-900 text-xs font-bold flex items-center justify-between gap-2">
-                        <span className="flex items-start gap-1">
-                          <Lightbulb className="w-3.5 h-3.5 shrink-0 mt-0.5" /> <span><strong>تنبيه المؤسس:</strong> عند إخفاء أي تحدي يختفي فوراً من شاشات التحدي للعامة ومن الشريط العلوي لإدارة المشرفين، وتبقى جميع الأسئلة والتحديات المضافة محفوظة بالكامل في قاعدة البيانات دون أي حذف.</span>
+                      <div className="mb-3 p-2.5 rounded-xl bg-[#fef3c7]/60 dark:bg-regalGold-500/10 border-[0.5px] border-[#e7e0cc] text-[#92400e] dark:text-regalGold-300 text-[11px] flex items-center justify-between gap-2">
+                        <span className="flex items-start gap-1.5">
+                          <Lightbulb className="w-3.5 h-3.5 shrink-0 mt-0.5" /> <span><strong>تنبيه:</strong> عند إخفاء أي تحدي يختفي من الشاشات للعامة وتبقى جميع الأسئلة محفوظة بالكامل.</span>
                         </span>
                         {isUpdatingSettings && (
-                          <div className="flex items-center gap-1.5 text-amber-700 shrink-0">
+                          <div className="flex items-center gap-1 shrink-0">
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             <span>جاري الحفظ...</span>
                           </div>
                         )}
                       </div>
 
-                      {/* Toggles Grid */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                      {/* Compact 4-column Toggles Grid */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                         {/* Audio / Similar Challenge Toggle */}
-                        <div className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
-                          localSettings.hideAudioChallenge 
-                            ? 'bg-red-50/70 border-red-200 text-red-900' 
-                            : 'bg-white border-slate-200 text-slate-800 shadow-sm'
+                        <div className={`p-3 rounded-[14px] border-[0.5px] flex flex-col justify-between gap-2 ${
+                          localSettings.hideAudioChallenge
+                            ? 'bg-[#fee2e2]/40 border-[#fecaca] text-[#b91c1c]'
+                            : 'bg-white dark:bg-obsidian-900 border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100'
                         }`}>
                           <div>
-                            <div className="flex items-center justify-between mb-2">
-                              <span className="text-sm font-black flex items-center gap-2">
-                                <Mic className="w-4 h-4" /> المتشابهات والتحدي الصوتي
+                            <div className="flex items-center justify-between mb-1.5">
+                              <span className="text-xs font-bold flex items-center gap-1.5">
+                                <Mic className="w-3.5 h-3.5" /> المتشابهات
                               </span>
                               <button
                                 type="button"
@@ -3524,20 +3539,20 @@ export default function AdminDashboard({
                                   e.stopPropagation();
                                   handleToggleSetting('hideAudioChallenge', !localSettings.hideAudioChallenge);
                                 }}
-                                className={`w-12 h-6 rounded-full p-1 transition-colors ${
-                                  localSettings.hideAudioChallenge ? 'bg-red-500' : 'bg-brand-emerald'
+                                className={`w-10 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${
+                                  localSettings.hideAudioChallenge ? 'bg-[#b91c1c]' : 'bg-[#064e3b]'
                                 }`}
                               >
                                 <div className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                                  localSettings.hideAudioChallenge ? '-translate-x-6' : 'translate-x-0'
+                                  localSettings.hideAudioChallenge ? '-translate-x-5' : 'translate-x-0'
                                 }`} />
                               </button>
                             </div>
-                            <div className="text-[11px] font-bold mb-3">
+                            <div className="text-[11px]">
                               {localSettings.hideAudioChallenge ? (
-                                <span className="text-red-600 inline-flex items-center gap-1"><XCircle className="w-3.5 h-3.5 shrink-0" /> مخفي من الشريط العلوي والتحديات</span>
+                                <span className="text-[#b91c1c] inline-flex items-center gap-1"><XCircle className="w-3 h-3 shrink-0" /> مخفي عن العامة</span>
                               ) : (
-                                <span className="text-brand-emerald inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> متاح وظاهر للجميع</span>
+                                <span className="text-[#065f46] inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3 shrink-0" /> متاح وظاهر</span>
                               )}
                             </div>
                           </div>
@@ -3548,23 +3563,23 @@ export default function AdminDashboard({
                               resetForm();
                               setActiveTab('STANDARD');
                             }}
-                            className="mt-2 w-full py-1.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black transition-all flex items-center justify-center gap-1.5"
+                            className="w-full py-1.5 px-2.5 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] hover:bg-[#f5f5f4] text-[#1c1917] dark:text-regalGold-100 text-[11px] font-bold transition-colors flex items-center justify-center gap-1 cursor-pointer"
                           >
-                            <BookOpen className="w-3.5 h-3.5" />
-                            <span>إدارة وإضافة الأسئلة</span>
+                            <BookOpen className="w-3 h-3 text-[#065f46]" />
+                            <span>إدارة الأسئلة</span>
                           </button>
                         </div>
 
                         {/* Completion Challenge Toggle */}
-                        <div className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
-                          localSettings.hideCompletionChallenge 
-                            ? 'bg-red-50/70 border-red-200 text-red-900' 
-                            : 'bg-white border-slate-200 text-slate-800 shadow-sm'
+                        <div className={`p-3 rounded-[14px] border-[0.5px] flex flex-col justify-between gap-2 ${
+                          localSettings.hideCompletionChallenge
+                            ? 'bg-[#fee2e2]/40 border-[#fecaca] text-[#b91c1c]'
+                            : 'bg-white dark:bg-obsidian-900 border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100'
                         }`}>
                           <div>
-                            <div className="flex items-center justify-between mb-2">
-                              <span className="text-sm font-black flex items-center gap-2">
-                                <PenLine className="w-4 h-4" /> تحدي إكمال الآية
+                            <div className="flex items-center justify-between mb-1.5">
+                              <span className="text-xs font-bold flex items-center gap-1.5">
+                                <PenLine className="w-3.5 h-3.5" /> إكمال الآية
                               </span>
                               <button
                                 type="button"
@@ -3573,20 +3588,20 @@ export default function AdminDashboard({
                                   e.stopPropagation();
                                   handleToggleSetting('hideCompletionChallenge', !localSettings.hideCompletionChallenge);
                                 }}
-                                className={`w-12 h-6 rounded-full p-1 transition-colors ${
-                                  localSettings.hideCompletionChallenge ? 'bg-red-500' : 'bg-brand-emerald'
+                                className={`w-10 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${
+                                  localSettings.hideCompletionChallenge ? 'bg-[#b91c1c]' : 'bg-[#064e3b]'
                                 }`}
                               >
                                 <div className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                                  localSettings.hideCompletionChallenge ? '-translate-x-6' : 'translate-x-0'
+                                  localSettings.hideCompletionChallenge ? '-translate-x-5' : 'translate-x-0'
                                 }`} />
                               </button>
                             </div>
-                            <div className="text-[11px] font-bold mb-3">
+                            <div className="text-[11px]">
                               {localSettings.hideCompletionChallenge ? (
-                                <span className="text-red-600 inline-flex items-center gap-1"><XCircle className="w-3.5 h-3.5 shrink-0" /> مخفي من الشريط العلوي والتحديات</span>
+                                <span className="text-[#b91c1c] inline-flex items-center gap-1"><XCircle className="w-3 h-3 shrink-0" /> مخفي عن العامة</span>
                               ) : (
-                                <span className="text-brand-emerald inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> متاح وظاهر للجميع</span>
+                                <span className="text-[#065f46] inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3 shrink-0" /> متاح وظاهر</span>
                               )}
                             </div>
                           </div>
@@ -3597,23 +3612,23 @@ export default function AdminDashboard({
                               resetForm();
                               setActiveTab('COMPLETION');
                             }}
-                            className="mt-2 w-full py-1.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black transition-all flex items-center justify-center gap-1.5"
+                            className="w-full py-1.5 px-2.5 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] hover:bg-[#f5f5f4] text-[#1c1917] dark:text-regalGold-100 text-[11px] font-bold transition-colors flex items-center justify-center gap-1 cursor-pointer"
                           >
-                            <Edit2 className="w-3.5 h-3.5" />
-                            <span>إدارة وإضافة الأسئلة</span>
+                            <Edit2 className="w-3 h-3 text-[#92400e]" />
+                            <span>إدارة الأسئلة</span>
                           </button>
                         </div>
 
                         {/* Surah Challenge Toggle */}
-                        <div className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
-                          localSettings.hideSurahChallenge 
-                            ? 'bg-red-50/70 border-red-200 text-red-900' 
-                            : 'bg-white border-slate-200 text-slate-800 shadow-sm'
+                        <div className={`p-3 rounded-[14px] border-[0.5px] flex flex-col justify-between gap-2 ${
+                          localSettings.hideSurahChallenge
+                            ? 'bg-[#fee2e2]/40 border-[#fecaca] text-[#b91c1c]'
+                            : 'bg-white dark:bg-obsidian-900 border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100'
                         }`}>
                           <div>
-                            <div className="flex items-center justify-between mb-2">
-                              <span className="text-sm font-black flex items-center gap-2">
-                                <BookOpen className="w-4 h-4" /> تحدي اسم السورة
+                            <div className="flex items-center justify-between mb-1.5">
+                              <span className="text-xs font-bold flex items-center gap-1.5">
+                                <Hash className="w-3.5 h-3.5" /> اسم السورة
                               </span>
                               <button
                                 type="button"
@@ -3622,20 +3637,20 @@ export default function AdminDashboard({
                                   e.stopPropagation();
                                   handleToggleSetting('hideSurahChallenge', !localSettings.hideSurahChallenge);
                                 }}
-                                className={`w-12 h-6 rounded-full p-1 transition-colors ${
-                                  localSettings.hideSurahChallenge ? 'bg-red-500' : 'bg-brand-emerald'
+                                className={`w-10 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${
+                                  localSettings.hideSurahChallenge ? 'bg-[#b91c1c]' : 'bg-[#064e3b]'
                                 }`}
                               >
                                 <div className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                                  localSettings.hideSurahChallenge ? '-translate-x-6' : 'translate-x-0'
+                                  localSettings.hideSurahChallenge ? '-translate-x-5' : 'translate-x-0'
                                 }`} />
                               </button>
                             </div>
-                            <div className="text-[11px] font-bold mb-3">
+                            <div className="text-[11px]">
                               {localSettings.hideSurahChallenge ? (
-                                <span className="text-red-600 inline-flex items-center gap-1"><XCircle className="w-3.5 h-3.5 shrink-0" /> مخفي من الشريط العلوي والتحديات</span>
+                                <span className="text-[#b91c1c] inline-flex items-center gap-1"><XCircle className="w-3 h-3 shrink-0" /> مخفي عن العامة</span>
                               ) : (
-                                <span className="text-brand-emerald inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> متاح وظاهر للجميع</span>
+                                <span className="text-[#065f46] inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3 shrink-0" /> متاح وظاهر</span>
                               )}
                             </div>
                           </div>
@@ -3646,23 +3661,23 @@ export default function AdminDashboard({
                               resetForm();
                               setActiveTab('SURAH');
                             }}
-                            className="mt-2 w-full py-1.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black transition-all flex items-center justify-center gap-1.5"
+                            className="w-full py-1.5 px-2.5 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] hover:bg-[#f5f5f4] text-[#1c1917] dark:text-regalGold-100 text-[11px] font-bold transition-colors flex items-center justify-center gap-1 cursor-pointer"
                           >
-                            <Hash className="w-3.5 h-3.5" />
-                            <span>إدارة وإضافة الأسئلة</span>
+                            <Hash className="w-3 h-3 text-[#1e3a8a]" />
+                            <span>إدارة الأسئلة</span>
                           </button>
                         </div>
 
                         {/* Islamic Videos Toggle */}
-                        <div className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
-                          localSettings.hideIslamicVideos 
-                            ? 'bg-red-50/70 border-red-200 text-red-900' 
-                            : 'bg-white border-slate-200 text-slate-800 shadow-sm'
+                        <div className={`p-3 rounded-[14px] border-[0.5px] flex flex-col justify-between gap-2 ${
+                          localSettings.hideIslamicVideos
+                            ? 'bg-[#fee2e2]/40 border-[#fecaca] text-[#b91c1c]'
+                            : 'bg-white dark:bg-obsidian-900 border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100'
                         }`}>
                           <div>
-                            <div className="flex items-center justify-between mb-2">
-                              <span className="text-sm font-black flex items-center gap-2">
-                                <Video className="w-4 h-4" /> المكتبة المرئية الإسلامية
+                            <div className="flex items-center justify-between mb-1.5">
+                              <span className="text-xs font-bold flex items-center gap-1.5">
+                                <Video className="w-3.5 h-3.5" /> المكتبة المرئية
                               </span>
                               <button
                                 type="button"
@@ -3671,20 +3686,20 @@ export default function AdminDashboard({
                                   e.stopPropagation();
                                   handleToggleSetting('hideIslamicVideos', !localSettings.hideIslamicVideos);
                                 }}
-                                className={`w-12 h-6 rounded-full p-1 transition-colors ${
-                                  localSettings.hideIslamicVideos ? 'bg-red-500' : 'bg-brand-emerald'
+                                className={`w-10 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${
+                                  localSettings.hideIslamicVideos ? 'bg-[#b91c1c]' : 'bg-[#064e3b]'
                                 }`}
                               >
                                 <div className={`w-4 h-4 rounded-full bg-white transition-transform ${
-                                  localSettings.hideIslamicVideos ? '-translate-x-6' : 'translate-x-0'
+                                  localSettings.hideIslamicVideos ? '-translate-x-5' : 'translate-x-0'
                                 }`} />
                               </button>
                             </div>
-                            <div className="text-[11px] font-bold mb-3">
+                            <div className="text-[11px]">
                               {localSettings.hideIslamicVideos ? (
-                                <span className="text-red-600 inline-flex items-center gap-1"><XCircle className="w-3.5 h-3.5 shrink-0" /> مخفية من الصفحة الرئيسية والمكتبة</span>
+                                <span className="text-[#b91c1c] inline-flex items-center gap-1"><XCircle className="w-3 h-3 shrink-0" /> مخفية عن العامة</span>
                               ) : (
-                                <span className="text-brand-emerald inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> متاحة وظاهرة للجميع</span>
+                                <span className="text-[#065f46] inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3 shrink-0" /> متاحة وظاهرة</span>
                               )}
                             </div>
                           </div>
@@ -3695,23 +3710,22 @@ export default function AdminDashboard({
                               resetForm();
                               setActiveTab('videos');
                             }}
-                            className="mt-2 w-full py-1.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black transition-all flex items-center justify-center gap-1.5"
+                            className="w-full py-1.5 px-2.5 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] hover:bg-[#f5f5f4] text-[#1c1917] dark:text-regalGold-100 text-[11px] font-bold transition-colors flex items-center justify-center gap-1 cursor-pointer"
                           >
-                            <Video className="w-3.5 h-3.5" />
-                            <span>إدارة الفيديوهات المرئية</span>
+                            <Video className="w-3 h-3 text-[#9a3412]" />
+                            <span>إدارة الفيديوهات</span>
                           </button>
                         </div>
                       </div>
 
-                      {/* Collapse Button */}
-                      <div className="mt-4 pt-3 border-t border-amber-200/40 flex justify-center">
+                      <div className="mt-3 pt-2.5 border-t-[0.5px] border-[#efeae0] flex justify-center">
                         <button
                           type="button"
                           onClick={() => setIsSettingsDropdownOpen(false)}
-                          className="px-4 py-1.5 rounded-xl bg-amber-100/60 hover:bg-amber-100 text-amber-800 text-xs font-black transition-all flex items-center gap-1.5"
+                          className="px-3.5 py-1 rounded-xl bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] text-[#57534e] text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer"
                         >
                           <ChevronUp className="w-3.5 h-3.5" />
-                          <span>إغلاق القائمة المنسدلة</span>
+                          <span>طي القائمة</span>
                         </button>
                       </div>
                     </motion.div>
@@ -3721,26 +3735,26 @@ export default function AdminDashboard({
             )}
 
             {activeTab === 'videos' ? (
-              <div className="space-y-6">
+              <div className="space-y-3.5">
                 {/* Videos Header Card */}
-                <div className="bg-white p-6 md:p-8 rounded-[2.5rem] border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-5">
-                  <div className="flex items-center gap-3.5">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#0D6E52] to-[#043325] text-white flex items-center justify-center shadow-lg shadow-emerald-900/20 shrink-0">
-                      <Video className="w-6 h-6" />
+                <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-[36px] h-[36px] rounded-[10px] bg-[#ffedd5] dark:bg-orange-500/15 text-[#9a3412] dark:text-orange-300 flex items-center justify-center shrink-0">
+                      <Video className="w-[18px] h-[18px]" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-lg md:text-xl font-black text-slate-800">إدارة المكتبة المرئية الإسلامية</h3>
-                        <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-black border ${
-                          localSettings.hideIslamicVideos 
-                            ? 'bg-red-50 text-red-700 border-red-200' 
-                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        <h3 className="text-[15px] sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100">إدارة المكتبة المرئية الإسلامية</h3>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-lg font-bold ${
+                          localSettings.hideIslamicVideos
+                            ? 'bg-[#fee2e2] text-[#b91c1c]'
+                            : 'bg-[#d1fae5] text-[#065f46]'
                         }`}>
-                          {localSettings.hideIslamicVideos ? <span className="inline-flex items-center gap-1"><Lock className="w-3.5 h-3.5 shrink-0" /> مخفية حالياً عن المستخدمين</span> : <span className="inline-flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> معروضة ونشطة للمستخدمين</span>}
+                          {localSettings.hideIslamicVideos ? <span className="inline-flex items-center gap-1"><Lock className="w-3 h-3 shrink-0" /> مخفية</span> : <span className="inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3 shrink-0" /> معروضة</span>}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-400 font-bold mt-0.5">
-                        استعراض وتصنيف وإدارة المقاطع الدعوية والشروحات الفقهية والحديثية
+                      <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5 truncate">
+                        استعراض وتصنيف المقاطع الدعوية والشروحات الفقهية والحديثية
                       </p>
                     </div>
                   </div>
@@ -3750,47 +3764,47 @@ export default function AdminDashboard({
                       type="button"
                       disabled={isUpdatingSettings}
                       onClick={() => handleToggleSetting('hideIslamicVideos', !localSettings.hideIslamicVideos)}
-                      className={`px-5 py-3 rounded-2xl font-black text-xs md:text-sm transition-all flex items-center gap-2 shadow-sm cursor-pointer ${
+                      className={`px-3.5 py-2 rounded-xl font-bold text-xs transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 ${
                         localSettings.hideIslamicVideos
-                          ? 'bg-brand-emerald text-white hover:bg-brand-emerald/90'
-                          : 'bg-red-50 text-red-700 hover:bg-red-100 border border-red-200'
+                          ? 'bg-[#064e3b] text-white hover:bg-[#053e2f]'
+                          : 'bg-[#fee2e2]/70 text-[#b91c1c] hover:bg-[#fee2e2] border-[0.5px] border-[#fecaca]'
                       }`}
                     >
-                      {localSettings.hideIslamicVideos ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                      <span>{localSettings.hideIslamicVideos ? 'إظهار المكتبة للمستخدمين' : 'إخفاء المكتبة عن المستخدمين'}</span>
+                      {localSettings.hideIslamicVideos ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                      <span>{localSettings.hideIslamicVideos ? 'إظهار المكتبة' : 'إخفاء المكتبة'}</span>
                     </button>
                   )}
                 </div>
 
                 {/* Categories & Search */}
-                <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
-                  <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
+                <div className="bg-white dark:bg-obsidian-900 p-3 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
                     <div className="relative w-full sm:w-80">
-                      <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Search className="w-4 h-4 text-[#78716c] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="text"
                         value={videoAdminSearch}
                         onChange={(e) => setVideoAdminSearch(e.target.value)}
                         placeholder="ابحث بالعنوان أو اسم الشيخ..."
-                        className="w-full pr-10 pl-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold outline-none focus:border-brand-emerald focus:bg-white transition-all"
+                        className="w-full pr-9 pl-3 py-2 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs font-medium outline-none focus:border-[#065f46] focus:bg-white transition-colors"
                       />
                     </div>
-                    <span className="text-xs font-bold text-slate-400">
-                      المقاطع المعروضة: {filteredAdminVideos.length} من أصل {INITIAL_ISLAMIC_VIDEOS.length} مقطع
+                    <span className="text-[11px] text-[#78716c]">
+                      المقاطع المعروضة: {filteredAdminVideos.length} من {INITIAL_ISLAMIC_VIDEOS.length}
                     </span>
                   </div>
 
                   {/* Category Pills */}
-                  <div className="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar">
+                  <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
                     {VIDEO_CATEGORIES.map((cat) => (
                       <button
                         key={cat.id}
                         type="button"
                         onClick={() => setVideoAdminCategory(cat.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all whitespace-nowrap border cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap border-[0.5px] cursor-pointer shrink-0 ${
                           videoAdminCategory === cat.id
-                            ? 'bg-brand-emerald text-white border-brand-emerald shadow-xs'
-                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                            ? 'bg-[#064e3b] text-white border-[#064e3b]'
+                            : 'bg-[#faf8f2] dark:bg-obsidian-850 text-[#57534e] dark:text-regalGold-200 border-[#e7e0cc] dark:border-regalGold-500/20 hover:bg-[#f5f5f4]'
                         }`}
                       >
                         {cat.name}
@@ -3800,11 +3814,11 @@ export default function AdminDashboard({
                 </div>
 
                 {/* Videos List Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                   {filteredAdminVideos.map((video) => (
                     <div
                       key={video.id}
-                      className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
+                      className="bg-white dark:bg-obsidian-900 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden flex flex-col justify-between"
                     >
                       <div className="relative aspect-video bg-slate-900 group">
                         <img
@@ -3818,42 +3832,42 @@ export default function AdminDashboard({
                             href={`https://www.youtube.com/watch?v=${video.youtubeId}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="w-10 h-10 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg hover:scale-110 transition-transform"
+                            className="w-9 h-9 rounded-full bg-[#b91c1c] text-white flex items-center justify-center hover:scale-105 transition-transform"
                             title="مشاهدة على يوتيوب"
                           >
-                            <Play className="w-5 h-5 fill-current ml-0.5" />
+                            <Play className="w-4 h-4 fill-current ml-0.5" />
                           </a>
                         </div>
-                        <span className="absolute bottom-2 left-2 bg-black/80 text-white text-[10px] font-bold px-2 py-0.5 rounded">
+                        <span className="absolute bottom-2 left-2 bg-black/75 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">
                           {video.duration}
                         </span>
-                        <span className="absolute top-2 right-2 bg-brand-emerald text-white text-[10px] font-black px-2 py-0.5 rounded-md shadow-xs">
+                        <span className="absolute top-2 right-2 bg-[#064e3b] text-white text-[10px] font-bold px-2 py-0.5 rounded-md">
                           {video.categoryLabel}
                         </span>
                       </div>
 
-                      <div className="p-4 flex-1 flex flex-col justify-between">
+                      <div className="p-3 flex-1 flex flex-col justify-between">
                         <div>
-                          <h4 className="font-black text-sm text-slate-800 line-clamp-2 mb-1.5 leading-snug">
+                          <h4 className="font-bold text-[13px] text-[#1c1917] dark:text-regalGold-100 line-clamp-2 mb-1 leading-snug">
                             {video.title}
                           </h4>
-                          <p className="text-xs text-brand-emerald font-bold mb-2">
+                          <p className="text-[11px] text-[#065f46] dark:text-holyEmerald-400 font-medium mb-1">
                             الشيخ: {video.sheikh}
                           </p>
                           {video.description && (
-                            <p className="text-[11px] text-slate-400 font-medium line-clamp-2 leading-relaxed">
+                            <p className="text-[11px] text-[#78716c] line-clamp-2 leading-relaxed">
                               {video.description}
                             </p>
                           )}
                         </div>
 
-                        <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-slate-500">
-                          <span className="text-[10px] text-slate-400">معتمد في بنك الفيديوهات</span>
+                        <div className="mt-2.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 flex items-center justify-between text-[11px]">
+                          <span className="text-[10px] text-[#78716c]">معتمد</span>
                           <a
                             href={`https://www.youtube.com/watch?v=${video.youtubeId}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-brand-emerald hover:underline flex items-center gap-1 text-[11px]"
+                            className="text-[#065f46] dark:text-holyEmerald-400 hover:underline font-bold flex items-center gap-1"
                           >
                             <span>فتح الرابط</span>
                             <ExternalLink className="w-3 h-3" />
@@ -3871,79 +3885,91 @@ export default function AdminDashboard({
             <AnimatePresence>
               {isAdding && (
                 <motion.div
-                  initial={{ opacity: 0, y: -20 }}
+                  initial={{ opacity: 0, y: -12 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -20 }}
-                  className="bg-white rounded-[3rem] shadow-2xl border border-slate-200 mb-10 overflow-hidden"
+                  exit={{ opacity: 0, y: -12 }}
+                  className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 shadow-sm mb-6 overflow-hidden"
                 >
-                  <div className="p-8 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
-                    <div className="flex items-center gap-6">
-                      <button 
+                  <div className="px-4 sm:px-6 py-4 border-b border-[#efeae0] dark:border-regalGold-500/15 bg-[#faf8f2] dark:bg-obsidian-850 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <button
+                        type="button"
                         onClick={resetForm}
-                        className="flex items-center gap-2 text-slate-500 hover:text-brand-emerald transition-all py-2 font-bold text-sm group"
+                        className="flex items-center gap-1.5 text-[#78716c] dark:text-regalGold-200/70 hover:text-[#064e3b] dark:hover:text-regalGold-200 transition-colors py-1 font-bold text-xs shrink-0 group"
                       >
-                        <ArrowRight className="w-5 h-5 transition-transform group-hover:translate-x-1" />
+                        <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
                         <span>رجوع</span>
                       </button>
-                      <div className="w-px h-6 bg-slate-200" />
-                      <h3 className="text-xl font-black text-slate-800 flex items-center gap-3">
-                        <Edit2 className="w-5 h-5 text-brand-emerald" />
-                        {editingId ? 'تعديل التحدي' : `إضافة تحدي ${type === 'STANDARD' ? 'متشابهات' : type === 'COMPLETION' ? 'تكملة آية' : 'اسم سورة'}`}
+                      <div className="w-px h-5 bg-[#e7e0cc] dark:bg-regalGold-500/20 shrink-0" />
+                      <h3 className="text-sm sm:text-base font-black text-[#1c1917] dark:text-regalGold-100 flex items-center gap-2 truncate">
+                        <span className="w-[30px] h-[30px] rounded-[9px] bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 flex items-center justify-center shrink-0">
+                          <Edit2 className="w-4 h-4" />
+                        </span>
+                        <span className="truncate">
+                          {editingId ? 'تعديل التحدي' : `إضافة تحدي ${type === 'STANDARD' ? 'متشابهات' : type === 'COMPLETION' ? 'تكملة آية' : 'اسم سورة'}`}
+                        </span>
                       </h3>
                     </div>
-                    <button onClick={resetForm} className="p-2 hover:bg-slate-200 rounded-full transition-all"><X className="w-5 h-5 text-slate-400" /></button>
+                    <button
+                      type="button"
+                      onClick={resetForm}
+                      className="w-8 h-8 rounded-[10px] text-[#78716c] hover:text-[#1c1917] dark:hover:text-regalGold-100 hover:bg-white dark:hover:bg-obsidian-900 flex items-center justify-center transition-colors shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
 
-                  <div className="p-8 space-y-10">
-                    
-
-
+                  <div className="p-4 sm:p-6 space-y-6">
                     {/* STANDARD FORM (Mutashabihat) */}
                     {type === 'STANDARD' && (
-                      <div className="space-y-6">
-                        <div className="grid grid-cols-1 md:grid-cols-[1fr,auto] gap-4 mb-6">
-                          <div className="relative">
-                            <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 mr-2 tracking-widest">الكلمة المفتاحية (بداية الآيات)</label>
+                      <div className="space-y-5">
+                        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3">
+                          <div>
+                            <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mb-1.5 mr-1">
+                              الكلمة المفتاحية (بداية الآيات)
+                            </label>
                             <input
                               type="text"
                               value={keyword}
                               onChange={(e) => setKeyword(e.target.value)}
                               placeholder="مثل: يا أيها الذين آمنوا"
-                              className="w-full px-6 py-4 rounded-2xl bg-slate-100/50 border-2 border-transparent focus:border-brand-emerald outline-none font-bold text-lg transition-all"
+                              className="w-full px-3.5 py-2.5 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46] focus:bg-white dark:focus:bg-obsidian-900 outline-none font-bold text-sm text-[#1c1917] dark:text-regalGold-100 transition-colors"
                             />
                           </div>
                           <div className="flex items-end">
-                            <button 
+                            <button
+                              type="button"
                               onClick={handleFetchMatches}
                               disabled={!keyword.trim() || isSearching}
-                              className="h-[60px] px-8 bg-brand-gold text-brand-emerald rounded-2xl font-black shadow-lg hover:-translate-y-1 transition-all disabled:opacity-50 flex items-center gap-3"
+                              className="w-full sm:w-auto h-[42px] px-4 bg-[#fef3c7] text-[#92400e] border-[0.5px] border-[#fde68a] dark:bg-regalGold-500/20 dark:text-regalGold-200 dark:border-regalGold-500/30 rounded-[12px] font-extrabold text-xs hover:brightness-95 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                             >
-                              {isSearching ? <div className="w-4 h-4 border-2 border-brand-emerald border-t-transparent rounded-full animate-spin" /> : <Sparkles className="w-5 h-5" />}
-                              بحث عن تطابقات
+                              {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                              <span>بحث عن تطابقات</span>
                             </button>
                           </div>
                         </div>
 
                         {suggestions.length > 0 && (
-                          <motion.div 
+                          <motion.div
                             initial={{ opacity: 0, height: 0 }}
                             animate={{ opacity: 1, height: 'auto' }}
-                            className="bg-brand-emerald/5 border border-brand-emerald/10 rounded-2xl p-6"
+                            className="bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[14px] p-4"
                           >
-                            <h4 className="text-sm font-black text-brand-emerald mb-4 flex items-center gap-2">
-                              <List className="w-4 h-4" />
+                            <h4 className="text-xs font-extrabold text-[#065f46] dark:text-holyEmerald-300 mb-3 flex items-center gap-2">
+                              <List className="w-3.5 h-3.5" />
                               اقتراحات من المصحف الشريف ({suggestions.length})
                             </h4>
-                            <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto pr-2 custom-scrollbar">
+                            <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto pr-1 custom-scrollbar">
                               {suggestions.map((s, idx) => (
                                 <button
+                                  type="button"
                                   key={idx}
                                   onClick={() => addSuggestion(s)}
                                   disabled={verses.some(v => v.text === s.text)}
-                                  className="px-4 py-2 bg-white border border-brand-emerald/20 text-slate-700 rounded-xl text-xs font-bold hover:bg-brand-emerald hover:text-white transition-all disabled:opacity-40 quran-text text-right"
+                                  className="px-3 py-2 bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 rounded-[10px] text-xs font-bold hover:border-[#064e3b] hover:bg-[#064e3b] hover:text-white transition-all disabled:opacity-40 quran-text text-right"
                                 >
-                                  <div className="font-bold mb-1 truncate max-w-[200px]">{s.text}</div>
-                                  <div className="text-[10px] opacity-60">
+                                  <div className="font-bold mb-0.5 truncate max-w-[200px]">{s.text}</div>
+                                  <div className="text-[10px] opacity-65">
                                     {s.occurrences.map(o => `${o.surah} (${o.verseNumber})`).join('، ')}
                                   </div>
                                 </button>
@@ -3951,78 +3977,81 @@ export default function AdminDashboard({
                             </div>
                           </motion.div>
                         )}
-                        
+
                         {/* Verses List */}
-                        <div className="space-y-6 pt-6 border-t border-slate-100">
-                          <div className="flex items-center justify-between px-2">
-                            <h4 className="text-sm font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                              <BookOpen className="w-4 h-4" />
-                              الآيات المضافة ({verses.length})
+                        <div className="space-y-4 pt-4 border-t border-[#efeae0] dark:border-regalGold-500/15">
+                          <div className="flex items-center justify-between px-1">
+                            <h4 className="text-xs font-extrabold text-[#78716c] dark:text-regalGold-200/70 flex items-center gap-1.5">
+                              <BookOpen className="w-3.5 h-3.5" />
+                              <span>الآيات المضافة ({verses.length})</span>
                             </h4>
-                            <button 
+                            <button
+                              type="button"
                               onClick={addManualVerse}
-                              className="text-xs font-black text-brand-emerald hover:underline flex items-center gap-1"
+                              className="text-xs font-extrabold text-[#064e3b] dark:text-holyEmerald-300 hover:underline flex items-center gap-1"
                             >
-                              <Plus className="w-3 h-3" />
-                              إضافة آية يدوياً
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>إضافة آية يدوياً</span>
                             </button>
                           </div>
 
-                          <div className="space-y-4">
+                          <div className="space-y-3">
                             <AnimatePresence>
                               {verses.map((v, idx) => (
                                 <motion.div
                                   key={v.id}
                                   layout
-                                  initial={{ opacity: 0, x: -10 }}
+                                  initial={{ opacity: 0, x: -8 }}
                                   animate={{ opacity: 1, x: 0 }}
-                                  exit={{ opacity: 0, x: 10 }}
-                                  className="bg-slate-50 p-6 rounded-3xl border border-slate-100 group relative"
+                                  exit={{ opacity: 0, x: 8 }}
+                                  className="bg-[#faf8f2] dark:bg-obsidian-850 p-3.5 sm:p-4 rounded-[14px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 group relative"
                                 >
-                                  <button 
+                                  <button
+                                    type="button"
                                     onClick={() => removeVerse(v.id)}
-                                    className="absolute -top-2 -left-2 w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 transition-all active:scale-95"
+                                    className="w-7 h-7 bg-[#fee2e2] text-[#b91c1c] border-[0.5px] border-[#fecaca] rounded-[8px] flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 transition-all active:scale-95 absolute top-2.5 left-2.5"
+                                    title="حذف الآية"
                                   >
-                                    <Trash2 className="w-4 h-4" />
+                                    <Trash2 className="w-3.5 h-3.5" />
                                   </button>
 
-                                  <div className="grid grid-cols-1 lg:grid-cols-[1fr,200px,100px] gap-4">
+                                  <div className="grid grid-cols-1 lg:grid-cols-[1fr_180px_90px] gap-3">
                                     <div>
-                                        <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 mr-2">نص الآية</label>
-                                        <textarea
-                                          value={v.text}
-                                          onChange={(e) => handleVerseChange(idx, 'text', e.target.value)}
-                                          className="w-full h-24 px-4 py-3 rounded-xl bg-white border border-slate-200 outline-none focus:border-brand-emerald transition-all quran-text text-lg"
-                                        />
+                                      <label className="block text-[10px] font-bold text-[#78716c] dark:text-regalGold-200/70 mb-1">نص الآية</label>
+                                      <textarea
+                                        value={v.text}
+                                        onChange={(e) => handleVerseChange(idx, 'text', e.target.value)}
+                                        className="w-full h-20 px-3 py-2 rounded-[10px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 outline-none focus:border-[#065f46] transition-colors quran-text text-sm text-[#1c1917] dark:text-regalGold-100"
+                                      />
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 mr-2">اسم السورة</label>
-                                        <input
-                                          type="text"
-                                          value={v.surah}
-                                          onChange={(e) => handleVerseChange(idx, 'surah', e.target.value)}
-                                          className="w-full px-4 py-3 rounded-xl bg-white border border-slate-200 outline-none focus:border-brand-emerald transition-all font-bold"
-                                        />
+                                      <label className="block text-[10px] font-bold text-[#78716c] dark:text-regalGold-200/70 mb-1">اسم السورة</label>
+                                      <input
+                                        type="text"
+                                        value={v.surah}
+                                        onChange={(e) => handleVerseChange(idx, 'surah', e.target.value)}
+                                        className="w-full px-3 py-2 rounded-[10px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 outline-none focus:border-[#065f46] transition-colors font-bold text-xs text-[#1c1917] dark:text-regalGold-100"
+                                      />
                                     </div>
                                     <div>
-                                        <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 mr-2">الرقم</label>
-                                        <input
-                                          type="number"
-                                          value={v.number}
-                                          onChange={(e) => handleVerseChange(idx, 'number', parseInt(e.target.value) || 0)}
-                                          onFocus={(e) => e.target.select()}
-                                          className="w-full px-4 py-3 rounded-xl bg-white border border-slate-200 outline-none focus:border-brand-emerald transition-all font-black tabular-nums"
-                                        />
+                                      <label className="block text-[10px] font-bold text-[#78716c] dark:text-regalGold-200/70 mb-1">الرقم</label>
+                                      <input
+                                        type="number"
+                                        value={v.number}
+                                        onChange={(e) => handleVerseChange(idx, 'number', parseInt(e.target.value) || 0)}
+                                        onFocus={(e) => e.target.select()}
+                                        className="w-full px-3 py-2 rounded-[10px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 outline-none focus:border-[#065f46] transition-colors font-black text-xs tabular-nums text-[#1c1917] dark:text-regalGold-100"
+                                      />
                                     </div>
                                   </div>
                                 </motion.div>
                               ))}
                             </AnimatePresence>
-                            
+
                             {verses.length === 0 && (
-                              <div className="py-12 text-center bg-slate-50 border-2 border-dashed border-slate-200 rounded-3xl">
-                                <AlertCircle className="w-10 h-10 text-slate-200 mx-auto mb-3" />
-                                <p className="text-slate-400 font-bold">لم يتم إضافة أي آيات بعد</p>
+                              <div className="py-8 text-center bg-[#faf8f2] dark:bg-obsidian-850 border border-dashed border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[14px]">
+                                <AlertCircle className="w-8 h-8 text-[#a8a29e] mx-auto mb-2" />
+                                <p className="text-[#78716c] dark:text-regalGold-200/70 font-bold text-xs">لم يتم إضافة أي آيات بعد</p>
                               </div>
                             )}
                           </div>
@@ -4030,50 +4059,57 @@ export default function AdminDashboard({
                       </div>
                     )}
 
-
-
                     {/* COMPLETION FORM */}
                     {type === 'COMPLETION' && (
-                      <div className="bg-brand-emerald/5 border border-brand-emerald/10 p-6 rounded-3xl space-y-6">
-                        <h4 className="text-sm font-black text-brand-emerald uppercase tracking-widest mb-4">نموذج تكملة الآية</h4>
-                        
+                      <div className="bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-4 sm:p-5 rounded-[16px] space-y-5">
+                        <h4 className="text-xs font-black text-[#065f46] dark:text-holyEmerald-300 flex items-center gap-1.5">
+                          <BookOpen className="w-3.5 h-3.5" />
+                          <span>نموذج تكملة الآية</span>
+                        </h4>
+
                         {/* Search Ayah Tool */}
-                        <div className="bg-white p-6 rounded-3xl border-2 border-slate-100 space-y-4">
-                          <label className="block text-[10px] font-black text-slate-400 uppercase mr-2 tracking-widest">البحث السريع في القرآن (اختياري)</label>
-                          <div className="flex gap-3">
+                        <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[14px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-3">
+                          <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">
+                            البحث السريع في القرآن (اختياري)
+                          </label>
+                          <div className="flex gap-2">
                             <div className="relative flex-1">
-                              <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                              <Search className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#a8a29e]" />
                               <input
                                 type="text"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="ابحث عن آية..."
-                                className="w-full pl-6 pr-12 py-4 rounded-2xl bg-slate-50 border-2 border-transparent focus:border-brand-emerald focus:bg-white outline-none font-bold text-lg transition-all"
+                                className="w-full pl-3 pr-10 py-2.5 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46] focus:bg-white dark:focus:bg-obsidian-900 outline-none font-bold text-sm text-[#1c1917] dark:text-regalGold-100 transition-colors"
                               />
                             </div>
-                            <button 
+                            <button
+                              type="button"
                               onClick={handleSearchCompletionAyahs}
                               disabled={!searchQuery.trim() || isSearching}
-                              className="px-8 bg-brand-emerald text-white rounded-2xl font-black shadow-lg hover:bg-brand-emerald/90 transition-all disabled:opacity-50 flex items-center gap-2"
+                              className="px-4 py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[12px] font-bold text-xs transition-all disabled:opacity-50 flex items-center gap-1.5 shrink-0"
                             >
-                              {isSearching ? <Loader2 className="w-5 h-5 animate-spin" /> : <Sparkles className="w-5 h-5" />}
+                              {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
                               <span>بحث</span>
                             </button>
                           </div>
 
                           {suggestions.length > 0 && type === 'COMPLETION' && (
-                            <div className="pt-4 border-t border-slate-50">
-                              <h5 className="text-[10px] font-black text-brand-emerald uppercase mb-3 mr-2">نتائج البحث ({suggestions.length}) - اضغط للإكمال التلقائي</h5>
-                              <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto pr-2 custom-scrollbar">
+                            <div className="pt-3 border-t border-[#efeae0] dark:border-regalGold-500/15">
+                              <h5 className="text-[11px] font-extrabold text-[#065f46] dark:text-holyEmerald-300 mb-2">
+                                نتائج البحث ({suggestions.length}) - اضغط للإكمال التلقائي
+                              </h5>
+                              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1 custom-scrollbar">
                                 {suggestions.map((s, idx) => (
                                   <button
+                                    type="button"
                                     key={idx}
                                     onClick={() => {
                                       setKeyword(s.text);
                                       setSuggestions([]);
                                       setSearchQuery('');
                                     }}
-                                    className="px-4 py-2 bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:border-brand-emerald hover:text-brand-emerald transition-all quran-text text-right"
+                                    className="px-3 py-1.5 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 rounded-[10px] text-xs font-bold hover:border-[#065f46] hover:text-[#065f46] transition-colors quran-text text-right"
                                   >
                                     {s.text}
                                   </button>
@@ -4083,26 +4119,26 @@ export default function AdminDashboard({
                           )}
                         </div>
 
-                        <div className="space-y-4">
-                          <label className="block text-[10px] font-black text-slate-500 uppercase mr-2 tracking-widest">نص بداية الآية</label>
+                        <div className="space-y-1.5">
+                          <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">نص بداية الآية</label>
                           <textarea
                             value={keyword}
                             onChange={(e) => setKeyword(e.target.value)}
                             placeholder="نص الآية الذي سيظهر للمستخدم..."
-                            className="w-full px-6 py-4 h-24 rounded-2xl bg-white border-2 border-slate-200 focus:border-brand-emerald outline-none font-bold text-lg quran-text"
+                            className="w-full px-3.5 py-2.5 h-24 rounded-[12px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46] outline-none font-bold text-sm text-[#1c1917] dark:text-regalGold-100 quran-text transition-colors"
                           />
                         </div>
 
                         {/* Difficulty Level Selector */}
-                        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-2.5">
-                          <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                        <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[14px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-2.5">
+                          <label className="block text-xs font-black text-[#1c1917] dark:text-regalGold-100">
                             مستوى الصعوبة
                           </label>
-                          <div className="grid grid-cols-3 gap-3">
+                          <div className="grid grid-cols-3 gap-2">
                             {[
-                              { id: 'easy', label: 'سهل', desc: 'آيات مشهورة وسهلة', activeClass: 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-xs ring-2 ring-emerald-500/10' },
-                              { id: 'medium', label: 'متوسط', desc: 'متوسطة الصعوبة', activeClass: 'border-amber-500 bg-amber-50 text-amber-800 shadow-xs ring-2 ring-amber-500/10' },
-                              { id: 'hard', label: 'صعب', desc: 'متشابهات دقيقة', activeClass: 'border-rose-500 bg-rose-50 text-rose-800 shadow-xs ring-2 ring-rose-500/10' }
+                              { id: 'easy', label: 'سهل', desc: 'آيات مشهورة وسهلة', activeClass: 'border-[#065f46] bg-[#d1fae5]/70 text-[#065f46] dark:bg-holyEmerald-500/20 dark:text-holyEmerald-200' },
+                              { id: 'medium', label: 'متوسط', desc: 'متوسطة الصعوبة', activeClass: 'border-[#92400e] bg-[#fef3c7]/80 text-[#92400e] dark:bg-amber-500/20 dark:text-amber-200' },
+                              { id: 'hard', label: 'صعب', desc: 'متشابهات دقيقة', activeClass: 'border-[#b91c1c] bg-[#fee2e2]/80 text-[#b91c1c] dark:bg-rose-500/20 dark:text-rose-200' }
                             ].map((diff) => {
                               const isSelected = level === diff.id || (!level && diff.id === 'medium');
                               return (
@@ -4110,14 +4146,14 @@ export default function AdminDashboard({
                                   key={diff.id}
                                   type="button"
                                   onClick={() => setLevel(diff.id)}
-                                  className={`p-3 rounded-xl border-2 transition-all flex flex-col items-center justify-center text-center gap-0.5 ${
+                                  className={`p-2.5 rounded-[11px] border-[0.5px] transition-all flex flex-col items-center justify-center text-center gap-0.5 ${
                                     isSelected
-                                      ? `${diff.activeClass} scale-[1.01]`
-                                      : 'border-slate-100 bg-slate-50/50 text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                                      ? diff.activeClass
+                                      : 'border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 text-[#78716c] dark:text-regalGold-200/70 hover:text-[#1c1917]'
                                   }`}
                                 >
-                                  <span className="font-black text-sm">{diff.label}</span>
-                                  <span className="text-[10px] font-bold opacity-75">{diff.desc}</span>
+                                  <span className="font-black text-xs">{diff.label}</span>
+                                  <span className="text-[10px] font-bold opacity-80 hidden sm:block">{diff.desc}</span>
                                 </button>
                               );
                             })}
@@ -4130,9 +4166,11 @@ export default function AdminDashboard({
                           onChange={(newCat) => setCategory(newCat)}
                         />
 
-                        <div className="space-y-4">
-                          <label className="block text-[10px] font-black text-slate-500 uppercase mr-2 tracking-widest">خيارات التكملة (حدد الإجابة الصحيحة)</label>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="space-y-2.5">
+                          <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">
+                            خيارات التكملة (حدد الإجابة الصحيحة)
+                          </label>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             {[0, 1, 2, 3].map((index) => (
                               <div key={index} className="relative group">
                                 <input
@@ -4142,15 +4180,15 @@ export default function AdminDashboard({
                                     const newVal = e.target.value;
                                     const oldVal = options[index];
                                     const newOptions = [...options];
-                                    
+
                                     if (typeof oldVal === 'object') {
                                       newOptions[index] = { ...oldVal, text: newVal };
                                     } else {
                                       newOptions[index] = newVal;
                                     }
-                                    
+
                                     setOptions(newOptions);
-                                    
+
                                     // Sync correctText if this was the selected one
                                     const oldText = typeof oldVal === 'object' ? oldVal.text : oldVal;
                                     if (correctText === oldText && oldText !== '') {
@@ -4158,14 +4196,14 @@ export default function AdminDashboard({
                                     }
                                   }}
                                   placeholder={`الخيار ${index + 1}`}
-                                  className={`w-full pl-14 pr-6 py-4 rounded-2xl bg-white border-2 outline-none font-bold text-lg quran-text transition-all ${
+                                  className={`w-full pl-11 pr-3.5 py-2.5 rounded-[12px] bg-white dark:bg-obsidian-900 border-[0.5px] outline-none font-bold text-sm quran-text transition-colors text-[#1c1917] dark:text-regalGold-100 ${
                                     (typeof options[index] === 'object' ? options[index].text === correctText : options[index] === correctText) && correctText !== ''
-                                      ? 'border-brand-emerald bg-brand-emerald/5 shadow-inner'
-                                      : 'border-slate-200 focus:border-brand-emerald'
+                                      ? 'border-[#065f46] bg-[#d1fae5]/25 dark:border-holyEmerald-400'
+                                      : 'border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46]'
                                   }`}
                                 />
-                                <div className="absolute left-4 top-1/2 -translate-y-1/2 flex items-center">
-                                  <input 
+                                <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center">
+                                  <input
                                     type="radio"
                                     name="correctOption"
                                     checked={correctIndex === index}
@@ -4173,7 +4211,7 @@ export default function AdminDashboard({
                                       setCorrectIndex(index);
                                       setCorrectText(typeof options[index] === 'string' ? options[index] : options[index].text);
                                     }}
-                                    className="w-6 h-6 cursor-pointer accent-brand-emerald"
+                                    className="w-4 h-4 cursor-pointer accent-[#064e3b]"
                                     title="تحديد كإجابة صحيحة"
                                   />
                                 </div>
@@ -4186,29 +4224,29 @@ export default function AdminDashboard({
 
                     {/* SURAH FORM */}
                     {type === 'SURAH' && (
-                      <div className="bg-brand-emerald/5 border border-brand-emerald/10 p-6 rounded-3xl space-y-6">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-sm font-black text-brand-emerald uppercase tracking-widest flex items-center gap-2">
-                            <BookOpen className="w-4 h-4" />
+                      <div className="bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-4 sm:p-5 rounded-[16px] space-y-5">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="text-xs font-black text-[#065f46] dark:text-holyEmerald-300 flex items-center gap-1.5">
+                            <BookOpen className="w-3.5 h-3.5" />
                             <span>نموذج إضافة تحدي اسم السورة</span>
                           </h4>
                           {category && (
-                            <span className="text-xs font-black px-3 py-1 bg-emerald-100 text-emerald-800 rounded-full border border-emerald-200">
+                            <span className="text-[11px] font-bold px-2.5 py-0.5 bg-[#d1fae5] text-[#065f46] rounded-full">
                               {category}
                             </span>
                           )}
                         </div>
 
                         {/* Difficulty Level Selector - ONLY Difficulty at the top */}
-                        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-2.5">
-                          <label className="block text-xs font-black text-slate-700 uppercase tracking-wider">
+                        <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[14px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-2.5">
+                          <label className="block text-xs font-black text-[#1c1917] dark:text-regalGold-100">
                             مستوى الصعوبة
                           </label>
-                          <div className="grid grid-cols-3 gap-3">
+                          <div className="grid grid-cols-3 gap-2">
                             {[
-                              { id: 'easy', label: 'سهل', desc: 'آيات مشهورة وواضحة', activeClass: 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-xs ring-2 ring-emerald-500/10' },
-                              { id: 'medium', label: 'متوسط', desc: 'متوسطة التعرف', activeClass: 'border-amber-500 bg-amber-50 text-amber-800 shadow-xs ring-2 ring-amber-500/10' },
-                              { id: 'hard', label: 'صعب', desc: 'متشابهات متقاربة ودقيقة', activeClass: 'border-rose-500 bg-rose-50 text-rose-800 shadow-xs ring-2 ring-rose-500/10' }
+                              { id: 'easy', label: 'سهل', desc: 'آيات مشهورة وواضحة', activeClass: 'border-[#065f46] bg-[#d1fae5]/70 text-[#065f46] dark:bg-holyEmerald-500/20 dark:text-holyEmerald-200' },
+                              { id: 'medium', label: 'متوسط', desc: 'متوسطة التعرف', activeClass: 'border-[#92400e] bg-[#fef3c7]/80 text-[#92400e] dark:bg-amber-500/20 dark:text-amber-200' },
+                              { id: 'hard', label: 'صعب', desc: 'متشابهات متقاربة ودقيقة', activeClass: 'border-[#b91c1c] bg-[#fee2e2]/80 text-[#b91c1c] dark:bg-rose-500/20 dark:text-rose-200' }
                             ].map((diff) => {
                               const isSelected = level === diff.id || (!level && diff.id === 'medium') || (level === diff.label);
                               return (
@@ -4216,14 +4254,14 @@ export default function AdminDashboard({
                                   key={diff.id}
                                   type="button"
                                   onClick={() => setLevel(diff.id)}
-                                  className={`p-3 rounded-xl border-2 transition-all flex flex-col items-center justify-center text-center gap-0.5 ${
+                                  className={`p-2.5 rounded-[11px] border-[0.5px] transition-all flex flex-col items-center justify-center text-center gap-0.5 ${
                                     isSelected
-                                      ? `${diff.activeClass} scale-[1.01]`
-                                      : 'border-slate-100 bg-slate-50/50 text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                                      ? diff.activeClass
+                                      : 'border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 text-[#78716c] dark:text-regalGold-200/70 hover:text-[#1c1917]'
                                   }`}
                                 >
-                                  <span className="font-black text-sm">{diff.label}</span>
-                                  <span className="text-[10px] font-bold opacity-75">{diff.desc}</span>
+                                  <span className="font-black text-xs">{diff.label}</span>
+                                  <span className="text-[10px] font-bold opacity-80 hidden sm:block">{diff.desc}</span>
                                 </button>
                               );
                             })}
@@ -4231,40 +4269,40 @@ export default function AdminDashboard({
                         </div>
 
                         {/* Verse Text Area */}
-                        <div className="space-y-2">
-                          <label className="block text-[10px] font-black text-slate-500 uppercase mr-2 tracking-widest">
+                        <div className="space-y-1.5">
+                          <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">
                             نص الآية الكريمة
                           </label>
                           <textarea
                             value={keyword}
                             onChange={(e) => setKeyword(e.target.value)}
                             placeholder="اكتب نص الآية الكريمة هنا كاملة..."
-                            className="w-full px-6 py-4 h-28 rounded-2xl bg-white border-2 border-slate-200 focus:border-brand-emerald outline-none font-bold text-lg quran-text transition-all leading-loose"
+                            className="w-full px-3.5 py-2.5 h-24 rounded-[12px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46] outline-none font-bold text-sm text-[#1c1917] dark:text-regalGold-100 quran-text transition-colors leading-relaxed"
                           />
                         </div>
 
                         {/* Surah Selection (Dropdown instead of text input) */}
-                        <div className="space-y-4 pt-2">
+                        <div className="space-y-3 pt-1">
                           <div className="flex items-center justify-between">
-                            <label className="block text-[10px] font-black text-slate-500 uppercase mr-2 tracking-widest">
+                            <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">
                               أسماء السور الصحيحة (اختر من القائمة)
                             </label>
                             <button
                               type="button"
                               onClick={() => setCorrectSurahs([...correctSurahs, ''])}
-                              className="flex items-center gap-2 text-xs font-black text-brand-emerald hover:bg-brand-emerald/10 px-3 py-1.5 rounded-xl border border-brand-emerald/20 transition-all shadow-2xs"
+                              className="flex items-center gap-1.5 text-xs font-extrabold text-[#065f46] dark:text-holyEmerald-300 bg-[#d1fae5]/60 hover:bg-[#d1fae5] px-3 py-1.5 rounded-[10px] transition-colors"
                             >
                               <Plus className="w-3.5 h-3.5" />
                               <span>إضافة سورة أخرى</span>
                             </button>
                           </div>
 
-                          <div className="space-y-4">
+                          <div className="space-y-2.5">
                             {correctSurahs.map((surah, index) => (
-                              <div key={index} className="bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs space-y-3">
+                              <div key={index} className="bg-white dark:bg-obsidian-900 p-3.5 rounded-[14px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-2.5">
                                 <div className="flex items-center justify-between">
-                                  <span className="text-xs font-black text-slate-500 flex items-center gap-1.5">
-                                    <span className="w-5 h-5 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-[10px] font-black">
+                                  <span className="text-xs font-bold text-[#78716c] dark:text-regalGold-200/70 flex items-center gap-1.5">
+                                    <span className="w-5 h-5 rounded-full bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] text-[#1c1917] dark:text-regalGold-100 flex items-center justify-center text-[10px] font-black">
                                       {index + 1}
                                     </span>
                                     <span>اسم السورة الصحيحة {index + 1}:</span>
@@ -4273,10 +4311,10 @@ export default function AdminDashboard({
                                     <button
                                       type="button"
                                       onClick={() => setCorrectSurahs(correctSurahs.filter((_, i) => i !== index))}
-                                      className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
+                                      className="p-1.5 text-[#78716c] hover:text-[#b91c1c] hover:bg-[#fee2e2] rounded-[8px] transition-colors"
                                       title="حذف هذا الخيار"
                                     >
-                                      <X className="w-4 h-4" />
+                                      <X className="w-3.5 h-3.5" />
                                     </button>
                                   )}
                                 </div>
@@ -4296,178 +4334,176 @@ export default function AdminDashboard({
                         </div>
                       </div>
                     )}
-                    
-
                   </div>
 
-                  <div className="p-8 bg-slate-50 border-t border-slate-100 flex justify-end gap-4">
-                    <button onClick={resetForm} disabled={isSavingChallenge} className="px-8 py-3 text-slate-500 font-black hover:text-slate-700 transition-all disabled:opacity-30">إلغاء التعديلات</button>
-                    <button 
-                      onClick={handleSave} 
+                  <div className="px-4 sm:px-6 py-4 bg-[#faf8f2] dark:bg-obsidian-850 border-t border-[#efeae0] dark:border-regalGold-500/15 flex flex-col-reverse sm:flex-row justify-end gap-2.5">
+                    <button
+                      type="button"
+                      onClick={resetForm}
                       disabled={isSavingChallenge}
-                      className="flex items-center gap-3 px-12 py-4 bg-brand-emerald text-white rounded-2xl font-black shadow-2xl shadow-brand-emerald/20 hover:bg-brand-emerald/90 transition-all active:scale-95 disabled:opacity-50"
+                      className="px-5 py-2.5 rounded-[12px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] dark:text-regalGold-200/80 font-bold text-xs hover:text-[#1c1917] transition-colors disabled:opacity-40"
                     >
-                      {isSavingChallenge ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
-                      حفظ التحدي بالكامل
+                      إلغاء التعديلات
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSave}
+                      disabled={isSavingChallenge}
+                      className="flex items-center justify-center gap-2 px-6 py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[12px] font-bold text-xs transition-all active:scale-95 disabled:opacity-50"
+                    >
+                      {isSavingChallenge ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                      <span>حفظ التحدي بالكامل</span>
                     </button>
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {loading ? (
-                <div className="col-span-full py-20 text-center">
-                  <Loader2 className="w-10 h-10 animate-spin text-brand-emerald/20 mx-auto mb-4" />
-                  <p className="text-slate-400 font-bold">جاري تحميل البيانات...</p>
+                <div className="col-span-full py-16 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+                  <Loader2 className="w-8 h-8 animate-spin text-[#064e3b] dark:text-holyEmerald-400 mx-auto mb-3" />
+                  <p className="text-[#78716c] dark:text-regalGold-200/70 font-bold text-xs">جاري تحميل البيانات...</p>
                 </div>
               ) : challenges.filter(c => ((c.type === 'AUDIO' || !c.type) ? 'STANDARD' : c.type) === activeTab).map(c => (
                 <motion.div
                   key={c.id}
                   layout
-                  whileHover={{ y: -4, boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)' }}
-                  className="bg-white p-5 md:p-6 rounded-[2rem] border border-slate-100 shadow-sm hover:border-brand-emerald/20 transition-all group relative overflow-hidden"
+                  className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 hover:border-[#064e3b]/40 transition-colors flex flex-col justify-between gap-2.5"
                 >
-                  <div className="absolute top-0 right-0 w-32 h-32 bg-brand-emerald/5 rounded-full -mr-16 -mt-16 blur-2xl group-hover:bg-brand-emerald/10 transition-colors" />
-                  
-                  <div className="flex justify-between items-start mb-6 relative z-10">
-                    <div className="flex flex-col gap-1">
-                      <div className="bg-slate-50 px-3 py-1 rounded-lg text-slate-400 text-[10px] font-black border border-slate-100">ID: {c.id}</div>
-                      {activeTab === 'STANDARD' && (
-                        <div className="flex items-center gap-1.5 text-brand-emerald font-black text-[10px] uppercase tracking-wider">
-                          <List className="w-3 h-3" />
-                          <span>{c.verses.length} آيات</span>
-                        </div>
-                      )}
-                    </div>
-                    
-                    <div className="flex gap-1.5">
-                      <button 
-                        onClick={() => startEdit(c)} 
-                        disabled={isDeletingChallenge !== null} 
-                        className="p-2.5 text-slate-400 hover:text-brand-emerald hover:bg-brand-emerald/5 rounded-xl transition-all disabled:opacity-30 active:scale-90"
-                        title="تعديل"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button 
-                        onClick={() => handleDelete(c.id)} 
-                        disabled={isDeletingChallenge !== null}
-                        className="p-2.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all disabled:opacity-30 active:scale-90"
-                        title="حذف"
-                      >
-                        {isDeletingChallenge === c.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </div>
-                  
-                  <h3 className="text-lg md:text-xl font-black text-slate-800 mb-2 quran-text leading-relaxed relative z-10 min-h-[3rem] line-clamp-2">
-                    {c.keyword}
-                  </h3>
-
-                  {activeTab === 'SURAH' && (
-                    <div className="space-y-2 my-3 pt-3 border-t border-slate-100 relative z-10 text-xs">
-                      {/* Correct Surahs */}
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-slate-400 font-black text-[10px]">السورة:</span>
-                        {(() => {
-                          let list: string[] = [];
-                          try {
-                            if (c.correctText?.startsWith('[')) {
-                              list = JSON.parse(c.correctText);
-                            } else if (c.correctText) {
-                              list = [c.correctText];
-                            }
-                          } catch {
-                            list = [c.correctText || ''];
-                          }
-                          return list.filter(Boolean).map((s, i) => (
-                            <span key={i} className="px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded-lg font-black text-xs border border-indigo-100 shadow-2xs">
-                              {s.startsWith('سورة') ? s : `سورة ${s}`}
-                            </span>
-                          ));
-                        })()}
+                  <div>
+                    <div className="flex justify-between items-start gap-2 mb-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="bg-[#faf8f2] dark:bg-obsidian-850 px-2 py-0.5 rounded-[7px] text-[#78716c] dark:text-regalGold-200/70 text-[10px] font-bold border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 tabular-nums">
+                          #{c.id}
+                        </span>
+                        {activeTab === 'STANDARD' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[7px] bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 font-bold text-[10px]">
+                            <List className="w-3 h-3" />
+                            <span>{c.verses.length} آيات</span>
+                          </span>
+                        )}
                       </div>
 
-                      {/* Auto Juz info */}
-                      {c.category && (
-                        <div className="flex items-center gap-1.5 text-emerald-800 font-bold text-[11px] flex-wrap">
-                          <span className="text-slate-400 font-black text-[10px]">الجزء:</span>
-                          <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-lg font-black border border-emerald-100">
-                            {c.category}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Difficulty Level */}
-                      {c.level && (
-                        <div className="flex items-center gap-1.5 text-amber-800 font-bold text-[11px]">
-                          <span className="text-slate-400 font-black text-[10px]">الصعوبة:</span>
-                          <span className="px-2 py-0.5 bg-amber-50 text-amber-800 rounded-lg font-black border border-amber-100">
-                            {c.level === 'easy' ? 'سهل' : c.level === 'hard' ? 'صعب' : 'متوسط'}
-                          </span>
-                        </div>
-                      )}
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => startEdit(c)}
+                          disabled={isDeletingChallenge !== null}
+                          className="w-7 h-7 rounded-[8px] bg-[#faf8f2] dark:bg-obsidian-850 text-[#78716c] hover:text-[#064e3b] hover:bg-[#d1fae5]/60 flex items-center justify-center transition-colors disabled:opacity-30"
+                          title="تعديل"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(c.id)}
+                          disabled={isDeletingChallenge !== null}
+                          className="w-7 h-7 rounded-[8px] bg-[#faf8f2] dark:bg-obsidian-850 text-[#78716c] hover:text-[#b91c1c] hover:bg-[#fee2e2] flex items-center justify-center transition-colors disabled:opacity-30"
+                          title="حذف"
+                        >
+                          {isDeletingChallenge === c.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
                     </div>
-                  )}
 
-                  {activeTab === 'COMPLETION' && (
-                    <div className="space-y-2 my-3 pt-3 border-t border-slate-100 relative z-10 text-xs">
-                      {/* Surah and Juz info if present */}
-                      {(c.category || (Array.isArray(c.verses) && c.verses[0]?.surah)) && (
-                        <div className="flex items-center gap-1.5 text-emerald-800 font-bold text-[11px] flex-wrap">
-                          <span className="text-slate-400 font-black text-[10px]">الموضع:</span>
-                          <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-lg font-black border border-emerald-100">
-                            {c.category || `سورة ${c.verses[0].surah}${c.verses[0].juz ? ` - الجزء ${JUZ_NAMES_AR[c.verses[0].juz] || c.verses[0].juz}` : ''}`}
-                          </span>
+                    <h3 className="text-sm sm:text-[15px] font-black text-[#1c1917] dark:text-regalGold-100 quran-text leading-relaxed line-clamp-2 min-h-[2.6rem]">
+                      {c.keyword}
+                    </h3>
+
+                    {activeTab === 'SURAH' && (
+                      <div className="space-y-1.5 mt-2.5 pt-2.5 border-t border-[#efeae0] dark:border-regalGold-500/15 text-[11px]">
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <span className="text-[#78716c] font-bold text-[10px]">السورة:</span>
+                          {(() => {
+                            let list: string[] = [];
+                            try {
+                              if (c.correctText?.startsWith('[')) {
+                                list = JSON.parse(c.correctText);
+                              } else if (c.correctText) {
+                                list = [c.correctText];
+                              }
+                            } catch {
+                              list = [c.correctText || ''];
+                            }
+                            return list.filter(Boolean).map((s, i) => (
+                              <span key={i} className="px-2 py-0.5 bg-[#dbeafe] text-[#1e3a8a] dark:bg-blue-500/15 dark:text-blue-200 rounded-[6px] font-bold text-[10px]">
+                                {s.startsWith('سورة') ? s : `سورة ${s}`}
+                              </span>
+                            ));
+                          })()}
                         </div>
-                      )}
 
-                      {/* Difficulty Level */}
-                      {c.level && (
-                        <div className="flex items-center gap-1.5 text-amber-800 font-bold text-[11px]">
-                          <span className="text-slate-400 font-black text-[10px]">الصعوبة:</span>
-                          <span className="px-2 py-0.5 bg-amber-50 text-amber-800 rounded-lg font-black border border-amber-100">
-                            {c.level === 'easy' ? 'سهل' : c.level === 'hard' ? 'صعب' : 'متوسط'}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Correct Option */}
-                      {(() => {
-                        let answer = c.correctText;
-                        if (!answer && Array.isArray(c.options)) {
-                          const corr = c.options.find((o: any) => typeof o === 'object' && o.isCorrect);
-                          if (corr) answer = corr.text;
-                        }
-                        return answer ? (
-                          <div className="flex items-center gap-1.5 text-slate-700 font-bold text-[11px] flex-wrap">
-                            <span className="text-slate-400 font-black text-[10px]">التكملة:</span>
-                            <span className="px-2 py-0.5 bg-brand-emerald/10 text-brand-emerald rounded-lg font-black quran-text">
-                              {answer}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {c.category && (
+                            <span className="px-2 py-0.5 bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 rounded-[6px] font-bold text-[10px]">
+                              {c.category}
                             </span>
-                          </div>
-                        ) : null;
-                      })()}
-                    </div>
-                  )}
-                  
-                  <div className="flex items-center justify-between pt-4 border-t border-slate-50 relative z-10">
-                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-2">
-                       {activeTab === 'STANDARD' ? 'تحدي المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : 'اسم السورة'}
+                          )}
+                          {c.level && (
+                            <span className="px-2 py-0.5 bg-[#fef3c7] text-[#92400e] dark:bg-amber-500/15 dark:text-amber-300 rounded-[6px] font-bold text-[10px]">
+                              {c.level === 'easy' ? 'سهل' : c.level === 'hard' ? 'صعب' : 'متوسط'}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {activeTab === 'COMPLETION' && (
+                      <div className="space-y-1.5 mt-2.5 pt-2.5 border-t border-[#efeae0] dark:border-regalGold-500/15 text-[11px]">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {(c.category || (Array.isArray(c.verses) && c.verses[0]?.surah)) && (
+                            <span className="px-2 py-0.5 bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 rounded-[6px] font-bold text-[10px]">
+                              {c.category || `سورة ${c.verses[0].surah}${c.verses[0].juz ? ` - الجزء ${JUZ_NAMES_AR[c.verses[0].juz] || c.verses[0].juz}` : ''}`}
+                            </span>
+                          )}
+                          {c.level && (
+                            <span className="px-2 py-0.5 bg-[#fef3c7] text-[#92400e] dark:bg-amber-500/15 dark:text-amber-300 rounded-[6px] font-bold text-[10px]">
+                              {c.level === 'easy' ? 'سهل' : c.level === 'hard' ? 'صعب' : 'متوسط'}
+                            </span>
+                          )}
+                        </div>
+
+                        {(() => {
+                          let answer = c.correctText;
+                          if (!answer && Array.isArray(c.options)) {
+                            const corr = c.options.find((o: any) => typeof o === 'object' && o.isCorrect);
+                            if (corr) answer = corr.text;
+                          }
+                          return answer ? (
+                            <div className="flex items-center gap-1 text-[#1c1917] dark:text-regalGold-100 font-bold text-[11px] flex-wrap">
+                              <span className="text-[#78716c] font-bold text-[10px]">التكملة:</span>
+                              <span className="px-2 py-0.5 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#065f46] dark:text-holyEmerald-300 rounded-[6px] font-bold quran-text truncate max-w-full">
+                                {answer}
+                              </span>
+                            </div>
+                          ) : null;
+                        })()}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-[#efeae0] dark:border-regalGold-500/15">
+                    <span className="text-[10px] font-bold text-[#a8a29e]">
+                      {activeTab === 'STANDARD' ? 'تحدي المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : 'اسم السورة'}
                     </span>
-                    <div className="w-8 h-8 rounded-full bg-slate-50 flex items-center justify-center group-hover:bg-brand-emerald group-hover:text-white transition-all">
-                      <ChevronDown className="w-4 h-4 opacity-50 group-hover:opacity-100" />
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => startEdit(c)}
+                      className="text-[11px] font-extrabold text-[#064e3b] dark:text-holyEmerald-300 hover:underline flex items-center gap-1"
+                    >
+                      <span>عرض / تعديل</span>
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </motion.div>
               ))}
 
               {!loading && challenges.filter(c => ((c.type === 'AUDIO' || !c.type) ? 'STANDARD' : c.type) === activeTab).length === 0 && (
-                <div className="col-span-full py-16 text-center bg-white rounded-3xl border border-dashed border-slate-200 p-8 shadow-sm">
-                  <BookOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-                  <p className="text-slate-600 font-black text-base">لا توجد أسئلة أو تحديات في هذا القسم حالياً</p>
-                  <p className="text-slate-400 font-bold text-xs mt-1">كافة البيانات والأسئلة محفوظة بأمان في قاعدة البيانات، ويمكنك الضغط على زر الإضافة لإضافة المزيد.</p>
+                <div className="col-span-full py-12 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border border-dashed border-[#e7e0cc] dark:border-regalGold-500/20 p-6">
+                  <BookOpen className="w-10 h-10 text-[#a8a29e] mx-auto mb-2.5" />
+                  <p className="text-[#1c1917] dark:text-regalGold-100 font-black text-sm">لا توجد أسئلة أو تحديات في هذا القسم حالياً</p>
+                  <p className="text-[#78716c] dark:text-regalGold-200/70 font-medium text-xs mt-1">كافة البيانات والأسئلة محفوظة بأمان في قاعدة البيانات، ويمكنك الضغط على زر الإضافة لإضافة المزيد.</p>
                 </div>
               )}
             </div>
@@ -4475,16 +4511,16 @@ export default function AdminDashboard({
             )}
           </>
         ) : canSeeAdminsTab ? (
-          <div className="space-y-8">
+          <div className="space-y-5">
             {/* Admins Header with Action Buttons */}
-            <div className="bg-white p-6 md:p-8 rounded-[2.5rem] border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-5">
-              <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-brand-emerald/10 text-brand-emerald flex items-center justify-center shadow-xs shrink-0">
-                  <Shield className="w-6 h-6" />
+            <div className="bg-white dark:bg-obsidian-900 p-4 sm:p-5 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-[12px] bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 flex items-center justify-center shrink-0">
+                  <Shield className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg md:text-xl font-black text-slate-800">إدارة المشرفين والصلاحيات</h3>
-                  <p className="text-xs text-slate-400 font-bold mt-0.5">
+                  <h3 className="text-base sm:text-lg font-black text-[#1c1917] dark:text-regalGold-100">إدارة المشرفين والصلاحيات</h3>
+                  <p className="text-xs text-[#78716c] dark:text-regalGold-200/70 font-medium mt-0.5">
                     التحكم في حسابات المشرفين وصلاحياتهم
                   </p>
                 </div>
@@ -4496,9 +4532,9 @@ export default function AdminDashboard({
 
           </div>
         ) : (
-          <div className="py-20 text-center bg-white rounded-3xl border border-dashed border-slate-200 p-8 shadow-sm">
-            <Shield className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <p className="text-slate-600 font-black text-base">ليس لديك صلاحية للوصول إلى إدارة المشرفين</p>
+          <div className="py-16 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border border-dashed border-[#e7e0cc] dark:border-regalGold-500/20 p-6">
+            <Shield className="w-10 h-10 text-[#a8a29e] mx-auto mb-2.5" />
+            <p className="text-[#1c1917] dark:text-regalGold-100 font-black text-sm">ليس لديك صلاحية للوصول إلى إدارة المشرفين</p>
           </div>
         )}
       </main>
@@ -4507,65 +4543,66 @@ export default function AdminDashboard({
       {/* Edit User Modal */}
       <AnimatePresence>
         {editingUser && (
-          <div 
-            className="fixed inset-0 z-[1000] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 cursor-pointer overflow-y-auto"
+          <div
+            className="fixed inset-0 z-[1000] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 cursor-pointer overflow-y-auto"
             onClick={() => setEditingUser(null)}
           >
             <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
+              initial={{ scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
+              exit={{ scale: 0.96, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-[2.5rem] p-6 md:p-8 max-w-lg w-full shadow-2xl border border-slate-100 cursor-default max-h-[90vh] overflow-y-auto"
+              className="bg-white dark:bg-obsidian-900 rounded-[20px] p-5 sm:p-6 max-w-md w-full border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 shadow-xl cursor-default max-h-[90vh] overflow-y-auto"
             >
-              <div className="flex items-center justify-between mb-6">
+              <div className="flex items-center justify-between mb-5 pb-3.5 border-b border-[#efeae0] dark:border-regalGold-500/15">
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-brand-emerald/10 text-brand-emerald flex items-center justify-center shadow-xs">
-                    <Edit2 className="w-6 h-6" />
+                  <div className="w-10 h-10 rounded-[12px] bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 flex items-center justify-center shrink-0">
+                    <Edit2 className="w-5 h-5" />
                   </div>
                   <div>
-                    <h4 className="font-black text-slate-800 text-lg">تعديل بيانات المستخدم</h4>
-                    <p className="text-xs text-slate-400 font-bold">تعديل الاسم، المعرف، النقاط والكؤوس</p>
+                    <h4 className="font-black text-[#1c1917] dark:text-regalGold-100 text-base">تعديل بيانات المستخدم</h4>
+                    <p className="text-[11px] text-[#78716c] dark:text-regalGold-200/70 font-medium">تعديل الاسم، المعرف، النقاط والكؤوس</p>
                   </div>
                 </div>
-                <button 
+                <button
+                  type="button"
                   onClick={() => setEditingUser(null)}
-                  className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition-colors"
+                  className="w-8 h-8 rounded-[10px] text-[#78716c] hover:text-[#1c1917] hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 flex items-center justify-center transition-colors"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleSaveEditUser} className="space-y-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-black text-slate-600 mr-1">الاسم الكامل / المستعار</label>
+              <form onSubmit={handleSaveEditUser} className="space-y-3.5">
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">الاسم الكامل / المستعار</label>
                   <input
                     type="text"
                     value={editUserName}
                     onChange={(e) => setEditUserName(e.target.value)}
-                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl font-bold outline-none focus:border-brand-emerald transition-all"
+                    className="w-full px-3.5 py-2.5 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[12px] font-bold text-sm text-[#1c1917] dark:text-regalGold-100 outline-none focus:border-[#065f46] focus:bg-white transition-colors"
                     required
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-black text-slate-600 mr-1">اسم المستخدم (@username)</label>
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">اسم المستخدم (@username)</label>
                   <div className="relative">
                     <input
                       type="text"
                       value={editUserUsername}
                       onChange={(e) => setEditUserUsername(e.target.value)}
                       dir="ltr"
-                      className="w-full px-4 py-3 pl-8 bg-slate-50 border border-slate-200 rounded-2xl font-bold font-mono outline-none focus:border-brand-emerald transition-all text-left"
+                      className="w-full px-3.5 py-2.5 pl-8 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[12px] font-bold font-mono text-sm text-[#1c1917] dark:text-regalGold-100 outline-none focus:border-[#065f46] focus:bg-white transition-colors text-left"
                       required
                     />
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-mono">@</span>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a8a29e] font-mono text-xs">@</span>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-black text-slate-600 mr-1 flex items-center gap-1.5">
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1 flex items-center gap-1">
                       <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
                       <span>النقاط</span>
                     </label>
@@ -4585,13 +4622,13 @@ export default function AdminDashboard({
                           setEditUserPoints(0);
                         }
                       }}
-                      className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl font-black outline-none focus:border-brand-emerald transition-all"
+                      className="w-full px-3.5 py-2.5 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[12px] font-black text-sm tabular-nums text-[#1c1917] dark:text-regalGold-100 outline-none focus:border-[#065f46] focus:bg-white transition-colors"
                       required
                     />
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-black text-slate-600 mr-1 flex items-center gap-1.5">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1 flex items-center gap-1">
                       <Trophy className="w-3.5 h-3.5 text-amber-500" />
                       <span>الكؤوس</span>
                     </label>
@@ -4611,24 +4648,24 @@ export default function AdminDashboard({
                           setEditUserCups(0);
                         }
                       }}
-                      className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl font-black outline-none focus:border-brand-emerald transition-all"
+                      className="w-full px-3.5 py-2.5 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[12px] font-black text-sm tabular-nums text-[#1c1917] dark:text-regalGold-100 outline-none focus:border-[#065f46] focus:bg-white transition-colors"
                       required
                     />
                   </div>
                 </div>
 
-                <div className="flex gap-3 pt-4">
+                <div className="flex gap-2.5 pt-3">
                   <button
                     type="submit"
                     disabled={isSavingUser}
-                    className="flex-1 py-3.5 bg-brand-emerald text-white rounded-2xl font-black text-sm shadow-lg shadow-brand-emerald/20 hover:bg-brand-emerald/90 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                    className="flex-1 py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[12px] font-bold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                   >
                     {isSavingUser ? <Loader2 className="w-4 h-4 animate-spin" /> : 'حفظ التغييرات'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditingUser(null)}
-                    className="px-6 py-3.5 bg-slate-100 text-slate-600 rounded-2xl font-black text-sm hover:bg-slate-200 transition-all"
+                    className="px-5 py-2.5 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] dark:text-regalGold-200/80 rounded-[12px] font-bold text-xs hover:text-[#1c1917] transition-colors"
                   >
                     إلغاء
                   </button>
@@ -4642,47 +4679,48 @@ export default function AdminDashboard({
       {/* Reset Password Modal */}
       <AnimatePresence>
         {resetPasswordUser && (
-          <div 
-            className="fixed inset-0 z-[1000] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 cursor-pointer overflow-y-auto"
+          <div
+            className="fixed inset-0 z-[1000] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 cursor-pointer overflow-y-auto"
             onClick={() => setResetPasswordUser(null)}
           >
             <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
+              initial={{ scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
+              exit={{ scale: 0.96, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-[2.5rem] p-6 md:p-8 max-w-md w-full shadow-2xl border border-slate-100 cursor-default max-h-[90vh] overflow-y-auto"
+              className="bg-white dark:bg-obsidian-900 rounded-[20px] p-5 sm:p-6 max-w-md w-full border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 shadow-xl cursor-default max-h-[90vh] overflow-y-auto"
             >
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shadow-xs">
-                    <KeyRound className="w-6 h-6" />
+              <div className="flex items-center justify-between mb-5 pb-3.5 border-b border-[#efeae0] dark:border-regalGold-500/15">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-[12px] bg-[#fef3c7] text-[#92400e] dark:bg-amber-500/15 dark:text-amber-300 flex items-center justify-center shrink-0">
+                    <KeyRound className="w-5 h-5" />
                   </div>
-                  <div>
-                    <h4 className="font-black text-slate-800 text-lg">إعادة تعيين كلمة المرور</h4>
-                    <p className="text-xs text-slate-400 font-bold truncate">
+                  <div className="min-w-0">
+                    <h4 className="font-black text-[#1c1917] dark:text-regalGold-100 text-base">إعادة تعيين كلمة المرور</h4>
+                    <p className="text-[11px] text-[#78716c] dark:text-regalGold-200/70 font-medium truncate">
                       للمستخدم: {resetPasswordUser.name} (@{resetPasswordUser.username?.replace(/^@+/, '')})
                     </p>
                   </div>
                 </div>
-                <button 
+                <button
+                  type="button"
                   onClick={() => setResetPasswordUser(null)}
-                  className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition-colors"
+                  className="w-8 h-8 rounded-[10px] text-[#78716c] hover:text-[#1c1917] hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 flex items-center justify-center transition-colors shrink-0"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleResetUserPassword} className="space-y-4">
-                <div className="space-y-2">
-                  <label className="block text-xs font-black text-slate-600 mr-1">كلمة المرور الجديدة</label>
+              <form onSubmit={handleResetUserPassword} className="space-y-3.5">
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">كلمة المرور الجديدة</label>
                   <div className="relative">
                     <input
                       type={showPasswordText ? "text" : "password"}
                       value={newUserPassword}
                       onChange={(e) => setNewUserPassword(e.target.value)}
                       placeholder="أدخل كلمة المرور الجديدة"
-                      className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-bold outline-none focus:border-brand-emerald transition-all pl-12"
+                      className="w-full px-3.5 py-2.5 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[12px] font-bold text-sm text-[#1c1917] dark:text-regalGold-100 outline-none focus:border-[#065f46] focus:bg-white transition-colors pl-11"
                       required
                       minLength={4}
                       autoFocus
@@ -4690,25 +4728,25 @@ export default function AdminDashboard({
                     <button
                       type="button"
                       onClick={() => setShowPasswordText(p => !p)}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-600 rounded-lg"
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#78716c] hover:text-[#1c1917] rounded-[8px]"
                     >
                       {showPasswordText ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
                 </div>
 
-                <div className="flex gap-3 pt-4">
+                <div className="flex gap-2.5 pt-3">
                   <button
                     type="submit"
                     disabled={isResettingPassword || !newUserPassword.trim()}
-                    className="flex-1 py-3.5 bg-brand-emerald text-white rounded-2xl font-black text-sm shadow-lg shadow-brand-emerald/20 hover:bg-brand-emerald/90 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                    className="flex-1 py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[12px] font-bold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                   >
                     {isResettingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : 'تحديث كلمة المرور'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setResetPasswordUser(null)}
-                    className="px-6 py-3.5 bg-slate-100 text-slate-600 rounded-2xl font-black text-sm hover:bg-slate-200 transition-all"
+                    className="px-5 py-2.5 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] dark:text-regalGold-200/80 rounded-[12px] font-bold text-xs hover:text-[#1c1917] transition-colors"
                   >
                     إلغاء
                   </button>

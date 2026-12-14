@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
-  Sparkles, Settings, RotateCcw, XCircle, Sun, Moon,
+  Sparkles, Settings, RotateCcw, X, Sun, Moon,
   Compass, Home, Plane, BookOpen, CheckCircle, ArrowRight,
   Shield, Heart, CloudRain, Utensils, ChevronLeft, Search
 } from 'lucide-react';
 import { adhkarData, resolveAdhkarCategoryId } from '../services/AdhkarRepository';
+import { normalizeArabicWords } from '../utils/normalizeArabic';
 
 export interface AdhkarPageProps {
   adhkarSearchQuery: string;
@@ -18,7 +19,60 @@ export interface AdhkarPageProps {
   handleBackToHome: () => void;
 }
 
-// Classification Tabs for Adhkar
+const toArabicIndic = (num: number | string): string => {
+  const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  return String(num).replace(/\d/g, (d) => digits[Number(d)] ?? d);
+};
+
+/** Authentic Crescent & Tasbih emblem for the Adhkar header corner (adapts to light & dark themes). */
+const AdhkarHeaderEmblem: React.FC<{ className?: string }> = ({ className = 'w-12 h-12' }) => (
+  <div
+    aria-hidden="true"
+    className={`${className} rounded-[14px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 border-[0.5px] border-[#065f46]/15 dark:border-holyEmerald-400/25 text-[#064e3b] dark:text-holyEmerald-400 flex items-center justify-center shrink-0`}
+  >
+    <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-8 h-8">
+      {/* Tasbih prayer beads loop */}
+      <circle cx="24" cy="8.5" r="1.75" fill="currentColor" opacity="0.85" />
+      <circle cx="30" cy="9.8" r="1.75" fill="currentColor" opacity="0.85" />
+      <circle cx="35" cy="13.5" r="1.75" fill="currentColor" opacity="0.75" />
+      <circle cx="37.8" cy="18.8" r="1.75" fill="currentColor" opacity="0.75" />
+      <circle cx="38" cy="24.5" r="1.75" fill="currentColor" opacity="0.65" />
+      <circle cx="35.5" cy="29.8" r="1.75" fill="currentColor" opacity="0.75" />
+      <circle cx="30.5" cy="33.5" r="1.75" fill="currentColor" opacity="0.85" />
+      <circle cx="18" cy="9.8" r="1.75" fill="currentColor" opacity="0.85" />
+      <circle cx="13" cy="13.5" r="1.75" fill="currentColor" opacity="0.75" />
+      <circle cx="10.2" cy="18.8" r="1.75" fill="currentColor" opacity="0.75" />
+      <circle cx="10" cy="24.5" r="1.75" fill="currentColor" opacity="0.65" />
+      <circle cx="12.5" cy="29.8" r="1.75" fill="currentColor" opacity="0.75" />
+      <circle cx="17.5" cy="33.5" r="1.75" fill="currentColor" opacity="0.85" />
+
+      {/* Crescent Moon */}
+      <path
+        d="M27.2 15.8C23.8 15.8 21 18.6 21 22C21 25.4 23.8 28.2 27.2 28.2C28.3 28.2 29.3 27.9 30.2 27.4C28.6 29.4 26.1 30.6 23.3 30.6C18.7 30.6 15 26.9 15 22.3C15 17.7 18.7 14 23.3 14C24.8 14 26.1 14.4 27.2 15.8Z"
+        fill="currentColor"
+      />
+      {/* Warm Gold Star */}
+      <path
+        d="M29.2 17.5L29.9 19.3L31.7 20L29.9 20.7L29.2 22.5L28.5 20.7L26.7 20L28.5 19.3L29.2 17.5Z"
+        fill="#d4af37"
+      />
+
+      {/* Imam bead & tassel */}
+      <circle cx="24" cy="34.8" r="2.3" fill="#d4af37" />
+      <path
+        d="M22.7 36.8H25.3L24.7 40.2H23.3L22.7 36.8Z"
+        fill="currentColor"
+      />
+      <path
+        d="M24 40.2V43.2M22.5 40.8L21.5 43M25.5 40.8L26.5 43"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  </div>
+);
+
 interface AdhkarTab {
   id: string;
   label: string;
@@ -35,7 +89,6 @@ const ADHKAR_TABS: AdhkarTab[] = [
   { id: 'occasions', label: 'المناسبات والأحوال', icon: Moon }
 ];
 
-// Helper to match category to active tab
 function categoryMatchesTab(cat?: { id?: string; title?: string } | null, tabId = 'all'): boolean {
   if (tabId === 'all') return true;
   if (!cat) return false;
@@ -85,105 +138,104 @@ function categoryMatchesTab(cat?: { id?: string; title?: string } | null, tabId 
   }
 }
 
-// Category visual metadata helper
 interface CategoryMeta {
   iconBg: string;
   iconNode: React.ReactNode;
 }
 
+const ICON_SIZE = 'w-[18px] h-[18px]';
+
+/** Maps category topics to Settings-aligned pastel RowIcon colors. */
 function getCategoryMeta(cat?: { id?: string; title?: string; icon?: string } | null): CategoryMeta {
   if (!cat) {
     return {
-      iconBg: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
-      iconNode: <BookOpen className="w-5 h-5 sm:w-6 sm:h-6" />
+      iconBg: 'bg-[#f5f5f4] text-[#57534e] dark:bg-obsidian-850 dark:text-regalGold-300',
+      iconNode: <BookOpen className={ICON_SIZE} />
     };
   }
   const id = (cat.id || '').toLowerCase();
   const t = (cat.title || '').toLowerCase();
 
-  // 1. Primary Categories (distinct contextual icon wrappers, unified card background)
   if (id === 'morning' || t.includes('الصباح')) {
     return {
-      iconBg: 'bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400',
-      iconNode: <Sun className="w-5 h-5 sm:w-6 sm:h-6" />
+      iconBg: 'bg-[#fef3c7] text-[#92400e] dark:bg-amber-500/15 dark:text-amber-400',
+      iconNode: <Sun className={ICON_SIZE} />
     };
   }
 
   if (id === 'evening' || t.includes('المساء')) {
     return {
-      iconBg: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400',
-      iconNode: <Moon className="w-5 h-5 sm:w-6 sm:h-6" />
+      iconBg: 'bg-[#dbeafe] text-[#1e3a8a] dark:bg-sky-500/15 dark:text-sky-300',
+      iconNode: <Moon className={ICON_SIZE} />
     };
   }
 
   if (id === 'hisn_27' || (t.includes('بعد السلام') && t.includes('صلاة'))) {
     return {
-      iconBg: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400',
-      iconNode: <Compass className="w-5 h-5 sm:w-6 sm:h-6" />
+      iconBg: 'bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-400',
+      iconNode: <Compass className={ICON_SIZE} />
     };
   }
 
   if (id === 'hisn_2' || t.includes('نوم')) {
     return {
-      iconBg: 'bg-purple-100 text-purple-600 dark:bg-purple-950/60 dark:text-purple-400',
-      iconNode: <Moon className="w-5 h-5 sm:w-6 sm:h-6" />
+      iconBg: 'bg-[#dbeafe] text-[#1e3a8a] dark:bg-indigo-500/15 dark:text-indigo-300',
+      iconNode: <Moon className={ICON_SIZE} />
     };
   }
 
-  // 2. Regular Categories with contextual icons and wrappers
   if (t.includes('صلاة') || t.includes('مسجد') || t.includes('آذان') || t.includes('تشهد')) {
     return {
-      iconBg: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400',
-      iconNode: <Compass className="w-5 h-5 sm:w-6 sm:h-6" />
+      iconBg: 'bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-400',
+      iconNode: <Compass className={ICON_SIZE} />
     };
   }
 
   if (t.includes('شيطان') || t.includes('كرب') || t.includes('هم') || t.includes('حزن') || t.includes('يعصم')) {
     return {
-      iconBg: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400',
-      iconNode: <Shield className="w-5 h-5 sm:w-6 sm:h-6" />
+      iconBg: 'bg-[#fee2e2] text-[#b91c1c] dark:bg-rose-500/15 dark:text-rose-400',
+      iconNode: <Shield className={ICON_SIZE} />
     };
   }
 
   if (t.includes('سفر') || t.includes('ركوب')) {
     return {
-      iconBg: 'bg-teal-50 text-teal-600 dark:bg-teal-950/50 dark:text-teal-400',
-      iconNode: <Plane className="w-5 h-5 sm:w-6 sm:h-6" />
+      iconBg: 'bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-400',
+      iconNode: <Plane className={ICON_SIZE} />
     };
   }
 
   if (t.includes('منزل') || t.includes('خلاء') || t.includes('ثوب')) {
     return {
-      iconBg: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400',
-      iconNode: <Home className="w-5 h-5 sm:w-6 sm:h-6" />
+      iconBg: 'bg-[#dbeafe] text-[#1e3a8a] dark:bg-sky-500/15 dark:text-sky-300',
+      iconNode: <Home className={ICON_SIZE} />
     };
   }
 
   if (t.includes('طعام') || t.includes('إفطار') || t.includes('أكل')) {
     return {
-      iconBg: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400',
-      iconNode: <Utensils className="w-5 h-5 sm:w-6 sm:h-6" />
+      iconBg: 'bg-[#ffedd5] text-[#9a3412] dark:bg-orange-500/15 dark:text-orange-300',
+      iconNode: <Utensils className={ICON_SIZE} />
     };
   }
 
   if (t.includes('مطر') || t.includes('ريح') || t.includes('رعد')) {
     return {
-      iconBg: 'bg-cyan-50 text-cyan-600 dark:bg-cyan-950/50 dark:text-cyan-400',
-      iconNode: <CloudRain className="w-5 h-5 sm:w-6 sm:h-6" />
+      iconBg: 'bg-[#dbeafe] text-[#1e3a8a] dark:bg-cyan-500/15 dark:text-cyan-300',
+      iconNode: <CloudRain className={ICON_SIZE} />
     };
   }
 
   if (t.includes('سلام') || t.includes('أحبك') || t.includes('معروف')) {
     return {
-      iconBg: 'bg-pink-50 text-pink-600 dark:bg-pink-950/50 dark:text-pink-400',
-      iconNode: <Heart className="w-5 h-5 sm:w-6 sm:h-6" />
+      iconBg: 'bg-[#fee2e2] text-[#b91c1c] dark:bg-pink-500/15 dark:text-pink-300',
+      iconNode: <Heart className={ICON_SIZE} />
     };
   }
 
-  // Default clean card style
   return {
-    iconBg: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
-    iconNode: <BookOpen className="w-5 h-5 sm:w-6 sm:h-6" />
+    iconBg: 'bg-[#f5f5f4] text-[#57534e] dark:bg-obsidian-850 dark:text-regalGold-300',
+    iconNode: <BookOpen className={ICON_SIZE} />
   };
 }
 
@@ -199,8 +251,7 @@ export const AdhkarPage: React.FC<AdhkarPageProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<string>('all');
 
-  // Direct parameter & deep-link synchronization on mount only
-  // Empty dependency array prevents infinite re-render loops and UI flickering
+  // Deep-link synchronization on mount only
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -225,13 +276,12 @@ export const AdhkarPage: React.FC<AdhkarPageProps> = ({
         setSelectedAdhkarCategoryId(resolvedId);
       }
     }
-  }, []); // Run strictly on mount to avoid infinite loop when state updates
+  }, []);
 
-  const activeCategory = selectedAdhkarCategoryId 
+  const activeCategory = selectedAdhkarCategoryId
     ? (adhkarData[selectedAdhkarCategoryId] || adhkarData[resolveAdhkarCategoryId(selectedAdhkarCategoryId)] || adhkarData['morning'])
     : null;
 
-  // Filtered categories based on Search Query and Active Tab (no duplicate morning/evening or combined cards)
   const displayedCategories = useMemo(() => {
     const rawCategories = Object.values(adhkarData).filter(
       cat =>
@@ -242,52 +292,69 @@ export const AdhkarPage: React.FC<AdhkarPageProps> = ({
         cat.title !== 'أذكار الصباح والمساء'
     );
 
-    const q = adhkarSearchQuery.trim().toLowerCase();
+    const rawQuery = adhkarSearchQuery.trim();
+    const normQuery = normalizeArabicWords(rawQuery).join(' ');
 
     return rawCategories
       .filter(cat => {
-        // If user is searching, match across category title
-        const matchesQuery = !q || cat.title.toLowerCase().includes(q);
-        // Match active tab
-        const matchesTabFilter = q ? true : categoryMatchesTab(cat, activeTab);
+        const matchesQuery =
+          !rawQuery ||
+          cat.title.toLowerCase().includes(rawQuery.toLowerCase()) ||
+          (normQuery.length > 0 && normalizeArabicWords(cat.title).join(' ').includes(normQuery));
+        const matchesTabFilter = categoryMatchesTab(cat, activeTab);
         return matchesQuery && matchesTabFilter;
       })
       .sort((a, b) => {
-        // Always place morning & evening first in 'all' and 'daily' tabs
         const aPriority = a.id === 'morning' ? 2 : a.id === 'evening' ? 1 : a.id === 'hisn_27' ? 0.5 : 0;
         const bPriority = b.id === 'morning' ? 2 : b.id === 'evening' ? 1 : b.id === 'hisn_27' ? 0.5 : 0;
         return bPriority - aPriority;
       });
   }, [adhkarSearchQuery, activeTab]);
 
+  const activeTabLabel = useMemo(
+    () => ADHKAR_TABS.find((t) => t.id === activeTab)?.label || 'جميع الأذكار',
+    [activeTab]
+  );
+
+  const navigateBackToList = () => {
+    setSelectedAdhkarCategoryId(null);
+    if (typeof window !== 'undefined' && window.history) {
+      window.history.pushState({ view: 'adhkar' }, '', '/adhkar');
+    }
+  };
+
   return (
     <motion.div
       key="adhkar"
-      initial={{ opacity: 0, y: 15 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -15 }}
-      className="w-full max-w-5xl mx-auto space-y-6 sm:space-y-8 transition-all duration-500 pb-24 px-3 sm:px-4"
+      exit={{ opacity: 0, y: -12 }}
+      className="w-full max-w-3xl mx-auto space-y-3.5 pb-28 sm:pb-36 px-0.5 sm:px-2 text-right text-[#1c1917] dark:text-regalGold-100"
+      dir="rtl"
     >
-      {/* 1. Header Area */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">
-        <div className="flex items-center gap-3.5 text-right w-full sm:w-auto">
-          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-700 to-emerald-900 flex items-center justify-center text-amber-300 shadow-md shrink-0">
-            <Sparkles className="w-6 h-6 sm:w-7 sm:h-7" />
-          </div>
-          <div>
-            <h2 className="text-xl sm:text-3xl font-extrabold text-emerald-900 dark:text-regalGold-100">أذكار المسلم</h2>
-            <p className="text-gray-400 dark:text-gray-400 font-bold text-xs sm:text-sm mt-0.5">حصن المسلم اليومي ومأثورات الأدعية</p>
+      {/* 1. Settings-Aligned Header Card with Top-Corner Adhkar Logo */}
+      <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-3.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <AdhkarHeaderEmblem className="w-12 h-12 sm:w-13 sm:h-13" />
+          <div className="min-w-0">
+            <h2 className="text-lg sm:text-xl font-bold text-[#1c1917] dark:text-regalGold-100 truncate">
+              أذكار المسلم
+            </h2>
+            <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5 truncate">
+              حصن المسلم اليومي ومأثورات الأدعية
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 self-end sm:self-auto">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setIsSettingsOpen(true)}
-            className="p-2.5 rounded-xl bg-white dark:bg-obsidian-900 border border-gray-100 dark:border-slate-800 text-gray-500 hover:text-emerald-700 hover:bg-emerald-50/50 transition-all shadow-2xs cursor-pointer"
-            title="الإعدادات"
+            className="w-9 h-9 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800 hover:text-[#064e3b] dark:hover:text-holyEmerald-400 flex items-center justify-center transition-colors active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
+            title="إعدادات القراءة"
+            aria-label="إعدادات القراءة"
           >
-            <Settings className="w-5 h-5" />
+            <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -295,9 +362,9 @@ export const AdhkarPage: React.FC<AdhkarPageProps> = ({
               setSelectedAdhkarCategoryId(null);
               handleBackToHome();
             }}
-            className="px-4 py-2.5 rounded-xl bg-white dark:bg-obsidian-900 border border-gray-100 dark:border-slate-800 text-gray-600 dark:text-gray-200 font-bold text-xs sm:text-sm hover:bg-gray-50 dark:hover:bg-slate-800 transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
+            className="h-9 px-3 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800 font-bold text-xs flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
           >
-            <RotateCcw className="w-4 h-4 text-emerald-600" />
+            <ArrowRight className="w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" />
             <span>الرئيسية</span>
           </button>
         </div>
@@ -305,72 +372,137 @@ export const AdhkarPage: React.FC<AdhkarPageProps> = ({
 
       {!activeCategory ? (
         /* =================== القائمة الرئيسية للتصنيفات =================== */
-        <div className="space-y-4">
-          {/* 2. Modern Search Bar */}
-          <div className="max-w-2xl mx-auto w-full relative group">
-            <div className="absolute inset-y-0 right-4 flex items-center pointer-events-none text-emerald-600/50 group-focus-within:text-emerald-700 transition-colors">
-              <Search className="w-5 h-5" />
-            </div>
-            <input
-              type="text"
-              value={adhkarSearchQuery}
-              onChange={(e) => setAdhkarSearchQuery(e.target.value)}
-              placeholder="ابحث في أبواب الأذكار والأدعية... (مثال: الصباح، النوم، المسجد، السفر)"
-              className="w-full h-13 sm:h-14 bg-white dark:bg-obsidian-900 border border-gray-200/80 dark:border-slate-800 rounded-2xl pr-12 pl-10 text-sm sm:text-base font-bold text-gray-800 dark:text-slate-100 placeholder:text-gray-400 placeholder:font-medium focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 transition-all shadow-2xs"
-            />
-            {adhkarSearchQuery && (
-              <button
-                type="button"
-                onClick={() => setAdhkarSearchQuery('')}
-                className="absolute inset-y-0 left-3.5 flex items-center text-gray-400 hover:text-red-500 transition-colors cursor-pointer"
-              >
-                <XCircle className="w-5 h-5" />
-              </button>
-            )}
-          </div>
-
-          {/* 3. Horizontal Scrollable Tabs Bar */}
-          <div className="w-full overflow-x-auto scrollbar-none py-1 px-0.5 flex items-center gap-2 scroll-smooth">
-            {ADHKAR_TABS.map((tab) => {
-              const TabIcon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap flex items-center gap-1.5 transition-all cursor-pointer shrink-0 active:scale-95 ${
-                    isActive
-                      ? 'bg-gradient-to-r from-emerald-600 to-teal-700 text-white shadow-sm shadow-emerald-700/20'
-                      : 'bg-white dark:bg-obsidian-900 text-gray-600 dark:text-gray-300 border border-gray-100 dark:border-slate-800 hover:bg-gray-50 dark:hover:bg-slate-800/60 shadow-2xs'
-                  }`}
+        <div className="space-y-3.5">
+          {/* 2. Unified Search & Quick Navigation Card */}
+          <search className="block">
+            <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-3 space-y-2.5">
+              {/* Search Box */}
+              <div className="relative flex items-center bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-xl focus-within:bg-white dark:focus-within:bg-obsidian-900 focus-within:border-[#065f46] dark:focus-within:border-holyEmerald-400 focus-within:ring-2 focus-within:ring-[#064e3b]/10 dark:focus-within:ring-holyEmerald-500/15 transition-all group">
+                <label htmlFor="adhkar-search" className="sr-only">
+                  ابحث في أبواب الأذكار والأدعية
+                </label>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none pr-3.5 pl-2 flex items-center text-[#78716c] dark:text-regalGold-300/70 group-focus-within:text-[#065f46] dark:group-focus-within:text-holyEmerald-400 transition-colors shrink-0"
                 >
-                  <TabIcon className={`w-4 h-4 ${isActive ? 'text-amber-300' : 'text-emerald-600 dark:text-emerald-400'}`} />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
+                  <Search className="w-[18px] h-[18px]" />
+                </div>
+                <input
+                  id="adhkar-search"
+                  name="adhkarSearch"
+                  type="search"
+                  enterKeyHint="search"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={adhkarSearchQuery}
+                  onChange={(e) => setAdhkarSearchQuery(e.target.value)}
+                  placeholder="ابحث في أبواب الأذكار... (الصباح، النوم، المسجد، السفر)"
+                  className="w-full min-h-[44px] bg-transparent pl-10 py-2 text-sm sm:text-[15px] font-medium text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#a8a29e] dark:placeholder:text-regalGold-300/50 focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
+                />
+                {adhkarSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setAdhkarSearchQuery('')}
+                    aria-label="مسح البحث"
+                    className="absolute left-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#78716c] hover:text-[#b91c1c] hover:bg-[#fee2e2]/60 dark:hover:bg-rose-500/15 transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              {/* Quick Navigation Chips directly beneath Search */}
+              <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+                <div
+                  role="tablist"
+                  aria-label="تصنيفات الأذكار السريعة"
+                  className="w-full flex items-center gap-1.5 overflow-x-auto scrollbar-none scroll-smooth snap-x snap-proximity py-0.5"
+                >
+                  {ADHKAR_TABS.map((tab) => {
+                    const TabIcon = tab.icon;
+                    const isActive = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={(e) => {
+                          setActiveTab(tab.id);
+                          e.currentTarget.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'nearest',
+                            inline: 'nearest'
+                          });
+                        }}
+                        className={`snap-start min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2 ${
+                          isActive
+                            ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white border-[0.5px] border-[#064e3b] dark:border-holyEmerald-500'
+                            : 'bg-[#faf8f2] dark:bg-obsidian-850 text-[#57534e] dark:text-regalGold-200 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800 hover:text-[#1c1917] dark:hover:text-regalGold-100'
+                        }`}
+                      >
+                        <TabIcon
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            isActive
+                              ? 'text-[#fde68a] dark:text-amber-200'
+                              : 'text-[#065f46] dark:text-holyEmerald-400'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </search>
+
+          {/* 3. Section Label */}
+          <div className="flex items-center justify-between text-xs text-[#78716c] dark:text-regalGold-300/75 mx-1.5 pt-0.5">
+            <span>{adhkarSearchQuery.trim() ? 'نتائج البحث' : activeTabLabel}</span>
+            <span className="font-mono">{toArabicIndic(displayedCategories.length)} باباً</span>
           </div>
 
-          {/* 4. 2-Column Wide Cards Grid (Max 2 columns, spacious & premium) */}
+          {/* 4. Categories Grid in Settings-Row Card Style */}
           {displayedCategories.length === 0 ? (
-            <div className="py-16 text-center bg-white dark:bg-obsidian-900 rounded-3xl border border-gray-100 dark:border-slate-800 p-8 shadow-2xs space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 mx-auto flex items-center justify-center">
-                <Search className="w-6 h-6" />
+            <div className="py-12 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-6 space-y-3">
+              <div className="w-11 h-11 rounded-[12px] bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-400 mx-auto flex items-center justify-center">
+                <Search className="w-5 h-5" aria-hidden="true" />
               </div>
-              <h3 className="text-base font-bold text-gray-800 dark:text-gray-200">لم يتم العثور على أذكار مطابقة</h3>
-              <p className="text-xs text-gray-400 max-w-sm mx-auto">
-                يرجى التأكد من كتابة الكلمات بشكل صحيح أو اختيار تبويب تصنيف آخر
+              <h3 className="text-[15px] font-bold text-[#1c1917] dark:text-regalGold-100">
+                لم يتم العثور على أذكار مطابقة
+              </h3>
+              <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 max-w-sm mx-auto">
+                تأكد من كتابة الكلمات بشكل صحيح أو اختر تصنيفاً آخر من شريط التنقل السريع
               </p>
+              {(adhkarSearchQuery || activeTab !== 'all') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdhkarSearchQuery('');
+                    setActiveTab('all');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs font-bold text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#f5f5f4] cursor-pointer transition-colors"
+                >
+                  عرض جميع الأذكار
+                </button>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {displayedCategories.map((cat) => {
                 const meta = getCategoryMeta(cat);
+                const totalItems = cat.items?.length || 0;
+                const completedItems = (cat.items || []).filter(
+                  (item) => (adhkarProgress[item.id] ?? item.count) === 0
+                ).length;
+                const isAllDone = totalItems > 0 && completedItems === totalItems;
+
                 return (
-                  <motion.button
-                    whileHover={{ scale: 1.01, y: -2 }}
-                    whileTap={{ scale: 0.99 }}
+                  <button
+                    type="button"
                     key={cat.id}
                     onClick={() => {
                       setSelectedAdhkarCategoryId(cat.id);
@@ -379,23 +511,40 @@ export const AdhkarPage: React.FC<AdhkarPageProps> = ({
                         window.history.pushState({ view: 'adhkar', category: cat.id }, '', `/adhkar/${cat.id}`);
                       }
                     }}
-                    className="w-full p-3.5 sm:p-4 rounded-2xl border border-gray-150/80 dark:border-slate-800 bg-white dark:bg-obsidian-900 hover:border-emerald-300 dark:hover:border-emerald-600/50 shadow-none relative overflow-hidden text-right flex items-center justify-between gap-2.5 transition-all duration-200 cursor-pointer group"
+                    className="w-full px-3.5 py-3 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-white dark:bg-obsidian-900 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 hover:border-[#065f46]/40 dark:hover:border-holyEmerald-400/40 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer group active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
                   >
-                    {/* Right Side: Circular/Rounded Icon Wrapper + Title */}
-                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 z-10 flex-1">
-                      <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${meta.iconBg}`}>
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <span
+                        className={`w-[36px] h-[36px] rounded-[10px] flex items-center justify-center shrink-0 ${meta.iconBg}`}
+                        aria-hidden="true"
+                      >
                         {meta.iconNode}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-[14px] sm:text-[15px] font-medium text-[#1c1917] dark:text-regalGold-100 leading-snug line-clamp-2">
+                          {cat.title}
+                        </h3>
+                        <span
+                          className={`block text-[11px] mt-0.5 ${
+                            isAllDone
+                              ? 'text-[#065f46] dark:text-holyEmerald-400 font-bold'
+                              : 'text-[#78716c] dark:text-regalGold-300/75'
+                          }`}
+                        >
+                          {isAllDone
+                            ? `مكتمل (${toArabicIndic(totalItems)})`
+                            : completedItems > 0
+                            ? `${toArabicIndic(completedItems)} من ${toArabicIndic(totalItems)} ذكراً`
+                            : `${toArabicIndic(totalItems)} ${totalItems === 1 ? 'ذكر' : totalItems <= 10 ? 'أذكار' : 'ذكراً'}`}
+                        </span>
                       </div>
-                      <h3 className="text-xs sm:text-sm font-bold text-gray-800 dark:text-slate-100 truncate leading-snug">
-                        {cat.title}
-                      </h3>
                     </div>
 
-                    {/* Left Side: Clean Arrow Container (Transparent, Centered, No Shadow/Square Box) */}
-                    <div className="flex items-center justify-center bg-transparent text-gray-400 dark:text-gray-500 shrink-0 z-10 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                      <ChevronLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
-                    </div>
-                  </motion.button>
+                    <ChevronLeft
+                      className="w-[18px] h-[18px] text-[#a8a29e] shrink-0 group-hover:-translate-x-0.5 transition-transform"
+                      aria-hidden="true"
+                    />
+                  </button>
                 );
               })}
             </div>
@@ -403,52 +552,59 @@ export const AdhkarPage: React.FC<AdhkarPageProps> = ({
         </div>
       ) : (
         /* =================== واجهة الأذكار المخصصة والتفاصيل =================== */
-        <div className="flex flex-col space-y-6 animate-in fade-in slide-in-from-bottom-3 duration-300">
-          {/* Header & Back Action */}
-          <div className="flex items-center justify-between bg-white dark:bg-obsidian-900 p-4 sm:p-5 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-none">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 flex items-center justify-center shrink-0">
+        <div className="flex flex-col space-y-3.5 animate-fade-in">
+          {/* Sub-page Bar matching SettingsPageBar */}
+          <div className="bg-white dark:bg-obsidian-900 px-3.5 py-2.5 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={navigateBackToList}
+                aria-label="الرجوع إلى كافة الأذكار"
+                className="w-9 h-9 rounded-full bg-[#faf8f2] dark:bg-obsidian-850 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-all"
+              >
+                <ArrowRight className="w-[18px] h-[18px]" aria-hidden="true" />
+              </button>
+              <span
+                className={`w-[34px] h-[34px] rounded-[10px] flex items-center justify-center shrink-0 ${getCategoryMeta(activeCategory).iconBg}`}
+                aria-hidden="true"
+              >
                 {getCategoryMeta(activeCategory).iconNode}
-              </div>
-              <div>
-                <h2 className="text-lg sm:text-2xl font-extrabold text-emerald-900 dark:text-regalGold-100">
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100 truncate">
                   {activeCategory.title}
-                </h2>
-                <p className="text-xs text-gray-400 font-medium mt-0.5">
-                  إجمالي الأذكار: {activeCategory.items?.length || 0}
+                </h3>
+                <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">
+                  إجمالي الأذكار: {toArabicIndic(activeCategory.items?.length || 0)}
                 </p>
               </div>
             </div>
 
             <button
               type="button"
-              onClick={() => {
-                setSelectedAdhkarCategoryId(null);
-                if (typeof window !== 'undefined' && window.history) {
-                  window.history.pushState({ view: 'adhkar' }, '', '/adhkar');
-                }
-              }}
-              className="px-3.5 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 text-gray-600 dark:text-gray-300 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+              onClick={navigateBackToList}
+              className="px-3 py-1.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 text-xs font-bold shrink-0 transition-colors cursor-pointer"
             >
-              <ArrowRight className="w-4 h-4" />
-              <span>كافة الأذكار</span>
+              كافة الأذكار
             </button>
           </div>
 
           {/* Cards List for active Dhikr */}
-          <div className="grid gap-4">
+          <div className="grid gap-3">
             {(activeCategory.items || []).map((dhikr) => {
               const currentRemaining = adhkarProgress[dhikr.id] ?? dhikr.count;
               const isCompleted = currentRemaining === 0;
 
               return (
-                <motion.div
+                <div
                   key={dhikr.id}
-                  layout
-                  className={`p-5 sm:p-6 md:p-8 rounded-2xl md:rounded-3xl border relative overflow-hidden transition-all duration-300 cursor-pointer shadow-none hover:shadow-none ${
+                  role="button"
+                  tabIndex={0}
+                  aria-disabled={isCompleted}
+                  className={`p-4 sm:p-5 rounded-[18px] border-[0.5px] relative overflow-hidden transition-colors cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2 ${
                     isCompleted
-                      ? 'bg-gray-50/70 dark:bg-slate-900/40 border-gray-200/50 opacity-65 grayscale-20'
-                      : 'bg-white dark:bg-obsidian-900 border-gray-100 dark:border-slate-800 hover:border-emerald-200 active:scale-[0.99]'
+                      ? 'bg-[#faf8f2] dark:bg-obsidian-900/50 border-[#e7e0cc]/70 dark:border-regalGold-500/15 opacity-70'
+                      : 'bg-white dark:bg-obsidian-900 border-[#e7e0cc] dark:border-regalGold-500/20 hover:bg-[#faf8f2]/70 dark:hover:bg-obsidian-850 active:scale-[0.995]'
                   }`}
                   onClick={() => {
                     if (isCompleted) return;
@@ -457,31 +613,38 @@ export const AdhkarPage: React.FC<AdhkarPageProps> = ({
                       window.navigator.vibrate(40);
                     }
                   }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if (isCompleted) return;
+                      setAdhkarProgress(prev => ({ ...prev, [dhikr.id]: Math.max(0, currentRemaining - 1) }));
+                    }
+                  }}
                 >
-                  {/* Progress Line */}
-                  <div className="absolute bottom-0 right-0 left-0 h-1 bg-gray-100 dark:bg-slate-800">
+                  {/* Subtle Progress Line */}
+                  <div className="absolute bottom-0 right-0 left-0 h-1 bg-[#efeae0] dark:bg-obsidian-950">
                     <motion.div
-                      className="h-full bg-gradient-to-r from-emerald-500 to-teal-400"
+                      className="h-full bg-[#065f46] dark:bg-holyEmerald-400"
                       initial={{ width: '100%' }}
                       animate={{ width: `${(currentRemaining / dhikr.count) * 100}%` }}
                     />
                   </div>
 
-                  <div className="flex items-start justify-between gap-4 md:gap-8 relative z-10">
-                    <div className="flex-1 space-y-3.5">
-                      <p className="quran-text text-gray-800 dark:text-regalGold-100 leading-[1.75] md:leading-relaxed text-lg md:text-2xl">
+                  <div className="flex items-start justify-between gap-4 sm:gap-6 relative z-10">
+                    <div className="flex-1 space-y-3 min-w-0">
+                      <p className="quran-text text-[#1c1917] dark:text-regalGold-100 leading-[1.85] text-lg sm:text-xl md:text-2xl">
                         {dhikr.text}
                       </p>
 
                       {(dhikr.description || dhikr.reference) && (
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                           {dhikr.description && (
-                            <p className="px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                            <p className="px-2.5 py-1 rounded-lg bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 text-[11px] font-medium text-[#065f46] dark:text-holyEmerald-300">
                               {dhikr.description}
                             </p>
                           )}
                           {dhikr.reference && (
-                            <span className="text-[10px] font-bold text-gray-400 dark:text-gray-400 bg-gray-50 dark:bg-slate-800 px-2.5 py-1 rounded-md">
+                            <span className="text-[11px] font-medium text-[#78716c] dark:text-regalGold-300/75 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 px-2.5 py-0.5 rounded-lg">
                               {dhikr.reference}
                             </span>
                           )}
@@ -489,33 +652,44 @@ export const AdhkarPage: React.FC<AdhkarPageProps> = ({
                       )}
                     </div>
 
-                    {/* Counter Button */}
-                    <div className="flex flex-col items-center gap-2 shrink-0">
+                    {/* Counter Box matching Home Tasbih Widget */}
+                    <div className="flex flex-col items-center gap-1.5 shrink-0">
                       <motion.div
                         key={currentRemaining}
-                        initial={{ scale: 0.85, opacity: 0 }}
+                        initial={{ scale: 0.9, opacity: 0.7 }}
                         animate={{ scale: 1, opacity: 1 }}
-                        className={`w-16 h-16 sm:w-18 sm:h-18 rounded-2xl flex flex-col items-center justify-center transition-all duration-300 ${
+                        transition={{ duration: 0.14 }}
+                        className={`w-15 h-15 sm:w-16 sm:h-16 rounded-2xl flex flex-col items-center justify-center border-[0.5px] transition-colors ${
                           isCompleted
-                            ? 'bg-emerald-500 text-white rotate-6 scale-105'
-                            : 'bg-emerald-50 text-emerald-800 dark:bg-slate-800 dark:text-slate-100 border border-emerald-100 dark:border-slate-700'
+                            ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white border-[#064e3b] dark:border-holyEmerald-500'
+                            : 'bg-[#faf8f2] dark:bg-obsidian-850 text-[#064e3b] dark:text-holyEmerald-300 border-[#e7e0cc] dark:border-holyEmerald-500/35'
                         }`}
                       >
                         {isCompleted ? (
-                          <CheckCircle className="w-8 h-8 text-white" />
+                          <CheckCircle className="w-7 h-7 text-white" aria-hidden="true" />
                         ) : (
                           <>
-                            <span className="text-xl sm:text-2xl font-black tabular-nums font-mono">{currentRemaining}</span>
-                            <span className="text-[9px] font-bold opacity-60">تكرار</span>
+                            <span className="text-xl font-bold tabular-nums font-mono">
+                              {toArabicIndic(currentRemaining)}
+                            </span>
+                            <span className="text-[10px] text-[#78716c] dark:text-regalGold-300/70">
+                              تكرار
+                            </span>
                           </>
                         )}
                       </motion.div>
-                      <span className={`text-[10px] font-bold ${isCompleted ? 'text-emerald-600' : 'text-gray-400'}`}>
+                      <span
+                        className={`text-[10px] font-medium ${
+                          isCompleted
+                            ? 'text-[#065f46] dark:text-holyEmerald-400'
+                            : 'text-[#78716c] dark:text-regalGold-300/70'
+                        }`}
+                      >
                         {isCompleted ? 'تم الإنجاز ✓' : 'انقر للعد'}
                       </span>
                     </div>
                   </div>
-                </motion.div>
+                </div>
               );
             })}
           </div>
@@ -524,28 +698,25 @@ export const AdhkarPage: React.FC<AdhkarPageProps> = ({
           <button
             type="button"
             onClick={() => {
-              setSelectedAdhkarCategoryId(null);
-              if (typeof window !== 'undefined' && window.history) {
-                window.history.pushState({ view: 'adhkar' }, '', '/adhkar');
-              }
+              navigateBackToList();
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="w-full py-4 bg-white dark:bg-obsidian-900 hover:bg-gray-50 text-gray-700 dark:text-gray-200 font-bold rounded-2xl border border-gray-100 dark:border-slate-800 transition-all flex items-center justify-center gap-2 shadow-none cursor-pointer"
+            className="w-full py-3.5 bg-white dark:bg-obsidian-900 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 text-[#1c1917] dark:text-regalGold-100 font-bold text-xs sm:text-sm rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
-            <ArrowRight className="w-4 h-4 text-emerald-600" />
+            <ArrowRight className="w-4 h-4 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" />
             <span>الرجوع إلى قائمة الأذكار</span>
           </button>
         </div>
       )}
 
       {/* Global Reset Button */}
-      <div className="text-center pt-6 pb-4">
+      <div className="text-center pt-3 pb-2">
         <button
           type="button"
           onClick={() => setAdhkarProgress({})}
-          className="group inline-flex items-center gap-2 px-6 py-2.5 rounded-full border border-gray-200 dark:border-slate-800 text-xs font-bold text-gray-400 hover:text-emerald-700 hover:border-emerald-300 dark:hover:text-emerald-400 transition-all active:scale-95 cursor-pointer bg-white dark:bg-obsidian-900 shadow-none"
+          className="group inline-flex items-center gap-2 px-5 py-2.5 rounded-full border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs font-bold text-[#78716c] dark:text-regalGold-300/75 hover:text-[#065f46] dark:hover:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors active:scale-95 cursor-pointer bg-white dark:bg-obsidian-900"
         >
-          <RotateCcw className="w-3.5 h-3.5 group-hover:-rotate-180 transition-transform duration-500 text-emerald-600" />
+          <RotateCcw className="w-3.5 h-3.5 group-hover:-rotate-180 transition-transform duration-500 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" />
           <span>إعادة تصفير جميع عدادات اليوم</span>
         </button>
       </div>
