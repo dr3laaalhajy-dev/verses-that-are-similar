@@ -1,6 +1,6 @@
-import React, { useEffect } from "react";
-import { motion } from "framer-motion";
-import { Trophy, RotateCcw, Users, Sparkles } from "lucide-react";
+import React, { useEffect } from 'react';
+import { motion } from 'framer-motion';
+import { Trophy, RotateCcw, Users, Sparkles, Star, Flame, Crown } from 'lucide-react';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
 import { GuideButton } from '../components/guide/GuideModal';
 
@@ -20,6 +20,19 @@ export interface LeaderboardPageProps {
   onOpenPlayerProfile?: (player: any) => void;
 }
 
+const toArabicIndic = (num: number | string): string => {
+  const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  return String(num).replace(/\d/g, (d) => digits[Number(d)] ?? d);
+};
+
+const getPlayerAchievement = (p: any) => {
+  if (p?.activeFrame === 'seerah' || p?.activeFrame === 'general') return p.activeFrame;
+  if (p?.activeFrame === 'none' || p?.activeFrame === null || p?.activeFrame === '') return 'none';
+  if (p?.activeFrame === undefined && p?.seerahCompleted) return 'seerah';
+  if (p?.activeFrame === undefined && p?.generalCompleted) return 'general';
+  return 'none';
+};
+
 export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
   syncLeaderboard,
   isSyncing,
@@ -31,292 +44,399 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
   userAchievement,
   achievementStyles,
   equippedNameColor,
-  equippedTitle,
   onOpenPlayerProfile
 }) => {
-  // Requirement 2: Unconditionally fetch leaderboard immediately on mount for all visitors
-  // Operates independently of user session or login state
   useEffect(() => {
     syncLeaderboard();
   }, [syncLeaderboard]);
 
+  const topTen = leaderboard.slice(0, 10);
+  const topThree = topTen.slice(0, 3);
+  const restPlayers = topTen.slice(3);
+
+  const renderRankBadge = (index: number) => {
+    if (index === 0) {
+      return (
+        <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-[10px] bg-[#fef3c7] dark:bg-amber-500/20 border-[0.5px] border-[#fde68a] dark:border-amber-400/30 text-[#92400e] dark:text-amber-300 flex items-center justify-center shrink-0">
+          <Crown className="w-4 h-4" aria-hidden="true" />
+        </span>
+      );
+    }
+    if (index === 1) {
+      return (
+        <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-[10px] bg-[#f5f5f4] dark:bg-obsidian-800 border-[0.5px] border-[#d6d3d1] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 flex items-center justify-center font-bold text-xs tabular-nums shrink-0">
+          ٢
+        </span>
+      );
+    }
+    if (index === 2) {
+      return (
+        <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-[10px] bg-[#ffedd5] dark:bg-orange-500/15 border-[0.5px] border-[#fed7aa] dark:border-orange-400/25 text-[#9a3412] dark:text-orange-300 flex items-center justify-center font-bold text-xs tabular-nums shrink-0">
+          ٣
+        </span>
+      );
+    }
+    return (
+      <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-[10px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] dark:text-regalGold-300/80 flex items-center justify-center font-bold text-xs tabular-nums shrink-0">
+        {toArabicIndic(index + 1)}
+      </span>
+    );
+  };
+
+  const renderAvatarWithFrame = (player: any, isCurrentPlayer: boolean, size: 'md' | 'lg' = 'md') => {
+    const achievement = isCurrentPlayer
+      ? (userAchievement && userAchievement !== 'none' ? userAchievement : 'none')
+      : getPlayerAchievement(player);
+    const style = (achievementStyles && achievementStyles[achievement]) || { className: '' };
+    const isPlayerElite = achievement !== 'none';
+
+    const outerSize = size === 'lg' ? 'w-11 h-11 sm:w-12 sm:h-12' : 'w-9 h-9 sm:w-10 sm:h-10';
+    const innerSize = size === 'lg' ? 'w-9 h-9 sm:w-10 sm:h-10' : 'w-7 h-7 sm:w-8 sm:h-8';
+
+    return (
+      <div className={`relative shrink-0 flex items-center justify-center ${outerSize}`}>
+        <div
+          className={`relative z-10 ${innerSize} rounded-full overflow-hidden flex items-center justify-center text-white font-bold text-xs sm:text-sm bg-[#064e3b] dark:bg-holyEmerald-600 border border-[#e7e0cc] dark:border-regalGold-500/30`}
+        >
+          <PlayerAvatar avatarId={player.avatarId} name={player.name} fallback="" />
+        </div>
+
+        {isPlayerElite && (
+          achievement === 'seerah' ? (
+            <div className="absolute -inset-1 rounded-full pointer-events-none z-20 bg-[url('/golden_seerah_achievement_frame.webp')] bg-center bg-no-repeat bg-contain scale-110" />
+          ) : achievement === 'general' ? (
+            <div className="absolute -inset-1 rounded-full pointer-events-none z-20 bg-[url('/golden_general_achievement_frame.webp')] bg-center bg-no-repeat bg-contain scale-110" />
+          ) : (
+            <div className={`absolute -inset-0.5 rounded-full pointer-events-none z-0 ${style?.className || ''}`} />
+          )
+        )}
+
+        {isPlayerElite && style?.icon && (
+          <div className="absolute -bottom-1 -left-1 z-30 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center bg-transparent drop-shadow">
+            {typeof style.icon === 'string' && style.icon.startsWith('/') ? (
+              <img src={style.icon} className="w-full h-full object-contain" alt="" />
+            ) : (
+              <div className="flex items-center justify-center text-[8px] w-full h-full">
+                {style.icon}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderMetricPills = (points: number, trophies: number, playerStreak: number, compact = false) => (
+    <div className={`flex items-center gap-1 sm:gap-1.5 shrink-0 ${compact ? 'flex-wrap justify-center' : ''}`}>
+      <span
+        title="النقاط الإجمالية"
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-[9px] bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-500/25 text-[#92400e] dark:text-amber-300"
+      >
+        <Star className="w-3 h-3 fill-current shrink-0" aria-hidden="true" />
+        <span className="font-bold text-[11px] sm:text-xs tabular-nums">{points}</span>
+      </span>
+
+      <span
+        title="عدد الكؤوس من التحديات الجماعية"
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-[9px] bg-[#fef9c3] dark:bg-yellow-500/15 border-[0.5px] border-[#fde047] dark:border-yellow-500/25 text-[#854d0e] dark:text-yellow-300"
+      >
+        <Trophy className="w-3 h-3 shrink-0" aria-hidden="true" />
+        <span className="font-bold text-[11px] sm:text-xs tabular-nums">{trophies}</span>
+      </span>
+
+      <span
+        title="عدد الشعلات / أيام حل التحدي اليومي المتتالية"
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-[9px] bg-[#ffedd5] dark:bg-orange-500/15 border-[0.5px] border-[#fed7aa] dark:border-orange-500/25 text-[#9a3412] dark:text-orange-300"
+      >
+        <Flame className="w-3 h-3 fill-current shrink-0" aria-hidden="true" />
+        <span className="font-bold text-[11px] sm:text-xs tabular-nums">{playerStreak}</span>
+      </span>
+    </div>
+  );
+
+  const getPlayerTextMeta = (player: any, isCurrentPlayer: boolean) => {
+    const achievement = isCurrentPlayer
+      ? (userAchievement && userAchievement !== 'none' ? userAchievement : 'none')
+      : getPlayerAchievement(player);
+    const style = (achievementStyles && achievementStyles[achievement]) || { className: '' };
+    const isPlayerElite = achievement !== 'none';
+    const customColor = isCurrentPlayer ? equippedNameColor : player.equippedNameColor;
+    return { style, isPlayerElite, customColor };
+  };
+
+  const rankLabel =
+    userLeaderboardRank === 1
+      ? 'الأول'
+      : userLeaderboardRank === 2
+      ? 'الثاني'
+      : userLeaderboardRank === 3
+      ? 'الثالث'
+      : userLeaderboardRank !== null
+      ? `#${userLeaderboardRank}`
+      : 'غير مصنف بعد';
+
   return (
-                  <motion.div
-                    key="scores"
-                    initial={{ opacity: 0, y: 15 }}
+    <motion.div
+      key="scores"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -12 }}
+      className="w-full max-w-3xl mx-auto pt-3 pb-28 sm:pb-36 px-1 sm:px-2 text-right text-[#1c1917] dark:text-regalGold-100 space-y-3.5"
+      dir="rtl"
+    >
+      {/* 1. Settings-Aligned Header Card */}
+      <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-3.5 sm:p-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-11 h-11 rounded-[13px] bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-400/25 text-[#92400e] dark:text-amber-300 flex items-center justify-center shrink-0">
+            <Trophy className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-lg sm:text-xl font-bold text-[#1c1917] dark:text-regalGold-100 text-balance">
+                لوحة المتصدرين
+              </h2>
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-lg bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 whitespace-nowrap">
+                أفضل ١٠ متصدرين
+              </span>
+            </div>
+            <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5 leading-relaxed">
+              فرسان التنافس في المتشابهات القرآنية والمسابقات الإسلامية
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <GuideButton topicId="points" />
+          <button
+            onClick={() => syncLeaderboard()}
+            disabled={isSyncing}
+            type="button"
+            title="تحديث القائمة"
+            aria-label="تحديث القائمة"
+            className="w-9 h-9 rounded-full bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800 hover:text-[#064e3b] dark:hover:text-holyEmerald-400 flex items-center justify-center transition-colors active:scale-95 cursor-pointer disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
+          >
+            <RotateCcw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {/* 2. Summary & Legend Grouped Card */}
+      <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
+        <div className="px-3.5 py-2.5 sm:px-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs text-[#78716c] dark:text-regalGold-300/80">
+            <span className="w-7 h-7 rounded-[9px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 flex items-center justify-center shrink-0">
+              <Users className="w-3.5 h-3.5" aria-hidden="true" />
+            </span>
+            <span>
+              المتنافسون:{' '}
+              <strong className="font-bold text-[#1c1917] dark:text-regalGold-100 tabular-nums">
+                {totalUsersCount || leaderboard.length}
+              </strong>{' '}
+              مستخدم
+            </span>
+          </div>
+
+          {playerName && (
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[10px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[11px] flex-wrap">
+              <span className="text-[#78716c] dark:text-regalGold-300/75">
+                حسابك: <strong className="font-bold text-[#1c1917] dark:text-regalGold-100">{playerName}</strong>
+              </span>
+              <span className="text-[#d6d3d1] dark:text-regalGold-500/30">•</span>
+              <span className="font-bold text-[#065f46] dark:text-holyEmerald-300">
+                ترتيبك: {rankLabel}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="px-3.5 py-2 sm:px-4 bg-[#faf8f2]/70 dark:bg-obsidian-850/60 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <span className="text-[#78716c] dark:text-regalGold-300/75 font-medium">مؤشرات الترتيب:</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[8px] bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 font-medium">
+              <Star className="w-3 h-3 fill-current" aria-hidden="true" />
+              <span>النقاط</span>
+            </span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[8px] bg-[#fef9c3] dark:bg-yellow-500/15 text-[#854d0e] dark:text-yellow-300 font-medium">
+              <Trophy className="w-3 h-3" aria-hidden="true" />
+              <span>الكؤوس</span>
+            </span>
+            <span
+              title="عدد الشعلات / أيام حل التحدي اليومي المتتالية"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[8px] bg-[#ffedd5] dark:bg-orange-500/15 text-[#9a3412] dark:text-orange-300 font-medium"
+            >
+              <Flame className="w-3 h-3 fill-current" aria-hidden="true" />
+              <span>الشعلات</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Leaderboard Content */}
+      {isSyncing && leaderboard.length === 0 ? (
+        <div className="text-center py-12 bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+          <div className="w-8 h-8 border-2 border-[#064e3b] dark:border-holyEmerald-400 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-[#78716c] dark:text-regalGold-300/80 font-medium text-xs sm:text-sm">
+            جاري جلب قائمة الأبطال والمتصدرين...
+          </p>
+        </div>
+      ) : leaderboard.length === 0 ? (
+        <div className="text-center py-12 bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+          <Sparkles className="w-9 h-9 text-[#a8a29e] dark:text-regalGold-300/50 mx-auto mb-2.5" aria-hidden="true" />
+          <p className="text-[#78716c] dark:text-regalGold-300/80 font-medium text-xs sm:text-sm">
+            كن أول من يسجل اسمه ويتصدر القائمة!
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {/* Podium Section: Top 3 (stacked compact rows on mobile, 3-column podium cards on iPad & Desktop) */}
+          <div>
+            <div className="text-xs text-[#78716c] dark:text-regalGold-300/75 mb-1.5 mx-1.5">
+              المراكز الأولى
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
+              {topThree.map((player: any, index) => {
+                const isCurrentPlayer = Boolean(
+                  playerName &&
+                  player?.name &&
+                  player.name.trim().toLowerCase() === playerName.trim().toLowerCase()
+                );
+                const playerTotalPoints = player.totalPoints ?? player.points ?? 0;
+                const playerTrophies = player.trophiesCount ?? player.cups ?? 0;
+                const playerStreak = player.streakCount ?? player.streak ?? (isCurrentPlayer ? streak : 0);
+                const { style, isPlayerElite, customColor } = getPlayerTextMeta(player, isCurrentPlayer);
+
+                return (
+                  <motion.button
+                    type="button"
+                    key={`${player.name}-${index}`}
+                    initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.98 }}
-                    className="flex flex-col gap-4 max-w-3xl mx-auto py-3 md:py-5 px-3 sm:px-4 pb-24 text-right"
-                    dir="rtl"
+                    transition={{ delay: index * 0.04 }}
+                    onClick={() => onOpenPlayerProfile?.(player)}
+                    className={`w-full text-right sm:text-center rounded-[18px] border-[0.5px] p-3 sm:p-3.5 transition-colors cursor-pointer flex flex-row sm:flex-col items-center justify-between sm:justify-center gap-2.5 min-h-[56px] hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2 ${
+                      index === 0
+                        ? 'bg-[#fffdf7] dark:bg-obsidian-900 border-[#d97706]/40 dark:border-amber-500/35'
+                        : 'bg-white dark:bg-obsidian-900 border-[#e7e0cc] dark:border-regalGold-500/20'
+                    } ${
+                      isCurrentPlayer
+                        ? 'ring-1 ring-inset ring-[#065f46]/50 dark:ring-holyEmerald-400/50 bg-[#d1fae5]/20 dark:bg-holyEmerald-500/10'
+                        : ''
+                    }`}
                   >
-                    {/* Clean Header matching Challenges & Library */}
-                    <div className="flex items-center justify-between px-1">
-                      <div className="flex items-center gap-2.5 sm:gap-3">
-                        <div className="w-1.5 h-7 sm:h-8 bg-brand-gold rounded-full" />
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h2 className="text-xl sm:text-2xl font-black text-brand-emerald tracking-tight">
-                              لوحة المتصدرين
-                            </h2>
-                            <span className="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                              <Trophy className="w-3 h-3 text-amber-500" />
-                              <span>أفضل 10 متصدرين</span>
-                            </span>
-                          </div>
-                          <p className="text-xs font-bold text-slate-400 mt-0.5">
-                            فرسان التنافس في المتشابهات القرآنية والمسابقات الإسلامية
-                          </p>
-                        </div>
+                    {/* Right/Top identity block */}
+                    <div className="flex flex-row sm:flex-col items-center gap-2.5 sm:gap-2 min-w-0 flex-1 sm:flex-none w-full sm:w-auto">
+                      <div className="flex items-center gap-2 sm:justify-center shrink-0">
+                        {renderRankBadge(index)}
+                        {renderAvatarWithFrame(player, isCurrentPlayer, 'md')}
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <GuideButton topicId="points" />
-                        <button
-                          onClick={() => syncLeaderboard()}
-                          disabled={isSyncing}
-                          title="تحديث القائمة"
-                          className={`p-2 rounded-xl bg-white border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 transition-all shadow-xs active:scale-95 cursor-pointer ${isSyncing ? 'animate-spin' : ''}`}
-                        >
-                          <RotateCcw className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Minimalist Summary Ribbon */}
-                    <div className="bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-150 dark:border-slate-800 p-2.5 sm:p-3 shadow-xs flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300 font-bold text-xs">
-                        <Users className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                        <span>عدد المستخدمين: <strong className="text-slate-900 dark:text-slate-100 font-black">{totalUsersCount || leaderboard.length}</strong> مستخدم</span>
-                      </div>
-
-                      {/* 3 Metrics Legend: Star ⭐️, Trophy 🏆, Streak 🔥 */}
-                      <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                        <span className="flex items-center gap-1 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-md border border-amber-200/60 dark:border-amber-800/60 text-amber-800 dark:text-amber-200">
-                          <span>⭐️</span>
-                          <span>النقاط</span>
-                        </span>
-                        <span className="flex items-center gap-1 bg-yellow-50 dark:bg-yellow-950/40 px-2 py-0.5 rounded-md border border-yellow-200/60 dark:border-yellow-800/60 text-yellow-800 dark:text-yellow-200">
-                          <span>🏆</span>
-                          <span>الكؤوس</span>
-                        </span>
-                        <span className="flex items-center gap-1 bg-orange-50 dark:bg-orange-950/40 px-2 py-0.5 rounded-md border border-orange-200/60 dark:border-orange-800/60 text-orange-800 dark:text-orange-200">
-                          <span>🔥</span>
-                          <span>الشعلات</span>
-                        </span>
-                      </div>
-
-                      {playerName && (
-                        <div className="text-[11px] font-bold text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 px-2.5 py-1 rounded-lg flex items-center gap-1.5 flex-wrap">
-                          <span>حسابك: <strong className="font-black text-slate-900 dark:text-white">{playerName}</strong></span>
-                          <span className="text-emerald-300 dark:text-emerald-700 font-normal">|</span>
-                          <span className="font-black text-amber-700 dark:text-amber-400">
-                            {userLeaderboardRank === 1
-                              ? 'ترتيبك: الأول 👑'
-                              : userLeaderboardRank === 2
-                              ? 'ترتيبك: الثاني 🥈'
-                              : userLeaderboardRank === 3
-                              ? 'ترتيبك: الثالث 🥉'
-                              : userLeaderboardRank !== null
-                              ? `ترتيبك: #${userLeaderboardRank}`
-                              : 'ترتيبك: غير مصنف بعد'}
+                      <div className="min-w-0 text-right sm:text-center">
+                        <div className="flex items-center sm:justify-center gap-1.5 flex-wrap">
+                          <span
+                            className={`font-bold text-xs sm:text-sm leading-snug truncate max-w-[130px] sm:max-w-[165px] ${
+                              isPlayerElite && !customColor
+                                ? `text-transparent bg-clip-text bg-gradient-to-r ${style.textColor}`
+                                : 'text-[#1c1917] dark:text-regalGold-100'
+                            }`}
+                            style={customColor ? { color: customColor } : undefined}
+                          >
+                            {player.name}
                           </span>
+                          {isCurrentPlayer && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#064e3b] dark:bg-holyEmerald-600 text-white shrink-0">
+                              أنت
+                            </span>
+                          )}
                         </div>
-                      )}
+                        {player.username && (
+                          <div className="text-[10px] text-[#a8a29e] dark:text-regalGold-300/60 truncate mt-0.5">
+                            @{player.username.replace(/^@+/, '')}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
-                    {isSyncing && leaderboard.length === 0 ? (
-                      <div className="text-center py-12 bg-white dark:bg-slate-900 rounded-2xl border border-slate-150 dark:border-slate-800 shadow-xs">
-                        <div className="w-8 h-8 border-3 border-emerald-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-                        <p className="text-slate-500 dark:text-slate-400 font-bold text-xs sm:text-sm">جاري جلب قائمة الأبطال والمتصدرين...</p>
-                      </div>
-                    ) : leaderboard.length === 0 ? (
-                      <div className="text-center py-12 bg-white dark:bg-slate-900 rounded-2xl border border-slate-150 dark:border-slate-800 shadow-xs">
-                        <Sparkles className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-                        <p className="text-slate-400 dark:text-slate-500 font-bold text-xs sm:text-sm">كن أول من يسجل اسمه ويتصدر القائمة!</p>
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        {leaderboard.slice(0, 10).map((player: any, index) => {
-                          // Safe Current User Highlight: strictly false if playerName is null/empty
-                          const isCurrentPlayer = Boolean(
-                            playerName &&
-                            player?.name &&
-                            player.name.trim().toLowerCase() === playerName.trim().toLowerCase()
-                          );
+                    {/* Metrics */}
+                    <div className="sm:pt-2 sm:mt-0.5 sm:w-full sm:border-t-[0.5px] sm:border-[#efeae0] sm:dark:border-regalGold-500/15 flex justify-end sm:justify-center shrink-0">
+                      {renderMetricPills(playerTotalPoints, playerTrophies, playerStreak, true)}
+                    </div>
+                  </motion.button>
+                );
+              })}
+            </div>
+          </div>
 
-                          const playerTotalPoints = player.totalPoints ?? player.points ?? 0;
-                          const playerTrophies = player.trophiesCount ?? player.cups ?? 0;
-                          const playerStreak = player.streakCount ?? player.streak ?? (isCurrentPlayer ? streak : 0);
+          {/* Ranks 4 - 10 as a Settings Grouped List */}
+          {restPlayers.length > 0 && (
+            <div>
+              <div className="text-xs text-[#78716c] dark:text-regalGold-300/75 mb-1.5 mx-1.5">
+                بقية المتصدرين
+              </div>
+              <div className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
+                {restPlayers.map((player: any, offsetIndex) => {
+                  const index = offsetIndex + 3;
+                  const isCurrentPlayer = Boolean(
+                    playerName &&
+                    player?.name &&
+                    player.name.trim().toLowerCase() === playerName.trim().toLowerCase()
+                  );
+                  const playerTotalPoints = player.totalPoints ?? player.points ?? 0;
+                  const playerTrophies = player.trophiesCount ?? player.cups ?? 0;
+                  const playerStreak = player.streakCount ?? player.streak ?? (isCurrentPlayer ? streak : 0);
+                  const { style, isPlayerElite, customColor } = getPlayerTextMeta(player, isCurrentPlayer);
 
-                          // INDIVIDUAL PLAYER ACHIEVEMENT LOGIC (Global visibility)
-                          const getPlayerAchievement = (p: any) => {
-                            if (p?.activeFrame === 'seerah' || p?.activeFrame === 'general') return p.activeFrame;
-                            if (p?.activeFrame === 'none' || p?.activeFrame === null || p?.activeFrame === '') return 'none';
-                            // Only fallback to completed flags if activeFrame is strictly undefined
-                            if (p?.activeFrame === undefined && p?.seerahCompleted) return 'seerah';
-                            if (p?.activeFrame === undefined && p?.generalCompleted) return 'general';
-                            return 'none';
-                          };
+                  return (
+                    <motion.button
+                      type="button"
+                      key={`${player.name}-${index}`}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ delay: Math.min(index * 0.025, 0.25) }}
+                      onClick={() => onOpenPlayerProfile?.(player)}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3 text-right transition-colors cursor-pointer min-h-[52px] hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#064e3b] ${
+                        isCurrentPlayer ? 'bg-[#d1fae5]/25 dark:bg-holyEmerald-500/10' : ''
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+                        {renderRankBadge(index)}
+                        {renderAvatarWithFrame(player, isCurrentPlayer, 'md')}
 
-                          // Use individual player data for everyone in the list, and ensure current player uses active userAchievement
-                          const achievement = isCurrentPlayer
-                            ? (userAchievement && userAchievement !== 'none' ? userAchievement : 'none')
-                            : getPlayerAchievement(player);
-                          const style = (achievementStyles && achievementStyles[achievement]) || { className: '' };
-
-                          // Decoration visibility (solely determined by selected frame: none or active frame)
-                          const isPlayerElite = achievement !== 'none';
-
-                          const isRank1 = index === 0;
-                          const isRank2 = index === 1;
-                          const isRank3 = index === 2;
-
-                          return (
-                            <motion.div
-                              initial={{ x: 15, opacity: 0 }}
-                              animate={{ x: 0, opacity: 1 }}
-                              transition={{ delay: Math.min(index * 0.03, 0.3) }}
-                              key={player.name + index}
-                              className={`flex justify-between items-center px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl border transition-all duration-200 group relative ${
-                                isRank1
-                                  ? 'bg-gradient-to-l from-amber-500/10 via-amber-500/5 to-white dark:to-slate-900 border-amber-300 dark:border-amber-700/60 shadow-xs'
-                                  : isRank2
-                                  ? 'bg-gradient-to-l from-slate-100/80 via-slate-50/40 to-white dark:to-slate-900 border-slate-200 dark:border-slate-700 shadow-xs'
-                                  : isRank3
-                                  ? 'bg-gradient-to-l from-amber-600/10 via-amber-600/5 to-white dark:to-slate-900 border-amber-200 dark:border-amber-800/60 shadow-xs'
-                                  : 'bg-white dark:bg-slate-900 border-slate-150 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-500 shadow-xs'
-                              } ${isCurrentPlayer ? 'ring-1.5 ring-emerald-500 border-emerald-400 bg-emerald-50/40 dark:bg-emerald-950/40' : ''}`}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`font-bold text-xs sm:text-[14px] leading-snug truncate ${
+                                isPlayerElite && !customColor
+                                  ? `text-transparent bg-clip-text bg-gradient-to-r ${style.textColor}`
+                                  : 'text-[#1c1917] dark:text-regalGold-100'
+                              }`}
+                              style={customColor ? { color: customColor } : undefined}
                             >
-                              <div
-                                onClick={() => onOpenPlayerProfile?.(player)}
-                                className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 cursor-pointer hover:opacity-85 transition-opacity"
-                                title="عرض الملف الشخصي"
-                              >
-                                {/* Rank Badge */}
-                                <div className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center shrink-0">
-                                  {isRank1 ? (
-                                    <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-amber-500/15 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 flex items-center justify-center font-black text-xs sm:text-sm shadow-xs">
-                                      👑
-                                    </div>
-                                  ) : isRank2 ? (
-                                    <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center font-black text-xs sm:text-sm shadow-xs">
-                                      🥈
-                                    </div>
-                                  ) : isRank3 ? (
-                                    <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-amber-100/70 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 flex items-center justify-center font-black text-xs sm:text-sm shadow-xs">
-                                      🥉
-                                    </div>
-                                  ) : (
-                                    <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 text-slate-400 dark:text-slate-400 flex items-center justify-center font-black text-[11px] sm:text-xs">
-                                      #{index + 1}
-                                    </div>
-                                  )}
-                                </div>
-
-                                {/* Avatar & Frame */}
-                                <div className="relative group shrink-0 flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10">
-                                  {/* Inner Avatar */}
-                                  <div className="relative z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full overflow-hidden flex items-center justify-center text-white font-black text-xs sm:text-sm bg-gradient-to-br from-brand-emerald to-emerald-700 shadow-xs border border-white/60">
-                                    <PlayerAvatar avatarId={player.avatarId} name={player.name} fallback="" />
-                                  </div>
-
-                                  {/* Frame / Achievement Decoration */}
-                                  {isPlayerElite && (
-                                    achievement === 'seerah' ? (
-                                      <div className="absolute -inset-1 rounded-full pointer-events-none z-20 bg-[url('/golden_seerah_achievement_frame.webp')] bg-center bg-no-repeat bg-contain scale-110" />
-                                    ) : achievement === 'general' ? (
-                                      <div className="absolute -inset-1 rounded-full pointer-events-none z-20 bg-[url('/golden_general_achievement_frame.webp')] bg-center bg-no-repeat bg-contain scale-110" />
-                                    ) : (
-                                      <div className={`absolute -inset-0.5 rounded-full pointer-events-none z-0 ${style?.className || ''}`} />
-                                    )
-                                  )}
-
-                                  {/* Badge Icon */}
-                                  {isPlayerElite && style?.icon && (
-                                    <div className="absolute -bottom-1 -left-1 z-30 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center bg-transparent drop-shadow">
-                                      {typeof style.icon === 'string' && style.icon.startsWith('/') ? (
-                                        <img src={style.icon} className="w-full h-full object-contain" alt="Badge" />
-                                      ) : (
-                                        <div className="flex items-center justify-center text-[8px] w-full h-full">
-                                          {style.icon}
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-
-                                {/* Name & Stats */}
-                                <div className="text-right min-w-0">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span
-                                      className={`font-black text-xs sm:text-sm leading-tight truncate ${
-                                        isPlayerElite && !(isCurrentPlayer ? equippedNameColor : player.equippedNameColor)
-                                          ? `text-transparent bg-clip-text bg-gradient-to-r ${style.textColor}`
-                                          : 'text-slate-800 dark:text-slate-100'
-                                      }`}
-                                      style={(isCurrentPlayer ? equippedNameColor : player.equippedNameColor) ? { color: (isCurrentPlayer ? equippedNameColor : player.equippedNameColor) } : undefined}
-                                    >
-                                      {player.name}
-                                    </span>
-                                    {isCurrentPlayer && (
-                                      <span className="text-[9px] font-black px-1.5 py-0.2 rounded-md bg-emerald-600 text-white shadow-xs">
-                                        أنت
-                                      </span>
-                                    )}
-                                  </div>
-                                  {player.username && (
-                                    <div className="text-[10px] text-slate-400 font-medium truncate mt-0.5">
-                                      @{player.username.replace(/^@+/, '')}
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-
-                              {/* The 3 Real Metrics: Stars/Points ⭐️, Trophies 🏆, Streaks 🔥 */}
-                              <div className="shrink-0 flex items-center gap-1 sm:gap-2 pr-1">
-                                {/* 1. Total Points (⭐️) */}
-                                <div
-                                  title="النقاط الإجمالية"
-                                  className="flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg sm:rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 shadow-xs"
-                                >
-                                  <span className="text-xs sm:text-sm leading-none">⭐️</span>
-                                  <span className="font-black text-xs sm:text-sm tabular-nums">
-                                    {playerTotalPoints}
-                                  </span>
-                                </div>
-
-                                {/* 2. Trophies Count (🏆) */}
-                                <div
-                                  title="عدد الكؤوس من التحديات الجماعية"
-                                  className={`flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg sm:rounded-xl border transition-all shadow-xs ${
-                                    isRank1
-                                      ? 'bg-gradient-to-r from-amber-500 to-yellow-500 text-amber-950 border-amber-400 font-black'
-                                      : 'bg-yellow-50 dark:bg-yellow-950/40 border border-yellow-200/80 dark:border-yellow-800/60 text-yellow-800 dark:text-yellow-200'
-                                  }`}
-                                >
-                                  <span className="text-xs sm:text-sm leading-none">🏆</span>
-                                  <span className="font-black text-xs sm:text-sm tabular-nums">
-                                    {playerTrophies}
-                                  </span>
-                                </div>
-
-                                {/* 3. Streak Count (🔥) */}
-                                <div
-                                  title="عدد الشعلات / أيام حل التحدي اليومي المتتالية"
-                                  className="flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg sm:rounded-xl bg-orange-50 dark:bg-orange-950/40 border border-orange-200/80 dark:border-orange-800/60 text-orange-800 dark:text-orange-200 shadow-xs"
-                                >
-                                  <span className="text-xs sm:text-sm leading-none">🔥</span>
-                                  <span className="font-black text-xs sm:text-sm tabular-nums">
-                                    {playerStreak}
-                                  </span>
-                                </div>
-                              </div>
-                            </motion.div>
-                          );
-                        })}
+                              {player.name}
+                            </span>
+                            {isCurrentPlayer && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#064e3b] dark:bg-holyEmerald-600 text-white shrink-0">
+                                أنت
+                              </span>
+                            )}
+                          </div>
+                          {player.username && (
+                            <div className="text-[10px] text-[#a8a29e] dark:text-regalGold-300/60 truncate mt-0.5">
+                              @{player.username.replace(/^@+/, '')}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    )}
-                  </motion.div>
+
+                      {renderMetricPills(playerTotalPoints, playerTrophies, playerStreak)}
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </motion.div>
   );
 };
 
