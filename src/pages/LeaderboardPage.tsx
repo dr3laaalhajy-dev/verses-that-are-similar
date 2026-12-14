@@ -54,11 +54,12 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
   const topThree = topTen.slice(0, 3);
   const restPlayers = topTen.slice(3);
 
-  const renderRankBadge = (index: number) => {
+  const renderRankBadge = (index: number, showNumberForFirst = false) => {
     if (index === 0) {
       return (
-        <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-[10px] bg-[#fef3c7] dark:bg-amber-500/20 border-[0.5px] border-[#fde68a] dark:border-amber-400/30 text-[#92400e] dark:text-amber-300 flex items-center justify-center shrink-0">
-          <Crown className="w-4 h-4" aria-hidden="true" />
+        <span className="h-7 sm:h-8 min-w-[28px] sm:min-w-[32px] px-1.5 rounded-[10px] bg-[#fef3c7] dark:bg-amber-500/20 border-[0.5px] border-[#fde68a] dark:border-amber-400/30 text-[#92400e] dark:text-amber-300 inline-flex items-center justify-center gap-1 font-bold text-xs tabular-nums shrink-0">
+          <Crown className="w-3.5 h-3.5" aria-hidden="true" />
+          {showNumberForFirst && <span>١</span>}
         </span>
       );
     }
@@ -83,15 +84,25 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
     );
   };
 
-  const renderAvatarWithFrame = (player: any, isCurrentPlayer: boolean, size: 'md' | 'lg' = 'md') => {
+  const renderAvatarWithFrame = (player: any, isCurrentPlayer: boolean, size: 'md' | 'lg' | 'xl' = 'md') => {
     const achievement = isCurrentPlayer
       ? (userAchievement && userAchievement !== 'none' ? userAchievement : 'none')
       : getPlayerAchievement(player);
     const style = (achievementStyles && achievementStyles[achievement]) || { className: '' };
     const isPlayerElite = achievement !== 'none';
 
-    const outerSize = size === 'lg' ? 'w-11 h-11 sm:w-12 sm:h-12' : 'w-9 h-9 sm:w-10 sm:h-10';
-    const innerSize = size === 'lg' ? 'w-9 h-9 sm:w-10 sm:h-10' : 'w-7 h-7 sm:w-8 sm:h-8';
+    const outerSize =
+      size === 'xl'
+        ? 'w-10 h-10 sm:w-16 sm:h-16'
+        : size === 'lg'
+        ? 'w-10 h-10 sm:w-13 sm:h-13'
+        : 'w-9 h-9 sm:w-10 sm:h-10';
+    const innerSize =
+      size === 'xl'
+        ? 'w-8 h-8 sm:w-14 sm:h-14'
+        : size === 'lg'
+        ? 'w-8 h-8 sm:w-11 sm:h-11'
+        : 'w-7 h-7 sm:w-8 sm:h-8';
 
     return (
       <div className={`relative shrink-0 flex items-center justify-center ${outerSize}`}>
@@ -284,12 +295,12 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
         </div>
       ) : (
         <div className="space-y-3.5">
-          {/* Podium Section: Top 3 (compact horizontal rows on mobile, 3-column podium cards on iPad & Desktop) */}
+          {/* Podium Section: Top 3 (compact horizontal rows on mobile; on iPad/Desktop RTL: #2 Right, #1 Larger Center, #3 Left) */}
           <div>
             <div className="text-xs text-[#78716c] dark:text-regalGold-300/75 mb-1.5 mx-1.5">
               المراكز الأولى
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_1.15fr_1fr] sm:items-end gap-2 sm:gap-3">
               {topThree.map((player: any, index) => {
                 const isCurrentPlayer = Boolean(
                   playerName &&
@@ -301,6 +312,16 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
                 const playerStreak = player.streakCount ?? player.streak ?? (isCurrentPlayer ? streak : 0);
                 const { style, isPlayerElite, customColor } = getPlayerTextMeta(player, isCurrentPlayer);
 
+                // RTL grid placement on sm+ (iPad / Desktop): Col 1 = Right (#2), Col 2 = Center (#1 larger), Col 3 = Left (#3)
+                const podiumPlacementClass =
+                  topThree.length >= 2
+                    ? index === 0
+                      ? 'sm:col-start-2 sm:row-start-1'
+                      : index === 1
+                      ? 'sm:col-start-1 sm:row-start-1'
+                      : 'sm:col-start-3 sm:row-start-1'
+                    : 'sm:col-start-2 sm:row-start-1';
+
                 return (
                   <motion.button
                     type="button"
@@ -309,27 +330,34 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: index * 0.04 }}
                     onClick={() => onOpenPlayerProfile?.(player)}
-                    className={`w-full text-right sm:text-center rounded-[16px] sm:rounded-[18px] border-[0.5px] px-3 py-2 sm:p-3.5 transition-colors cursor-pointer flex flex-row sm:flex-col items-center justify-between sm:justify-center gap-2 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2 ${
+                    className={`relative w-full text-right sm:text-center rounded-[16px] sm:rounded-[18px] border-[0.5px] px-3 py-2 transition-colors cursor-pointer flex flex-row sm:flex-col items-center justify-between gap-2 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2 ${podiumPlacementClass} ${
                       index === 0
-                        ? 'bg-[#fffdf7] dark:bg-obsidian-900 border-[#d97706]/40 dark:border-amber-500/35'
-                        : 'bg-white dark:bg-obsidian-900 border-[#e7e0cc] dark:border-regalGold-500/20'
+                        ? 'sm:px-4 sm:pt-5 sm:pb-4 sm:min-h-[224px] bg-[#fffdf7] dark:bg-obsidian-900 border-[#d97706]/45 dark:border-amber-500/40 shadow-xs'
+                        : 'sm:px-3.5 sm:pt-4 sm:pb-3.5 sm:min-h-[196px] bg-white dark:bg-obsidian-900 border-[#e7e0cc] dark:border-regalGold-500/20'
                     } ${
                       isCurrentPlayer
                         ? 'ring-1 ring-inset ring-[#065f46]/50 dark:ring-holyEmerald-400/50 bg-[#d1fae5]/20 dark:bg-holyEmerald-500/10'
                         : ''
                     }`}
                   >
-                    {/* Right/Top identity block */}
-                    <div className="flex flex-row sm:flex-col items-center gap-2 sm:gap-2 min-w-0 flex-1 sm:flex-none w-full sm:w-auto">
-                      <div className="flex items-center gap-1.5 sm:gap-2 sm:justify-center shrink-0">
-                        {renderRankBadge(index)}
-                        {renderAvatarWithFrame(player, isCurrentPlayer, 'md')}
+                    {/* Desktop/iPad Top Corner Rank Number */}
+                    <div className="hidden sm:flex absolute top-2.5 right-2.5 z-10">
+                      {renderRankBadge(index, true)}
+                    </div>
+
+                    {/* Right/Center Identity Block */}
+                    <div className="flex flex-row sm:flex-col items-center gap-2 sm:gap-2 min-w-0 flex-1 w-full sm:justify-center sm:pt-2">
+                      <div className="flex items-center gap-1.5 sm:justify-center shrink-0">
+                        <span className="sm:hidden">{renderRankBadge(index, true)}</span>
+                        {renderAvatarWithFrame(player, isCurrentPlayer, index === 0 ? 'xl' : 'lg')}
                       </div>
 
-                      <div className="min-w-0 text-right sm:text-center">
+                      <div className="min-w-0 text-right sm:text-center w-full">
                         <div className="flex items-center sm:justify-center gap-1 flex-wrap">
                           <span
-                            className={`font-bold text-xs sm:text-sm leading-snug truncate max-w-[115px] sm:max-w-[165px] ${
+                            className={`font-bold leading-snug truncate max-w-[115px] sm:max-w-[175px] ${
+                              index === 0 ? 'text-xs sm:text-[15px]' : 'text-xs sm:text-sm'
+                            } ${
                               isPlayerElite && !customColor
                                 ? `text-transparent bg-clip-text bg-gradient-to-r ${style.textColor}`
                                 : 'text-[#1c1917] dark:text-regalGold-100'
@@ -345,7 +373,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
                           )}
                         </div>
                         {player.username && (
-                          <div className="text-[10px] text-[#a8a29e] dark:text-regalGold-300/60 truncate">
+                          <div className="text-[10px] sm:text-[11px] text-[#a8a29e] dark:text-regalGold-300/60 truncate mt-0.5">
                             @{player.username.replace(/^@+/, '')}
                           </div>
                         )}
@@ -353,7 +381,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
                     </div>
 
                     {/* Metrics */}
-                    <div className="sm:pt-2 sm:mt-0.5 sm:w-full sm:border-t-[0.5px] sm:border-[#efeae0] sm:dark:border-regalGold-500/15 flex justify-end sm:justify-center shrink-0">
+                    <div className="sm:pt-2 sm:mt-auto sm:w-full sm:border-t-[0.5px] sm:border-[#efeae0] sm:dark:border-regalGold-500/15 flex justify-end sm:justify-center shrink-0">
                       {renderMetricPills(playerTotalPoints, playerTrophies, playerStreak, true)}
                     </div>
                   </motion.button>
