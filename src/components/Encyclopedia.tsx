@@ -67,6 +67,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
 
   const currentSurah = quranData.find((s) => s.id === selectedSurahId) || quranData[0];
   const maxAyahs = currentSurah?.verses?.length || 286;
+  const currentVerse = currentSurah?.verses?.find((v: any) => Number(v.id) === selectedAyahNumber) || currentSurah?.verses?.[0];
   const activeOption = SECTION_OPTIONS.find((opt) => opt.id === activeType) || SECTION_OPTIONS[0];
   const ActiveContentIcon = activeOption.icon;
 
@@ -577,6 +578,20 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
             </div>
           </div>
           </section>
+
+          {/* Show the Ayah text only in Tafsir because QuranPedia omits the Ayah text in tafsir view */}
+          {activeType === 'tafsir' && currentVerse?.text && (
+            <p
+              aria-label="نص الآية للتفسير"
+              className={`font-quran text-lg sm:text-xl leading-loose px-4 py-3 rounded-xl border transition-colors ${
+                darkMode
+                  ? 'bg-obsidian-850/90 border-regalGold-500/20 text-regalGold-100'
+                  : 'bg-white border-[#e7e0cc] text-[#1c1917]'
+              }`}
+            >
+              ﴿{currentVerse.text}﴾
+            </p>
+          )}
         </div>
       </div>
 

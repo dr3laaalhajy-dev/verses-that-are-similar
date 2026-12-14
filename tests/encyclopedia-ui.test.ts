@@ -39,7 +39,7 @@ describe('Encyclopedia UI redesign', () => {
     assert.match(src, /surahRevelationLabel/);
     assert.match(src, /formatAyahCount/);
     assert.doesNotMatch(src, /تفاصيل السورة والآية المختارة/);
-    assert.doesNotMatch(src, /currentVerse\?\.text/);
+    assert.match(src, /activeType === 'tafsir' && currentVerse\?\.text/);
     assert.match(src, /source === 'quranpedia-embed' &&/);
     assert.match(src, /scrolling="no"/);
     assert.doesNotMatch(src, /min-h-screen overflow-y-auto/);
