@@ -15,6 +15,8 @@ import {
   normalizeCompletionOptions,
   parseCompletionSurahAndJuz,
   splitAyahAtWordIndex,
+  suggestSmartAyahSplitIndex,
+  matchesStrictOpeningWord,
   generateSmartCompletionDistractors,
   generateTieredCompletionDistractors,
 } from '../src/services/completionHelpers.ts';
@@ -206,6 +208,42 @@ describe('completionHelpers', () => {
         assert.equal(/[\u064B-\u065F\u0670]/.test(d.text), false, `should match unvocalized style: ${d.text}`);
       }
     }
+  });
+
+  test('Mandatory Grammatical & Anchor Match + Smart Ayah Splitter boundaries (Al-Imran 98)', () => {
+    // Strict opening word matching checks
+    assert.equal(matchesStrictOpeningWord('ٱللَّهِۗ وَمَا ٱللَّهُ', 'اللَّهِ وَاللَّهُ شَهِيدٌ'), true);
+    assert.equal(matchesStrictOpeningWord('ٱللَّهُ نُورُ ٱلسَّمَٰوَٰتِ', 'اللَّهِ وَاللَّهُ شَهِيدٌ'), false);
+    assert.equal(matchesStrictOpeningWord('وَٱللَّهُ بِمَا تَعۡمَلُونَ', 'اللَّهِ وَاللَّهُ شَهِيدٌ'), false);
+    assert.equal(matchesStrictOpeningWord('أَنَّ ٱللَّهَ غَفُورٞ', 'إِنَّ اللَّهَ غَفُورٌ رَّحِيمٌ'), false);
+    assert.equal(matchesStrictOpeningWord('إِنَّ ٱللَّهَ غَفُورٞ', 'إِنَّ اللَّهَ غَفُورٌ رَّحِيمٌ'), true);
+
+    // Even when manually cut right before "اللَّهِ" after "بِآيَاتِ", all distractors must start with "اللَّهِ"
+    const kwBeforeAllah = 'قُلْ يَا أَهْلَ الْكِتَابِ لِمَ تَكْفُرُونَ بِآيَاتِ ...';
+    const corrFromAllah = 'اللَّهِ وَاللَّهُ شَهِيدٌ عَلَى مَا تَعْمَلُونَ';
+    const anchored = generateTieredCompletionDistractors({
+      keyword: kwBeforeAllah,
+      correctText: corrFromAllah,
+      selectedAyahMeta: { surah: 'آل عمران', surahId: 3, verseNumber: 98 },
+      count: 3,
+    });
+    assert.equal(anchored.length, 3);
+    for (const d of anchored) {
+      assert.equal(
+        matchesStrictOpeningWord(d.text, corrFromAllah, kwBeforeAllah),
+        true,
+        `distractor must start grammatically with اللَّهِ, got: ${d.text}`
+      );
+      assert.equal(formsValidQuranPrefix(kwBeforeAllah, d.text), false);
+    }
+
+    // Smart Ayah Splitter avoids cutting inside "بِآيَاتِ | اللَّهِ" and picks the clause boundary after اللَّهِ
+    const alImran98 = 'قُلۡ يَـٰٓأَهۡلَ ٱلۡكِتَٰبِ لِمَ تَكۡفُرُونَ بِـَٔايَٰتِ ٱللَّهِ وَٱللَّهُ شَهِيدٌ عَلَىٰ مَا تَعۡمَلُونَ';
+    const smartIdx = suggestSmartAyahSplitIndex(alImran98);
+    const splitRes = splitAyahAtWordIndex(alImran98, smartIdx);
+    assert.equal(smartIdx, 7);
+    assert.ok(splitRes.keyword.includes('بِـَٔايَٰتِ ٱللَّهِ'));
+    assert.ok(splitRes.correctText.startsWith('وَٱللَّهُ'));
   });
 });
 

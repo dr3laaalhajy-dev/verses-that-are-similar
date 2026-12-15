@@ -15,6 +15,8 @@ import {
   normalizeCompletionOptions,
   parseCompletionSurahAndJuz,
   splitAyahAtWordIndex,
+  suggestSmartAyahSplitIndex,
+  getRecommendedAyahSplitIndices,
   generateTieredCompletionDistractors,
   type GeneratedDistractor
 } from '../../services/completionHelpers';
@@ -1477,7 +1479,7 @@ export default function AdminDashboard({
     const words = String(s.text || '').trim().split(/\s+/).filter(Boolean);
     setSplitterAyahText(s.text);
     if (words.length >= 2) {
-      const defaultCut = Math.max(1, Math.min(words.length - 1, Math.floor(words.length * 0.7)));
+      const defaultCut = suggestSmartAyahSplitIndex(s.text);
       applyAyahSplit(s.text, defaultCut);
     } else {
       setKeyword(s.text);
@@ -4699,6 +4701,7 @@ export default function AdminDashboard({
                         {splitterAyahText && (() => {
                           const splitterWords = splitterAyahText.trim().split(/\s+/).filter(Boolean);
                           if (splitterWords.length < 2) return null;
+                          const recommendedCuts = getRecommendedAyahSplitIndices(splitterAyahText);
                           return (
                             <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[14px] border border-[#065f46]/25 dark:border-holyEmerald-500/30 space-y-3 shadow-xs">
                               <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -4723,6 +4726,32 @@ export default function AdminDashboard({
                                   إغلاق الأداة
                                 </button>
                               </div>
+
+                              {recommendedCuts.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[10px] font-extrabold text-[#065f46] dark:text-holyEmerald-300">
+                                    مواضع قطع مقترحة (اكتمال المعنى):
+                                  </span>
+                                  {recommendedCuts.map((cutIdx) => {
+                                    const isActive = splitterCutIndex === cutIdx;
+                                    const label = `بعد «${splitterWords[cutIdx - 1]}»`;
+                                    return (
+                                      <button
+                                        key={cutIdx}
+                                        type="button"
+                                        onClick={() => applyAyahSplit(splitterAyahText, cutIdx)}
+                                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold transition-colors cursor-pointer border ${
+                                          isActive
+                                            ? 'bg-[#064e3b] text-white border-[#064e3b] dark:bg-holyEmerald-600'
+                                            : 'bg-[#d1fae5]/50 text-[#065f46] border-[#065f46]/25 hover:bg-[#d1fae5] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300'
+                                        }`}
+                                      >
+                                        {label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
 
                               <div className="flex flex-wrap items-center gap-1.5 p-3 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 leading-loose">
                                 {splitterWords.map((word, wIdx) => {

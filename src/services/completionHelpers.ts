@@ -4,10 +4,18 @@ import {
   type DistractorSourceTier,
   type GeneratedDistractor,
 } from './challengeGenerator';
+import {
+  suggestSmartAyahSplitIndex,
+  getRecommendedAyahSplitIndices,
+  matchesStrictOpeningWord,
+} from './completionGrammar';
 import { correctOptionIndexes, optionText } from '../../api/_lib/optionMatch';
 
 export {
   generateTieredCompletionDistractors,
+  suggestSmartAyahSplitIndex,
+  getRecommendedAyahSplitIndices,
+  matchesStrictOpeningWord,
   type DistractorSourceTier,
   type GeneratedDistractor,
 };

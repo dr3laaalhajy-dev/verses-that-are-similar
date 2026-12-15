@@ -2,6 +2,7 @@ import { quranData, normalizeQuranSearchText, formsValidQuranPrefix } from './Qu
 import { alabbadBook } from '../data/alabbadBook';
 import { defaultChallenges } from '../data/defaultChallenges';
 import { superNormalizeArabic } from '../utils/challengeHelpers';
+import { matchesStrictOpeningWord, stripQuranStopSigns } from './completionGrammar';
 
 export interface MutashabihatVerseRef {
   surah: string;
@@ -161,16 +162,24 @@ export function resolveTargetAyah(
 }
 
 /**
- * Finds the divergence cut point inside a sibling verse matching the end of `keyword`
- * (or the same word count if they share the opening prefix) and returns a balanced completion.
+ * Finds a cut point inside a sibling verse whose opening word strictly matches `correctText`'s
+ * first word (preferring positions directly following `keyword`'s trailing anchor or pause marks)
+ * and returns a balanced, grammatically compatible completion.
  */
 export function extractAlignedSiblingCompletion(
   siblingText: string,
   keyword: string,
-  targetWordCount: number
+  correctTextOrTargetCount: string | number,
+  maybeTargetWordCount?: number
 ): string | null {
   const siblingWords = String(siblingText || '').trim().split(/\s+/).filter(Boolean);
   if (siblingWords.length < 2) return null;
+
+  const correctText = typeof correctTextOrTargetCount === 'string' ? correctTextOrTargetCount : '';
+  const targetWordCount =
+    typeof correctTextOrTargetCount === 'number'
+      ? correctTextOrTargetCount
+      : Math.max(1, Number(maybeTargetWordCount) || String(correctText || '').trim().split(/\s+/).filter(Boolean).length || 1);
 
   const cleanKeyword = String(keyword || '').replace(/\s*\.\.\.\s*$/, '').trim();
   const keywordWords = cleanKeyword.split(/\s+/).filter(Boolean);
@@ -178,10 +187,17 @@ export function extractAlignedSiblingCompletion(
 
   const normSiblingWords = siblingWords.map((w) => normalizeQuranSearchText(w, true));
   const normKeywordWords = keywordWords.map((w) => normalizeQuranSearchText(w, true));
+  const minClauseLen = Math.max(1, targetWordCount - 2);
+  const maxClauseLen = Math.max(targetWordCount + 3, Math.ceil(targetWordCount * 1.5));
+
+  const correctSecondNorm =
+    correctText
+      ? normalizeQuranSearchText(String(correctText).trim().split(/\s+/).filter(Boolean)[1] || '', true)
+      : '';
 
   let cutAt = -1;
 
-  // 1. Align using the trailing 1..4 words of `keyword` (the exact anchor before `correctText`).
+  // 1. Align using trailing 1..4 words of `keyword`, requiring the next word to match `correctText`'s first word
   for (let anchorLen = Math.min(4, normKeywordWords.length); anchorLen >= 1; anchorLen--) {
     const anchor = normKeywordWords.slice(-anchorLen);
     for (let i = 0; i <= normSiblingWords.length - anchorLen - 1; i++) {
@@ -192,48 +208,64 @@ export function extractAlignedSiblingCompletion(
           break;
         }
       }
-      if (matched) {
-        cutAt = i + anchorLen;
+      if (!matched) continue;
+      const candidateCut = i + anchorLen;
+      if (!correctText || matchesStrictOpeningWord(siblingWords[candidateCut], correctText, keyword)) {
+        cutAt = candidateCut;
         break;
       }
     }
     if (cutAt !== -1) break;
   }
 
-  // 2. Fallback: if sibling shares the opening prefix, cut at the same relative word count.
-  if (cutAt === -1 && normKeywordWords.length >= 2) {
-    let sharedPrefix = 0;
-    while (
-      sharedPrefix < normKeywordWords.length &&
-      sharedPrefix < normSiblingWords.length &&
-      normKeywordWords[sharedPrefix] === normSiblingWords[sharedPrefix]
-    ) {
-      sharedPrefix++;
-    }
-    if (sharedPrefix >= 2 && sharedPrefix < siblingWords.length) {
-      cutAt = sharedPrefix;
+  // 2. If trailing anchor didn't match, search inside sibling for a position starting with `correctText`'s opening word
+  // after a pause boundary OR leading to a full clause ending within ±2..3 words of `targetWordCount`.
+  if (cutAt === -1 && correctText) {
+    let bestScore = -1;
+    for (let i = 0; i < siblingWords.length; i++) {
+      if (!matchesStrictOpeningWord(siblingWords[i], correctText, keyword)) continue;
+      const remCount = siblingWords.length - i;
+      const hasPrevPause = i > 0 && /[\u06D6-\u06DC]/.test(siblingWords[i - 1]);
+      const nextSibNorm = i + 1 < normSiblingWords.length ? normSiblingWords[i + 1] : '';
+      const matchesSecond = correctSecondNorm !== '' && nextSibNorm === correctSecondNorm;
+
+      // Require either a pause boundary before `i` or matching 2nd word or clean full-ending length match
+      const fitsEndRange = remCount >= minClauseLen && remCount <= maxClauseLen;
+      if (!hasPrevPause && !matchesSecond && !fitsEndRange) continue;
+      // Do not pluck a single isolated verse start if the whole snippet is unrelated construct mid-clause
+      if (!hasPrevPause && !matchesSecond && i > 0 && !fitsEndRange) continue;
+
+      let score = 0;
+      if (hasPrevPause) score += 50;
+      if (matchesSecond) score += 40;
+      if (fitsEndRange) score += 30 - Math.abs(remCount - targetWordCount) * 4;
+      if (i > 0) score += 10;
+
+      if (score > bestScore) {
+        bestScore = score;
+        cutAt = i;
+      }
     }
   }
 
-  if (cutAt <= 0 || cutAt >= siblingWords.length) return null;
+  if (cutAt < 0 || cutAt >= siblingWords.length) return null;
 
   const remaining = siblingWords.slice(cutAt);
   if (remaining.length === 0) return null;
 
-  // Keep length proportional to `correctText` while preferring natural Quranic pause boundaries.
-  const desiredMax = Math.max(targetWordCount + 3, Math.ceil(targetWordCount * 1.6));
+  const desiredMax = Math.max(targetWordCount + 2, Math.ceil(targetWordCount * 1.5));
   if (remaining.length <= desiredMax) {
-    return remaining.join(' ').trim();
+    return stripQuranStopSigns(remaining.join(' '));
   }
 
-  // Look for a Quranic pause/stop mark near `targetWordCount` (within [max(1, N-1), desiredMax])
+  // Prefer a Quranic pause/stop mark near `targetWordCount`
   for (let i = Math.max(0, targetWordCount - 2); i < Math.min(remaining.length, desiredMax); i++) {
-    if (/[\u06D6-\u06DCۚۖۗۘۙ]/.test(remaining[i])) {
-      return remaining.slice(0, i + 1).join(' ').trim();
+    if (/[\u06D6-\u06DC]/.test(remaining[i])) {
+      return stripQuranStopSigns(remaining.slice(0, i + 1).join(' '));
     }
   }
 
-  return remaining.slice(0, Math.max(1, targetWordCount)).join(' ').trim();
+  return null;
 }
 
 function verseMatchesKeywordPrefix(verseText: string, keyword: string): boolean {
@@ -271,12 +303,15 @@ export function findMutashabihatCompletionDistractors(params: {
   const seenNormTexts = new Set<string>([normCorrect]);
 
   const tryPushCandidate = (text: string, detail: string) => {
-    const normExt = superNormalizeArabic(text);
+    const cleanText = stripQuranStopSigns(text);
+    const normExt = superNormalizeArabic(cleanText);
     if (!normExt || normExt === normCorrect || seenNormTexts.has(normExt)) return;
+    // Mandatory Grammatical & Anchor Match: must begin with exact same opening word as `correctText`
+    if (!matchesStrictOpeningWord(cleanText, correctText, keyword)) return;
     // Anti-Ambiguity Rule: never emit a distractor that forms a valid Quran verse with `keyword`
-    if (formsValidQuranPrefix(keyword, text)) return;
+    if (formsValidQuranPrefix(keyword, cleanText)) return;
     seenNormTexts.add(normExt);
-    candidates.push({ text, detail });
+    candidates.push({ text: cleanText, detail });
   };
 
   const addSibling = (sib: MutashabihatVerseRef, sourceTag: string) => {
@@ -285,7 +320,7 @@ export function findMutashabihatCompletionDistractors(params: {
     if (seenRefs.has(refKey)) return;
     seenRefs.add(refKey);
 
-    const extracted = extractAlignedSiblingCompletion(sib.text, keyword, targetWordCount);
+    const extracted = extractAlignedSiblingCompletion(sib.text, keyword, correctText, targetWordCount);
     if (!extracted) return;
 
     const sameStartAsKeyword = verseMatchesKeywordPrefix(sib.text, keyword);

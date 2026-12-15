@@ -2,6 +2,7 @@ import quranDataRaw from 'quran-json/dist/quran.json';
 import { juzBoundaries } from './JuzRepository';
 import { normalizeQuranSearchText, formsValidQuranPrefix } from './QuranRepository';
 import { findMutashabihatCompletionDistractors } from './mutashabihatIndex';
+import { matchesStrictOpeningWord, stripQuranStopSigns } from './completionGrammar';
 import { normalizeOptionText } from '../../api/_lib/optionMatch';
 import { superNormalizeArabic } from '../utils/challengeHelpers';
 import { shuffled as shuffleList } from '../lib/shuffle';
@@ -54,7 +55,9 @@ const CONTEXTUAL_PHRASE_GROUPS: string[][] = [
   ['عَلِيمًا حَكِيمًا', 'غَفُورًا رَّحِيمًا', 'عَزِيزًا حَكِيمًا', 'سَمِيعًا بَصِيرًا', 'سَمِيعًا عَلِيمًا', 'عَلِيًّا كَبِيرًا', 'غَفُورًا حَلِيمًا', 'تَوَّابًا رَّحِيمًا', 'عَلِيمًا خَبِيرًا', 'غَنِيًّا حَمِيدًا'],
   // Long divine clauses
   ['عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ', 'عَلَىٰ كُلِّ شَيْءٍ شَهِيدٌ', 'عَلَىٰ كُلِّ شَيْءٍ عَلِيمٌ', 'عَلَىٰ كُلِّ شَيْءٍ وَكِيلٌ', 'بِكُلِّ شَيْءٍ عَلِيمٌ', 'بِكُلِّ شَيْءٍ مُّحِيطٌ'],
+  ['شَهِيدٌ عَلَىٰ مَا تَعْمَلُونَ', 'بَصِيرٌ بِمَا تَعْمَلُونَ', 'خَبِيرٌ بِمَا تَعْمَلُونَ', 'عَلِيمٌ بِمَا تَعْمَلُونَ', 'مُحِيطٌ بِمَا تَعْمَلُونَ'],
   ['بِمَا تَعْمَلُونَ بَصِيرٌ', 'بِمَا تَعْمَلُونَ خَبِيرٌ', 'بِمَا تَعْمَلُونَ عَلِيمٌ', 'بِمَا يَعْمَلُونَ مُحِيطٌ'],
+  ['وَاللَّهُ شَهِيدٌ عَلَىٰ مَا تَعْمَلُونَ', 'وَاللَّهُ بَصِيرٌ بِمَا تَعْمَلُونَ', 'وَاللَّهُ خَبِيرٌ بِمَا تَعْمَلُونَ', 'وَاللَّهُ عَلِيمٌ بِمَا تَعْمَلُونَ', 'وَمَا اللَّهُ بِغَافِلٍ عَمَّا تَعْمَلُونَ', 'وَاللَّهُ غَفُورٌ رَّحِيمٌ'],
   // Punishment & reward phrases
   ['عَذَابٌ أَلِيمٌ', 'عَذَابٌ مُّهِينٌ', 'عَذَابٌ عَظِيمٌ', 'عَذَابٌ شَدِيدٌ', 'عَذَابٌ مُّقِيمٌ', 'عَذَابٌ غَلِيظٌ'],
   ['عَذَابًا أَلِيمًا', 'عَذَابًا مُّهِينًا', 'عَذَابًا عَظِيمًا', 'عَذَابًا شَدِيدًا', 'عَذَابًا مُّقِيمًا', 'عَذَابًا غَلِيظًا'],
@@ -133,13 +136,18 @@ function generateSmartMutationCandidates(correctText: string): Array<{ text: str
   const words = clean.split(/\s+/).filter(Boolean);
   const normWords = words.map((w) => normalizeQuranSearchText(w, true));
 
-  // 1. Multi-word phrase substitutions (from right to left / longest match first)
+  // 1. Multi-word phrase substitutions (preserving word[0] when target has 3+ words and starts with non-phrase head, or allowing full clause swap)
   for (const group of CONTEXTUAL_PHRASE_GROUPS) {
     const normGroup = group.map((p) => normalizeQuranSearchText(p, true));
     for (let gIdx = 0; gIdx < normGroup.length; gIdx++) {
       const phraseWords = normGroup[gIdx].split(/\s+/);
       if (phraseWords.length > normWords.length) continue;
-      for (let start = 0; start <= normWords.length - phraseWords.length; start++) {
+      // Prefer mutating inside/after words[0] first (`start >= 1`) so opening word is always preserved
+      const startOrder: number[] = [];
+      for (let s = 1; s <= normWords.length - phraseWords.length; s++) startOrder.push(s);
+      if (words.length <= phraseWords.length) startOrder.push(0);
+
+      for (const start of startOrder) {
         const sliceMatch = phraseWords.every((pw, offset) => normWords[start + offset] === pw);
         if (!sliceMatch) continue;
 
@@ -159,6 +167,7 @@ function generateSmartMutationCandidates(correctText: string): Array<{ text: str
   }
 
   // 2. Coordinated pair reordering (التقديم والتأخير): "... X وY ..." -> "... Y وX ..."
+  // Preserve words[0] when `words.length >= 3` unless starting pair is clearly coordinated verbs.
   for (let i = 0; i < words.length - 1; i++) {
     const first = words[i];
     const second = words[i + 1];
@@ -182,8 +191,9 @@ function generateSmartMutationCandidates(correctText: string): Array<{ text: str
     pushCandidate(reordered, 'تقديم وتأخير في التركيب');
   }
 
-  // 3. Single pivotal word substitutions (with optional prefix و / ف / ل / ب preservation)
-  for (let i = words.length - 1; i >= 0; i--) {
+  // 3. Single pivotal word substitutions (strictly preferring i >= 1 when multi-word to preserve opening anchor)
+  const minSwapIdx = words.length >= 2 ? 1 : 0;
+  for (let i = words.length - 1; i >= minSwapIdx; i--) {
     const rawWord = words[i];
     const trailMark = rawWord.match(/[\u06D6-\u06DCۚۖۗۘۙ]+$/)?.[0] || '';
     const bareRaw = rawWord.slice(0, rawWord.length - trailMark.length);
@@ -213,18 +223,40 @@ function generateSmartMutationCandidates(correctText: string): Array<{ text: str
     }
   }
 
+  // Fallback swap on single-word phrases or if nothing changed after i >= 1
+  if (results.length === 0 && words.length >= 1) {
+    const rawWord = words[0];
+    const trailMark = rawWord.match(/[\u06D6-\u06DCۚۖۗۘۙ]+$/)?.[0] || '';
+    const bareRaw = rawWord.slice(0, rawWord.length - trailMark.length);
+    const normWord = normalizeQuranSearchText(bareRaw, true);
+    for (const group of CONTEXTUAL_WORD_GROUPS) {
+      for (let gIdx = 0; gIdx < group.length; gIdx++) {
+        const normEntry = normalizeQuranSearchText(group[gIdx], true);
+        if (normWord !== normEntry) continue;
+        for (let altIdx = 0; altIdx < group.length; altIdx++) {
+          if (altIdx === gIdx) continue;
+          const nextWords = [...words];
+          nextWords[0] = `${alignReplacementDiacritics(group[altIdx], clean)}${trailMark}`;
+          pushCandidate(nextWords.join(' '), 'استبدال مفردة قرآنية مقاربة');
+        }
+      }
+    }
+  }
+
   return results;
 }
 
 /**
- * Tier 2: Searches `quranData` for real Quranic verse clauses that share the same
- * opening 1-2 words (or grammatical starter) and similar word count (±2 words) & fāṣilah.
+ * Tier 2: Searches `quranData` for real Quranic verse endings (خواتيم آيات حقيقية)
+ * that strictly begin with the exact same opening word as `correctText`,
+ * match its grammatical structure, word count (±2 words), and ending fāṣilah weight/rhyme.
  */
 function findQuranTemplateDistractors(
   correctText: string,
   excludeNorms: Set<string>,
   keyword = '',
-  limit = 18
+  limit = 18,
+  lengthSlack = 2
 ): Array<{ text: string; detail: string; score: number }> {
   const clean = String(correctText || '').trim();
   const words = clean.split(/\s+/).filter(Boolean);
@@ -234,13 +266,12 @@ function findQuranTemplateDistractors(
   const cKw = cleanKw ? normalizeQuranSearchText(cleanKw, true).replace(/\s+/g, '') : '';
 
   const targetCount = words.length;
-  const minCount = Math.max(1, targetCount - 2);
-  const maxCount = targetCount + 2;
+  const minCount = Math.max(1, targetCount - lengthSlack);
+  const maxCount = targetCount + lengthSlack;
 
-  const normW0 = normalizeQuranSearchText(words[0], true);
   const normW1 = words.length >= 2 ? normalizeQuranSearchText(words[1], true) : '';
-  const coreW0 = normW0.replace(/^[وف]/, '');
   const lastNorm = normalizeEndingToken(words[words.length - 1]);
+  const suffix3 = lastNorm.length >= 3 ? lastNorm.slice(-3) : '';
   const suffix2 = lastNorm.slice(-2);
   const suffix1 = lastNorm.slice(-1);
 
@@ -258,15 +289,15 @@ function findQuranTemplateDistractors(
       if (vWords.length < minCount) continue;
 
       for (let i = 0; i <= vWords.length - minCount; i++) {
-        const vw0 = normalizeQuranSearchText(vWords[i], true);
-        const vw0Core = vw0.replace(/^[وف]/, '');
-        const startsW0 = vw0 === normW0 || (coreW0.length >= 2 && vw0Core === coreW0);
-        if (!startsW0) continue;
+        // Strict Mandatory Opening Word + Grammatical Match
+        if (!matchesStrictOpeningWord(vWords[i], clean, keyword)) continue;
 
         const vw1 = i + 1 < vWords.length ? normalizeQuranSearchText(vWords[i + 1], true) : '';
         const matchesTwoWords = normW1 !== '' && vw1 === normW1;
+        const followsPauseBoundary = i > 0 && /[\u06D6-\u06DC]/.test(vWords[i - 1]);
+        const hasInternalPauseAfterFirst = /[\u06D6-\u06DC]/.test(vWords[i]);
 
-        // Prefer taking to the end of the verse if within ±2 words; else slice to a pause mark or N words
+        // Strongly prioritize real verse endings (خواتيم آيات حقيقية); only cut mid-verse on explicit pause signs
         const remainingCount = vWords.length - i;
         let endIdx = -1;
         let isVerseEnd = false;
@@ -274,40 +305,49 @@ function findQuranTemplateDistractors(
         if (remainingCount >= minCount && remainingCount <= maxCount) {
           endIdx = vWords.length;
           isVerseEnd = true;
-        } else if (remainingCount > maxCount) {
+        } else if (remainingCount > maxCount && (matchesTwoWords || followsPauseBoundary || hasInternalPauseAfterFirst)) {
           for (let k = i + minCount - 1; k < Math.min(vWords.length, i + maxCount); k++) {
-            if (/[\u06D6-\u06DCۚۖۗۘۙ]/.test(vWords[k])) {
+            if (/[\u06D6-\u06DC]/.test(vWords[k])) {
               endIdx = k + 1;
               break;
             }
           }
-          if (endIdx === -1 && matchesTwoWords) {
-            endIdx = i + targetCount;
-          }
         }
 
         if (endIdx === -1) continue;
-        // Avoid taking an entire short verse as a completion unless the query is also short
         if (i === 0 && vWords.length <= 3 && targetCount > 2) continue;
 
-        const snippet = vWords.slice(i, endIdx).join(' ').trim();
+        const snippet = stripQuranStopSigns(vWords.slice(i, endIdx).join(' '));
         const normSnippet = superNormalizeArabic(snippet);
         if (!normSnippet || excludeNorms.has(normSnippet) || isEquivalentOption(snippet, clean, true)) continue;
 
         const sWords = snippet.split(/\s+/);
         const sLastNorm = normalizeEndingToken(sWords[sWords.length - 1]);
-        let score = 0;
-        if (matchesTwoWords) score += 70;
-        else if (vw0 === normW0) score += 45;
-        else score += 25;
+        const targetW1Conjunction = normW1.startsWith('و') || normW1.startsWith('ف');
+        const candW1Conjunction =
+          i + 1 < vWords.length &&
+          (/^[\u0648\u0641]\u064E?/.test(vWords[i + 1]) && !['ورا', 'وراء', 'وجوه', 'ولي'].includes(vw1)) &&
+          (vw1.startsWith('و') || vw1.startsWith('ف'));
 
-        if (isVerseEnd) score += 25;
-        if (suffix2 && sLastNorm.endsWith(suffix2)) score += 50;
+        let score = 0;
+        if (matchesTwoWords) score += 90;
+        else if (targetW1Conjunction && candW1Conjunction) score += 50;
+        else if (targetW1Conjunction && !candW1Conjunction) score -= 25;
+        else score += 30;
+
+        if (isVerseEnd) score += 65;
+        if (followsPauseBoundary) score += 20;
+
+        // Rhyme / qāfiyah & morphological weight similarity on fāṣilah
+        if (lastNorm && sLastNorm === lastNorm) score += 95;
+        else if (suffix3 && sLastNorm.endsWith(suffix3)) score += 70;
+        else if (suffix2 && sLastNorm.endsWith(suffix2)) score += 50;
         else if (suffix1 && sLastNorm.endsWith(suffix1)) score += 25;
-        if (Math.abs(sLastNorm.length - lastNorm.length) <= 1) score += 10;
+
+        if (Math.abs(sLastNorm.length - lastNorm.length) <= 1) score += 15;
 
         const wordDiff = Math.abs(sWords.length - targetCount);
-        score += wordDiff === 0 ? 35 : wordDiff === 1 ? 20 : 10;
+        score += wordDiff === 0 ? 40 : wordDiff === 1 ? 25 : 10;
 
         const existing = byNorm.get(normSnippet);
         if (!existing || score > existing.score) {
@@ -417,6 +457,11 @@ export function generateTieredCompletionDistractors(params: {
     const key = completionOptionKey(item.text);
     if (!norm || !key || chosenNorms.has(norm) || chosenKeys.has(key)) return false;
     if (isEquivalentOption(item.text, cleanCorrect)) return false;
+    if (chosen.some((c) => isEquivalentOption(item.text, c.text, true))) return false;
+    // Mandatory Grammatical & Anchor Match on Tier 1 and Tier 2
+    if ((item.source === 'mutashabihat' || item.source === 'quran_template') && !matchesStrictOpeningWord(item.text, cleanCorrect, keyword)) {
+      return false;
+    }
     // Anti-Ambiguity Rule: reject any distractor that with `keyword` forms a valid Quran ayah prefix
     if (keyword && formsValidQuranPrefix(keyword, item.text)) return false;
     if (skipExcluded && excludeNormSet.has(norm)) return false;
@@ -464,8 +509,9 @@ export function generateTieredCompletionDistractors(params: {
   // Keep Tier 1 shuffled among themselves, Tier 2 top-bucket shuffled, Tier 3 shuffled.
   for (const cand of shuffleList(tier1Pool)) tryAdd(cand, true);
   if (chosen.length < count) {
-    for (const cand of shuffleList(tier2Pool.slice(0, 12))) tryAdd(cand, true);
-    for (const cand of tier2Pool.slice(12)) tryAdd(cand, true);
+    for (const cand of shuffleList(tier2Pool.slice(0, 3))) tryAdd(cand, true);
+    for (const cand of shuffleList(tier2Pool.slice(3, 10))) tryAdd(cand, true);
+    for (const cand of tier2Pool.slice(10)) tryAdd(cand, true);
   }
   if (chosen.length < count) {
     for (const cand of shuffleList(tier3Pool)) tryAdd(cand, true);
@@ -478,19 +524,42 @@ export function generateTieredCompletionDistractors(params: {
     for (const cand of shuffleList(tier3Pool)) tryAdd(cand, false);
   }
 
-  // Final safety pass: matching Quranic fāṣilah endings so 3 options are always delivered
+  // Final safety passes while STILL honoring opening-word compatibility when >= 2 words
   if (chosen.length < count) {
-    const fallbacks = findQuranEndingFallbacks(cleanCorrect, chosenNorms, count - chosen.length);
-    for (const fb of fallbacks) {
+    const widerTier2 = findQuranTemplateDistractors(cleanCorrect, chosenNorms, keyword, 12, 4);
+    for (const c of widerTier2) {
       tryAdd(
         {
-          text: fb.text,
+          text: c.text,
           source: 'quran_template',
           sourceLabel: 'قالب قرآني مطابق',
-          detail: fb.detail,
+          detail: c.detail,
         },
         false
       );
+    }
+  }
+
+  // Last-resort contextual ending swaps / Quranic fāṣilah fallback
+  if (chosen.length < count) {
+    const fallbacks = findQuranEndingFallbacks(cleanCorrect, chosenNorms, count - chosen.length);
+    for (const fb of fallbacks) {
+      const candidateItem: GeneratedDistractor = {
+        text: fb.text,
+        source: 'quran_template',
+        sourceLabel: 'قالب قرآني مطابق',
+        detail: fb.detail,
+      };
+      // Only push raw fallback via tryAdd if strict opening-word passes (for multi-word answers), or force only for 1-word answers
+      if (!tryAdd(candidateItem, false) && cleanCorrect.split(/\s+/).length === 1) {
+        const norm = superNormalizeArabic(fb.text);
+        const key = completionOptionKey(fb.text);
+        if (norm && key && !chosenNorms.has(norm) && !chosenKeys.has(key) && (!keyword || !formsValidQuranPrefix(keyword, fb.text))) {
+          chosenNorms.add(norm);
+          chosenKeys.add(key);
+          chosen.push(candidateItem);
+        }
+      }
     }
   }
 
