@@ -33,7 +33,8 @@ export type View =
   | 'library'
   | 'challenges'
   | 'islamic_videos'
-  | 'daily_chest_challenge';
+  | 'daily_chest_challenge'
+  | 'city';
 
 export const VALID_VIEWS: View[] = [
   'home',
@@ -61,7 +62,8 @@ export const VALID_VIEWS: View[] = [
   'library',
   'challenges',
   'islamic_videos',
-  'daily_chest_challenge'
+  'daily_chest_challenge',
+  'city'
 ];
 
 export type Difficulty = 'easy' | 'medium' | 'hard';

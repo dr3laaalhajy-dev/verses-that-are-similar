@@ -7,6 +7,7 @@ import AdminDashboard from './components/Admin/AdminDashboard';
 import { canUseSavedAdminToken } from './lib/adminAccess';
 import { useRouter } from './services/router';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { CityExplorePage } from './pages/CityExplorePage';
 
 function AppContent() {
   const app = useApp();
@@ -130,6 +131,16 @@ function AppContent() {
           />
         )}
       </div>
+    );
+  }
+
+  if (app.view === 'city') {
+    return (
+      <CityExplorePage
+        onBack={() => {
+          app.setView('challenges');
+        }}
+      />
     );
   }
 

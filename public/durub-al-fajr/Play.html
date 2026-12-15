@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="application-name" content="durub-al-fajr" />
+    <title>دروب الفجر</title>
+    <link rel="icon" type="image/svg+xml" href="assets/images/logo.svg" />
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/amiri-400.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/noto-sans-arabic-400.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/noto-sans-arabic-600.woff2" crossorigin />
+    <link rel="modulepreload" href="js/three.js" />
+    <link rel="modulepreload" href="js/loader.js" />
+    <link rel="modulepreload" href="js/game.js" />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <canvas id="city" aria-label="دروب الفجر"></canvas>
+    <div id="loading" class="layer">
+      <img alt="" src="assets/images/logo.svg" width="56" height="56" />
+      <h1>دروب الفجر</h1>
+      <div class="track"><div id="fill"></div></div>
+      <div id="stage">نُهيّئ المدينة</div>
+    </div>
+    <main id="start" class="layer" hidden>
+      <section>
+        <div class="motif"><i></i><img alt="" src="assets/images/logo.svg" /><i></i></div>
+        <h1>دروب الفجر</h1>
+        <button id="begin" class="primary">ابدأ التجوّل</button>
+        <button class="music"><span>الموسيقى</span><strong></strong><i></i></button>
+      </section>
+    </main>
+    <div id="game" hidden>
+      <div id="notice"></div>
+      <div id="hint" hidden><span></span><kbd>E</kbd></div>
+    </div>
+    <div id="pause" class="layer" hidden>
+      <section>
+        <div class="motif"><i></i><img alt="" src="assets/images/logo.svg" /><i></i></div>
+        <h2>استراحة</h2>
+        <button id="resume" class="primary">متابعة التجوّل</button>
+        <div class="row">
+          <label for="quality">جودة الصورة</label>
+          <select id="quality">
+            <option value="low">خفيفة</option>
+            <option value="high" selected>عالية</option>
+            <option value="ultra">فائقة</option>
+          </select>
+        </div>
+        <button class="music"><span>الموسيقى</span><strong></strong><i></i></button>
+        <div class="row">
+          <label for="score">صوت الموسيقى</label><input id="score" type="range" min="0" max="100" />
+        </div>
+        <div class="row">
+          <label for="amb">صوت المدينة</label><input id="amb" type="range" min="0" max="100" />
+        </div>
+        <div class="help">
+          <span><kbd>W A S D</kbd> المشي</span><span><kbd>Shift</kbd> الركض</span>
+          <span><kbd>Space</kbd> القفز</span><span><kbd>E</kbd> الأبواب</span>
+          <span><kbd>T</kbd> وقت اليوم</span><span><kbd>M</kbd> الموسيقى</span>
+          <span><kbd>H</kbd> الواجهة</span><span><kbd>Esc</kbd> توقّف</span>
+          <span class="look">حرّك الفأرة للنظر حولك</span>
+        </div>
+        <button id="reset">العودة إلى مدخل المدينة</button>
+      </section>
+    </div>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>

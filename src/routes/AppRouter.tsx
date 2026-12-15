@@ -22,6 +22,7 @@ import { AdhkarPage } from '../pages/AdhkarPage';
 import { HadithPage } from '../pages/HadithPage';
 import { ChallengeGamePage } from '../pages/ChallengeGamePage';
 import { DailyChestChallengePage } from '../pages/DailyChestChallengePage';
+import { CityExplorePage } from '../pages/CityExplorePage';
 
 import SettingsView from '../components/Settings/SettingsView';
 import SkillsMenu from '../components/SkillsMenu';
@@ -648,6 +649,8 @@ export const AppRouter: React.FC = () => {
         >
           <DailyChestChallengePage />
         </motion.div>
+      ) : app.view === 'city' ? (
+        <CityExplorePage onBack={goToChallenges} />
       ) : (
         <ChallengeGamePage
           currentChallenge={app.currentChallenge}
