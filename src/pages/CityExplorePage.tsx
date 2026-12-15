@@ -11,6 +11,8 @@ export interface CityExplorePageProps {
  */
 export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
 
   const stopCityRuntime = useCallback(() => {
     try {
@@ -40,15 +42,20 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
       if (event.origin !== window.location.origin) return;
       if (event.data?.type === 'DURUB_EXIT') {
         stopCityRuntime();
-        onBack();
+        onBackRef.current();
       }
     };
     window.addEventListener('message', handleMessage);
     return () => {
       window.removeEventListener('message', handleMessage);
+    };
+  }, [stopCityRuntime]);
+
+  useEffect(() => {
+    return () => {
       stopCityRuntime();
     };
-  }, [onBack, stopCityRuntime]);
+  }, [stopCityRuntime]);
 
   return (
     <div

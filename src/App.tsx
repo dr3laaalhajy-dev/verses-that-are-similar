@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { AppProvider, useApp } from './contexts/AppContext';
 import { AppRouter } from './routes/AppRouter';
 import { MainLayout } from './components/layout/MainLayout';
@@ -134,14 +134,12 @@ function AppContent() {
     );
   }
 
+  const handleBackFromCity = useCallback(() => {
+    app.setView('challenges');
+  }, [app.setView]);
+
   if (app.view === 'city') {
-    return (
-      <CityExplorePage
-        onBack={() => {
-          app.setView('challenges');
-        }}
-      />
-    );
+    return <CityExplorePage onBack={handleBackFromCity} />;
   }
 
   return (
