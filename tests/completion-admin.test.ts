@@ -17,7 +17,7 @@ import {
   splitAyahAtWordIndex,
   generateSmartCompletionDistractors,
 } from '../src/services/completionHelpers.ts';
-import { searchGroupedAyahsByStart } from '../src/services/QuranRepository.ts';
+import { searchGroupedAyahsByStart, searchGroupedAyahs } from '../src/services/QuranRepository.ts';
 import { completionOptionKey } from '../src/services/challengeGenerator.ts';
 import { isChosenOptionCorrect } from '../api/_lib/optionMatch.ts';
 import { judgeChoice } from '../api/_lib/answerJudge.ts';
@@ -78,6 +78,28 @@ describe('completionHelpers', () => {
     assert.equal(first.surah, 'الفاتحة');
     assert.equal(first.surahId, 1);
     assert.equal(first.juz, 1);
+  });
+
+  test('searchGroupedAyahs finds middle-of-verse phrases and Uthmani dagger alifs', () => {
+    const hits = searchGroupedAyahs('رب العالمين');
+    assert.ok(hits.length > 0);
+    assert.ok(hits.some((h) => h.occurrences.some((o) => o.surah === 'الفاتحة' && o.verseNumber === 2)));
+
+    const rahmanHits = searchGroupedAyahs('الرحمن الرحيم');
+    assert.ok(rahmanHits.length > 0);
+    assert.ok(rahmanHits.some((h) => h.occurrences.some((o) => o.surah === 'الفاتحة' && o.verseNumber === 3)));
+
+    const salahHits = searchGroupedAyahs('أقيموا الصلاة');
+    assert.ok(salahHits.length > 0);
+
+    const startsFirst = searchGroupedAyahs('قل هو الله');
+    assert.ok(startsFirst.length > 0);
+    assert.equal(startsFirst[0].occurrences[0].surah, 'الإخلاص');
+    assert.equal(startsFirst[0].occurrences[0].verseNumber, 1);
+
+    const maHits = searchGroupedAyahs('ما ودعك');
+    assert.ok(maHits.length > 0);
+    assert.equal(maHits[0].occurrences[0].surah, 'الضحى');
   });
 
   test('generateSmartCompletionDistractors produces 3 non-overlapping Quranic endings matching answer', () => {

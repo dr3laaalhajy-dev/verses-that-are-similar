@@ -9,7 +9,7 @@ import {
   Smartphone, Mail, ExternalLink, Clock, CheckCircle, Video, Play, Rocket,
   HelpCircle, Bell, Lightbulb, AlertTriangle, Mic, PenLine, Flag, Activity
 } from 'lucide-react';
-import { searchGroupedAyahsByStart, GroupedAyah } from '../../services/QuranRepository';
+import { searchGroupedAyahsByStart, searchGroupedAyahs, GroupedAyah } from '../../services/QuranRepository';
 import { ALL_QURAN_SURAHS, getJuzsForSurah, formatJuzsDescription, JUZ_NAMES_AR } from '../../services/JuzRepository';
 import {
   normalizeCompletionOptions,
@@ -1200,6 +1200,7 @@ export default function AdminDashboard({
   const [suggestions, setSuggestions] = useState<GroupedAyah[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [completionSearchAttempted, setCompletionSearchAttempted] = useState(false);
 
   // Automatically calculate and sync Juzs (category) when in SURAH mode
   useEffect(() => {
@@ -1333,17 +1334,44 @@ export default function AdminDashboard({
   };
 
   const handleSearchCompletionAyahs = () => {
-    if (!searchQuery.trim()) return;
+    if (!searchQuery.trim()) {
+      setSuggestions([]);
+      setCompletionSearchAttempted(false);
+      return;
+    }
     setIsSearching(true);
     try {
-      const groupedMatches = searchGroupedAyahsByStart(searchQuery);
+      const groupedMatches = searchGroupedAyahs(searchQuery);
       setSuggestions(groupedMatches);
+      setCompletionSearchAttempted(true);
     } catch (err) {
       console.error(err);
     } finally {
       setIsSearching(false);
     }
   };
+
+  useEffect(() => {
+    if (!isAdding || type !== 'COMPLETION') return;
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setSuggestions([]);
+      setCompletionSearchAttempted(false);
+      return;
+    }
+    if (trimmed.length < 2) return;
+
+    const timer = setTimeout(() => {
+      try {
+        const groupedMatches = searchGroupedAyahs(trimmed);
+        setSuggestions(groupedMatches);
+        setCompletionSearchAttempted(true);
+      } catch (err) {
+        console.error(err);
+      }
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [searchQuery, type, isAdding]);
 
   const addSuggestion = (s: GroupedAyah) => {
     // Check if already in list by text
@@ -1427,6 +1455,7 @@ export default function AdminDashboard({
 
     setSuggestions([]);
     setSearchQuery('');
+    setCompletionSearchAttempted(false);
   };
 
   const handleGenerateDistractors = () => {
@@ -1824,6 +1853,7 @@ export default function AdminDashboard({
     setQuickSaveNotice(null);
     setCorrectSurahs(['']);
     setSearchQuery('');
+    setCompletionSearchAttempted(false);
   };
 
   const resetForNextCompletion = () => {
@@ -1839,6 +1869,7 @@ export default function AdminDashboard({
     setSelectedAyahMeta(null);
     setSearchQuery('');
     setSuggestions([]);
+    setCompletionSearchAttempted(false);
   };
 
   const startEdit = (c: any) => {
@@ -4544,7 +4575,7 @@ export default function AdminDashboard({
                         {/* Search Ayah Tool */}
                         <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[14px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-3">
                           <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">
-                            البحث السريع في القرآن (اختياري)
+                            البحث السريع في القرآن (ابحث بأي كلمة أو جزء من الآية)
                           </label>
                           <div className="flex gap-2">
                             <div className="relative flex-1">
@@ -4559,9 +4590,23 @@ export default function AdminDashboard({
                                     handleSearchCompletionAyahs();
                                   }
                                 }}
-                                placeholder="ابحث عن آية..."
-                                className="w-full pl-3 pr-10 py-2.5 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46] focus:bg-white dark:focus:bg-obsidian-900 outline-none font-bold text-sm text-[#1c1917] dark:text-regalGold-100 transition-colors"
+                                placeholder="ابحث بأي كلمة في الآية (مثال: إن الله غفور، قل هو الله)..."
+                                className="w-full pl-9 pr-10 py-2.5 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46] focus:bg-white dark:focus:bg-obsidian-900 outline-none font-bold text-sm text-[#1c1917] dark:text-regalGold-100 transition-colors"
                               />
+                              {searchQuery && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSearchQuery('');
+                                    setSuggestions([]);
+                                    setCompletionSearchAttempted(false);
+                                  }}
+                                  aria-label="مسح البحث"
+                                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#a8a29e] hover:text-[#1c1917] p-1"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                             <button
                               type="button"
@@ -4597,6 +4642,12 @@ export default function AdminDashboard({
                                 ))}
                               </div>
                             </div>
+                          )}
+
+                          {completionSearchAttempted && !isSearching && suggestions.length === 0 && searchQuery.trim() !== '' && type === 'COMPLETION' && (
+                            <p className="text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 pt-2 border-t border-[#efeae0] dark:border-regalGold-500/15">
+                              لا توجد آيات مطابقة لـ «{searchQuery.trim()}» في المصحف الشريف. جرّب كلمة أخرى أو بدون همزات/تشكيل.
+                            </p>
                           )}
                         </div>
 
