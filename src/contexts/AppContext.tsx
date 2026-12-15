@@ -215,8 +215,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useState(() => saveRoomCodeFromLocation());
   const [view, setViewState] = useState<View>(() => {
     try {
+      if (typeof window !== 'undefined') {
+        const seg = (window.location.pathname || '').replace(/^\/+|\/+$/g, '').split('/')[0] || '';
+        if (seg !== 'city' && VALID_VIEWS.includes(seg as View)) {
+          return seg as View;
+        }
+      }
       const saved = sessionStorage.getItem('current_app_view');
-      if (saved && VALID_VIEWS.includes(saved as View)) {
+      if (saved && saved !== 'city' && VALID_VIEWS.includes(saved as View)) {
         return saved as View;
       }
     } catch (e) { }
