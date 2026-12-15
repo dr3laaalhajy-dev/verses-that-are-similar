@@ -53,14 +53,19 @@
         <div class="row">
           <label for="amb">صوت المدينة</label><input id="amb" type="range" min="0" max="100" />
         </div>
+        <div class="row">
+          <label for="sens">حساسية الفأرة</label><input id="sens" type="range" min="50" max="400" step="10" />
+        </div>
         <div class="help">
           <span><kbd>W A S D</kbd> المشي</span><span><kbd>Shift</kbd> الركض</span>
           <span><kbd>Space</kbd> القفز</span><span><kbd>E</kbd> الأبواب</span>
           <span><kbd>T</kbd> وقت اليوم</span><span><kbd>H</kbd> الواجهة</span>
           <span class="look"><kbd>Esc</kbd> توقّف · حرّك الفأرة للنظر حولك</span>
         </div>
-        <button id="reset">العودة إلى مدخل المدينة</button>
-        <button id="exit-app" type="button">العودة إلى تطبيق متين</button>
+        <div class="pause-actions">
+          <button id="reset" type="button">العودة إلى مدخل المدينة</button>
+          <button id="exit-app" type="button">العودة إلى تطبيق متين</button>
+        </div>
       </section>
     </div>
 <script type="module" src="js/game.js"></script>
