@@ -11,6 +11,13 @@ import {
 } from 'lucide-react';
 import { searchGroupedAyahsByStart, GroupedAyah } from '../../services/QuranRepository';
 import { ALL_QURAN_SURAHS, getJuzsForSurah, formatJuzsDescription, JUZ_NAMES_AR } from '../../services/JuzRepository';
+import {
+  normalizeCompletionOptions,
+  parseCompletionSurahAndJuz,
+  splitAyahAtWordIndex,
+  generateSmartCompletionDistractors
+} from '../../services/completionHelpers';
+import { toast } from '../../contexts/AppContext';
 import { INITIAL_ISLAMIC_VIDEOS, VIDEO_CATEGORIES, IslamicVideo } from '../../data/islamicVideosData';
 import ConfirmModal from '../ConfirmModal';
 import WhoAmIAdmin from './WhoAmIAdmin';
@@ -45,6 +52,8 @@ interface Challenge {
   audioUrl?: string;
   options?: any[];
   correctText?: string;
+  surah?: string | null;
+  juz?: number | null;
 }
 
 interface PlayerUser {
@@ -1171,9 +1180,21 @@ export default function AdminDashboard({
   const [level, setLevel] = useState('');
   const [type, setType] = useState<'STANDARD' | 'COMPLETION' | 'SURAH'>('STANDARD');
   const [audioUrl, setAudioUrl] = useState('');
-  const [options, setOptions] = useState<any[]>(['', '', '', '']);
+  const [options, setOptions] = useState<string[]>(['', '', '', '']);
   const [correctIndex, setCorrectIndex] = useState<number | null>(null);
   const [correctText, setCorrectText] = useState('');
+  const [completionSurah, setCompletionSurah] = useState('');
+  const [completionJuz, setCompletionJuz] = useState<number | null>(null);
+  const [splitterAyahText, setSplitterAyahText] = useState('');
+  const [splitterCutIndex, setSplitterCutIndex] = useState(1);
+  const [selectedAyahMeta, setSelectedAyahMeta] = useState<{
+    id: string;
+    surah: string;
+    surahId: number;
+    verseNumber: number;
+    juz: number;
+  } | null>(null);
+  const [quickSaveNotice, setQuickSaveNotice] = useState<string | null>(null);
   const [correctSurahs, setCorrectSurahs] = useState<string[]>(['']);
   const [verses, setVerses] = useState<Verse[]>([]);
   const [suggestions, setSuggestions] = useState<GroupedAyah[]>([]);
@@ -1359,7 +1380,97 @@ export default function AdminDashboard({
     }]);
   };
 
-  const handleSave = async () => {
+  const applyAyahSplit = (ayahText: string, cutIndex: number) => {
+    const split = splitAyahAtWordIndex(ayahText, cutIndex);
+    setSplitterCutIndex(split.splitIndex);
+    setKeyword(split.keyword);
+
+    if (split.correctText) {
+      const targetIdx = correctIndex !== null && correctIndex >= 0 && correctIndex < 4 ? correctIndex : 0;
+      setOptions((prev) => {
+        const next = [0, 1, 2, 3].map((i) => {
+          const item: any = prev[i];
+          return typeof item === 'string' ? item : String(item?.text ?? '');
+        });
+        next[targetIdx] = split.correctText;
+        return next;
+      });
+      setCorrectIndex(targetIdx);
+      setCorrectText(split.correctText);
+    }
+  };
+
+  const handleSelectCompletionSuggestion = (s: GroupedAyah) => {
+    const occ = s.occurrences[0];
+    if (occ) {
+      const surahName = String(occ.surah || '').replace(/^سورة\s+/, '').trim();
+      const juzNum = occ.juz || null;
+      const autoCat = surahName
+        ? juzNum
+          ? `سورة ${surahName} - الجزء ${JUZ_NAMES_AR[juzNum] || juzNum}`
+          : `سورة ${surahName}`
+        : '';
+      setCompletionSurah(surahName);
+      setCompletionJuz(juzNum);
+      setCategory(autoCat);
+      setSelectedAyahMeta(occ);
+    }
+
+    const words = String(s.text || '').trim().split(/\s+/).filter(Boolean);
+    setSplitterAyahText(s.text);
+    if (words.length >= 2) {
+      const defaultCut = Math.max(1, Math.min(words.length - 1, Math.floor(words.length * 0.7)));
+      applyAyahSplit(s.text, defaultCut);
+    } else {
+      setKeyword(s.text);
+    }
+
+    setSuggestions([]);
+    setSearchQuery('');
+  };
+
+  const handleGenerateDistractors = () => {
+    const optionTexts = [0, 1, 2, 3].map((i) => {
+      const item: any = options[i];
+      return typeof item === 'string' ? item : String(item?.text ?? '');
+    });
+
+    const activeIdx =
+      correctIndex !== null && correctIndex >= 0 && correctIndex < 4
+        ? correctIndex
+        : (() => {
+            const found = optionTexts.findIndex((t) => t.trim() !== '' && t.trim() === correctText.trim());
+            return found !== -1 ? found : 0;
+          })();
+
+    const effectiveCorrect = (correctText.trim() || optionTexts[activeIdx]?.trim() || '').trim();
+    if (!effectiveCorrect) {
+      showAlert('تنبيه', 'يرجى كتابة الإجابة الصحيحة أو تقسيم الآية أولاً قبل توليد الخيارات الخاطئة');
+      return;
+    }
+
+    const existingWrong = optionTexts.filter((t, i) => i !== activeIdx && t.trim() !== '');
+    const distractors = generateSmartCompletionDistractors(effectiveCorrect, existingWrong, 3);
+    if (distractors.length < 3) {
+      showAlert('تنبيه', 'تعذر العثور على 3 نهايات آيات مناسبة، يمكنك تعديل الخيارات يدوياً');
+      return;
+    }
+
+    const nextOptions = [...optionTexts];
+    nextOptions[activeIdx] = effectiveCorrect;
+    let dIdx = 0;
+    for (let i = 0; i < 4; i++) {
+      if (i !== activeIdx && dIdx < distractors.length) {
+        nextOptions[i] = distractors[dIdx++];
+      }
+    }
+
+    setOptions(nextOptions);
+    setCorrectIndex(activeIdx);
+    setCorrectText(effectiveCorrect);
+  };
+
+  const handleSave = async (addAnother = false) => {
     if (!keyword.trim()) {
       showAlert('تنبيه', type === 'STANDARD' ? 'يرجى إدخال الكلمة المفتاحية (بداية الآيات)' : 'يرجى إدخال نص الآية');
       return;
@@ -1378,15 +1489,27 @@ export default function AdminDashboard({
       }
     }
 
+    const optionTexts = [0, 1, 2, 3].map((i) => {
+      const opt: any = options[i];
+      return typeof opt === 'string' ? opt : String(opt?.text ?? '');
+    });
+
+    let resolvedCorrectIdx = correctIndex;
+    let resolvedCorrectText = correctText;
     if (type === 'COMPLETION') {
-      if (options.some(opt => !opt.trim())) {
+      if (optionTexts.some(opt => !opt.trim())) {
         showAlert('تنبيه', 'يرجى إدخال جميع الخيارات الأربعة لتكملة الآية');
         return;
       }
-      if (!correctText.trim() || !options.includes(correctText)) {
+      if (resolvedCorrectIdx === null || !optionTexts[resolvedCorrectIdx]?.trim()) {
+        const normalized = normalizeCompletionOptions(optionTexts, correctText);
+        resolvedCorrectIdx = normalized.correctIndex;
+      }
+      if (resolvedCorrectIdx === null || !optionTexts[resolvedCorrectIdx]?.trim()) {
         showAlert('تنبيه', 'يرجى اختيار أحد الخيارات كإجابة صحيحة');
         return;
       }
+      resolvedCorrectText = optionTexts[resolvedCorrectIdx];
     }
     if (type === 'SURAH' && correctSurahs.filter(s => s.trim()).length === 0) {
       showAlert('تنبيه', 'يرجى اختيار اسم سورة صحيح واحد على الأقل');
@@ -1400,16 +1523,18 @@ export default function AdminDashboard({
 
     const finalCorrectText = type === 'SURAH' 
       ? JSON.stringify(correctSurahs.filter(s => s.trim())) 
-      : correctText;
+      : resolvedCorrectText;
 
     const finalOptions = type === 'COMPLETION' 
-      ? options.map((opt, i) => ({
-          text: typeof opt === 'string' ? opt : opt.text,
-          isCorrect: i === correctIndex
+      ? optionTexts.map((optText, i) => ({
+          text: optText,
+          isCorrect: i === resolvedCorrectIdx
         }))
       : options;
 
     let finalCategory = category;
+    let payloadSurah: string | null | undefined;
+    let payloadJuz: number | null | undefined;
     if (type === 'SURAH') {
       const allJuzs = Array.from(new Set(
         correctSurahs.filter(s => s.trim()).flatMap(s => getJuzsForSurah(s))
@@ -1417,10 +1542,22 @@ export default function AdminDashboard({
       if (allJuzs.length > 0) {
         finalCategory = formatJuzsDescription(allJuzs);
       }
+    } else if (type === 'COMPLETION') {
+      const parsedMeta = parseCompletionSurahAndJuz(
+        category,
+        completionSurah,
+        completionJuz,
+        selectedAyahMeta ? [{ surah: selectedAyahMeta.surah, juz: selectedAyahMeta.juz }] : null
+      );
+      payloadSurah = parsedMeta.surah;
+      payloadJuz = parsedMeta.juz;
+      if (!finalCategory && parsedMeta.category) {
+        finalCategory = parsedMeta.category;
+      }
     }
     const finalLevel = level || 'medium';
 
-    const payload = { 
+    const payload: Record<string, any> = { 
       keyword, 
       verses: payloadVerses, 
       category: finalCategory, 
@@ -1430,6 +1567,10 @@ export default function AdminDashboard({
       options: finalOptions, 
       correctText: finalCorrectText 
     };
+    if (type === 'COMPLETION') {
+      payload.surah = payloadSurah ?? null;
+      payload.juz = payloadJuz ?? null;
+    }
 
     setIsSavingChallenge(true);
     try {
@@ -1447,9 +1588,16 @@ export default function AdminDashboard({
         throw new Error(responseData.message || `فشل الحفظ (كود الخطأ: ${res.status})`);
       }
 
-      showAlert('نجاح', 'تم حفظ التحدي بنجاح!');
       fetchChallenges();
-      resetForm();
+      if (addAnother && type === 'COMPLETION') {
+        resetForNextCompletion();
+        toast.success('تم حفظ السؤال بنجاح! يمكنك إضافة السؤال التالي');
+        setQuickSaveNotice('تم حفظ السؤال بنجاح — أضف السؤال التالي مع بقاء السورة/الجزء والمستوى');
+        setTimeout(() => setQuickSaveNotice(null), 3500);
+      } else {
+        showAlert('نجاح', 'تم حفظ التحدي بنجاح!');
+        resetForm();
+      }
     } catch (err: any) {
       console.error('Save error detail:', err);
       showAlert('خطأ', err.message || 'حدث خطأ غير متوقع أثناء الحفظ');
@@ -1668,34 +1816,65 @@ export default function AdminDashboard({
     setOptions(['', '', '', '']);
     setCorrectIndex(null);
     setCorrectText('');
+    setCompletionSurah('');
+    setCompletionJuz(null);
+    setSplitterAyahText('');
+    setSplitterCutIndex(1);
+    setSelectedAyahMeta(null);
+    setQuickSaveNotice(null);
     setCorrectSurahs(['']);
+    setSearchQuery('');
+  };
+
+  const resetForNextCompletion = () => {
+    setIsAdding(true);
+    setEditingId(null);
+    setType('COMPLETION');
+    setKeyword('');
+    setOptions(['', '', '', '']);
+    setCorrectIndex(null);
+    setCorrectText('');
+    setSplitterAyahText('');
+    setSplitterCutIndex(1);
+    setSelectedAyahMeta(null);
     setSearchQuery('');
     setSuggestions([]);
   };
 
   const startEdit = (c: any) => {
     setEditingId(c.id);
-    setKeyword(c.keyword);
+    setKeyword(c.keyword || '');
     const cType = (c.type === 'AUDIO' || !c.type) ? 'STANDARD' : c.type;
-    let initialCat = c.category || '';
-    if (!initialCat && cType === 'COMPLETION' && Array.isArray(c.verses) && c.verses[0]?.surah) {
-      const v = c.verses[0];
-      const sName = String(v.surah).replace(/^سورة\s+/, '').trim();
-      const jNum = v.juz;
-      initialCat = jNum ? `سورة ${sName} - الجزء ${JUZ_NAMES_AR[jNum] || jNum}` : `سورة ${sName}`;
-    }
-    setCategory(initialCat);
+    const parsedMeta = parseCompletionSurahAndJuz(c.category, c.surah, c.juz, c.verses);
+    setCategory(cType === 'COMPLETION' ? parsedMeta.category : (c.category || ''));
+    setCompletionSurah(cType === 'COMPLETION' ? (parsedMeta.surah || '') : '');
+    setCompletionJuz(cType === 'COMPLETION' ? parsedMeta.juz : null);
+    setSplitterAyahText('');
+    setSplitterCutIndex(1);
+    setSelectedAyahMeta(null);
+    setQuickSaveNotice(null);
     setLevel(c.level || '');
     setActiveTab(cType);
     setType(cType as 'STANDARD' | 'COMPLETION' | 'SURAH');
     setAudioUrl(c.audioUrl || '');
-    setOptions(c.options || ['', '', '', '']);
-    
-    if (cType === 'COMPLETION' && Array.isArray(c.options)) {
-      const idx = c.options.findIndex((o: any) => typeof o === 'object' ? o.isCorrect : o === c.correctText);
-      setCorrectIndex(idx !== -1 ? idx : null);
+
+    if (cType === 'COMPLETION') {
+      const normalized = normalizeCompletionOptions(c.options, c.correctText);
+      setOptions(normalized.options);
+      setCorrectIndex(normalized.correctIndex);
+      setCorrectText(normalized.correctText);
+    } else {
+      const rawOpts = Array.isArray(c.options)
+        ? [0, 1, 2, 3].map((i) => {
+            const o = c.options[i];
+            return typeof o === 'string' ? o : String(o?.text ?? '');
+          })
+        : ['', '', '', ''];
+      setOptions(rawOpts);
+      setCorrectIndex(null);
+      setCorrectText(c.correctText || '');
     }
-    
+
     // Parse correctSurahs if it's a JSON string
     if (cType === 'SURAH') {
       try {
@@ -1708,8 +1887,7 @@ export default function AdminDashboard({
         setCorrectSurahs([c.correctText || '']);
       }
     }
-    
-    setCorrectText(c.correctText || '');
+
     // Ensure verses is an array (backwards compat)
     setVerses(Array.isArray(c.verses) ? c.verses.map((v: any) => ({
       ...v,
@@ -4350,10 +4528,18 @@ export default function AdminDashboard({
                     {/* COMPLETION FORM */}
                     {type === 'COMPLETION' && (
                       <div className="bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-4 sm:p-5 rounded-[16px] space-y-5">
-                        <h4 className="text-xs font-black text-[#065f46] dark:text-holyEmerald-300 flex items-center gap-1.5">
-                          <BookOpen className="w-3.5 h-3.5" />
-                          <span>نموذج تكملة الآية</span>
-                        </h4>
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <h4 className="text-xs font-black text-[#065f46] dark:text-holyEmerald-300 flex items-center gap-1.5">
+                            <BookOpen className="w-3.5 h-3.5" />
+                            <span>نموذج تكملة الآية</span>
+                          </h4>
+                          {quickSaveNotice && (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/20 dark:text-holyEmerald-200 text-[11px] font-extrabold animate-in fade-in">
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>{quickSaveNotice}</span>
+                            </span>
+                          )}
+                        </div>
 
                         {/* Search Ayah Tool */}
                         <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[14px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-3">
@@ -4367,6 +4553,12 @@ export default function AdminDashboard({
                                 type="text"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleSearchCompletionAyahs();
+                                  }
+                                }}
                                 placeholder="ابحث عن آية..."
                                 className="w-full pl-3 pr-10 py-2.5 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46] focus:bg-white dark:focus:bg-obsidian-900 outline-none font-bold text-sm text-[#1c1917] dark:text-regalGold-100 transition-colors"
                               />
@@ -4385,27 +4577,109 @@ export default function AdminDashboard({
                           {suggestions.length > 0 && type === 'COMPLETION' && (
                             <div className="pt-3 border-t border-[#efeae0] dark:border-regalGold-500/15">
                               <h5 className="text-[11px] font-extrabold text-[#065f46] dark:text-holyEmerald-300 mb-2">
-                                نتائج البحث ({suggestions.length}) - اضغط للإكمال التلقائي
+                                نتائج البحث ({suggestions.length}) - اضغط لاختيار الآية وتقسيمها تلقائياً
                               </h5>
-                              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1 custom-scrollbar">
+                              <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-1 custom-scrollbar">
                                 {suggestions.map((s, idx) => (
                                   <button
                                     type="button"
                                     key={idx}
-                                    onClick={() => {
-                                      setKeyword(s.text);
-                                      setSuggestions([]);
-                                      setSearchQuery('');
-                                    }}
-                                    className="px-3 py-1.5 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 rounded-[10px] text-xs font-bold hover:border-[#065f46] hover:text-[#065f46] transition-colors quran-text text-right"
+                                    onClick={() => handleSelectCompletionSuggestion(s)}
+                                    className="px-3 py-2 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 rounded-[10px] text-xs font-bold hover:border-[#065f46] hover:bg-[#d1fae5]/30 transition-colors quran-text text-right max-w-full"
                                   >
-                                    {s.text}
+                                    <div>{s.text}</div>
+                                    {s.occurrences[0] && (
+                                      <div className="text-[10px] font-sans text-[#78716c] dark:text-regalGold-200/70 mt-0.5">
+                                        {s.occurrences.slice(0, 2).map(o => `سورة ${o.surah} (${o.verseNumber})`).join(' • ')}
+                                      </div>
+                                    )}
                                   </button>
                                 ))}
                               </div>
                             </div>
                           )}
                         </div>
+
+                        {/* Interactive Ayah Splitter */}
+                        {splitterAyahText && (() => {
+                          const splitterWords = splitterAyahText.trim().split(/\s+/).filter(Boolean);
+                          if (splitterWords.length < 2) return null;
+                          return (
+                            <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[14px] border border-[#065f46]/25 dark:border-holyEmerald-500/30 space-y-3 shadow-xs">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <div className="flex items-center gap-2">
+                                  <span className="w-6 h-6 rounded-lg bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/20 dark:text-holyEmerald-300 flex items-center justify-center text-xs font-black">
+                                    ✂️
+                                  </span>
+                                  <div>
+                                    <h5 className="text-xs font-black text-[#1c1917] dark:text-regalGold-100">
+                                      أداة تقسيم الآية التفاعلية
+                                    </h5>
+                                    <p className="text-[10px] font-bold text-[#78716c] dark:text-regalGold-200/70">
+                                      اضغط على الكلمة لتحديد نهاية البداية، أو حرّك المؤشر لاختيار موضع القطع
+                                    </p>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setSplitterAyahText('')}
+                                  className="text-[11px] font-bold text-[#78716c] hover:text-[#1c1917] px-2 py-1 rounded-lg hover:bg-[#faf8f2]"
+                                >
+                                  إغلاق الأداة
+                                </button>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5 p-3 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 leading-loose">
+                                {splitterWords.map((word, wIdx) => {
+                                  const isInPrompt = wIdx < splitterCutIndex;
+                                  const isCutBoundary = wIdx === splitterCutIndex - 1;
+                                  const nextCut = Math.max(1, Math.min(splitterWords.length - 1, wIdx + 1));
+                                  return (
+                                    <React.Fragment key={wIdx}>
+                                      <button
+                                        type="button"
+                                        onClick={() => applyAyahSplit(splitterAyahText, nextCut)}
+                                        className={`px-2 py-1 rounded-[8px] text-sm font-bold quran-text transition-all cursor-pointer border ${
+                                          isInPrompt
+                                            ? 'bg-[#d1fae5]/75 border-[#065f46]/35 text-[#064e3b] dark:bg-holyEmerald-500/20 dark:border-holyEmerald-500/40 dark:text-holyEmerald-200'
+                                            : 'bg-[#fef3c7]/85 border-[#d97706]/35 text-[#92400e] dark:bg-amber-500/20 dark:border-amber-500/40 dark:text-amber-200'
+                                        }`}
+                                        title={`قطع الآية بعد: ${word}`}
+                                      >
+                                        {word}
+                                      </button>
+                                      {isCutBoundary && (
+                                        <span className="px-1.5 py-0.5 rounded-md bg-[#064e3b] text-white text-[10px] font-black select-none">
+                                          | القطع
+                                        </span>
+                                      )}
+                                    </React.Fragment>
+                                  );
+                                })}
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <input
+                                  type="range"
+                                  min={1}
+                                  max={splitterWords.length - 1}
+                                  value={splitterCutIndex}
+                                  onChange={(e) => applyAyahSplit(splitterAyahText, Number(e.target.value))}
+                                  aria-label="موضع قطع الآية"
+                                  className="w-full accent-[#064e3b] cursor-pointer"
+                                />
+                                <div className="flex items-center justify-between text-[11px] font-bold">
+                                  <span className="text-[#065f46] dark:text-holyEmerald-300">
+                                    بداية الآية: {splitterCutIndex} كلمات
+                                  </span>
+                                  <span className="text-[#92400e] dark:text-amber-300">
+                                    التكملة الصحيحة: {splitterWords.length - splitterCutIndex} كلمات
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
 
                         <div className="space-y-1.5">
                           <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">نص بداية الآية</label>
@@ -4451,60 +4725,74 @@ export default function AdminDashboard({
                         {/* Category / Juz + Surah Picker (Optional) */}
                         <CompletionSurahJuzPicker
                           value={category}
-                          onChange={(newCat) => setCategory(newCat)}
+                          onChange={(newCat) => {
+                            setCategory(newCat);
+                            const parsed = parseCompletionSurahAndJuz(newCat);
+                            setCompletionSurah(parsed.surah || '');
+                            setCompletionJuz(parsed.juz);
+                          }}
                         />
 
                         <div className="space-y-2.5">
-                          <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">
-                            خيارات التكملة (حدد الإجابة الصحيحة)
-                          </label>
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">
+                              خيارات التكملة (حدد الإجابة الصحيحة)
+                            </label>
+                            <button
+                              type="button"
+                              onClick={handleGenerateDistractors}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#fef3c7] hover:bg-[#fde68a]/80 text-[#92400e] border-[0.5px] border-[#fde68a] dark:bg-regalGold-500/20 dark:text-regalGold-200 dark:border-regalGold-500/30 font-extrabold text-[11px] transition-all active:scale-95 cursor-pointer"
+                            >
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>توليد خيارات خاطئة تلقائياً</span>
+                            </button>
+                          </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            {[0, 1, 2, 3].map((index) => (
-                              <div key={index} className="relative group">
-                                <input
-                                  type="text"
-                                  value={typeof options[index] === 'object' ? (options[index]?.text || '') : (options[index] || '')}
-                                  onChange={(e) => {
-                                    const newVal = e.target.value;
-                                    const oldVal = options[index];
-                                    const newOptions = [...options];
-
-                                    if (typeof oldVal === 'object') {
-                                      newOptions[index] = { ...oldVal, text: newVal };
-                                    } else {
-                                      newOptions[index] = newVal;
-                                    }
-
-                                    setOptions(newOptions);
-
-                                    // Sync correctText if this was the selected one
-                                    const oldText = typeof oldVal === 'object' ? oldVal.text : oldVal;
-                                    if (correctText === oldText && oldText !== '') {
-                                      setCorrectText(newVal);
-                                    }
-                                  }}
-                                  placeholder={`الخيار ${index + 1}`}
-                                  className={`w-full pl-11 pr-3.5 py-2.5 rounded-[12px] bg-white dark:bg-obsidian-900 border-[0.5px] outline-none font-bold text-sm quran-text transition-colors text-[#1c1917] dark:text-regalGold-100 ${
-                                    (typeof options[index] === 'object' ? options[index].text === correctText : options[index] === correctText) && correctText !== ''
-                                      ? 'border-[#065f46] bg-[#d1fae5]/25 dark:border-holyEmerald-400'
-                                      : 'border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46]'
-                                  }`}
-                                />
-                                <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center">
+                            {[0, 1, 2, 3].map((index) => {
+                              const rawOpt: any = options[index];
+                              const optValue = typeof rawOpt === 'object' && rawOpt !== null ? String(rawOpt.text ?? '') : String(rawOpt ?? '');
+                              return (
+                                <div key={index} className="relative group">
                                   <input
-                                    type="radio"
-                                    name="correctOption"
-                                    checked={correctIndex === index}
-                                    onChange={() => {
-                                      setCorrectIndex(index);
-                                      setCorrectText(typeof options[index] === 'string' ? options[index] : options[index].text);
+                                    type="text"
+                                    value={optValue}
+                                    onChange={(e) => {
+                                      const newVal = e.target.value;
+                                      const oldVal = optValue;
+                                      const newOptions = [0, 1, 2, 3].map((i) => {
+                                        const item: any = options[i];
+                                        return typeof item === 'string' ? item : String(item?.text ?? '');
+                                      });
+                                      newOptions[index] = newVal;
+                                      setOptions(newOptions);
+
+                                      if (correctIndex === index || (correctText === oldVal && oldVal !== '')) {
+                                        setCorrectText(newVal);
+                                      }
                                     }}
-                                    className="w-4 h-4 cursor-pointer accent-[#064e3b]"
-                                    title="تحديد كإجابة صحيحة"
+                                    placeholder={`الخيار ${index + 1}`}
+                                    className={`w-full pl-11 pr-3.5 py-2.5 rounded-[12px] bg-white dark:bg-obsidian-900 border-[0.5px] outline-none font-bold text-sm quran-text transition-colors text-[#1c1917] dark:text-regalGold-100 ${
+                                      (correctIndex === index || (optValue === correctText && correctText !== ''))
+                                        ? 'border-[#065f46] bg-[#d1fae5]/25 dark:border-holyEmerald-400'
+                                        : 'border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46]'
+                                    }`}
                                   />
+                                  <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center">
+                                    <input
+                                      type="radio"
+                                      name="correctOption"
+                                      checked={correctIndex === index}
+                                      onChange={() => {
+                                        setCorrectIndex(index);
+                                        setCorrectText(optValue);
+                                      }}
+                                      className="w-4 h-4 cursor-pointer accent-[#064e3b]"
+                                      title="تحديد كإجابة صحيحة"
+                                    />
+                                  </div>
                                 </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         </div>
                       </div>
@@ -4633,9 +4921,20 @@ export default function AdminDashboard({
                     >
                       إلغاء التعديلات
                     </button>
+                    {type === 'COMPLETION' && (
+                      <button
+                        type="button"
+                        onClick={() => handleSave(true)}
+                        disabled={isSavingChallenge}
+                        className="flex items-center justify-center gap-2 px-5 py-2.5 bg-[#fef3c7] hover:bg-[#fde68a]/90 text-[#92400e] border-[0.5px] border-[#fde68a] dark:bg-regalGold-500/20 dark:text-regalGold-200 dark:border-regalGold-500/30 rounded-[12px] font-bold text-xs transition-all active:scale-95 disabled:opacity-50"
+                      >
+                        {isSavingChallenge ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                        <span>حفظ وإضافة سؤال آخر</span>
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={handleSave}
+                      onClick={() => handleSave(false)}
                       disabled={isSavingChallenge}
                       className="flex items-center justify-center gap-2 px-6 py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[12px] font-bold text-xs transition-all active:scale-95 disabled:opacity-50"
                     >
@@ -4741,9 +5040,11 @@ export default function AdminDashboard({
                     {activeTab === 'COMPLETION' && (
                       <div className="space-y-1.5 mt-2.5 pt-2.5 border-t border-[#efeae0] dark:border-regalGold-500/15 text-[11px]">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          {(c.category || (Array.isArray(c.verses) && c.verses[0]?.surah)) && (
+                          {(c.category || c.surah || (Array.isArray(c.verses) && c.verses[0]?.surah)) && (
                             <span className="px-2 py-0.5 bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 rounded-[6px] font-bold text-[10px]">
-                              {c.category || `سورة ${c.verses[0].surah}${c.verses[0].juz ? ` - الجزء ${JUZ_NAMES_AR[c.verses[0].juz] || c.verses[0].juz}` : ''}`}
+                              {c.category || (c.surah
+                                ? `سورة ${c.surah}${c.juz ? ` - الجزء ${JUZ_NAMES_AR[c.juz] || c.juz}` : ''}`
+                                : `سورة ${c.verses[0].surah}${c.verses[0].juz ? ` - الجزء ${JUZ_NAMES_AR[c.verses[0].juz] || c.verses[0].juz}` : ''}`)}
                             </span>
                           )}
                           {c.level && (

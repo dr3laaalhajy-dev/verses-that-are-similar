@@ -2,6 +2,7 @@ import quranDataRaw from 'quran-json/dist/quran.json';
 export const quranData = quranDataRaw as any[];
 import { normalizeArabicText } from '../utils/arabic';
 import { getPageNumber } from './PageRepository';
+import { getJuzForVerse } from './JuzRepository';
 
 export interface Ayah {
   id: string;
@@ -52,7 +53,7 @@ export const searchAyahsByStart = (keyword: string): Ayah[] => {
 
 export interface GroupedAyah {
   text: string;
-  occurrences: { surah: string; verseNumber: number; id: string }[];
+  occurrences: { surah: string; surahId: number; verseNumber: number; juz: number; id: string }[];
 }
 
 /**
@@ -72,7 +73,9 @@ export const searchGroupedAyahsByStart = (keyword: string): GroupedAyah[] => {
     }
     groups[normalizedText].occurrences.push({
       surah: match.surah,
+      surahId: match.surahId,
       verseNumber: match.verseNumber,
+      juz: getJuzForVerse(match.surahId, match.verseNumber),
       id: match.id
     });
   }

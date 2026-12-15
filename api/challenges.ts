@@ -3,14 +3,44 @@ import { supabaseAdmin } from './_lib/supabaseAdmin.js'
 import { authenticateAdminRequest } from './_lib/adminAuth.js'
 import { logAdminActivity, formatActorPhrase, challengeTypeArabic } from './_lib/adminActivity.js'
 
+const normalizeSurahField = (raw: unknown): string | null => {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/^سورة\s+/, '').trim();
+  return cleaned || null;
+};
+
+const normalizeJuzField = (raw: unknown): number | null => {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return null;
+  const intVal = Math.trunc(num);
+  return intVal >= 1 && intVal <= 30 ? intVal : null;
+};
+
+const resolveSurahAndJuz = (bodySurah: unknown, bodyJuz: unknown, verses: unknown) => {
+  let surah = normalizeSurahField(bodySurah);
+  let juz = normalizeJuzField(bodyJuz);
+  if (Array.isArray(verses) && verses.length > 0) {
+    const v0 = verses[0] as any;
+    if (surah === null && v0?.surah) surah = normalizeSurahField(String(v0.surah));
+    if (juz === null && v0?.juz !== undefined) juz = normalizeJuzField(v0.juz);
+  }
+  return { surah, juz };
+};
+
 const mapChallenges = (challenges: any[]) => 
   (challenges || []).map(c => {
     let category = c.category || '';
-    if (!category && c.type === 'COMPLETION' && Array.isArray(c.verses) && c.verses[0]?.surah) {
-      const v = c.verses[0];
-      const sName = String(v.surah).replace(/^سورة\s+/, '').trim();
-      const jNum = v.juz;
-      category = jNum ? `سورة ${sName} - الجزء ${jNum}` : `سورة ${sName}`;
+    if (!category && c.type === 'COMPLETION') {
+      if (Array.isArray(c.verses) && c.verses[0]?.surah) {
+        const v = c.verses[0];
+        const sName = String(v.surah).replace(/^سورة\s+/, '').trim();
+        const jNum = v.juz ?? c.juz;
+        category = jNum ? `سورة ${sName} - الجزء ${jNum}` : `سورة ${sName}`;
+      } else if (c.surah) {
+        const sName = String(c.surah).replace(/^سورة\s+/, '').trim();
+        category = c.juz ? `سورة ${sName} - الجزء ${c.juz}` : `سورة ${sName}`;
+      }
     }
     return { 
       ...c, 
@@ -33,7 +63,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // Protected PUT
     if (req.method === 'PUT') {
-      const { keyword, verses, category, level, type, audioUrl, options, correctText } = req.body
+      const { keyword, verses, category, level, type, audioUrl, options, correctText, surah, juz } = req.body
       try {
         const { data: beforeRow } = await supabaseAdmin
           .from('challenges')
@@ -50,6 +80,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (audioUrl !== undefined) updateData.audioUrl = audioUrl;
         if (options !== undefined) updateData.options = options;
         if (correctText !== undefined) updateData.correctText = correctText;
+        if (surah !== undefined) {
+          updateData.surah = normalizeSurahField(surah);
+        } else if (Array.isArray(verses) && verses.length > 0 && verses[0]?.surah) {
+          updateData.surah = normalizeSurahField(String(verses[0].surah));
+        }
+        if (juz !== undefined) {
+          updateData.juz = normalizeJuzField(juz);
+        } else if (Array.isArray(verses) && verses.length > 0 && verses[0]?.juz !== undefined) {
+          updateData.juz = normalizeJuzField(verses[0].juz);
+        }
         updateData.updatedAt = new Date().toISOString();
 
         const { data: challenge, error } = await supabaseAdmin
@@ -205,16 +245,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(401).json({ message: 'Unauthorized' })
     }
 
-    const { keyword, verses, category, level, type, audioUrl, options, correctText } = req.body
-    
-    // Auto-detect juz and surah from verses
-    let juz: number | null = null;
-    let surah: string | null = null;
-    if (Array.isArray(verses) && verses.length > 0) {
-      const v0 = verses[0];
-      if (v0.juz) juz = Number(v0.juz);
-      if (v0.surah) surah = String(v0.surah);
-    }
+    const { keyword, verses, category, level, type, audioUrl, options, correctText, surah: bodySurah, juz: bodyJuz } = req.body
+
+    // Use explicit surah and juz when supplied, falling back to verses[0]
+    const { surah, juz } = resolveSurahAndJuz(bodySurah, bodyJuz, verses);
 
     try {
       const { data: challenge, error } = await supabaseAdmin
