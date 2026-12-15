@@ -329,19 +329,10 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
                   (navigator.maxTouchPoints || 0) > 0 ||
                   /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent));
               if (isTouch) {
-                try {
-                  const el = document.documentElement as any;
-                  const req = el.requestFullscreen || el.webkitRequestFullscreen;
-                  if (typeof req === 'function') {
-                    Promise.resolve(req.call(el)).catch(() => {});
-                  }
-                } catch {}
-                try {
-                  const orientation = screen.orientation as any;
-                  if (orientation && typeof orientation.lock === 'function') {
-                    Promise.resolve(orientation.lock('landscape')).catch(() => {});
-                  }
-                } catch {}
+                // On mobile/iOS Safari, navigate directly out of the heavy SPA so the 3D city
+                // gets the browser tab's full memory budget instead of sharing RAM via an iframe.
+                window.location.href = '/durub-al-fajr/Play.html';
+                return;
               }
               setView('city');
             }}
