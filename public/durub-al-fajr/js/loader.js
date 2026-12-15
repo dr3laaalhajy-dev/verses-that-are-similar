@@ -3,7 +3,8 @@
 
 export function durubAssetUrl(name) {
   if (name.startsWith("/maps/")) {
-    return "assets/textures/" + name.slice(6).replace(/\.jpe?g$/i, ".webp");
+    const dir = isMobileEnv() ? "assets/textures-mobile/" : "assets/textures/";
+    return dir + name.slice(6).replace(/\.jpe?g$/i, ".webp");
   }
   if (name.startsWith("/audio/")) {
     return "assets/audio/" + name.slice(7);
