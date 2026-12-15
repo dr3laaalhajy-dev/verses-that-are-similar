@@ -1,4 +1,4 @@
-import { quranData, normalizeQuranSearchText } from './QuranRepository';
+import { quranData, normalizeQuranSearchText, formsValidQuranPrefix } from './QuranRepository';
 import { alabbadBook } from '../data/alabbadBook';
 import { defaultChallenges } from '../data/defaultChallenges';
 import { superNormalizeArabic } from '../utils/challengeHelpers';
@@ -236,9 +236,23 @@ export function extractAlignedSiblingCompletion(
   return remaining.slice(0, Math.max(1, targetWordCount)).join(' ').trim();
 }
 
+function verseMatchesKeywordPrefix(verseText: string, keyword: string): boolean {
+  const cleanKw = String(keyword || '').replace(/\s*\.\.\.\s*$/, '').trim();
+  if (!cleanKw) return false;
+  const cKw = normalizeQuranSearchText(cleanKw, true).replace(/\s+/g, '');
+  const cVerse = normalizeQuranSearchText(verseText, true).replace(/\s+/g, '');
+  if (!cKw || !cVerse) return false;
+  return cVerse.startsWith(cKw) || cVerse.startsWith('و' + cKw) || cVerse.startsWith('ف' + cKw);
+}
+
 /**
  * Tier 1: Extracts authentic Quranic completions from Mutashabihat groups
- * (DB STANDARD challenges, `defaultChallenges.ts`, `alabbadBook.ts`, and prefix siblings).
+ * (DB STANDARD challenges, `defaultChallenges.ts`, `alabbadBook.ts`, and prefix siblings),
+ * strictly obeying the Anti-Ambiguity Rule:
+ *   - Only uses sibling completions when the sibling's beginning differs from `keyword`
+ *     AND `keyword + " " + extracted` does NOT match any verse in the Quran.
+ *   - For same-prefix siblings, tries transferring a single divergent fāṣilah/attribute onto
+ *     `correctText` only if the resulting phrase does NOT form any real Quran verse with `keyword`.
  */
 export function findMutashabihatCompletionDistractors(params: {
   keyword: string;
@@ -250,28 +264,45 @@ export function findMutashabihatCompletionDistractors(params: {
   const targetAyah = resolveTargetAyah(keyword, correctText, selectedAyahMeta);
   const targetWordCount = Math.max(1, String(correctText || '').trim().split(/\s+/).filter(Boolean).length);
   const normCorrect = superNormalizeArabic(correctText);
+  const correctWords = String(correctText || '').trim().split(/\s+/).filter(Boolean);
 
   const candidates: Tier1DistractorCandidate[] = [];
   const seenRefs = new Set<string>();
   const seenNormTexts = new Set<string>([normCorrect]);
 
+  const tryPushCandidate = (text: string, detail: string) => {
+    const normExt = superNormalizeArabic(text);
+    if (!normExt || normExt === normCorrect || seenNormTexts.has(normExt)) return;
+    // Anti-Ambiguity Rule: never emit a distractor that forms a valid Quran verse with `keyword`
+    if (formsValidQuranPrefix(keyword, text)) return;
+    seenNormTexts.add(normExt);
+    candidates.push({ text, detail });
+  };
+
   const addSibling = (sib: MutashabihatVerseRef, sourceTag: string) => {
     const refKey = `${sib.surahId}:${sib.verseNumber}`;
     if (targetAyah && sib.surahId === targetAyah.surahId && sib.verseNumber === targetAyah.verseNumber) return;
     if (seenRefs.has(refKey)) return;
+    seenRefs.add(refKey);
 
     const extracted = extractAlignedSiblingCompletion(sib.text, keyword, targetWordCount);
     if (!extracted) return;
 
-    const normExt = superNormalizeArabic(extracted);
-    if (!normExt || normExt === normCorrect || seenNormTexts.has(normExt)) return;
+    const sameStartAsKeyword = verseMatchesKeywordPrefix(sib.text, keyword);
+    if (!sameStartAsKeyword) {
+      // Case A: sibling has a different beginning from `keyword`; safe if combined doesn't match any verse
+      tryPushCandidate(extracted, `${sourceTag}: سورة ${sib.surah} (${sib.verseNumber})`);
+      return;
+    }
 
-    seenRefs.add(refKey);
-    seenNormTexts.add(normExt);
-    candidates.push({
-      text: extracted,
-      detail: `${sourceTag}: سورة ${sib.surah} (${sib.verseNumber})`,
-    });
+    // Case B: sibling shares `keyword`'s beginning — never emit its direct completion;
+    // instead transfer its divergent ending word onto `correctText` if multi-word and unambiguous
+    const sibWords = extracted.split(/\s+/).filter(Boolean);
+    if (correctWords.length >= 2 && sibWords.length >= 1) {
+      const siblingLastWord = sibWords[sibWords.length - 1];
+      const hybrid = [...correctWords.slice(0, -1), siblingLastWord].join(' ').trim();
+      tryPushCandidate(hybrid, `${sourceTag} (فاصلة مقاربة): سورة ${sib.surah} (${sib.verseNumber})`);
+    }
   };
 
   const mapRawChallengeVerse = (v: any): MutashabihatVerseRef | null => {

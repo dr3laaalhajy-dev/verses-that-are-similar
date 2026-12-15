@@ -1,6 +1,6 @@
 import quranDataRaw from 'quran-json/dist/quran.json';
 import { juzBoundaries } from './JuzRepository';
-import { normalizeQuranSearchText } from './QuranRepository';
+import { normalizeQuranSearchText, formsValidQuranPrefix } from './QuranRepository';
 import { findMutashabihatCompletionDistractors } from './mutashabihatIndex';
 import { normalizeOptionText } from '../../api/_lib/optionMatch';
 import { superNormalizeArabic } from '../utils/challengeHelpers';
@@ -223,11 +223,15 @@ function generateSmartMutationCandidates(correctText: string): Array<{ text: str
 function findQuranTemplateDistractors(
   correctText: string,
   excludeNorms: Set<string>,
+  keyword = '',
   limit = 18
 ): Array<{ text: string; detail: string; score: number }> {
   const clean = String(correctText || '').trim();
   const words = clean.split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
+
+  const cleanKw = String(keyword || '').replace(/\s*\.\.\.\s*$/, '').trim();
+  const cKw = cleanKw ? normalizeQuranSearchText(cleanKw, true).replace(/\s+/g, '') : '';
 
   const targetCount = words.length;
   const minCount = Math.max(1, targetCount - 2);
@@ -244,6 +248,12 @@ function findQuranTemplateDistractors(
 
   for (const surah of quranData) {
     for (const verse of surah.verses || []) {
+      if (cKw) {
+        const cVerse = normalizeQuranSearchText(verse.text, true).replace(/\s+/g, '');
+        if (cVerse.startsWith(cKw) || cVerse.startsWith('و' + cKw) || cVerse.startsWith('ف' + cKw)) {
+          continue;
+        }
+      }
       const vWords = String(verse.text || '').trim().split(/\s+/).filter(Boolean);
       if (vWords.length < minCount) continue;
 
@@ -407,6 +417,8 @@ export function generateTieredCompletionDistractors(params: {
     const key = completionOptionKey(item.text);
     if (!norm || !key || chosenNorms.has(norm) || chosenKeys.has(key)) return false;
     if (isEquivalentOption(item.text, cleanCorrect)) return false;
+    // Anti-Ambiguity Rule: reject any distractor that with `keyword` forms a valid Quran ayah prefix
+    if (keyword && formsValidQuranPrefix(keyword, item.text)) return false;
     if (skipExcluded && excludeNormSet.has(norm)) return false;
 
     chosenNorms.add(norm);
@@ -415,7 +427,7 @@ export function generateTieredCompletionDistractors(params: {
     return true;
   };
 
-  // Tier 1: Mutashabihat groups
+  // Tier 1: Mutashabihat groups (different-start siblings or unambiguous template swaps)
   const tier1Raw = findMutashabihatCompletionDistractors({
     keyword,
     correctText: cleanCorrect,
@@ -429,9 +441,9 @@ export function generateTieredCompletionDistractors(params: {
     detail: c.detail,
   }));
 
-  // Tier 2: Quran template matches (matching starting words & fāṣilah)
+  // Tier 2: Quran template matches (different-start ayahs matching starting words & fāṣilah)
   const tier2Exclude = new Set<string>([normCorrect]);
-  const tier2Raw = findQuranTemplateDistractors(cleanCorrect, tier2Exclude, 24);
+  const tier2Raw = findQuranTemplateDistractors(cleanCorrect, tier2Exclude, keyword, 24);
   const tier2Pool: GeneratedDistractor[] = tier2Raw.map((c) => ({
     text: c.text,
     source: 'quran_template',
@@ -576,6 +588,7 @@ export function generateCompletionChallenges(
     const addDistractor = (d: string) => {
       const key = completionOptionKey(d);
       if (distractors.length >= 3 || !key || seen.includes(key) || key.includes(answerKey) || d.includes(correctText)) return;
+      if (formsValidQuranPrefix(prompt, d)) return;
       seen.push(key);
       distractors.push(d);
     };

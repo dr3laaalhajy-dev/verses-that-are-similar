@@ -9,7 +9,7 @@ import {
   Smartphone, Mail, ExternalLink, Clock, CheckCircle, Video, Play, Rocket,
   HelpCircle, Bell, Lightbulb, AlertTriangle, Mic, PenLine, Flag, Activity
 } from 'lucide-react';
-import { searchGroupedAyahsByStart, searchGroupedAyahs, GroupedAyah } from '../../services/QuranRepository';
+import { searchGroupedAyahsByStart, searchGroupedAyahs, findAyahsMatchingPrefix, GroupedAyah } from '../../services/QuranRepository';
 import { ALL_QURAN_SURAHS, getJuzsForSurah, formatJuzsDescription, JUZ_NAMES_AR } from '../../services/JuzRepository';
 import {
   normalizeCompletionOptions,
@@ -1197,6 +1197,29 @@ export default function AdminDashboard({
   } | null>(null);
   const [quickSaveNotice, setQuickSaveNotice] = useState<string | null>(null);
   const [optionSources, setOptionSources] = useState<Record<number, GeneratedDistractor>>({});
+
+  const keywordAmbiguity = useMemo(() => {
+    if (!isAdding || type !== 'COMPLETION') {
+      return { otherCount: 0, sampleSurahs: [] as string[] };
+    }
+    const clean = keyword.replace(/\s*\.\.\.\s*$/, '').trim();
+    if (clean.split(/\s+/).filter(Boolean).length < 2) {
+      return { otherCount: 0, sampleSurahs: [] as string[] };
+    }
+    const matches = findAyahsMatchingPrefix(clean);
+    if (matches.length <= 1) {
+      return { otherCount: 0, sampleSurahs: [] as string[] };
+    }
+    const others = selectedAyahMeta
+      ? matches.filter(
+          (m) => !(m.surahId === selectedAyahMeta.surahId && m.verseNumber === selectedAyahMeta.verseNumber)
+        )
+      : matches.slice(1);
+    return {
+      otherCount: others.length,
+      sampleSurahs: others.slice(0, 3).map((o) => `سورة ${o.surah} (${o.verseNumber})`),
+    };
+  }, [isAdding, type, keyword, selectedAyahMeta]);
   const [correctSurahs, setCorrectSurahs] = useState<string[]>(['']);
   const [verses, setVerses] = useState<Verse[]>([]);
   const [suggestions, setSuggestions] = useState<GroupedAyah[]>([]);
@@ -4761,6 +4784,29 @@ export default function AdminDashboard({
                             placeholder="نص الآية الذي سيظهر للمستخدم..."
                             className="w-full px-3.5 py-2.5 h-24 rounded-[12px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46] outline-none font-bold text-sm text-[#1c1917] dark:text-regalGold-100 quran-text transition-colors"
                           />
+                          {keywordAmbiguity.otherCount > 0 && (
+                            <div className="flex items-start gap-2 px-3 py-2 rounded-[10px] bg-[#fffbeb] dark:bg-amber-500/10 border border-[#f59e0b]/35 text-[#92400e] dark:text-amber-200 text-[11px] font-bold leading-relaxed">
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#d97706] dark:text-amber-400" />
+                              <div>
+                                <span>
+                                  ملاحظة: هذه البداية مشتركة مع{' '}
+                                  {keywordAmbiguity.otherCount === 1
+                                    ? 'آية واحدة أخرى'
+                                    : keywordAmbiguity.otherCount === 2
+                                      ? 'آيتين أخريين'
+                                      : keywordAmbiguity.otherCount <= 10
+                                        ? `${keywordAmbiguity.otherCount} آيات أخرى`
+                                        : `${keywordAmbiguity.otherCount} آية أخرى`}{' '}
+                                  في المصحف؛ يُفضل تمديد بداية الآية كلمة أو كلمتين لتمييز الآية المقصودة.
+                                </span>
+                                {keywordAmbiguity.sampleSurahs.length > 0 && (
+                                  <span className="block text-[10px] opacity-80 mt-0.5">
+                                    (منها: {keywordAmbiguity.sampleSurahs.join(' • ')})
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         {/* Difficulty Level Selector */}

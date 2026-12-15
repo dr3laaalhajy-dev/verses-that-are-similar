@@ -18,7 +18,12 @@ import {
   generateSmartCompletionDistractors,
   generateTieredCompletionDistractors,
 } from '../src/services/completionHelpers.ts';
-import { searchGroupedAyahsByStart, searchGroupedAyahs } from '../src/services/QuranRepository.ts';
+import {
+  searchGroupedAyahsByStart,
+  searchGroupedAyahs,
+  findAyahsMatchingPrefix,
+  formsValidQuranPrefix,
+} from '../src/services/QuranRepository.ts';
 import { getAlabbadMutashabihatGroups } from '../src/services/mutashabihatIndex.ts';
 import { completionOptionKey } from '../src/services/challengeGenerator.ts';
 import { superNormalizeArabic } from '../src/utils/challengeHelpers.ts';
@@ -134,26 +139,35 @@ describe('completionHelpers', () => {
     assert.ok(d2.some((x) => !d1.includes(x)), 'regenerating should vary suggestions');
   });
 
-  test('3-tier generator Tier 1: extracts aligned completions from Mutashabihat groups & Al-Abbad book', () => {
+  test('Anti-Ambiguity Rule & Tier 1 Mutashabihat: blocks valid sibling completions when keyword matches both', () => {
     const alabbadGroups = getAlabbadMutashabihatGroups();
     assert.ok(alabbadGroups.length > 20, 'should parse mutashabihat groups from alabbadBook');
 
-    // Al-Baqarah 18 vs 171 ("صُمٌّ بُكْمٌ عُمْيٌ فَهُمْ لا يَرْجِعُونَ" vs "لا يَعْقِلُونَ")
+    // Al-Baqarah 48 vs 123 share the exact beginning:
+    // "وَٱتَّقُواْ يَوۡمٗا لَّا تَجۡزِي نَفۡسٌ عَن نَّفۡسٖ شَيۡـٔٗا وَلَا يُقۡبَلُ مِنۡهَا"
+    const sharedKw = 'وَاتَّقُوا يَوْمًا لَا تَجْزِي نَفْسٌ عَنْ نَفْسٍ شَيْئًا وَلَا يُقْبَلُ مِنْهَا ...';
+    const prefixHits = findAyahsMatchingPrefix(sharedKw);
+    assert.ok(prefixHits.length >= 2, `should detect shared prefix between Baqarah 48 and 123, got ${prefixHits.length}`);
+    assert.equal(formsValidQuranPrefix(sharedKw, 'عَدْلٌ وَلَا تَنفَعُهَا شَفَاعَةٌ'), true);
+    assert.equal(formsValidQuranPrefix(sharedKw, 'فِدْيَةٌ وَلَا تَنْفَعُهَا نُصْرَةٌ'), false);
+
+    // Generator MUST exclude Al-Baqarah 123's valid continuation so there are never two valid answers
     const res1 = generateTieredCompletionDistractors({
-      keyword: 'صُمٌّ بُكْمٌ عُمْيٌ فَهُمْ لَا ...',
-      correctText: 'يَرْجِعُونَ',
-      selectedAyahMeta: { surah: 'البقرة', surahId: 2, verseNumber: 18 },
+      keyword: sharedKw,
+      correctText: 'شَفَاعَةٌ وَلَا يُؤْخَذُ مِنْهَا عَدْلٌ وَلَا هُمْ يُنصَرُونَ',
+      selectedAyahMeta: { surah: 'البقرة', surahId: 2, verseNumber: 48 },
       count: 3,
     });
     assert.equal(res1.length, 3);
     assert.ok(
-      res1.some((d) => d.source === 'mutashabihat' && completionOptionKey(d.text) === completionOptionKey('يَعْقِلُونَ')),
-      `expected يعقلون from Tier 1 mutashabihat, got ${JSON.stringify(res1)}`
+      res1.every((d) => !formsValidQuranPrefix(sharedKw, d.text)),
+      `must exclude any distractor forming a valid verse with keyword, got ${JSON.stringify(res1)}`
     );
 
-    // DefaultChallenges group: "قل سيروا في الأرض ..." (Al-An'am 11 vs An-Naml 69 / Ar-Rum 42)
+    // When keyword differs (Al-An'am 11 has "ثُمَّ" vs An-Naml 69 "فَ"), Tier 1 extracts sibling safely
+    const uniqueKw = 'قُلۡ سِيرُواْ فِي ٱلۡأَرۡضِ ثُمَّ ٱنظُرُواْ كَيۡفَ كَانَ ...';
     const res2 = generateTieredCompletionDistractors({
-      keyword: 'قُلۡ سِيرُواْ فِي ٱلۡأَرۡضِ ثُمَّ ٱنظُرُواْ كَيۡفَ كَانَ ...',
+      keyword: uniqueKw,
       correctText: 'عَٰقِبَةُ ٱلۡمُكَذِّبِينَ',
       selectedAyahMeta: { surah: 'الأنعام', surahId: 6, verseNumber: 11 },
       count: 3,
@@ -161,8 +175,9 @@ describe('completionHelpers', () => {
     assert.equal(res2.length, 3);
     assert.ok(
       res2.some((d) => d.source === 'mutashabihat' && completionOptionKey(d.text).includes(completionOptionKey('المجرمين'))),
-      `expected sibling completion from defaultChallenges, got ${JSON.stringify(res2)}`
+      `expected different-start sibling from defaultChallenges, got ${JSON.stringify(res2)}`
     );
+    assert.ok(res2.every((d) => !formsValidQuranPrefix(uniqueKw, d.text)));
   });
 
   test('3-tier generator Tier 2 & Tier 3: template matching, coordinated verb swap, diacritics & uniqueness', () => {
