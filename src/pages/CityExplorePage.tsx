@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef } from 'react';
-import { ArrowRight } from 'lucide-react';
 
 export interface CityExplorePageProps {
   onBack: () => void;
@@ -8,6 +7,7 @@ export interface CityExplorePageProps {
 /**
  * Full-screen single-player 3D city exploration wrapper.
  * Isolates Three.js & WebGL inside an iframe so exiting releases GPU/RAM and stops audio cleanly.
+ * Exit is triggered from inside the city pause menu ("العودة إلى تطبيق متين") via postMessage.
  */
 export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -36,15 +36,19 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
   }, []);
 
   useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type === 'DURUB_EXIT') {
+        stopCityRuntime();
+        onBack();
+      }
+    };
+    window.addEventListener('message', handleMessage);
     return () => {
+      window.removeEventListener('message', handleMessage);
       stopCityRuntime();
     };
-  }, [stopCityRuntime]);
-
-  const handleExit = () => {
-    stopCityRuntime();
-    onBack();
-  };
+  }, [onBack, stopCityRuntime]);
 
   return (
     <div
@@ -54,21 +58,10 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
       <iframe
         ref={iframeRef}
         src="/durub-al-fajr/Play.html"
-        title="دروب الفجر — استكشاف المدينة ثلاثية الأبعاد"
+        title="مدينة متين — استكشاف المدينة ثلاثية الأبعاد"
         className="w-full h-full border-0 block"
         allow="autoplay; fullscreen"
       />
-
-      <button
-        type="button"
-        onClick={handleExit}
-        className="fixed top-[max(1rem,env(safe-area-inset-top,1rem))] left-[max(1rem,env(safe-area-inset-left,1rem))] z-[60] inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#064e3b]/90 hover:bg-[#065f46] text-[#fff3db] border border-[#f4d492]/45 shadow-xl backdrop-blur-md text-xs sm:text-sm font-bold cursor-pointer active:scale-95 transition-all"
-        title="العودة للتحديات"
-        aria-label="العودة للتحديات"
-      >
-        <ArrowRight className="w-4 h-4 text-[#f4d492]" />
-        <span>العودة للتحديات</span>
-      </button>
     </div>
   );
 };

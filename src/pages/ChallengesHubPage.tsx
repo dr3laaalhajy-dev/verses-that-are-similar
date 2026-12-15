@@ -314,7 +314,7 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
             color="#065f46"
             title="الدخول إلى المدينة"
             badge={<HubBadge tone="amber">ثلاثية الأبعاد · فردي</HubBadge>}
-            sub="تجوّل بحرية في مدينة دروب الفجر ثلاثية الأبعاد ومعالمها التراثية"
+            sub="تجوّل بحرية في مدينة متين ثلاثية الأبعاد ومعالمها التراثية"
             trailing={
               <span className="px-3 py-1.5 rounded-xl bg-[#064e3b] group-hover:bg-[#065f46] text-white text-xs font-medium inline-flex items-center gap-1.5 shrink-0 transition-colors">
                 <span>الدخول إلى المدينة</span>
