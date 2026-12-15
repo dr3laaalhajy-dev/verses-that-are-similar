@@ -4,7 +4,8 @@ self.onmessage = async (event) => {
   try {
     const res = await fetch(url);
     if (!res.ok) throw new Error("Failed to fetch " + url + " (" + res.status + ")");
-    const stream = res.body.pipeThrough(new DecompressionStream("gzip"));
+    const srcStream = res.body || (await res.blob()).stream();
+    const stream = srcStream.pipeThrough(new DecompressionStream("gzip"));
     const raw = new Uint8Array(await new Response(stream).arrayBuffer());
     const [width, height, depth] = new Uint32Array(raw.buffer, 0, 3);
     const lamps = name === "/lamps.bin";

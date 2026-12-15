@@ -20,14 +20,18 @@ export function durubSky(name) {
 
 export function durubOptimalConcurrency() {
   const cores = typeof navigator !== "undefined" && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 4;
-  const isMobile = typeof navigator !== "undefined" && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
-  return isMobile ? Math.min(4, Math.max(2, cores)) : Math.min(6, Math.max(3, cores));
+  const isMobile =
+    typeof window !== "undefined" &&
+    (window.matchMedia?.("(pointer: coarse)")?.matches ||
+      /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+  return isMobile ? 2 : Math.min(6, Math.max(3, cores));
 }
 
 async function decodeFieldMainThread(name, url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error("Missing local asset " + name);
-  const stream = res.body.pipeThrough(new DecompressionStream("gzip"));
+  const srcStream = res.body || (await res.blob()).stream();
+  const stream = srcStream.pipeThrough(new DecompressionStream("gzip"));
   const raw = new Uint8Array(await new Response(stream).arrayBuffer());
   const [width, height, depth] = new Uint32Array(raw.buffer, 0, 3);
   const lamps = name === "/lamps.bin";
@@ -63,6 +67,16 @@ async function decodeFieldMainThread(name, url) {
 let workerInstance = null;
 let workerJobId = 0;
 const workerCallbacks = new Map();
+
+export function durubReleaseLoader() {
+  if (workerInstance) {
+    try {
+      workerInstance.terminate();
+    } catch {}
+    workerInstance = null;
+  }
+  workerCallbacks.clear();
+}
 
 function decodeFieldInWorker(name, url) {
   if (typeof Worker === "undefined") return decodeFieldMainThread(name, url);
