@@ -321,7 +321,30 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
                 <ArrowLeft className="w-3.5 h-3.5" />
               </span>
             }
-            onClick={() => setView('city')}
+            onClick={() => {
+              const isTouch =
+                typeof window !== 'undefined' &&
+                (window.matchMedia?.('(pointer: coarse)')?.matches ||
+                  'ontouchstart' in window ||
+                  (navigator.maxTouchPoints || 0) > 0 ||
+                  /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent));
+              if (isTouch) {
+                try {
+                  const el = document.documentElement as any;
+                  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+                  if (typeof req === 'function') {
+                    Promise.resolve(req.call(el)).catch(() => {});
+                  }
+                } catch {}
+                try {
+                  const orientation = screen.orientation as any;
+                  if (orientation && typeof orientation.lock === 'function') {
+                    Promise.resolve(orientation.lock('landscape')).catch(() => {});
+                  }
+                } catch {}
+              }
+              setView('city');
+            }}
           />
         </HubGroup>
 

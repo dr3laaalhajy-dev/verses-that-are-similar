@@ -39,6 +39,23 @@
       <div id="notice"></div>
       <div id="hint" hidden><span></span><kbd>E</kbd></div>
     </div>
+    <div id="touch-controls" hidden aria-label="أزرار التحكم باللمس">
+      <div id="look-zone" aria-hidden="true"></div>
+      <div id="joy-zone" aria-label="عصا الحركة">
+        <div id="joy-ring"><div id="joy-knob"></div></div>
+      </div>
+      <div id="touch-top">
+        <button id="btn-pause" type="button" class="touch-pill" aria-label="القائمة والعودة">القائمة</button>
+        <button id="btn-time" type="button" class="touch-pill" aria-label="تغيير وقت اليوم">وقت اليوم</button>
+      </div>
+      <div id="touch-actions">
+        <button id="btn-interact" type="button" class="touch-btn touch-interact" hidden>افتح الباب</button>
+        <div class="touch-action-row">
+          <button id="btn-sprint" type="button" class="touch-btn touch-sprint" aria-pressed="false">ركض</button>
+          <button id="btn-jump" type="button" class="touch-btn touch-jump">قفز</button>
+        </div>
+      </div>
+    </div>
     <div id="pause" class="layer" hidden>
       <section>
         <div class="motif"><i></i><img alt="شعار متين" src="assets/images/matin-logo.webp" /><i></i></div>
