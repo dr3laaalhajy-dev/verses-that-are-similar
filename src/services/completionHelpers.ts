@@ -1,7 +1,16 @@
-import { quranData } from './QuranRepository';
 import { ALL_QURAN_SURAHS, JUZ_NAMES_AR, getJuzsForSurah } from './JuzRepository';
-import { completionOptionKey } from './challengeGenerator';
+import {
+  generateTieredCompletionDistractors,
+  type DistractorSourceTier,
+  type GeneratedDistractor,
+} from './challengeGenerator';
 import { correctOptionIndexes, optionText } from '../../api/_lib/optionMatch';
+
+export {
+  generateTieredCompletionDistractors,
+  type DistractorSourceTier,
+  type GeneratedDistractor,
+};
 
 export interface NormalizedCompletionOptions {
   options: string[];
@@ -150,156 +159,18 @@ export function splitAyahAtWordIndex(
   };
 }
 
-/** Strips Quranic marks/diacritics and normalizes ending letters for fāṣilah (rhyme) comparison. */
-function normalizeEndingToken(word: string): string {
-  return String(word || '')
-    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
-    .replace(/\u0671/g, 'ا')
-    .replace(/[أإآ]/g, 'ا')
-    .replace(/ة/g, 'ه')
-    .replace(/ـ/g, '')
-    .replace(/[^\u0621-\u064A]/g, '');
-}
-
 /**
- * Generates `count` real Quranic verse-ending distractors that match the word count
- * and Quranic fāṣilah (rhyme/ending) of `correctText` without duplicating or overlapping it.
+ * Generates `count` distractors via the 3-tier smart distractor generator
+ * (Mutashabihat Encyclopedia -> Quran template match -> Contextual mutation).
  */
 export function generateSmartCompletionDistractors(
   correctText: string,
   excludeTexts: string[] = [],
   count = 3
 ): string[] {
-  const cleanCorrect = String(correctText || '').trim();
-  const correctWords = cleanCorrect.split(/\s+/).filter(Boolean);
-  if (correctWords.length === 0) return [];
-
-  const targetWordCount = correctWords.length;
-  const answerKey = completionOptionKey(cleanCorrect);
-  const answerLastNorm = normalizeEndingToken(correctWords[correctWords.length - 1]);
-  const answerSuffix2 = answerLastNorm.slice(-2);
-  const answerSuffix1 = answerLastNorm.slice(-1);
-
-  const excludeKeys = new Set(
-    excludeTexts
-      .map((t) => completionOptionKey(t))
-      .filter(Boolean)
-  );
-
-  interface Candidate {
-    text: string;
-    key: string;
-    score: number;
-    excluded: boolean;
-  }
-
-  const bestByKey = new Map<string, Candidate>();
-  const wordCountsToTry =
-    targetWordCount >= 3
-      ? [targetWordCount, targetWordCount - 1, targetWordCount + 1]
-      : targetWordCount === 2
-        ? [2, 3, 1]
-        : [1, 2];
-
-  for (const surah of quranData) {
-    for (const verse of surah.verses || []) {
-      const vWords = String(verse.text || '').trim().split(/\s+/).filter(Boolean);
-      if (vWords.length === 0) continue;
-
-      const vLastNorm = normalizeEndingToken(vWords[vWords.length - 1]);
-      if (!vLastNorm) continue;
-
-      // Score Quranic ending (fāṣilah) match once per verse
-      let fasilahScore = 0;
-      if (answerSuffix2 && vLastNorm.endsWith(answerSuffix2)) {
-        fasilahScore += 60;
-      } else if (answerSuffix1 && vLastNorm.endsWith(answerSuffix1)) {
-        fasilahScore += 30;
-      }
-      if (Math.abs(vLastNorm.length - answerLastNorm.length) <= 1) {
-        fasilahScore += 15;
-      }
-      // Slightly prefer distinct ending words that share the same fāṣilah rhyme
-      if (vLastNorm !== answerLastNorm) {
-        fasilahScore += 5;
-      }
-
-      for (const wc of wordCountsToTry) {
-        // Never use the entire short verse if it's less than 2 words when target is longer
-        if (vWords.length < wc) continue;
-        // For multi-word endings, avoid taking an entire very short verse if possible
-        if (wc >= 2 && vWords.length === wc && vWords.length < 4) continue;
-
-        const snippet = vWords.slice(-wc).join(' ').trim();
-        const key = completionOptionKey(snippet);
-        if (!key || key === answerKey) continue;
-        if (answerKey.length >= 3 && key.length >= 3 && (key.includes(answerKey) || answerKey.includes(key))) {
-          continue;
-        }
-
-        const wordDiff = Math.abs(wc - targetWordCount);
-        const charDiffRatio =
-          Math.abs(snippet.length - cleanCorrect.length) / Math.max(1, cleanCorrect.length);
-        const wordScore = wordDiff === 0 ? 40 : wordDiff === 1 ? 20 : 5;
-        const lengthScore = charDiffRatio <= 0.35 ? 15 : charDiffRatio <= 0.65 ? 6 : 0;
-        const totalScore = fasilahScore + wordScore + lengthScore;
-
-        const existing = bestByKey.get(key);
-        if (!existing || totalScore > existing.score) {
-          bestByKey.set(key, {
-            text: snippet,
-            key,
-            score: totalScore,
-            excluded: excludeKeys.has(key),
-          });
-        }
-      }
-    }
-  }
-
-  const allCandidates = Array.from(bestByKey.values());
-  const pickFromPool = (pool: Candidate[], needed: number, chosen: string[], seenKeys: Set<string>) => {
-    // Group by score tiers (10-point buckets) and shuffle within each tier so repeated clicks vary
-    const sorted = [...pool].sort((a, b) => b.score - a.score);
-    let idx = 0;
-    while (chosen.length < needed && idx < sorted.length) {
-      const tierCeiling = sorted[idx].score;
-      const tierFloor = tierCeiling - 12;
-      const tier: Candidate[] = [];
-      while (idx < sorted.length && sorted[idx].score >= tierFloor) {
-        tier.push(sorted[idx]);
-        idx++;
-      }
-      // Fisher-Yates shuffle on tier
-      for (let i = tier.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [tier[i], tier[j]] = [tier[j], tier[i]];
-      }
-      for (const cand of tier) {
-        if (chosen.length >= needed) break;
-        const overlapsChosen = chosen.some((c) => {
-          const ck = completionOptionKey(c);
-          return ck === cand.key || (ck.length >= 3 && cand.key.length >= 3 && (ck.includes(cand.key) || cand.key.includes(ck)));
-        });
-        if (!seenKeys.has(cand.key) && !overlapsChosen) {
-          seenKeys.add(cand.key);
-          chosen.push(cand.text);
-        }
-      }
-    }
-  };
-
-  const chosen: string[] = [];
-  const seenKeys = new Set<string>([answerKey]);
-
-  // First pass: prefer candidates not in excludeTexts
-  const freshPool = allCandidates.filter((c) => !c.excluded);
-  pickFromPool(freshPool, count, chosen, seenKeys);
-
-  // Second pass: if freshPool had fewer than `count`, allow excluded ones as fallback
-  if (chosen.length < count) {
-    pickFromPool(allCandidates, count, chosen, seenKeys);
-  }
-
-  return chosen.slice(0, count);
+  return generateTieredCompletionDistractors({
+    correctText,
+    excludeTexts,
+    count,
+  }).map((d) => d.text);
 }

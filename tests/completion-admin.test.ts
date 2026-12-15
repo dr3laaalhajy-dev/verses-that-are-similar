@@ -16,9 +16,12 @@ import {
   parseCompletionSurahAndJuz,
   splitAyahAtWordIndex,
   generateSmartCompletionDistractors,
+  generateTieredCompletionDistractors,
 } from '../src/services/completionHelpers.ts';
 import { searchGroupedAyahsByStart, searchGroupedAyahs } from '../src/services/QuranRepository.ts';
+import { getAlabbadMutashabihatGroups } from '../src/services/mutashabihatIndex.ts';
 import { completionOptionKey } from '../src/services/challengeGenerator.ts';
+import { superNormalizeArabic } from '../src/utils/challengeHelpers.ts';
 import { isChosenOptionCorrect } from '../api/_lib/optionMatch.ts';
 import { judgeChoice } from '../api/_lib/answerJudge.ts';
 
@@ -129,6 +132,65 @@ describe('completionHelpers', () => {
     const d2 = generateSmartCompletionDistractors(correct, d1, 3);
     assert.equal(d2.length, 3);
     assert.ok(d2.some((x) => !d1.includes(x)), 'regenerating should vary suggestions');
+  });
+
+  test('3-tier generator Tier 1: extracts aligned completions from Mutashabihat groups & Al-Abbad book', () => {
+    const alabbadGroups = getAlabbadMutashabihatGroups();
+    assert.ok(alabbadGroups.length > 20, 'should parse mutashabihat groups from alabbadBook');
+
+    // Al-Baqarah 18 vs 171 ("صُمٌّ بُكْمٌ عُمْيٌ فَهُمْ لا يَرْجِعُونَ" vs "لا يَعْقِلُونَ")
+    const res1 = generateTieredCompletionDistractors({
+      keyword: 'صُمٌّ بُكْمٌ عُمْيٌ فَهُمْ لَا ...',
+      correctText: 'يَرْجِعُونَ',
+      selectedAyahMeta: { surah: 'البقرة', surahId: 2, verseNumber: 18 },
+      count: 3,
+    });
+    assert.equal(res1.length, 3);
+    assert.ok(
+      res1.some((d) => d.source === 'mutashabihat' && completionOptionKey(d.text) === completionOptionKey('يَعْقِلُونَ')),
+      `expected يعقلون from Tier 1 mutashabihat, got ${JSON.stringify(res1)}`
+    );
+
+    // DefaultChallenges group: "قل سيروا في الأرض ..." (Al-An'am 11 vs An-Naml 69 / Ar-Rum 42)
+    const res2 = generateTieredCompletionDistractors({
+      keyword: 'قُلۡ سِيرُواْ فِي ٱلۡأَرۡضِ ثُمَّ ٱنظُرُواْ كَيۡفَ كَانَ ...',
+      correctText: 'عَٰقِبَةُ ٱلۡمُكَذِّبِينَ',
+      selectedAyahMeta: { surah: 'الأنعام', surahId: 6, verseNumber: 11 },
+      count: 3,
+    });
+    assert.equal(res2.length, 3);
+    assert.ok(
+      res2.some((d) => d.source === 'mutashabihat' && completionOptionKey(d.text).includes(completionOptionKey('المجرمين'))),
+      `expected sibling completion from defaultChallenges, got ${JSON.stringify(res2)}`
+    );
+  });
+
+  test('3-tier generator Tier 2 & Tier 3: template matching, coordinated verb swap, diacritics & uniqueness', () => {
+    // Tier 2: Quran template starting with "إِنَّ اللَّهَ"
+    const t2 = generateTieredCompletionDistractors({
+      keyword: 'فَإِذَا أَمِنتُمْ فَاذْكُرُوا اللَّهَ ...',
+      correctText: 'إِنَّ اللَّهَ غَفُورٌ رَّحِيمٌ',
+      count: 3,
+    });
+    assert.equal(t2.length, 3);
+    assert.ok(
+      t2.some((d) => d.source === 'quran_template' || d.source === 'mutashabihat'),
+      `expected real Quranic template match, got ${JSON.stringify(t2)}`
+    );
+
+    // Tier 3: Unvocalized input keeps unvocalized mutations & swaps/reorders cleanly
+    const t3 = generateTieredCompletionDistractors({
+      keyword: 'يا أيها الذين آمنوا لا تقولوا راعنا ...',
+      correctText: 'انظرنا واسمعوا وللكافرين عذاب أليم',
+      count: 3,
+    });
+    assert.equal(t3.length, 3);
+    for (const d of t3) {
+      assert.notEqual(superNormalizeArabic(d.text), superNormalizeArabic('انظرنا واسمعوا وللكافرين عذاب أليم'));
+      if (d.source === 'smart_mutation') {
+        assert.equal(/[\u064B-\u065F\u0670]/.test(d.text), false, `should match unvocalized style: ${d.text}`);
+      }
+    }
   });
 });
 

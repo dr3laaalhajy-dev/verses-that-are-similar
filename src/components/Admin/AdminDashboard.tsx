@@ -15,7 +15,8 @@ import {
   normalizeCompletionOptions,
   parseCompletionSurahAndJuz,
   splitAyahAtWordIndex,
-  generateSmartCompletionDistractors
+  generateTieredCompletionDistractors,
+  type GeneratedDistractor
 } from '../../services/completionHelpers';
 import { toast } from '../../contexts/AppContext';
 import { INITIAL_ISLAMIC_VIDEOS, VIDEO_CATEGORIES, IslamicVideo } from '../../data/islamicVideosData';
@@ -1195,6 +1196,7 @@ export default function AdminDashboard({
     juz: number;
   } | null>(null);
   const [quickSaveNotice, setQuickSaveNotice] = useState<string | null>(null);
+  const [optionSources, setOptionSources] = useState<Record<number, GeneratedDistractor>>({});
   const [correctSurahs, setCorrectSurahs] = useState<string[]>(['']);
   const [verses, setVerses] = useState<Verse[]>([]);
   const [suggestions, setSuggestions] = useState<GroupedAyah[]>([]);
@@ -1425,6 +1427,11 @@ export default function AdminDashboard({
       });
       setCorrectIndex(targetIdx);
       setCorrectText(split.correctText);
+      setOptionSources((prev) => {
+        const next = { ...prev };
+        delete next[targetIdx];
+        return next;
+      });
     }
   };
 
@@ -1479,22 +1486,33 @@ export default function AdminDashboard({
     }
 
     const existingWrong = optionTexts.filter((t, i) => i !== activeIdx && t.trim() !== '');
-    const distractors = generateSmartCompletionDistractors(effectiveCorrect, existingWrong, 3);
+    const distractors = generateTieredCompletionDistractors({
+      correctText: effectiveCorrect,
+      keyword,
+      selectedAyahMeta,
+      dbChallenges: challenges,
+      excludeTexts: existingWrong,
+      count: 3,
+    });
     if (distractors.length < 3) {
       showAlert('تنبيه', 'تعذر العثور على 3 نهايات آيات مناسبة، يمكنك تعديل الخيارات يدوياً');
       return;
     }
 
     const nextOptions = [...optionTexts];
+    const nextSources: Record<number, GeneratedDistractor> = {};
     nextOptions[activeIdx] = effectiveCorrect;
     let dIdx = 0;
     for (let i = 0; i < 4; i++) {
       if (i !== activeIdx && dIdx < distractors.length) {
-        nextOptions[i] = distractors[dIdx++];
+        const picked = distractors[dIdx++];
+        nextOptions[i] = picked.text;
+        nextSources[i] = picked;
       }
     }
 
     setOptions(nextOptions);
+    setOptionSources(nextSources);
     setCorrectIndex(activeIdx);
     setCorrectText(effectiveCorrect);
   };
@@ -1851,6 +1869,7 @@ export default function AdminDashboard({
     setSplitterCutIndex(1);
     setSelectedAyahMeta(null);
     setQuickSaveNotice(null);
+    setOptionSources({});
     setCorrectSurahs(['']);
     setSearchQuery('');
     setCompletionSearchAttempted(false);
@@ -1864,6 +1883,7 @@ export default function AdminDashboard({
     setOptions(['', '', '', '']);
     setCorrectIndex(null);
     setCorrectText('');
+    setOptionSources({});
     setSplitterAyahText('');
     setSplitterCutIndex(1);
     setSelectedAyahMeta(null);
@@ -1884,6 +1904,7 @@ export default function AdminDashboard({
     setSplitterCutIndex(1);
     setSelectedAyahMeta(null);
     setQuickSaveNotice(null);
+    setOptionSources({});
     setLevel(c.level || '');
     setActiveTab(cType);
     setType(cType as 'STANDARD' | 'COMPLETION' | 'SURAH');
@@ -4802,45 +4823,81 @@ export default function AdminDashboard({
                             {[0, 1, 2, 3].map((index) => {
                               const rawOpt: any = options[index];
                               const optValue = typeof rawOpt === 'object' && rawOpt !== null ? String(rawOpt.text ?? '') : String(rawOpt ?? '');
+                              const isCorrectSlot = correctIndex === index || (optValue === correctText && correctText !== '');
+                              const srcMeta = !isCorrectSlot ? optionSources[index] : undefined;
+                              const badgeClass =
+                                srcMeta?.source === 'mutashabihat'
+                                  ? 'bg-[#d1fae5]/80 text-[#065f46] border-[#a7f3d0] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300'
+                                  : srcMeta?.source === 'quran_template'
+                                    ? 'bg-[#dbeafe]/80 text-[#1e3a8a] border-[#bfdbfe] dark:bg-sky-500/15 dark:text-sky-300'
+                                    : 'bg-[#fef3c7]/80 text-[#92400e] border-[#fde68a] dark:bg-amber-500/15 dark:text-amber-300';
                               return (
-                                <div key={index} className="relative group">
-                                  <input
-                                    type="text"
-                                    value={optValue}
-                                    onChange={(e) => {
-                                      const newVal = e.target.value;
-                                      const oldVal = optValue;
-                                      const newOptions = [0, 1, 2, 3].map((i) => {
-                                        const item: any = options[i];
-                                        return typeof item === 'string' ? item : String(item?.text ?? '');
-                                      });
-                                      newOptions[index] = newVal;
-                                      setOptions(newOptions);
-
-                                      if (correctIndex === index || (correctText === oldVal && oldVal !== '')) {
-                                        setCorrectText(newVal);
-                                      }
-                                    }}
-                                    placeholder={`الخيار ${index + 1}`}
-                                    className={`w-full pl-11 pr-3.5 py-2.5 rounded-[12px] bg-white dark:bg-obsidian-900 border-[0.5px] outline-none font-bold text-sm quran-text transition-colors text-[#1c1917] dark:text-regalGold-100 ${
-                                      (correctIndex === index || (optValue === correctText && correctText !== ''))
-                                        ? 'border-[#065f46] bg-[#d1fae5]/25 dark:border-holyEmerald-400'
-                                        : 'border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46]'
-                                    }`}
-                                  />
-                                  <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center">
+                                <div key={index} className="space-y-1">
+                                  <div className="relative group">
                                     <input
-                                      type="radio"
-                                      name="correctOption"
-                                      checked={correctIndex === index}
-                                      onChange={() => {
-                                        setCorrectIndex(index);
-                                        setCorrectText(optValue);
+                                      type="text"
+                                      value={optValue}
+                                      onChange={(e) => {
+                                        const newVal = e.target.value;
+                                        const oldVal = optValue;
+                                        const newOptions = [0, 1, 2, 3].map((i) => {
+                                          const item: any = options[i];
+                                          return typeof item === 'string' ? item : String(item?.text ?? '');
+                                        });
+                                        newOptions[index] = newVal;
+                                        setOptions(newOptions);
+                                        setOptionSources((prev) => {
+                                          if (!prev[index]) return prev;
+                                          const next = { ...prev };
+                                          delete next[index];
+                                          return next;
+                                        });
+
+                                        if (correctIndex === index || (correctText === oldVal && oldVal !== '')) {
+                                          setCorrectText(newVal);
+                                        }
                                       }}
-                                      className="w-4 h-4 cursor-pointer accent-[#064e3b]"
-                                      title="تحديد كإجابة صحيحة"
+                                      placeholder={`الخيار ${index + 1}`}
+                                      className={`w-full pl-11 pr-3.5 py-2.5 rounded-[12px] bg-white dark:bg-obsidian-900 border-[0.5px] outline-none font-bold text-sm quran-text transition-colors text-[#1c1917] dark:text-regalGold-100 ${
+                                        isCorrectSlot
+                                          ? 'border-[#065f46] bg-[#d1fae5]/25 dark:border-holyEmerald-400'
+                                          : 'border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46]'
+                                      }`}
                                     />
+                                    <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center">
+                                      <input
+                                        type="radio"
+                                        name="correctOption"
+                                        checked={correctIndex === index}
+                                        onChange={() => {
+                                          setCorrectIndex(index);
+                                          setCorrectText(optValue);
+                                          setOptionSources((prev) => {
+                                            if (!prev[index]) return prev;
+                                            const next = { ...prev };
+                                            delete next[index];
+                                            return next;
+                                          });
+                                        }}
+                                        className="w-4 h-4 cursor-pointer accent-[#064e3b]"
+                                        title="تحديد كإجابة صحيحة"
+                                      />
+                                    </div>
                                   </div>
+                                  {isCorrectSlot && optValue.trim() !== '' && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#d1fae5]/70 text-[#065f46] border border-[#a7f3d0] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300">
+                                      الإجابة الصحيحة
+                                    </span>
+                                  )}
+                                  {srcMeta && (
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border max-w-full truncate ${badgeClass}`}
+                                      title={srcMeta.detail || srcMeta.sourceLabel}
+                                    >
+                                      <span>{srcMeta.sourceLabel}</span>
+                                      {srcMeta.detail && <span className="opacity-75 truncate">• {srcMeta.detail}</span>}
+                                    </span>
+                                  )}
                                 </div>
                               );
                             })}
