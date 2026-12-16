@@ -1,9 +1,17 @@
 // External asset loader with WebP resolution, off-thread .bin field decoding,
 // and adaptive concurrency + mobile downsampling for mobile and desktop browsers.
 
+function isMobileSafeMode() {
+  try {
+    return typeof sessionStorage !== "undefined" && sessionStorage.getItem("durub_mobile_safe") === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function durubAssetUrl(name) {
   if (name.startsWith("/maps/")) {
-    const dir = isMobileEnv() ? "assets/textures-mobile/" : "assets/textures/";
+    const dir = isMobileEnv() && isMobileSafeMode() ? "assets/textures-mobile/" : "assets/textures/";
     return dir + name.slice(6).replace(/\.jpe?g$/i, ".webp");
   }
   if (name.startsWith("/audio/")) {
@@ -142,7 +150,10 @@ function decodeFieldInWorker(name, url, downsample = false) {
 export async function durubResource(name) {
   const url = durubAssetUrl(name);
   if (name.endsWith(".bin")) {
-    const downsample = isMobileEnv() && (name === "/probes.bin" || name === "/transfer.bin");
+    const devMem = typeof navigator !== "undefined" && navigator.deviceMemory ? navigator.deviceMemory : null;
+    const isIOS = typeof navigator !== "undefined" && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const lowMemMobile = isMobileEnv() && (isMobileSafeMode() || isIOS || (devMem !== null && devMem < 4));
+    const downsample = lowMemMobile && (name === "/probes.bin" || name === "/transfer.bin");
     const buffer = await decodeFieldInWorker(name, url, downsample);
     return { ok: true, arrayBuffer: async () => buffer };
   }
