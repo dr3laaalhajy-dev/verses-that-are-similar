@@ -41,6 +41,15 @@ const HAIR_PALETTE = [0x1c1512, 0x2a1f19, 0x15110f, 0x36271e];
 const gltfLoader = new GLTFLoader();
 let preloadPromise = null;
 
+const IS_MOBILE_AVATAR =
+  typeof window !== "undefined" &&
+  Boolean(
+    window.matchMedia?.("(pointer: coarse)")?.matches ||
+    "ontouchstart" in window ||
+    (navigator.maxTouchPoints || 0) > 0 ||
+    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
+  );
+
 const _tmpQ = new Quaternion();
 const _deltaQ = new Quaternion();
 const _invParentQ = new Quaternion();
@@ -411,47 +420,52 @@ function createCrossLeggedSittingGeometry(config, isBoyRig) {
     }
   }
 
+  const tSeg = IS_MOBILE_AVATAR ? 8 : 12;
+  const tRing = IS_MOBILE_AVATAR ? 2 : 4;
+  const dSeg = IS_MOBILE_AVATAR ? 8 : 12;
+  const dRing = IS_MOBILE_AVATAR ? 4 : 7;
+
   // 1) Pelvis / Hip Cushion & Waist Bridge joining cleanly to Torso/Hips at y = 0.125..0.155
-  addDome(0, 0.092, -0.005, 0.156 * w, 0.088, 0.128, uvSet.thobe, { segs: 14, rings: 8, shadeTop: 0.98, shadeBot: 0.84 });
+  addDome(0, 0.092, -0.005, 0.156 * w, 0.088, 0.128, uvSet.thobe, { segs: dSeg, rings: dRing, shadeTop: 0.98, shadeBot: 0.84 });
   if (isSheikh) {
     // Outer Bisht drape across back/sides & front-opening gold/silver trim down onto the lap
-    addDome(0, 0.088, -0.026, 0.188, 0.090, 0.136, uvSet.bisht, { segs: 14, rings: 8, shadeTop: 0.98, shadeBot: 0.84 });
-    addTube(-0.084, 0.145, 0.082, -0.095, 0.032, 0.122, 0.017, 0.018, uvSet.trim, { segs: 8, rings: 3, squashY: 0.7 });
-    addTube(0.084, 0.145, 0.082, 0.095, 0.032, 0.122, 0.017, 0.018, uvSet.trim, { segs: 8, rings: 3, squashY: 0.7 });
+    addDome(0, 0.088, -0.026, 0.188, 0.090, 0.136, uvSet.bisht, { segs: dSeg, rings: dRing, shadeTop: 0.98, shadeBot: 0.84 });
+    addTube(-0.084, 0.145, 0.082, -0.095, 0.032, 0.122, 0.017, 0.018, uvSet.trim, { segs: 6, rings: 2, squashY: 0.7 });
+    addTube(0.084, 0.145, 0.082, 0.095, 0.032, 0.122, 0.017, 0.018, uvSet.trim, { segs: 6, rings: 2, squashY: 0.7 });
   } else {
-    addDome(0, 0.130, 0.002, 0.136 * w, 0.048, 0.114 * w, uvSet.thobe, { segs: 14, rings: 6, shadeTop: 0.99, shadeBot: 0.92 });
+    addDome(0, 0.130, 0.002, 0.136 * w, 0.048, 0.114 * w, uvSet.thobe, { segs: dSeg, rings: dRing, shadeTop: 0.99, shadeBot: 0.92 });
   }
 
   // 2) Widely Splayed Left & Right Thighs + Rounded Knees resting on the carpet
   const kneeX = 0.236 * w, kneeZ = 0.134 * w, kneeY = 0.068;
   const rHip = 0.075 * w, rKnee = 0.064 * w;
   const thighUv = isSheikh ? uvSet.bisht : uvSet.thobe;
-  addTube(0.056 * w, 0.082, -0.005, kneeX, kneeY, kneeZ, rHip, rKnee, thighUv, { segs: 12, rings: 4, squashY: 0.88, shadeTop: 1.0, shadeBot: 0.83 });
-  addTube(-0.056 * w, 0.082, -0.005, -kneeX, kneeY, kneeZ, rHip, rKnee, thighUv, { segs: 12, rings: 4, squashY: 0.88, shadeTop: 1.0, shadeBot: 0.83 });
-  addDome(kneeX, kneeY, kneeZ, rKnee * 1.04, rKnee * 0.90, rKnee * 1.04, thighUv, { segs: 12, rings: 7, shadeTop: 1.0, shadeBot: 0.84 });
-  addDome(-kneeX, kneeY, kneeZ, rKnee * 1.04, rKnee * 0.90, rKnee * 1.04, thighUv, { segs: 12, rings: 7, shadeTop: 1.0, shadeBot: 0.84 });
+  addTube(0.056 * w, 0.082, -0.005, kneeX, kneeY, kneeZ, rHip, rKnee, thighUv, { segs: tSeg, rings: tRing, squashY: 0.88, shadeTop: 1.0, shadeBot: 0.83 });
+  addTube(-0.056 * w, 0.082, -0.005, -kneeX, kneeY, kneeZ, rHip, rKnee, thighUv, { segs: tSeg, rings: tRing, squashY: 0.88, shadeTop: 1.0, shadeBot: 0.83 });
+  addDome(kneeX, kneeY, kneeZ, rKnee * 1.04, rKnee * 0.90, rKnee * 1.04, thighUv, { segs: dSeg, rings: dRing, shadeTop: 1.0, shadeBot: 0.84 });
+  addDome(-kneeX, kneeY, kneeZ, rKnee * 1.04, rKnee * 0.90, rKnee * 1.04, thighUv, { segs: dSeg, rings: dRing, shadeTop: 1.0, shadeBot: 0.84 });
 
   // 3) Crossed Shins (Left leg under, Right leg resting softly over top — just like the reference illustration!)
   const frontZ = 0.214 * w, endX = 0.114 * w;
   // Under shin: Left Knee (+X) -> tucked toward Right Ankle (-X)
   addTube(kneeX - 0.008, 0.060, kneeZ, -endX, 0.044, frontZ - 0.012, rKnee * 0.92, 0.047 * w, uvSet.thobe, {
-    segs: 12, rings: 4, squashY: 0.84, shadeTop: 0.89, shadeBot: 0.74
+    segs: tSeg, rings: tRing, squashY: 0.84, shadeTop: 0.89, shadeBot: 0.74
   });
   // Over shin: Right Knee (-X) -> overlapping across to Left Ankle (+X)
   addTube(-kneeX + 0.008, 0.072, kneeZ, endX, 0.076, frontZ + 0.014, rKnee * 0.94, 0.050 * w, uvSet.thobe, {
-    segs: 12, rings: 4, squashY: 0.86, shadeTop: 1.0, shadeBot: 0.84
+    segs: tSeg, rings: tRing, squashY: 0.86, shadeTop: 1.0, shadeBot: 0.84
   });
   // Draped cloth bridge between pelvis and crossed ankles so center lap feels naturally clothed
-  addDome(0, 0.044, 0.095 * w, 0.132 * w, 0.046, 0.092 * w, uvSet.thobe, { segs: 12, rings: 6, shadeTop: 0.92, shadeBot: 0.78 });
+  addDome(0, 0.044, 0.095 * w, 0.132 * w, 0.046, 0.092 * w, uvSet.thobe, { segs: dSeg, rings: dRing, shadeTop: 0.92, shadeBot: 0.78 });
 
   // 4) Crossed Ankles & Brown Sandals emerging cleanly at the front
   // Under foot (exiting left side -X)
-  addTube(-endX + 0.006, 0.042, frontZ - 0.010, -endX - 0.056 * w, 0.028, frontZ + 0.016 * w, 0.031 * w, 0.026 * w, uvSet.skin, { segs: 10, rings: 2, squashY: 0.82 });
-  addDome(-endX - 0.064 * w, 0.026, frontZ + 0.022 * w, 0.042 * w, 0.024, 0.028 * w, uvSet.sandal, { segs: 10, rings: 6, shadeTop: 1.0, shadeBot: 0.82 });
+  addTube(-endX + 0.006, 0.042, frontZ - 0.010, -endX - 0.056 * w, 0.028, frontZ + 0.016 * w, 0.031 * w, 0.026 * w, uvSet.skin, { segs: 6, rings: 1, squashY: 0.82 });
+  addDome(-endX - 0.064 * w, 0.026, frontZ + 0.022 * w, 0.042 * w, 0.024, 0.028 * w, uvSet.sandal, { segs: 8, rings: 4, shadeTop: 1.0, shadeBot: 0.82 });
 
   // Over foot (exiting right side +X, tilted slightly forward-downward)
-  addTube(endX - 0.006, 0.074, frontZ + 0.012, endX + 0.058 * w, 0.050, frontZ + 0.038 * w, 0.032 * w, 0.027 * w, uvSet.skin, { segs: 10, rings: 2, squashY: 0.84 });
-  addDome(endX + 0.068 * w, 0.044, frontZ + 0.046 * w, 0.045 * w, 0.026, 0.030 * w, uvSet.sandal, { segs: 10, rings: 6, shadeTop: 1.0, shadeBot: 0.84 });
+  addTube(endX - 0.006, 0.074, frontZ + 0.012, endX + 0.058 * w, 0.050, frontZ + 0.038 * w, 0.032 * w, 0.027 * w, uvSet.skin, { segs: 6, rings: 1, squashY: 0.84 });
+  addDome(endX + 0.068 * w, 0.044, frontZ + 0.046 * w, 0.045 * w, 0.026, 0.030 * w, uvSet.sandal, { segs: 8, rings: 4, shadeTop: 1.0, shadeBot: 0.84 });
 
   const geo = new BufferGeometry();
   geo.setAttribute("position", new Float32BufferAttribute(pos, 3));
@@ -484,6 +498,9 @@ function attachGLBToAvatar(avatar, template, config, options = {}) {
   const isCustomRig = Boolean(inst.bonesByName.LowerRobe);
   const modelScale = isCustomRig ? (config.scale || 1.70) : (config.role === "sheikh" ? 0.365 : 0.355);
   inst.root.scale.setScalar(modelScale);
+  if (IS_MOBILE_AVATAR) {
+    for (const m of inst.meshes || []) m.castShadow = false;
+  }
   avatar.add(inst.root);
 
   const accessoryMeshes = [];
@@ -494,7 +511,7 @@ function attachGLBToAvatar(avatar, template, config, options = {}) {
     const sitGeo = createCrossLeggedSittingGeometry(config, isBoyRig);
     sittingMesh = new Mesh(sitGeo, legMat);
     sittingMesh.name = "CrossLeggedSittingBase";
-    sittingMesh.castShadow = true;
+    sittingMesh.castShadow = !IS_MOBILE_AVATAR;
     sittingMesh.receiveShadow = true;
     sittingMesh.frustumCulled = true;
     sittingMesh.visible = false;
@@ -539,6 +556,7 @@ function attachGLBToAvatar(avatar, template, config, options = {}) {
 }
 
 export async function preloadIslamicAvatars() {
+  if (IS_MOBILE_AVATAR) return Promise.resolve({});
   if (!preloadPromise) {
     preloadPromise = Promise.all([
       gltfLoader.loadTemplate(MODEL_PATHS.sheikh),
@@ -591,8 +609,11 @@ export function createIslamicAvatar(options = {}) {
     console.error("[avatars] Failed to load GLB avatar:", url, err);
   });
 
-  preloadIslamicAvatars().catch(() => {});
   return avatar;
+}
+
+export function releaseUnusedAvatarModels(activeUrls = new Set()) {
+  gltfLoader.releaseUnused(activeUrls);
 }
 
 /**

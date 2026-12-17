@@ -36,6 +36,16 @@ const _v1 = new Vector3();
 const _q0 = new Quaternion();
 const _q1 = new Quaternion();
 
+const IS_MOBILE_GLTF =
+  typeof window !== "undefined" &&
+  Boolean(
+    window.matchMedia?.("(pointer: coarse)")?.matches ||
+    "ontouchstart" in window ||
+    (navigator.maxTouchPoints || 0) > 0 ||
+    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
+  );
+let _scratchCanvas = null;
+
 export class Bone extends Object3D {
   constructor() {
     super();
@@ -358,33 +368,42 @@ export function parseGLBTemplate(arrayBuffer) {
 
 async function decodeTemplateTextures(template) {
   if (!template.textureRefs?.length || !template.imageDescriptors?.length) return;
-  const decodedImgs = await Promise.all(
-    template.imageDescriptors.map(async (desc) => {
-      if (!desc) return null;
-      const blob = new Blob([desc.bytes], { type: desc.mimeType });
-      let bmp;
-      try {
-        bmp = await createImageBitmap(blob, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
-      } catch {
-        bmp = await createImageBitmap(blob);
-      }
-      const c = document.createElement("canvas");
-      c.width = bmp.width;
-      c.height = bmp.height;
-      const ctx = c.getContext("2d");
-      ctx.drawImage(bmp, 0, 0);
-      const imgData = ctx.getImageData(0, 0, bmp.width, bmp.height);
-      bmp.close?.();
-      c.width = c.height = 1;
-      const dt = new DataTexture(new Uint8Array(imgData.data.buffer), imgData.width, imgData.height, RGBAFormat, UnsignedByteType);
-      dt.flipY = false;
-      dt.minFilter = LinearFilter;
-      dt.magFilter = LinearFilter;
-      dt.generateMipmaps = false;
-      dt.needsUpdate = true;
-      return dt;
-    })
-  );
+  const maxTexW = IS_MOBILE_GLTF ? 512 : 1024;
+  const maxTexH = IS_MOBILE_GLTF ? 256 : 512;
+  const decodedImgs = [];
+  for (const desc of template.imageDescriptors) {
+    if (!desc) {
+      decodedImgs.push(null);
+      continue;
+    }
+    const blob = new Blob([desc.bytes], { type: desc.mimeType });
+    let bmp;
+    try {
+      bmp = await createImageBitmap(blob, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+    } catch {
+      bmp = await createImageBitmap(blob);
+    }
+    const scale = Math.min(1, maxTexW / Math.max(1, bmp.width), maxTexH / Math.max(1, bmp.height));
+    const tw = Math.max(1, Math.round(bmp.width * scale));
+    const th = Math.max(1, Math.round(bmp.height * scale));
+    const c = _scratchCanvas || (_scratchCanvas = document.createElement("canvas"));
+    c.width = tw;
+    c.height = th;
+    const ctx = c.getContext("2d", { willReadFrequently: true }) || c.getContext("2d");
+    ctx.drawImage(bmp, 0, 0, tw, th);
+    bmp.close?.();
+    const imgData = ctx.getImageData(0, 0, tw, th);
+    ctx.clearRect(0, 0, tw, th);
+    c.width = c.height = 1;
+    const pixels = new Uint8Array(imgData.data.buffer, imgData.data.byteOffset, imgData.data.byteLength);
+    const dt = new DataTexture(pixels, tw, th, RGBAFormat, UnsignedByteType);
+    dt.flipY = false;
+    dt.minFilter = LinearFilter;
+    dt.magFilter = LinearFilter;
+    dt.generateMipmaps = false;
+    dt.needsUpdate = true;
+    decodedImgs.push(dt);
+  }
   template.textures = template.textureRefs.map((ref) => decodedImgs[ref.source] || null);
   template.imageDescriptors = null; // Free raw encoded bytes once decoded into DataTextures
 }
@@ -646,13 +665,14 @@ export function evaluateAnimationPose(instance, clipName, clipTime, blend = 1.0)
 export class GLTFLoader {
   constructor() {
     this._cache = new Map();
+    this._serialTail = Promise.resolve();
   }
 
   async loadTemplate(url) {
     if (this._cache.has(url)) {
       return this._cache.get(url);
     }
-    const promise = (async () => {
+    const loadOne = async () => {
       const res = await fetch(url);
       if (!res.ok) {
         throw new Error(`Failed to fetch GLB model ${url}: ${res.status}`);
@@ -660,14 +680,31 @@ export class GLTFLoader {
       const buf = await res.arrayBuffer();
       const template = parseGLBTemplate(buf);
       await decodeTemplateTextures(template);
+      if (IS_MOBILE_GLTF) {
+        await new Promise((r) => setTimeout(r, 16));
+      }
       return template;
-    })();
+    };
+    const promise = IS_MOBILE_GLTF
+      ? (this._serialTail = this._serialTail.then(loadOne, loadOne))
+      : loadOne();
     this._cache.set(url, promise);
     try {
       return await promise;
     } catch (err) {
       this._cache.delete(url);
       throw err;
+    }
+  }
+
+  releaseUnused(keepUrls = new Set()) {
+    for (const [url, promise] of [...this._cache.entries()]) {
+      if (keepUrls.has(url)) continue;
+      this._cache.delete(url);
+      Promise.resolve(promise).then((tpl) => {
+        for (const tex of tpl?.textures || []) tex?.dispose?.();
+        if (tpl) tpl.textures = [];
+      }).catch(() => {});
     }
   }
 
