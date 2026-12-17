@@ -1,36 +1,20 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { HalaqahChallengeModal, HalaqahChallengeResult } from '../components/challenge/HalaqahChallengeModal';
 
 export interface CityExplorePageProps {
   onBack: () => void;
 }
 
-function detectTouchMobile(): boolean {
-  if (typeof window === 'undefined') return false;
-  return Boolean(
-    window.matchMedia?.('(pointer: coarse)')?.matches ||
-    'ontouchstart' in window ||
-    (navigator.maxTouchPoints || 0) > 0 ||
-    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
-  );
-}
-
 /**
  * Full-screen single-player 3D city exploration wrapper.
- * - Desktop: isolates Three.js & WebGL inside an iframe so exiting releases GPU/RAM cleanly.
- * - Mobile/Touch: redirects straight to /durub-al-fajr/Play.html so Safari gives the 3D city
- *   its full per-tab memory budget without sharing RAM with the parent SPA.
+ * Renders /durub-al-fajr/Play.html in an iframe so the parent app can open
+ * Halaqah challenge modals transparently over the live 3D mosque scene.
  */
 export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const onBackRef = useRef(onBack);
   onBackRef.current = onBack;
-  const isMobile = detectTouchMobile();
-
-  useEffect(() => {
-    if (isMobile) {
-      window.location.replace('/durub-al-fajr/Play.html');
-    }
-  }, [isMobile]);
+  const [activeChallenge, setActiveChallenge] = useState<{ challengeId: string; title?: string } | null>(null);
 
   const stopCityRuntime = useCallback(() => {
     try {
@@ -56,34 +40,41 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
   }, []);
 
   useEffect(() => {
-    if (isMobile) return;
     const handleMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (event.data?.type === 'DURUB_EXIT') {
+        setActiveChallenge(null);
         stopCityRuntime();
         onBackRef.current();
+      } else if (event.data?.type === 'OPEN_CHALLENGE') {
+        const challengeId = String(event.data?.challengeId || 'complete');
+        setActiveChallenge({
+          challengeId,
+          title: event.data?.title ? String(event.data.title) : undefined,
+        });
       }
     };
     window.addEventListener('message', handleMessage);
     return () => {
       window.removeEventListener('message', handleMessage);
     };
-  }, [isMobile, stopCityRuntime]);
+  }, [stopCityRuntime]);
 
   useEffect(() => {
-    if (isMobile) return;
     return () => {
       stopCityRuntime();
     };
-  }, [isMobile, stopCityRuntime]);
+  }, [stopCityRuntime]);
 
-  if (isMobile) {
-    return (
-      <div className="fixed inset-0 z-50 w-full h-[100dvh] bg-[#0f151c] flex items-center justify-center text-[#fff3db] text-sm">
-        جاري فتح مدينة متين...
-      </div>
-    );
-  }
+  const handleCloseChallenge = useCallback((result: HalaqahChallengeResult) => {
+    setActiveChallenge(null);
+    try {
+      iframeRef.current?.contentWindow?.postMessage(
+        { type: 'CHALLENGE_COMPLETED', result },
+        '*'
+      );
+    } catch {}
+  }, []);
 
   return (
     <div
@@ -98,6 +89,13 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
         allow="autoplay; fullscreen"
         allowFullScreen
       />
+      {activeChallenge && (
+        <HalaqahChallengeModal
+          challengeId={activeChallenge.challengeId}
+          title={activeChallenge.title}
+          onClose={handleCloseChallenge}
+        />
+      )}
     </div>
   );
 };

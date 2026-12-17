@@ -322,18 +322,6 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
               </span>
             }
             onClick={() => {
-              const isTouch =
-                typeof window !== 'undefined' &&
-                (window.matchMedia?.('(pointer: coarse)')?.matches ||
-                  'ontouchstart' in window ||
-                  (navigator.maxTouchPoints || 0) > 0 ||
-                  /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent));
-              if (isTouch) {
-                // On mobile/iOS Safari, navigate directly out of the heavy SPA so the 3D city
-                // gets the browser tab's full memory budget instead of sharing RAM via an iframe.
-                window.location.href = '/durub-al-fajr/Play.html';
-                return;
-              }
               setView('city');
             }}
           />
