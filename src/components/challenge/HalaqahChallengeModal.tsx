@@ -268,7 +268,7 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         data-testid="halaqah-challenge-modal"
-        className="fixed inset-0 z-[70] bg-slate-950/40 backdrop-blur-[3px] flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto"
+        className="fixed inset-0 z-[70] bg-slate-950/75 [@media(hover:hover)]:bg-slate-950/45 [@media(hover:hover)]:backdrop-blur-[3px] flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto"
         dir="rtl"
       >
         <motion.div
