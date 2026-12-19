@@ -1,7 +1,6 @@
 /**
- * Shared results card (src/components/GroupResultsBoard.tsx): group challenges keep exactly
- * their "اكتمل السباق!" card; "من أنا؟" shows its details with a winner medal only (no cup /
- * bonus, the server does not grant them yet). Plus the "من أنا؟" design guards.
+ * Shared results card (src/components/GroupResultsBoard.tsx): Settings-aligned "النتائج النهائية"
+ * card, shared by group challenges and "من أنا؟" ("من أنا؟" shows winner medal only).
  * Run with:
  *   node --import tsx --experimental-test-module-mocks --test tests/group-results-board.test.ts
  */
@@ -39,7 +38,7 @@ const render = (props: any) =>
 describe('group challenges: the card is unchanged', () => {
   test('6+ players: cup, rank bonus 30/20/10 (saved by the server), accuracy, base points, speed badge', () => {
     const t = render({ mode: 'race', players: racePlayers(6), questionCount: 10, isEligibleForBonus: true, isMe: (p: any) => p.id === 2 });
-    assert.match(t, /اكتمل السباق!/);
+    assert.match(t, /النتائج النهائية/);
     assert.match(t, /\+1 كأس الفوز/);
     assert.match(t, /🥇 \+30 نقطة بونص المركز الأول/);
     assert.match(t, /🥈 \+20 نقطة بونص المركز الثاني/);
