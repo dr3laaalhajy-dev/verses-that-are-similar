@@ -176,7 +176,7 @@ export const FontSettingsPage: React.FC<FontSettingsPageProps> = ({
                       fontWeight: isBold ? 700 : 400,
                     }}
                   >
-                    سبحان الله وبحمده، سبحان الله العظيم · متين لحفظ المتشابهات
+                    سبحان الله وبحمده
                   </p>
                 </div>
 
