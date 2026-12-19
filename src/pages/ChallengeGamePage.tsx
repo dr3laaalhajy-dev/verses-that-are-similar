@@ -8,6 +8,8 @@ import { AudioChallengeUI } from '../components/challenge/AudioChallengeUI';
 import { SurahChallengeUI } from '../components/challenge/SurahChallengeUI';
 import { CompleteChallengeUI } from '../components/challenge/CompleteChallengeUI';
 import { RoomSettingsMenu, RoomPlayerAvatar, RoomBottomBar } from '../components/room/RoomGameChrome';
+import { RoundRevealCard } from '../components/room/RoundRevealCard';
+import { getRoundState, REVEAL_DURATION_MS } from '../../api/_lib/roundReveal';
 import { useApp } from '../contexts/AppContext';
 import { router } from '../services/router';
 import { supabase } from '../services/supabase';
@@ -209,6 +211,14 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
   const totalQuestions = room?.questionCount || challenges.length || room?.challenges?.length || 5;
   const currentQuestionIdx = room?.currentQuestionIndex ?? currentChallengeIndex;
   const isLastQuestion = currentQuestionIdx >= totalQuestions - 1;
+  const roundState = getRoundState(room);
+  const usesRevealMode = Boolean(room && room.transitionMode !== 'ASYNC' && !isWhoAmI && roundState);
+  const isSyncRevealPhase = Boolean(
+    usesRevealMode && roundState?.phase === 'REVEAL' && roundState.questionIndex === currentQuestionIdx
+  );
+  const [revealSecondsLeft, setRevealSecondsLeft] = useState<number>(Math.round(REVEAL_DURATION_MS / 1000));
+  const [isSubmittingReady, setIsSubmittingReady] = useState(false);
+  const revealExpireAskedRef = useRef<number | null>(null);
 
   // Track advancing question state to avoid race conditions or double requests
   const advancingQuestionRef = useRef<number | null>(null);
@@ -274,7 +284,23 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
         handleRoomUpdate(change?.new);
       },
       onBroadcast: (event: string, payload: any) => {
-        if (event === 'room_completed') {
+        if (event === 'round_reveal' || event === 'reveal_ready') {
+          const revData = payload?.payload || payload;
+          if (revData?.roundState) {
+            setRoom((prev: any) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                ...(revData.currentAnswers ? { currentAnswers: revData.currentAnswers } : {}),
+                playersProgress: {
+                  ...(revData.playersProgress || prev.playersProgress || {}),
+                  __roundState: revData.roundState,
+                },
+                roundState: revData.roundState,
+              };
+            });
+          }
+        } else if (event === 'room_completed') {
           handleRoomFinish();
         } else if (event === 'question_advanced') {
           const advData = payload?.payload || payload;
@@ -329,6 +355,10 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
       }
       if (data && (data.id || data.status)) {
         setRoom(data);
+        if (data.status === 'PLAYING' && getRoundState(data)?.phase === 'REVEAL') {
+          setIsEndingRoom(false);
+          return;
+        }
       }
     } catch (e) {
       console.error('[ChallengeGamePage] Error calling end-room:', e);
@@ -359,7 +389,80 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
   useEffect(() => {
     isTransitioningRef.current = false;
     finishTriggeredRef.current = null;
+    revealExpireAskedRef.current = null;
+    setIsSubmittingReady(false);
   }, [room?.id, currentQuestionIdx]);
+
+  const applyAdvanceResponse = (data: any) => {
+    if (!data || !data.id) return;
+    setRoom(data);
+    if (data.status === 'completed' || data.status === 'FINISHED') {
+      appRef.current?.recordDailyGiftRoomMatch?.();
+      router.push('/challenge/results');
+      setView('group_game');
+      return;
+    }
+    if (typeof data.currentQuestionIndex === 'number' && data.currentQuestionIndex > currentQuestionIdx) {
+      advancingQuestionRef.current = null;
+      isTransitioningRef.current = false;
+      appRef.current?.resetQuestionUIState?.(data.currentQuestionIndex, data);
+    }
+  };
+
+  const handleRevealReady = async (forceAdvance: boolean) => {
+    if (!room?.id || isSubmittingReady) return;
+    setIsSubmittingReady(true);
+    try {
+      const res = await fetch('/api/1v1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'reveal-ready',
+          roomId: room.id,
+          playerId: playerUsername || playerName,
+          questionIndex: currentQuestionIdx,
+          forceAdvance,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) applyAdvanceResponse(data);
+    } catch (err) {
+      console.error('[ChallengeGamePage] Error sending reveal-ready:', err);
+    } finally {
+      setIsSubmittingReady(false);
+    }
+  };
+
+  // Reveal Phase Countdown (10 seconds server clock -> asks server to advance when expired)
+  useEffect(() => {
+    if (!isSyncRevealPhase || !roundState?.revealEndsAt || !room?.id) return;
+    const endsAt = Number(roundState.revealEndsAt) || 0;
+    const updateCountdown = () => {
+      const leftMs = endsAt - Date.now();
+      setRevealSecondsLeft(Math.max(0, Math.ceil(leftMs / 1000)));
+      if (leftMs <= -350 && revealExpireAskedRef.current !== currentQuestionIdx) {
+        revealExpireAskedRef.current = currentQuestionIdx;
+        fetch('/api/1v1', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: isLastQuestion ? 'end-room' : 'advance-question',
+            roomId: room.id,
+            playerId: playerUsername || playerName,
+            questionIndex: currentQuestionIdx,
+          }),
+        })
+          .then(r => (r.ok ? r.json() : null))
+          .then(data => {
+            if (data) applyAdvanceResponse(data);
+          })
+          .catch(() => {});
+      }
+    };
+    updateCountdown();
+    const timer = setInterval(updateCountdown, 250);
+    return () => clearInterval(timer);
+  }, [isSyncRevealPhase, roundState?.revealEndsAt, room?.id, currentQuestionIdx, isLastQuestion, playerUsername, playerName]);
 
   useEffect(() => {
     if (!room?.id || (room.status !== 'PLAYING' && room.status !== 'completed' && room.status !== 'FINISHED') || isWhoAmI) {
@@ -373,6 +476,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
       return;
     }
 
+    if (isSyncRevealPhase) return;
     if (!hasAllAnswered) return;
 
     if (isLastQuestion) {
@@ -421,6 +525,9 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
                 room: data
               });
             } else {
+              if (getRoundState(data)?.phase === 'REVEAL') {
+                setRoom(data);
+              }
               advancingQuestionRef.current = null;
               isTransitioningRef.current = false;
             }
@@ -434,7 +541,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
 
       return () => clearTimeout(timer);
     }
-  }, [hasAllAnswered, room?.id, room?.status, isLastQuestion, isEffectiveHost, currentQuestionIdx, isWhoAmI, playerUsername, playerName, totalQuestions, setRoom, setView, router]);
+  }, [hasAllAnswered, isSyncRevealPhase, room?.id, room?.status, isLastQuestion, isEffectiveHost, currentQuestionIdx, isWhoAmI, playerUsername, playerName, totalQuestions, setRoom, setView, router]);
   if (!currentChallenge) {
     return (
       <div className="flex flex-col items-center justify-center py-40">
@@ -670,7 +777,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
           </div>
 
           {/* Center: Timer Pill */}
-          {hasActiveTimer && (
+          {hasActiveTimer && !isSyncRevealPhase && (
             <div className="flex items-center">
               <div
                 className={`px-3 py-0.5 rounded-full border flex items-center gap-1.5 text-xs font-black tabular-nums transition-all ${
@@ -702,7 +809,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
         </header>
 
         {/* Thin Animated Time / Progress Bar */}
-        {hasActiveTimer && (
+        {hasActiveTimer && !isSyncRevealPhase && (
           <div className="w-full h-1 bg-white/10 relative overflow-hidden shrink-0">
             <motion.div
               className={`h-full transition-all duration-300 ${
@@ -720,7 +827,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
         )}
 
         {/* Discreet Waiting Indicator after answer */}
-        {room && room.transitionMode !== 'ASYNC' && hasAnsweredCurrentQuestion && (
+        {!isSyncRevealPhase && room && room.transitionMode !== 'ASYNC' && hasAnsweredCurrentQuestion && (
           <div className="shrink-0 text-center py-1 relative z-20">
             <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 border border-emerald-400/30 text-[11px] font-black animate-pulse shadow-sm">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
@@ -734,7 +841,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
         )}
 
         {/* Quick Inventory HUD & Store FAB Trigger */}
-        {showPowerUpsStore && (
+        {showPowerUpsStore && !isSyncRevealPhase && (
           <div className="flex items-center justify-center gap-2 py-1 shrink-0">
             {hasActiveTimer && (
               <button
@@ -802,7 +909,24 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
             It used to be overflow-hidden + justify-center: the confirm button was cut off. */}
         <div data-testid="room-question-scroll" className="flex-1 min-h-0 overflow-y-auto overscroll-contain w-full relative z-10">
           <div className="min-h-full flex flex-col justify-center items-center px-2 sm:px-4 py-1 pb-4 w-full max-w-2xl mx-auto">
-            {renderChallengeMainContent(true)}
+            {isSyncRevealPhase && roundState ? (
+              <RoundRevealCard
+                roundState={roundState}
+                currentUserId={currentUserId}
+                playerName={playerName}
+                playerUsername={playerUsername}
+                isHost={isEffectiveHost}
+                isLastQuestion={isLastQuestion}
+                participants={participants}
+                playersProgress={room?.playersProgress || {}}
+                revealSecondsLeft={revealSecondsLeft}
+                isSubmittingReady={isSubmittingReady}
+                onReadyClick={() => handleRevealReady(false)}
+                onHostAdvanceClick={() => handleRevealReady(true)}
+              />
+            ) : (
+              renderChallengeMainContent(true)
+            )}
           </div>
         </div>
 
@@ -840,6 +964,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
                 hasAns={hasAns}
                 isAnsCorrect={isAnsCorrect}
                 isAway={isAway}
+                resultHidden={usesRevealMode && !isSyncRevealPhase}
               />              );
           })}
         </RoomBottomBar>

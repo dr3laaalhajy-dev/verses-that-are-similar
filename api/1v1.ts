@@ -10,6 +10,18 @@ import { attachAvatarIds } from './_lib/playerAvatar.js'
 import { isValidAvatarId } from './_lib/avatars.js'
 import { scoreAnswer, answerFormatLogLine, roomAudioCap } from './_lib/answerJudge.js'
 import { isBlockedBetween, MSG as BLOCK_MSG } from './_lib/playerSafety.js'
+import { readHideGroupChallenge } from './_lib/groupChallengeVisibility.js'
+import {
+  REVEAL_DURATION_MS,
+  areAllOnlineRevealPlayersReady,
+  buildRevealResults,
+  extractCorrectSummary,
+  getRoundState,
+  isRevealExpired,
+  isRevealPhaseActive,
+  maskCurrentAnswersForQuestion,
+  usesRoundReveal,
+} from './_lib/roundReveal.js'
 
 // Actions that act on behalf of a player: with REQUIRE_PLAYER_TOKEN on, the acting player comes
 // from the token; these fields (naming the actor, never another player) must match it.
@@ -45,6 +57,7 @@ export const ACTOR_SPECS: Record<string, ActorSpec> = (() => {
   for (const a of ['rematch', 'play-again', 'playAgain']) specs[a] = player
   for (const a of ['purchase-powerup', 'buy-powerup', 'purchasePowerup', 'buyPowerup']) specs[a] = player
   specs['use-powerup'] = player
+  specs['reveal-ready'] = player
   return specs
 })()
 
@@ -53,6 +66,17 @@ const OWNER_ONLY_ACTIONS = new Set(['start', 'update-settings', 'updateSettings'
 // Actions that need no player token. Anything not here and not in ACTOR_SPECS is refused when
 // REQUIRE_PLAYER_TOKEN is on (default deny).
 export const PUBLIC_ACTIONS: ReadonlySet<string> = new Set(['list-rooms', 'available-counts', 'list-challenges'])
+
+const GROUP_HIDDEN_BLOCKED_ACTIONS: ReadonlySet<string> = new Set([
+  'create',
+  'join',
+  'start',
+  'rematch',
+  'play-again',
+  'playAgain',
+  'invite',
+  'send-invite',
+])
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const action = req.method === 'GET' ? req.query.action : req.body.action
@@ -70,6 +94,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
+  const actionName = typeof action === 'string' ? action : ''
+  if (GROUP_HIDDEN_BLOCKED_ACTIONS.has(actionName) || actionName === 'list-rooms' || actionName === 'check-active') {
+    if (await readHideGroupChallenge(supabaseAdmin)) {
+      if (actionName === 'list-rooms') return res.status(200).json({ rooms: [], hidden: true })
+      if (actionName === 'check-active') return res.status(200).json(null)
+      return res.status(403).json({
+        message: 'التحدي الجماعي غير متاح حالياً من قِبل الإدارة',
+        code: 'GROUP_CHALLENGE_HIDDEN',
+      })
+    }
+  }
+
   switch (action) {
     case 'create': return handleCreate(req, res)
     case 'join': return handleJoin(req, res)
@@ -79,6 +115,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     case 'start': return handleStart(req, res)
     case 'submit-answer': return handleSubmitAnswer(req, res)
     case 'advance-question': return handleAdvanceQuestion(req, res)
+    case 'reveal-ready': return handleRevealReady(req, res)
     case 'end-room':
     case 'finish-room':
       return handleEndRoom(req, res)
@@ -185,6 +222,7 @@ export function roomQuestionTimeIsOver(room: any, now: number = Date.now()): boo
 /** Why a freeze is refused (null: allowed). The room is a fresh copy read inside the versioned write. */
 export function freezeRefusal(room: any, playerKey: string, qIndex: number, now: number = Date.now()): string | null {
   if (!room || room.status !== 'PLAYING') return 'NOT_PLAYING'
+  if (isRevealPhaseActive(room)) return 'IN_REVEAL'
   if (room.transitionMode === 'ASYNC') return 'NOT_SYNC'
   if (!(Number(room.timePerQuestion) > 0)) return 'NO_TIMER'
   if (!Number.isInteger(qIndex) || qIndex !== (room.currentQuestionIndex ?? 0)) return 'STALE_QUESTION'
@@ -341,7 +379,7 @@ async function findPlayer(idOrUsernameOrName: any, nameFallback?: string) {
   }
 }
 
-async function getFullRoom(roomId: string) {
+async function getFullRoom(roomId: string, viewerId?: string | number | null) {
   const { data: room, error: rErr } = await supabaseAdmin
     .from('rooms')
     .select('*')
@@ -397,13 +435,17 @@ async function getFullRoom(roomId: string) {
 
   const answers: Record<string, any> = (room.currentAnswers as any) || {};
   const curQIndex = room.currentQuestionIndex || 0;
-  const validAnswers: Record<string, any> = {};
+  const rawValidAnswers: Record<string, any> = {};
   for (const [k, v] of Object.entries(answers)) {
     if (!isRoomPlayerKey(k)) continue // '_firstCorrectUserId' is not an answer
     if (v && (v.questionIndex === undefined || v.questionIndex === curQIndex)) {
-      validAnswers[k] = v;
+      rawValidAnswers[k] = v;
     }
   }
+  const roundState = getRoundState(room);
+  const validAnswers = (usesRoundReveal(room) && room.status === 'PLAYING' && roundState?.phase !== 'REVEAL')
+    ? maskCurrentAnswersForQuestion(rawValidAnswers, viewerId)
+    : rawValidAnswers;
 
   const playersWithPresence = players.map(p => {
     const pProg = progress[String(p.id)] || {};
@@ -437,6 +479,7 @@ async function getFullRoom(roomId: string) {
     transitionMode: (room as any).transitionMode || 'SYNC',
     currentQuestionIndex: room.currentQuestionIndex || 0,
     questionStartTime: Number(room.questionStartTime) || 0,
+    roundState: roundState || null,
     answeredCount,
     onlineParticipantsCount: onlineCount,
     totalParticipants: participantsCount,
@@ -614,7 +657,12 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
         gameMode: gameMode || "STANDARD",
         transitionMode: finalTransitionMode,
         timePerQuestion: (timePerQuestion !== undefined && !isNaN(Number(timePerQuestion))) ? Number(timePerQuestion) : 0,
-        playersProgress: { [String(player1.id)]: { progress: 0, name: player1.name, joinedAt: Date.now() } }
+        playersProgress: {
+          [String(player1.id)]: { progress: 0, name: player1.name, joinedAt: Date.now() },
+          ...(finalTransitionMode !== 'ASYNC' && !isWhoAmIRoom({ gameMode })
+            ? { __roundState: { phase: 'QUESTION', questionIndex: 0 } }
+            : {}),
+        }
       };
 
       if (req.body?.selected_juz) insertObj.selected_juz = req.body.selected_juz;
@@ -1357,49 +1405,250 @@ async function advanceRoomToNextQuestion(room: any, currentAnswers: Record<strin
   return await getFullRoom(updatedRoom.id)
 }
 
+const isRevealHostCaller = (room: any, callerId: number | null): boolean => {
+  if (callerId === null) return false
+  if (String(callerId) === String(room?.player1Id)) return true
+  const hostProg = ((room?.playersProgress as any) || {})[String(room?.player1Id)]
+  const hostUnavailable = Boolean(
+    hostProg && (hostProg.hasLeft || hostProg.isResigned || hostProg.isAbandoned || hostProg.status === 'abandoned' || hostProg.isOnline === false)
+  )
+  if (!hostUnavailable) return false
+  const onlineNonHost = roomPlayerEntries(room?.playersProgress)
+    .filter(([id, p]) => id !== String(room?.player1Id) && isActiveRoomPlayer(p) && p.isOnline !== false)
+  return onlineNonHost.length > 0 && onlineNonHost[0][0] === String(callerId)
+}
+
+/**
+ * Phase 1 -> Phase 2 (SYNC round reveal): scores the finished question ONCE, builds
+ * correctSummary + player results, stores __roundState = { phase: 'REVEAL', ... },
+ * keeps status = 'PLAYING' and currentQuestionIndex unchanged, and broadcasts round_reveal.
+ */
+async function enterRevealPhaseTx(room: any, currentAnswersHint?: Record<string, any>) {
+  if (!room?.id || !usesRoundReveal(room)) return room
+  const questions = await loadRoomQuestions(room)
+  let entered = false
+  let nextAnswers: Record<string, any> | null = null
+  let savedCurQ = room.currentQuestionIndex || 0
+
+  const saved = await updatePlayersProgress(String(room.id), (progress, fresh) => {
+    entered = false
+    nextAnswers = null
+    if (fresh.status !== 'PLAYING' || !usesRoundReveal(fresh) || isRevealPhaseActive(fresh)) {
+      return false
+    }
+    const curQ = fresh.currentQuestionIndex || 0
+    savedCurQ = curQ
+    const now = Date.now()
+    const baseAnswers = (fresh.currentAnswers && Object.keys(fresh.currentAnswers).length > 0)
+      ? fresh.currentAnswers
+      : (currentAnswersHint || {})
+    const completeAnswers: Record<string, any> = { ...baseAnswers }
+    for (const [pIdStr, pData] of roomPlayerEntries(progress)) {
+      const existing = completeAnswers[pIdStr]
+      if (!existing || (existing.questionIndex !== undefined && existing.questionIndex !== curQ)) {
+        completeAnswers[pIdStr] = {
+          playerId: parseInt(pIdStr, 10),
+          name: (pData as any)?.name || 'متسابق',
+          isCorrect: false,
+          timestamp: now,
+          questionIndex: curQ,
+          isDefaulted: true,
+        }
+      }
+    }
+
+    const firstCorrectId = (baseAnswers as any)?._firstCorrectUserId || (completeAnswers as any)?._firstCorrectUserId || null
+    const scoredProgress = evaluateQuestionScores(progress, completeAnswers, firstCorrectId)
+    Object.assign(progress, scoredProgress)
+
+    const question = questions[curQ] || null
+    const correctSummary = extractCorrectSummary(question, fresh)
+    const results = buildRevealResults(progress, completeAnswers)
+
+    progress.__roundState = {
+      phase: 'REVEAL',
+      questionIndex: curQ,
+      revealStartedAt: now,
+      revealEndsAt: now + REVEAL_DURATION_MS,
+      readyIds: [],
+      correctSummary,
+      results,
+    }
+    nextAnswers = completeAnswers
+    entered = true
+  }, () => ({ currentAnswers: nextAnswers }))
+
+  if (entered && saved) {
+    try {
+      supabaseAdmin.channel(`room_sync_${room.id}`).send({
+        type: 'broadcast',
+        event: 'round_reveal',
+        payload: {
+          roomId: room.id,
+          questionIndex: savedCurQ,
+          roundState: saved.progress.__roundState,
+          currentAnswers: nextAnswers,
+          playersProgress: saved.progress,
+        },
+      }).catch(e => console.warn('[EnterReveal] Broadcast error:', e))
+    } catch (_) {}
+    return saved.room
+  }
+  return saved?.room || room
+}
+
+/**
+ * Phase 2 -> Next question or 'completed': advances currentQuestionIndex (or finishes the room)
+ * WITHOUT re-running evaluateQuestionScores (scoring already happened upon entering REVEAL).
+ */
+async function advanceFromRevealTx(room: any) {
+  if (!room?.id || !isRevealPhaseActive(room)) return room
+  const initialCurQ = room.currentQuestionIndex || 0
+  const initialNextIndex = initialCurQ + 1
+  const totalQ = roomTotalQuestions(room)
+  const mayFinish = initialNextIndex >= totalQ
+  const leaderboard = mayFinish ? await loadRoomLeaderboard(room.playersProgress) : undefined
+
+  let advanced = false
+  let finishedNow = false
+  let nextIndex = initialNextIndex
+  let winner: any = null
+
+  const saved = await updatePlayersProgress(String(room.id), (progress, fresh) => {
+    advanced = false
+    finishedNow = false
+    winner = null
+    if (fresh.status !== 'PLAYING' || !isRevealPhaseActive(fresh)) return false
+    const curQ = fresh.currentQuestionIndex || 0
+    if (curQ !== initialCurQ) return false
+
+    const rs = getRoundState(fresh)
+    nextIndex = curQ + 1
+    finishedNow = nextIndex >= roomTotalQuestions(fresh)
+    const now = Date.now()
+    const freshAnswers = (fresh.currentAnswers as any) || {}
+
+    for (const [pIdStr, pData] of roomPlayerEntries(progress)) {
+      if (!pData) continue
+      pData.playerCurrentQuestionIndex = nextIndex
+      if (finishedNow && isActiveRoomPlayer(pData)) {
+        pData.finishTime = Number(freshAnswers[pIdStr]?.serverTime) || Number(rs?.revealStartedAt) || now
+        pData.progress = 100
+      }
+    }
+
+    if (finishedNow) {
+      delete progress.__roundState
+      const finalized = finalizeRoomScores(fresh, progress, leaderboard)
+      Object.assign(progress, finalized.updatedProgress)
+      winner = finalized.winnerId
+      markRoomRanks(fresh, progress, leaderboard || new Map())
+    } else {
+      progress.__roundState = { phase: 'QUESTION', questionIndex: nextIndex }
+    }
+    advanced = true
+  }, (fresh) => ({
+    currentQuestionIndex: nextIndex,
+    currentAnswers: {},
+    status: finishedNow ? 'completed' : 'PLAYING',
+    ...(finishedNow ? { winnerId: winner } : { questionStartTime: Date.now() }),
+    ...(finishedNow ? {} : { winnerId: fresh.winnerId }),
+  }))
+
+  if (!advanced || !saved) return saved?.room || room
+
+  if (finishedNow) {
+    await applyRoomTrophies(null, saved.room, saved.progress, leaderboard)
+  }
+
+  try {
+    const fullAfter = finishedNow ? null : await getFullRoom(room.id)
+    supabaseAdmin.channel(`room_sync_${room.id}`).send({
+      type: 'broadcast',
+      event: 'question_advanced',
+      payload: {
+        roomId: room.id,
+        currentQuestionIndex: nextIndex,
+        isFinished: finishedNow,
+        winnerId: winner,
+        questionStartTime: Date.now(),
+        room: fullAfter || saved.room,
+      },
+    }).catch(e => console.warn('[AdvanceFromReveal] Broadcast error:', e))
+  } catch (_) {}
+
+  if (finishedNow) {
+    try {
+      supabaseAdmin.channel(`room_sync_${room.id}`).send({
+        type: 'broadcast',
+        event: 'room_completed',
+        payload: { roomId: room.id, status: 'completed' },
+      }).catch(() => {})
+    } catch (_) {}
+  }
+
+  return saved.room
+}
+
 async function handlePoll(req: VercelRequest, res: VercelResponse) {
   const { roomId, playerId } = req.query
   try {
     const { data: room } = await supabaseAdmin.from('rooms').select('*').eq('id', roomId as string).maybeSingle()
     if (!room) return res.status(404).json({ error: 'Room not found' })
 
+    const viewer = playerId ? await findPlayer(playerId) : null
+    const viewerId = viewer?.id ?? null
+
     if (room.status === 'CANCELLED') {
-      const fullRoom = await getFullRoom(room.id)
+      const fullRoom = await getFullRoom(room.id, viewerId)
       return res.status(200).json(fullRoom)
     }
 
-    const playersProgress: any = (room.playersProgress as any) || {}
-    // No heartbeat write here any more: poll now runs every few seconds from every player, and
-    // writing back this (possibly stale) copy of playersProgress could erase answers / scores
-    // written in between. Presence comes from Supabase Presence and the 'presence' action.
-
-    // In SYNC mode: Check if timer expired on server side OR all online players answered
+    // In SYNC mode: Check if REVEAL expired / all online ready, OR question timer expired / all online answered
     if (room.status === 'PLAYING' && (room as any).transitionMode !== 'ASYNC') {
       const curQ = room.currentQuestionIndex || 0
-      // Same rule as advance-question: the question's time (+ slack), and a player who froze it and
-      // has not answered is waited for until their extra time is over.
-      const isTimerExpired = room.timePerQuestion > 0 && room.questionStartTime && roomQuestionTimeIsOver(room)
+      const useReveal = usesRoundReveal(room)
+      const roundState = getRoundState(room)
 
-      // Per player, not a count: currentAnswers also holds '_firstCorrectUserId', which used to be
-      // counted as an answer (2 players, the first correct answer => "everyone answered").
-      // Everyone answered, or the only ones missing are away and ABSENT_WAIT_MS has passed.
-      const allActiveAnswered = haveAllActivePlayersAnswered(room) || absentWaitIsOver(room)
-      const totalQ = room.questionCount || 5
-      const isLastQuestion = curQ >= totalQ - 1
-
-      if (isTimerExpired || allActiveAnswered) {
-        try {
-          const { data: freshRoom } = await supabaseAdmin.from('rooms').select('*').eq('id', room.id).maybeSingle()
-          if (freshRoom && freshRoom.status === 'PLAYING' && freshRoom.currentQuestionIndex === curQ) {
-            await advanceRoomToNextQuestionTx(null, freshRoom, (freshRoom.currentAnswers as any) || {})
+      if (useReveal && roundState?.phase === 'REVEAL') {
+        if (isRevealExpired(roundState) || areAllOnlineRevealPlayersReady(room)) {
+          try {
+            const { data: freshRoom } = await supabaseAdmin.from('rooms').select('*').eq('id', room.id).maybeSingle()
+            if (freshRoom && freshRoom.status === 'PLAYING' && isRevealPhaseActive(freshRoom) && (freshRoom.currentQuestionIndex || 0) === curQ) {
+              await advanceFromRevealTx(freshRoom)
+            }
+          } catch (err) {
+            console.error('Error advancing from reveal in poll:', err)
           }
-        } catch (err) {
-          console.error('Error auto-advancing in poll:', err)
+        }
+      } else {
+        // Same rule as advance-question: the question's time (+ slack), and a player who froze it and
+        // has not answered is waited for until their extra time is over.
+        const isTimerExpired = room.timePerQuestion > 0 && room.questionStartTime && roomQuestionTimeIsOver(room)
+
+        // Per player, not a count: currentAnswers also holds '_firstCorrectUserId', which used to be
+        // counted as an answer (2 players, the first correct answer => "everyone answered").
+        // Everyone answered, or the only ones missing are away and ABSENT_WAIT_MS has passed.
+        const allActiveAnswered = haveAllActivePlayersAnswered(room) || absentWaitIsOver(room)
+
+        if (isTimerExpired || allActiveAnswered) {
+          try {
+            const { data: freshRoom } = await supabaseAdmin.from('rooms').select('*').eq('id', room.id).maybeSingle()
+            if (freshRoom && freshRoom.status === 'PLAYING' && freshRoom.currentQuestionIndex === curQ) {
+              if (usesRoundReveal(freshRoom) && !isRevealPhaseActive(freshRoom)) {
+                await enterRevealPhaseTx(freshRoom, (freshRoom.currentAnswers as any) || {})
+              } else if (!usesRoundReveal(freshRoom)) {
+                await advanceRoomToNextQuestionTx(null, freshRoom, (freshRoom.currentAnswers as any) || {})
+              }
+            }
+          } catch (err) {
+            console.error('Error auto-advancing in poll:', err)
+          }
         }
       }
     }
 
-    const fullRoom = await getFullRoom(roomId as string)
+    const fullRoom = await getFullRoom(roomId as string, viewerId)
     return res.status(200).json(fullRoom)
   } catch (err: any) {
     return res.status(500).json({ error: err.message })
@@ -1409,12 +1658,20 @@ async function handlePoll(req: VercelRequest, res: VercelResponse) {
 async function handleStart(req: VercelRequest, res: VercelResponse) {
   const { roomId } = req.body
   try {
-    await supabaseAdmin.from('rooms').update({ 
+    const { data: room } = await supabaseAdmin.from('rooms').select('*').eq('id', roomId as string).maybeSingle()
+    const updatePatch: any = {
       status: 'PLAYING',
       currentQuestionIndex: 0,
       questionStartTime: Date.now(),
-      currentAnswers: {}
-    }).eq('id', roomId as string)
+      currentAnswers: {},
+    }
+    if (room && (room.transitionMode || 'SYNC') !== 'ASYNC' && !isWhoAmIRoom(room)) {
+      const nextProgress = JSON.parse(JSON.stringify((room.playersProgress as any) || {}))
+      nextProgress.__roundState = { phase: 'QUESTION', questionIndex: 0 }
+      nextProgress.__v = randomUUID()
+      updatePatch.playersProgress = nextProgress
+    }
+    await supabaseAdmin.from('rooms').update(updatePatch).eq('id', roomId as string)
     const fullRoom = await getFullRoom(roomId as string)
     return res.status(200).json(fullRoom)
   } catch (err: any) {
@@ -1573,12 +1830,13 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
       }
     } else {
       // SYNC MODE
-      let outcome = 'ok' as 'ok' | 'duplicate' | 'stale' | 'timeup' | 'ended' // set inside the write
+      let outcome = 'ok' as 'ok' | 'duplicate' | 'stale' | 'timeup' | 'in_reveal' | 'ended' // set inside the write
       let nextAnswers: any = null
       const saved = await updatePlayersProgress(room.id, (progress, fresh) => {
         outcome = 'ok'
         nextAnswers = null
         if (fresh.status !== 'PLAYING') { outcome = 'ended'; return false }
+        if (isRevealPhaseActive(fresh)) { outcome = 'in_reveal'; return false }
         if (qIndex !== (fresh.currentQuestionIndex ?? 0)) { outcome = 'stale'; return false }
         const now = Date.now()
         // A player who froze this question (recorded by use-powerup) has FREEZE_EXTRA_MS more.
@@ -1601,30 +1859,41 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
 
       if (!saved) return res.status(503).json({ message: 'Room busy, try again' })
       // A late answer is refused explicitly so the app re-syncs to the room's real question.
+      if (outcome === 'in_reveal') return refuse('STALE_QUESTION', 'IN_REVEAL')
       if (outcome === 'stale') return refuse('STALE_QUESTION')
       if (outcome === 'timeup') return refuse('STALE_QUESTION', 'TIME_UP')
 
       if (outcome === 'ok') {
         const currentAnswers = nextAnswers
         const playersProgress = saved.progress
-        // Broadcast player_answered so all players in the room update answers immediately
+        const hideVerdicts = usesRoundReveal(saved.room)
+        // Broadcast player_answered so all players in the room update answers immediately.
+        // When REVEAL mode is active, never broadcast opponents' isCorrect / pointsEarned during QUESTION.
         try {
           supabaseAdmin.channel(`room_sync_${room.id}`).send({
             type: 'broadcast',
             event: 'player_answered',
-            payload: {
-              roomId: room.id,
-              playerId: player.id,
-              pIdStr,
-              questionIndex: qIndex,
-              isCorrect: scored.isCorrect,
-              pointsEarned: scored.pointsEarned,
-              basePoints: scored.basePoints,
-              bonusPoints: scored.bonusPoints,
-              score: playersProgress[pIdStr]?.score,
-              currentAnswers,
-              playersProgress
-            }
+            payload: hideVerdicts
+              ? {
+                  roomId: room.id,
+                  playerId: player.id,
+                  pIdStr,
+                  questionIndex: qIndex,
+                  currentAnswers: maskCurrentAnswersForQuestion(currentAnswers),
+                }
+              : {
+                  roomId: room.id,
+                  playerId: player.id,
+                  pIdStr,
+                  questionIndex: qIndex,
+                  isCorrect: scored.isCorrect,
+                  pointsEarned: scored.pointsEarned,
+                  basePoints: scored.basePoints,
+                  bonusPoints: scored.bonusPoints,
+                  score: playersProgress[pIdStr]?.score,
+                  currentAnswers,
+                  playersProgress
+                }
           }).catch(e => console.warn('[SubmitAnswer] Broadcast error:', e))
         } catch (_) {}
 
@@ -1639,13 +1908,18 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
         const allActiveAnswered = activePlayers.length > 0 && validAnswers.length >= activePlayers.length
 
         if (allActiveAnswered) {
-          // Automatically advance to next question OR finalize room if it's the last question
-          await advanceRoomToNextQuestionTx(null, { ...saved.room, currentAnswers, playersProgress }, currentAnswers)
+          const updatedSnapshot = { ...saved.room, currentAnswers, playersProgress }
+          if (usesRoundReveal(updatedSnapshot)) {
+            await enterRevealPhaseTx(updatedSnapshot, currentAnswers)
+          } else {
+            // Legacy rooms without __roundState: advance immediately as before
+            await advanceRoomToNextQuestionTx(null, updatedSnapshot, currentAnswers)
+          }
         }
       }
     }
 
-    const fullRoom = await getFullRoom(roomId as string)
+    const fullRoom = await getFullRoom(roomId as string, player.id)
     return res.status(200).json(fullRoom)
   } catch (error: any) {
     console.error('Error in handleSubmitAnswer:', error)
@@ -1661,36 +1935,46 @@ async function handleAdvanceQuestion(req: VercelRequest, res: VercelResponse) {
 
   try {
     const { data: room } = await supabaseAdmin.from('rooms').select('*').eq('id', roomId as string).maybeSingle()
+    const caller = playerId ? await findPlayer(playerId) : null
     if (!room || room.status !== 'PLAYING') {
-      const fullRoom = await getFullRoom(roomId as string)
+      const fullRoom = await getFullRoom(roomId as string, caller?.id ?? null)
       return res.status(200).json(fullRoom)
     }
 
     // Validate caller is a participant of this room
-    if (playerId) {
-      const player = await findPlayer(playerId)
-      if (player) {
-        const participants = Array.isArray(room.participants) ? room.participants : []
-        // rooms has no participants column: players are the keys of playersProgress (and player2Id).
-        const progressKeys = Object.keys((room.playersProgress as any) || {}).filter(isRoomPlayerKey)
-        const isParticipant = (player.id === room.player1Id) || String(player.id) === String(room.player2Id) ||
-          progressKeys.includes(String(player.id)) || participants.some((p: any) =>
-          String(p.id) === String(player.id) ||
-          p.name === player.name ||
-          (p.username && player.username && p.username.toLowerCase() === player.username.toLowerCase())
-        )
+    if (caller) {
+      const participants = Array.isArray(room.participants) ? room.participants : []
+      // rooms has no participants column: players are the keys of playersProgress (and player2Id).
+      const progressKeys = Object.keys((room.playersProgress as any) || {}).filter(isRoomPlayerKey)
+      const isParticipant = (caller.id === room.player1Id) || String(caller.id) === String(room.player2Id) ||
+        progressKeys.includes(String(caller.id)) || participants.some((p: any) =>
+        String(p.id) === String(caller.id) ||
+        p.name === caller.name ||
+        (p.username && caller.username && p.username.toLowerCase() === caller.username.toLowerCase())
+      )
 
-        if (!isParticipant) {
-          console.warn(`Non-participant player ${playerId} attempted to advance question`)
-          const fullRoom = await getFullRoom(roomId as string)
-          return res.status(200).json(fullRoom)
-        }
+      if (!isParticipant) {
+        console.warn(`Non-participant player ${playerId} attempted to advance question`)
+        const fullRoom = await getFullRoom(roomId as string, caller.id)
+        return res.status(200).json(fullRoom)
       }
     }
 
     // Guard against race conditions / double advancement:
     if (Number(questionIndex) !== room.currentQuestionIndex) {
-      const fullRoom = await getFullRoom(roomId as string)
+      const fullRoom = await getFullRoom(roomId as string, caller?.id ?? null)
+      return res.status(200).json(fullRoom)
+    }
+
+    const roundState = getRoundState(room)
+    if (usesRoundReveal(room) && roundState?.phase === 'REVEAL') {
+      const hostCanAdvance = isRevealHostCaller(room, caller?.id ?? null)
+      if (!isRevealExpired(roundState) && !areAllOnlineRevealPlayersReady(room) && !hostCanAdvance) {
+        const fullRoom = await getFullRoom(roomId as string, caller?.id ?? null)
+        return res.status(409).json({ accepted: false, code: 'TOO_EARLY', room: fullRoom })
+      }
+      await advanceFromRevealTx(room)
+      const fullRoom = await getFullRoom(roomId as string, caller?.id ?? null)
       return res.status(200).json(fullRoom)
     }
 
@@ -1698,18 +1982,117 @@ async function handleAdvanceQuestion(req: VercelRequest, res: VercelResponse) {
     // (server clock). Nobody is skipped earlier because they look offline. A present player who froze
     // the question and has not answered is waited for until their extra time is over (max FREEZE_EXTRA_MS).
     if ((room as any).transitionMode !== 'ASYNC' && !roomQuestionTimeIsOver(room) && !haveAllActivePlayersAnswered(room) && !absentWaitIsOver(room)) {
-      const fullRoom = await getFullRoom(roomId as string)
+      const fullRoom = await getFullRoom(roomId as string, caller?.id ?? null)
       return res.status(409).json({ accepted: false, code: 'TOO_EARLY', room: fullRoom })
     }
 
     const currentAnswers = (room.currentAnswers as any) || {}
-    await advanceRoomToNextQuestionTx(null, room, currentAnswers)
+    if (usesRoundReveal(room)) {
+      await enterRevealPhaseTx(room, currentAnswers)
+    } else {
+      await advanceRoomToNextQuestionTx(null, room, currentAnswers)
+    }
 
-    const fullRoom = await getFullRoom(roomId as string)
+    const fullRoom = await getFullRoom(roomId as string, caller?.id ?? null)
     return res.status(200).json(fullRoom)
   } catch (error: any) {
     console.error('Error in handleAdvanceQuestion:', error)
     return res.status(500).json({ message: 'Failed to advance question', error: error.message })
+  }
+}
+
+async function handleRevealReady(req: VercelRequest, res: VercelResponse) {
+  const { roomId, playerId, questionIndex, forceAdvance } = req.body || {}
+  if (!roomId || !playerId) {
+    return res.status(400).json({ message: 'Missing fields' })
+  }
+
+  try {
+    const player = await findPlayer(playerId)
+    if (!player) return res.status(404).json({ message: 'Player not found' })
+    const pIdStr = String(player.id)
+
+    let outcome = 'ok' as 'ok' | 'not_found' | 'not_playing' | 'not_reveal' | 'stale' | 'forbidden'
+    let shouldAdvance = false
+    let readyAdded = false
+    let broadcastRoundState: any = null
+    let broadcastCurQ = 0
+
+    const saved = await updatePlayersProgress(String(roomId), (progress, fresh) => {
+      outcome = 'ok'
+      shouldAdvance = false
+      readyAdded = false
+      broadcastRoundState = null
+      broadcastCurQ = fresh.currentQuestionIndex || 0
+
+      if (fresh.status !== 'PLAYING') { outcome = 'not_playing'; return false }
+      if (!isRevealPhaseActive(fresh)) { outcome = 'not_reveal'; return false }
+      if (questionIndex !== undefined && Number(questionIndex) !== broadcastCurQ) {
+        outcome = 'stale'
+        return false
+      }
+
+      const rs = progress.__roundState
+      const now = Date.now()
+      const isHostCaller = isRevealHostCaller(fresh, player.id)
+
+      if (forceAdvance === true) {
+        if (!isHostCaller) { outcome = 'forbidden'; return false }
+        shouldAdvance = true
+        return false
+      }
+
+      const readySet = new Set<string>((Array.isArray(rs.readyIds) ? rs.readyIds : []).map(String))
+      if (!readySet.has(pIdStr)) {
+        readySet.add(pIdStr)
+        rs.readyIds = Array.from(readySet)
+        readyAdded = true
+      }
+      if (progress[pIdStr] && typeof progress[pIdStr] === 'object') {
+        progress[pIdStr].isOnline = true
+        progress[pIdStr].lastSeen = now
+      }
+      broadcastRoundState = rs
+
+      if (areAllOnlineRevealPlayersReady({ ...fresh, playersProgress: progress }) || isRevealExpired(rs, now)) {
+        shouldAdvance = true
+      } else if (!readyAdded) {
+        return false
+      }
+    })
+
+    if (!saved) {
+      const { data: exists } = await supabaseAdmin.from('rooms').select('id').eq('id', String(roomId)).maybeSingle()
+      if (!exists) return res.status(404).json({ message: 'Room not found' })
+      return res.status(503).json({ message: 'Room busy, try again' })
+    }
+    if (outcome === 'forbidden') return res.status(403).json({ accepted: false, code: 'HOST_ONLY' })
+    if (outcome === 'stale') {
+      const fullRoom = await getFullRoom(String(roomId), player.id)
+      return res.status(409).json({ accepted: false, code: 'STALE_QUESTION', room: fullRoom })
+    }
+
+    if (shouldAdvance) {
+      await advanceFromRevealTx(saved.room)
+    } else if (readyAdded && broadcastRoundState) {
+      try {
+        supabaseAdmin.channel(`room_sync_${roomId}`).send({
+          type: 'broadcast',
+          event: 'reveal_ready',
+          payload: {
+            roomId,
+            questionIndex: broadcastCurQ,
+            roundState: broadcastRoundState,
+          },
+        }).catch(() => {})
+      } catch (_) {}
+    }
+
+    const fullRoom = await getFullRoom(String(roomId), player.id)
+    return res.status(200).json(fullRoom)
+  } catch (error: any) {
+    console.error('Error in handleRevealReady:', error)
+    return res.status(500).json({ message: 'Failed to update reveal ready state', error: error.message })
   }
 }
 
@@ -1725,35 +2108,59 @@ async function handleEndRoom(req: VercelRequest, res: VercelResponse) {
       return res.status(404).json({ message: 'Room not found' })
     }
 
+    const caller = playerId ? await findPlayer(playerId) : null
+    const callerId = caller?.id ?? null
+
     if (room.status === 'FINISHED' || (room.status as string) === 'completed') {
-      const fullRoom = await getFullRoom(room.id)
+      const fullRoom = await getFullRoom(room.id, callerId)
       return res.status(200).json(fullRoom)
     }
 
     // Host / Participant validation
-    if (playerId) {
-      const player = await findPlayer(playerId)
-      if (player && player.id !== room.player1Id) {
-        const totalQ = room.questionCount || 5
-        const isAtLastQuestion = (room.currentQuestionIndex || 0) >= totalQ - 1
-        const participants = Array.isArray(room.participants) ? room.participants : []
-        const isParticipant = participants.some((p: any) =>
-          String(p.id) === String(player.id) ||
-          p.name === player.name ||
-          (p.username && player.username && p.username.toLowerCase() === player.username.toLowerCase())
-        )
+    if (caller && caller.id !== room.player1Id) {
+      const totalQ = room.questionCount || 5
+      const isAtLastQuestion = (room.currentQuestionIndex || 0) >= totalQ - 1
+      const participants = Array.isArray(room.participants) ? room.participants : []
+      const progressKeys = Object.keys((room.playersProgress as any) || {}).filter(isRoomPlayerKey)
+      const isParticipant = progressKeys.includes(String(caller.id)) || participants.some((p: any) =>
+        String(p.id) === String(caller.id) ||
+        p.name === caller.name ||
+        (p.username && caller.username && p.username.toLowerCase() === caller.username.toLowerCase())
+      )
 
-        if (!isAtLastQuestion && !isParticipant) {
-          console.warn(`Non-participant player ${playerId} attempted to end room prematurely`)
-          return res.status(403).json({ message: 'Only host can end the room' })
-        }
+      if (!isAtLastQuestion && !isParticipant) {
+        console.warn(`Non-participant player ${playerId} attempted to end room prematurely`)
+        return res.status(403).json({ message: 'Only host can end the room' })
       }
+    }
+
+    // Round Reveal SYNC rooms: show REVEAL on the last question before finishing.
+    if (room.status === 'PLAYING' && usesRoundReveal(room)) {
+      const roundState = getRoundState(room)
+      if (roundState?.phase !== 'REVEAL') {
+        if (!roomQuestionTimeIsOver(room) && !haveAllActivePlayersAnswered(room) && !absentWaitIsOver(room)) {
+          const fullRoom = await getFullRoom(room.id, callerId)
+          return res.status(409).json({ accepted: false, code: 'TOO_EARLY', room: fullRoom })
+        }
+        await enterRevealPhaseTx(room, (room.currentAnswers as any) || {})
+        const fullRoom = await getFullRoom(room.id, callerId)
+        return res.status(200).json(fullRoom)
+      }
+
+      const hostCanAdvance = isRevealHostCaller(room, callerId)
+      if (!isRevealExpired(roundState) && !areAllOnlineRevealPlayersReady(room) && !hostCanAdvance) {
+        const fullRoom = await getFullRoom(room.id, callerId)
+        return res.status(409).json({ accepted: false, code: 'TOO_EARLY', room: fullRoom })
+      }
+      await advanceFromRevealTx(room)
+      const fullRoom = await getFullRoom(room.id, callerId)
+      return res.status(200).json(fullRoom)
     }
 
     // SYNC: the room only ends once every non-withdrawn player answered or the question's time is
     // over (server clock), like advance-question.
     if (room.status === 'PLAYING' && (room as any).transitionMode !== 'ASYNC' && !roomQuestionTimeIsOver(room) && !haveAllActivePlayersAnswered(room)) {
-      const fullRoom = await getFullRoom(room.id)
+      const fullRoom = await getFullRoom(room.id, callerId)
       return res.status(409).json({ accepted: false, code: 'TOO_EARLY', room: fullRoom })
     }
 
@@ -2814,7 +3221,10 @@ async function handleRematch(req: VercelRequest, res: VercelResponse) {
           joinedAt: Date.now(),
           isOnline: true,
           status: 'joined'
-        }
+        },
+        ...((room.transitionMode || 'SYNC') !== 'ASYNC' && !isWhoAmIRoom(room)
+          ? { __roundState: { phase: 'QUESTION', questionIndex: 0 } }
+          : {}),
       }
     };
 

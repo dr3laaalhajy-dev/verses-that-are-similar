@@ -95,8 +95,11 @@ export function roomQuestionList(roomData: any, currentRoom: any): any[] {
 export function mergeRoomRow(prev: any, row: any): any {
   if (!prev || !row || String(prev.id) !== String(row.id)) return prev;
   const next = { ...prev };
-  for (const k of ['status', 'currentQuestionIndex', 'questionStartTime', 'currentAnswers', 'playersProgress', 'winnerId']) {
+  for (const k of ['status', 'currentQuestionIndex', 'questionStartTime', 'currentAnswers', 'playersProgress', 'winnerId', 'roundState']) {
     if (row[k] !== undefined) next[k] = row[k];
+  }
+  if (next.playersProgress && typeof next.playersProgress === 'object' && '__roundState' in next.playersProgress) {
+    next.roundState = next.playersProgress.__roundState || null;
   }
   return next;
 }

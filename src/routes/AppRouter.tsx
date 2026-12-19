@@ -134,6 +134,17 @@ export const AppRouter: React.FC = () => {
           equippedNameColor={app.equippedNameColor}
           onOpenPlayerProfile={app.handleOpenPlayerProfile}
         />
+      ) : (app.view === "group_create" || app.view === "group_waiting" || app.view === "group_join" || app.view === "group_game" || app.view === "group_menu") && app.systemSettings.hideGroupChallenge ? (
+        <div className="text-center py-24 px-4 max-w-md mx-auto">
+          <p className="text-slate-500 font-bold mb-4">هذا القسم غير متاح حالياً.</p>
+          <button
+            type="button"
+            onClick={() => app.setView('home')}
+            className="px-6 py-2.5 bg-brand-emerald text-white rounded-xl font-black text-sm cursor-pointer"
+          >
+            العودة للرئيسية
+          </button>
+        </div>
       ) : app.view === "group_create" ? (
         <GroupCreatePage
           v1RoomName={app.v1RoomName}
@@ -648,6 +659,17 @@ export const AppRouter: React.FC = () => {
         >
           <DailyChestChallengePage />
         </motion.div>
+      ) : app.challengeMode !== 'daily' && Boolean(app.room?.id) && app.systemSettings.hideGroupChallenge ? (
+        <div className="text-center py-24 px-4 max-w-md mx-auto">
+          <p className="text-slate-500 font-bold mb-4">هذا القسم غير متاح حالياً.</p>
+          <button
+            type="button"
+            onClick={() => app.setView('home')}
+            className="px-6 py-2.5 bg-brand-emerald text-white rounded-xl font-black text-sm cursor-pointer"
+          >
+            العودة للرئيسية
+          </button>
+        </div>
       ) : (
         <ChallengeGamePage
           currentChallenge={app.currentChallenge}

@@ -6,6 +6,7 @@ import versionControlHandler from './_lib/versionControlHandler.js'
 import wirdHandler from './_lib/wirdHandler.js'
 import appRatingHandler from './_lib/appRatingHandler.js'
 import whatsNewHandler from './_lib/whatsNewHandler.js'
+import { readHideGroupChallenge, writeHideGroupChallenge } from './_lib/groupChallengeVisibility.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const target = req.query.target as string | undefined;
@@ -39,11 +40,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .eq('id', 1)
         .maybeSingle()
 
+      const hideGroupChallenge = await readHideGroupChallenge(supabaseAdmin, setting)
+
       return res.status(200).json({
         hideAudioChallenge: setting?.hideAudioChallenge ?? setting?.hide_audio_challenge ?? false,
         hideCompletionChallenge: setting?.hideCompletionChallenge ?? setting?.hide_completion_challenge ?? false,
         hideSurahChallenge: setting?.hideSurahChallenge ?? setting?.hide_surah_challenge ?? false,
         hideIslamicVideos: setting?.hideIslamicVideos ?? setting?.hide_islamic_videos ?? false,
+        hideGroupChallenge,
         updatedAt: setting?.updatedAt ?? setting?.updated_at ?? null
       })
     } catch (error: any) {
@@ -52,7 +56,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         hideAudioChallenge: false,
         hideCompletionChallenge: false,
         hideSurahChallenge: false,
-        hideIslamicVideos: false
+        hideIslamicVideos: false,
+        hideGroupChallenge: false
       })
     }
   }
@@ -75,7 +80,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       hideAudioChallenge,
       hideCompletionChallenge,
       hideSurahChallenge,
-      hideIslamicVideos
+      hideIslamicVideos,
+      hideGroupChallenge
     } = req.body || {}
 
     try {
@@ -98,10 +104,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         throw error;
       }
 
+      const finalHideGroupChallenge = hideGroupChallenge !== undefined
+        ? await writeHideGroupChallenge(Boolean(hideGroupChallenge), supabaseAdmin)
+        : await readHideGroupChallenge(supabaseAdmin, updated);
+
       return res.status(200).json({
         success: true,
         message: 'تم تحديث الإعدادات بنجاح',
-        settings: updated
+        settings: {
+          ...(updated || {}),
+          hideGroupChallenge: finalHideGroupChallenge
+        }
       })
     } catch (error: any) {
       console.error('Update Settings Error:', error)

@@ -136,6 +136,7 @@ import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQ
 import { fetchPlayerAvatarId } from '../lib/playerAvatar';
 import { isRoomId, saveRoomCodeFromLocation, takePendingRoomCode } from '../lib/roomLink';
 import { isValidAvatarId } from '../../api/_lib/avatars';
+import { isRevealPhaseActive } from '../../api/_lib/roundReveal';
 import { achievementStyles } from "../constants/appConstants";
 import {
   getDailyChallengeConfigForDate,
@@ -224,10 +225,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const isPoppingRef = useRef(false);
+  const hideGroupChallengeRef = useRef<boolean>((() => {
+    try {
+      const saved = localStorage.getItem('cached_system_settings');
+      return saved ? Boolean(JSON.parse(saved)?.hideGroupChallenge) : false;
+    } catch {
+      return false;
+    }
+  })());
+  const GROUP_ONLY_VIEWS: ReadonlySet<View> = new Set(['group_menu', 'group_waiting', 'group_game', 'group_create', 'group_join']);
 
   const setView = useCallback((next: View | ((prev: View) => View), pushToHistory = true) => {
     setViewState(prev => {
-      const nextView = typeof next === 'function' ? next(prev) : next;
+      const rawNextView = typeof next === 'function' ? next(prev) : next;
+      const nextView: View = (hideGroupChallengeRef.current && GROUP_ONLY_VIEWS.has(rawNextView))
+        ? 'challenges'
+        : rawNextView;
       if (nextView === prev) return prev;
 
       // The group results screen needs a room. Late realtime events / responses from a room the
@@ -462,6 +475,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     hideCompletionChallenge: boolean;
     hideSurahChallenge: boolean;
     hideIslamicVideos: boolean;
+    hideGroupChallenge: boolean;
   }>(() => {
     try {
       const saved = localStorage.getItem('cached_system_settings');
@@ -471,7 +485,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           hideAudioChallenge: parsed.hideAudioChallenge !== undefined ? !!parsed.hideAudioChallenge : true,
           hideCompletionChallenge: !!parsed.hideCompletionChallenge,
           hideSurahChallenge: !!parsed.hideSurahChallenge,
-          hideIslamicVideos: !!parsed.hideIslamicVideos
+          hideIslamicVideos: !!parsed.hideIslamicVideos,
+          hideGroupChallenge: !!parsed.hideGroupChallenge
         };
       }
     } catch { }
@@ -479,9 +494,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       hideAudioChallenge: true, // Hidden by founder default
       hideCompletionChallenge: false,
       hideSurahChallenge: false,
-      hideIslamicVideos: false
+      hideIslamicVideos: false,
+      hideGroupChallenge: false
     };
   });
+  hideGroupChallengeRef.current = Boolean(systemSettings.hideGroupChallenge);
 
   const fetchSettings = useCallback(async () => {
     try {
@@ -492,8 +509,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           hideAudioChallenge: !!data.hideAudioChallenge,
           hideCompletionChallenge: !!data.hideCompletionChallenge,
           hideSurahChallenge: !!data.hideSurahChallenge,
-          hideIslamicVideos: !!data.hideIslamicVideos
+          hideIslamicVideos: !!data.hideIslamicVideos,
+          hideGroupChallenge: !!data.hideGroupChallenge
         };
+        hideGroupChallengeRef.current = newSettings.hideGroupChallenge;
         setSystemSettings(newSettings);
         try {
           localStorage.setItem('cached_system_settings', JSON.stringify(newSettings));
@@ -2759,6 +2778,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       if (rootSegment === 'room') {
+        if (hideGroupChallengeRef.current) {
+          setIsMushafFullscreen(false);
+          setShowScores(false);
+          setView('challenges', false);
+          return;
+        }
         if (typeof urlOrParams !== 'string') {
           // Read from the address itself (start / back): keep the code and join it once,
           // after login for a visitor.
@@ -3158,6 +3183,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // byCode: roomId is a join code (from an invite link), not a room id. The server looks a room
   // up by id whenever roomId is sent, so a code is sent alone.
   const handleJoinV1 = async (roomId: string, password?: string, opts?: { byCode?: boolean }) => {
+    if (hideGroupChallengeRef.current || systemSettings.hideGroupChallenge) {
+      toast.error('التحدي الجماعي غير متاح حالياً');
+      return;
+    }
     // Entering a group room: leave daily mode first (a daily challenge left open must not turn
     // room answers into the daily completion, nor make the daily guards clear this room).
     setChallengeMode('normal');
@@ -3241,6 +3270,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const handleCreateV1 = async () => {
+    if (hideGroupChallengeRef.current || systemSettings.hideGroupChallenge) {
+      toast.error('التحدي الجماعي غير متاح حالياً');
+      return;
+    }
     // Entering a group room: leave daily mode first (a daily challenge left open must not turn
     // room answers into the daily completion, nor make the daily guards clear this room).
     setChallengeMode('normal');
@@ -4123,7 +4156,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return;
         }
         const prev = roomRef.current;
-        if (JSON.stringify(prev?.currentAnswers || {}) !== JSON.stringify(data.currentAnswers || {})) {
+        const roundChanged =
+          JSON.stringify(prev?.playersProgress?.__roundState || null) !==
+          JSON.stringify(data?.playersProgress?.__roundState || null);
+        if (roundChanged || JSON.stringify(prev?.currentAnswers || {}) !== JSON.stringify(data.currentAnswers || {})) {
           setRoom(data);
         }
       })
@@ -4155,7 +4191,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // SYNC: I answered and the only players left are away -> ask the server again once the
   // absent-player wait (ABSENT_WAIT_MS) is over; the server decides with its own clock.
   const absentNudgeKey = (() => {
-    if (!room?.id || room.transitionMode === 'ASYNC' || room.status !== 'PLAYING' || !hasAnsweredCurrentQuestion) return '';
+    if (!room?.id || room.transitionMode === 'ASYNC' || room.status !== 'PLAYING' || !hasAnsweredCurrentQuestion || isRevealPhaseActive(room)) return '';
     const answers: any = room.currentAnswers || {};
     const missingAway = Object.entries((room.playersProgress as any) || {})
       .filter(([k, p]: [string, any]) => !k.startsWith('__') && k !== '_firstCorrectUserId' && p && typeof p === 'object' &&
@@ -4171,6 +4207,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const handleRoomTimeout = async () => {
     if (!room?.id) return;
+    if (isRevealPhaseActive(room)) return;
     if (room.transitionMode === 'ASYNC') {
       // In ASYNC mode: player timed out on their individual question
       const totalQ = room.questionCount || challenges.length || 5;
@@ -4474,7 +4511,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               // Effective host: original host OR (host is offline AND I am the first online player)
               const isEffectiveHost = isHost || (hostIsOffline && amIFirstOnline);
 
-              if (isEffectiveHost && !isAdvancingRef.current) {
+              if (isEffectiveHost && !isAdvancingRef.current && !isRevealPhaseActive(data)) {
                 // Active players: online (by presence) + not abandoned/left
                 const activeParticipants = participants.filter((p: any) => {
                   const pProg = data.playersProgress ? data.playersProgress[String(p.id)] : null;
@@ -4723,6 +4760,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Check for active unfinished challenges on Home and Challenges screens
   useEffect(() => {
+    if (systemSettings.hideGroupChallenge) {
+      setActiveRunningRoom(null);
+      setIncomingRoomInvite(null);
+      if (view === 'group_join' || view === 'group_create' || view === 'group_waiting' || view === 'group_game' || view === 'group_menu') {
+        setView('challenges', false);
+      }
+      return;
+    }
     if ((view !== 'home' && view !== 'challenges') || !playerName) return;
 
     const checkActive = async () => {
@@ -4905,11 +4950,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // room update, such as another player's answer, cleared this player's choice.)
           resetQuestionUIStateRef.current(payload.new.currentQuestionIndex, payload.new);
           setRoom((prev: any) => mergeRoomRow(prev, payload.new)); // raw row: keep the room's challenges
+        } else if (
+          payload?.new?.playersProgress?.__roundState &&
+          JSON.stringify(payload.new.playersProgress.__roundState) !== JSON.stringify(roomRef.current?.playersProgress?.__roundState || null)
+        ) {
+          setRoom((prev: any) => mergeRoomRow(prev, payload.new));
         }
       },
       onBroadcast: (event: string, message: any) => {
         const payload = message?.payload;
-        if (event === 'room_completed') {
+        if (event === 'round_reveal' || event === 'reveal_ready') {
+          if (payload?.roundState) {
+            setRoom((prev: any) => {
+              if (!prev || (payload.roomId && String(prev.id) !== String(payload.roomId))) return prev;
+              return {
+                ...prev,
+                ...(payload.currentAnswers ? { currentAnswers: payload.currentAnswers } : {}),
+                playersProgress: {
+                  ...(payload.playersProgress || prev.playersProgress || {}),
+                  __roundState: payload.roundState,
+                },
+                roundState: payload.roundState,
+              };
+            });
+          }
+        } else if (event === 'room_completed') {
           recordDailyGiftRoomMatch?.();
           router.push('/challenge/results');
           setView('group_game');
@@ -5090,6 +5155,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Entering a group room: leave daily mode first (a daily challenge left open must not turn
     // room answers into the daily completion, nor make the daily guards clear this room).
     setChallengeMode('normal');
+    if (hideGroupChallengeRef.current) {
+      setToastMessage({
+        id: String(Date.now()),
+        type: 'error',
+        message: 'التحدي الجماعي غير متاح حالياً'
+      });
+      return;
+    }
 
     // If RoomInviteModal already completed the join and passed the room object:
     if (roomOrInvite.status && (roomOrInvite.id || roomOrInvite.room)) {
@@ -5173,6 +5246,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const handleResumeActiveRoom = (targetRoom: any) => {
     if (!targetRoom) return;
+    if (hideGroupChallengeRef.current || systemSettings.hideGroupChallenge) {
+      toast.error('التحدي الجماعي غير متاح حالياً');
+      setActiveRunningRoom(null);
+      return;
+    }
     // Entering a group room: leave daily mode first (a daily challenge left open must not turn
     // room answers into the daily completion, nor make the daily guards clear this room).
     setChallengeMode('normal');
@@ -5445,11 +5523,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const handleResignGroupChallenge = handleWithdraw;
   // Speed & Multiplayer Timer
+  const isRoomRevealActive = isRevealPhaseActive(room);
   useEffect(() => {
     let interval: any;
     const hasRoomTimer = !!(room && (room.timePerQuestion || 0) > 0);
     const isActive = room
-      ? (view === 'challenge' && hasRoomTimer && !isComplete && room.status === 'PLAYING')
+      ? (view === 'challenge' && hasRoomTimer && !isComplete && !isRoomRevealActive && room.status === 'PLAYING')
       : ((view === 'speed_challenge' || (view === 'challenge' && isSpeedMode)) && !isSpeedGameOver && !isComplete && !skillsFeedback);
 
     if (isActive && !isFreezeActive) {
@@ -5471,7 +5550,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }, 1000);
     }
     return () => clearInterval(interval);
-  }, [view, isSpeedGameOver, isComplete, isSpeedMode, stopListening, skillsFeedback, isFreezeActive, room?.timePerQuestion, room?.id, room?.status, currentChallengeIndex]);
+  }, [view, isSpeedGameOver, isComplete, isSpeedMode, stopListening, skillsFeedback, isFreezeActive, isRoomRevealActive, room?.timePerQuestion, room?.id, room?.status, currentChallengeIndex]);
 
   // Freeze Time local 10-second countdown
   useEffect(() => {

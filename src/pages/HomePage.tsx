@@ -37,6 +37,7 @@ export interface HomePageProps {
   handleStartDaily: () => void;
   systemSettings: {
     hideIslamicVideos?: boolean;
+    hideGroupChallenge?: boolean;
     [key: string]: any;
   };
   isNativeApp: boolean;
@@ -359,7 +360,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       className="flex flex-col gap-3.5 w-full pt-3 sm:pt-5 pb-28 sm:pb-36 overflow-visible text-[#1c1917] dark:text-regalGold-100"
     >
       {/* Active Running Room Banner */}
-      {activeRunningRoom && (
+      {activeRunningRoom && !systemSettings.hideGroupChallenge && (
         <div className="p-3.5 sm:p-4 rounded-[18px] bg-[#fffbeb] dark:bg-obsidian-900 border-[0.5px] border-[#f59e0b]/40 dark:border-amber-500/35 flex flex-col sm:flex-row items-center justify-between gap-3 text-right">
           <div className="flex items-center gap-3 w-full sm:w-auto">
             <div className="w-[34px] h-[34px] rounded-[10px] bg-[#ffedd5] dark:bg-orange-500/15 text-[#9a3412] dark:text-orange-300 flex items-center justify-center shrink-0">

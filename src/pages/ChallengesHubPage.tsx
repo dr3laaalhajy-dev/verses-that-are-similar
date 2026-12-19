@@ -25,6 +25,7 @@ export interface ChallengesHubPageProps {
   setIsSpeedMode: (isSpeed: boolean) => void;
   systemSettings: {
     hideAudioChallenge?: boolean;
+    hideGroupChallenge?: boolean;
     [key: string]: any;
   };
   dailyChallenge?: any;
@@ -54,6 +55,10 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
   const [queriedActiveRoom, setQueriedActiveRoom] = useState<any | null>(null);
 
   useEffect(() => {
+    if (systemSettings?.hideGroupChallenge) {
+      setQueriedActiveRoom(null);
+      return;
+    }
     let isMounted = true;
     const checkActiveRoom = async () => {
       const activeUser = userId || app?.playerUsername || app?.playerName ||
@@ -83,9 +88,9 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
 
     checkActiveRoom();
     return () => { isMounted = false; };
-  }, [userId, app?.playerUsername, app?.playerName]);
+  }, [userId, app?.playerUsername, app?.playerName, systemSettings?.hideGroupChallenge]);
 
-  const effectiveActiveRoom = activeRunningRoom || app?.activeRunningRoom || queriedActiveRoom;
+  const effectiveActiveRoom = systemSettings?.hideGroupChallenge ? null : (activeRunningRoom || app?.activeRunningRoom || queriedActiveRoom);
   const effectiveResumeRoom = handleResumeActiveRoom || app?.handleResumeActiveRoom;
   // 1. حالة التحقق من إتمام التحدي اليومي
   const [isDailyCompleted, setIsDailyCompleted] = useState<boolean>(() => {
@@ -330,24 +335,28 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
           />
         </HubGroup>
 
-        <HubGroupLabel>مع الآخرين</HubGroupLabel>
-        <HubGroup>
-          <HubRow
-            id="group"
-            icon={<Users className="w-5 h-5" />}
-            bg="#fef3c7"
-            color="#b45309"
-            title="التحدي الجماعي"
-            badge={
-              <HubBadge>
-                <span className="w-1.5 h-1.5 rounded-full bg-[#10b981] animate-pulse" />
-                مباشر
-              </HubBadge>
-            }
-            sub="سباق مباشر في غرف خاصة وعامة في المتشابهات والمعلومات الإسلامية"
-            onClick={() => setView('group_join')}
-          />
-        </HubGroup>
+        {!systemSettings?.hideGroupChallenge && (
+          <>
+            <HubGroupLabel>مع الآخرين</HubGroupLabel>
+            <HubGroup>
+              <HubRow
+                id="group"
+                icon={<Users className="w-5 h-5" />}
+                bg="#fef3c7"
+                color="#b45309"
+                title="التحدي الجماعي"
+                badge={
+                  <HubBadge>
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#10b981] animate-pulse" />
+                    مباشر
+                  </HubBadge>
+                }
+                sub="سباق مباشر في غرف خاصة وعامة في المتشابهات والمعلومات الإسلامية"
+                onClick={() => setView('group_join')}
+              />
+            </HubGroup>
+          </>
+        )}
 
         <HubGroupLabel>تدرّب وحدك</HubGroupLabel>
         <HubGroup>

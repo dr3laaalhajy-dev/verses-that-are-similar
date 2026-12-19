@@ -685,7 +685,7 @@ export const GlobalOverlays: React.FC = () => {
 
       {/* Private Room Password Dialog */}
       <AnimatePresence>
-        {app.privateRoomModal.isOpen && app.privateRoomModal.room && (
+        {!app.systemSettings?.hideGroupChallenge && app.privateRoomModal.isOpen && app.privateRoomModal.room && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -965,7 +965,7 @@ export const GlobalOverlays: React.FC = () => {
           uniquePlayerId: app.uniquePlayerId
         }}
         onOpenPlayerProfile={app.handleOpenPlayerProfile}
-        isInRoomLobby={app.view === 'group_waiting'}
+        isInRoomLobby={app.view === 'group_waiting' && !app.systemSettings?.hideGroupChallenge}
       />
 
       {/* 9. Public Profile Modal */}
@@ -982,17 +982,19 @@ export const GlobalOverlays: React.FC = () => {
       />
 
       {/* 10. Real-time Central Room Invite Modal */}
-      <RoomInviteModal
-        invite={app.incomingRoomInvite}
-        onAccept={app.handleAcceptRoomInvite}
-        onDecline={app.handleDeclineRoomInvite}
-        currentPlayer={{
-          id: app.playerId,
-          name: app.playerName,
-          username: app.playerUsername,
-          uniquePlayerId: app.uniquePlayerId
-        }}
-      />
+      {!app.systemSettings?.hideGroupChallenge && (
+        <RoomInviteModal
+          invite={app.incomingRoomInvite}
+          onAccept={app.handleAcceptRoomInvite}
+          onDecline={app.handleDeclineRoomInvite}
+          currentPlayer={{
+            id: app.playerId,
+            name: app.playerName,
+            username: app.playerUsername,
+            uniquePlayerId: app.uniquePlayerId
+          }}
+        />
+      )}
 
       {/* 11. What's New Updates Modal (auto once per update, replayable from Settings) */}
       <WhatsNewModal
