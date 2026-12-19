@@ -235,6 +235,7 @@ describe('SYNC Round Reveal state machine', () => {
     const rs = room().playersProgress.__roundState;
     assert.equal(rs.phase, 'REVEAL');
     assert.equal(rs.questionIndex, 0);
+    assert.equal((rs.revealEndsAt || 0) - (rs.revealStartedAt || 0), 20_000);
     assert.equal(rs.correctSummary.correctText, 'أَحَدٌ');
     assert.equal(rs.results.length, 2);
     assert.equal(rs.results[0].id, 1);

@@ -1,7 +1,7 @@
 import { choiceCorrectText, questionKind, surahAnswerLists } from './answerJudge.js';
 import { isWhoAmIRoom } from './roomRanking.js';
 
-export const REVEAL_DURATION_MS = 10_000;
+export const REVEAL_DURATION_MS = 20_000;
 
 export type RoundPhase = 'QUESTION' | 'REVEAL';
 

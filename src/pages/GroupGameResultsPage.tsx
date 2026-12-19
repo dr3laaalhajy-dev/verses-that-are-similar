@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RotateCcw, Home } from 'lucide-react';
 import { View } from '../types/challenges';
@@ -538,14 +539,19 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Live Reactions in Group Game Results / Waiting Screen */}
-      {room && (
-        <LiveReactionsOverlay
-          roomId={room.id}
-          playerId={playerUsername || playerName || undefined}
-          playerName={playerName || undefined}
-          incomingReaction={room.lastReaction || room.playersProgress?.__lastReaction}
-        />
+      {/* Live Reactions: floating green button in the corner (same as waiting room & challenge) */}
+      {room && typeof document !== 'undefined' && createPortal(
+        <div data-results-reactions className="fixed left-4 z-40" style={{ bottom: 'calc(4.75rem + env(safe-area-inset-bottom))' }}>
+          <LiveReactionsOverlay
+            roomId={room.id}
+            playerId={playerUsername || playerName || undefined}
+            playerName={playerName || undefined}
+            incomingReaction={room.lastReaction || room.playersProgress?.__lastReaction}
+            variant="fab"
+            align="left"
+          />
+        </div>,
+        document.body
       )}
     </motion.div>
   );

@@ -54,6 +54,14 @@ describe('group challenges: the card is unchanged', () => {
     assert.match(t, /لاعب2 \(أنت\)/);
     assert.doesNotMatch(t, /التحديات التي تضم أكثر من 5 لاعبين/);
     assert.match(t, /زر-التحكم/); // play again / home buttons still rendered under the ranking
+    // Numeric rank badges: 1 large gold, 2 medium silver, 3 smaller bronze, 4+ uniform smaller neutral
+    const rawHtml = renderToStaticMarkup(React.createElement(GroupResultsBoard, { mode: 'race', players: racePlayers(6), questionCount: 10, isEligibleForBonus: true, isMe: () => false } as any));
+    assert.match(rawHtml, /data-rank="1"[^>]*text-2xl[^>]*>1</);
+    assert.match(rawHtml, /data-rank="2"[^>]*text-lg[^>]*>2</);
+    assert.match(rawHtml, /data-rank="3"[^>]*text-base[^>]*>3</);
+    assert.match(rawHtml, /data-rank="4"[^>]*text-xs[^>]*>4</);
+    assert.match(rawHtml, /data-rank="5"[^>]*text-xs[^>]*>5</);
+    assert.match(rawHtml, /data-rank="6"[^>]*text-xs[^>]*>6</);
   });
 
   test('5 players or fewer: cup only, no bonus, the anti-farming notice', () => {
