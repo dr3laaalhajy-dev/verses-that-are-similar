@@ -578,7 +578,7 @@ export function SettingsMenu(p: SettingsMenuProps) {
           bg="#dcfce7"
           color="#166534"
           text="إظهار حالة متصل الآن"
-          sub={showOnlineStatus ? 'يظهر للأصدقاء أنك متواجد الآن' : 'حالة التواجد مخفية عن الأصدقاء'}
+          sub={showOnlineStatus ? 'يظهر للأصدقاء أنك متواجد الآن وتتمكن من رؤية حالتهم' : 'تظهر للجميع كغير متصل دائماً — لا تصلك دعوات الغرف ولا ترى حالة الأصدقاء'}
           checked={showOnlineStatus}
           onToggle={p.onToggleShowOnlineStatus}
         />

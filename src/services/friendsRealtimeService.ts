@@ -37,7 +37,7 @@ export interface PlayerPresenceData {
   onlineAt: string;
 }
 
-class FriendsRealtimeService {
+export class FriendsRealtimeService {
   private presenceChannel: RealtimeChannel | null = null;
   private inviteChannels: Map<string, RealtimeChannel> = new Map();
   private onlineIdentities: Set<string> = new Set();
@@ -163,6 +163,10 @@ class FriendsRealtimeService {
       }
       this.presenceChannel = null;
       this.isTracking = false;
+    }
+    if (this.onlineIdentities.size > 0) {
+      this.onlineIdentities = new Set();
+      this.notifyPresenceListeners();
     }
   }
 

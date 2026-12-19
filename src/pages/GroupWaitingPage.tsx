@@ -16,6 +16,7 @@ import { joinRoomChannel } from '../lib/roomChannel';
 import { GroupGuideButton } from '../components/GroupGuideModal';
 import { useApp, toast } from '../contexts/AppContext';
 import { withoutBlocked } from '../lib/playerBlocks';
+import { shouldBroadcastPresence } from '../lib/userPreferences';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
 import { appConfirm } from '../lib/appDialog';
 
@@ -602,7 +603,9 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
   const participantsIds = activeParticipants.map((p: any) => String(p?.id || ''));
 
   // Blocked players are never offered (the server refuses the invite too).
+  const canSeePresence = shouldBroadcastPresence(app?.librarySettings);
   const onlineFriends = withoutBlocked(friendsList, app?.blockedPlayers || []).filter(f => {
+    if (!canSeePresence) return false;
     const isOnline = friendsRealtimeService.isPlayerOnline(f);
     const fName = (f.name || '').trim().toLowerCase();
     const fUser = (f.username || '').trim().toLowerCase().replace(/^@+/, '');
@@ -805,8 +808,10 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
                   <p className="text-xs text-[#78716c]">جاري البحث عن الأصدقاء المتصلين...</p>
                 </div>
               ) : onlineFriends.length === 0 ? (
-                <div className="py-3 text-center text-xs text-[#78716c] dark:text-regalGold-300/75">
-                  لا يوجد أصدقاء متصلون حالياً
+                <div className="py-3 px-3 text-center text-xs text-[#78716c] dark:text-regalGold-300/75">
+                  {canSeePresence
+                    ? 'لا يوجد أصدقاء متصلون حالياً'
+                    : 'حالة الاتصال مخفية من الإعدادات — فعّل «إظهار حالة متصل الآن» لرؤية أصدقائك ودعوتهم'}
                 </div>
               ) : (
                 <div className="max-h-56 overflow-y-auto">
