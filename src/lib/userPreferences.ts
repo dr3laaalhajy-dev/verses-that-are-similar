@@ -26,6 +26,8 @@ export interface UserPreferences {
   notificationsEnabled: boolean;
   adhkarNotifications: boolean;
   occasionsNotifications: boolean;
+  streakNotifications: boolean;
+  friendNotifications: boolean;
   appRating?: number;
   appRatingNote?: string;
   [key: string]: unknown;
@@ -42,6 +44,8 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   notificationsEnabled: true,
   adhkarNotifications: true,
   occasionsNotifications: true,
+  streakNotifications: true,
+  friendNotifications: true,
 };
 
 export const FONT_SIZE_LABELS: { id: FontSizeOption; label: string; previewPx: string }[] = [
@@ -150,6 +154,8 @@ export function normalizeUserPreferences(raw: unknown): UserPreferences {
     notificationsEnabled: obj.notificationsEnabled !== false,
     adhkarNotifications: obj.adhkarNotifications !== false,
     occasionsNotifications: obj.occasionsNotifications !== false,
+    streakNotifications: obj.streakNotifications !== false,
+    friendNotifications: obj.friendNotifications !== false,
     ...(typeof obj.appRating === 'number' && obj.appRating >= 1 && obj.appRating <= 5
       ? { appRating: Math.round(obj.appRating) }
       : {}),
@@ -220,6 +226,18 @@ export function shouldSendOccasionsNotifications(
   prefs: Partial<Pick<UserPreferences, 'notificationsEnabled' | 'occasionsNotifications'>> | null | undefined
 ): boolean {
   return prefs?.notificationsEnabled !== false && prefs?.occasionsNotifications !== false;
+}
+
+export function shouldSendStreakNotifications(
+  prefs: Partial<Pick<UserPreferences, 'notificationsEnabled' | 'streakNotifications'>> | null | undefined
+): boolean {
+  return prefs?.notificationsEnabled !== false && prefs?.streakNotifications !== false;
+}
+
+export function shouldSendFriendNotifications(
+  prefs: Partial<Pick<UserPreferences, 'notificationsEnabled' | 'friendNotifications'>> | null | undefined
+): boolean {
+  return prefs?.notificationsEnabled !== false && prefs?.friendNotifications !== false;
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {

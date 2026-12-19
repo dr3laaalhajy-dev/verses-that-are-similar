@@ -10,6 +10,10 @@ import { isValidAvatarId } from './_lib/avatars.js';
 import { decideKhatmaPages, khatmaSummary, utcDay, type KhatmaRow } from './_lib/khatma.js';
 import { SAFETY_ACTIONS, handleSafetyAction, isBlockedBetween, MSG as SAFETY_MSG } from './_lib/playerSafety.js';
 import { getPendingDeletion, getPendingDeletionPlayerIds } from './_lib/scheduledDeletion.js';
+import {
+  notifyFriendRequestAccepted,
+  notifyFriendRequestReceived,
+} from './_lib/friendNotifications.js';
 
 // Actions that act on behalf of a player (REQUIRE_PLAYER_TOKEN on): the acting player comes from
 // the token and these fields (naming the actor, never the other player) must match it.
@@ -393,6 +397,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               .eq('id', existing.id)
               .select()
               .single();
+            await notifyFriendRequestAccepted(requester, target);
             return res.status(200).json({ success: true, message: 'تم قبول طلب الصداقة المتبادل', status: 'ACCEPTED', friendship: accepted });
           }
           return res.status(200).json({ success: true, message: 'تم إرسال الطلب مسبقاً', status: 'PENDING_SENT' });
@@ -411,6 +416,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .select()
           .single();
 
+        await notifyFriendRequestReceived(requester, target);
         return res.status(200).json({ success: true, message: 'تم إرسال طلب الصداقة بنجاح', status: 'PENDING_SENT', friendship: updated });
       }
 
@@ -428,6 +434,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         console.error('[Friends] Send request error:', error.message);
         return res.status(500).json({ error: 'فشل إرسال طلب الصداقة' });
       }
+
+      await notifyFriendRequestReceived(requester, target);
 
       return res.status(200).json({
         success: true,
@@ -478,6 +486,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .eq('id', friendshipRecord.id)
           .select()
           .single();
+        const origRequesterId = friendshipRecord.user_id || friendshipRecord.requesterId;
+        const origRequester = origRequesterId ? await resolvePlayer(origRequesterId).catch(() => null) : null;
+        if (origRequester) {
+          await notifyFriendRequestAccepted(viewer, origRequester);
+        }
         return res.status(200).json({ success: true, message: 'تم قبول طلب الصداقة', status: 'ACCEPTED', friendship: updated });
       } else {
         await supabaseAdmin

@@ -43,7 +43,9 @@ import {
   shouldBroadcastPresence,
   shouldShowDailyAyah,
   shouldSendAdhkarNotifications,
+  shouldSendFriendNotifications,
   shouldSendOccasionsNotifications,
+  shouldSendStreakNotifications,
   type FontSizeOption,
   type UserPreferences,
 } from '../../lib/userPreferences';
@@ -1278,8 +1280,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onToggle={handleNotificationsToggle}
               adhkarEnabled={shouldSendAdhkarNotifications(prefs)}
               occasionsEnabled={shouldSendOccasionsNotifications(prefs)}
+              streakEnabled={shouldSendStreakNotifications(prefs)}
+              friendsEnabled={shouldSendFriendNotifications(prefs)}
               onToggleAdhkar={() => updatePreference({ adhkarNotifications: prefs.adhkarNotifications === false })}
               onToggleOccasions={() => updatePreference({ occasionsNotifications: prefs.occasionsNotifications === false })}
+              onToggleStreak={() => updatePreference({ streakNotifications: prefs.streakNotifications === false })}
+              onToggleFriends={() => updatePreference({ friendNotifications: prefs.friendNotifications === false })}
             />
           </SettingsSubPage>
         )}
