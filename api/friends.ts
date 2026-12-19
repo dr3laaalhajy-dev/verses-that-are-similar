@@ -14,6 +14,7 @@ import {
   notifyFriendRequestAccepted,
   notifyFriendRequestReceived,
 } from './_lib/friendNotifications.js';
+import { getHiddenPresencePlayerIds } from './_lib/notificationPrefs.js';
 
 // Actions that act on behalf of a player (REQUIRE_PLAYER_TOKEN on): the acting player comes from
 // the token and these fields (naming the actor, never the other player) must match it.
@@ -345,8 +346,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
 
+      const hiddenPresenceIds = await getHiddenPresencePlayerIds(supabaseAdmin).catch(() => new Set<number>());
       const results = (players || []).map(p => ({
         ...p,
+        hideOnlineStatus: hiddenPresenceIds.has(Number(p.id)),
         status: friendshipMap.get(p.id) || 'NONE'
       }));
 
@@ -593,6 +596,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const seenFriendIds = new Set<number>();
       const staleFriendshipIds: Array<string | number> = [];
       const pendingDeletionIds = await getPendingDeletionPlayerIds(supabaseAdmin);
+      const hiddenPresenceIds = await getHiddenPresencePlayerIds(supabaseAdmin).catch(() => new Set<number>());
 
       for (const f of (friendships || [])) {
         const reqId = Number(f.user_id || f.requesterId);
@@ -619,6 +623,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             seenFriendIds.add(friendData.id);
             friends.push({
               ...friendData,
+              hideOnlineStatus: hiddenPresenceIds.has(Number(friendData.id)),
               friendshipId: f.id,
               since: f.createdAt || f.created_at
             });

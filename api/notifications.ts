@@ -10,7 +10,7 @@ import {
   getBroadcastReadSetForPlayer,
   markNotificationIdsReadForPlayer,
 } from './_lib/notificationReads.js';
-import { savePlayerNotificationPrefs } from './_lib/notificationPrefs.js';
+import { savePlayerNotificationPrefs, savePlayerPresencePref } from './_lib/notificationPrefs.js';
 import { purgeExpiredPendingDeletions } from './_lib/scheduledDeletion.js';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
 import { authenticateAdminRequest } from './_lib/adminAuth.js';
@@ -232,6 +232,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         occasionsNotifications,
         streakNotifications,
         friendNotifications,
+        showOnlineStatus,
       } = req.body || {};
       if (!isEmptyClaim(playerId) && !identifierMatchesPlayer(playerId, tokenPlayer)) {
         return res.status(403).json({ code: 'FORBIDDEN' });
@@ -248,6 +249,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           },
           supabase
         );
+        if (typeof showOnlineStatus === 'boolean') {
+          await savePlayerPresencePref(Number(tokenPlayer.id), showOnlineStatus, supabase);
+        }
         return res.status(200).json({ success: true });
       } catch (err: any) {
         return res.status(500).json({ error: 'فشل حفظ تفضيلات التنبيهات', details: err?.message });

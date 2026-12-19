@@ -43,6 +43,9 @@ export class FriendsRealtimeService {
   private onlineIdentities: Set<string> = new Set();
   private presenceListeners: Set<(onlineKeys: Set<string>) => void> = new Set();
   private isTracking = false;
+  private presenceSeq = 0;
+  private isPresenceStopped = false;
+  private presenceOpPromise: Promise<void> = Promise.resolve();
   // Callback registered by the current subscriber — replaced on every subscribeToInvites() call
   private inviteCallback: ((invite: RoomInvitePayload) => void) | null = null;
   private currentIdentifiers: Set<string> = new Set();
@@ -66,6 +69,57 @@ export class FriendsRealtimeService {
     return clean;
   }
 
+  private syncOnlineIdentitiesFromChannel(channel: RealtimeChannel | null) {
+    const state = channel?.presenceState?.() || {};
+    const onlineSet = new Set<string>();
+
+    Object.entries(state).forEach(([key, presences]) => {
+      if (key) onlineSet.add(String(key).toLowerCase());
+      if (Array.isArray(presences)) {
+        presences.forEach((p: any) => {
+          if (p.uniquePlayerId) onlineSet.add(String(p.uniquePlayerId).toLowerCase());
+          if (p.username) onlineSet.add(String(p.username).toLowerCase().replace(/^@+/, ''));
+          if (p.name) onlineSet.add(String(p.name).toLowerCase());
+        });
+      }
+    });
+
+    this.onlineIdentities = onlineSet;
+  }
+
+  private async teardownAllPresenceChannels() {
+    const toRemove = new Set<RealtimeChannel>();
+    if (this.presenceChannel) {
+      toRemove.add(this.presenceChannel);
+    }
+    try {
+      const existing = typeof (supabase as any).getChannels === 'function' ? (supabase as any).getChannels() : [];
+      if (Array.isArray(existing)) {
+        for (const ch of existing) {
+          if (ch?.topic === 'realtime:presence:online-players' || ch?.topic === 'presence:online-players') {
+            toRemove.add(ch);
+          }
+        }
+      }
+    } catch {}
+
+    this.presenceChannel = null;
+    this.isTracking = false;
+
+    for (const ch of toRemove) {
+      try {
+        await (ch as any).untrack?.();
+      } catch (e) {
+        console.warn('Error untracking presence channel:', e);
+      }
+      try {
+        await supabase.removeChannel(ch);
+      } catch (e) {
+        console.warn('Error removing presence channel:', e);
+      }
+    }
+  }
+
   /**
    * Initializes Presence tracking for the current player.
    */
@@ -78,73 +132,73 @@ export class FriendsRealtimeService {
     const rawKey = (player.uniquePlayerId || player.username || player.name || '').trim();
     if (!rawKey) return;
 
-    if (this.presenceChannel) {
-      try {
-        supabase.removeChannel(this.presenceChannel);
-      } catch (e) {
-        console.warn('Error removing old presence channel:', e);
-      }
-    }
+    const seq = ++this.presenceSeq;
+    this.isPresenceStopped = false;
 
-    const channelName = 'presence:online-players';
-    this.presenceChannel = supabase.channel(channelName, {
-      config: {
-        presence: {
-          key: rawKey
-        }
-      }
-    });
+    this.presenceOpPromise = this.presenceOpPromise
+      .catch(() => {})
+      .then(async () => {
+        if (seq !== this.presenceSeq || this.isPresenceStopped) return;
+        await this.teardownAllPresenceChannels();
+        if (seq !== this.presenceSeq || this.isPresenceStopped) return;
 
-    this.presenceChannel
-      .on('presence', { event: 'sync' }, () => {
-        const state = this.presenceChannel?.presenceState() || {};
-        const onlineSet = new Set<string>();
-
-        Object.entries(state).forEach(([key, presences]) => {
-          onlineSet.add(key.toLowerCase());
-          if (Array.isArray(presences)) {
-            presences.forEach((p: any) => {
-              if (p.uniquePlayerId) onlineSet.add(String(p.uniquePlayerId).toLowerCase());
-              if (p.username) onlineSet.add(String(p.username).toLowerCase().replace(/^@+/, ''));
-              if (p.name) onlineSet.add(String(p.name).toLowerCase());
-            });
+        const channelName = 'presence:online-players';
+        const ch = supabase.channel(channelName, {
+          config: {
+            presence: {
+              key: rawKey
+            }
           }
         });
+        this.presenceChannel = ch;
 
-        this.onlineIdentities = onlineSet;
-        this.notifyPresenceListeners();
-      })
-      .on('presence', { event: 'join' }, ({ newPresences }) => {
-        if (Array.isArray(newPresences)) {
-          newPresences.forEach((p: any) => {
-            if (p.uniquePlayerId) this.onlineIdentities.add(String(p.uniquePlayerId).toLowerCase());
-            if (p.username) this.onlineIdentities.add(String(p.username).toLowerCase().replace(/^@+/, ''));
-            if (p.name) this.onlineIdentities.add(String(p.name).toLowerCase());
+        ch
+          .on('presence', { event: 'sync' }, () => {
+            if (this.presenceChannel !== ch || this.isPresenceStopped) return;
+            this.syncOnlineIdentitiesFromChannel(ch);
+            this.notifyPresenceListeners();
+          })
+          .on('presence', { event: 'join' }, ({ key, newPresences }) => {
+            if (this.presenceChannel !== ch || this.isPresenceStopped) return;
+            if (key) this.onlineIdentities.add(String(key).toLowerCase());
+            if (Array.isArray(newPresences)) {
+              newPresences.forEach((p: any) => {
+                if (p.uniquePlayerId) this.onlineIdentities.add(String(p.uniquePlayerId).toLowerCase());
+                if (p.username) this.onlineIdentities.add(String(p.username).toLowerCase().replace(/^@+/, ''));
+                if (p.name) this.onlineIdentities.add(String(p.name).toLowerCase());
+              });
+            }
+            this.notifyPresenceListeners();
+          })
+          .on('presence', { event: 'leave' }, ({ key, leftPresences }) => {
+            if (this.presenceChannel !== ch || this.isPresenceStopped) return;
+            if (key) this.onlineIdentities.delete(String(key).toLowerCase());
+            if (Array.isArray(leftPresences)) {
+              leftPresences.forEach((p: any) => {
+                if (p.uniquePlayerId) this.onlineIdentities.delete(String(p.uniquePlayerId).toLowerCase());
+                if (p.username) this.onlineIdentities.delete(String(p.username).toLowerCase().replace(/^@+/, ''));
+                if (p.name) this.onlineIdentities.delete(String(p.name).toLowerCase());
+              });
+            }
+            this.notifyPresenceListeners();
+          })
+          .subscribe(async (status) => {
+            if (status === 'SUBSCRIBED') {
+              if (seq !== this.presenceSeq || this.isPresenceStopped || this.presenceChannel !== ch) {
+                try { await (ch as any).untrack?.(); } catch {}
+                try { await supabase.removeChannel(ch); } catch {}
+                return;
+              }
+              this.isTracking = true;
+              await ch.track({
+                uniquePlayerId: player.uniquePlayerId,
+                username: player.username,
+                name: player.name,
+                activeFrame: player.activeFrame,
+                onlineAt: new Date().toISOString()
+              });
+            }
           });
-          this.notifyPresenceListeners();
-        }
-      })
-      .on('presence', { event: 'leave' }, ({ leftPresences }) => {
-        if (Array.isArray(leftPresences)) {
-          leftPresences.forEach((p: any) => {
-            if (p.uniquePlayerId) this.onlineIdentities.delete(String(p.uniquePlayerId).toLowerCase());
-            if (p.username) this.onlineIdentities.delete(String(p.username).toLowerCase().replace(/^@+/, ''));
-            if (p.name) this.onlineIdentities.delete(String(p.name).toLowerCase());
-          });
-          this.notifyPresenceListeners();
-        }
-      })
-      .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') {
-          this.isTracking = true;
-          await this.presenceChannel?.track({
-            uniquePlayerId: player.uniquePlayerId,
-            username: player.username,
-            name: player.name,
-            activeFrame: player.activeFrame,
-            onlineAt: new Date().toISOString()
-          });
-        }
       });
   }
 
@@ -152,22 +206,18 @@ export class FriendsRealtimeService {
    * Stop presence tracking
    */
   public stopPresence() {
-    if (this.presenceChannel) {
-      try {
-        if (this.isTracking) {
-          this.presenceChannel.untrack();
-        }
-        supabase.removeChannel(this.presenceChannel);
-      } catch (e) {
-        console.warn('Error removing presence channel:', e);
-      }
-      this.presenceChannel = null;
-      this.isTracking = false;
-    }
+    this.presenceSeq += 1;
+    this.isPresenceStopped = true;
+    this.isTracking = false;
+
     if (this.onlineIdentities.size > 0) {
       this.onlineIdentities = new Set();
       this.notifyPresenceListeners();
     }
+
+    this.presenceOpPromise = this.presenceOpPromise
+      .catch(() => {})
+      .then(() => this.teardownAllPresenceChannels());
   }
 
   /**

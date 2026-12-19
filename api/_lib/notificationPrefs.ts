@@ -3,6 +3,7 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 const FALLBACK_PREFS_ROW_ID = 8;
 const MAX_FALLBACK_PREFS_ENTRIES = 1000;
 const FALLBACK_TOKENS_ROW_ID = 7;
+const FALLBACK_PRESENCE_ROW_ID = 9;
 
 export type NotificationPreferenceCategory = 'adhkar' | 'occasions' | 'streak' | 'friends' | 'all';
 
@@ -245,4 +246,115 @@ export async function filterTokensByNotificationPreference(
 
   if (excludedTokens.size === 0) return [...tokens];
   return tokens.filter((t) => !excludedTokens.has(t));
+}
+
+async function readFallbackHiddenPresenceIds(db: any = supabaseAdmin): Promise<number[]> {
+  try {
+    const { data, error } = await db
+      .from('system_settings')
+      .select('*')
+      .eq('id', FALLBACK_PRESENCE_ROW_ID)
+      .maybeSingle();
+    if (error || !data) return [];
+    const list =
+      data?.version_control?.hiddenPresencePlayerIds ??
+      data?.versionControl?.hiddenPresencePlayerIds;
+    return Array.isArray(list) ? list.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeFallbackHiddenPresenceIds(ids: number[], db: any = supabaseAdmin): Promise<void> {
+  const payload = { hiddenPresencePlayerIds: ids.slice(0, MAX_FALLBACK_PREFS_ENTRIES) };
+  const nowIso = new Date().toISOString();
+
+  const { error } = await db.from('system_settings').upsert(
+    {
+      id: FALLBACK_PRESENCE_ROW_ID,
+      version_control: payload,
+      versionControl: payload,
+      updated_at: nowIso,
+    },
+    { onConflict: 'id' }
+  );
+
+  if (error && isMissingTableOrColErr(error)) {
+    await db.from('system_settings').upsert(
+      {
+        id: FALLBACK_PRESENCE_ROW_ID,
+        version_control: payload,
+        updated_at: nowIso,
+      },
+      { onConflict: 'id' }
+    );
+  }
+}
+
+export async function savePlayerPresencePref(
+  playerId: number,
+  presenceEnabled: boolean,
+  db: any = supabaseAdmin
+): Promise<void> {
+  const numericId = Number(playerId);
+  if (!Number.isSafeInteger(numericId) || numericId <= 0) return;
+
+  const cleanEnabled = presenceEnabled !== false;
+  let useFallback = false;
+
+  try {
+    const { error } = await db
+      .from('player_notification_prefs')
+      .upsert(
+        {
+          player_id: numericId,
+          presence_enabled: cleanEnabled,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'player_id' }
+      );
+    if (!error) return;
+    if (isMissingTableOrColErr(error)) useFallback = true;
+  } catch {
+    useFallback = true;
+  }
+
+  if (!useFallback) return;
+
+  const existing = await readFallbackHiddenPresenceIds(db);
+  const filtered = existing.filter((id) => id !== numericId);
+  if (!cleanEnabled) {
+    filtered.unshift(numericId);
+  }
+  await writeFallbackHiddenPresenceIds(filtered, db);
+}
+
+export async function getHiddenPresencePlayerIds(db: any = supabaseAdmin): Promise<Set<number>> {
+  const hidden = new Set<number>();
+  let useFallback = false;
+
+  try {
+    const { data, error } = await db
+      .from('player_notification_prefs')
+      .select('player_id')
+      .eq('presence_enabled', false);
+
+    if (!error && Array.isArray(data)) {
+      for (const row of data) {
+        const id = Number(row?.player_id);
+        if (Number.isSafeInteger(id) && id > 0) hidden.add(id);
+      }
+      return hidden;
+    }
+    if (isMissingTableOrColErr(error)) useFallback = true;
+  } catch {
+    useFallback = true;
+  }
+
+  if (useFallback) {
+    const ids = await readFallbackHiddenPresenceIds(db);
+    for (const id of ids) hidden.add(id);
+  }
+
+  return hidden;
 }

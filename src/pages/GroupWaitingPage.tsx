@@ -605,7 +605,7 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
   // Blocked players are never offered (the server refuses the invite too).
   const canSeePresence = shouldBroadcastPresence(app?.librarySettings);
   const onlineFriends = withoutBlocked(friendsList, app?.blockedPlayers || []).filter(f => {
-    if (!canSeePresence) return false;
+    if (!canSeePresence || f?.hideOnlineStatus) return false;
     const isOnline = friendsRealtimeService.isPlayerOnline(f);
     const fName = (f.name || '').trim().toLowerCase();
     const fUser = (f.username || '').trim().toLowerCase().replace(/^@+/, '');

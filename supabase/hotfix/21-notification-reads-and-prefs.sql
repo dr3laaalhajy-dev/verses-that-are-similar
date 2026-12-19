@@ -33,12 +33,14 @@ CREATE TABLE IF NOT EXISTS public.player_notification_prefs (
   occasions_enabled      boolean     NOT NULL DEFAULT true,
   streak_enabled         boolean     NOT NULL DEFAULT true,
   friends_enabled        boolean     NOT NULL DEFAULT true,
+  presence_enabled       boolean     NOT NULL DEFAULT true,
   updated_at             timestamptz NOT NULL DEFAULT now()
 );
 
 ALTER TABLE public.player_notification_prefs
-  ADD COLUMN IF NOT EXISTS streak_enabled  boolean NOT NULL DEFAULT true,
-  ADD COLUMN IF NOT EXISTS friends_enabled boolean NOT NULL DEFAULT true;
+  ADD COLUMN IF NOT EXISTS streak_enabled   boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS friends_enabled  boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS presence_enabled boolean NOT NULL DEFAULT true;
 
 ALTER TABLE public.player_notification_prefs ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.player_notification_prefs FROM PUBLIC;

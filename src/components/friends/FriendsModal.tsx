@@ -69,7 +69,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
       // Requirement 3: Update local friend state without calling API
       setFriendsList(prev =>
         prev.map(f => {
-          const isOnline = friendsRealtimeService.isPlayerOnline(f);
+          const isOnline = !f.hideOnlineStatus && friendsRealtimeService.isPlayerOnline(f);
           return f.isOnline !== isOnline ? { ...f, isOnline } : f;
         })
       );
@@ -80,7 +80,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   }, []);
 
   const isPlayerOnline = (player: any) => {
-    if (!canSeePresence) return false;
+    if (!canSeePresence || player?.hideOnlineStatus) return false;
     if (player && typeof player.isOnline === 'boolean') {
       return player.isOnline;
     }
@@ -137,7 +137,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
         const data = await res.json();
         const incomingFriends = (data.friends || []).map((f: any) => ({
           ...f,
-          isOnline: friendsRealtimeService.isPlayerOnline(f)
+          isOnline: !f.hideOnlineStatus && friendsRealtimeService.isPlayerOnline(f)
         }));
         setFriendsList(incomingFriends);
         const inc = data.incomingRequests || [];

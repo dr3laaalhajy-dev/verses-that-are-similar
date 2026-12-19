@@ -2075,6 +2075,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const occasionsEnabled = shouldSendOccasionsNotifications(normalized);
     const streakEnabled = shouldSendStreakNotifications(normalized);
     const friendsEnabled = shouldSendFriendNotifications(normalized);
+    const presenceEnabled = shouldBroadcastPresence(normalized);
 
     void syncScheduledIslamicNotifications({
       enabled: overallEnabled,
@@ -2084,7 +2085,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     if (playerId) {
-      const syncKey = `${String(playerId)}:${overallEnabled}:${adhkarEnabled}:${occasionsEnabled}:${streakEnabled}:${friendsEnabled}`;
+      const syncKey = `${String(playerId)}:${overallEnabled}:${adhkarEnabled}:${occasionsEnabled}:${streakEnabled}:${friendsEnabled}:${presenceEnabled}`;
       if (lastSyncedNotifPrefsRef.current !== syncKey) {
         lastSyncedNotifPrefsRef.current = syncKey;
         fetch('/api/notifications?action=sync-preferences', {
@@ -2097,6 +2098,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             occasionsNotifications: occasionsEnabled,
             streakNotifications: streakEnabled,
             friendNotifications: friendsEnabled,
+            showOnlineStatus: presenceEnabled,
           }),
         }).catch(() => {});
       }
