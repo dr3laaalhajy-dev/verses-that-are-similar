@@ -389,6 +389,9 @@ describe('RoundRevealCard UI renders Arabic round reveal safely', () => {
     assert.match(html, /الأسرع/);
     assert.match(html, /المجموع: 1/);
     assert.match(html, /الانتقال للسؤال التالي الآن/);
+    assert.match(html, /rounded-\[18px\]/);
+    assert.match(html, /data-rank="1"/);
+    assert.doesNotMatch(html, /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
 
     const guestHtml = renderToStaticMarkup(
       React.createElement(RoundRevealCard, {
