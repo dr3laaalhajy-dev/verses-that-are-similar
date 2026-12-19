@@ -9,6 +9,7 @@ import {
 import { supabase } from '../../services/supabase';
 import { defaultChallenges } from '../../data/defaultChallenges';
 import { isAdminGrantNotificationText, maskAdminGrantCodeInBody } from '../../lib/adminInviteMessage';
+import { appAlert, appConfirm } from '../../lib/appDialog';
 
 export interface RegisteredUser {
   id: string | number;
@@ -611,14 +612,26 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
         text: 'تم تعديل الإشعار وبث التحديث لحظياً لجميع المستخدمين بنجاح.'
       });
     } catch (err: any) {
-      alert('فشل حفظ التعديلات: ' + (err?.message || 'خطأ غير معروف'));
+      await appAlert('فشل حفظ التعديلات: ' + (err?.message || 'خطأ غير معروف'), {
+        title: 'تعذّر حفظ التعديلات',
+        tone: 'danger',
+      });
     } finally {
       setIsUpdating(false);
     }
   };
 
   const handleDelete = async (item: NotificationHistoryItem) => {
-    if (!window.confirm(`هل أنت متأكد من حذف التنبيه: "${item.title}"؟\nسيتم حذفه وبث أمر إزالته فوراً من نوافذ جميع المستخدمين دون تحديث الصفحة.`)) {
+    const confirmed = await appConfirm(
+      `هل أنت متأكد من حذف التنبيه: "${item.title}"؟\nسيتم حذفه وبث أمر إزالته فوراً من نوافذ جميع المستخدمين دون تحديث الصفحة.`,
+      {
+        title: 'تأكيد حذف التنبيه',
+        tone: 'danger',
+        confirmLabel: 'حذف التنبيه',
+        cancelLabel: 'إلغاء',
+      }
+    );
+    if (!confirmed) {
       return;
     }
 
@@ -663,7 +676,10 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
         text: 'تم حذف التنبيه وبث أمر إزالته فوراً من نوافذ جميع المستخدمين.'
       });
     } catch (err: any) {
-      alert('فشل حذف التنبيه: ' + (err?.message || 'خطأ غير معروف'));
+      await appAlert('فشل حذف التنبيه: ' + (err?.message || 'خطأ غير معروف'), {
+        title: 'تعذّر حذف التنبيه',
+        tone: 'danger',
+      });
     } finally {
       setDeletingId(null);
     }

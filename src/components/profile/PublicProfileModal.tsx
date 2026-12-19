@@ -14,6 +14,7 @@ import { badgeStreak, withShownStreak, withStreakColumnsFallback } from '../../u
 import { useApp } from '../../contexts/AppContext';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { BlockSheet, ReportSheet } from './PlayerSafetySheets';
+import { appConfirm } from '../../lib/appDialog';
 
 export interface PublicProfileModalProps {
   isOpen: boolean;
@@ -339,7 +340,13 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
   const handleRemoveFriend = async () => {
     if (!currentViewer || !profileData?.player) return;
-    if (!confirm('هل أنت متأكد من رغبتك في إزالة الصداقة؟')) return;
+    const confirmed = await appConfirm('هل أنت متأكد من رغبتك في إزالة الصداقة؟', {
+      title: 'إزالة الصداقة',
+      tone: 'danger',
+      confirmLabel: 'إزالة الصداقة',
+      cancelLabel: 'إلغاء',
+    });
+    if (!confirmed) return;
 
     setActionLoading(true);
     try {

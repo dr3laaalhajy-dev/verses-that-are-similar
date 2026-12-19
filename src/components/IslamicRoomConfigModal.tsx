@@ -58,27 +58,33 @@ const IslamicRoomConfigModal: React.FC<IslamicRoomConfigModalProps> = ({
 
   const modalContent = (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto"
+        onClick={onClose}
+      >
         <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 10 }}
+          initial={{ opacity: 0, scale: 0.96, y: 10 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 10 }}
-          className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 text-right p-5 sm:p-6"
+          exit={{ opacity: 0, scale: 0.96, y: 10 }}
+          onClick={(e) => e.stopPropagation()}
+          className="bg-white dark:bg-[#181D21] rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 text-right p-5 sm:p-6"
           dir="rtl"
         >
-          <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
+          <div className="flex items-center justify-between pb-4 mb-4 border-b-[0.5px] border-[#efeae0] dark:border-zinc-800">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-amber-500/10 flex items-center justify-center text-amber-600">
+              <div className="w-10 h-10 rounded-2xl bg-[#fef3c7] dark:bg-amber-950/40 border border-[#fde68a] dark:border-amber-700/40 flex items-center justify-center text-[#92400e] dark:text-amber-300 shrink-0">
                 <Sparkles className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-base sm:text-lg font-black text-slate-800">إعدادات المعلومات الإسلامية</h3>
-                <p className="text-xs text-slate-400 font-bold">خصص المجالات والمستويات والمواضيع المطلوبة</p>
+                <h3 className="text-base sm:text-lg font-bold text-[#1c1917] dark:text-zinc-100">إعدادات المعلومات الإسلامية</h3>
+                <p className="text-xs text-[#78716c] dark:text-zinc-400">خصص المجالات والمستويات والمواضيع المطلوبة</p>
               </div>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-all cursor-pointer"
+              aria-label="إغلاق"
+              className="w-8 h-8 rounded-full bg-[#faf8f2] dark:bg-zinc-800 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 text-[#57534e] dark:text-zinc-300 hover:bg-[#f1ece0] dark:hover:bg-zinc-700 flex items-center justify-center transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

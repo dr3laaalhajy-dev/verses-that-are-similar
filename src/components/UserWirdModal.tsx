@@ -206,36 +206,38 @@ export const UserWirdModal: React.FC<UserWirdModalProps> = ({
         onClick={onClose}
       >
         <motion.div
-          initial={{ scale: 0.92, opacity: 0, y: 20 }}
+          initial={{ scale: 0.96, opacity: 0, y: 12 }}
           animate={{ scale: 1, opacity: 1, y: 0 }}
-          exit={{ scale: 0.92, opacity: 0, y: 20 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+          exit={{ scale: 0.96, opacity: 0, y: 12 }}
+          transition={{ type: 'spring', damping: 28, stiffness: 360 }}
           onClick={(e) => e.stopPropagation()}
-          className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-7 shadow-2xl border border-slate-200 dark:border-slate-800 text-right"
+          className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-[#181D21] rounded-3xl p-5 sm:p-6 shadow-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 text-right"
           dir="rtl"
         >
           {/* Header */}
-          <div className="flex items-center justify-between pb-4 border-b border-slate-150 dark:border-slate-800">
+          <div className="flex items-center justify-between pb-4 border-b-[0.5px] border-[#efeae0] dark:border-zinc-800">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-emerald to-teal-700 text-brand-gold flex items-center justify-center shadow-md shadow-emerald-600/20 shrink-0">
-                <BookOpen className="w-5 h-5 text-brand-gold" />
+              <div className="w-11 h-11 rounded-2xl bg-[#ecfdf5] dark:bg-emerald-950/40 border border-[#a7f3d0] dark:border-emerald-700/40 text-[#065f46] dark:text-emerald-300 flex items-center justify-center shrink-0">
+                <BookOpen className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-lg sm:text-xl font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <h3 className="text-base sm:text-lg font-bold text-[#1c1917] dark:text-zinc-100 flex items-center gap-1.5">
                   <span>الورد القرآني المخصص</span>
-                  <Sparkles className="w-4 h-4 text-brand-gold" />
+                  <Sparkles className="w-4 h-4 text-[#b45309] dark:text-amber-400" />
                 </h3>
-                <p className="text-xs font-bold text-slate-400 dark:text-slate-500">
+                <p className="text-xs font-medium text-[#78716c] dark:text-zinc-400">
                   حدد مقدار قراءتك اليومية ووقت تذكيرك الذكي
                 </p>
               </div>
             </div>
 
             <button
+              type="button"
               onClick={onClose}
-              className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              aria-label="إغلاق"
+              className="w-8 h-8 rounded-full bg-[#faf8f2] dark:bg-zinc-800 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 text-[#57534e] dark:text-zinc-300 hover:bg-[#f1ece0] dark:hover:bg-zinc-700 flex items-center justify-center transition-colors cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
 
@@ -505,7 +507,7 @@ export const UserWirdModal: React.FC<UserWirdModalProps> = ({
                   type="button"
                   onClick={handleSave}
                   disabled={isSaving}
-                  className="w-full sm:flex-1 py-3 px-5 rounded-2xl bg-gradient-to-r from-brand-emerald to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-black text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="w-full sm:flex-1 py-2.5 px-5 rounded-xl bg-[#064e3b] hover:bg-[#065f46] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white font-bold text-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {isSaving ? (
                     <>
@@ -523,9 +525,9 @@ export const UserWirdModal: React.FC<UserWirdModalProps> = ({
                 <button
                   type="button"
                   onClick={handleStartReadingNow}
-                  className="w-full sm:w-auto py-3 px-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 text-slate-700 dark:text-slate-200 font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full sm:w-auto py-2.5 px-4 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 bg-[#f5f5f4] dark:bg-zinc-800 hover:bg-[#e7e5e4] dark:hover:bg-zinc-700 text-[#1c1917] dark:text-zinc-200 font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <BookOpen className="w-4 h-4 text-brand-gold" />
+                  <BookOpen className="w-4 h-4 text-[#064e3b] dark:text-emerald-400" />
                   <span>قراءة الورد الآن</span>
                 </button>
               </div>

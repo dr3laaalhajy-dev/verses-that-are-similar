@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { composeWhoAmIAnswer, parseWhoAmIAnswer, WHO_AM_I_NAME_REQUIRED_MESSAGE } from '../../lib/whoAmI';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
+import { appAlert } from '../../lib/appDialog';
 
 interface Category {
   id: string;
@@ -157,7 +158,7 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
     if (onNotify) {
       onNotify(msg, type);
     } else {
-      alert(msg);
+      void appAlert(msg, { tone: type === 'error' ? 'danger' : 'success' });
     }
   };
 

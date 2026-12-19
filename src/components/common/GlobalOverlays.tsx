@@ -686,40 +686,44 @@ export const GlobalOverlays: React.FC = () => {
       {/* Private Room Password Dialog */}
       <AnimatePresence>
         {!app.systemSettings?.hideGroupChallenge && app.privateRoomModal.isOpen && app.privateRoomModal.room && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto"
+            dir="rtl"
+            onClick={() => app.setPrivateRoomModal({ isOpen: false, room: null, password: '', error: undefined })}
+          >
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-white rounded-3xl p-6 md:p-8 shadow-2xl border border-orange-100 text-right space-y-5"
+              exit={{ opacity: 0, scale: 0.96, y: 10 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-[#181D21] rounded-3xl p-5 sm:p-6 shadow-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 text-right space-y-4"
             >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <button
-                  onClick={() => app.setPrivateRoomModal({ isOpen: false, room: null, password: '', error: undefined })}
-                  className="p-1.5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-                <div className="flex items-center gap-2">
-                  <div className="text-right">
-                    <h3 className="font-black text-slate-800 text-base md:text-lg">غرفة خاصة محمية</h3>
-                    <p className="text-[11px] text-slate-400 font-bold">{app.privateRoomModal.room.name || 'غرفة التحدي'}</p>
-                  </div>
-                  <div className="w-10 h-10 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center">
-                    <Lock className="w-5 h-5" />
-                  </div>
+              <button
+                type="button"
+                onClick={() => app.setPrivateRoomModal({ isOpen: false, room: null, password: '', error: undefined })}
+                aria-label="إغلاق"
+                className="w-8 h-8 rounded-full bg-[#faf8f2] dark:bg-zinc-800 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 text-[#57534e] dark:text-zinc-300 hover:bg-[#f1ece0] dark:hover:bg-zinc-700 flex items-center justify-center transition-colors cursor-pointer absolute top-4 left-4"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <div className="flex items-center gap-3 pl-10">
+                <div className="w-11 h-11 rounded-2xl bg-[#fef3c7] dark:bg-amber-950/40 border border-[#fde68a] dark:border-amber-700/40 text-[#92400e] dark:text-amber-300 flex items-center justify-center shrink-0">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-[#1c1917] dark:text-zinc-100 text-base sm:text-lg leading-snug">غرفة خاصة محمية</h3>
+                  <p className="text-xs text-[#78716c] dark:text-zinc-400">{app.privateRoomModal.room.name || 'غرفة التحدي'}</p>
                 </div>
               </div>
 
-              <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-100 space-y-1 text-xs text-slate-600 font-bold">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">المنشئ:</span>
-                  <span className="text-slate-800 font-black">{app.privateRoomModal.room.hostName}</span>
-                </div>
+              <div className="bg-[#faf8f2] dark:bg-zinc-900/60 p-3.5 rounded-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 text-xs flex items-center justify-between">
+                <span className="text-[#78716c] dark:text-zinc-400 font-medium">المنشئ</span>
+                <span className="text-[#1c1917] dark:text-zinc-100 font-bold">{app.privateRoomModal.room.hostName}</span>
               </div>
 
               <div className="space-y-2">
-                <label className="block text-xs font-black text-slate-700">
+                <label className="block text-xs font-bold text-[#1c1917] dark:text-zinc-200">
                   أدخل كلمة المرور للانضمام
                 </label>
                 <input
@@ -733,31 +737,33 @@ export const GlobalOverlays: React.FC = () => {
                     }
                   }}
                   placeholder="كلمة مرور الغرفة"
-                  className="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-orange-500 focus:outline-none text-slate-800 font-black text-sm text-center shadow-inner"
+                  className="w-full px-4 py-3 rounded-xl border border-[#e7e0cc] dark:border-zinc-700 bg-[#faf8f2] dark:bg-zinc-900 focus:bg-white dark:focus:bg-zinc-900 focus:border-[#064e3b] dark:focus:border-emerald-500 focus:outline-none text-[#1c1917] dark:text-zinc-100 font-bold text-sm text-center transition-colors"
                 />
                 {app.privateRoomModal.error && (
                   <motion.div
                     initial={{ opacity: 0, y: -4 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="flex items-center gap-1.5 text-xs font-bold text-red-500 justify-end"
+                    className="flex items-center gap-1.5 text-xs font-bold text-[#b91c1c] dark:text-red-400"
                   >
-                    <span>{app.privateRoomModal.error}</span>
                     <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{app.privateRoomModal.error}</span>
                   </motion.div>
                 )}
               </div>
 
-              <div className="flex items-center gap-3 pt-2">
+              <div className="flex items-center gap-2.5 pt-1">
                 <button
+                  type="button"
                   onClick={() => app.handleJoinV1(app.privateRoomModal.room.id, app.privateRoomModal.password)}
                   disabled={app.isJoiningRoom || !app.privateRoomModal.password.trim()}
-                  className="flex-1 py-3 bg-orange-500 text-white rounded-2xl font-black text-sm hover:bg-orange-600 transition-all shadow-md shadow-orange-500/20 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+                  className="flex-1 py-2.5 bg-[#064e3b] hover:bg-[#065f46] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white rounded-xl font-bold text-sm transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  {app.isJoiningRoom ? <Loader2 className="w-5 h-5 animate-spin" /> : 'تأكيد الانضمام'}
+                  {app.isJoiningRoom ? <Loader2 className="w-4 h-4 animate-spin" /> : 'تأكيد الانضمام'}
                 </button>
                 <button
+                  type="button"
                   onClick={() => app.setPrivateRoomModal({ isOpen: false, room: null, password: '', error: undefined })}
-                  className="px-5 py-3 bg-slate-100 text-slate-600 rounded-2xl font-bold text-sm hover:bg-slate-200 transition-colors cursor-pointer"
+                  className="px-5 py-2.5 bg-[#f5f5f4] hover:bg-[#e7e5e4] text-[#1c1917] border-[0.5px] border-[#e7e0cc] dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-zinc-700 rounded-xl font-bold text-sm transition-colors cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -835,37 +841,49 @@ export const GlobalOverlays: React.FC = () => {
       {/* Tafsir Modal */}
       <AnimatePresence>
         {app.showTafsirModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto"
+            dir="rtl"
+            onClick={() => app.setShowTafsirModal(false)}
+          >
             <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
+              initial={{ scale: 0.96, opacity: 0, y: 12 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white rounded-3xl p-6 md:p-10 shadow-2xl"
+              exit={{ scale: 0.96, opacity: 0, y: 12 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-[#181D21] rounded-3xl p-5 sm:p-7 shadow-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 text-right"
             >
-              <div className="absolute top-0 inset-x-0 h-2 bg-emerald-500" />
+              <button
+                type="button"
+                onClick={() => app.setShowTafsirModal(false)}
+                aria-label="إغلاق التفسير"
+                className="w-8 h-8 rounded-full bg-[#faf8f2] dark:bg-zinc-800 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 text-[#57534e] dark:text-zinc-300 hover:bg-[#f1ece0] dark:hover:bg-zinc-700 flex items-center justify-center transition-colors cursor-pointer absolute top-4 left-4"
+              >
+                <X className="w-4 h-4" />
+              </button>
 
-              <div className="flex items-center gap-4 mb-6 md:mb-10">
-                <div className="w-12 h-12 md:w-16 md:h-16 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center shadow-sm">
-                  <BookOpen className="w-6 h-6 md:w-8 md:h-8" />
+              <div className="flex items-center gap-3.5 pb-4 border-b-[0.5px] border-[#efeae0] dark:border-zinc-800 pl-10">
+                <div className="w-12 h-12 bg-[#ecfdf5] dark:bg-emerald-950/40 border border-[#a7f3d0] dark:border-emerald-700/40 text-[#065f46] dark:text-emerald-300 rounded-2xl flex items-center justify-center shrink-0">
+                  <BookOpen className="w-6 h-6" />
                 </div>
                 <div>
-                  <h3 className="text-xl md:text-3xl font-black text-slate-800 leading-none mb-2">تفسير الآية الكريمة</h3>
-                  <p className="text-[10px] md:text-xs font-black text-emerald-600 uppercase tracking-widest leading-none">تفسير السعدي (تيسير الكريم الرحمن)</p>
+                  <h3 className="text-lg sm:text-xl font-bold text-[#1c1917] dark:text-zinc-100 leading-snug">تفسير الآية الكريمة</h3>
+                  <p className="text-xs font-medium text-[#065f46] dark:text-emerald-400">تفسير السعدي (تيسير الكريم الرحمن)</p>
                 </div>
               </div>
 
               <p
-                className="!text-2xl md:!text-3xl text-slate-800 leading-loose !font-quran font-normal text-center my-6 !tracking-normal"
+                className="!text-xl sm:!text-2xl text-[#1c1917] dark:text-zinc-100 leading-loose !font-quran font-normal text-center my-5 !tracking-normal"
                 dir="rtl"
                 style={{ letterSpacing: '0', wordSpacing: 'normal', fontFeatureSettings: '"rlig" 1, "calt" 1' }}
               >
                 {app.tafsirAyahText}
               </p>
 
-              <div className="mt-6 p-5 bg-slate-50 rounded-xl border-r-4 border-emerald-500 w-full text-right" dir="rtl">
-                <p className="text-xs font-bold text-slate-500 mb-3">التفسير (الميسر):</p>
+              <div className="p-4 sm:p-5 bg-[#faf8f2] dark:bg-zinc-900/60 rounded-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 border-r-4 border-r-[#064e3b] dark:border-r-emerald-500 w-full text-right" dir="rtl">
+                <p className="text-xs font-bold text-[#78716c] dark:text-zinc-400 mb-2">التفسير (الميسر):</p>
                 <p
-                  className="text-lg md:text-xl text-slate-700 leading-relaxed !font-quran font-normal text-justify !tracking-normal"
+                  className="text-base sm:text-lg text-[#1c1917] dark:text-zinc-200 leading-relaxed !font-quran font-normal text-justify !tracking-normal"
                   style={{ letterSpacing: '0', wordSpacing: 'normal', fontFeatureSettings: '"rlig" 1, "calt" 1' }}
                 >
                   {app.tafsirData}
@@ -873,8 +891,9 @@ export const GlobalOverlays: React.FC = () => {
               </div>
 
               <button
+                type="button"
                 onClick={() => app.setShowTafsirModal(false)}
-                className="mt-6 md:mt-10 w-full py-4 md:py-5 bg-emerald-600 text-white rounded-xl md:rounded-2xl font-black text-md md:text-lg hover:bg-emerald-700 transition-all shadow-xl shadow-emerald-200"
+                className="mt-5 w-full py-3 bg-[#064e3b] hover:bg-[#065f46] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white rounded-xl font-bold text-sm transition-all active:scale-[0.98] cursor-pointer"
               >
                 حسناً، فهمت
               </button>
@@ -890,23 +909,23 @@ export const GlobalOverlays: React.FC = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs text-right"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs text-right"
             dir="rtl"
           >
             <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
+              initial={{ scale: 0.96, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4"
+              exit={{ scale: 0.96, opacity: 0 }}
+              className="bg-white dark:bg-[#181D21] rounded-3xl p-6 sm:p-7 max-w-sm w-full text-center shadow-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 space-y-3.5"
             >
-              <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center mx-auto shadow-inner">
-                <RefreshCw className="w-7 h-7 animate-spin" />
+              <div className="w-12 h-12 rounded-2xl bg-[#fef3c7] dark:bg-amber-950/40 border border-[#fde68a] dark:border-amber-700/40 text-[#92400e] dark:text-amber-300 flex items-center justify-center mx-auto">
+                <RefreshCw className="w-6 h-6 animate-spin" />
               </div>
               <div>
-                <h3 className="text-base font-black text-slate-800 dark:text-slate-100 mb-1">
+                <h3 className="text-base font-bold text-[#1c1917] dark:text-zinc-100 mb-1">
                   جاري إعادة الاتصال...
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-bold leading-relaxed">
+                <p className="text-xs text-[#78716c] dark:text-zinc-400 leading-relaxed">
                   ضعف أو انقطاع في الاتصال بالإنترنت، جاري استعادة المزامنة اللحظية للغرفة دون فقدان تقدمك...
                 </p>
               </div>
@@ -919,35 +938,43 @@ export const GlobalOverlays: React.FC = () => {
       <AnimatePresence>
         {app.toastMessage && (
           <motion.div
-            initial={{ opacity: 0, y: -40, scale: 0.95 }}
+            initial={{ opacity: 0, y: -32, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -20, scale: 0.95 }}
-            className="fixed top-6 left-1/2 -translate-x-1/2 z-[100010] max-w-md w-[90%] pointer-events-none"
+            exit={{ opacity: 0, y: -20, scale: 0.96 }}
+            className="fixed top-5 left-1/2 -translate-x-1/2 z-[100010] max-w-md w-[92%] pointer-events-none"
             style={{ zIndex: 100010 }}
+            dir="rtl"
           >
-            <div className={`p-4 rounded-2xl shadow-2xl backdrop-blur-md flex items-center gap-3 border text-white pointer-events-auto ${
+            <div className={`p-3.5 rounded-2xl shadow-xl backdrop-blur-md flex items-center gap-3 border-[0.5px] pointer-events-auto ${
               app.toastMessage.type === 'success'
-                ? 'bg-emerald-600/95 border-emerald-400 shadow-emerald-500/30'
+                ? 'bg-white/95 dark:bg-[#181D21]/95 border-[#a7f3d0] dark:border-emerald-700/50 text-[#1c1917] dark:text-zinc-100'
                 : app.toastMessage.type === 'error'
-                ? 'bg-red-600/95 border-red-400 shadow-red-500/30'
-                : 'bg-slate-800/95 border-slate-600 shadow-slate-900/30'
+                ? 'bg-white/95 dark:bg-[#181D21]/95 border-[#fecaca] dark:border-red-800/60 text-[#1c1917] dark:text-zinc-100'
+                : 'bg-white/95 dark:bg-[#181D21]/95 border-[#e7e0cc] dark:border-zinc-700 text-[#1c1917] dark:text-zinc-100'
             }`}>
-              <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+              <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                app.toastMessage.type === 'success'
+                  ? 'bg-[#ecfdf5] dark:bg-emerald-950/60 border-[#a7f3d0] dark:border-emerald-700/40 text-[#065f46] dark:text-emerald-300'
+                  : app.toastMessage.type === 'error'
+                  ? 'bg-[#fef2f2] dark:bg-red-950/60 border-[#fecaca] dark:border-red-800/40 text-[#b91c1c] dark:text-red-300'
+                  : 'bg-[#faf8f2] dark:bg-zinc-800 border-[#e7e0cc] dark:border-zinc-700 text-[#064e3b] dark:text-emerald-300'
+              }`}>
                 {app.toastMessage.type === 'success' ? (
-                  <Check className="w-5 h-5 text-white stroke-[2.5]" />
+                  <Check className="w-4 h-4 stroke-[2.5]" />
                 ) : (
-                  <AlertCircle className="w-5 h-5 text-white stroke-[2.5]" />
+                  <AlertCircle className="w-4 h-4 stroke-[2.4]" />
                 )}
               </div>
-              <p className="font-bold text-sm sm:text-base leading-snug flex-1">
+              <p className="font-bold text-xs sm:text-sm leading-snug flex-1 text-right">
                 {app.toastMessage.message}
               </p>
               <button
                 type="button"
                 onClick={() => app.setToastMessage?.(null)}
-                className="p-1 rounded-lg hover:bg-white/20 text-white/80 hover:text-white transition-colors cursor-pointer"
+                aria-label="إغلاق التنبيه"
+                className="w-7 h-7 rounded-full bg-[#faf8f2] dark:bg-zinc-800 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 text-[#57534e] dark:text-zinc-300 hover:bg-[#f1ece0] dark:hover:bg-zinc-700 flex items-center justify-center transition-colors cursor-pointer shrink-0"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
           </motion.div>

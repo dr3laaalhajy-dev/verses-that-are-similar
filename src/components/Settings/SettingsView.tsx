@@ -56,6 +56,7 @@ import { GuideModal } from '../guide/GuideModal';
 import { AdminAccessScreen, type AdminSignIn } from './AdminAccessScreen';
 import BlockedPlayersPage from './BlockedPlayersPage';
 import MyReportsPage from './MyReportsPage';
+import { FontSettingsPage } from './FontSettingsPage';
 import { adminRowSubtitle, canUseSavedAdminToken, readTokenClaims } from '../../lib/adminAccess';
 import {
   SettingsMenu,
@@ -743,6 +744,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             darkMode={Boolean(prefs.darkMode)}
             onToggleDarkMode={() => updatePreference({ darkMode: !prefs.darkMode })}
             fontSize={prefs.fontSize}
+            fontFamily={prefs.fontFamily}
+            fontWeight={prefs.fontWeight}
             onChangeFontSize={(size: FontSizeOption) => updatePreference({ fontSize: size })}
             showDailyAyah={shouldShowDailyAyah(prefs)}
             onToggleDailyAyah={() => updatePreference({ showDailyAyah: !shouldShowDailyAyah(prefs) })}
@@ -1209,6 +1212,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     cups={cups}
                     userCertificates={userCertificates}
                   />
+          </SettingsSubPage>
+        )}
+
+        {/* Font settings inner page */}
+        {page === 'fontSettings' && (
+          <SettingsSubPage page="fontSettings" onBack={() => openPage('main')} bare>
+            <FontSettingsPage
+              fontFamily={prefs.fontFamily}
+              fontSize={prefs.fontSize}
+              fontWeight={prefs.fontWeight}
+              onApply={({ fontFamily, fontSize, fontWeight }) => {
+                updatePreference({ fontFamily, fontSize, fontWeight });
+                toast.success('تم تطبيق إعدادات الخط بنجاح');
+              }}
+            />
           </SettingsSubPage>
         )}
 

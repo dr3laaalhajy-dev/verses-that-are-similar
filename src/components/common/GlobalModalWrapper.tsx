@@ -1,72 +1,82 @@
-import React, { useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  Check,
+  Info,
+  Loader2,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, CheckCircle2, AlertCircle, Swords, Bell, Sparkles, Loader2 } from 'lucide-react';
-
 export type ModalType = 'default' | 'success' | 'alert' | 'danger' | 'invite';
 export type ModalButtonVariant = 'primary' | 'gold' | 'danger' | 'secondary' | 'outline';
 
 export interface ModalAction {
-  label: React.ReactNode;
-  onClick: () => void | Promise<void>;
+  label: string;
+  onClick: () => void;
   variant?: ModalButtonVariant;
-  loading?: boolean;
   disabled?: boolean;
-  icon?: React.ReactNode;
+  loading?: boolean;
 }
 
-export interface ModalButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: ModalButtonVariant;
-  loading?: boolean;
+export interface ModalButtonProps {
   children: React.ReactNode;
+  onClick?: () => void;
+  variant?: ModalButtonVariant;
+  disabled?: boolean;
+  loading?: boolean;
+  type?: 'button' | 'submit' | 'reset';
+  className?: string;
+  fullWidth?: boolean;
 }
 
 /**
- * Standardized button for modal Call-to-Actions (CTAs)
- * Full-width, rounded-xl, and competitive game gradients
+ * Unified button component matching SettingsView modal actions.
  */
 export const ModalButton: React.FC<ModalButtonProps> = ({
-  variant = 'primary',
-  loading = false,
-  disabled = false,
   children,
+  onClick,
+  variant = 'primary',
+  disabled = false,
+  loading = false,
+  type = 'button',
   className = '',
-  ...props
+  fullWidth = false,
 }) => {
-  const getVariantStyles = () => {
+  const getVariantClasses = () => {
     switch (variant) {
       case 'primary':
-        // Competitive game gradient: Emerald through Teal to Golden Amber
-        return 'bg-gradient-to-r from-emerald-600 via-teal-600 to-amber-500 hover:from-emerald-500 hover:via-teal-500 hover:to-amber-400 text-white shadow-lg shadow-emerald-900/25 border-t border-white/25 active:scale-[0.98]';
+        return 'bg-[#064e3b] hover:bg-[#065f46] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white active:scale-[0.98]';
       case 'gold':
-        // Victory & Achievement gold gradient
-        return 'bg-gradient-to-r from-amber-500 via-yellow-500 to-amber-600 hover:from-amber-400 hover:via-yellow-400 hover:to-amber-500 text-white shadow-lg shadow-amber-900/25 border-t border-white/30 active:scale-[0.98]';
+        return 'bg-[#92400e] hover:bg-[#78350f] dark:bg-amber-600 dark:hover:bg-amber-500 text-white active:scale-[0.98]';
       case 'danger':
-        // Warning / Declining / Destructive action
-        return 'bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white shadow-lg shadow-red-900/25 border-t border-white/20 active:scale-[0.98]';
+        return 'bg-[#b91c1c] hover:bg-[#991b1b] dark:bg-red-700 dark:hover:bg-red-600 text-white active:scale-[0.98]';
       case 'secondary':
-        return 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 active:scale-[0.98]';
+        return 'bg-[#f5f5f4] hover:bg-[#e7e5e4] text-[#1c1917] border-[0.5px] border-[#e7e0cc] dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-zinc-700 active:scale-[0.98]';
       case 'outline':
-        return 'bg-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 border border-slate-200 dark:border-slate-700 active:scale-[0.98]';
+        return 'bg-transparent border border-[#e7e0cc] dark:border-zinc-700 text-[#57534e] dark:text-zinc-300 hover:bg-[#faf8f2] dark:hover:bg-zinc-800 active:scale-[0.98]';
       default:
-        return 'bg-gradient-to-r from-emerald-600 via-teal-600 to-amber-500 text-white shadow-lg';
+        return 'bg-[#064e3b] hover:bg-[#065f46] text-white';
     }
   };
 
   return (
     <button
-      {...props}
+      type={type}
+      onClick={onClick}
       disabled={disabled || loading}
-      className={`w-full py-3.5 px-5 rounded-xl font-black text-sm sm:text-base flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 ${getVariantStyles()} ${className}`}
+      className={`
+        px-4 py-2.5 rounded-xl font-bold text-sm
+        transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer
+        disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100
+        ${fullWidth ? 'w-full' : ''}
+        ${getVariantClasses()}
+        ${className}
+      `}
     >
-      {loading ? (
-        <>
-          <Loader2 className="w-5 h-5 animate-spin" />
-          <span>جاري التنفيذ...</span>
-        </>
-      ) : (
-        children
-      )}
+      {loading && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+      {children}
     </button>
   );
 };
@@ -74,66 +84,69 @@ export const ModalButton: React.FC<ModalButtonProps> = ({
 export interface GlobalModalWrapperProps {
   isOpen: boolean;
   onClose: () => void;
-  title?: React.ReactNode;
-  subtitle?: React.ReactNode;
-  type?: ModalType;
+  title?: string;
+  subtitle?: string;
+  badge?: string;
   icon?: React.ReactNode;
-  badge?: React.ReactNode;
-  showCloseButton?: boolean;
-  closeOnBackdropClick?: boolean;
-  maxWidthClass?: string;
-  headerClassName?: string;
-  headerContent?: React.ReactNode;
+  type?: ModalType;
   children?: React.ReactNode;
+  footer?: React.ReactNode;
   primaryAction?: ModalAction;
   secondaryAction?: ModalAction;
-  footer?: React.ReactNode;
+  maxWidthClass?: string;
+  showCloseButton?: boolean;
+  closeOnBackdropClick?: boolean;
   zIndex?: number;
+  headerClassName?: string;
+  headerContent?: React.ReactNode;
 }
 
-/**
- * GlobalModalWrapper
- * High-end modal wrapper reflecting the visual identity of "متين":
- * - Overlay with glassmorphism (bg-black/50 backdrop-blur-sm)
- * - Smooth fade-in & scale-up animation
- * - Rounded-3xl body with pure white bg and shadow-2xl
- * - Top header with Green & Gold gradient + faint Islamic pattern watermark (opacity-10)
- * - Circular close button (X) in header
- * - Unified competitive game gradient buttons (w-full, rounded-xl)
- */
+const MODAL_ICON_CONFIG: Record<ModalType, { boxClass: string; icon: React.ReactNode }> = {
+  danger: {
+    boxClass: 'bg-[#fef2f2] dark:bg-red-950/40 text-[#b91c1c] dark:text-red-300 border-[#fecaca] dark:border-red-800/40',
+    icon: <AlertCircle className="w-6 h-6" strokeWidth={2.2} />,
+  },
+  alert: {
+    boxClass: 'bg-[#fef3c7] dark:bg-amber-950/40 text-[#92400e] dark:text-amber-300 border-[#fde68a] dark:border-amber-700/40',
+    icon: <AlertTriangle className="w-6 h-6" strokeWidth={2.2} />,
+  },
+  success: {
+    boxClass: 'bg-[#ecfdf5] dark:bg-emerald-950/40 text-[#065f46] dark:text-emerald-300 border-[#a7f3d0] dark:border-emerald-700/40',
+    icon: <Check className="w-6 h-6" strokeWidth={2.4} />,
+  },
+  invite: {
+    boxClass: 'bg-[#faf8f2] dark:bg-[#064e3b]/20 text-[#064e3b] dark:text-emerald-300 border-[#e7e0cc] dark:border-emerald-700/40',
+    icon: <Sparkles className="w-6 h-6" strokeWidth={2.1} />,
+  },
+  default: {
+    boxClass: 'bg-[#faf8f2] dark:bg-zinc-800 text-[#064e3b] dark:text-emerald-300 border-[#e7e0cc] dark:border-zinc-700',
+    icon: <Info className="w-6 h-6" strokeWidth={2.1} />,
+  },
+};
+
 export const GlobalModalWrapper: React.FC<GlobalModalWrapperProps> = ({
   isOpen,
   onClose,
   title,
   subtitle,
-  type = 'default',
-  icon,
   badge,
-  showCloseButton = true,
-  closeOnBackdropClick = true,
-  maxWidthClass = 'max-w-md',
-  headerClassName = '',
-  headerContent,
+  icon,
+  type = 'default',
   children,
+  footer,
   primaryAction,
   secondaryAction,
-  footer,
+  maxWidthClass = 'max-w-md',
+  showCloseButton = true,
+  closeOnBackdropClick = true,
   zIndex = 1100,
+  headerClassName = '',
+  headerContent,
 }) => {
-  // Close on Escape key
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  const [mounted, setMounted] = useState(false);
 
-  // Body scroll lock when modal is open
   useEffect(() => {
+    setMounted(true);
     if (isOpen) {
       document.body.classList.add('overflow-hidden');
     } else {
@@ -144,160 +157,122 @@ export const GlobalModalWrapper: React.FC<GlobalModalWrapperProps> = ({
     };
   }, [isOpen]);
 
-  // Determine default icon based on type if not provided
-  const renderIcon = () => {
-    if (icon) return icon;
+  useEffect(() => {
+    if (!isOpen || !showCloseButton) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, showCloseButton, onClose]);
 
-    switch (type) {
-      case 'success':
-        return <CheckCircle2 className="w-7 h-7 sm:w-8 sm:h-8 text-emerald-600 dark:text-emerald-400" />;
-      case 'alert':
-        return <AlertCircle className="w-7 h-7 sm:w-8 sm:h-8 text-amber-500" />;
-      case 'danger':
-        return <AlertCircle className="w-7 h-7 sm:w-8 sm:h-8 text-rose-500" />;
-      case 'invite':
-        return <Swords className="w-7 h-7 sm:w-8 sm:h-8 text-amber-500" />;
-      default:
-        return <Sparkles className="w-7 h-7 sm:w-8 sm:h-8 text-amber-400" />;
-    }
-  };
+  if (!mounted || !isOpen) return null;
 
-  const hasEmblem = Boolean(icon || type !== 'default');
+  const iconCfg = MODAL_ICON_CONFIG[type] ?? MODAL_ICON_CONFIG.default;
+  const hasActions = Boolean(footer || primaryAction || secondaryAction);
 
-  return typeof document !== 'undefined' ? createPortal(
+  return (
     <AnimatePresence>
       {isOpen && (
         <div
-          dir="rtl"
+          className="fixed inset-0 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto"
           style={{ zIndex }}
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto"
+          dir="rtl"
+          role="dialog"
+          aria-modal="true"
           onClick={closeOnBackdropClick ? onClose : undefined}
         >
-          {/* Modal Container */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.93, y: 16 }}
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.93, y: 16 }}
-            transition={{ type: 'spring', damping: 26, stiffness: 360 }}
+            exit={{ opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ type: 'spring', damping: 28, stiffness: 360 }}
             onClick={(e) => e.stopPropagation()}
-            className={`relative w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto bg-white dark:bg-[#151518] rounded-3xl shadow-2xl border border-emerald-900/10 dark:border-slate-800 flex flex-col`}
+            className={`relative w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto bg-white dark:bg-[#181D21] rounded-3xl p-5 sm:p-6 shadow-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 text-center ${headerClassName}`}
           >
-            {/* 1. Brand Identity Top Header (Green & Gold Gradient with Faint Islamic Pattern) */}
-            <div
-              className={`relative bg-gradient-to-r from-emerald-800 via-teal-800 to-amber-600 px-5 pt-5 pb-7 text-white shrink-0 overflow-hidden ${headerClassName}`}
-            >
-              {/* Islamic Geometric Pattern Watermark (opacity-10) */}
-              <div
-                className="absolute inset-0 bg-[url('/islamic_pattern.webp')] dark:bg-[url('/islamic_pattern_dark.webp')] bg-repeat opacity-10 pointer-events-none mix-blend-overlay"
-                style={{ backgroundSize: '180px 180px' }}
-              />
+            {showCloseButton && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-8 h-8 rounded-full bg-[#faf8f2] dark:bg-zinc-800 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 text-[#57534e] dark:text-zinc-300 hover:bg-[#f1ece0] dark:hover:bg-zinc-700 flex items-center justify-center transition-colors cursor-pointer absolute top-4 left-4"
+                aria-label="إغلاق"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
 
-              {/* Subtle radiant overlay for luxury depth */}
-              <div className="absolute inset-0 bg-radial from-amber-400/15 via-transparent to-black/20 pointer-events-none" />
+            {headerContent && <div className="mb-3">{headerContent}</div>}
 
-              {/* Header Top Bar */}
-              <div className="relative z-10 flex items-center justify-between gap-3">
-                {/* Badge or App Title */}
-                <div className="flex items-center gap-2">
-                  {badge || (
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-xs font-bold text-amber-200 shadow-xs">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                      <span>متين</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Circular Close Button (X) */}
-                {showCloseButton && (
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    aria-label="إغلاق النافذة"
-                    className="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer shadow-xs border border-white/20"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-
-              {/* Optional Custom Header Content */}
-              {headerContent && (
-                <div className="relative z-10 mt-3">
-                  {headerContent}
-                </div>
-              )}
-            </div>
-
-            {/* 2. Floating Icon Emblem (Bridging Header and Body) */}
-            {hasEmblem && (
-              <div className="relative -mt-9 z-10 flex justify-center shrink-0">
-                <div className="w-18 h-18 rounded-2xl bg-white dark:bg-slate-900 p-1.5 shadow-xl border border-emerald-100 dark:border-slate-800 flex items-center justify-center">
-                  <div className="w-full h-full rounded-xl bg-gradient-to-br from-emerald-50 via-teal-50 to-amber-50 dark:from-slate-800 dark:to-slate-800/80 flex items-center justify-center border border-emerald-100/60 dark:border-slate-700 shadow-inner">
-                    {renderIcon()}
-                  </div>
-                </div>
+            {badge && (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 mb-3 rounded-full bg-[#faf8f2] dark:bg-zinc-800 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 text-[11px] font-bold text-[#78716c] dark:text-zinc-300">
+                <span>{badge}</span>
               </div>
             )}
 
-            {/* 3. Modal Body Content */}
-            <div className={`p-6 ${hasEmblem ? 'pt-3' : 'pt-5'} flex flex-col flex-1 text-center`}>
-              {/* Title & Subtitle */}
-              {title && (
-                <h3 className="text-xl sm:text-2xl font-black text-slate-800 dark:text-slate-100 font-quran tracking-tight mb-2">
-                  {title}
-                </h3>
-              )}
-              {subtitle && (
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium leading-relaxed mb-4 px-2">
-                  {subtitle}
-                </p>
-              )}
-
-              {/* Injected Children */}
-              {children && <div className="text-right">{children}</div>}
-
-              {/* 4. Action Buttons (Unified CTA Layout) */}
-              {(primaryAction || secondaryAction || footer) && (
-                <div className="mt-6 flex flex-col gap-2.5">
-                  {footer ? (
-                    footer
-                  ) : (
-                    <>
-                      {primaryAction && (
-                        <ModalButton
-                          variant={primaryAction.variant || (type === 'danger' ? 'danger' : 'primary')}
-                          loading={primaryAction.loading}
-                          disabled={primaryAction.disabled}
-                          onClick={primaryAction.onClick}
-                        >
-                          {primaryAction.icon}
-                          <span>{primaryAction.label}</span>
-                        </ModalButton>
-                      )}
-
-                      {secondaryAction && (
-                        <ModalButton
-                          variant={secondaryAction.variant || 'secondary'}
-                          loading={secondaryAction.loading}
-                          disabled={secondaryAction.disabled}
-                          onClick={secondaryAction.onClick}
-                        >
-                          {secondaryAction.icon}
-                          <span>{secondaryAction.label}</span>
-                        </ModalButton>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
+            <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center mx-auto mb-3.5 ${iconCfg.boxClass}`}>
+              {icon || iconCfg.icon}
             </div>
+
+            {title && (
+              <h3 className="text-base sm:text-lg font-bold text-[#1c1917] dark:text-zinc-100 leading-snug mb-1.5 px-4">
+                {title}
+              </h3>
+            )}
+
+            {subtitle && (
+              <p className="text-xs sm:text-sm text-[#78716c] dark:text-zinc-400 leading-relaxed whitespace-pre-line">
+                {subtitle}
+              </p>
+            )}
+
+            {children && (
+              <div className="mt-4 text-right text-sm text-[#1c1917] dark:text-zinc-200 leading-relaxed">
+                {children}
+              </div>
+            )}
+
+            {hasActions && (
+              <div className="mt-5">
+                {footer ? (
+                  footer
+                ) : (
+                  <div className="flex items-center gap-2.5">
+                    {primaryAction && (
+                      <ModalButton
+                        variant={primaryAction.variant || (type === 'danger' ? 'danger' : 'primary')}
+                        onClick={primaryAction.onClick}
+                        disabled={primaryAction.disabled}
+                        loading={primaryAction.loading}
+                        fullWidth
+                        className="flex-1"
+                      >
+                        {primaryAction.label}
+                      </ModalButton>
+                    )}
+
+                    {secondaryAction && (
+                      <ModalButton
+                        variant={secondaryAction.variant || 'secondary'}
+                        onClick={secondaryAction.onClick}
+                        disabled={secondaryAction.disabled}
+                        loading={secondaryAction.loading}
+                        fullWidth
+                        className="flex-1"
+                      >
+                        {secondaryAction.label}
+                      </ModalButton>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </motion.div>
         </div>
       )}
-    </AnimatePresence>,
-    document.body
-  ) : null;
+    </AnimatePresence>
+  );
 };
 
 export default GlobalModalWrapper;
-

@@ -30,6 +30,7 @@ import ReportsPanel from './ReportsPanel';
 import RatingsPanel from './RatingsPanel';
 import AdminActivityPanel, { type AdminActivityLogItem } from './AdminActivityPanel';
 import WhatsNewAdminSection from './WhatsNewAdminSection';
+import { appAlert, appConfirm } from '../../lib/appDialog';
 import {
   dispatchAdminFocusTarget,
   resolveActivityNavigationTarget,
@@ -869,10 +870,10 @@ export default function AdminDashboard({
       if (res.ok && data.success) {
         await fetchTesters();
       } else {
-        alert(data.message || 'حدث خطأ أثناء تنفيذ الإجراء');
+        await appAlert(data.message || 'حدث خطأ أثناء تنفيذ الإجراء', { tone: 'danger' });
       }
     } catch (err: any) {
-      alert(err.message || 'حدث خطأ في الاتصال');
+      await appAlert(err.message || 'حدث خطأ في الاتصال', { tone: 'danger' });
     } finally {
       setTesterActionLoading(null);
     }
@@ -897,10 +898,10 @@ export default function AdminDashboard({
         setManualTesterEmail('');
         await fetchTesters();
       } else {
-        alert(data.message || 'حدث خطأ أثناء إضافة البريد');
+        await appAlert(data.message || 'حدث خطأ أثناء إضافة البريد', { tone: 'danger' });
       }
     } catch (err: any) {
-      alert(err.message || 'حدث خطأ في الاتصال');
+      await appAlert(err.message || 'حدث خطأ في الاتصال', { tone: 'danger' });
     } finally {
       setIsAddingManualTester(false);
     }
@@ -3520,8 +3521,8 @@ export default function AdminDashboard({
 
                       <button
                         type="button"
-                        onClick={() => {
-                          if (confirm('هل أنت متأكد من رغبتك في حذف جميع المختبرين المضافين مسبقاً نهائياً من قاعدة البيانات؟')) {
+                        onClick={async () => {
+                          if (await appConfirm('هل أنت متأكد من رغبتك في حذف جميع المختبرين المضافين مسبقاً نهائياً من قاعدة البيانات؟', { title: 'تأكيد الحذف النهائي', tone: 'danger', confirmLabel: 'حذف السجل نهائياً', cancelLabel: 'إلغاء' })) {
                             handleTesterAction('delete-approved');
                           }
                         }}
@@ -3583,8 +3584,8 @@ export default function AdminDashboard({
 
                       <button
                         type="button"
-                        onClick={() => {
-                          if (confirm('هل أنت متأكد من حذف جميع الطلبات المرفوضة نهائياً من قاعدة البيانات؟')) {
+                        onClick={async () => {
+                          if (await appConfirm('هل أنت متأكد من حذف جميع الطلبات المرفوضة نهائياً من قاعدة البيانات؟', { title: 'تأكيد الحذف النهائي', tone: 'danger', confirmLabel: 'حذف المرفوضين نهائياً', cancelLabel: 'إلغاء' })) {
                             handleTesterAction('delete-rejected');
                           }
                         }}

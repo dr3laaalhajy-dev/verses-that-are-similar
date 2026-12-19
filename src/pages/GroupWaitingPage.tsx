@@ -17,6 +17,7 @@ import { GroupGuideButton } from '../components/GroupGuideModal';
 import { useApp, toast } from '../contexts/AppContext';
 import { withoutBlocked } from '../lib/playerBlocks';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
+import { appConfirm } from '../lib/appDialog';
 
 export interface FriendInviteStateItem {
   status: 'idle' | 'sent' | 'declined' | 'accepted';
@@ -139,7 +140,15 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
   // Requirement 2: Function to kick player from room and invalidate invitation
   const handleKickPlayer = async (targetPlayer: any) => {
     if (!room?.id || !targetPlayer) return;
-    const confirmKick = window.confirm(`هل أنت متأكد من طرد اللاعب "${targetPlayer.name || 'اللاعب'}" من الغرفة؟`);
+    const confirmKick = await appConfirm(
+      `هل أنت متأكد من طرد اللاعب "${targetPlayer.name || 'اللاعب'}" من الغرفة؟`,
+      {
+        title: 'تأكيد طرد اللاعب',
+        tone: 'danger',
+        confirmLabel: 'طرد اللاعب',
+        cancelLabel: 'إلغاء',
+      }
+    );
     if (!confirmKick) return;
 
     setKickingPlayerId(targetPlayer.id);

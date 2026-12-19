@@ -11,12 +11,16 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   applyAppRating,
+  applyDocumentPreferences,
+  FONT_FAMILY_OPTIONS,
   FONT_SIZE_LABELS,
+  FONT_WEIGHT_OPTIONS,
   normalizeUserPreferences,
   shouldAcceptIncomingInvite,
   shouldBroadcastPresence,
   shouldShowDailyAyah,
 } from '../src/lib/userPreferences.ts';
+import FontSettingsPage from '../src/components/Settings/FontSettingsPage.tsx';
 import {
   SettingsMenu,
   SettingsSubPage,
@@ -93,7 +97,7 @@ describe('settings main list', () => {
     assert.deepEqual(rowIds(props), [
       'profile', 'password', 'blocked', 'myReports',
       'frames', 'certificates',
-      'darkMode', 'fontSize', 'dailyAyah',
+      'darkMode', 'fontSettings', 'dailyAyah',
       'receiveInvites', 'showOnlineStatus',
       'notifications', 'guide', 'install', 'rate', 'whatsNew',
       'privacy', 'terms',
@@ -180,7 +184,7 @@ describe('every row opens its page, and the page goes back to the list', () => {
   });
 
   test('the inner pages', () => {
-    assert.deepEqual(pages, ['profile', 'password', 'blocked', 'myReports', 'avatar', 'frames', 'certificates', 'notifications']);
+    assert.deepEqual(pages, ['profile', 'password', 'blocked', 'myReports', 'avatar', 'frames', 'certificates', 'fontSettings', 'notifications']);
   });
 
   for (const page of pages) {
@@ -375,16 +379,56 @@ describe('user preferences, one-tap copy, install, and rate controls', () => {
     }
   });
 
-  test('font size segmented selector renders three Arabic sizes and calls onChangeFontSize', () => {
+  test('font settings row opens fontSettings page and FontSettingsPage renders all fonts, size, weight, preview, and confirm button', () => {
     assert.deepEqual(FONT_SIZE_LABELS.map((o) => o.label), ['صغير', 'متوسط', 'كبير']);
-    const { props, calls } = makeProps({ fontSize: 'large' });
+    assert.deepEqual(FONT_WEIGHT_OPTIONS.map((o) => o.label), ['عادي', 'غامق']);
+    assert.deepEqual(
+      FONT_FAMILY_OPTIONS.map((f) => f.name),
+      ['Tajawal', 'Almarai', 'IBM Plex Sans Arabic', 'Cairo', 'Readex Pro', 'Alexandria'],
+    );
+
+    const { props, calls } = makeProps({ fontSize: 'large', fontFamily: 'cairo', fontWeight: 'bold' });
     const tree = SettingsMenu(props);
-    const largeBtn = byAttr(tree, 'data-font-size-option', 'large')[0];
-    const smallBtn = byAttr(tree, 'data-font-size-option', 'small')[0];
-    assert.equal(largeBtn.props['aria-checked'], true);
-    assert.equal(smallBtn.props['aria-checked'], false);
-    smallBtn.props.onClick();
-    assert.deepEqual(calls, ['font:small']);
+    const fontRow = byAttr(tree, 'data-settings-row', 'fontSettings')[0];
+    fontRow.props.onClick();
+    assert.deepEqual(calls, ['open:fontSettings']);
+
+    const menuHtml = html(props);
+    assert.ok(menuHtml.includes('Cairo · كبير · غامق'));
+
+    const pageMarkup = renderToStaticMarkup(
+      React.createElement(FontSettingsPage, {
+        fontFamily: 'almarai',
+        fontSize: 'medium',
+        fontWeight: 'bold',
+        onApply: () => {},
+      }),
+    );
+    assert.match(pageMarkup, /معاينة مباشرة لشكل الخط/);
+    assert.match(pageMarkup, /حجم الخط/);
+    assert.match(pageMarkup, /عرض الخط/);
+    assert.match(pageMarkup, /نوع الخط/);
+    assert.match(pageMarkup, /Almarai/);
+    assert.match(pageMarkup, /IBM Plex Sans Arabic/);
+    assert.match(pageMarkup, /Cairo/);
+    assert.match(pageMarkup, /Readex Pro/);
+    assert.match(pageMarkup, /Alexandria/);
+    assert.match(pageMarkup, /data-font-confirm-btn/);
+    assert.doesNotMatch(
+      read('src/components/Settings/FontSettingsPage.tsx'),
+      /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{FE0F}]/u,
+    );
+
+    const indexHtml = read('index.html');
+    const css = read('src/index.css');
+    for (const familyQuery of ['Almarai', 'IBM+Plex+Sans+Arabic', 'Cairo', 'Readex+Pro', 'Alexandria']) {
+      assert.ok(indexHtml.includes(familyQuery), `index.html loads ${familyQuery}`);
+      assert.ok(css.includes(familyQuery), `index.css imports ${familyQuery}`);
+    }
+    for (const id of ['almarai', 'ibm-plex', 'cairo', 'readex-pro', 'alexandria']) {
+      assert.ok(css.includes(`data-font-family='${id}'`), `index.css defines ${id}`);
+    }
+    assert.ok(css.includes("data-font-weight='bold'"), 'index.css supports bold fontWeight');
   });
 
   test('install and rate rows trigger their handlers', () => {
@@ -399,6 +443,8 @@ describe('user preferences, one-tap copy, install, and rate controls', () => {
     const def = normalizeUserPreferences(undefined);
     assert.equal(def.darkMode, false);
     assert.equal(def.fontSize, 'medium');
+    assert.equal(def.fontFamily, 'tajawal');
+    assert.equal(def.fontWeight, 'normal');
     assert.equal(shouldAcceptIncomingInvite(def), true);
     assert.equal(shouldBroadcastPresence(def), true);
     assert.equal(shouldShowDailyAyah(def), true);
@@ -406,16 +452,28 @@ describe('user preferences, one-tap copy, install, and rate controls', () => {
     const custom = normalizeUserPreferences({
       darkMode: true,
       fontSize: 'large',
+      fontFamily: 'ibm-plex',
+      fontWeight: 'bold',
       receiveInvites: false,
       showOnlineStatus: false,
       showDailyAyah: false,
     });
     assert.equal(custom.darkMode, true);
     assert.equal(custom.fontSize, 'large');
+    assert.equal(custom.fontFamily, 'ibm-plex');
+    assert.equal(custom.fontWeight, 'bold');
     assert.equal(shouldAcceptIncomingInvite(custom), false);
     assert.equal(shouldBroadcastPresence(custom), false);
     assert.equal(shouldShowDailyAyah(custom), false);
-    assert.equal(normalizeUserPreferences({ fontSize: 'giant' }).fontSize, 'medium');
+    assert.equal(normalizeUserPreferences({ fontSize: 'giant', fontFamily: 'unknown', fontWeight: 'thin' }).fontSize, 'medium');
+    assert.equal(normalizeUserPreferences({ fontFamily: 'unknown' }).fontFamily, 'tajawal');
+    assert.equal(normalizeUserPreferences({ fontWeight: 'thin' }).fontWeight, 'normal');
+
+    const fakeRoot = { dataset: {} as Record<string, string>, classList: { toggle: () => {} } } as any;
+    applyDocumentPreferences(custom, fakeRoot, null);
+    assert.equal(fakeRoot.dataset.fontSize, 'large');
+    assert.equal(fakeRoot.dataset.fontFamily, 'ibm-plex');
+    assert.equal(fakeRoot.dataset.fontWeight, 'bold');
   });
   test('install, rate, delete, logout, and username modals portal to document.body at foreground z-9999 centered in viewport', () => {
     assert.match(VIEW, /createPortal\([\s\S]*data-settings-username-modal[\s\S]*z-\[9999\][\s\S]*document\.body/);

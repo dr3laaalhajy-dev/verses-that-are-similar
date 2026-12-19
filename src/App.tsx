@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { AppProvider, useApp } from './contexts/AppContext';
 import { AppRouter } from './routes/AppRouter';
 import { MainLayout } from './components/layout/MainLayout';
-import { GlobalOverlays } from './components/common/GlobalOverlays';
+import { GlobalOverlays, AppDialogHost } from './components/common';
 import AdminDashboard from './components/Admin/AdminDashboard';
 import { canUseSavedAdminToken } from './lib/adminAccess';
 import { useRouter } from './services/router';
@@ -160,6 +160,7 @@ export default function App() {
     <ErrorBoundary>
       <AppProvider>
         <AppContent />
+        <AppDialogHost />
       </AppProvider>
     </ErrorBoundary>
   );

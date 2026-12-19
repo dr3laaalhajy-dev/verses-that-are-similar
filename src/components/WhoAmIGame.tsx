@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { appAlert, appConfirm } from '../lib/appDialog';
 import { supabase } from '../services/supabase';
 import { sendRoomBroadcast } from '../lib/roomChannel';
 import { startRoomResync, ROOM_SAFETY_POLL_MS } from '../lib/roomSync';
@@ -492,7 +493,7 @@ export default function WhoAmIGame({
     const ids = await ensureQuestionList(fresh.room);
     const done = Number(latest?.round_no) || 0;
     if (ids.length === 0 && done === 0) {
-      if (!firstOnly) alert('لا توجد أسئلة متاحة في الفئات المختارة');
+      if (!firstOnly) await appAlert('لا توجد أسئلة متاحة في الفئات المختارة', { tone: 'warning', title: 'لا توجد أسئلة' });
       return false;
     }
     const total = totalRoundsFor(ids, fresh.room?.questionCount ?? totalRounds, totalRounds);
@@ -516,8 +517,14 @@ export default function WhoAmIGame({
   };
 
   /** Last resort for the leader: end the game now. */
-  const endNow = () => {
-    if (window.confirm('إنهاء التحدي الآن وعرض النتائج؟')) finishGame();
+  const endNow = async () => {
+    const confirmed = await appConfirm('إنهاء التحدي الآن وعرض النتائج؟', {
+      title: 'إنهاء التحدي',
+      tone: 'warning',
+      confirmLabel: 'إنهاء التحدي',
+      cancelLabel: 'متابعة اللعب',
+    });
+    if (confirmed) finishGame();
   };
 
   /**

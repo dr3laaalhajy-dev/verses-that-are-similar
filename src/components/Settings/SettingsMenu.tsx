@@ -33,10 +33,17 @@ import {
   UserRound,
 } from 'lucide-react';
 import { PlayerAvatar } from '../common/PlayerAvatar';
-import { FONT_SIZE_LABELS, type FontSizeOption } from '../../lib/userPreferences';
+import {
+  FONT_SIZE_LABELS,
+  FONT_WEIGHT_OPTIONS,
+  getFontFamilyMeta,
+  type FontFamilyOption,
+  type FontSizeOption,
+  type FontWeightOption,
+} from '../../lib/userPreferences';
 
 /** The inner pages; 'main' is the grouped list. */
-export type SettingsPageId = 'main' | 'profile' | 'password' | 'blocked' | 'myReports' | 'avatar' | 'frames' | 'certificates' | 'notifications' | 'admin';
+export type SettingsPageId = 'main' | 'profile' | 'password' | 'blocked' | 'myReports' | 'avatar' | 'frames' | 'certificates' | 'fontSettings' | 'notifications' | 'admin';
 
 /** Title of each inner page (also the row text in the list). */
 export const SETTINGS_PAGE_TITLES: Record<Exclude<SettingsPageId, 'main'>, string> = {
@@ -47,6 +54,7 @@ export const SETTINGS_PAGE_TITLES: Record<Exclude<SettingsPageId, 'main'>, strin
   avatar: 'صورة البروفايل',
   frames: 'إطارات الصورة',
   certificates: 'إنجازاتي',
+  fontSettings: 'إعدادات الخط',
   notifications: 'إشعارات',
   admin: 'لوحة الإدارة',
 };
@@ -270,57 +278,15 @@ export function SettingsSwitchRow({
   );
 }
 
-/** Segmented option row (e.g. font size small / medium / large) inside a Settings group. */
-export function SettingsFontSizeRow({
-  value,
-  onChange,
-}: {
-  value: FontSizeOption;
-  onChange?: (next: FontSizeOption) => void;
-}) {
-  return (
-    <div
-      data-settings-row="fontSize"
-      className="w-full flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-3 border-b-[0.5px] border-[#efeae0] dark:border-zinc-800"
-    >
-      <div className="flex items-center gap-3 min-w-0">
-        <RowIcon bg="#ede9fe" color="#5b21b6">
-          <Type className={ICON} />
-        </RowIcon>
-        <div className="text-right">
-          <span className="block text-[15px] text-[#1c1917] dark:text-zinc-100">حجم الخط</span>
-          <span className="block text-xs text-[#78716c] dark:text-zinc-400 mt-0.5">تخصيص حجم القراءة والواجهة</span>
-        </div>
-      </div>
-
-      <div
-        role="radiogroup"
-        aria-label="حجم الخط"
-        className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#faf8f2] dark:bg-zinc-900 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 shrink-0 mr-auto"
-      >
-        {FONT_SIZE_LABELS.map((opt) => {
-          const active = value === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              data-font-size-option={opt.id}
-              onClick={() => onChange?.(opt.id)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#064e3b] ${
-                active
-                  ? 'bg-[#064e3b] text-[#ffffff] shadow-xs'
-                  : 'text-[#57534e] dark:text-zinc-300 hover:bg-white/70 dark:hover:bg-zinc-800'
-              }`}
-            >
-              {opt.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
+export function formatFontSummary(
+  fontFamily: FontFamilyOption,
+  fontSize: FontSizeOption,
+  fontWeight: FontWeightOption,
+): string {
+  const familyName = getFontFamilyMeta(fontFamily).name;
+  const sizeLabel = FONT_SIZE_LABELS.find((s) => s.id === fontSize)?.label ?? 'متوسط';
+  const weightLabel = FONT_WEIGHT_OPTIONS.find((w) => w.id === fontWeight)?.label ?? 'عادي';
+  return `${familyName} · ${sizeLabel} · ${weightLabel}`;
 }
 
 /** Notifications toggle row inside the Notifications settings page. */
@@ -438,6 +404,8 @@ export interface SettingsMenuProps {
   darkMode?: boolean;
   onToggleDarkMode?: () => void;
   fontSize?: FontSizeOption;
+  fontFamily?: FontFamilyOption;
+  fontWeight?: FontWeightOption;
   onChangeFontSize?: (size: FontSizeOption) => void;
   showDailyAyah?: boolean;
   onToggleDailyAyah?: () => void;
@@ -478,6 +446,8 @@ const ICON = 'w-[18px] h-[18px]';
 export function SettingsMenu(p: SettingsMenuProps) {
   const darkMode = Boolean(p.darkMode);
   const fontSize: FontSizeOption = p.fontSize ?? 'medium';
+  const fontFamily: FontFamilyOption = p.fontFamily ?? 'tajawal';
+  const fontWeight: FontWeightOption = p.fontWeight ?? 'normal';
   const showDailyAyah = p.showDailyAyah !== false;
   const receiveInvites = p.receiveInvites !== false;
   const showOnlineStatus = p.showOnlineStatus !== false;
@@ -527,7 +497,15 @@ export function SettingsMenu(p: SettingsMenuProps) {
           checked={darkMode}
           onToggle={p.onToggleDarkMode}
         />
-        <SettingsFontSizeRow value={fontSize} onChange={p.onChangeFontSize} />
+        <SettingsRow
+          id="fontSettings"
+          icon={<Type className={ICON} />}
+          bg="#ede9fe"
+          color="#5b21b6"
+          text={SETTINGS_PAGE_TITLES.fontSettings}
+          sub={formatFontSummary(fontFamily, fontSize, fontWeight)}
+          onClick={() => p.onOpenPage('fontSettings')}
+        />
         <SettingsSwitchRow
           id="dailyAyah"
           icon={<BookOpenCheck className={ICON} />}
