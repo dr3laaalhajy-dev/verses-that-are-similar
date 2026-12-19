@@ -69,6 +69,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         targetUrl: payload.targetUrl,
         senderRole: 'SYSTEM_CRON',
         senderName: 'مواسم الطاعات وسنن الأيام',
+        preferenceCategory: 'occasions',
         metadata: {
           type: 'OCCASION_REMINDER',
           occasionId: occ.id,

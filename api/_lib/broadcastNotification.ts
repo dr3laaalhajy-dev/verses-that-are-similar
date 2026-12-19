@@ -1,4 +1,9 @@
 import { getFirebaseMessaging } from './firebaseAdmin.js';
+import {
+  filterTokensByNotificationPreference,
+  getOptedOutPlayerIds,
+  type NotificationPreferenceCategory,
+} from './notificationPrefs.js';
 import { getTargetPlayerDeviceTokens, unbindPlayerDeviceTokens } from './playerDeviceTokens.js';
 import { supabaseAdmin } from './supabaseAdmin.js';
 
@@ -28,6 +33,7 @@ export interface BroadcastNotificationParams {
   receiverId?: string | null;
   receiverIds?: string[] | null;
   metadata?: Record<string, any>;
+  preferenceCategory?: NotificationPreferenceCategory;
 }
 
 export interface BroadcastNotificationResult {
@@ -50,7 +56,8 @@ export async function broadcastNotification({
   savedNotification: initialSavedNotification = null,
   receiverId = null,
   receiverIds = null,
-  metadata = {}
+  metadata = {},
+  preferenceCategory
 }: BroadcastNotificationParams): Promise<BroadcastNotificationResult> {
   const cleanTitle = title.trim();
   const cleanBody = body.trim();
@@ -60,6 +67,28 @@ export async function broadcastNotification({
   const cleanReceiverIds = Array.isArray(receiverIds) && receiverIds.length > 0
     ? receiverIds.map(id => String(id).trim()).filter(Boolean)
     : (cleanReceiverId ? [cleanReceiverId] : null);
+
+  // If this is a targeted notification for a specific player who opted out of this category,
+  // skip both persisting in-app notification row and sending push notification.
+  if (preferenceCategory && cleanReceiverIds && cleanReceiverIds.length === 1) {
+    const targetedNum = Number(cleanReceiverIds[0]);
+    if (Number.isSafeInteger(targetedNum) && targetedNum > 0) {
+      try {
+        const optedOut = await getOptedOutPlayerIds(preferenceCategory, supabaseAdmin);
+        if (optedOut.has(targetedNum)) {
+          return {
+            savedNotification: null,
+            stats: {
+              totalTokens: 0,
+              pushSuccessCount: 0,
+              pushFailureCount: 0,
+              fcmConfigured: false,
+            },
+          };
+        }
+      } catch {}
+    }
+  }
   
   let savedNotification: any = initialSavedNotification || null;
 
@@ -186,8 +215,19 @@ export async function broadcastNotification({
     console.warn('[Broadcast] Exception during token deduplication:', err);
   }
 
-  // Pure strict deduplicated array
-  const finalTokensToPush = Array.from(uniqueTokensSet);
+  // Pure strict deduplicated array, filtered by player notification preferences when specified
+  let finalTokensToPush = Array.from(uniqueTokensSet);
+  if (preferenceCategory && finalTokensToPush.length > 0) {
+    try {
+      finalTokensToPush = await filterTokensByNotificationPreference(
+        finalTokensToPush,
+        preferenceCategory,
+        supabaseAdmin
+      );
+    } catch {
+      // Non-fatal: fall back to unfiltered tokens on unexpected DB error
+    }
+  }
   console.log(`[Broadcast] Sending push to ${finalTokensToPush.length} strictly unique device tokens.`);
 
   // 3. Send FCM Push Notifications with unified, non-duplicated payload

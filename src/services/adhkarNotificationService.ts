@@ -16,6 +16,7 @@ export interface AdhkarNotificationOptions {
 }
 
 export const ADHKAR_NOTIFICATION_IDS = [1001, 1002] as const;
+export const STREAK_NOTIFICATION_ID = 1003;
 export const OCCASION_NOTIFICATION_ID_BASE = 2001;
 export const OCCASION_NOTIFICATION_MAX_COUNT = 15;
 
@@ -161,15 +162,67 @@ export async function scheduleOccasionsNotifications(
   }
 }
 
+export async function cancelStreakReminderNotification(): Promise<void> {
+  const localPlugin = getLocalNotificationsPlugin();
+  if (!localPlugin?.cancel) return;
+  try {
+    await localPlugin.cancel({
+      notifications: [{ id: STREAK_NOTIFICATION_ID }],
+    });
+  } catch {}
+}
+
+export async function scheduleStreakReminderNotification(options?: {
+  hour?: number;
+  minute?: number;
+  streakDays?: number;
+}): Promise<boolean> {
+  const localPlugin = getLocalNotificationsPlugin();
+  if (!localPlugin) return false;
+
+  const targetHour = options?.hour ?? 22; // 10:00 PM
+  const targetMinute = options?.minute ?? 0;
+  const days = options?.streakDays && options.streakDays > 0 ? Math.floor(options.streakDays) : 1;
+  const body =
+    days === 1
+      ? 'لديك سلسلة نشطة ليوم واحد، شارك في تحدي اليوم قبل منتصف الليل للحفاظ عليها!'
+      : `لديك سلسلة مستمرة من ${days} أيام، شارك في تحدي اليوم قبل منتصف الليل حتى لا تنقطع!`;
+
+  try {
+    await localPlugin.schedule({
+      notifications: [
+        {
+          id: STREAK_NOTIFICATION_ID,
+          title: 'لا تدع سلسلتك اليومية تنقطع',
+          body,
+          schedule: {
+            on: { hour: targetHour, minute: targetMinute },
+            allowWhileIdle: true,
+          },
+          extra: { route: '/?streak=1', type: 'STREAK_REMINDER' },
+          data: { route: '/?streak=1', type: 'STREAK_REMINDER' },
+        },
+      ],
+    });
+    return true;
+  } catch (err) {
+    console.warn('[AdhkarNotificationService] Failed to schedule streak reminder:', err);
+    return false;
+  }
+}
+
 export async function syncScheduledIslamicNotifications(options: {
   enabled: boolean;
   adhkarEnabled: boolean;
   occasionsEnabled: boolean;
   occasions?: ReadonlyArray<IslamicOccasion>;
+  streakAtRisk?: boolean;
+  streakDays?: number;
 }): Promise<void> {
   if (!options.enabled) {
     await cancelAdhkarNotifications();
     await cancelOccasionsNotifications();
+    await cancelStreakReminderNotification();
     return;
   }
   if (options.adhkarEnabled) {
@@ -181,5 +234,10 @@ export async function syncScheduledIslamicNotifications(options: {
     await scheduleOccasionsNotifications(options.occasions);
   } else {
     await cancelOccasionsNotifications();
+  }
+  if (options.streakAtRisk) {
+    await scheduleStreakReminderNotification({ hour: 22, minute: 0, streakDays: options.streakDays });
+  } else {
+    await cancelStreakReminderNotification();
   }
 }

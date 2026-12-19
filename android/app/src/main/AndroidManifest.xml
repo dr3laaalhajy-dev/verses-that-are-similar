@@ -41,6 +41,13 @@
         </provider>
 
         <!-- Native Firebase Cloud Messaging Service -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="mateen_general" />
+
         <service
             android:name=".MyFirebaseMessagingService"
             android:exported="false">

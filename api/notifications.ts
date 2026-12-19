@@ -5,6 +5,12 @@ import cronWirdHandler from './_lib/cronWird.js';
 import cronFridayHandler from './_lib/cronFriday.js';
 import cronAdhkarHandler from './_lib/cronAdhkar.js';
 import cronOccasionsHandler from './_lib/cronOccasions.js';
+import cronStreakHandler from './_lib/cronStreak.js';
+import {
+  getBroadcastReadSetForPlayer,
+  markNotificationIdsReadForPlayer,
+} from './_lib/notificationReads.js';
+import { savePlayerNotificationPrefs } from './_lib/notificationPrefs.js';
 import { purgeExpiredPendingDeletions } from './_lib/scheduledDeletion.js';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
 import { authenticateAdminRequest } from './_lib/adminAuth.js';
@@ -133,6 +139,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (job === 'occasions' || job === 'cron-occasions') {
       return await cronOccasionsHandler(req, res);
     }
+    if (job === 'streak' || job === 'cron-streak') {
+      return await cronStreakHandler(req, res);
+    }
     if (job === 'cleanup-deleted' || job === 'cron-cleanup-deleted') {
       if (req.method !== 'GET' && req.method !== 'POST') {
         return res.status(405).json({ error: 'Method Not Allowed' });
@@ -159,9 +168,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!id || id === 'undefined' || id === 'null') {
         return res.status(400).json({ error: 'Missing notification id' });
       }
-      if (!(await guardNotification(req, res, id, true))) return;
+      const adminAuth = await authenticateAdminRequest(req);
+      if (adminAuth.ok) {
+        if (adminAuth.admin.role !== 'FOUNDER') {
+          if (!(await guardNotification(req, res, id, true))) return;
+        }
+        try {
+          await supabaseAdmin.from('notifications').update({ is_read: true }).eq('id', id);
+          return res.status(200).json({ success: true, message: 'Notification marked as read' });
+        } catch (err: any) {
+          return res.status(500).json({ error: 'Failed to mark as read', details: err?.message });
+        }
+      }
+
+      const tokenPlayer = await requireTokenPlayer(req, res);
+      if (!tokenPlayer) return;
+      if (!(await checkNotificationOwner(String(id), tokenPlayer, res, true))) return;
+
       try {
-        await supabaseAdmin.from('notifications').update({ is_read: true }).eq('id', id);
+        await markNotificationIdsReadForPlayer(tokenPlayer, [String(id)], supabase);
         return res.status(200).json({ success: true, message: 'Notification marked as read' });
       } catch (err: any) {
         return res.status(500).json({ error: 'Failed to mark as read', details: err?.message });
@@ -169,26 +194,63 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (action === 'mark-all-read') {
+      const tokenPlayer = await requireTokenPlayer(req, res);
+      if (!tokenPlayer) return;
+
       const { ids, userId, receiverId } = req.body || {};
       const targetUserId = userId || receiverId || (req.query.userId as string);
+      if (!isEmptyClaim(targetUserId) && !identifierMatchesPlayer(targetUserId, tokenPlayer)) {
+        return res.status(403).json({ code: 'FORBIDDEN' });
+      }
+
       try {
         const cleanIds = Array.isArray(ids) ? ids.filter(i => Boolean(i) && i !== 'undefined' && i !== 'null') : [];
         if (cleanIds.length > 0) {
-          await supabaseAdmin.from('notifications').update({ is_read: true }).in('id', cleanIds);
+          await markNotificationIdsReadForPlayer(tokenPlayer, cleanIds.map(String), supabase);
         }
-        if (targetUserId) {
-          try {
-            await supabaseAdmin.from('notifications').update({ is_read: true }).eq('receiver_id', String(targetUserId)).eq('is_read', false);
-          } catch (_) {}
-          if (isValidUuid(String(targetUserId))) {
-            try {
-              await supabaseAdmin.from('notifications').update({ is_read: true }).eq('user_id', String(targetUserId)).eq('is_read', false);
-            } catch (_) {}
-          }
-        }
+        try {
+          await supabaseAdmin
+            .from('notifications')
+            .update({ is_read: true })
+            .eq('receiver_id', String(tokenPlayer.id))
+            .eq('is_read', false);
+        } catch (_) {}
         return res.status(200).json({ success: true, message: 'All notifications marked as read' });
       } catch (err: any) {
         return res.status(500).json({ error: 'Failed to mark all as read', details: err?.message });
+      }
+    }
+
+    // 2.8 Sync player notification category preferences (Adhkar / Occasions / Overall)
+    if (req.method === 'POST' && action === 'sync-preferences') {
+      const tokenPlayer = await requireTokenPlayer(req, res);
+      if (!tokenPlayer) return;
+      const {
+        playerId,
+        notificationsEnabled,
+        adhkarNotifications,
+        occasionsNotifications,
+        streakNotifications,
+        friendNotifications,
+      } = req.body || {};
+      if (!isEmptyClaim(playerId) && !identifierMatchesPlayer(playerId, tokenPlayer)) {
+        return res.status(403).json({ code: 'FORBIDDEN' });
+      }
+      try {
+        await savePlayerNotificationPrefs(
+          {
+            playerId: Number(tokenPlayer.id),
+            notificationsEnabled: notificationsEnabled !== false,
+            adhkarEnabled: adhkarNotifications !== false,
+            occasionsEnabled: occasionsNotifications !== false,
+            streakEnabled: streakNotifications !== false,
+            friendsEnabled: friendNotifications !== false,
+          },
+          supabase
+        );
+        return res.status(200).json({ success: true });
+      } catch (err: any) {
+        return res.status(500).json({ error: 'فشل حفظ تفضيلات التنبيهات', details: err?.message });
       }
     }
 
@@ -350,7 +412,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           console.warn('[Notifications] Supabase fetch warning:', error.message);
         }
 
-        return res.status(200).json({ success: true, notifications: data || [] });
+        let notificationsList: any[] = Array.isArray(data) ? data : [];
+        const numericReceiverId = cleanReceiver && /^\d+$/.test(cleanReceiver) ? Number(cleanReceiver) : null;
+        if (numericReceiverId && notificationsList.length > 0) {
+          const broadcastIds = notificationsList
+            .filter((n) => isEmptyClaim(n?.receiver_id) && isEmptyClaim(n?.user_id) && n?.id)
+            .map((n) => String(n.id));
+          if (broadcastIds.length > 0) {
+            try {
+              const readSet = await getBroadcastReadSetForPlayer(numericReceiverId, broadcastIds, supabase);
+              if (readSet.size > 0) {
+                notificationsList = notificationsList.map((n) =>
+                  readSet.has(String(n.id)) ? { ...n, is_read: true } : n
+                );
+              }
+            } catch {}
+          }
+        }
+
+        return res.status(200).json({ success: true, notifications: notificationsList });
       } catch (err: any) {
         console.error('[Notifications] Fetch error:', err);
         return res.status(500).json({

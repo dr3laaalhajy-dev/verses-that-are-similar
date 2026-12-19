@@ -23,10 +23,16 @@ import {
   shouldAcceptIncomingInvite,
   shouldBroadcastPresence,
   shouldSendAdhkarNotifications,
+  shouldSendFriendNotifications,
   shouldSendOccasionsNotifications,
+  shouldSendStreakNotifications,
   type UserPreferences,
 } from '../lib/userPreferences';
-import { syncScheduledIslamicNotifications } from '../services/adhkarNotificationService';
+import {
+  cancelStreakReminderNotification,
+  scheduleStreakReminderNotification,
+  syncScheduledIslamicNotifications,
+} from '../services/adhkarNotificationService';
 import { quranData } from '../services/QuranRepository';
 import { HADITHS, Hadith } from '../services/HadithRepository';
 import {
@@ -2052,6 +2058,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const lastSyncedNotifPrefsRef = useRef<string>('');
+
   useEffect(() => {
     const normalized = normalizeUserPreferences(librarySettings);
     receiveInvitesRef.current = shouldAcceptIncomingInvite(normalized);
@@ -2062,13 +2070,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     applyDocumentPreferences(normalized);
 
     const pushDisabled = typeof window !== 'undefined' && localStorage.getItem('quran_notifications_disabled') === 'true';
+    const overallEnabled = !pushDisabled && normalized.notificationsEnabled !== false;
+    const adhkarEnabled = shouldSendAdhkarNotifications(normalized);
+    const occasionsEnabled = shouldSendOccasionsNotifications(normalized);
+    const streakEnabled = shouldSendStreakNotifications(normalized);
+    const friendsEnabled = shouldSendFriendNotifications(normalized);
+
     void syncScheduledIslamicNotifications({
-      enabled: !pushDisabled && normalized.notificationsEnabled !== false,
-      adhkarEnabled: shouldSendAdhkarNotifications(normalized),
-      occasionsEnabled: shouldSendOccasionsNotifications(normalized),
+      enabled: overallEnabled,
+      adhkarEnabled,
+      occasionsEnabled,
       occasions: upcomingOccasions,
     });
-  }, [librarySettings, upcomingOccasions]);
+
+    if (playerId) {
+      const syncKey = `${String(playerId)}:${overallEnabled}:${adhkarEnabled}:${occasionsEnabled}:${streakEnabled}:${friendsEnabled}`;
+      if (lastSyncedNotifPrefsRef.current !== syncKey) {
+        lastSyncedNotifPrefsRef.current = syncKey;
+        fetch('/api/notifications?action=sync-preferences', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            playerId,
+            notificationsEnabled: overallEnabled,
+            adhkarNotifications: adhkarEnabled,
+            occasionsNotifications: occasionsEnabled,
+            streakNotifications: streakEnabled,
+            friendNotifications: friendsEnabled,
+          }),
+        }).catch(() => {});
+      }
+    }
+  }, [librarySettings, upcomingOccasions, playerId]);
   const [currentPage, setCurrentPage] = useState<number>(() => {
     try {
       const saved = localStorage.getItem('quran_last_read_page');
@@ -2341,6 +2374,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const local = readLocalStreak();
     return calculateStreakInfo(local.streak, local.lastStreakDay);
   });
+  const lastStreakSchedKeyRef = useRef<string>('');
+  useEffect(() => {
+    const pushDisabled = typeof window !== 'undefined' && localStorage.getItem('quran_notifications_disabled') === 'true';
+    const enabled = !pushDisabled && shouldSendStreakNotifications(normalizeUserPreferences(librarySettings));
+    const isAtRisk = enabled && streakInfo.status === 'warning' && streakInfo.streak > 0;
+    const key = isAtRisk ? `on:${streakInfo.streak}` : 'off';
+    if (lastStreakSchedKeyRef.current === key) return;
+    lastStreakSchedKeyRef.current = key;
+    if (isAtRisk) {
+      void scheduleStreakReminderNotification({ hour: 22, minute: 0, streakDays: streakInfo.streak });
+    } else {
+      void cancelStreakReminderNotification();
+    }
+  }, [streakInfo.status, streakInfo.streak, librarySettings]);
   const [incompleteChallenge, setIncompleteChallenge] = useState<{ index: number, mode: 'daily' | 'normal', surah: string } | null>(null);
   const [motivationalQuote, setMotivationalQuote] = useState(() => {
     return MOTIVATIONAL_HADITHS[Math.floor(Math.random() * MOTIVATIONAL_HADITHS.length)];
@@ -2652,7 +2699,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
 
-      // 2b. Islamic Occasions & Sunan route (/occasions, /occasions?id=..., /occasions?occasion=...)
+      // 2b. Friends modal route (/friends, /friends?tab=requests) and streak reminder route
+      if (path === '/friends' || path?.startsWith('/friends/')) {
+        setIsMushafFullscreen(false);
+        setShowScores(false);
+        setIsFriendsModalOpen(true);
+        return;
+      }
+
+      if (path === '/streak' || params.get('streak') === '1') {
+        setIsMushafFullscreen(false);
+        setShowScores(false);
+        setView('home', false);
+        return;
+      }
+
+      // 2c. Islamic Occasions & Sunan route (/occasions, /occasions?id=..., /occasions?occasion=...)
       const isExplicitOccasions =
         path === '/occasions' ||
         path.startsWith('/occasions/') ||

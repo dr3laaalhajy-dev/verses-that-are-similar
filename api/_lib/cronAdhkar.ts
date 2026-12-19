@@ -93,6 +93,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       targetUrl: adhkarRoute,
       senderRole: 'SYSTEM_CRON',
       senderName: timePeriodLabel,
+      preferenceCategory: 'adhkar',
       metadata: {
         type: isMorning ? 'MORNING_ADHKAR' : 'EVENING_ADHKAR',
         timePeriod: isMorning ? 'morning' : 'evening',

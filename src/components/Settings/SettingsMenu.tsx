@@ -17,6 +17,7 @@ import {
   Download,
   FileText,
   Flag,
+  Flame,
   Frame,
   Lock,
   LogOut,
@@ -359,8 +360,12 @@ export function NotificationsSettingsPage({
   onToggle,
   adhkarEnabled = true,
   occasionsEnabled = true,
+  streakEnabled = true,
+  friendsEnabled = true,
   onToggleAdhkar,
   onToggleOccasions,
+  onToggleStreak,
+  onToggleFriends,
 }: {
   granted: boolean;
   loading: boolean;
@@ -368,8 +373,12 @@ export function NotificationsSettingsPage({
   onToggle: () => void;
   adhkarEnabled?: boolean;
   occasionsEnabled?: boolean;
+  streakEnabled?: boolean;
+  friendsEnabled?: boolean;
   onToggleAdhkar?: () => void;
   onToggleOccasions?: () => void;
+  onToggleStreak?: () => void;
+  onToggleFriends?: () => void;
 }) {
   return (
     <div data-notifications-settings-page className="[&>*:last-child]:border-b-0">
@@ -399,6 +408,26 @@ export function NotificationsSettingsPage({
         checked={occasionsEnabled}
         onToggle={onToggleOccasions}
       />
+      <SettingsSwitchRow
+        id="streakNotifications"
+        icon={<Flame className={ICON} />}
+        bg="#ffedd5"
+        color="#c2410c"
+        text="إشعارات السلسلة اليومية (الستريك)"
+        sub="تذكير لطيف الساعة 10:00 مساءً قبل انقطاع سلسلتك"
+        checked={streakEnabled}
+        onToggle={onToggleStreak}
+      />
+      <SettingsSwitchRow
+        id="friendNotifications"
+        icon={<UserPlus className={ICON} />}
+        bg="#dbeafe"
+        color="#1e3a8a"
+        text="إشعارات الصداقة"
+        sub="تنبيهك عند وصول طلب صداقة جديد أو قبول طلبك"
+        checked={friendsEnabled}
+        onToggle={onToggleFriends}
+      />
     </div>
   );
 }
@@ -427,8 +456,12 @@ export interface SettingsMenuProps {
   pushHint: string | null;
   adhkarNotifications?: boolean;
   occasionsNotifications?: boolean;
+  streakNotifications?: boolean;
+  friendNotifications?: boolean;
   onToggleAdhkarNotifications?: () => void;
   onToggleOccasionsNotifications?: () => void;
+  onToggleStreakNotifications?: () => void;
+  onToggleFriendNotifications?: () => void;
   showAdminRow: boolean;
   /** Under "لوحة الإدارة": enter with the PIN, or activate first. */
   adminRowSub?: string;

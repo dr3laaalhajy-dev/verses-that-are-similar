@@ -1,7 +1,12 @@
 /**
  * Pure notification route inference and user-preference filtering helpers.
  */
-import { shouldSendAdhkarNotifications, shouldSendOccasionsNotifications } from './userPreferences';
+import {
+  shouldSendAdhkarNotifications,
+  shouldSendFriendNotifications,
+  shouldSendOccasionsNotifications,
+  shouldSendStreakNotifications,
+} from './userPreferences';
 import { isAdminGrantNotificationText } from './adminInviteMessage';
 
 export interface NotificationItem {
@@ -89,6 +94,15 @@ export const getNotificationTargetRoute = (item: NotificationItem): string | nul
   if (fullContent.includes('حديث') || fullContent.includes('أحاديث') || fullContent.includes('النووية')) {
     return '/hadith';
   }
+  if (fullContent.includes('friend_request') || fullContent.includes('طلب صداقة جديد')) {
+    return '/friends?tab=requests';
+  }
+  if (fullContent.includes('friend_accepted') || fullContent.includes('قبول طلب الصداقة')) {
+    return '/friends';
+  }
+  if (fullContent.includes('streak_reminder') || fullContent.includes('سلسلتك اليومية')) {
+    return '/?streak=1';
+  }
   if (fullContent.includes('متصدرين') || fullContent.includes('لوحة الشرف') || fullContent.includes('الترتيب')) {
     return '/leaderboard';
   }
@@ -135,7 +149,13 @@ export const getNotificationTargetRoute = (item: NotificationItem): string | nul
 
 export function isNotificationAllowedByPreferences(
   item: NotificationItem,
-  prefs: { notificationsEnabled?: boolean; adhkarNotifications?: boolean; occasionsNotifications?: boolean } | null | undefined
+  prefs: {
+    notificationsEnabled?: boolean;
+    adhkarNotifications?: boolean;
+    occasionsNotifications?: boolean;
+    streakNotifications?: boolean;
+    friendNotifications?: boolean;
+  } | null | undefined
 ): boolean {
   const route = getNotificationTargetRoute(item) || '';
   const typeText = `${item.type || ''} ${item.metadata?.type || ''}`.toLowerCase();
@@ -150,6 +170,18 @@ export function isNotificationAllowedByPreferences(
     typeText.includes('occasion_reminder') ||
     typeText.includes('friday_cron');
   if (isOccasion && !shouldSendOccasionsNotifications(prefs)) return false;
+
+  const isStreak =
+    route.includes('streak=1') ||
+    route.includes('/streak') ||
+    typeText.includes('streak_reminder');
+  if (isStreak && !shouldSendStreakNotifications(prefs)) return false;
+
+  const isFriend =
+    route.includes('/friends') ||
+    typeText.includes('friend_request') ||
+    typeText.includes('friend_accepted');
+  if (isFriend && !shouldSendFriendNotifications(prefs)) return false;
 
   return true;
 }
