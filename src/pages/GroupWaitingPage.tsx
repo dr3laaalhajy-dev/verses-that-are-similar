@@ -591,8 +591,9 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
   }, [playerUsername, playerName, friendsList.length]);
 
   useEffect(() => {
+    if (!isCreator) return;
     fetchFriends(true);
-  }, [playerUsername, playerName]);
+  }, [isCreator, playerUsername, playerName]);
 
   // Online friends who are not currently active in this room (Allow re-inviting abandoned/left players)
   const activeParticipants = (room?.participants || []).filter((p: any) => !p.isAbandoned && p.status !== 'abandoned' && !p.hasLeft);
@@ -611,6 +612,7 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
   });
 
   const handleSendInvite = async (friend: any) => {
+    if (!isCreator) return;
     const friendTarget = friend.id ? `user_${friend.id}` : (friend.uniquePlayerId || friend.username || friend.name);
     if (!friendTarget || !room?.id) return;
 
@@ -773,22 +775,24 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
               <span>الإعدادات</span>
             </button>
           )}
-          <button
-            type="button"
-            data-waiting-action="invite"
-            aria-expanded={isInviteDropdownOpen}
-            onClick={() => setIsInviteDropdownOpen(!isInviteDropdownOpen)}
-            className={`${SMALL_ACTION} ${isInviteDropdownOpen ? '!bg-[#d1fae5] !border-[#065f46]/30' : ''}`}
-          >
-            <UserPlus className="w-3.5 h-3.5 text-[#065f46]" />
-            <span>دعوة صديق</span>
-            <span className="text-[10px] px-1.5 rounded-md bg-[#d1fae5] text-[#065f46]">{onlineFriends.length}</span>
-          </button>
+          {isCreator && (
+            <button
+              type="button"
+              data-waiting-action="invite"
+              aria-expanded={isInviteDropdownOpen}
+              onClick={() => setIsInviteDropdownOpen(!isInviteDropdownOpen)}
+              className={`${SMALL_ACTION} ${isInviteDropdownOpen ? '!bg-[#d1fae5] !border-[#065f46]/30' : ''}`}
+            >
+              <UserPlus className="w-3.5 h-3.5 text-[#065f46]" />
+              <span>دعوة صديق</span>
+              <span className="text-[10px] px-1.5 rounded-md bg-[#d1fae5] text-[#065f46]">{onlineFriends.length}</span>
+            </button>
+          )}
         </div>
 
-        {/* Friends Invite Dropdown (Online friends exclusively) */}
+        {/* Friends Invite Dropdown (Host only - Online friends exclusively) */}
         <AnimatePresence>
-          {isInviteDropdownOpen && (
+          {isCreator && isInviteDropdownOpen && (
             <motion.div
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}

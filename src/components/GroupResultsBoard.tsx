@@ -140,22 +140,22 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div
+                    <span
                       data-rank={p.isAbandoned ? 'abandoned' : idx + 1}
-                      className={`flex items-center justify-center shrink-0 tabular-nums ${
+                      className={`w-9 text-center shrink-0 tabular-nums leading-none ${
                         p.isAbandoned
-                          ? 'w-7 h-7 rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300 text-xs font-bold'
+                          ? 'text-sm font-bold text-rose-600 dark:text-rose-400'
                           : idx === 0
-                            ? 'w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-300 via-amber-400 to-yellow-500 text-amber-950 ring-2 ring-amber-300/70 shadow-sm text-2xl font-black dark:from-amber-400 dark:via-amber-500 dark:to-yellow-600 dark:text-slate-950'
+                            ? 'text-3xl sm:text-4xl font-black text-amber-500 dark:text-amber-400'
                             : idx === 1
-                              ? 'w-10 h-10 rounded-xl bg-gradient-to-br from-slate-200 via-slate-300 to-slate-400 text-slate-800 ring-1 ring-slate-300/80 shadow-xs text-lg font-extrabold dark:from-slate-400 dark:to-slate-600 dark:text-white'
+                              ? 'text-xl sm:text-2xl font-extrabold text-slate-400 dark:text-zinc-300'
                               : idx === 2
-                                ? 'w-9 h-9 rounded-xl bg-gradient-to-br from-amber-600 via-orange-700 to-amber-800 text-amber-50 ring-1 ring-amber-600/50 text-base font-bold dark:from-amber-700 dark:to-orange-900 dark:text-amber-100'
-                                : 'w-7 h-7 rounded-lg bg-[#f5f5f4] text-[#78716c] dark:bg-obsidian-800 dark:text-regalGold-300/75 text-xs font-semibold'
+                                ? 'text-base sm:text-lg font-bold text-amber-700 dark:text-amber-600'
+                                : 'text-xs font-semibold text-[#78716c] dark:text-regalGold-300/75'
                       }`}
                     >
                       {p.isAbandoned ? '✕' : idx + 1}
-                    </div>
+                    </span>
                     <div
                       onClick={() => onOpenProfile?.(p)}
                       className="flex flex-col items-start cursor-pointer hover:opacity-80 transition-opacity min-w-0"

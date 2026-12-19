@@ -207,7 +207,10 @@ describe('every row opens its page, and the page goes back to the list', () => {
       assert.equal(current, 'main');
 
       // SettingsView shows that page only, with back to the list.
-      assert.match(VIEW, new RegExp(`\\{page === '${page}' && \\(\\s*<SettingsSubPage page="${page}" onBack=\\{\\(\\) => openPage\\('main'\\)\\}( bare)?>`));
+      assert.match(
+        VIEW,
+        new RegExp(`\\{page === '${page}' && \\(\\s*<SettingsSubPage[\\s\\S]{0,120}?page="${page}"[\\s\\S]{0,120}?onBack=\\{\\(\\) => openPage\\('main'\\)\\}`),
+      );
     });
   }
 
@@ -379,7 +382,7 @@ describe('user preferences, one-tap copy, install, and rate controls', () => {
     }
   });
 
-  test('font settings row opens fontSettings page and FontSettingsPage renders all fonts, size, weight, preview, and confirm button', () => {
+  test('font settings row opens fontSettings page and FontSettingsPage applies instantly with previews inside font rows and reset button in top bar', () => {
     assert.deepEqual(FONT_SIZE_LABELS.map((o) => o.label), ['صغير', 'متوسط', 'كبير']);
     assert.deepEqual(FONT_WEIGHT_OPTIONS.map((o) => o.label), ['عادي', 'غامق']);
     assert.deepEqual(
@@ -401,10 +404,11 @@ describe('user preferences, one-tap copy, install, and rate controls', () => {
         fontFamily: 'almarai',
         fontSize: 'medium',
         fontWeight: 'bold',
-        onApply: () => {},
+        onChange: () => {},
       }),
     );
-    assert.match(pageMarkup, /معاينة مباشرة لشكل الخط/);
+    assert.doesNotMatch(pageMarkup, /data-font-preview-card/);
+    assert.doesNotMatch(pageMarkup, /data-font-confirm-btn/);
     assert.match(pageMarkup, /حجم الخط/);
     assert.match(pageMarkup, /عرض الخط/);
     assert.match(pageMarkup, /نوع الخط/);
@@ -413,7 +417,8 @@ describe('user preferences, one-tap copy, install, and rate controls', () => {
     assert.match(pageMarkup, /Cairo/);
     assert.match(pageMarkup, /Readex Pro/);
     assert.match(pageMarkup, /Alexandria/);
-    assert.match(pageMarkup, /data-font-confirm-btn/);
+    assert.match(pageMarkup, /سبحان الله وبحمده/);
+    assert.match(VIEW, /data-font-reset-btn/);
     assert.doesNotMatch(
       read('src/components/Settings/FontSettingsPage.tsx'),
       /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{FE0F}]/u,

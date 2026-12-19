@@ -26,7 +26,8 @@ import {
   Gem,
   Share2,
   Loader2,
-  LogOut
+  LogOut,
+  RotateCcw
 } from 'lucide-react';
 import {
   APP_RATING_NOTE_MAX,
@@ -35,6 +36,7 @@ import {
 import {
   applyAppRating,
   copyTextToClipboard,
+  DEFAULT_USER_PREFERENCES,
   normalizeUserPreferences,
   RATING_LABELS,
   shouldAcceptIncomingInvite,
@@ -1217,15 +1219,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* Font settings inner page */}
         {page === 'fontSettings' && (
-          <SettingsSubPage page="fontSettings" onBack={() => openPage('main')} bare>
+          <SettingsSubPage
+            page="fontSettings"
+            onBack={() => openPage('main')}
+            bare
+            headerAction={(() => {
+              const isDefaultFont =
+                prefs.fontFamily === DEFAULT_USER_PREFERENCES.fontFamily &&
+                prefs.fontSize === DEFAULT_USER_PREFERENCES.fontSize &&
+                prefs.fontWeight === DEFAULT_USER_PREFERENCES.fontWeight;
+              return (
+                <button
+                  type="button"
+                  data-font-reset-btn
+                  disabled={isDefaultFont}
+                  onClick={() => {
+                    updatePreference({
+                      fontFamily: DEFAULT_USER_PREFERENCES.fontFamily,
+                      fontSize: DEFAULT_USER_PREFERENCES.fontSize,
+                      fontWeight: DEFAULT_USER_PREFERENCES.fontWeight,
+                    });
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition shrink-0 ${
+                    isDefaultFont
+                      ? 'border-[#e7e0cc] dark:border-zinc-700 bg-[#faf8f2] dark:bg-zinc-900 text-[#a8a29e] dark:text-zinc-500 opacity-60 cursor-default'
+                      : 'border-[#064e3b]/30 bg-[#ecfdf5] dark:bg-emerald-950/40 text-[#064e3b] dark:text-emerald-300 hover:bg-[#d1fae5] dark:hover:bg-emerald-900/50 cursor-pointer'
+                  }`}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>افتراضي</span>
+                </button>
+              );
+            })()}
+          >
             <FontSettingsPage
               fontFamily={prefs.fontFamily}
               fontSize={prefs.fontSize}
               fontWeight={prefs.fontWeight}
-              onApply={({ fontFamily, fontSize, fontWeight }) => {
-                updatePreference({ fontFamily, fontSize, fontWeight });
-                toast.success('تم تطبيق إعدادات الخط بنجاح');
-              }}
+              onChange={(patch) => updatePreference(patch)}
             />
           </SettingsSubPage>
         )}

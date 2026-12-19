@@ -381,76 +381,142 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
               isMe={(p: any) => p.name === playerName || (p.username && p.username === playerUsername)}
               onOpenProfile={(p: any) => app.handleOpenPlayerProfile(p)}
             >
-              <div className="flex flex-col items-stretch gap-3 w-full">
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full">
-                  {/* Rematch / Play Again Button */}
-                  <button
-                    onClick={handlePlayAgain}
-                    disabled={isWaitingForRematch}
-                    className={`w-full sm:flex-1 px-5 py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all active:scale-98 cursor-pointer ${
-                      isWaitingForRematch
-                        ? 'bg-[#064e3b]/70 text-white cursor-wait opacity-80'
-                        : nextRoomId && !isCurrentUserInPlayAgain
-                          ? 'bg-[#b45309] hover:bg-[#92400e] text-white'
-                          : 'bg-[#064e3b] hover:bg-[#065f46] text-white'
-                    }`}
-                  >
-                    <RotateCcw className={`w-4 h-4 ${isWaitingForRematch ? 'animate-spin' : ''}`} />
-                    <span>
-                      {isWaitingForRematch
-                        ? 'جارٍ الانضمام…'
-                        : nextRoomId && !isCurrentUserInPlayAgain
-                          ? 'انضم للتحدي الجديد 🚀'
-                          : isCurrentUserInPlayAgain
-                            ? 'الانتقال للغرفة الجديدة 🔄'
-                            : 'العب مرة أخرى 🔄'}
-                    </span>
-                  </button>
+              {(() => {
+                const formatReadyPlayersText = (users: any[]) => {
+                  const names = users.map((u: any) => u?.name || 'متسابق');
+                  if (names.length === 1) {
+                    return `${names[0]} مستعد للعب مرة أخرى`;
+                  }
+                  if (names.length === 2) {
+                    return `${names[0]} و ${names[1]} مستعدون للعب مرة أخرى`;
+                  }
+                  return `${names[0]} و ${names[1]} وآخرون مستعدون للعب مرة أخرى`;
+                };
 
-                  {/* Return Home Button */}
-                  <button
-                    onClick={() => {
-                      setRoom(null);
-                      localStorage.removeItem('activeRoomId');
-                      setView('home');
-                    }}
-                    className="w-full sm:w-auto px-5 py-3.5 bg-white dark:bg-obsidian-900 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 text-[#1c1917] dark:text-regalGold-100 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 font-medium text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                  >
-                    <Home className="w-4 h-4 text-[#065f46] dark:text-regalGold-300" />
-                    <span>العودة للرئيسية</span>
-                  </button>
-                </div>
+                const hasPendingRematchToJoin = Boolean((nextRoomId || playAgainUsers.length > 0) && !isCurrentUserInPlayAgain);
 
-                {/* Avatars Row of Ready Players */}
-                {playAgainUsers.length > 0 && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-[14px] bg-[#d1fae5]/70 dark:bg-emerald-500/10 border-[0.5px] border-[#065f46]/20 dark:border-emerald-500/25 text-xs text-[#065f46] dark:text-emerald-300 font-medium"
-                  >
-                    {/* Avatars Stack */}
-                    <div className="flex items-center -space-x-1.5 space-x-reverse">
-                      {playAgainUsers.slice(0, 5).map((u: any, i: number) => (
-                        <div
-                          key={u.id || i}
-                          className="w-6 h-6 rounded-full overflow-hidden bg-[#064e3b] border border-white text-white text-[10px] font-bold flex items-center justify-center"
-                          title={u.name}
-                        >
-                          <PlayerAvatar avatarId={u.avatarId} name={u.name} upper={false} />
+                if (hasPendingRematchToJoin) {
+                  return (
+                    <div className="flex flex-col items-stretch gap-3 w-full">
+                      <motion.div
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        data-rematch-callout-box
+                        className="w-full rounded-2xl border border-[#064e3b]/25 dark:border-emerald-500/30 bg-[#ecfdf5]/75 dark:bg-emerald-950/25 p-3.5 sm:p-4 space-y-3 text-right"
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#064e3b] text-white text-xs font-bold">
+                            انضم الآن
+                          </span>
+                          {playAgainUsers.length > 0 && (
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className="flex items-center -space-x-1.5 space-x-reverse shrink-0">
+                                {playAgainUsers.slice(0, 3).map((u: any, i: number) => (
+                                  <div
+                                    key={u.id || i}
+                                    className="w-6 h-6 rounded-full overflow-hidden bg-[#064e3b] border border-white dark:border-obsidian-900 text-white text-[10px] font-bold flex items-center justify-center"
+                                    title={u.name}
+                                  >
+                                    <PlayerAvatar avatarId={u.avatarId} name={u.name} upper={false} />
+                                  </div>
+                                ))}
+                              </div>
+                              <span className="text-xs font-medium text-[#065f46] dark:text-emerald-300">
+                                {formatReadyPlayersText(playAgainUsers)}
+                              </span>
+                            </div>
+                          )}
                         </div>
-                      ))}
+
+                        <button
+                          onClick={handlePlayAgain}
+                          disabled={isWaitingForRematch}
+                          className={`w-full px-5 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all active:scale-98 cursor-pointer ${
+                            isWaitingForRematch
+                              ? 'bg-[#064e3b]/70 text-white cursor-wait opacity-80'
+                              : 'bg-[#064e3b] hover:bg-[#065f46] text-white'
+                          }`}
+                        >
+                          <RotateCcw className={`w-4 h-4 ${isWaitingForRematch ? 'animate-spin' : ''}`} />
+                          <span>{isWaitingForRematch ? 'جارٍ الانضمام…' : 'انضم للتحدي الجديد'}</span>
+                        </button>
+                      </motion.div>
+
+                      <button
+                        onClick={() => {
+                          setRoom(null);
+                          localStorage.removeItem('activeRoomId');
+                          setView('home');
+                        }}
+                        className="w-full px-5 py-3 bg-white dark:bg-obsidian-900 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 text-[#1c1917] dark:text-regalGold-100 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 font-medium text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <Home className="w-4 h-4 text-[#065f46] dark:text-regalGold-300" />
+                        <span>العودة للرئيسية</span>
+                      </button>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="flex flex-col items-stretch gap-3 w-full">
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full">
+                      {/* Rematch / Play Again Button */}
+                      <button
+                        onClick={handlePlayAgain}
+                        disabled={isWaitingForRematch}
+                        className={`w-full sm:flex-1 px-5 py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all active:scale-98 cursor-pointer ${
+                          isWaitingForRematch
+                            ? 'bg-[#064e3b]/70 text-white cursor-wait opacity-80'
+                            : 'bg-[#064e3b] hover:bg-[#065f46] text-white'
+                        }`}
+                      >
+                        <RotateCcw className={`w-4 h-4 ${isWaitingForRematch ? 'animate-spin' : ''}`} />
+                        <span>
+                          {isWaitingForRematch
+                            ? 'جارٍ الانضمام…'
+                            : isCurrentUserInPlayAgain
+                              ? 'الانتقال للغرفة الجديدة'
+                              : 'العب مرة أخرى'}
+                        </span>
+                      </button>
+
+                      {/* Return Home Button */}
+                      <button
+                        onClick={() => {
+                          setRoom(null);
+                          localStorage.removeItem('activeRoomId');
+                          setView('home');
+                        }}
+                        className="w-full sm:w-auto px-5 py-3.5 bg-white dark:bg-obsidian-900 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 text-[#1c1917] dark:text-regalGold-100 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 font-medium text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <Home className="w-4 h-4 text-[#065f46] dark:text-regalGold-300" />
+                        <span>العودة للرئيسية</span>
+                      </button>
                     </div>
 
-                    <span>
-                      {playAgainUsers.length === 1
-                        ? `${playAgainUsers[0].name} مستعد للعب مرة أخرى!`
-                        : playAgainUsers.length === 2
-                          ? `${playAgainUsers[0].name} و ${playAgainUsers[1].name} مستعدان للعب!`
-                          : `${playAgainUsers[0].name} و ${playAgainUsers[1].name} و ${playAgainUsers.length - 2} آخرين مستعدون للعب! 🔥`}
-                    </span>
-                  </motion.div>
-                )}
-              </div>
+                    {playAgainUsers.length > 0 && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-[14px] bg-[#d1fae5]/70 dark:bg-emerald-500/10 border-[0.5px] border-[#065f46]/20 dark:border-emerald-500/25 text-xs text-[#065f46] dark:text-emerald-300 font-medium"
+                      >
+                        <div className="flex items-center -space-x-1.5 space-x-reverse">
+                          {playAgainUsers.slice(0, 3).map((u: any, i: number) => (
+                            <div
+                              key={u.id || i}
+                              className="w-6 h-6 rounded-full overflow-hidden bg-[#064e3b] border border-white text-white text-[10px] font-bold flex items-center justify-center"
+                              title={u.name}
+                            >
+                              <PlayerAvatar avatarId={u.avatarId} name={u.name} upper={false} />
+                            </div>
+                          ))}
+                        </div>
+                        <span>{formatReadyPlayersText(playAgainUsers)}</span>
+                      </motion.div>
+                    )}
+                  </div>
+                );
+              })()}
             </GroupResultsBoard>
           </>
         ) : (

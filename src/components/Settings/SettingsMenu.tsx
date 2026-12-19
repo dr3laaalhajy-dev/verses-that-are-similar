@@ -70,7 +70,15 @@ export const SETTINGS_PUSH_OFF_HINT = 'تم إيقاف الإشعارات وإل
  * Inner page bar: flat and white, edge to edge right under the app bar (it cancels the main
  * area's side padding), with a back arrow and the page title.
  */
-export function SettingsPageBar({ title, onBack }: { title: string; onBack: () => void }) {
+export function SettingsPageBar({
+  title,
+  onBack,
+  headerAction,
+}: {
+  title: string;
+  onBack: () => void;
+  headerAction?: React.ReactNode;
+}) {
   return (
     <div
       data-settings-top
@@ -86,6 +94,7 @@ export function SettingsPageBar({ title, onBack }: { title: string; onBack: () =
         <ArrowRight className="w-5 h-5" />
       </button>
       <h1 className="flex-1 text-base font-medium text-[#1c1917] dark:text-zinc-100">{title}</h1>
+      {headerAction}
     </div>
   );
 }
@@ -599,18 +608,20 @@ export function SettingsMenu(p: SettingsMenuProps) {
 export function SettingsSubPage({
   page,
   onBack,
+  headerAction,
   children,
   bare = false,
 }: {
   page: Exclude<SettingsPageId, 'main'>;
   onBack: () => void;
+  headerAction?: React.ReactNode;
   children: React.ReactNode;
   /** The page lays out its own white cards (achievements); no shared box. */
   bare?: boolean;
 }) {
   return (
     <div data-settings-page={page}>
-      <SettingsPageBar title={SETTINGS_PAGE_TITLES[page]} onBack={onBack} />
+      <SettingsPageBar title={SETTINGS_PAGE_TITLES[page]} onBack={onBack} headerAction={headerAction} />
       {bare ? (
         <div className="mt-3">{children}</div>
       ) : (

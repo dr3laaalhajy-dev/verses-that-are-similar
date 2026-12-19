@@ -3047,12 +3047,14 @@ async function handleSendInviteAPI(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  // If a roomId is provided and the sender is the room host, pardon the receiver
-  // from any previous kick ban so the new invite takes effect immediately.
-  if (roomId && senderPlayer?.id && receiverPlayer?.id) {
+  // When inviting into a specific room, only the room creator is permitted to send invites.
+  if (roomId && senderPlayer?.id) {
     try {
       const { data: room } = await supabaseAdmin.from('rooms').select('id, player1Id, playersProgress').eq('id', String(roomId)).maybeSingle()
-      if (room && String(room.player1Id) === String(senderPlayer.id)) {
+      if (room && room.player1Id != null && String(room.player1Id) !== String(senderPlayer.id)) {
+        return res.status(403).json({ message: 'منشئ الغرفة فقط يمكنه دعوة الأصدقاء قبل بدء التحدي.' })
+      }
+      if (room && receiverPlayer?.id && String(room.player1Id) === String(senderPlayer.id)) {
         const prog: any = (room.playersProgress as any) || {}
         const kickedList: string[] = Array.isArray(prog.__kicked) ? prog.__kicked : []
 
