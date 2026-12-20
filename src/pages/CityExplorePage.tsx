@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { HalaqahChallengeModal, HalaqahChallengeResult } from '../components/challenge/HalaqahChallengeModal';
+import type { HalaqahChallengeResult } from '../components/challenge/HalaqahChallengeModal';
+import type { SheikhState } from '../components/challenge/HalaqahSession';
+import { useApp } from '../contexts/AppContext';
+
+type HalaqahModule = typeof import('../components/challenge/HalaqahSession');
 
 export interface CityExplorePageProps {
   onBack: () => void;
@@ -11,10 +15,58 @@ export interface CityExplorePageProps {
  * Halaqah challenge modals transparently over the live 3D mosque scene.
  */
 export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
+  const { playerName } = useApp();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const onBackRef = useRef(onBack);
   onBackRef.current = onBack;
   const [activeChallenge, setActiveChallenge] = useState<{ challengeId: string; title?: string } | null>(null);
+
+  // The questions and the sheikh's voice are downloaded only once the city is open.
+  const [halaqah, setHalaqah] = useState<HalaqahModule | null>(null);
+  const halaqahRef = useRef<HalaqahModule | null>(null);
+
+  const sendToCity = useCallback((message: Record<string, unknown>) => {
+    try {
+      iframeRef.current?.contentWindow?.postMessage(message, window.location.origin);
+    } catch {}
+  }, []);
+
+  const handleSheikhState = useCallback(
+    (state: SheikhState) => sendToCity({ type: 'SHEIKH_STATE', ...state }),
+    [sendToCity]
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    const loadHalaqah = (retries: number) => {
+      import('../components/challenge/HalaqahSession')
+        .then((mod) => {
+          if (!mounted) return;
+          halaqahRef.current = mod;
+          mod.sheikhVoice.onSpeaking((speaking) => handleSheikhState({ speaking }));
+          setHalaqah(mod);
+        })
+        .catch(() => {
+          if (mounted && retries > 0) setTimeout(() => mounted && loadHalaqah(retries - 1), 3000);
+        });
+    };
+    loadHalaqah(5);
+    return () => {
+      mounted = false;
+      halaqahRef.current?.sheikhVoice.dispose();
+    };
+  }, [handleSheikhState]);
+
+  // Browsers allow sound only from a tap or key press, and the player's presses land inside the city.
+  const handleCityLoad = useCallback(() => {
+    try {
+      const cityDoc = iframeRef.current?.contentDocument;
+      const unlock = () => halaqahRef.current?.sheikhVoice.unlock();
+      for (const name of ['pointerup', 'touchend', 'click', 'keydown']) {
+        cityDoc?.addEventListener(name, unlock, { capture: true, passive: true });
+      }
+    } catch {}
+  }, []);
 
   const stopCityRuntime = useCallback(() => {
     try {
@@ -43,9 +95,12 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
     const handleMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (event.data?.type === 'DURUB_EXIT') {
+        halaqahRef.current?.sheikhVoice.stop();
         setActiveChallenge(null);
         stopCityRuntime();
         onBackRef.current();
+      } else if (event.data?.type === 'HALAQAH_JOIN') {
+        halaqahRef.current?.sheikhVoice.preloadStart();
       } else if (event.data?.type === 'OPEN_CHALLENGE') {
         const challengeId = String(event.data?.challengeId || 'complete');
         setActiveChallenge({
@@ -68,13 +123,10 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
 
   const handleCloseChallenge = useCallback((result: HalaqahChallengeResult) => {
     setActiveChallenge(null);
-    try {
-      iframeRef.current?.contentWindow?.postMessage(
-        { type: 'CHALLENGE_COMPLETED', result },
-        '*'
-      );
-    } catch {}
-  }, []);
+    sendToCity({ type: 'CHALLENGE_COMPLETED', result });
+    // His spoken salam goes with the salam gesture the city starts now.
+    void halaqahRef.current?.sheikhVoice.play(['end_salam']);
+  }, [sendToCity]);
 
   return (
     <div
@@ -83,16 +135,19 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
     >
       <iframe
         ref={iframeRef}
+        onLoad={handleCityLoad}
         src="/durub-al-fajr/Play.html"
         title="مدينة متين — استكشاف المدينة ثلاثية الأبعاد"
         className="w-full h-full border-0 block"
         allow="autoplay; fullscreen"
         allowFullScreen
       />
-      {activeChallenge && (
-        <HalaqahChallengeModal
+      {activeChallenge && halaqah && (
+        <halaqah.HalaqahSession
           challengeId={activeChallenge.challengeId}
           title={activeChallenge.title}
+          playerName={playerName}
+          onSheikhState={handleSheikhState}
           onClose={handleCloseChallenge}
         />
       )}

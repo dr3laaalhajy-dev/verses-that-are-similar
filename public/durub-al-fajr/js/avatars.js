@@ -802,15 +802,17 @@ function ease01(x) {
   return t * t * t * (t * (t * 6 - 15) + 10);
 }
 
-function writeSeatedBase(out, rig, state, phase) {
+function writeSeatedBase(out, rig, state, phase, voice = 0) {
   const arms = SEAT_ARMS[rig];
   const breath = Math.sin(phase * 1.45);
   let talk = 0;
   if (state === "sitting_speak") {
     // Talks in phrases: the hand gestures for a few seconds, then settles back on the knee.
     talk = ease01(0.5 + 0.9 * (Math.sin(phase * 0.62) + 0.4 * Math.sin(phase * 0.27 + 1.1)));
+    // While his voice is heard the hand keeps gesturing, with small nods on top.
+    talk += (0.78 + 0.22 * Math.sin(phase * 1.7) - talk) * voice;
     out[0] = 0.030 + 0.010 * breath + 0.016 * talk;
-    out[1] = 0.085 - 0.080 * talk + 0.028 * talk * Math.sin(phase * 2.1);
+    out[1] = 0.085 - 0.080 * talk + 0.028 * talk * Math.sin(phase * 2.1) + voice * (0.03 + 0.035 * Math.sin(phase * 4.3));
     out[2] = 0.15 * Math.sin(phase * 0.41) + 0.05 * Math.sin(phase * 0.93 + 0.6);
     out[3] = 0.022 * Math.sin(phase * 0.57 + 0.9);
   } else {
@@ -836,12 +838,17 @@ function seatedPose(avatar, rig, state, time, phase) {
   const ud = avatar.userData;
   const a = ud.seatAnim || (ud.seatAnim = {
     cur: new Float32Array(SEAT_N), from: new Float32Array(SEAT_N),
-    base: null, changedAt: -1e9, salamAt: -1e9, saluting: false, last: -1e9
+    base: null, voice: 0, changedAt: -1e9, salamAt: -1e9, saluting: false, last: -1e9
   });
   const gap = time - a.last;
   if (gap < 0 || gap > 1) {
-    // First frame, or the loop was paused: start clean instead of fading from a stale pose.
-    a.base = null;
+    // First frame: start clean. After a pause: ease out of the pose that was on screen.
+    if (a.last > 0 && a.base) {
+      a.from.set(a.cur);
+      a.changedAt = time;
+    } else {
+      a.base = null;
+    }
     a.salamAt = -1e9;
     a.saluting = false;
   }
@@ -856,7 +863,9 @@ function seatedPose(avatar, rig, state, time, phase) {
     a.base = base;
   }
   const cur = a.cur;
-  writeSeatedBase(cur, rig, base, phase);
+  const step = Math.max(0, Math.min(0.1, gap)) / 0.4;
+  a.voice = Math.max(0, Math.min(1, a.voice + (ud.speaking ? step : -step)));
+  writeSeatedBase(cur, rig, base, phase, ease01(a.voice));
   const fade = ease01((time - a.changedAt) / SEAT_FADE);
   if (fade < 1) for (let i = 0; i < SEAT_N; i++) cur[i] = a.from[i] + (cur[i] - a.from[i]) * fade;
 

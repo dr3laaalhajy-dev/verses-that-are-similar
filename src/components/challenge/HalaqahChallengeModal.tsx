@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { BookOpen, Sparkles, Trophy, X } from 'lucide-react';
+import { BookOpen, Clock, Sparkles, Trophy, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { CompleteChallengeUI } from './CompleteChallengeUI';
 import { SurahChallengeUI, SurahFeedbackData } from './SurahChallengeUI';
@@ -8,6 +8,7 @@ import { generateCompletionChallenges, generateSurahChallenges } from '../../ser
 import { getAvailableSurahChallenges } from '../../services/JuzRepository';
 import { superNormalizeArabic } from '../../utils/challengeHelpers';
 import { normalizeSurahName } from '../../utils/arabic';
+import { sheikhVoice } from '../../services/sheikhVoice';
 
 export interface HalaqahChallengeResult {
   completed: boolean;
@@ -20,9 +21,20 @@ export interface HalaqahChallengeModalProps {
   challengeId: string;
   title?: string;
   onClose: (result: HalaqahChallengeResult) => void;
+  /** False while the sheikh is still greeting: questions load, but nothing is shown yet. */
+  active?: boolean;
+  headerAction?: React.ReactNode;
 }
 
 const SESSION_LENGTH = 3;
+
+/** مدة السؤال بالثواني — غيّرها من هنا فقط. */
+export const QUESTION_SECONDS = {
+  /** إكمال الآية */
+  complete: 45,
+  /** أسماء السور (فيها كتابة) */
+  surah: 60,
+};
 
 function parseSurahAnswers(challenge: any): string[] {
   const answers: string[] = [];
@@ -67,6 +79,8 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
   challengeId,
   title,
   onClose,
+  active = true,
+  headerAction,
 }) => {
   const app = useApp();
   const isSurahMode = challengeId === 'surah';
@@ -85,6 +99,10 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
   // Shared feedback
   const [feedback, setFeedback] = useState(false);
   const [isCorrect, setIsCorrect] = useState(false);
+  // null until the clock starts: after the sheikh reads the question, or at the player's first move
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const [clockOn, setClockOn] = useState(false);
+  const limit = isSurahMode ? QUESTION_SECONDS.surah : QUESTION_SECONDS.complete;
   const allChallengesRef = useRef(app?.allChallenges);
   allChallengesRef.current = app?.allChallenges;
 
@@ -192,6 +210,71 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
     return currentQuestion.verseText || currentQuestion.keyword || currentQuestion.text || '';
   }, [currentQuestion]);
 
+  const questionReady = active && !loading && !sessionDone && Boolean(currentQuestion);
+
+  useEffect(() => {
+    setClockOn(false);
+    setSecondsLeft(null);
+    if (!questionReady) return;
+    let current = true;
+    const clip = !isSurahMode
+      ? 'q_choose_completion'
+      : parseSurahAnswers(currentQuestion).length > 1
+        ? 'q_surah_names'
+        : 'q_surah_name';
+    void sheikhVoice.play([clip]).then((finished) => {
+      if (finished && current) setClockOn(true);
+    });
+    return () => {
+      current = false;
+    };
+  }, [questionReady, currentQuestion, isSurahMode]);
+
+  const ticking = clockOn && questionReady && !feedback;
+  const handleTimeUpRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!ticking) return;
+    const endsAt = Date.now() + limit * 1000;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+      setSecondsLeft(left);
+      if (left === 0) {
+        clearInterval(timer);
+        handleTimeUpRef.current();
+      }
+    };
+    const timer = setInterval(tick, 250);
+    tick();
+    return () => clearInterval(timer);
+  }, [ticking, limit, currentQuestion]);
+
+  useEffect(() => {
+    if (sessionDone) void sheikhVoice.play([sheikhVoice.pick('end')]);
+  }, [sessionDone]);
+
+  const speakResult = (ok: boolean) => {
+    void sheikhVoice.play(
+      ok ? [sheikhVoice.pick('correct')] : [sheikhVoice.pick('wrong'), 'wrong_answer_shown']
+    );
+  };
+
+  handleTimeUpRef.current = () => {
+    if (!currentQuestion || feedback) return;
+    if (isSurahMode) {
+      setSurahFeedbackData({
+        isFullyCorrect: false,
+        correctSurahs: parseSurahAnswers(currentQuestion),
+        outOfRangeAnswers: currentQuestion.outOfRangeAnswers || [],
+      });
+    } else {
+      // An option that was never confirmed does not count as an answer.
+      setSelectedOption(null);
+    }
+    setFeedback(true);
+    setIsCorrect(false);
+    void sheikhVoice.play(['timeup', 'wrong_answer_shown']);
+  };
+
   const resetQuestionState = (nextQ: any) => {
     setFeedback(false);
     setIsCorrect(false);
@@ -215,6 +298,7 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
     );
     setFeedback(true);
     setIsCorrect(ok);
+    speakResult(ok);
     if (ok) {
       setScore((prev) => prev + 1);
       app?.addPoint?.({ challengeId: Number(currentQuestion.id) || undefined, points: 1 });
@@ -236,6 +320,7 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
     });
     setFeedback(true);
     setIsCorrect(ok);
+    speakResult(ok);
     if (ok) {
       setScore((prev) => prev + 1);
       app?.addPoint?.({ challengeId: Number(currentQuestion.id) || undefined, points: 1 });
@@ -260,6 +345,8 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
       total: questions.length || SESSION_LENGTH,
     });
   };
+
+  if (!active) return null;
 
   return (
     <AnimatePresence>
@@ -300,9 +387,24 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
                   {qIndex + 1} / {questions.length}
                 </span>
               )}
+              {!loading && !sessionDone && currentQuestion && (
+                <span
+                  role="timer"
+                  aria-label="الوقت المتبقي"
+                  className={`px-2.5 py-1 rounded-full border text-xs font-black tabular-nums flex items-center gap-1 ${
+                    secondsLeft !== null && secondsLeft <= 10 && !feedback
+                      ? 'bg-rose-500/25 border-rose-400/50 text-rose-100'
+                      : 'bg-white/10 border-white/15'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  {secondsLeft ?? limit}
+                </span>
+              )}
               <span className="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/35 text-amber-200 text-xs font-black tabular-nums">
                 {score} نقطة
               </span>
+              {headerAction}
               <button
                 type="button"
                 onClick={handleFinishAndExit}
@@ -347,6 +449,7 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
                   verseText={verseText}
                   inputs={surahInputs}
                   onInputChange={(idx, val) => {
+                    setClockOn(true);
                     setSurahInputs((prev) => {
                       const next = [...prev];
                       next[idx] = val;
@@ -367,7 +470,10 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
                   verseText={verseText}
                   options={currentQuestion.options || []}
                   selectedOption={selectedOption}
-                  onOptionSelect={(opt) => setSelectedOption(opt)}
+                  onOptionSelect={(opt) => {
+                    setClockOn(true);
+                    setSelectedOption(opt);
+                  }}
                   onConfirm={handleConfirmComplete}
                   feedback={feedback}
                   correctText={currentQuestion.correctText}
