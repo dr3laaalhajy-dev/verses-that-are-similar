@@ -4,8 +4,7 @@ import { BookOpen, Clock, Sparkles, Trophy, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { CompleteChallengeUI } from './CompleteChallengeUI';
 import { SurahChallengeUI, SurahFeedbackData } from './SurahChallengeUI';
-import { generateCompletionChallenges, generateSurahChallenges } from '../../services/challengeGenerator';
-import { getAvailableSurahChallenges } from '../../services/JuzRepository';
+import { MAX_SURAH_ANSWERS, parseSurahAnswers } from '../../services/halaqahQuestions';
 import { superNormalizeArabic } from '../../utils/challengeHelpers';
 import { normalizeSurahName } from '../../utils/arabic';
 import { sheikhVoice } from '../../services/sheikhVoice';
@@ -21,12 +20,9 @@ export interface HalaqahChallengeModalProps {
   challengeId: string;
   title?: string;
   onClose: (result: HalaqahChallengeResult) => void;
-  /** False while the sheikh is still greeting: questions load, but nothing is shown yet. */
-  active?: boolean;
+  questions: any[];
   headerAction?: React.ReactNode;
 }
-
-const SESSION_LENGTH = 3;
 
 /** مدة السؤال بالثواني — غيّرها من هنا فقط. */
 export const QUESTION_SECONDS = {
@@ -36,57 +32,19 @@ export const QUESTION_SECONDS = {
   surah: 60,
 };
 
-function parseSurahAnswers(challenge: any): string[] {
-  const answers: string[] = [];
-  if (Array.isArray(challenge?.inRangeAnswers) && challenge.inRangeAnswers.length > 0) {
-    for (const a of challenge.inRangeAnswers) {
-      if (a?.surah) answers.push(String(a.surah));
-    }
-  }
-  if (answers.length === 0 && challenge?.correctText) {
-    try {
-      const raw = String(challenge.correctText);
-      if (raw.startsWith('[')) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) answers.push(...parsed.map(String));
-      } else {
-        answers.push(raw);
-      }
-    } catch {}
-  }
-  if (answers.length === 0 && Array.isArray(challenge?.verses)) {
-    for (const v of challenge.verses) {
-      if (v?.surah) answers.push(String(v.surah));
-    }
-  }
-  if (answers.length === 0 && challenge?.surah) {
-    answers.push(String(challenge.surah));
-  }
-  const unique: string[] = [];
-  const seen = new Set<string>();
-  for (const s of answers) {
-    const clean = s.replace(/^سورة\s+/, '').trim();
-    const norm = normalizeSurahName(clean);
-    if (clean && !seen.has(norm)) {
-      seen.add(norm);
-      unique.push(clean);
-    }
-  }
-  return unique.length > 0 ? unique : ['الفاتحة'];
-}
+const emptyInputs = (question: any): string[] =>
+  Array(Math.min(MAX_SURAH_ANSWERS, parseSurahAnswers(question).length)).fill('');
 
 export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
   challengeId,
   title,
   onClose,
-  active = true,
+  questions,
   headerAction,
 }) => {
   const app = useApp();
   const isSurahMode = challengeId === 'surah';
 
-  const [questions, setQuestions] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
   const [qIndex, setQIndex] = useState(0);
   const [score, setScore] = useState(0);
   const [sessionDone, setSessionDone] = useState(false);
@@ -94,7 +52,7 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
   // CompleteChallengeUI state
   const [selectedOption, setSelectedOption] = useState<any>(null);
   // SurahChallengeUI state
-  const [surahInputs, setSurahInputs] = useState<string[]>(['']);
+  const [surahInputs, setSurahInputs] = useState<string[]>(() => emptyInputs(questions[0]));
   const [surahFeedbackData, setSurahFeedbackData] = useState<SurahFeedbackData | null>(null);
   // Shared feedback
   const [feedback, setFeedback] = useState(false);
@@ -103,114 +61,13 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [clockOn, setClockOn] = useState(false);
   const limit = isSurahMode ? QUESTION_SECONDS.surah : QUESTION_SECONDS.complete;
-  const allChallengesRef = useRef(app?.allChallenges);
-  allChallengesRef.current = app?.allChallenges;
-
-  useEffect(() => {
-    let active = true;
-    const loadQuestions = async () => {
-      setLoading(true);
-      let pool: any[] = [];
-      const dbType = isSurahMode ? 'SURAH' : 'COMPLETION';
-
-      try {
-        const res = await fetch(`/api/challenges?type=${dbType}&limit=10`, {
-          signal: AbortSignal.timeout(2000),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const list = Array.isArray(data) ? data : data?.challenges || [];
-          if (list.length > 0) pool = list;
-        }
-      } catch {}
-
-      const cachedAll = allChallengesRef.current;
-      if (pool.length === 0 && Array.isArray(cachedAll) && cachedAll.length > 0) {
-        if (isSurahMode) {
-          pool = getAvailableSurahChallenges(cachedAll, {
-            scopeMode: 'juz',
-            selectedJuzs: [],
-            selectedSurahs: [],
-          });
-        } else {
-          pool = cachedAll.filter((c: any) => (c.type || '').toUpperCase() === 'COMPLETION');
-        }
-      }
-
-      if (isSurahMode) {
-        if (pool.length < SESSION_LENGTH) {
-          const gen = generateSurahChallenges(SESSION_LENGTH + 2);
-          pool = [...pool, ...gen];
-        }
-      } else {
-        const validComplete = pool
-          .filter((c: any) => {
-            const kw = String(c?.verseText || c?.keyword || c?.text || '').trim();
-            if (!kw || /^test[-_]/i.test(kw)) return false;
-            return Array.isArray(c?.options) && c.options.length >= 2;
-          })
-          .map((c: any) => ({
-            ...c,
-            options: (c.options || [])
-              .map((opt: any) =>
-                typeof opt === 'string'
-                  ? { text: opt, isCorrect: opt === c.correctText }
-                  : { ...opt, text: String(opt?.text ?? opt?.label ?? '') }
-              )
-              .filter((o: any) => o.text.trim().length > 0),
-          }))
-          .filter((c: any) => c.options.length >= 2);
-        if (validComplete.length < SESSION_LENGTH) {
-          const gen = generateCompletionChallenges(SESSION_LENGTH + 3, { juzs: [1, 2, 18, 29, 30] }).map((g, idx) => ({
-            id: 96000 + idx,
-            type: 'COMPLETION',
-            keyword: g.prompt,
-            verseText: g.prompt,
-            text: g.prompt,
-            category: g.verseSource,
-            options: g.options.map((opt) => ({
-              text: opt,
-              isCorrect: opt === g.options[g.correctIndex],
-            })),
-            correctText: g.options[g.correctIndex],
-            verses: [{ id: `halaqah-comp-${idx}`, number: 1, text: g.prompt, surah: g.surah, juz: g.juz }],
-          }));
-          pool = [...validComplete, ...gen];
-        } else {
-          pool = validComplete;
-        }
-      }
-
-      const picked = [...pool].sort(() => Math.random() - 0.5).slice(0, SESSION_LENGTH);
-      if (active) {
-        setQuestions(picked);
-        setQIndex(0);
-        setScore(0);
-        setFeedback(false);
-        setIsCorrect(false);
-        setSelectedOption(null);
-        setSurahFeedbackData(null);
-        if (picked[0] && isSurahMode) {
-          const ansCount = Math.min(3, Math.max(1, parseSurahAnswers(picked[0]).length));
-          setSurahInputs(Array(ansCount).fill(''));
-        }
-        setLoading(false);
-      }
-    };
-
-    loadQuestions();
-    return () => {
-      active = false;
-    };
-  }, [challengeId, isSurahMode]);
-
   const currentQuestion = questions[qIndex] || null;
   const verseText = useMemo(() => {
     if (!currentQuestion) return '';
     return currentQuestion.verseText || currentQuestion.keyword || currentQuestion.text || '';
   }, [currentQuestion]);
 
-  const questionReady = active && !loading && !sessionDone && Boolean(currentQuestion);
+  const questionReady = !sessionDone && Boolean(currentQuestion);
 
   useEffect(() => {
     setClockOn(false);
@@ -284,12 +141,7 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
     setIsCorrect(false);
     setSelectedOption(null);
     setSurahFeedbackData(null);
-    if (isSurahMode && nextQ) {
-      const count = Math.min(3, Math.max(1, parseSurahAnswers(nextQ).length));
-      setSurahInputs(Array(count).fill(''));
-    } else {
-      setSurahInputs(['']);
-    }
+    setSurahInputs(emptyInputs(nextQ));
   };
 
   const handleConfirmComplete = () => {
@@ -346,11 +198,9 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
       completed: true,
       challengeId,
       score,
-      total: questions.length || SESSION_LENGTH,
+      total: questions.length,
     });
   };
-
-  if (!active) return null;
 
   return (
     <AnimatePresence>
@@ -386,12 +236,12 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {!loading && !sessionDone && questions.length > 0 && (
+              {!sessionDone && questions.length > 0 && (
                 <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-bold tabular-nums">
                   {qIndex + 1} / {questions.length}
                 </span>
               )}
-              {!loading && !sessionDone && currentQuestion && (
+              {!sessionDone && currentQuestion && (
                 <span
                   role="timer"
                   aria-label="الوقت المتبقي"
@@ -421,11 +271,7 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
           </div>
 
           {/* Body */}
-          {loading ? (
-            <div className="py-12 text-center text-amber-100/90 text-sm font-bold">
-              جاري تجهيز أسئلة الحلقة...
-            </div>
-          ) : sessionDone ? (
+          {sessionDone ? (
             <div className="py-6 px-4 text-center space-y-4">
               <div className="w-16 h-16 rounded-2xl bg-amber-400/20 border border-amber-300/40 text-amber-300 mx-auto flex items-center justify-center">
                 <Trophy className="w-8 h-8" />

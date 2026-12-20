@@ -14,6 +14,8 @@ export interface ScopeSelectorProps {
   title?: string;
   description?: string;
   className?: string;
+  /** Shown while nothing is chosen, for screens where that does not mean the whole Quran. */
+  emptyText?: string;
 }
 
 export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
@@ -27,7 +29,8 @@ export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
   setSurahSearch,
   title = 'نطاق الأسئلة (الأجزاء أو سور معينة)',
   description = 'حدد أجزاء أو سور معينة لحصر التحدي داخلها، وتفعيل مكافأة الحُفّاظ للآيات المتشابهة',
-  className = ''
+  className = '',
+  emptyText
 }) => {
   const filteredSurahsList = useMemo(() => {
     if (!surahSearch.trim()) return ALL_QURAN_SURAHS;
@@ -111,7 +114,7 @@ export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
           <div className="mb-3 flex items-center justify-between p-3 rounded-2xl bg-[#faf8f2] dark:bg-obsidian-850 text-xs text-[#44403c] dark:text-regalGold-200">
             <span>
               {selectedJuzs.length === 0
-                ? 'يتم التحدي في: كامل القرآن الكريم'
+                ? emptyText || 'يتم التحدي في: كامل القرآن الكريم'
                 : selectedJuzs.length === 30
                   ? 'يتم التحدي في: كامل القرآن (جميع الأجزاء)'
                   : `تم تحديد ${selectedJuzs.length} ${selectedJuzs.length === 1 ? 'جزء' : 'أجزاء'}: (${selectedJuzs.join(', ')})`}
@@ -122,7 +125,7 @@ export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
                 onClick={() => setSelectedJuzs([])}
                 className="text-[11px] font-medium text-[#065f46] dark:text-holyEmerald-400 underline cursor-pointer"
               >
-                إعادة لكامل المصحف
+                {emptyText ? 'إلغاء التحديد' : 'إعادة لكامل المصحف'}
               </button>
             )}
           </div>
@@ -219,7 +222,7 @@ export const ScopeSelector: React.FC<ScopeSelectorProps> = ({
           <div className="flex items-center justify-between p-3 rounded-2xl bg-[#faf8f2] dark:bg-obsidian-850 text-xs text-[#44403c] dark:text-regalGold-200">
             <span className="truncate">
               {selectedSurahs.length === 0
-                ? 'لم تحدد سوراً بعد (سيتم التحدي في كامل القرآن الكريم)'
+                ? emptyText || 'لم تحدد سوراً بعد (سيتم التحدي في كامل القرآن الكريم)'
                 : `تم تحديد ${selectedSurahs.length} ${selectedSurahs.length === 1 ? 'سورة' : 'سور'}: ${selectedSurahs.slice(0, 3).map(s => `سورة ${s}`).join('، ')}${selectedSurahs.length > 3 ? ` و+${selectedSurahs.length - 3}` : ''}`}
             </span>
             {selectedSurahs.length > 0 && (

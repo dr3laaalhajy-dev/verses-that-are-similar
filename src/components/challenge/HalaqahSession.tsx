@@ -1,7 +1,10 @@
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { sheikhVoice } from '../../services/sheikhVoice';
+import { useApp } from '../../contexts/AppContext';
+import { loadHalaqahBank } from '../../services/halaqahQuestions';
 import { HalaqahChallengeModal, HalaqahChallengeModalProps } from './HalaqahChallengeModal';
+import { HalaqahSetup } from './HalaqahSetup';
 
 export { sheikhVoice };
 
@@ -14,7 +17,7 @@ export interface SheikhState {
   bubble?: string;
 }
 
-export interface HalaqahSessionProps extends Omit<HalaqahChallengeModalProps, 'active' | 'headerAction'> {
+export interface HalaqahSessionProps extends Omit<HalaqahChallengeModalProps, 'questions' | 'headerAction'> {
   playerName?: string | null;
   /** Tells the 3D city what the sheikh is doing. */
   onSheikhState: (state: SheikhState) => void;
@@ -40,9 +43,30 @@ const SheikhMuteButton: React.FC<{ className: string }> = ({ className }) => {
   );
 };
 
-/** The sheikh greets the player first; the questions open when he is done (or on skip). */
+/** The sheikh greets the player, the player chooses what to be asked, then the questions start. */
 export const HalaqahSession: React.FC<HalaqahSessionProps> = ({ playerName, onSheikhState, ...modal }) => {
+  const isSurahMode = modal.challengeId === 'surah';
+  const { allChallenges } = useApp();
+  const inMemoryRef = useRef<any[]>(allChallenges);
+  inMemoryRef.current = allChallenges;
   const [greeting, setGreeting] = useState(true);
+  const [bank, setBank] = useState<any[] | null>(null);
+  const [questions, setQuestions] = useState<any[] | null>(null);
+
+  // Stored questions load while the sheikh is greeting.
+  useEffect(() => {
+    let active = true;
+    void loadHalaqahBank(isSurahMode, inMemoryRef.current).then((list) => {
+      if (active) setBank(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isSurahMode]);
+
+  const muteButton = (
+    <SheikhMuteButton className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" />
+  );
 
   useEffect(() => {
     if (!greeting) return;
@@ -92,13 +116,17 @@ export const HalaqahSession: React.FC<HalaqahSessionProps> = ({ playerName, onSh
           <SheikhMuteButton className="w-10 h-10 rounded-full bg-emerald-900/95 hover:bg-emerald-800 text-amber-100 border border-amber-300/50 shadow-lg flex items-center justify-center cursor-pointer" />
         </div>
       )}
-      <HalaqahChallengeModal
-        {...modal}
-        active={!greeting}
-        headerAction={
-          <SheikhMuteButton className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" />
-        }
-      />
+      {!greeting && !questions && (
+        <HalaqahSetup
+          isSurahMode={isSurahMode}
+          title={modal.title || (isSurahMode ? 'تحدي: المتشابهات' : 'تحدي: أكمل الآية')}
+          bank={bank}
+          onStart={setQuestions}
+          onClose={() => modal.onClose({ completed: false, challengeId: modal.challengeId, score: 0, total: 0 })}
+          headerAction={muteButton}
+        />
+      )}
+      {questions && <HalaqahChallengeModal {...modal} questions={questions} headerAction={muteButton} />}
     </>
   );
 };
