@@ -56,7 +56,6 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
   const [surahFeedbackData, setSurahFeedbackData] = useState<SurahFeedbackData | null>(null);
   // Shared feedback
   const [feedback, setFeedback] = useState(false);
-  const [isCorrect, setIsCorrect] = useState(false);
   // null until the clock starts: after the sheikh reads the question, or at the player's first move
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [clockOn, setClockOn] = useState(false);
@@ -132,13 +131,11 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
       setSelectedOption(null);
     }
     setFeedback(true);
-    setIsCorrect(false);
     void sheikhVoice.play(['timeup', 'wrong_answer_shown']);
   };
 
   const resetQuestionState = (nextQ: any) => {
     setFeedback(false);
-    setIsCorrect(false);
     setSelectedOption(null);
     setSurahFeedbackData(null);
     setSurahInputs(emptyInputs(nextQ));
@@ -153,7 +150,6 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
       (correctText && superNormalizeArabic(selText) === superNormalizeArabic(correctText))
     );
     setFeedback(true);
-    setIsCorrect(ok);
     speakResult(ok);
     if (ok) {
       setScore((prev) => prev + 1);
@@ -175,7 +171,6 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
       outOfRangeAnswers: currentQuestion.outOfRangeAnswers || [],
     });
     setFeedback(true);
-    setIsCorrect(ok);
     speakResult(ok);
     if (ok) {
       setScore((prev) => prev + 1);
@@ -276,9 +271,9 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
               <div className="w-16 h-16 rounded-2xl bg-amber-400/20 border border-amber-300/40 text-amber-300 mx-auto flex items-center justify-center">
                 <Trophy className="w-8 h-8" />
               </div>
-              <h4 className="text-xl sm:text-2xl font-black text-amber-200">بارك الله فيك!</h4>
+              <h4 className="text-xl sm:text-2xl font-black text-amber-200">فتح الله عليك!</h4>
               <p className="text-sm sm:text-base text-slate-200 font-medium">
-                أتممت تحدي الحلقة بنتيجة{' '}
+                بارك الله فيك، أتممت تحدي الحلقة بنتيجة{' '}
                 <strong className="text-amber-300 font-black">
                   {score} من {questions.length}
                 </strong>
@@ -308,12 +303,10 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
                   }}
                   onSubmit={handleSubmitSurah}
                   feedback={feedback}
-                  isComplete={feedback && isCorrect}
                   KEYWORD={verseText}
                   score={score}
                   currentChallenge={currentQuestion}
                   surahFeedbackData={surahFeedbackData}
-                  handlePromptNextChallenge={handleNext}
                 />
               ) : (
                 <CompleteChallengeUI
@@ -335,7 +328,7 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
               )}
 
               {feedback && (
-                <div className="flex items-center justify-between gap-2 pt-1">
+                <div className="sticky bottom-0 z-10 flex items-center justify-between gap-2 p-2 rounded-2xl bg-emerald-950 border border-amber-300/35 shadow-lg">
                   <button
                     type="button"
                     onClick={handleFinishAndExit}
