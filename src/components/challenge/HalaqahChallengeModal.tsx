@@ -222,13 +222,17 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
       : parseSurahAnswers(currentQuestion).length > 1
         ? 'q_surah_names'
         : 'q_surah_name';
-    void sheikhVoice.play([clip]).then((finished) => {
+    void sheikhVoice.play(sheikhVoice.questionClips(qIndex, clip)).then((finished) => {
       if (finished && current) setClockOn(true);
     });
     return () => {
       current = false;
     };
-  }, [questionReady, currentQuestion, isSurahMode]);
+  }, [questionReady, currentQuestion, qIndex, isSurahMode]);
+
+  useEffect(() => {
+    if (questionReady) void sheikhVoice.preloadNumbers(questions.length);
+  }, [questionReady, questions.length]);
 
   const ticking = clockOn && questionReady && !feedback;
   const handleTimeUpRef = useRef<() => void>(() => {});
@@ -471,6 +475,7 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
                   options={currentQuestion.options || []}
                   selectedOption={selectedOption}
                   onOptionSelect={(opt) => {
+                    sheikhVoice.stop();
                     setClockOn(true);
                     setSelectedOption(opt);
                   }}

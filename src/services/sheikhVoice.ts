@@ -7,6 +7,10 @@ const BASE_URL = '/audio/sheikh/';
 const MUTE_KEY = 'matin_sheikh_voice_muted';
 /** The longest a clip may hold up the challenge while it is still downloading. */
 const LOAD_WAIT_MS = 1500;
+/** The breath between a question's number and the question itself. */
+const NUMBER_PAUSE_MS = 200;
+/** Recorded numbers: q_01 … q_20. Later questions are read without a number. */
+export const MAX_NUMBERED_QUESTIONS = 20;
 
 const GROUPS = {
   correct: ['correct_barak', 'correct_ahsant', 'correct_mashallah', 'correct_zadak'],
@@ -14,7 +18,10 @@ const GROUPS = {
   end: ['end_jazak', 'end_waffaq', 'end_barak_goodbye'],
 } as const;
 
+type NumberClip = `q_${number}` | `q_0${number}`;
+
 export type SheikhClip =
+  | NumberClip
   | (typeof GROUPS)[keyof typeof GROUPS][number]
   | 'start_salam'
   | 'start_welcome'
@@ -27,7 +34,10 @@ export type SheikhClip =
   | 'timeup'
   | 'end_salam';
 
-const START_CLIPS: SheikhClip[] = ['start_salam', 'start_welcome'];
+const numberClip = (n: number) => `q_${String(n).padStart(2, '0')}` as NumberClip;
+const isNumberClip = (clip: SheikhClip) => /^q_\d+$/.test(clip);
+
+const START_CLIPS: SheikhClip[] = ['start_salam', 'start_welcome', numberClip(1), numberClip(2), numberClip(3)];
 const REST_CLIPS: SheikhClip[] = [
   'q_choose_completion',
   'q_surah_name',
@@ -78,18 +88,19 @@ function load(clip: SheikhClip): Promise<ArrayBuffer | null> {
   return file;
 }
 
-async function playClip(clip: SheikhClip, isCurrent: () => boolean): Promise<void> {
+/** Resolves true only if the clip was really heard. */
+async function playClip(clip: SheikhClip, isCurrent: () => boolean): Promise<boolean> {
   const audio = ctx;
-  if (!audio) return;
+  if (!audio) return false;
   try {
     if (audio.state !== 'running') {
       await Promise.race([audio.resume(), wait(300)]);
-      if ((audio.state as string) !== 'running') return;
+      if ((audio.state as string) !== 'running') return false;
     }
     const bytes = await Promise.race([load(clip), wait(LOAD_WAIT_MS)]);
-    if (!bytes || !isCurrent()) return;
+    if (!bytes || !isCurrent()) return false;
     const buffer = await audio.decodeAudioData(bytes.slice(0));
-    if (!isCurrent() || muted) return;
+    if (!isCurrent() || muted) return false;
     await new Promise<void>((resolve) => {
       const source = audio.createBufferSource();
       source.buffer = buffer;
@@ -111,7 +122,10 @@ async function playClip(clip: SheikhClip, isCurrent: () => boolean): Promise<voi
       source.start();
       setSpeaking(true);
     });
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export const sheikhVoice = {
@@ -135,6 +149,19 @@ export const sheikhVoice = {
     }
   },
 
+  /** Downloads the numbers a challenge of `count` questions will need, and no more. */
+  async preloadNumbers(count: number) {
+    for (let n = 1; n <= Math.min(count, MAX_NUMBERED_QUESTIONS); n++) {
+      if (muted) return;
+      await load(numberClip(n));
+    }
+  },
+
+  /** What he says for the question at `index` (from 0): its number, if recorded, then the question. */
+  questionClips(index: number, question: SheikhClip): SheikhClip[] {
+    return index < MAX_NUMBERED_QUESTIONS ? [numberClip(index + 1), question] : [question];
+  },
+
   /** Speaks the clips in order. Resolves true if it ran to the end, false if something cut it. */
   async play(clips: SheikhClip[], onClip?: (clip: SheikhClip) => void): Promise<boolean> {
     sheikhVoice.stop();
@@ -142,7 +169,8 @@ export const sheikhVoice = {
     const isCurrent = () => mine === turn;
     for (const clip of clips) {
       onClip?.(clip);
-      if (!muted) await playClip(clip, isCurrent);
+      const heard = !muted && (await playClip(clip, isCurrent));
+      if (heard && isNumberClip(clip) && isCurrent() && !muted) await wait(NUMBER_PAUSE_MS);
       if (!isCurrent()) return false;
     }
     setSpeaking(false);
