@@ -211,7 +211,7 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
           initial={{ opacity: 0, scale: 0.94, y: 16 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.94, y: 16 }}
-          className="w-full max-w-2xl my-auto rounded-3xl bg-gradient-to-b from-emerald-950/90 via-slate-900/90 to-emerald-950/92 border border-amber-300/35 shadow-2xl p-3.5 sm:p-5 text-white relative"
+          className={`w-full ${isSurahMode || sessionDone ? 'max-w-2xl p-3.5 sm:p-5' : 'max-w-5xl p-3'} my-auto rounded-3xl bg-gradient-to-b from-emerald-950/90 via-slate-900/90 to-emerald-950/92 border border-amber-300/35 shadow-2xl text-white relative`}
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-white/10">
@@ -310,6 +310,7 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
                 />
               ) : (
                 <CompleteChallengeUI
+                  wide
                   verseText={verseText}
                   options={currentQuestion.options || []}
                   selectedOption={selectedOption}
