@@ -328,11 +328,9 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
                   onConfirm={handleConfirmComplete}
                   feedback={feedback}
                   correctText={currentQuestion.correctText}
-                  isComplete={feedback && isCorrect}
                   KEYWORD={verseText}
                   score={score}
                   currentChallenge={currentQuestion}
-                  handlePromptNextChallenge={handleNext}
                 />
               )}
 
