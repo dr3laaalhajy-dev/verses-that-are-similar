@@ -27,14 +27,14 @@ const MODEL_PATHS = {
 
 const STUDENT_PERSONAS = {
   // Halaqah 1 (seed 11 -> sheikh.glb + 12, 13, 14 — all unique!)
-  12: { modelKey: "student_adult2", scale: 1.70, variant: { tileU: 0.0, tileV: 0.0, clothRgb: [1, 1, 1], headRgb: [1, 1, 1], headStyle: 0 } }, // Adult w/ glasses, brown beard, baked Red Shemagh & Slate-Blue thobe
-  13: { modelKey: "student_boy",    scale: 1.38, variant: { tileU: 0.0, tileV: 0.0, clothRgb: [0.98, 0.98, 0.99], headRgb: [1, 1, 1], headStyle: 0 } }, // Youth w/ White/Blue embroidered taqiyah & Crisp White thobe
-  14: { modelKey: "student_adult",  scale: 1.67, variant: { tileU: 0.0, tileV: 0.5, clothRgb: [0.92, 0.85, 0.74], headRgb: [0.99, 0.99, 0.98], headStyle: 0 } }, // Adult w/ black beard, Sand-Beige thobe, White ghutra
+  12: { modelKey: "student_adult2", scale: 1.60, variant: { tileU: 0.0, tileV: 0.0, clothRgb: [1, 1, 1], headRgb: [1, 1, 1], headStyle: 0 } }, // Adult w/ brown beard, baked Red Shemagh & Slate-Blue thobe
+  13: { modelKey: "student_boy",    scale: 1.34, variant: { tileU: 0.0, tileV: 0.0, clothRgb: [0.98, 0.98, 0.99], headRgb: [1, 1, 1], headStyle: 0 } }, // Youth w/ White/Blue embroidered taqiyah & Crisp White thobe
+  14: { modelKey: "student_adult",  scale: 1.58, variant: { tileU: 0.0, tileV: 0.5, clothRgb: [0.92, 0.85, 0.74], headRgb: [0.99, 0.99, 0.98], headStyle: 0 } }, // Adult w/ black beard, Sand-Beige thobe, White ghutra
   // Halaqah 2 (seed 29 -> sheikh2.glb + 30, 31 — all unique, zero duplicates across circles!)
-  30: { modelKey: "child3",         scale: 1.40, variant: { tileU: 0.0, tileV: 0.0, clothRgb: [1, 1, 1], headRgb: [1, 1, 1], headStyle: 0 } }, // Youth w/ dark hair (no cap) & Emerald-Green thobe
-  31: { modelKey: "child_small",    scale: 1.30, variant: { tileU: 0.0, tileV: 0.0, clothRgb: [1, 1, 1], headRgb: [1, 1, 1], headStyle: 0 } }, // Small child w/ Red embroidered taqiyah, freckles & Gold-Beige thobe
+  30: { modelKey: "child3",         scale: 1.32, variant: { tileU: 0.0, tileV: 0.0, clothRgb: [1, 1, 1], headRgb: [1, 1, 1], headStyle: 0 } }, // Youth w/ White/Green taqiyah & Emerald-Green thobe
+  31: { modelKey: "child_small",    scale: 1.40, variant: { tileU: 0.0, tileV: 0.0, clothRgb: [1, 1, 1], headRgb: [1, 1, 1], headStyle: 0 } }, // Small child w/ Red embroidered taqiyah & Gold-Beige thobe (rig root is 0.82, so ~1.15 m tall)
   // Player avatar (seed 7)
-  7:  { modelKey: "student_adult",  scale: 1.69, variant: { tileU: 0.0, tileV: 0.0, clothRgb: [0.89, 0.94, 0.87], headRgb: [0.99, 0.99, 0.98], headStyle: 0 } }  // Player, Sage-Cream thobe, White ghutra
+  7:  { modelKey: "student_adult",  scale: 1.60, variant: { tileU: 0.0, tileV: 0.0, clothRgb: [0.89, 0.94, 0.87], headRgb: [0.99, 0.99, 0.98], headStyle: 0 } }  // Player, Sage-Cream thobe, White ghutra
 };
 
 const THOBE_PALETTE = [0xf7f4ec, 0xeee8d9, 0xe6edf3, 0xeae1cc, 0xe3e9ef, 0xf2eee3];
@@ -283,7 +283,7 @@ function pickVariantConfig(options = {}) {
     role,
     headwear,
     modelKey: isBoy ? boyKey : adultKey,
-    scale: boyKey === "child_small" && isBoy ? 1.30 : (isBoy ? 1.38 : 1.69),
+    scale: boyKey === "child_small" && isBoy ? 1.40 : (isBoy ? 1.33 : 1.60),
     variant: {
       tileU,
       tileV,
@@ -300,7 +300,6 @@ const SITTING_UV_SETS = {
   sheikh: {
     thobe: { u: 0.2834, v: 0.2838, reg: 0 },
     bisht: { u: 0.3038, v: 0.7629, reg: 0 },
-    trim:  { u: 0.3193, v: 0.6301, reg: 0 },
     skin:  { u: 0.4792, v: 0.1600, reg: 0 },
     sandal:{ u: 0.4223, v: 0.5817, reg: 0 }
   },
@@ -319,7 +318,6 @@ const SITTING_UV_SETS = {
 function createCrossLeggedSittingGeometry(config, isBoyRig) {
   const isSheikh = config.role === "sheikh";
   const uvSet = isSheikh ? SITTING_UV_SETS.sheikh : (isBoyRig ? SITTING_UV_SETS.boy : SITTING_UV_SETS.adult);
-  const w = isSheikh ? 1.07 : (isBoyRig ? 0.90 : 1.0);
   const rByte = Math.round(0.86 * 255);
   const mByte = Math.round(0.04 * 255);
 
@@ -394,11 +392,14 @@ function createCrossLeggedSittingGeometry(config, isBoyRig) {
     }
   }
 
-  function addDome(cx, cy, cz, rx, ry, rz, uvSpec, { segs = 12, rings = 7, shadeTop = 1.0, shadeBot = 0.80 } = {}) {
+  function addDome(cx, cy, cz, rx, ry, rz, uvSpec, { segs = 12, rings = 7, shadeTop = 1.0, shadeBot = 0.80, spread = 0 } = {}) {
     const startV = vc;
     for (let r = 0; r <= rings; r++) {
       const phi = (r / rings) * Math.PI;
-      const sp = Math.sin(phi), cp = Math.cos(phi);
+      const cp = Math.cos(phi);
+      let sp = Math.sin(phi);
+      // spread: keep the lower half wide so cloth settles on the carpet instead of curving up like a ball
+      if (spread && cp < 0 && r < rings) sp += (1 - sp) * spread;
       for (let s = 0; s <= segs; s++) {
         const th = (s / segs) * Math.PI * 2;
         const nx = sp * Math.cos(th), ny = cp, nz = sp * Math.sin(th);
@@ -423,56 +424,97 @@ function createCrossLeggedSittingGeometry(config, isBoyRig) {
     }
   }
 
-  const tSeg = IS_MOBILE_AVATAR ? 8 : 12;
-  const tRing = IS_MOBILE_AVATAR ? 2 : 4;
-  const dSeg = IS_MOBILE_AVATAR ? 8 : 12;
-  const dRing = IS_MOBILE_AVATAR ? 4 : 7;
-
-  // 1) Pelvis / Hip Cushion & Waist Bridge joining cleanly to Torso/Hips at y = 0.125..0.155
-  if (isSheikh) {
-    addDome(0, 0.090, 0.004, 0.148 * w, 0.084, 0.112, uvSet.thobe, { segs: dSeg, rings: dRing, shadeTop: 0.98, shadeBot: 0.84 });
-    // Outer Bisht drape across back/sides & front-opening gold/silver trim down onto the lap
-    addDome(0, 0.086, -0.012, 0.180, 0.086, 0.120, uvSet.bisht, { segs: dSeg, rings: dRing, shadeTop: 0.98, shadeBot: 0.84 });
-    addTube(-0.084, 0.145, 0.082, -0.095, 0.032, 0.122, 0.017, 0.018, uvSet.trim, { segs: 6, rings: 2, squashY: 0.7 });
-    addTube(0.084, 0.145, 0.082, 0.095, 0.032, 0.122, 0.017, 0.018, uvSet.trim, { segs: 6, rings: 2, squashY: 0.7 });
-  } else {
-    const sw = isBoyRig ? 0.84 : 0.94;
-    addDome(0, 0.078, 0.024, 0.098 * sw, 0.072, 0.074 * sw, uvSet.thobe, { segs: dSeg, rings: dRing, shadeTop: 0.98, shadeBot: 0.86 });
-    addDome(0, 0.122, 0.016, 0.088 * sw, 0.042, 0.068 * sw, uvSet.thobe, { segs: dSeg, rings: dRing, shadeTop: 0.99, shadeBot: 0.92 });
+  // One continuous cloth tube per leg (hip -> knee -> shin -> hem). The torso robe flares over the hip
+  // end, so there is no separate pelvis block to cut through the fabric.
+  function addLeg(side, pts, cuts) {
+    const segs = IS_MOBILE_AVATAR ? 8 : 12;
+    const rings = IS_MOBILE_AVATAR ? 10 : 17;
+    const n = pts.length - 1;
+    const centers = [], radii = [], us = [];
+    for (let r = 0; r <= rings; r++) {
+      const u = (r / rings) * n;
+      const k = Math.min(n - 1, Math.floor(u)), f = u - k;
+      const a = pts[Math.max(0, k - 1)], b = pts[k], c = pts[k + 1], d = pts[Math.min(n, k + 2)];
+      const cr = (q) => 0.5 * (2 * b[q] + (c[q] - a[q]) * f + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * f * f + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * f * f * f);
+      centers.push(new Vector3(side * cr(0), cr(1), cr(2)));
+      radii.push(b[3] + (c[3] - b[3]) * f);
+      us.push(u);
+    }
+    const grid = [], folds = [];
+    for (let r = 0; r <= rings; r++) {
+      dir.subVectors(centers[Math.min(rings, r + 1)], centers[Math.max(0, r - 1)]).normalize();
+      sideA.crossVectors(dir, up).normalize();
+      sideB.crossVectors(sideA, dir).normalize();
+      // Creases gather around the knee (control point 2) and fade toward hip and hem.
+      const gather = Math.exp(-Math.pow((us[r] - 2.1) / 0.95, 2));
+      for (let s = 0; s <= segs; s++) {
+        const ang = (s / segs) * Math.PI * 2;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const fold = Math.sin(ang * 2 + r * 2.1 + side) * (0.25 + 0.75 * gather);
+        const rad = radii[r] * (1 + 0.085 * fold);
+        const y = centers[r].y + (sideA.y * ca + sideB.y * sa) * rad * 0.88;
+        grid.push(centers[r].x + (sideA.x * ca + sideB.x * sa) * rad, Math.max(0.002, y), centers[r].z + (sideA.z * ca + sideB.z * sa) * rad);
+        folds.push(fold);
+      }
+    }
+    const stride = segs + 1;
+    const at = (v, r, s) => v.fromArray(grid, (r * stride + ((s + segs) % segs)) * 3);
+    let prev = null;
+    let band = 0;
+    const emitRing = (r, uvSpec) => {
+      const start = vc;
+      for (let s = 0; s <= segs; s++) {
+        at(p0, Math.min(rings, r + 1), s).sub(at(p1, Math.max(0, r - 1), s));
+        at(tmpP, r, s + 1).sub(at(p1, r, s - 1));
+        tmpN.crossVectors(p0, tmpP).normalize();
+        at(tmpP, r, s);
+        if (tmpN.dot(p1.subVectors(tmpP, centers[r])) < 0) tmpN.negate();
+        const shade = 0.80 + 0.17 * (0.5 + 0.5 * tmpN.y) + 0.07 * folds[r * stride + s];
+        pushVert(tmpP.x, tmpP.y, tmpP.z, tmpN.x, tmpN.y, tmpN.z, uvSpec.u, uvSpec.v, uvSpec.reg, shade);
+      }
+      return start;
+    };
+    for (let r = 0; r <= rings; r++) {
+      const cur = emitRing(r, cuts[band][1]);
+      if (prev !== null) {
+        for (let s = 0; s < segs; s++) {
+          const a = prev + s, b = cur + s;
+          idx.push(a, b, a + 1, a + 1, b, b + 1);
+        }
+      }
+      prev = cur;
+      if (band < cuts.length - 1 && us[r] >= cuts[band][0]) {
+        band++;
+        prev = emitRing(r, cuts[band][1]); // hard colour edge on a clean ring
+      }
+    }
   }
 
-  // 2) Widely Splayed Left & Right Thighs + Rounded Knees resting on the carpet
-  const lw = isSheikh ? w : (isBoyRig ? 0.84 : 0.94);
-  const kneeX = (isSheikh ? 0.236 : 0.214) * lw, kneeZ = (isSheikh ? 0.134 : 0.142) * lw, kneeY = isSheikh ? 0.068 : 0.062;
-  const rHip = (isSheikh ? 0.075 : 0.056) * lw, rKnee = (isSheikh ? 0.064 : 0.052) * lw;
-  const hipStartX = (isSheikh ? 0.056 : 0.048) * lw, hipStartY = isSheikh ? 0.082 : 0.068, hipStartZ = isSheikh ? -0.005 : 0.024;
-  const thighUv = isSheikh ? uvSet.bisht : uvSet.thobe;
-  addTube(hipStartX, hipStartY, hipStartZ, kneeX, kneeY, kneeZ, rHip, rKnee, thighUv, { segs: tSeg, rings: tRing, squashY: 0.88, shadeTop: 1.0, shadeBot: 0.83 });
-  addTube(-hipStartX, hipStartY, hipStartZ, -kneeX, kneeY, kneeZ, rHip, rKnee, thighUv, { segs: tSeg, rings: tRing, squashY: 0.88, shadeTop: 1.0, shadeBot: 0.83 });
-  addDome(kneeX, kneeY, kneeZ, rKnee * 1.04, rKnee * 0.90, rKnee * 1.04, thighUv, { segs: dSeg, rings: dRing, shadeTop: 1.0, shadeBot: 0.84 });
-  addDome(-kneeX, kneeY, kneeZ, rKnee * 1.04, rKnee * 0.90, rKnee * 1.04, thighUv, { segs: dSeg, rings: dRing, shadeTop: 1.0, shadeBot: 0.84 });
+  const k = isSheikh ? 1.10 : (isBoyRig ? 0.90 : 1.0);
+  // Points: [x, y, z, radius] for hip, mid-thigh, knee, mid-shin, calf, hem. Right shin crosses in front.
+  const under = [
+    [0.055, 0.070, 0.010, 0.066], [0.148, 0.066, 0.080, 0.058], [0.232, 0.066, 0.146, 0.066],
+    [0.140, 0.046, 0.196, 0.051], [0.020, 0.042, 0.186, 0.046], [-0.086, 0.038, 0.170, 0.040], [-0.092, 0.038, 0.170, 0.012]
+  ];
+  const over = [
+    [0.055, 0.070, 0.010, 0.066], [0.148, 0.066, 0.080, 0.058], [0.232, 0.066, 0.146, 0.066],
+    [0.146, 0.052, 0.212, 0.052], [0.026, 0.054, 0.250, 0.048], [-0.080, 0.046, 0.250, 0.041], [-0.086, 0.046, 0.250, 0.012]
+  ];
+  const fit = (pts) => pts.map(([x, y, z, r]) => [x * k, y, z * k, r * (isBoyRig ? 0.92 : 1)]);
+  const cuts = isSheikh ? [[2.6, uvSet.bisht], [99, uvSet.thobe]] : [[99, uvSet.thobe]];
+  addLeg(1, fit(under), cuts);
+  addLeg(-1, fit(over), cuts);
 
-  // 3) Crossed Shins (Left leg under, Right leg resting softly over top — just like the reference illustration!)
-  const frontZ = (isSheikh ? 0.214 : 0.210) * lw, endX = (isSheikh ? 0.114 : 0.108) * lw;
-  // Under shin: Left Knee (+X) -> tucked toward Right Ankle (-X)
-  addTube(kneeX - 0.008, 0.060, kneeZ, -endX, 0.044, frontZ - 0.012, rKnee * 0.92, 0.047 * w, uvSet.thobe, {
-    segs: tSeg, rings: tRing, squashY: 0.84, shadeTop: 0.89, shadeBot: 0.74
-  });
-  // Over shin: Right Knee (-X) -> overlapping across to Left Ankle (+X)
-  addTube(-kneeX + 0.008, 0.072, kneeZ, endX, 0.076, frontZ + 0.014, rKnee * 0.94, 0.050 * w, uvSet.thobe, {
-    segs: tSeg, rings: tRing, squashY: 0.86, shadeTop: 1.0, shadeBot: 0.84
-  });
-  // Draped cloth bridge between pelvis and crossed ankles so center lap feels naturally clothed
-  addDome(0, 0.044, 0.095 * w, 0.132 * w, 0.046, 0.092 * w, uvSet.thobe, { segs: dSeg, rings: dRing, shadeTop: 0.92, shadeBot: 0.78 });
+  // Cloth resting between the thighs
+  addDome(0, 0.030, 0.120 * k, 0.130 * k, 0.046, 0.092 * k, uvSet.thobe, { segs: IS_MOBILE_AVATAR ? 8 : 12, rings: IS_MOBILE_AVATAR ? 4 : 7, shadeTop: 0.92, shadeBot: 0.80, spread: 0.6 });
 
-  // 4) Crossed Ankles & Brown Sandals emerging cleanly at the front
-  // Under foot (exiting left side -X)
-  addTube(-endX + 0.006, 0.042, frontZ - 0.010, -endX - 0.056 * w, 0.028, frontZ + 0.016 * w, 0.031 * w, 0.026 * w, uvSet.skin, { segs: 6, rings: 1, squashY: 0.82 });
-  addDome(-endX - 0.064 * w, 0.026, frontZ + 0.022 * w, 0.042 * w, 0.024, 0.028 * w, uvSet.sandal, { segs: 8, rings: 4, shadeTop: 1.0, shadeBot: 0.82 });
-
-  // Over foot (exiting right side +X, tilted slightly forward-downward)
-  addTube(endX - 0.006, 0.074, frontZ + 0.012, endX + 0.058 * w, 0.050, frontZ + 0.038 * w, 0.032 * w, 0.027 * w, uvSet.skin, { segs: 6, rings: 1, squashY: 0.84 });
-  addDome(endX + 0.068 * w, 0.044, frontZ + 0.046 * w, 0.045 * w, 0.026, 0.030 * w, uvSet.sandal, { segs: 8, rings: 4, shadeTop: 1.0, shadeBot: 0.84 });
+  // Ankles & brown sandals tucked under the opposite knee
+  const foot = (x, y, z, s, dz) => {
+    addTube(x - s * 0.012, y, z, x + s * 0.034, y - 0.008, z + dz * 0.5, 0.026, 0.023, uvSet.skin, { segs: 6, rings: 1, squashY: 0.84 });
+    addDome(x + s * 0.052, 0.026, z + dz, 0.044, 0.024, 0.030, uvSet.sandal, { segs: 8, rings: 4, shadeTop: 1.0, shadeBot: 0.82, spread: 0.5 });
+  };
+  foot(-0.088 * k, 0.038, 0.170 * k, -1, 0.010);
+  foot(0.082 * k, 0.046, 0.250 * k, 1, 0.006);
 
   const geo = new BufferGeometry();
   geo.setAttribute("position", new Float32BufferAttribute(pos, 3));
@@ -490,7 +532,13 @@ function attachGLBToAvatar(avatar, template, config, options = {}) {
   if (avatar.userData.disposed || avatar.userData.glbInstance) return;
   const mat = options.material || new MeshBasicMaterial({ color: 0xffffff, side: DoubleSide });
   const createMaterial = options.createMaterial
-    ? (tex) => options.createMaterial(tex, config.variant)
+    ? (tex) => {
+        // Front faces only: the models carry an inverted inner lining that showed through the cloth
+        // as dark patches when both sides were drawn. Also cheaper to rasterise.
+        const m = options.createMaterial(tex, config.variant);
+        m.side = 0; // FrontSide
+        return m;
+      }
     : (tex) => new MeshBasicMaterial({ map: tex, side: DoubleSide });
 
   const inst = instantiateGLB(template, {
@@ -522,6 +570,8 @@ function attachGLBToAvatar(avatar, template, config, options = {}) {
     sittingMesh.receiveShadow = true;
     sittingMesh.frustumCulled = true;
     sittingMesh.visible = false;
+    // child_small carries a 0.82 scale on its rig root; the seat must shrink with the body.
+    sittingMesh.scale.setScalar((inst.bonesByName.BoyRoot || inst.bonesByName.Root)?.scale.x || 1);
     inst.root.add(sittingMesh);
     accessoryMeshes.push(sittingMesh);
   } else {
@@ -727,6 +777,106 @@ function resetPose(inst) {
   }
 }
 
+// Seated pose = [torsoPitch, headPitch, headYaw, headRoll, chestLift, right arm x6, left arm x6].
+// Arm = [inward drop, shoulder pitch, elbow pitch, forearm inward yaw, wrist pitch, wrist roll], radians.
+const SEAT_BODY_N = 5;
+const SEAT_ARM_N = 6;
+const SEAT_N = SEAT_BODY_N + SEAT_ARM_N * 2;
+const SEAT_ARMS = {
+  sheikh: { knee: [0.05, 0.02, -0.80, 0.70, -0.50, -0.25], talk: [0.49, -0.71, -1.09, 0.12, 0.23, 0.0], salam: [0.81, -0.74, -1.41, 0.82, 0.03, 0.0] },
+  adult: { knee: [0.24, -0.01, -0.89, 0.66, -0.97, -0.41], talk: [0.36, -0.36, -1.15, 0.34, 0.0, 0.0], salam: [0.80, -0.84, -1.42, 1.11, 0.22, 0.0] },
+  boy: { knee: [-0.12, 0.21, -1.16, 0.05, -0.25, -0.98], talk: [-0.05, -0.36, -1.15, 0.34, 0.0, 0.0], salam: [0.16, -0.63, -1.61, 0.79, 0.0, 0.0] }
+};
+// LowerRobe scale while seated (x, y, z); y = bone height above the floor / robe length.
+const SEAT_FLARE = {
+  sheikh: [1.12, 0.150, 1.18],
+  adult: [1.30, 0.160, 1.35],
+  boy: [1.20, 0.200, 1.40]
+};
+const SEAT_FADE = 0.45;
+// Salam: hand rises to the chest, rests there, then returns (seconds).
+const SALAM_IN = 0.75, SALAM_HOLD = 0.95, SALAM_OUT = 0.9;
+
+function ease01(x) {
+  const t = Math.max(0, Math.min(1, x));
+  return t * t * t * (t * (t * 6 - 15) + 10);
+}
+
+function writeSeatedBase(out, rig, state, phase) {
+  const arms = SEAT_ARMS[rig];
+  const breath = Math.sin(phase * 1.45);
+  let talk = 0;
+  if (state === "sitting_speak") {
+    // Talks in phrases: the hand gestures for a few seconds, then settles back on the knee.
+    talk = ease01(0.5 + 0.9 * (Math.sin(phase * 0.62) + 0.4 * Math.sin(phase * 0.27 + 1.1)));
+    out[0] = 0.030 + 0.010 * breath + 0.016 * talk;
+    out[1] = 0.085 - 0.080 * talk + 0.028 * talk * Math.sin(phase * 2.1);
+    out[2] = 0.15 * Math.sin(phase * 0.41) + 0.05 * Math.sin(phase * 0.93 + 0.6);
+    out[3] = 0.022 * Math.sin(phase * 0.57 + 0.9);
+  } else {
+    // Listeners nod now and then instead of bobbing constantly.
+    const nod = Math.max(0, Math.sin(phase * 0.47));
+    out[0] = 0.034 + 0.009 * breath;
+    out[1] = 0.030 + 0.050 * nod * nod * nod * (0.5 - 0.5 * Math.cos(phase * 3.1));
+    out[2] = 0.055 * Math.sin(phase * 0.36) + 0.02 * Math.sin(phase * 0.83 + 1.7);
+    out[3] = 0.020 * Math.sin(phase * 0.44 + 2.2);
+  }
+  out[4] = 0.0022 * breath;
+  const beat = Math.sin(phase * 2.3);
+  for (let i = 0; i < SEAT_ARM_N; i++) {
+    out[SEAT_BODY_N + i] = arms.knee[i] + (arms.talk[i] - arms.knee[i]) * talk;
+    out[SEAT_BODY_N + SEAT_ARM_N + i] = arms.knee[i];
+  }
+  out[SEAT_BODY_N + 1] += talk * 0.05 * beat;
+  out[SEAT_BODY_N + 2] += talk * 0.12 * beat;
+  out[SEAT_BODY_N + 3] += talk * 0.10 * Math.sin(phase * 1.15 + 0.5);
+}
+
+function seatedPose(avatar, rig, state, time, phase) {
+  const ud = avatar.userData;
+  const a = ud.seatAnim || (ud.seatAnim = {
+    cur: new Float32Array(SEAT_N), from: new Float32Array(SEAT_N),
+    base: null, changedAt: -1e9, salamAt: -1e9, saluting: false, last: -1e9
+  });
+  const gap = time - a.last;
+  if (gap < 0 || gap > 1) {
+    // First frame, or the loop was paused: start clean instead of fading from a stale pose.
+    a.base = null;
+    a.salamAt = -1e9;
+    a.saluting = false;
+  }
+  const greeting = state === "greeting_seated";
+  if (greeting && !a.saluting) a.salamAt = time;
+  a.saluting = greeting;
+
+  const base = greeting ? (ud.role === "sheikh" ? "sitting_speak" : "sitting_listen") : state;
+  if (a.base !== base) {
+    a.from.set(a.cur);
+    a.changedAt = a.base === null ? -1e9 : time;
+    a.base = base;
+  }
+  const cur = a.cur;
+  writeSeatedBase(cur, rig, base, phase);
+  const fade = ease01((time - a.changedAt) / SEAT_FADE);
+  if (fade < 1) for (let i = 0; i < SEAT_N; i++) cur[i] = a.from[i] + (cur[i] - a.from[i]) * fade;
+
+  // The salam plays to the end on its own clock even if the state moves on.
+  const st = time - a.salamAt;
+  if (st >= 0 && st < SALAM_IN + SALAM_HOLD + SALAM_OUT) {
+    const w = ease01(st / SALAM_IN) * (1 - ease01((st - SALAM_IN - SALAM_HOLD) / SALAM_OUT));
+    // The nod trails the hand slightly and lifts before the hand drops.
+    const n = ease01((st - 0.25) / 0.8) * (1 - ease01((st - SALAM_IN - SALAM_HOLD * 0.7) / 0.8));
+    cur[0] += (0.075 - cur[0]) * n;
+    cur[1] += (0.20 - cur[1]) * n;
+    cur[2] *= 1 - w;
+    cur[3] *= 1 - w;
+    const salam = SEAT_ARMS[rig].salam;
+    for (let i = 0; i < SEAT_ARM_N; i++) cur[SEAT_BODY_N + i] += (salam[i] - cur[SEAT_BODY_N + i]) * w;
+  }
+  a.last = time;
+  return cur;
+}
+
 function updateCustomRigAnimation(avatar, inst, state, time) {
   const seed = avatar.userData.seed || 0;
   const phase = time + seed * 0.73;
@@ -734,7 +884,6 @@ function updateCustomRigAnimation(avatar, inst, state, time) {
   const root = inst.root;
   const isBoyRig = Boolean(b.BoyRoot);
   // I-pose boy arms hang down already (~0 deg), A-pose adult/sheikh arms drop inward ~0.44 rad
-  const armDropZ = isBoyRig ? -0.05 : 0.44;
   const standDropZ = isBoyRig ? -0.04 : 0.46;
 
   resetPose(inst);
@@ -751,49 +900,32 @@ function updateCustomRigAnimation(avatar, inst, state, time) {
   }
 
   if (isSeated) {
-    if (b.Body) b.Body.position.set(0, 0.140, -0.004);
+    const rig = isBoyRig ? "boy" : (avatar.userData.role === "sheikh" ? "sheikh" : "adult");
+    const p = seatedPose(avatar, rig, state, time, phase);
+    if (b.Body) b.Body.position.set(0, isBoyRig ? 0.100 : 0.085, -0.004);
+    if (b.Torso) b.Torso.position.y += p[4];
     if (b.LowerRobe) {
+      // Settle the skirt into a low flare that reaches the carpet: one unbroken cloth from waist to floor.
+      const f = SEAT_FLARE[rig];
       b.LowerRobe.position.set(0, -0.02, 0.0);
-      b.LowerRobe.scale.set(0.46, 0.001, 0.46);
+      b.LowerRobe.scale.set(f[0], f[1], f[2]);
     }
     root.updateMatrixWorld(true);
-
-    // Left arm resting gently on splayed left knee
-    rotateBoneCharSpace(root, b["UpperArm.L"], 0, 0, 1, -armDropZ + (isBoyRig ? 0.18 : 0.14));
-    rotateBoneCharSpace(root, b["UpperArm.L"], 1, 0, 0, -0.28);
-    rotateBoneCharSpace(root, b["LowerArm.L"], 1, 0, 0, -0.62);
-    rotateBoneCharSpace(root, b["LowerArm.L"], 0, 1, 0, -0.18);
-
-    if (state === "sitting_speak") {
-      const swayY = 0.14 * Math.sin(phase * 0.65);
-      const nodX = 0.045 * Math.sin(phase * 2.1);
-      rotateBoneCharSpace(root, b.Torso, 1, 0, 0, 0.035 + 0.02 * Math.sin(phase * 1.4));
-      rotateBoneCharSpace(root, b.Head, 1, 0, 0, nodX);
-      rotateBoneCharSpace(root, b.Head, 0, 1, 0, swayY);
-
-      const g = 0.5 + 0.5 * Math.sin(phase * 2.2);
-      rotateBoneCharSpace(root, b["UpperArm.R"], 0, 0, 1, isBoyRig ? -0.05 : 0.36);
-      rotateBoneCharSpace(root, b["UpperArm.R"], 1, 0, 0, -0.34 - 0.09 * g);
-      rotateBoneCharSpace(root, b["LowerArm.R"], 1, 0, 0, -1.05 - 0.26 * g);
-      rotateBoneCharSpace(root, b["LowerArm.R"], 0, 1, 0, 0.34);
-    } else if (state === "greeting_seated") {
-      const bow = 0.15 + 0.035 * Math.sin(phase * 4.2);
-      rotateBoneCharSpace(root, b.Torso, 1, 0, 0, bow * 0.52);
-      rotateBoneCharSpace(root, b.Head, 1, 0, 0, bow * 0.78);
-      rotateBoneCharSpace(root, b["UpperArm.R"], 0, 0, 1, isBoyRig ? -0.04 : 0.42);
-      rotateBoneCharSpace(root, b["UpperArm.R"], 1, 0, 0, -0.28);
-      rotateBoneCharSpace(root, b["LowerArm.R"], 1, 0, 0, -1.92 - 0.12 * Math.sin(phase * 4.5));
-      rotateBoneCharSpace(root, b["LowerArm.R"], 0, 1, 0, 0.72);
-    } else {
-      const listenNod = -0.03 + 0.028 * Math.sin(phase * 1.6);
-      const sway = 0.07 * Math.sin(phase * 0.72);
-      rotateBoneCharSpace(root, b.Torso, 1, 0, 0, 0.035 + 0.015 * Math.sin(phase * 1.4));
-      rotateBoneCharSpace(root, b.Head, 1, 0, 0, listenNod);
-      rotateBoneCharSpace(root, b.Head, 0, 1, 0, sway);
-      rotateBoneCharSpace(root, b["UpperArm.R"], 0, 0, 1, armDropZ - (isBoyRig ? 0.18 : 0.14));
-      rotateBoneCharSpace(root, b["UpperArm.R"], 1, 0, 0, -0.28);
-      rotateBoneCharSpace(root, b["LowerArm.R"], 1, 0, 0, -0.62);
-      rotateBoneCharSpace(root, b["LowerArm.R"], 0, 1, 0, 0.18);
+    rotateBoneCharSpace(root, b.Torso, 1, 0, 0, p[0]);
+    rotateBoneCharSpace(root, b.Head, 1, 0, 0, p[1]);
+    rotateBoneCharSpace(root, b.Head, 0, 1, 0, p[2]);
+    rotateBoneCharSpace(root, b.Head, 0, 0, 1, p[3]);
+    // Arms are authored for the right side (char -X) and mirrored for the left.
+    for (let side = 0; side < 2; side++) {
+      const s = side ? 1 : -1;
+      const k = side ? ".L" : ".R";
+      const o = SEAT_BODY_N + side * SEAT_ARM_N;
+      rotateBoneCharSpace(root, b["UpperArm" + k], 0, 0, 1, -s * p[o]);
+      rotateBoneCharSpace(root, b["UpperArm" + k], 1, 0, 0, p[o + 1]);
+      rotateBoneCharSpace(root, b["LowerArm" + k], 1, 0, 0, p[o + 2]);
+      rotateBoneCharSpace(root, b["LowerArm" + k], 0, 1, 0, -s * p[o + 3]);
+      rotateBoneCharSpace(root, b["Palm" + k], 0, 0, 1, -s * p[o + 5]);
+      rotateBoneCharSpace(root, b["Palm" + k], 1, 0, 0, p[o + 4]);
     }
   } else if (state === "walking") {
     const stride = Math.sin(time * 7.5);
