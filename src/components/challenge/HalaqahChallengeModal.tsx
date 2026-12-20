@@ -27,9 +27,9 @@ export interface HalaqahChallengeModalProps {
 /** مدة السؤال بالثواني — غيّرها من هنا فقط. */
 export const QUESTION_SECONDS = {
   /** إكمال الآية */
-  complete: 45,
+  complete: 20,
   /** أسماء السور (فيها كتابة) */
-  surah: 60,
+  surah: 30,
 };
 
 const emptyInputs = (question: any): string[] =>
@@ -328,7 +328,7 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
               )}
 
               {feedback && (
-                <div className="sticky bottom-0 z-10 flex items-center justify-between gap-2 p-2 rounded-2xl bg-emerald-950 border border-amber-300/35 shadow-lg">
+                <div className="flex items-center justify-between gap-2 pt-1">
                   <button
                     type="button"
                     onClick={handleFinishAndExit}
