@@ -12,6 +12,9 @@ import {
 } from "./three.js";
 import { GLTFLoader, instantiateGLB, evaluateAnimationPose } from "./gltf-loader.js";
 
+const QURAN_STAND_PATH = "/durub-al-fajr/assets/models/quran_stand.glb";
+const QURAN_BOOK_PATH = "/durub-al-fajr/assets/models/quran_book.glb";
+
 const MODEL_PATHS = {
   sheikh: "/durub-al-fajr/assets/models/sheikh.glb",
   sheikh2: "/durub-al-fajr/assets/models/sheikh2.glb",
@@ -426,27 +429,31 @@ function createCrossLeggedSittingGeometry(config, isBoyRig) {
   const dRing = IS_MOBILE_AVATAR ? 4 : 7;
 
   // 1) Pelvis / Hip Cushion & Waist Bridge joining cleanly to Torso/Hips at y = 0.125..0.155
-  addDome(0, 0.092, -0.005, 0.156 * w, 0.088, 0.128, uvSet.thobe, { segs: dSeg, rings: dRing, shadeTop: 0.98, shadeBot: 0.84 });
   if (isSheikh) {
+    addDome(0, 0.090, 0.004, 0.148 * w, 0.084, 0.112, uvSet.thobe, { segs: dSeg, rings: dRing, shadeTop: 0.98, shadeBot: 0.84 });
     // Outer Bisht drape across back/sides & front-opening gold/silver trim down onto the lap
-    addDome(0, 0.088, -0.026, 0.188, 0.090, 0.136, uvSet.bisht, { segs: dSeg, rings: dRing, shadeTop: 0.98, shadeBot: 0.84 });
+    addDome(0, 0.086, -0.012, 0.180, 0.086, 0.120, uvSet.bisht, { segs: dSeg, rings: dRing, shadeTop: 0.98, shadeBot: 0.84 });
     addTube(-0.084, 0.145, 0.082, -0.095, 0.032, 0.122, 0.017, 0.018, uvSet.trim, { segs: 6, rings: 2, squashY: 0.7 });
     addTube(0.084, 0.145, 0.082, 0.095, 0.032, 0.122, 0.017, 0.018, uvSet.trim, { segs: 6, rings: 2, squashY: 0.7 });
   } else {
-    addDome(0, 0.130, 0.002, 0.136 * w, 0.048, 0.114 * w, uvSet.thobe, { segs: dSeg, rings: dRing, shadeTop: 0.99, shadeBot: 0.92 });
+    const sw = isBoyRig ? 0.84 : 0.94;
+    addDome(0, 0.078, 0.024, 0.098 * sw, 0.072, 0.074 * sw, uvSet.thobe, { segs: dSeg, rings: dRing, shadeTop: 0.98, shadeBot: 0.86 });
+    addDome(0, 0.122, 0.016, 0.088 * sw, 0.042, 0.068 * sw, uvSet.thobe, { segs: dSeg, rings: dRing, shadeTop: 0.99, shadeBot: 0.92 });
   }
 
   // 2) Widely Splayed Left & Right Thighs + Rounded Knees resting on the carpet
-  const kneeX = 0.236 * w, kneeZ = 0.134 * w, kneeY = 0.068;
-  const rHip = 0.075 * w, rKnee = 0.064 * w;
+  const lw = isSheikh ? w : (isBoyRig ? 0.84 : 0.94);
+  const kneeX = (isSheikh ? 0.236 : 0.214) * lw, kneeZ = (isSheikh ? 0.134 : 0.142) * lw, kneeY = isSheikh ? 0.068 : 0.062;
+  const rHip = (isSheikh ? 0.075 : 0.056) * lw, rKnee = (isSheikh ? 0.064 : 0.052) * lw;
+  const hipStartX = (isSheikh ? 0.056 : 0.048) * lw, hipStartY = isSheikh ? 0.082 : 0.068, hipStartZ = isSheikh ? -0.005 : 0.024;
   const thighUv = isSheikh ? uvSet.bisht : uvSet.thobe;
-  addTube(0.056 * w, 0.082, -0.005, kneeX, kneeY, kneeZ, rHip, rKnee, thighUv, { segs: tSeg, rings: tRing, squashY: 0.88, shadeTop: 1.0, shadeBot: 0.83 });
-  addTube(-0.056 * w, 0.082, -0.005, -kneeX, kneeY, kneeZ, rHip, rKnee, thighUv, { segs: tSeg, rings: tRing, squashY: 0.88, shadeTop: 1.0, shadeBot: 0.83 });
+  addTube(hipStartX, hipStartY, hipStartZ, kneeX, kneeY, kneeZ, rHip, rKnee, thighUv, { segs: tSeg, rings: tRing, squashY: 0.88, shadeTop: 1.0, shadeBot: 0.83 });
+  addTube(-hipStartX, hipStartY, hipStartZ, -kneeX, kneeY, kneeZ, rHip, rKnee, thighUv, { segs: tSeg, rings: tRing, squashY: 0.88, shadeTop: 1.0, shadeBot: 0.83 });
   addDome(kneeX, kneeY, kneeZ, rKnee * 1.04, rKnee * 0.90, rKnee * 1.04, thighUv, { segs: dSeg, rings: dRing, shadeTop: 1.0, shadeBot: 0.84 });
   addDome(-kneeX, kneeY, kneeZ, rKnee * 1.04, rKnee * 0.90, rKnee * 1.04, thighUv, { segs: dSeg, rings: dRing, shadeTop: 1.0, shadeBot: 0.84 });
 
   // 3) Crossed Shins (Left leg under, Right leg resting softly over top — just like the reference illustration!)
-  const frontZ = 0.214 * w, endX = 0.114 * w;
+  const frontZ = (isSheikh ? 0.214 : 0.210) * lw, endX = (isSheikh ? 0.114 : 0.108) * lw;
   // Under shin: Left Knee (+X) -> tucked toward Right Ankle (-X)
   addTube(kneeX - 0.008, 0.060, kneeZ, -endX, 0.044, frontZ - 0.012, rKnee * 0.92, 0.047 * w, uvSet.thobe, {
     segs: tSeg, rings: tRing, squashY: 0.84, shadeTop: 0.89, shadeBot: 0.74
@@ -612,6 +619,59 @@ export function createIslamicAvatar(options = {}) {
   return avatar;
 }
 
+export function createQuranStand(options = {}) {
+  const stand = new Group();
+  stand.name = "QuranStandProp";
+  stand.userData = {
+    modelPath: QURAN_STAND_PATH,
+    extraModelPaths: [QURAN_BOOK_PATH],
+    loaded: false,
+    disposed: false,
+    glbInstance: null,
+    extraGlbInstances: [],
+    accessoryMeshes: [],
+    triCount: 0
+  };
+
+  const scale = options.scale ?? 0.92;
+  const mat = options.material || new MeshBasicMaterial({ color: 0xffffff, side: DoubleSide });
+  const createMaterial = options.createMaterial
+    ? (tex) => options.createMaterial(tex, { tileU: 0, tileV: 0, clothRgb: [1, 1, 1], headRgb: [1, 1, 1], headStyle: 0 })
+    : (tex) => new MeshBasicMaterial({ map: tex, side: DoubleSide });
+
+  const attachStaticPart = (template, isStand) => {
+    if (stand.userData.disposed) return;
+    const inst = instantiateGLB(template, {
+      material: mat,
+      createMaterial,
+      roughByte: Math.round((isStand ? 0.74 : 0.84) * 255),
+      metalByte: Math.round(0.05 * 255)
+    });
+    inst.root.scale.setScalar(scale);
+    for (const m of inst.meshes || []) {
+      m.castShadow = !IS_MOBILE_AVATAR;
+      m.receiveShadow = true;
+      m.frustumCulled = true;
+    }
+    stand.add(inst.root);
+    if (isStand) stand.userData.glbInstance = inst;
+    else stand.userData.extraGlbInstances.push(inst);
+    stand.userData.triCount += (inst.meshes || []).reduce((s, m) => s + (m.geometry?.userData?.triCount || 0), 0);
+    if (stand.userData.glbInstance && stand.userData.extraGlbInstances.length > 0) {
+      stand.userData.loaded = true;
+    }
+  };
+
+  gltfLoader.loadTemplate(QURAN_STAND_PATH).then((tpl) => attachStaticPart(tpl, true)).catch((err) => {
+    console.error("[avatars] Failed to load quran_stand GLB:", err);
+  });
+  gltfLoader.loadTemplate(QURAN_BOOK_PATH).then((tpl) => attachStaticPart(tpl, false)).catch((err) => {
+    console.error("[avatars] Failed to load quran_book GLB:", err);
+  });
+
+  return stand;
+}
+
 export function releaseUnusedAvatarModels(activeUrls = new Set()) {
   gltfLoader.releaseUnused(activeUrls);
 }
@@ -691,10 +751,10 @@ function updateCustomRigAnimation(avatar, inst, state, time) {
   }
 
   if (isSeated) {
-    if (b.Body) b.Body.position.set(0, 0.145, -0.015);
+    if (b.Body) b.Body.position.set(0, 0.140, -0.004);
     if (b.LowerRobe) {
       b.LowerRobe.position.set(0, -0.02, 0.0);
-      b.LowerRobe.scale.set(0.88, 0.001, 0.88);
+      b.LowerRobe.scale.set(0.46, 0.001, 0.46);
     }
     root.updateMatrixWorld(true);
 
@@ -883,8 +943,8 @@ export function updateAvatarAnimation(avatar, state, time = 0, blend = 0.2) {
 export function disposeAvatar(avatar) {
   if (!avatar) return;
   avatar.userData.disposed = true;
-  const inst = avatar.userData.glbInstance;
-  if (inst) {
+  const instances = [avatar.userData.glbInstance, ...(avatar.userData.extraGlbInstances || [])].filter(Boolean);
+  for (const inst of instances) {
     for (const skel of inst.skeletons || []) {
       skel.dispose();
     }
@@ -894,8 +954,9 @@ export function disposeAvatar(avatar) {
     for (const mat of inst.ownedMaterials || []) {
       mat.dispose?.();
     }
-    avatar.userData.glbInstance = null;
   }
+  avatar.userData.glbInstance = null;
+  avatar.userData.extraGlbInstances = [];
   for (const acc of avatar.userData.accessoryMeshes || []) {
     acc.geometry?.dispose();
   }
