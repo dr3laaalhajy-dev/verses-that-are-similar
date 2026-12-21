@@ -10,6 +10,7 @@ import { supabase } from '../../services/supabase';
 import ConfirmModal from '../ConfirmModal';
 import { LibrarySettingsModal } from '../LibrarySettingsModal';
 import { StreakModal } from '../StreakModal';
+import { StreakBadge } from '../StreakBadge';
 import IslamicOccasionsModal from '../IslamicOccasionsModal';
 import { GooglePlayTesterModal, GooglePlayLogo } from '../GooglePlayTesterModal';
 import AyahActionSheet from '../AyahActionSheet';
@@ -81,67 +82,8 @@ export const GlobalOverlays: React.FC = () => {
       )}
 
       {/* 2. Floating Streak Flame Badge on Home */}
-      {app.view === 'home' && (
-        <motion.div
-          data-refresh-hides
-          initial={{ scale: 0, x: 20 }}
-          animate={{ scale: 1, x: 0 }}
-          onClick={() => app.setIsStreakModalOpen(true)}
-          className="fixed bottom-20 right-4 sm:bottom-24 sm:right-6 md:bottom-28 md:right-8 z-40 group cursor-pointer"
-          title="شعلة الاستمرار اليومية - انقر لعرض التفاصيل"
-        >
-          <div className="relative">
-            {app.streakInfo.status === 'active' && (
-              <div className="absolute inset-0 bg-orange-500/30 blur-2xl rounded-full scale-110 streak-pulse" />
-            )}
-            {app.streakInfo.status === 'warning' && (
-              <div className="absolute inset-0 bg-amber-500/40 blur-2xl rounded-full scale-110 animate-pulse" />
-            )}
-            <div className={`glass p-2 md:p-3 rounded-2xl md:rounded-[2rem] shadow-2xl flex items-center gap-2 md:gap-3 relative z-10 transition-all group-hover:scale-105 border ${
-              app.streakInfo.status === 'active'
-                ? 'bg-white/95 border-orange-200 shadow-orange-500/10'
-                : app.streakInfo.status === 'warning'
-                ? 'bg-amber-50/95 border-amber-300 shadow-amber-500/20 animate-pulse'
-                : 'bg-white/90 border-slate-200 shadow-slate-900/5'
-            }`}>
-              <div className={`w-8 h-8 md:w-11 md:h-11 rounded-xl md:rounded-2xl flex items-center justify-center text-white shadow-md overflow-hidden relative shrink-0 ${
-                app.streakInfo.status === 'active'
-                  ? 'bg-gradient-to-tr from-orange-600 to-amber-500 shadow-orange-500/30'
-                  : app.streakInfo.status === 'warning'
-                  ? 'bg-gradient-to-tr from-slate-700 via-amber-700 to-amber-600 shadow-amber-600/30'
-                  : 'bg-slate-100 text-slate-400 border border-slate-200 shadow-none'
-              }`}>
-                <Flame className={`w-4 h-4 md:w-5 md:h-5 fill-current relative z-10 ${
-                  app.streakInfo.status === 'active'
-                    ? 'text-white'
-                    : app.streakInfo.status === 'warning'
-                    ? 'text-amber-200'
-                    : 'text-slate-400 stroke-1'
-                }`} />
-                <div className="absolute inset-0 bg-gradient-to-t from-white/20 to-transparent" />
-              </div>
-              <div className="text-right">
-                <div className="flex items-center gap-1">
-                  <span className={`text-base md:text-xl font-black tabular-nums block leading-none ${
-                    app.streakInfo.status === 'active'
-                      ? 'text-orange-600'
-                      : app.streakInfo.status === 'warning'
-                      ? 'text-amber-800'
-                      : 'text-slate-600'
-                  }`}>
-                    {app.streakInfo.streak}
-                  </span>
-                  {app.streakInfo.status === 'warning' && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping" />
-                  )}
-                </div>
-                <span className="text-[7px] md:text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none block mt-0.5">
-                  {app.streakInfo.status === 'active' ? 'أيام متتالية' : app.streakInfo.status === 'warning' ? 'أكمل تحدي اليوم' : 'ابدأ اليوم'}
-                </span>
-              </div>
-            </div>
-          </div>
-        </motion.div>
+      {app.view === 'home' && app.streakInfo && (
+        <StreakBadge info={app.streakInfo} onClick={() => app.setIsStreakModalOpen(true)} />
       )}
 
       {/* 3. About Modal (Completely Redesigned with Two Distinct Interactive Content Views) */}
