@@ -24,16 +24,25 @@ export function isQuestionReportReason(value: unknown): value is QuestionReportR
   return typeof value === 'string' && (QUESTION_REPORT_REASONS as readonly string[]).includes(value);
 }
 
-/** The first `max` characters (code points, as char_length counts them in the database). */
+/**
+ * At most the first `max` characters (code points, as char_length counts them in the database).
+ * Never cuts between a letter and its marks: a letter whose marks do not all fit is left out.
+ */
 export function cutText(text: string, max: number): string {
-  return Array.from(text).slice(0, max).join('').trim();
+  const chars = Array.from(text);
+  let end = max;
+  while (end > 0 && end < chars.length && /\p{M}/u.test(chars[end])) end--;
+  return chars.slice(0, end || max).join('').trim();
 }
 
-/** One line: no control or text-direction characters, single spaces, cut to `max`. Empty: null. */
+/**
+ * One line: no control or text-direction characters, no repeated spaces, cut to `max`. Empty: null.
+ * Nothing else changes: the marks of a Quran text are kept as they are.
+ */
 export function cleanLine(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null;
   const oneLine = value
-    .replace(/\s+/g, ' ')
+    .replace(/\s{2,}|[\t\n\v\f\r\u2028\u2029]/g, ' ')
     .replace(/[\p{Cc}\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/gu, '')
     .replace(/ +/g, ' ')
     .trim();

@@ -13,7 +13,9 @@ import {
   QUESTION_NOTE_MAX,
   QUESTION_REPORT_REASONS,
   QUESTION_REPORT_REASON_LABELS,
+  isQuranQuestion,
   questionOptionLabel,
+  quranDisplay,
   reportQuestion,
   type QuestionReportReason,
   type ReportableQuestion,
@@ -34,6 +36,7 @@ export function QuestionReportForm({ questions, onClose }: { questions: Reportab
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [sent, setSent] = useState<string[]>([]);
+  const isQuran = (q: ReportableQuestion) => isQuranQuestion(q.source, q.questionId);
   const question = selected === '' ? undefined : questions[Number(selected)];
 
   const send = async () => {
@@ -80,7 +83,7 @@ export function QuestionReportForm({ questions, onClose }: { questions: Reportab
           id="question-report-question"
           value={selected}
           onChange={(e) => { setSelected(e.target.value); setError(null); }}
-          className={`${FIELD} appearance-none pr-3 pl-9 py-2.5 truncate cursor-pointer`}
+          className={`${FIELD} appearance-none pr-3 pl-9 py-2.5 truncate cursor-pointer ${questions.some(isQuran) ? 'quran-text leading-loose' : ''}`}
         >
           <option value="" disabled>اختر السؤال</option>
           {questions.map((q, i) => (
@@ -92,8 +95,12 @@ export function QuestionReportForm({ questions, onClose }: { questions: Reportab
         <ChevronDown className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#78716c] pointer-events-none" />
       </div>
       {question && (
-        <p data-question-report-text className="text-sm leading-relaxed text-[#57534e] dark:text-regalGold-200 mb-3 max-h-24 overflow-y-auto break-words">
-          {question.text}
+        <p
+          data-question-report-text
+          dir="rtl"
+          className={`${isQuran(question) ? 'quran-text text-lg leading-loose max-h-36' : 'text-sm leading-relaxed max-h-24'} text-[#57534e] dark:text-regalGold-200 mb-3 overflow-y-auto break-words`}
+        >
+          {isQuran(question) ? quranDisplay(question.text) : question.text}
         </p>
       )}
 

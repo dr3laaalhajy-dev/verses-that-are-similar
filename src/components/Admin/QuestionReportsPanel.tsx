@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, FileWarning, Loader2, PenLine, RefreshCw, X } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
-import { QUESTION_REPORT_REASON_LABELS, staticPlace } from '../../lib/questionReports';
+import { QUESTION_REPORT_REASON_LABELS, isQuranQuestion, quranDisplay, staticPlace } from '../../lib/questionReports';
 
 export interface AdminQuestionReport {
   id: string;
@@ -67,7 +67,10 @@ export function QuestionReportCard({ report, busy, onStatus, onOpenQuestion }: {
   onStatus: (r: AdminQuestionReport, status: 'reviewed' | 'dismissed') => void;
   onOpenQuestion: (r: AdminQuestionReport) => void;
 }) {
-  const text = report.questionText || `سؤال رقم ${report.questionId}`;
+  const isQuran = isQuranQuestion(report.source, report.questionId) && Boolean(report.questionText);
+  const text = isQuran ? quranDisplay(report.questionText) : report.questionText || `سؤال رقم ${report.questionId}`;
+  // The challenge screen's Quran font: the interface font has no wasla, Quranic sukun or waqf marks.
+  const textClass = isQuran ? 'quran-text text-lg leading-loose' : 'text-sm leading-relaxed';
   return (
     <div data-question-report-card={report.id} className={`${CARD} p-3.5 space-y-2.5`}>
       <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -77,9 +80,9 @@ export function QuestionReportCard({ report, busy, onStatus, onOpenQuestion }: {
 
       {report.source === 'static' ? (
         <div data-question-report-static>
-          <p className="text-sm leading-relaxed font-bold text-[#1c1917] dark:text-regalGold-100 break-words">{text}</p>
+          <p dir="rtl" className={`${textClass} font-bold text-[#1c1917] dark:text-regalGold-100 break-words`}>{text}</p>
           {report.answer && (
-            <p className="text-xs leading-relaxed text-[#57534e] dark:text-regalGold-200 mt-1 break-words"><span className="font-bold">الإجابة الصحيحة:</span> {report.answer}</p>
+            <p className="text-xs leading-relaxed text-[#57534e] dark:text-regalGold-200 mt-1 break-words"><span className="font-bold">الإجابة الصحيحة:</span> <span dir="rtl" className={isQuran ? textClass : ''}>{isQuran ? quranDisplay(report.answer) : report.answer}</span></p>
           )}
           <p className="text-[11px] text-[#92400e] dark:text-regalGold-300 mt-1">هذا السؤال من الكود</p>
         </div>
@@ -89,14 +92,14 @@ export function QuestionReportCard({ report, busy, onStatus, onOpenQuestion }: {
           data-question-report-link
           onClick={() => onOpenQuestion(report)}
           title="فتح تعديل السؤال"
-          className="w-full text-right flex items-start gap-2 text-sm leading-relaxed font-bold text-[#065f46] dark:text-holyEmerald-400 hover:underline cursor-pointer"
+          className="w-full text-right flex items-start gap-2 font-bold text-[#065f46] dark:text-holyEmerald-400 hover:underline cursor-pointer"
         >
           <PenLine className="w-4 h-4 mt-1 shrink-0" />
-          <span className="min-w-0 break-words">{text}</span>
+          <span dir="rtl" className={`${textClass} min-w-0 break-words`}>{text}</span>
         </button>
       ) : (
         <div data-question-report-deleted>
-          <p className="text-sm leading-relaxed font-bold text-[#1c1917] dark:text-regalGold-100 break-words">{text}</p>
+          <p dir="rtl" className={`${textClass} font-bold text-[#1c1917] dark:text-regalGold-100 break-words`}>{text}</p>
           <p className="text-[11px] text-[#b91c1c] dark:text-rose-400 mt-1">هذا السؤال محذوف</p>
         </div>
       )}

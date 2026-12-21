@@ -16,10 +16,11 @@ import {
   NO_SHOWN_QUESTIONS, questionOptionLabel, recordShown, reportQuestion, reportableChallenges, reportableShown,
   reportableWhoAmI, shownSession, staticPlace,
 } from '../src/lib/questionReports.ts';
-import { cleanQuestionId, questionPlace } from '../api/_lib/questionReportRules.ts';
+import { cleanLine, cleanQuestionId, cutText, questionPlace } from '../api/_lib/questionReportRules.ts';
 import { getAvailableSurahChallenges } from '../src/services/JuzRepository.ts';
 import { generateCompletionChallenges, generateSurahChallenges } from '../src/services/challengeGenerator.ts';
 import { getTargetedIslamicQuestions } from '../src/utils/islamicChallengeHelper.ts';
+import { quranData } from '../src/services/QuranRepository.ts';
 import { islamicCategoriesData } from '../src/data/islamicCategories/index.ts';
 import { reportablePlayers } from '../src/lib/playerBlocks.ts';
 import { QuestionReportButton, QuestionReportForm, ReportSteps } from '../src/components/challenge/QuestionReport.tsx';
@@ -213,6 +214,33 @@ describe('report-question', () => {
     const list = await admin(adminToken(1, 'FOUNDER'));
     const shown = list.body.reports.find((x: any) => x.questionId === 'ayah:2:42');
     assert.deepEqual([shown.source, shown.questionText, shown.question, shown.answer.length], ['static', 'نص الآية', null, 500]);
+  });
+
+  test('an ayah with hamza and waqf marks is saved and comes back the same, character by character', async () => {
+    const points = (t: string) => Array.from(t, (c) => c.codePointAt(0)!.toString(16)).join(' ');
+    const ayah = quranData.find((s) => s.id === 16)!.verses.find((v: any) => v.id === 60)!.text;
+    for (const c of ['\u06D6', '\u06DA', '\u0653', '\u0621', '\u0671', '\u06E1']) assert.ok(ayah.includes(c), points(c));
+    const made = generateCompletionChallenges(100000, { surahs: ['النحل'] }).find((c) => c.sourceKey === 'ayah:16:60')!;
+    const [item] = reportableChallenges([{ id: 98000, type: 'COMPLETION', sourceKey: made.sourceKey, keyword: made.prompt, correctText: made.options[made.correctIndex] }]);
+    const token = await tokenFor(1);
+    const send = async (_u: any, init: any) => {
+      const r = await report(token, JSON.parse(init.body));
+      return new Response(JSON.stringify(r.body), { status: r.statusCode });
+    };
+    assert.equal((await reportQuestion(item, 'spelling', '', send as any)).ok, true);
+    const back = (await admin(adminToken(1, 'FOUNDER'))).body.reports[0];
+    assert.equal(points(`${back.questionText.replace(/ \.\.\.$/, '')} ${back.answer}`), points(ayah));
+  });
+
+  test('cleaning changes no ayah of the Quran; the cut never leaves a letter without its marks', () => {
+    for (const s of quranData) for (const v of s.verses) {
+      assert.equal(cleanLine(v.text, 5000), v.text, `${s.id}:${v.id}`);
+      const cut = cutText(v.text, 500);
+      assert.ok(Array.from(cut).length <= 500 && v.text.startsWith(cut) && !/^\p{M}/u.test(v.text.slice(cut.length)), `${s.id}:${v.id}`);
+    }
+    for (const c of ['\u0640', '\u0654', '\u0655', ...Array.from({ length: 24 }, (_, i) => String.fromCharCode(0x06d6 + i))]) assert.equal(cleanLine(`ب${c}ب`, 9), `ب${c}ب`);
+    assert.equal(cutText('بَب', 9), 'بَب');
+    assert.equal(cutText('ببَ', 2), 'ب');
   });
 
   test('the same question within 24 hours: 409; after them, or by another player: accepted', async () => {
@@ -500,7 +528,22 @@ describe('the screens', () => {
     const ayah = card({ ...base, source: 'static', questionId: 'ayah:2:42', question: null, answer: 'تتمة' });
     for (const s of ['هذا السؤال من الكود', 'تكملة الآية - سورة البقرة، آية 42', 'نص', 'تتمة']) assert.ok(ayah.includes(s), s);
     assert.ok(!ayah.includes('data-question-report-link') && !ayah.includes('data-question-report-deleted'));
-    assert.match(card({ ...base, source: 'static', questionId: 'figh/tahara/1#4', question: null, answer: 'جواب' }), /الإجابة الصحيحة:<\/span> جواب[\s\S]*سؤال إسلامي - الفقه الإسلامي/);
+    assert.match(card({ ...base, source: 'static', questionId: 'figh/tahara/1#4', question: null, answer: 'جواب' }), /الإجابة الصحيحة:<\/span> <span[^>]*>جواب<[\s\S]*سؤال إسلامي - الفقه الإسلامي/);
+  });
+
+  test('Quran text is shown in the Quran font of the challenge, right to left; other text is not', () => {
+    const base: any = { id: 'r1', source: 'static', questionId: 'ayah:16:60', questionText: 'ٱلسَّوۡءِۖ', answer: 'ٱلۡأَعۡلَىٰۚ', question: null, reason: 'spelling', status: 'new', createdAt: '', reporter: null };
+    const card = (r: any) => renderToStaticMarkup(React.createElement(QuestionReportCard, { report: { ...base, ...r }, busy: false, onStatus: () => {}, onOpenQuestion: () => {} }));
+    const quran = /dir="rtl" class="quran-text [^"]*leading-loose[^"]*">/g;
+    const ayah = card({});
+    assert.equal((ayah.match(quran) || []).length, 2, 'text and answer');
+    assert.ok(ayah.includes('ٱلسَّوۡءِۖ') && ayah.includes('ٱلۡأَعۡلَىٰۚ'));
+    assert.equal((card({ source: 'challenges', questionId: '4', answer: null, question: { id: 4 } }).match(quran) || []).length, 1);
+    assert.doesNotMatch(card({ questionId: 'figh/tahara/1#4' }), /quran-text/);
+    assert.doesNotMatch(card({ source: 'who_am_i_questions', questionId: WHO_ID, question: {} }), /quran-text/);
+    const form = renderToStaticMarkup(React.createElement(QuestionReportForm, { questions: [{ source: 'static', questionId: 'ayah:16:60', text: 'ٱلسَّوۡءِۖ', place: '' }], onClose: () => {} }));
+    assert.match(form, /data-question-report-text="true" dir="rtl" class="quran-text [^"]*">ٱلسَّوۡءِۖ</);
+    assert.match(read('src/components/challenge/CompleteChallengeUI.tsx'), /leading-loose quran-text/);
   });
 
   test('the dashboard tab: same rule as the reports tab, and the link opens the existing edit screens', () => {

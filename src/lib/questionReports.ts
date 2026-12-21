@@ -11,6 +11,7 @@ import { NETWORK_ERROR } from './playerBlocks';
 import {
   cleanQuestionId,
   cleanQuestionNote,
+  cutText,
   questionPlace,
   type QuestionReportReason,
   type QuestionSource,
@@ -54,6 +55,17 @@ export function staticPlace(key: string): string {
   }
   return CATEGORY_TITLES[key.split('/')[0]] || '';
 }
+
+/** Whether a question's text is Quran text: shown in the challenge's Quran font (`quran-text`). */
+export function isQuranQuestion(source: string, questionId: string): boolean {
+  return source === 'challenges' || (source === 'static' && /^(ayah|default):/.test(questionId));
+}
+
+/**
+ * Quran text as displayed in the reports, with all its marks. Only U+065E is drawn as the usual
+ * dammatan, as in the challenge (utils/quranUtils.tsx): the Quran font draws it like a "%".
+ */
+export const quranDisplay = (text: string): string => text.replace(/\u065E/g, '\u064C');
 
 /** Source and permanent id of a question of the game; null when it has none. */
 function identify(q: any): { source: 'challenges' | 'static'; questionId: string } | null {
@@ -154,8 +166,9 @@ export function reportableWhoAmI(rounds: ReadonlyArray<any>, shown: ReadonlyMap<
 
 /** One line of the drop-down list: "2. النص المختصر... (سورة البقرة، آية 5)". */
 export function questionOptionLabel(q: ReportableQuestion, index: number, max = 45): string {
-  const chars = Array.from(q.text);
-  const short = chars.length > max ? `${chars.slice(0, max).join('').trim()}...` : q.text;
+  const text = isQuranQuestion(q.source, q.questionId) ? quranDisplay(q.text) : q.text;
+  const cut = cutText(text, max);
+  const short = cut.length < text.length ? `${cut}...` : text;
   return `${index + 1}. ${short}${q.place ? ` (${q.place})` : ''}`;
 }
 
