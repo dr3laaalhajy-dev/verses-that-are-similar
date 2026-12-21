@@ -29,28 +29,29 @@ export const VerseCard = memo(({ verse, keyword, isMatched, index, keywordWordCo
     setHintLevel(prev => prev + 1);
   };
 
+  const hasSpoken = Object.keys(wordStates).length > 0;
+
   const renderHighlightedVerse = () => {
     const words = (verse?.text || '').split(' ').filter(Boolean);
     // If we're hinting text (level 2+), show 25% more words per level after the keyword
     const visibleWordsCount = hintLevel >= 2
       ? keywordWordCount + Math.floor((words.length - keywordWordCount) * ((hintLevel - 1) * 0.25))
-      : words.length;
+      : 0;
 
     return (
       <p className={`quran-text quran-mushaf-layout text-right mb-1 md:mb-2 ${isMatched ? 'text-brand-emerald font-bold' : 'text-slate-600'}`}>
         {words.map((word, wIdx) => {
           const isKeyword = wIdx < keywordWordCount;
-          const isVisible = isRevealed || wIdx < visibleWordsCount;
+          const status = wordStates[wIdx];
+          // On a hidden card the recited words show alone.
+          const isVisible = isRevealed || wIdx < visibleWordsCount || status === 'correct';
 
           if (!isVisible) return null;
 
-          const wordIdx = wIdx - keywordWordCount;
-          const status = wordIdx >= 0 ? wordStates[wordIdx] : 'correct';
-
-          let colorClass = isKeyword ? 'text-brand-emerald/70' : 'text-brand-emerald';
-          if (status === 'skipped') {
+          let colorClass = isKeyword && status !== 'correct' ? 'text-brand-emerald/70' : 'text-brand-emerald';
+          if (isMatched && status === 'missed') {
             colorClass = 'text-red-500 font-bold';
-          } else if (!isMatched && status !== 'correct') {
+          } else if (!isMatched && !isKeyword && status !== 'correct') {
             colorClass = 'text-slate-400';
           }
 
@@ -63,7 +64,7 @@ export const VerseCard = memo(({ verse, keyword, isMatched, index, keywordWordCo
             </span>
           );
         })}
-        {!isRevealed && hintLevel >= 2 && visibleWordsCount < words.length && (
+        {!isRevealed && (hasSpoken || (hintLevel >= 2 && visibleWordsCount < words.length)) && (
           <span className="text-slate-300 animate-pulse">...</span>
         )}
       </p>
@@ -100,7 +101,7 @@ export const VerseCard = memo(({ verse, keyword, isMatched, index, keywordWordCo
             </motion.div>
           )}
           <div className="flex-1 flex flex-col items-center">
-            {isRevealed || hintLevel >= 2 ? (
+            {isRevealed || hintLevel >= 2 || hasSpoken ? (
               <div
                 className={!isRevealed ? "cursor-pointer hover:opacity-80 transition-opacity w-full text-center" : "w-full text-center"}
                 onClick={() => !isRevealed && setIsRevealed(true)}
@@ -117,9 +118,6 @@ export const VerseCard = memo(({ verse, keyword, isMatched, index, keywordWordCo
                 </div>
                 <h3 className="text-xl font-black text-slate-500">آية مخفية</h3>
                 <span className="text-slate-400 font-bold text-xs">انقر للإظهار</span>
-                <div className="mt-1 px-3 py-1 bg-red-50 text-red-500 rounded-full text-[10px] font-black border border-red-100">
-                  (يخصم 10 نقاط)
-                </div>
               </button>
             )}
 

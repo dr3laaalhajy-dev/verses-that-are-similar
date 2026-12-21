@@ -1,75 +1,39 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { createSpeechSession, type Speech, type SpeechStop } from '../lib/speechSession';
 
-export const useSpeechRecognition = () => {
+export const useSpeechRecognition = (onStopped?: (reason: SpeechStop) => void) => {
   const [isListening, setIsListening] = useState(false);
-  const [transcript, setTranscript] = useState('');
+  const [speech, setSpeech] = useState<Speech | null>(null);
+  // Counts the times the words heard so far were dropped (a new question, leaving the game).
+  const [speechResets, setSpeechResets] = useState(0);
   const [hasRecognition, setHasRecognition] = useState(false);
-  const recognitionRef = useRef<any>(null);
-  const finalTranscriptRef = useRef('');
+  const sessionRef = useRef<ReturnType<typeof createSpeechSession> | null>(null);
+  const onStoppedRef = useRef(onStopped);
+  onStoppedRef.current = onStopped;
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-      if (SpeechRecognition) {
-        const recognition = new SpeechRecognition();
-        recognition.continuous = true;
-        recognition.interimResults = true;
-        recognition.lang = 'ar-SA';
-
-        recognition.onresult = (event: any) => {
-          let interimTranscript = '';
-          for (let i = event.resultIndex; i < event.results.length; ++i) {
-            if (event.results[i].isFinal) {
-              finalTranscriptRef.current += event.results[i][0].transcript + ' ';
-            } else {
-              interimTranscript += event.results[i][0].transcript;
-            }
-          }
-          setTranscript(finalTranscriptRef.current + interimTranscript);
-        };
-
-        recognition.onerror = (event: any) => {
-          console.error('Speech recognition error', event.error);
-          setIsListening(false);
-        };
-
-        recognition.onend = () => {
-          setIsListening(false);
-        };
-
-        recognitionRef.current = recognition;
-        setHasRecognition(true);
-      }
-    }
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
+    const session = createSpeechSession({
+      create: () => new SpeechRecognition(),
+      onSpeech: setSpeech,
+      onListening: setIsListening,
+      onStopped: (reason) => onStoppedRef.current?.(reason),
+    });
+    sessionRef.current = session;
+    setHasRecognition(true);
+    const onVisibility = () => (document.hidden ? session.pause() : session.resume());
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      session.stop();
+      sessionRef.current = null;
+    };
   }, []);
 
-  const startListening = useCallback(() => {
-    if (recognitionRef.current) {
-      finalTranscriptRef.current = '';
-      setTranscript('');
-      recognitionRef.current.start();
-      setIsListening(true);
-    }
-  }, []);
+  const startListening = useCallback(() => sessionRef.current?.start(), []);
+  const stopListening = useCallback(() => sessionRef.current?.stop(), []);
+  const resetTranscript = useCallback(() => setSpeechResets((n) => n + 1), []);
 
-  const stopListening = useCallback(() => {
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
-      setIsListening(false);
-    }
-  }, []);
-
-  const resetTranscript = useCallback(() => {
-    finalTranscriptRef.current = '';
-    setTranscript('');
-  }, []);
-
-  return {
-    isListening,
-    transcript,
-    startListening,
-    stopListening,
-    resetTranscript,
-    hasRecognition
-  };
+  return { isListening, speech, speechResets, startListening, stopListening, resetTranscript, hasRecognition };
 };

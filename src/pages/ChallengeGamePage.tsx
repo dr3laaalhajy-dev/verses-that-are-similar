@@ -70,7 +70,6 @@ export interface ChallengeGamePageProps {
   setRoom: (room: any) => void;
   playerUsername: string | null;
   playerName: string | null;
-  transcript: string;
   handleSurahInputChange?: (idx: number, val: string) => void;
 }
 
@@ -129,7 +128,6 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
   setRoom,
   playerUsername,
   playerName,
-  transcript,
   handleSurahInputChange
 }) => {
   const app = useApp();
@@ -1067,19 +1065,6 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
           )}
         </AnimatePresence>
 
-        {/* Transcript Debug */}
-        <AnimatePresence>
-          {isListening && transcript && (
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="p-4 glass bg-brand-gold/5 border-brand-gold/10 rounded-2xl text-slate-200 text-center quran-text text-base italic absolute bottom-14 inset-x-4 z-40"
-            >
-              "{transcript}"
-            </motion.div>
-          )}
-        </AnimatePresence>
       </div>
     );
   }
@@ -1361,19 +1346,6 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
 
       {renderChallengeMainContent(false)}
 
-      {/* Transcript Debug */}
-      <AnimatePresence>
-        {isListening && transcript && (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="p-4 md:p-8 glass bg-brand-gold/5 border-brand-gold/10 rounded-2xl md:rounded-3xl text-slate-700 text-center quran-text text-lg md:text-xl italic mt-6"
-          >
-            "{transcript}"
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 };
