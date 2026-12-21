@@ -506,8 +506,8 @@ describe('user preferences, one-tap copy, install, and rate controls', () => {
       assert.match(src, /bg-\[#064e3b\]/, file);
     }
     const streak = read('src/components/StreakModal.tsx');
-    assert.match(streak, /نظام الاستمرار اليومي:/);
-    assert.match(streak, /لا تفوّت يوماً:/);
+    assert.match(streak, /<StreakRing small/);
+    assert.match(streak, /<StreakWeek streak=/);
     const gift = read('src/components/DailyMysteryBox.tsx');
     assert.match(gift, /صندوق اليوم: اضغط لكشف التحدي/);
     assert.match(gift, /افتح واكشف التحدي/);

@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { withShownStreak } from './playerStreak.js';
+import { restorableStreak } from './streakDay.js';
 
 /**
  * Hotfix helpers: password hashing/verification, safe player serialization,
@@ -106,6 +107,9 @@ export function toSafePlayer(row: any): any {
   for (const key of SAFE_PLAYER_FIELDS) {
     if (Object.prototype.hasOwnProperty.call(source, key)) out[key] = source[key];
   }
+  // Broken: what the player can still restore (_lib/streakRestore.ts).
+  const lost = restorableStreak(row.streak, row.lastStreakDay);
+  if (lost) out.lostStreak = lost;
   return out;
 }
 

@@ -118,7 +118,7 @@ import {
   StreakInfo,
   getTodayLocalDateStr,
   readLocalStreak,
-  saveServerStreak,
+  saveRestoredDays, saveServerStreak,
   applyLocalDailyActivity,
   clearLocalStreak,
 } from '../utils/streakManager';
@@ -2485,6 +2485,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLastPlayedDate(info.lastPlayedDate);
     setStreakInfo(info);
   }, []);
+
+  /** Buys a broken streak back: the server takes the points and answers with the player. */
+  const handleRestoreStreak = useCallback(async () => {
+    try {
+      const res = await fetch('/api/player-score', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'restore-streak' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(res.status === 401 ? 'سجّل الدخول أولاً لاستعادة السلسلة' : data?.error || 'تعذرت استعادة السلسلة، حاول مرة أخرى');
+        return;
+      }
+      if (typeof data.points === 'number') {
+        setTotalPoints(data.points);
+        localStorage.setItem('quran_total_points', String(data.points));
+      }
+      saveRestoredDays();
+      applyStreakFromServer(data);
+      toast.success('عادت سلسلتك، أكمل تحدي اليوم لتحافظ عليها');
+    } catch {
+      toast.error('تعذر الاتصال، تحقق من الإنترنت وحاول مرة أخرى');
+    }
+  }, [applyStreakFromServer]);
 
   /**
    * The daily challenge was solved: the server adds +1 once per calendar day (UTC).
@@ -7960,7 +7985,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     streakInfo,
     lastPlayedDate,
     motivationalQuote, setMotivationalQuote,
-    isStreakModalOpen, setIsStreakModalOpen,
+    isStreakModalOpen, setIsStreakModalOpen, handleRestoreStreak,
     userAchievement,
     achievementStyles,
     isElite,

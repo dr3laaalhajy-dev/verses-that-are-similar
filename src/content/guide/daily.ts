@@ -3,7 +3,7 @@
  * Numbers come from the rules: api/_lib/streakDay.ts (UTC days, the 30-day badge) and
  * src/utils/dailyChestChallenge.ts (gift points, lives, tasks).
  */
-import { STREAK_BADGE_DAYS } from '../../../api/_lib/streakDay';
+import { STREAK_BADGE_DAYS, STREAK_RESTORE_COST } from '../../../api/_lib/streakDay';
 import {
   DAILY_CHEST_PRESETS, MAX_POINTS, MIN_POINTS, PENALTY_PER_RETRY,
 } from '../../utils/dailyChestChallenge';
@@ -38,7 +38,8 @@ export const DAILY_GUIDE: GuideTopic = {
         'اليوم يبدأ وينتهي عند منتصف الليل بالتوقيت العالمي (UTC)، وهو نفس الموعد لكل اللاعبين.',
         'إذا حللت تحدي الأمس ولم تحل تحدي اليوم بعد، فالشعلة في خطر: حلّه قبل منتصف الليل لتحافظ عليها.',
         'إذا مرّ يوم كامل دون أن تحل التحدي، تنكسر السلسلة وتبدأ من الصفر.',
-        'اضغط على الشعلة لترى حالتها والوقت المتبقي.',
+        `إذا انكسرت السلسلة فمعك يومان لاستعادتها مقابل ${STREAK_RESTORE_COST} نقطة، ثم تكمل من نفس الرقم. إذا حللت التحدي اليومي قبل استعادتها تبدأ من جديد ولا تعود السلسلة القديمة.`,
+        'اضغط على الشعلة لترى أيام أسبوعك والوقت المتبقي.',
       ],
     },
     {

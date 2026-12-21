@@ -388,3 +388,76 @@ describe('14) without the 08 columns nothing breaks', () => {
     assert.equal(login.body.player.streak, 31);
   });
 });
+
+describe('15) restoring a broken streak', () => {
+  let sessions: typeof import('../api/_lib/playerSession.ts');
+  before(async () => { sessions = await import('../api/_lib/playerSession.ts'); });
+  const login = async () => (await sessions.issuePlayerSession(1, { db: proxyDb as any, maxActiveSessions: 5 })).token;
+  async function restore(token?: string, extra: Row = {}) {
+    const res = mockRes();
+    const headers = token ? { authorization: `Bearer ${token}` } : {};
+    await scoreHandler({ method: 'POST', headers, query: {}, body: { action: 'restore-streak', ...extra } }, res);
+    return res;
+  }
+
+  test('50 points: the same number, kept until tonight; the challenge of today adds one', async () => {
+    alice({ streak: 6, lastStreakDay: day(-2), bestStreak: 9, points: 70 });
+    const token = await login();
+    assert.equal(toSafePlayer(row(1)).streak, 0);
+    assert.equal(toSafePlayer(row(1)).lostStreak, 6);
+    const res = await restore(token);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual([res.body.points, res.body.streak, res.body.lastStreakDay, res.body.lostStreak], [20, 6, day(-1), undefined]);
+    assert.equal(row(1).bestStreak, 9);
+    const again = await restore(token);
+    assert.equal(again.statusCode, 409);
+    assert.equal(row(1).points, 20, 'never paid twice');
+    await post({ ...who, dailyDone: true });
+    assert.equal(row(1).streak, 7);
+  });
+
+  test('the second day is the last one', async () => {
+    alice({ streak: 6, lastStreakDay: day(-3), points: 50 });
+    const res = await restore(await login());
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual([row(1).points, row(1).streak, row(1).lastStreakDay], [0, 6, day(-1)]);
+  });
+
+  test('the daily challenge first: it starts from 1 and the old streak is gone', async () => {
+    alice({ streak: 6, lastStreakDay: day(-2), points: 100 });
+    await post({ ...who, dailyDone: true });
+    assert.equal(row(1).streak, 1);
+    assert.equal(toSafePlayer(row(1)).lostStreak, undefined);
+    assert.equal((await restore(await login())).statusCode, 409);
+    assert.equal(row(1).points, 100);
+  });
+
+  test('two taps at once: paid once', async () => {
+    alice({ streak: 6, lastStreakDay: day(-2), points: 200 });
+    const token = await login();
+    const codes = (await Promise.all([restore(token), restore(token)])).map((r) => r.statusCode).sort();
+    assert.deepEqual(codes, [200, 409]);
+    assert.equal(row(1).points, 150);
+  });
+
+  test('refused: not broken, broken for longer, already playing again, too few points, no session', async () => {
+    for (const [extra, code] of [
+      [{ streak: 6, lastStreakDay: day(-1) }, 409],
+      [{ streak: 6, lastStreakDay: day(-4) }, 409],
+      [{ streak: 1, lastStreakDay: day(0) }, 409],
+      [{ streak: 0, lastStreakDay: null }, 409],
+      [{ streak: 6, lastStreakDay: day(-2), points: 49 }, 400],
+    ] as [Row, number][]) {
+      db = new FakeDb();
+      alice(extra);
+      const before = { ...row(1) };
+      const res = await restore(await login());
+      assert.equal(res.statusCode, code, JSON.stringify(extra));
+      assert.deepEqual(row(1), before);
+    }
+    db = new FakeDb();
+    alice({ streak: 6, lastStreakDay: day(-2) });
+    assert.equal((await restore(undefined, who)).statusCode, 401, 'a name is not enough to spend points');
+    assert.equal(row(1).points, 100);
+  });
+});

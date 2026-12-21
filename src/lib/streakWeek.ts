@@ -2,16 +2,26 @@
 const DAY_MS = 86_400_000;
 const NAMES = ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'];
 
-export interface WeekDay { name: string; done: boolean; today: boolean }
+export interface WeekDay {
+  name: string;
+  today: boolean;
+  /** missed: after the last day done, and over. none: still to come, or before the streak. */
+  state: 'done' | 'restored' | 'missed' | 'none';
+}
 
-/** A day is done when it is one of the `streak` days that end at `lastDay` ("YYYY-MM-DD"). */
-export function streakWeek(streak: number, lastDay: string, today: string): WeekDay[] {
+/** Days are "YYYY-MM-DD". The `streak` days end at `lastDay`; restored days (first, last) are among them, not counted. */
+export function streakWeek(streak: number, lastDay: string, today: string, restoredDays?: [string, string]): WeekDay[] {
   const now = Date.parse(today);
   const last = Date.parse(lastDay || today);
+  const [from, to] = (restoredDays ?? ['', '']).map((d) => Date.parse(d)); // NaN: none
+  let first = last - (Math.max(streak, lastDay ? 1 : 0) - 1) * DAY_MS;
+  if (to <= last && to >= first) first -= to - from + DAY_MS;
   const saturday = now - ((new Date(now).getUTCDay() + 1) % 7) * DAY_MS;
   return NAMES.map((name, i) => {
     const day = saturday + i * DAY_MS;
-    return { name, done: day <= last && day > last - streak * DAY_MS, today: day === now };
+    const state = day >= first && day <= last ? (day >= from && day <= to ? 'restored' : 'done')
+      : lastDay && day > last && day < now ? 'missed' : 'none';
+    return { name, state, today: day === now };
   });
 }
 

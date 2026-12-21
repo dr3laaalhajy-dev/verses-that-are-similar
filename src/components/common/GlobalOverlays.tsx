@@ -603,6 +603,8 @@ export const GlobalOverlays: React.FC = () => {
         isOpen={app.isStreakModalOpen}
         onClose={() => app.setIsStreakModalOpen(false)}
         streakInfo={app.streakInfo}
+        totalPoints={app.totalPoints}
+        onRestore={app.handleRestoreStreak}
         onStartChallenge={() => {
           app.setIsStreakModalOpen(false);
           if (typeof app.handleStartDaily === 'function') {
