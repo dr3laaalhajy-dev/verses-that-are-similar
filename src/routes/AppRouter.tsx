@@ -1,7 +1,7 @@
 import { router } from '../services/router';
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AlertCircle, RotateCcw, CheckCircle } from 'lucide-react';
+import { AlertCircle, RotateCcw, CheckCircle, Coins, Flame } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { supabase } from '../services/supabase';
 
@@ -29,6 +29,8 @@ import BookReader from '../components/BookReader';
 import Encyclopedia from '../components/Encyclopedia';
 import { IslamicVideos } from '../components/IslamicVideos';
 import IslamicQuiz from '../components/IslamicQuiz';
+import { HubGroup, HubGroupLabel, HubHeader, HubRow, HubScreen } from '../components/hub/HubList';
+import { SOLO_CARD, SOLO_MUTED, SOLO_PRIMARY_BUTTON, SOLO_TEXT } from '../components/challenge/soloUi';
 import { QuestionReportButton } from '../components/challenge/QuestionReport';
 import { reportableShown } from '../lib/questionReports';
 import { CertificatePreviewPage } from '../pages/CertificatePreviewPage';
@@ -522,37 +524,43 @@ export const AppRouter: React.FC = () => {
           setIncompleteChallenge={app.setIncompleteChallenge}
         />
       ) : app.challengeMode === 'daily' && app.dailyCompleted ? (
-        <motion.div
-          key="daily-done"
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="glass p-6 md:p-12 rounded-2xl md:rounded-[4rem] text-center max-w-2xl mx-auto border-brand-gold/20 relative"
-        >
-          <QuestionReportButton
-            questions={reportableShown(app.shownQuestions, 'daily')}
-            onOpen={app.stayOnDailyDone}
-            className="absolute top-4 left-4 md:top-8 md:left-8 z-20"
-          />
-          <div className="mb-8 relative inline-block">
-            <div className="absolute inset-0 bg-brand-gold/20 blur-3xl rounded-full scale-150 animate-pulse" />
-            <CheckCircle className="w-24 h-24 text-brand-gold relative z-10" />
-          </div>
-          <h2 className="text-2xl md:text-4xl font-black text-brand-emerald mb-4">أتممت تحديك اليومي!</h2>
-          <p className="text-slate-500 mb-10 text-lg font-medium">بارك الله فيك، التحدي القادم ينتظرك في:</p>
-          <div className="text-4xl md:text-6xl font-black text-brand-emerald mb-12 tabular-nums tracking-tighter" dir="ltr">
-            {app.timeLeft}
-          </div>
-          <button
-            onClick={() => {
-              app.setChallengeMode('normal');
-              app.setCurrentChallengeIndex(0);
-              app.setView('home');
-            }}
-            className="group relative px-10 py-5 bg-brand-emerald text-white rounded-3xl font-black text-lg hover:bg-brand-emerald/90 transition-all shadow-2xl hover:scale-105 active:scale-95"
-          >
-            <span className="relative z-10">استمر بالتحديات الحرة</span>
-            <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20 rounded-b-3xl group-hover:h-full transition-all duration-300 opacity-0 group-hover:opacity-10" />
-          </button>
+        <motion.div key="daily-done" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} dir="rtl">
+          <HubScreen>
+            <HubHeader title="أتممت تحديك اليومي!" sub="بارك الله فيك وزادك علماً">
+              <QuestionReportButton
+                questions={reportableShown(app.shownQuestions, 'daily')}
+                onOpen={app.stayOnDailyDone}
+              />
+            </HubHeader>
+
+            <div className={`${SOLO_CARD} mt-4 px-4 py-7 text-center`}>
+              <span aria-hidden="true" className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center bg-[#d1fae5] text-[#065f46] dark:bg-emerald-500/15 dark:text-emerald-300">
+                <CheckCircle className="w-7 h-7" />
+              </span>
+              <p className={`text-xs mt-4 ${SOLO_MUTED}`}>التحدي القادم بعد</p>
+              <div className={`text-4xl font-bold tabular-nums mt-1 ${SOLO_TEXT}`} dir="ltr">{app.timeLeft}</div>
+            </div>
+
+            <HubGroupLabel>رصيدك</HubGroupLabel>
+            <HubGroup>
+              <HubRow id="daily-streak" as="div" disabled icon={<Flame className="w-5 h-5" />} bg="#ffedd5" color="#c2410c" title="أيام متتالية"
+                trailing={<b className={`text-base font-bold tabular-nums shrink-0 ${SOLO_TEXT}`}>{app.streak}</b>} />
+              <HubRow id="daily-points" as="div" disabled icon={<Coins className="w-5 h-5" />} bg="#d1fae5" color="#065f46" title="إجمالي النقاط"
+                trailing={<b className={`text-base font-bold tabular-nums shrink-0 ${SOLO_TEXT}`}>{app.totalPoints}</b>} />
+            </HubGroup>
+
+            <button
+              type="button"
+              onClick={() => {
+                app.setChallengeMode('normal');
+                app.setCurrentChallengeIndex(0);
+                app.setView('home');
+              }}
+              className={`${SOLO_PRIMARY_BUTTON} mt-4`}
+            >
+              استمر بالتحديات الحرة
+            </button>
+          </HubScreen>
         </motion.div>
       ) : app.view === "mushaf" ? (
         <MushafPage
