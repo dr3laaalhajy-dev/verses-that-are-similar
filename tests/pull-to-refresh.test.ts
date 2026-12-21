@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { COOLDOWN_MS, MAX_PULL, REFRESH_PAGES, SETTLE_MS, THRESHOLD, createPull, type PullStart } from '../src/lib/pullToRefresh';
+import { REFRESH_DHIKR, dhikrFor } from '../src/lib/refreshDhikr';
 import { VALID_VIEWS } from '../src/types/challenges';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -97,6 +98,12 @@ test('one refresh at a time, then three seconds of rest', () => {
   assert.equal(pullBy(250, { now: NOW + 9000 + COOLDOWN_MS }, pull), true);
 });
 
+test('another remembrance each time, all of them in turn; it is not taken for a window', () => {
+  const shown = REFRESH_DHIKR.map((_, i) => dhikrFor(i + 7));
+  assert.equal(new Set(shown).size, REFRESH_DHIKR.length);
+  assert.match(read('src/components/PullToRefresh.tsx'), /data-refresh-dhikr className="fixed inset-0 z-30 pointer-events-none/);
+});
+
 describe('where', () => {
   test('the main pages, and no challenge, room, mushaf or admin screen', () => {
     assert.deepEqual([...REFRESH_PAGES].sort(), ['challenges', 'home', 'library', 'scores', 'settings']);
@@ -104,9 +111,12 @@ describe('where', () => {
     assert.match(read('src/components/layout/MainLayout.tsx'), /enabled=\{REFRESH_PAGES\.has\(app\.showScores \? 'scores' : app\.view\)\}/);
   });
 
-  test('the page stays mounted and is not reloaded', () => {
+  test('the page is hidden while refreshing, then built again; settings keep what is typed', () => {
     const src = read('src/components/PullToRefresh.tsx');
-    assert.match(src, /<div className="content-container animate-fade-in">\{children\}<\/div>/);
+    assert.match(src, /if \(!latest\.current\.keepState\) setVersion/);
+    assert.match(src, /<div key=\{version\} className="content-container animate-fade-in">\{children\}<\/div>/);
+    assert.match(read('src/index.css'), /html\[data-refreshing\] :is\(main, \[data-refresh-hides\]\) \{\s*opacity: 0;/);
+    assert.match(read('src/components/layout/MainLayout.tsx'), /keepState=\{app\.view === 'settings' && !app\.showScores\}/);
     assert.doesNotMatch(src, /location\.reload/);
   });
 

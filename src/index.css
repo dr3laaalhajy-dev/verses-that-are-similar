@@ -64,6 +64,18 @@
     overscroll-behavior-y: none;
   }
 
+  /* While refreshing the page is empty, then comes back (PullToRefresh). */
+  main, [data-refresh-hides] {
+    transition: opacity 0.25s ease-out;
+  }
+  html[data-refreshing] :is(main, [data-refresh-hides]) {
+    opacity: 0;
+    pointer-events: none;
+  }
+  html[data-refreshing] [data-refresh-hides] * {
+    pointer-events: none;
+  }
+
   /* The page behind an open window (src/lib/pageLock.ts). */
   html[data-page-locked] {
     overflow: hidden !important;

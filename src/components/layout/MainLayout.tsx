@@ -340,6 +340,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
       ) : (
         <PullToRefresh
           enabled={REFRESH_PAGES.has(app.showScores ? 'scores' : app.view)}
+          keepState={app.view === 'settings' && !app.showScores}
           onRefresh={() => Promise.all([app.handlePullToRefresh(), app.showScores && app.syncLeaderboard()])}
         >
           <main className={`w-full ${isImmersive

@@ -1,19 +1,24 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isPageLocked } from '../lib/pageLock';
 import { THRESHOLD, createPull } from '../lib/pullToRefresh';
+import { dhikrFor } from '../lib/refreshDhikr';
 import { toast } from '../contexts/AppContext';
 
 interface PullToRefreshProps {
   children: React.ReactNode;
   /** Only on the main pages (REFRESH_PAGES). */
   enabled: boolean;
-  /** Fetches the data again; rejects when it could not. The page itself stays as it is. */
+  /** Settings: what is being typed there must not be lost, so the page is hidden but not rebuilt. */
+  keepState: boolean;
+  /** Fetches the data again; rejects when it could not. */
   onRefresh: () => Promise<unknown>;
 }
 
 /** Where the indicator stays while refreshing. */
 const RESTING = 64;
-const TIMEOUT_MS = 15_000;
+const TIMEOUT_MS = 10_000;
+/** The page is gone at least this long: time to read the remembrance. */
+const MIN_BLANK_MS = 1500;
 const RADIUS = 9;
 const CIRCLE = 2 * Math.PI * RADIUS;
 
@@ -25,11 +30,21 @@ function insideScroller(target: EventTarget | null): boolean {
   return false;
 }
 
-export const PullToRefresh: React.FC<PullToRefreshProps> = ({ children, enabled, onRefresh }) => {
+export const PullToRefresh: React.FC<PullToRefreshProps> = ({ children, enabled, keepState, onRefresh }) => {
   const [distance, setDistance] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const latest = useRef({ enabled, onRefresh });
-  latest.current = { enabled, onRefresh };
+  // A new number builds the page again, so its parts fetch their own data too.
+  const [version, setVersion] = useState(0);
+  const [refreshes, setRefreshes] = useState(() => Math.floor(Math.random() * 100));
+  const latest = useRef({ enabled, keepState, onRefresh });
+  latest.current = { enabled, keepState, onRefresh };
+
+  // Hides the page and what lies on it (data-refresh-hides), not the bars (see index.css).
+  useLayoutEffect(() => {
+    if (!isRefreshing) return;
+    document.documentElement.dataset.refreshing = '';
+    return () => { delete document.documentElement.dataset.refreshing; };
+  }, [isRefreshing]);
 
   useEffect(() => {
     const pull = createPull();
@@ -53,14 +68,15 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({ children, enabled,
       const refresh = pull.end();
       setDistance(0);
       if (!refresh) return;
+      setRefreshes((n) => n + 1);
       setIsRefreshing(true);
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         await Promise.race([
-          // Long enough to be seen.
-          Promise.all([latest.current.onRefresh(), new Promise((r) => setTimeout(r, 500))]),
+          Promise.all([latest.current.onRefresh(), new Promise((r) => setTimeout(r, MIN_BLANK_MS))]),
           new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS); }),
         ]);
+        if (!latest.current.keepState) setVersion((v) => v + 1);
       } catch (err) {
         console.warn('Pull to refresh failed:', err);
         toast.error('تعذر التحديث، تحقق من الاتصال');
@@ -119,7 +135,14 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({ children, enabled,
         </svg>
         {isRefreshing && <span className="sr-only">جاري التحديث</span>}
       </div>
-      <div className="content-container animate-fade-in">{children}</div>
+      {isRefreshing && (
+        <div data-refresh-dhikr className="fixed inset-0 z-30 pointer-events-none flex items-center justify-center px-8 animate-fade-in">
+          <p dir="rtl" className="max-w-md text-center text-2xl sm:text-3xl leading-loose font-quran text-[#064e3b] dark:text-regalGold-100">
+            {dhikrFor(refreshes)}
+          </p>
+        </div>
+      )}
+      <div key={version} className="content-container animate-fade-in">{children}</div>
     </div>
   );
 };
