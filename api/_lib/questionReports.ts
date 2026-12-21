@@ -5,13 +5,15 @@
  *     always with the player's session (requirePlayer): the reporter is the session's player
  *   /api/admin?action=question-reports, behind authenticateAdminRequest (api/admin.ts)
  *     GET  ?status=new|reviewed|dismissed   the list and the number of new reports
- *     POST { reportId, status: 'reviewed' | 'dismissed' }
+ *     POST { reportId, status: 'reviewed' | 'dismissed', replyTemplate?, replyText? }
  * The question itself is only read here; it is edited by the existing questions screens.
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { requirePlayer } from './playerSession.js';
 import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
+import { replyPatch } from './reportReplies.js';
+import { isReplyRequest, parseReply } from './reportReplyRules.js';
 import {
   QUESTION_TEXT_MAX,
   cleanLine,
@@ -133,7 +135,7 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
       const status = STATUSES.includes(String(req.query?.status)) ? String(req.query.status) : null;
       let query = supabaseAdmin
         .from('question_reports')
-        .select('id, reporter_id, question_id, question_source, question_text, question_answer, reason, note, status, created_at, reviewed_at');
+        .select('*'); // The reply columns come with SQL 23. Only the fields below go out.
       if (status) query = query.eq('status', status);
       const { data, error } = await query.order('created_at', { ascending: false }).limit(QUESTION_REPORTS_LIST_LIMIT);
       if (error) throw new Error('list');
@@ -173,6 +175,8 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
             status: r.status,
             createdAt: r.created_at,
             reviewedAt: r.reviewed_at ?? null,
+            adminReply: r.admin_reply ?? null,
+            adminRepliedAt: r.replied_at ?? null,
             reporter: player ? { id: Number(player.id), name: player.name ?? '', username: player.username ?? '' } : null,
           };
         }),
@@ -189,9 +193,17 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
     if (!UUID_RE.test(reportId) || (status !== 'reviewed' && status !== 'dismissed')) {
       return res.status(400).json({ message: 'طلب غير صالح' });
     }
+    const reply = isReplyRequest(req.body) ? parseReply('question', req.body) : null;
+    if (reply && !reply.ok) return res.status(400).json({ message: (reply as { message: string }).message });
+    const nowIso = new Date().toISOString();
     const { data, error } = await supabaseAdmin
       .from('question_reports')
-      .update({ status, reviewed_at: new Date().toISOString(), reviewed_by: Number(currentAdmin.id) })
+      .update({
+        status,
+        reviewed_at: nowIso,
+        reviewed_by: Number(currentAdmin.id),
+        ...(reply?.ok ? replyPatch(reply, currentAdmin.id, nowIso) : {}),
+      })
       .eq('id', reportId)
       .select('id, status, reviewed_at')
       .maybeSingle();
@@ -199,12 +211,20 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
     if (!data) return res.status(404).json({ message: 'البلاغ غير موجود' });
     await logAdminActivity(supabaseAdmin, {
       actor: currentAdmin,
-      action: status === 'reviewed' ? 'review_question_report' : 'dismiss_question_report',
-      summary: `قام ${formatActorPhrase(currentAdmin)} بـ${status === 'reviewed' ? 'مراجعة' : 'رفض'} بلاغ عن سؤال (${data.id})`,
+      action: reply?.ok ? 'reply_question_report' : status === 'reviewed' ? 'review_question_report' : 'dismiss_question_report',
+      summary: reply?.ok
+        ? `قام ${formatActorPhrase(currentAdmin)} بالرد على بلاغ عن سؤال (${data.id}): "${reply.text.slice(0, 80)}"`
+        : `قام ${formatActorPhrase(currentAdmin)} بـ${status === 'reviewed' ? 'مراجعة' : 'رفض'} بلاغ عن سؤال (${data.id})`,
       targetType: 'question_report',
       targetId: data.id,
+      ...(reply?.ok ? { details: { adminReply: reply.text } } : {}),
     });
-    return res.status(200).json({ id: data.id, status: data.status, reviewedAt: data.reviewed_at });
+    return res.status(200).json({
+      id: data.id,
+      status: data.status,
+      reviewedAt: data.reviewed_at,
+      ...(reply?.ok ? { adminReply: reply.text, adminRepliedAt: nowIso } : {}),
+    });
   }
 
   return res.status(405).json({ message: 'Method not allowed' });

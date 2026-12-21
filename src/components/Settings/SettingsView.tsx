@@ -60,6 +60,7 @@ import { GuideModal } from '../guide/GuideModal';
 import { AdminAccessScreen, type AdminSignIn } from './AdminAccessScreen';
 import BlockedPlayersPage from './BlockedPlayersPage';
 import MyReportsPage from './MyReportsPage';
+import { fetchMyReports } from '../../lib/playerBlocks';
 import { FontSettingsPage } from './FontSettingsPage';
 import { adminRowSubtitle, canUseSavedAdminToken, readTokenClaims } from '../../lib/adminAccess';
 import {
@@ -626,6 +627,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     app.refreshPlayerAdminStatus?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // The dot on "بلاغاتي": read once when the settings open; opening the page clears it.
+  const [unreadReportReply, setUnreadReportReply] = useState(false);
+  useEffect(() => {
+    if (!app?.playerId) return;
+    let alive = true;
+    void fetchMyReports().then((items) => {
+      if (alive && items) setUnreadReportReply(items.some((r) => r.unread));
+    });
+    return () => { alive = false; };
+  }, [app?.playerId]);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (new URLSearchParams(window.location.search).get('page') === 'myReports') {
@@ -777,6 +788,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   ? SETTINGS_PUSH_OFF_HINT
                   : SETTINGS_IPHONE_PUSH_HINT)
             }
+            unreadReportReply={unreadReportReply}
             showAdminRow={hasAdminSession}
             adminRowSub={adminRowSubtitle(adminStatus)}
             installSub={installRowSub}
@@ -824,7 +836,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Reports submitted by this player and admin replies */}
         {page === 'myReports' && (
           <SettingsSubPage page="myReports" onBack={() => openPage('main')} bare>
-            <MyReportsPage />
+            <MyReportsPage onSeen={() => setUnreadReportReply(false)} />
           </SettingsSubPage>
         )}
 
