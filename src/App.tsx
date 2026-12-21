@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { AppProvider, useApp } from './contexts/AppContext';
 import { AppRouter } from './routes/AppRouter';
 import { MainLayout } from './components/layout/MainLayout';
@@ -11,6 +11,17 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 function AppContent() {
   const app = useApp();
   const router = useRouter();
+
+  // Every page starts at its top. The window is what scrolls, so it would keep the place of the page
+  // before. `showScores` is the leaderboard, a page without a view of its own. Not on the first
+  // page: a reload keeps its place, as does the browser's own back button.
+  const page = app.showScores ? 'scores' : app.view;
+  const shownPage = useRef(page);
+  useLayoutEffect(() => {
+    if (shownPage.current === page) return;
+    shownPage.current = page;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [page]);
 
   // Requirement 2 & 3: Notification Action Listeners (Push & Local) with router.push direct navigation
   useEffect(() => {
