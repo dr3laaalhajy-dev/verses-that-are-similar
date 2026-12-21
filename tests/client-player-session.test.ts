@@ -255,11 +255,11 @@ describe('installApiFetch', () => {
     assert.equal(ended, 0);
   });
 
-  it('signed-in player without a token: 401 SESSION_INVALID ends the session', async () => {
+  it('signed-in player without a token: the tokenRequired 401 ends the session', async () => {
     const s = new MemoryStorage();
     s.setItem('quran_player_id', '42');
     const ended: string[] = [];
-    const { target, calls } = fakeTarget(() => jsonResponse(401, { code: 'SESSION_INVALID' }));
+    const { target, calls } = fakeTarget(() => jsonResponse(401, { code: 'SESSION_INVALID', tokenRequired: true }));
     installApiFetch(target, { storage: s, onSessionEnded: (c) => ended.push(c) });
     const res = await target.fetch('/api/player-score');
     await flush();
@@ -268,7 +268,7 @@ describe('installApiFetch', () => {
     assert.deepEqual(ended, ['SESSION_INVALID']);
   });
 
-  it('signed-in player without a token: other answers and admin requests never end the session', async () => {
+  it('signed-in player without a token: a plain SESSION_INVALID (switch off) never ends the session', async () => {
     const s = new MemoryStorage();
     s.setItem('quran_unique_player_id', 'p-1');
     let ended = 0;
@@ -276,12 +276,38 @@ describe('installApiFetch', () => {
     const { target } = fakeTarget(() => next);
     installApiFetch(target, { storage: s, onSessionEnded: () => ended++ });
     await target.fetch('/api/player-score');
+    next = jsonResponse(401, { code: 'SESSION_INVALID' });
+    await target.fetch('/api/notifications?action=sync-preferences');
     next = jsonResponse(401, { message: 'Invalid token' });
     await target.fetch('/api/player-score');
-    next = jsonResponse(401, { code: 'SESSION_REPLACED' });
+    next = jsonResponse(401, { code: 'SESSION_REPLACED', tokenRequired: true });
     await target.fetch('/api/player-score');
-    next = jsonResponse(401, { code: 'SESSION_INVALID' });
+    next = jsonResponse(401, { code: 'SESSION_INVALID', tokenRequired: true });
     await target.fetch('/api/admin?action=reports', { headers: { Authorization: 'Bearer admin-token' } });
+    await flush();
+    assert.equal(ended, 0);
+  });
+
+  it('tokenless refusal that arrives after another tab signed in does not end the new session', async () => {
+    const s = new MemoryStorage();
+    s.setItem('quran_player_id', '42');
+    let ended = 0;
+    const { target } = fakeTarget(() => {
+      savePlayerSession({ playerToken: TOKEN }, s); // another tab signs in meanwhile
+      return jsonResponse(401, { code: 'SESSION_INVALID', tokenRequired: true });
+    });
+    installApiFetch(target, { storage: s, onSessionEnded: () => ended++ });
+    await target.fetch('/api/player-score');
+    await flush();
+    assert.equal(ended, 0);
+    assert.equal(getPlayerToken(s), TOKEN);
+  });
+
+  it('a no-player visitor without a token is never signed out', async () => {
+    let ended = 0;
+    const { target } = fakeTarget(() => jsonResponse(401, { code: 'SESSION_INVALID', tokenRequired: true }));
+    installApiFetch(target, { storage: new MemoryStorage(), onSessionEnded: () => ended++ });
+    await target.fetch('/api/player-score');
     await flush();
     assert.equal(ended, 0);
   });
@@ -407,6 +433,32 @@ describe('forced logout on this device', () => {
     assert.equal(getPlayerToken(local), null);
     assert.deepEqual(redirects, ['/login']);
     assert.equal(takeSessionEndedMessage(session), SESSION_ENDED_MESSAGES.SESSION_REPLACED);
+  });
+});
+
+describe('forced logout keeps the device id and the offline queue', () => {
+  beforeEach(() => __resetSessionEndingForTests());
+
+  it('both cleanup passes keep matin_login_device and quran_offline_sync_queue', () => {
+    const local = new MemoryStorage();
+    const session = new MemoryStorage();
+    const queue = JSON.stringify([{ id: 'sync_1', type: 'CERTIFICATE', payload: { user_id: 'p-1' } }]);
+    local.setItem('matin_login_device', '123e4567-e89b-42d3-a456-426614174000');
+    local.setItem('quran_offline_sync_queue', queue);
+    local.setItem('quran_player_id', '42');
+    savePlayerSession({ playerToken: TOKEN }, local);
+
+    endPlayerSessionLocally('SESSION_INVALID', { local, session, redirect: () => {} });
+    assert.equal(local.getItem('quran_player_id'), null);
+    assert.equal(getPlayerToken(local), null);
+    assert.equal(local.getItem('matin_login_device'), '123e4567-e89b-42d3-a456-426614174000');
+    assert.equal(local.getItem('quran_offline_sync_queue'), queue);
+
+    local.setItem('quran_player_id', '42'); // late write from the old page
+    assert.equal(completePendingSessionEnd(local, session), true);
+    assert.equal(local.getItem('quran_player_id'), null);
+    assert.equal(local.getItem('matin_login_device'), '123e4567-e89b-42d3-a456-426614174000');
+    assert.equal(local.getItem('quran_offline_sync_queue'), queue);
   });
 });
 

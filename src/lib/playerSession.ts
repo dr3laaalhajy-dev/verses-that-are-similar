@@ -9,8 +9,8 @@
  *   ends the session on this device: local data is cleared and the app returns to /login, where a
  *   message is shown once.
  * - Players from the old app version have no token: nothing is sent. If the server refuses such a
- *   player (401 SESSION_INVALID, once REQUIRE_PLAYER_TOKEN is on) while a player is signed in on
- *   this device, the session ends too, so they sign in again and receive a token.
+ *   player because REQUIRE_PLAYER_TOKEN is on (401 SESSION_INVALID with tokenRequired) while a
+ *   player is signed in on this device, the session ends, so they sign in again and get a token.
  * - The token is never written to the console, never put in a URL, never stored anywhere else.
  */
 
@@ -181,6 +181,39 @@ export function setSessionEndedStateReset(fn: (() => void) | null): () => void {
   };
 }
 
+/**
+ * Kept when the session ends on this device:
+ * - the login device id (src/lib/loginDevice.ts), as a normal logout keeps it;
+ * - the offline sync queue (src/services/offlineSyncManager.ts): each entry names its own player,
+ *   so results saved offline are not lost and are still sent for that player.
+ */
+export const KEPT_ON_SESSION_END_KEYS = ['matin_login_device', 'quran_offline_sync_queue'] as const;
+
+function clearStorageKeeping(storage: StorageLike | null | undefined, keys: readonly string[]): void {
+  if (!storage) return;
+  const kept: [string, string][] = [];
+  for (const key of keys) {
+    try {
+      const value = storage.getItem(key);
+      if (value !== null && value !== undefined) kept.push([key, value]);
+    } catch {
+      // ignore
+    }
+  }
+  try {
+    storage.clear?.();
+  } catch {
+    // ignore
+  }
+  for (const [key, value] of kept) {
+    try {
+      storage.setItem(key, value);
+    } catch {
+      // ignore
+    }
+  }
+}
+
 /** True once this page has ended the player session (no more player writes should happen). */
 export function isPlayerSessionEnding(): boolean {
   return sessionEnding;
@@ -214,11 +247,7 @@ export function endPlayerSessionLocally(code: SessionEndCode, deps: SessionEndDe
   } catch {
     // ignore: storage is cleared below and wiped again on the next load
   }
-  try {
-    local?.clear?.();
-  } catch {
-    // ignore
-  }
+  clearStorageKeeping(local, KEPT_ON_SESSION_END_KEYS);
   try {
     session?.clear?.();
   } catch {
@@ -260,11 +289,7 @@ export function completePendingSessionEnd(
     return false;
   }
   clearPlayerSession(local);
-  try {
-    local?.clear?.();
-  } catch {
-    // ignore
-  }
+  clearStorageKeeping(local, KEPT_ON_SESSION_END_KEYS);
   return true;
 }
 
@@ -288,6 +313,17 @@ export async function readSessionEndCode(res: Response): Promise<SessionEndCode 
     return isSessionEndCode(body?.code) ? body.code : null;
   } catch {
     return null;
+  }
+}
+
+/** True for the 401 the server sends when REQUIRE_PLAYER_TOKEN is on and no token was sent. */
+export async function isTokenRequiredRefusal(res: Response): Promise<boolean> {
+  if (!res || res.status !== 401) return false;
+  try {
+    const body = await res.clone().json();
+    return body?.code === 'SESSION_INVALID' && body?.tokenRequired === true;
+  } catch {
+    return false;
   }
 }
 
@@ -348,7 +384,7 @@ export interface InstallApiFetchOptions {
  *  - native app: "/api/..." goes to the production server (was in main.tsx before);
  *  - adds the player token to /api/* requests;
  *  - ends the session on 401 SESSION_REPLACED / SESSION_INVALID for requests that carried it,
- *    and on 401 SESSION_INVALID for a signed-in player who has no token yet.
+ *    and on the tokenRequired 401 for a signed-in player who has no token yet.
  */
 export function installApiFetch(target: any, options: InstallApiFetchOptions = {}): void {
   if (!target || typeof target.fetch !== 'function' || target.__matinApiFetchInstalled) return;
@@ -368,9 +404,10 @@ export function installApiFetch(target: any, options: InstallApiFetchOptions = {
     const { init: authInit, attached } = withPlayerAuthorization(init, getPlayerToken(storage));
     const finalUrl = url.startsWith('/api/') && isNative() ? `${NATIVE_API_ORIGIN}${url}` : input;
 
-    // A signed-in player without a token (signed in before tokens existed): if the server refuses
-    // the request for lack of a session, end the session so the player signs in again.
-    // A request that set its own Authorization header (admin token) never does this.
+    // A signed-in player without a token (signed in before tokens existed): only when the server
+    // refuses because REQUIRE_PLAYER_TOKEN is on (tokenRequired), end the session so the player
+    // signs in again. Endpoints that always need a token do not send tokenRequired, so nothing
+    // changes while the switch is off. Admin requests (own Authorization header) never do this.
     const callerSetAuth = new Headers(init?.headers ?? undefined).has('authorization');
     const tokenless = !attached && !callerSetAuth && hasSignedInPlayer(storage);
 
@@ -378,11 +415,18 @@ export function installApiFetch(target: any, options: InstallApiFetchOptions = {
     if (!attached && !tokenless) return promise;
     return promise.then((res: Response) => {
       if (res && res.status === 401) {
-        readSessionEndCode(res).then((code) => {
-          if (!code) return;
-          if (attached) onSessionEnded(code);
-          else if (code === 'SESSION_INVALID') onSessionEnded(code);
-        });
+        if (attached) {
+          readSessionEndCode(res).then((code) => {
+            if (code) onSessionEnded(code);
+          });
+        } else {
+          isTokenRequiredRefusal(res).then((required) => {
+            // Another tab may have signed in meanwhile: never end a session that now has a token.
+            if (required && !getPlayerToken(storage) && hasSignedInPlayer(storage)) {
+              onSessionEnded('SESSION_INVALID');
+            }
+          });
+        }
       }
       return res;
     });
