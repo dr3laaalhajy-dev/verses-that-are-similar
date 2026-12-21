@@ -9,11 +9,12 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowRight, Bell, BookOpen, BookOpenText, CalendarCheck, ChartNoAxesColumn, ChevronLeft, Minus, Plus, Rocket,
-  CircleDot, CircleHelp, Clock, Coins, Compass, Crown, Files, Flame, Frame, Gamepad2, Gift, Globe,
+  CircleDot, CircleHelp, Clock, Coins, Compass, Crown, Files, Frame, Gamepad2, Gift, Globe,
   House, IdCard, Library, ListChecks, Medal, Quote, ScrollText, ShoppingBag, Snowflake, Sun, Target, Zap, Image, KeyRound, LogIn, Mail, RotateCcw, Scale, Search, ShieldCheck,
   SlidersHorizontal, Smartphone, Star, Timer, Trash2, Trophy, User, UserCheck, UserPlus, Users,
   UserX, WifiOff, X, type LucideIcon,
 } from 'lucide-react';
+import { StreakFlame } from '../StreakFlame';
 import {
   APP_GUIDE_SUBTITLE, APP_GUIDE_TITLE, GUIDE_TOPICS, findGuideTopic,
   type GuideIcon, type GuideTopic,
@@ -49,7 +50,7 @@ export const GUIDE_ICONS: Record<GuideIcon, LucideIcon> = {
   bell: Bell,
   shield: ShieldCheck,
   trash: Trash2,
-  flame: Flame,
+  flame: StreakFlame,
   gift: Gift,
   calendar: CalendarCheck,
   medal: Medal,

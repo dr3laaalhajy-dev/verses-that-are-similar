@@ -9,8 +9,7 @@ import {
   Lock,
   Download,
   Eye,
-  Flame,
-  Star,
+    Star,
   Check,
   ShieldCheck,
   ChevronLeft,
@@ -23,6 +22,7 @@ import {
   PenLine,
   Zap
 } from 'lucide-react';
+import { StreakFlame } from './StreakFlame';
 import { supabase } from '../services/supabase';
 import { ChallengeCertificate } from './ChallengeCertificate';
 import { CertificateModal } from './CertificateModal';
@@ -43,7 +43,7 @@ const MILESTONE_ICONS: Record<string, { Icon: React.ElementType; bg: string; fg:
   tafseer_100: { Icon: Lightbulb, bg: '#ffedd5', fg: '#9a3412' },
   history_conquests: { Icon: Landmark, bg: '#f5f5f4', fg: '#57534e' },
   arabic_language: { Icon: PenLine, bg: '#dbeafe', fg: '#1e3a8a' },
-  daily_streak_30: { Icon: Flame, bg: '#ffedd5', fg: '#9a3412' },
+  daily_streak_30: { Icon: StreakFlame, bg: '#ffedd5', fg: '#9a3412' },
   speed_1000: { Icon: Zap, bg: '#ede9fe', fg: '#4c1d95' },
 };
 const MILESTONE_ICON_FALLBACK = { Icon: Award, bg: '#fef3c7', fg: '#92400e' };

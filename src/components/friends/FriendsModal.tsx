@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Users, Search, UserPlus, UserCheck, X, Check, Copy, Flame,
-  Trophy, Star, Clock, AlertCircle, Loader2, CheckCircle2, UserX, EyeOff
+  Users, Search, UserPlus, UserCheck, X, Check, Copy,   Trophy, Star, Clock, AlertCircle, Loader2, CheckCircle2, UserX, EyeOff
 } from 'lucide-react';
+import { StreakFlame } from '../StreakFlame';
 import { useApp, toast } from '../../contexts/AppContext';
 import { withoutBlocked } from '../../lib/playerBlocks';
 import { shouldBroadcastPresence } from '../../lib/userPreferences';
@@ -532,7 +532,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                                   <span>{friend.points || 0}</span>
                                 </span>
                                 <span className="inline-flex items-center gap-0.5 tabular-nums">
-                                  <Flame className="w-3 h-3 text-orange-500 fill-orange-500" aria-hidden="true" />
+                                  <StreakFlame className="w-3 h-3" aria-hidden="true" />
                                   <span>{friend.streak || 0}</span>
                                 </span>
                               </div>

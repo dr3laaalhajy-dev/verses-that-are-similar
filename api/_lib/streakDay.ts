@@ -7,6 +7,8 @@
  *   - The daily challenge adds +1 once per day.
  *   - Last activity today or yesterday: the streak stays. A whole calendar day without activity: 0.
  *   - After a break the first activity makes it 1, then +1 each day.
+ *   - A broken streak can be bought back for two days, before the next daily challenge
+ *     (restorableStreak); doing the challenge first starts from 1 and the old streak is gone.
  *   - The shown streak is computed when read (effectiveStreak): no cron, no write needed.
  *
  * Pure functions, no imports: safe for the API (Node) and the app (Vite / Capacitor).
@@ -15,6 +17,9 @@
 export const STREAK_UTC_OFFSET_HOURS = 0;
 /** The badge "30 days in a row". */
 export const STREAK_BADGE_DAYS = 30;
+/** Points to restore a broken streak, and for how many days (the day it broke is the first). */
+export const STREAK_RESTORE_COST = 50;
+export const STREAK_RESTORE_DAYS = 2;
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -69,6 +74,23 @@ export function streakStatus(streak: unknown, lastDay: unknown, today: string = 
   if (effectiveStreak(streak, lastDay, today) === 0) return 'zero';
   const last = normalizeStreakDay(lastDay)!;
   return daysBetween(last, today) <= 0 ? 'active' : 'at_risk';
+}
+
+/** The day `n` days after `day`. */
+export function addDays(day: string, n: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Days left to restore the streak, today included. 0 = not broken, or too late. */
+export function restoreDaysLeft(lastDay: unknown, today: string = streakDayOf()): number {
+  const last = normalizeStreakDay(lastDay);
+  const missed = last ? daysBetween(last, today) - 1 : 0;
+  return missed >= 1 ? Math.max(0, STREAK_RESTORE_DAYS + 1 - missed) : 0;
+}
+
+/** The streak that can be restored, 0 if none. */
+export function restorableStreak(streak: unknown, lastDay: unknown, today: string = streakDayOf()): number {
+  return restoreDaysLeft(lastDay, today) > 0 ? cleanStreak(streak) : 0;
 }
 
 export interface DailyActivityResult {

@@ -7,6 +7,7 @@ import { findPlayerRow, toSafePlayer } from './_lib/playerSecurity.js';
 import { enforcePlayerActor, type ActorSpec } from './_lib/playerAuth.js';
 import { dailyActivityUpdate, hasStreakColumns, isDailyActivityBody, selectWithStreakColumns, shownStreak } from './_lib/playerStreak.js';
 import { streakDayOf } from './_lib/streakDay.js';
+import { RESTORE_STREAK_ACTION, handleStreakRestore } from './_lib/streakRestore.js';
 import { attachAvatarIds } from './_lib/playerAvatar.js';
 import { AUDIO_HIDDEN, isAudioType, readHideAudioChallenge } from './_lib/audioChallengeVisibility.js';
 import { getPendingDeletionPlayerIds } from './_lib/scheduledDeletion.js';
@@ -232,6 +233,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ message: 'Method not allowed' });
   }
+
+  if (req.body?.action === RESTORE_STREAK_ACTION) return handleStreakRestore(req, res);
 
   // No effect while REQUIRE_PLAYER_TOKEN is off; when on, the identity fields must name the token's player.
   const gate = await enforcePlayerActor(req, res, SCORE_ACTOR_SPEC);
