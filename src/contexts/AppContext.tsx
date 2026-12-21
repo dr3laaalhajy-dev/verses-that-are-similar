@@ -2269,6 +2269,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const currentChallengeIndexRef = useRef(0);
   currentChallengeIndexRef.current = currentChallengeIndex;
   const [dailyCompleted, setDailyCompleted] = useState(false);
+  const dailyExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [timeLeft, setTimeLeft] = useState('');
 
   const completionChallenges = useMemo(() => {
@@ -6068,6 +6069,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSkillsCorrectAnswer(correctValue);
   }, [currentChallenge?.id || currentChallenge?.keyword]);
 
+  /** The daily "done" screen stays open while the player reports a question: no automatic exit. */
+  const stayOnDailyDone = () => {
+    if (!dailyExitTimerRef.current) return;
+    clearTimeout(dailyExitTimerRef.current);
+    dailyExitTimerRef.current = null;
+    setSkillsFeedback(false);
+  };
+
   const handleSpeedTimeout = () => {
     if (room?.id) {
       handleRoomTimeout();
@@ -6228,7 +6237,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // Requirement 2: Trigger central streak increment immediately upon solving daily question
           incrementStreak();
           setSkillsFeedback(true);
-          setTimeout(() => {
+          dailyExitTimerRef.current = setTimeout(() => {
+            dailyExitTimerRef.current = null;
             setSkillsFeedback(false);
             setChallengeMode('normal');
             setView('home');
@@ -7801,7 +7811,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     dailyStreak: streak, setDailyStreak: setStreak,
     timeLeft, setTimeLeft,
     challengeMode, setChallengeMode,
-    dailyChallengeOffset, setDailyChallengeOffset,
+    dailyChallengeOffset, setDailyChallengeOffset, dailyChallengeIndex, stayOnDailyDone,
     handleStartDaily,
     handleStartDailyChallenge,
     incrementStreak,

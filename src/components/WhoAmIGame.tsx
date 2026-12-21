@@ -37,6 +37,8 @@ import { motion } from 'framer-motion';
 import { Users } from 'lucide-react';
 import { RoomSettingsMenu, RoomPlayerAvatar, RoomBottomBar } from './room/RoomGameChrome';
 import GroupResultsBoard from './GroupResultsBoard';
+import { QuestionReportButton } from './challenge/QuestionReport';
+import { reportableWhoAmI } from '../lib/questionReports';
 
 const PHASE_SECONDS = 20;
 const TOTAL_SECONDS = 40;
@@ -114,6 +116,8 @@ export default function WhoAmIGame({
   const advancingRoundRef = useRef<string | null>(null);
   const finishingRef = useRef<string | null>(null);
   const questionListRef = useRef<string[] | null>(null);
+  /** The questions this device showed, for the report list on the results screen. */
+  const shownQuestionsRef = useRef(new Map<string, any>());
 
   // No automatic withdrawal when the player leaves the screen (owner's decision); the manual
   // withdraw button (onWithdraw) is unchanged.
@@ -287,6 +291,7 @@ export default function WhoAmIGame({
       .single()
       .then(({ data, error }) => {
         if (error) console.error('[WhoAmIGame] Error loading question:', error);
+        if (data?.id) shownQuestionsRef.current.set(String(data.id), data);
         setQuestion(data);
       });
     setInput('');
@@ -670,6 +675,7 @@ export default function WhoAmIGame({
           players={scores.map((p) => ({ ...p, correctCount: p.correct }))}
           questionCount={playedRounds || totalForUi}
           isMe={(p: any) => String(p.id) === String(currentUser.id)}
+          headerAction={<QuestionReportButton questions={reportableWhoAmI(rounds, shownQuestionsRef.current)} />}
         >
           {onExit && (
             <div className="flex flex-col items-center gap-3 w-full max-w-md mx-auto">

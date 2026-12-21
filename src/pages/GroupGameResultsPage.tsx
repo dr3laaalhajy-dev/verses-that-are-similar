@@ -13,6 +13,8 @@ import { joinRoomChannel } from '../lib/roomChannel';
 import { savedRoomRewards, sortRoomResultPlayers } from '../lib/roomResults';
 import { roomQuestionsAllowRewards } from '../../api/_lib/roomRanking';
 import { GroupGuideButton } from '../components/GroupGuideModal';
+import { QuestionReportButton } from '../components/challenge/QuestionReport';
+import { reportableChallenges } from '../lib/questionReports';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
 
 export interface GroupGameResultsPageProps {
@@ -368,7 +370,10 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
               title="النتائج النهائية"
               sub="ترتيب المتسابقين والنقاط والمكافآت المكتسبة"
             >
-              <GroupGuideButton />
+              <div className="flex items-center gap-2 shrink-0">
+                <QuestionReportButton questions={reportableChallenges(room?.challenges)} />
+                <GroupGuideButton />
+              </div>
             </HubHeader>
 
             <GroupResultsBoard
