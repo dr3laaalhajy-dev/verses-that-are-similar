@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -16,6 +16,7 @@ import { joinRoomChannel } from '../lib/roomChannel';
 import { GroupGuideButton } from '../components/GroupGuideModal';
 import { useApp, toast } from '../contexts/AppContext';
 import { withoutBlocked } from '../lib/playerBlocks';
+import { INVITE_DND_SECONDS, dndRemaining, rememberDnd } from '../lib/inviteDnd';
 import { shouldBroadcastPresence } from '../lib/userPreferences';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
 import { appConfirm } from '../lib/appDialog';
@@ -230,11 +231,14 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
         // If true: disable button for 300s (5m) and show 'لا يمكن الإزعاج حالياً'. If false: 30s.
         else if (response.event === 'invite_declined') {
           const isDnd = Boolean(response.doNotDisturb);
+          const longest = isDnd ? INVITE_DND_SECONDS : 30;
+          const seconds = Math.min(Number(response.cooldownRemaining) || longest, longest);
+          if (isDnd) rememberDnd('to', app?.playerId, fId, seconds);
           setInviteStatuses(prev => ({
             ...prev,
             [fId]: {
               status: 'declined' as const,
-              cooldownRemaining: isDnd ? 300 : 30,
+              cooldownRemaining: seconds,
               dnd: isDnd
             }
           }));
@@ -291,6 +295,10 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
     return () => clearInterval(timer);
   }, []);
 
+  // Each leave is handled once: the room keeps its last reaction, and every room update is a new
+  // object, which would clear the friend's countdown again and again.
+  const handledLeaveRef = useRef('');
+
   // Requirement 1 & 2: Listen to leave event from room reactions / socket channel directly to reset invite button
   useEffect(() => {
     if (!room?.id) return;
@@ -300,6 +308,9 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
     if (lastReaction && (lastReaction.action === 'player_left' || lastReaction.type === 'LEAVE' || lastReaction.action === 'player_abandoned')) {
       const leftPlayerId = lastReaction.playerId;
       const leftPlayerName = lastReaction.playerName;
+      const leaveKey = `${room.id}|${leftPlayerId ?? leftPlayerName}|${lastReaction.timestamp ?? ''}`;
+      const isNewLeave = handledLeaveRef.current !== leaveKey;
+      handledLeaveRef.current = leaveKey;
 
       // Find matching friend from friendsList
       const matchingFriend = friendsList.find(f =>
@@ -310,7 +321,7 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
       );
 
       const targetKey = matchingFriend ? matchingFriend.id : leftPlayerId;
-      if (targetKey) {
+      if (targetKey && isNewLeave) {
         setInviteStatuses(prev => {
           if (!prev[targetKey]) return prev;
           const next = { ...prev };
@@ -573,6 +584,18 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
     });
   }, [room?.id, (room as any)?.lastReaction, (room as any)?.playersProgress?.__lastReaction, friendsList]);
 
+  // Back in a waiting room: the five minutes of a friend who asked for them go on.
+  useEffect(() => {
+    setInviteStatuses(prev => {
+      const next = { ...prev };
+      for (const f of friendsList) {
+        const left = dndRemaining('to', app?.playerId, f.id);
+        if (left > 0 && !next[f.id]) next[f.id] = { status: 'declined', cooldownRemaining: left, dnd: true };
+      }
+      return next;
+    });
+  }, [friendsList, app?.playerId]);
+
   const fetchFriends = useCallback(async (isInitial = false) => {
     if (isInitial || friendsList.length === 0) {
       setIsLoadingFriends(true);
@@ -649,6 +672,7 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
         if (checkRes.status === 429) {
           const errData = await checkRes.json();
           const rem = errData.cooldownRemaining || 300;
+          rememberDnd('to', app?.playerId, friend.id, rem);
           setInviteStatuses(prev => ({
             ...prev,
             [friend.id]: {
@@ -680,10 +704,11 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
       });
 
       // Requirement 1 & 2: Set sent status with 10-second initial timeout timer
-      setInviteStatuses(prev => ({
+      // unless the friend's answer is already here.
+      setInviteStatuses(prev => (prev[friend.id] && prev[friend.id].status !== 'idle') ? prev : {
         ...prev,
         [friend.id]: { status: 'sent' as const, cooldownRemaining: 10 }
-      }));
+      });
     } catch (e) {
       console.error('Failed to send room invite:', e);
     } finally {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Swords, X, Play, Clock, Loader2, AlertCircle } from 'lucide-react';
+import { inviteSender, rememberDnd } from '../../lib/inviteDnd';
 import { friendsRealtimeService, type RoomInvitePayload } from '../../services/friendsRealtimeService';
 
 export interface RoomInviteModalProps {
@@ -45,6 +46,7 @@ export const RoomInviteModal: React.FC<RoomInviteModalProps> = ({
     if (!invite) return;
     setTimeLeft(10);
     setErrorMessage(null);  // Clear any previous error when a new invite arrives
+    setDoNotDisturb(false);
     hasRespondedRef.current = false;
 
     const interval = setInterval(() => {
@@ -108,6 +110,7 @@ export const RoomInviteModal: React.FC<RoomInviteModalProps> = ({
 
     // Backend enforcement: persist DND cooldown if selected
     if (doNotDisturb) {
+      rememberDnd('from', receiverId, inviteSender(invite));
       fetch('/api/1v1', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
