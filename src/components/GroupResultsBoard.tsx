@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Trophy, Zap, Sparkles, Info } from 'lucide-react';
+import { Trophy, Zap, Coins, Info } from 'lucide-react';
 import { ROOM_CUP_ACCURACY_NOTE, ROOM_MIN_QUESTIONS_RESULTS_NOTE } from '../../api/_lib/roomRanking';
 
 /**
@@ -308,7 +308,7 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
       {/* Anti-Farming UI Notice when players count is 5 or less */}
       {isRace && !noCupsRoom && !isEligibleForBonus && (
         <div className="px-4 py-3 rounded-[16px] bg-[#fffbeb] dark:bg-obsidian-900 border-[0.5px] border-[#f59e0b]/40 dark:border-amber-500/35 text-xs text-[#92400e] dark:text-amber-300 font-medium flex items-center gap-2.5 text-right">
-          <Sparkles className="w-4 h-4 text-[#b45309] dark:text-amber-300 shrink-0" />
+          <Coins className="w-4 h-4 text-[#b45309] dark:text-amber-300 shrink-0" />
           <span>التحديات التي تضم أكثر من 5 لاعبين تمنح نقاطاً إضافية للمراكز الأولى!</span>
         </div>
       )}

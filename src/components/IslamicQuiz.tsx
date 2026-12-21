@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Trophy, RotateCcw, ChevronLeft, CheckCircle2, XCircle, Award, Sparkles, Lock, Play, ChevronRight, Eye, ExternalLink, ArrowRight, Loader2, WifiOff, Cloud, Sprout, Zap, Flame } from 'lucide-react';
+import { Trophy, RotateCcw, ChevronLeft, CheckCircle2, XCircle, Award, BookOpen, Lock, Play, ChevronRight, Eye, ExternalLink, ArrowRight, Loader2, WifiOff, Cloud, Sprout, Zap, Flame } from 'lucide-react';
 import { HubScreen, HubHeader, HubGroupLabel, HubGroup, HubRow, HubBadge, HubBackButton, HubRowAction } from './hub/HubList';
 import { quizQuestions } from '../data/quizQuestionsData';
 import { islamicCategoriesData, islamicCategoriesList, CategoryQuestion } from '../data/islamicCategories';
@@ -1396,7 +1396,7 @@ const IslamicQuiz: React.FC<{
           <div className="relative z-10">
             <div className="flex items-center gap-2 mb-2.5">
               <div className="w-6 h-6 bg-emerald-50 rounded-lg flex items-center justify-center text-emerald-600">
-                <Sparkles className="w-3.5 h-3.5" />
+                <BookOpen className="w-3.5 h-3.5" />
               </div>
               <span className="font-bold text-slate-400 text-xs">
                 {isCustomCategory && customCatData ? `${customCatData.title} • المستوى ${selectedLevelNum}` : 'تحدي المعلومات الإسلامية'}

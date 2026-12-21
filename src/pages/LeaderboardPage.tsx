@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Trophy, Users, Sparkles, Star, Flame, Crown } from 'lucide-react';
+import { Trophy, Users, Star, Flame, Crown } from 'lucide-react';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
 import { GuideButton } from '../components/guide/GuideModal';
 
@@ -288,7 +288,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
         </div>
       ) : leaderboard.length === 0 ? (
         <div className="text-center py-10 bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
-          <Sparkles className="w-9 h-9 text-[#a8a29e] dark:text-regalGold-300/50 mx-auto mb-2.5" aria-hidden="true" />
+          <Trophy className="w-9 h-9 text-[#a8a29e] dark:text-regalGold-300/50 mx-auto mb-2.5" aria-hidden="true" />
           <p className="text-[#78716c] dark:text-regalGold-300/80 font-medium text-xs sm:text-sm">
             كن أول من يسجل اسمه ويتصدر القائمة!
           </p>

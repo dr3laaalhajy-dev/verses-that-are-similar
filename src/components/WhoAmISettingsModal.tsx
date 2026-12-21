@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { HelpCircle, Check, X, Sparkles, Loader2 } from 'lucide-react';
+import { HelpCircle, Check, X, Loader2 } from 'lucide-react';
 import { supabase } from '../services/supabase';
 import { visibleWhoAmISelection } from '../lib/whoAmI';
 

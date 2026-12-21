@@ -580,7 +580,7 @@ describe('no emoji in the settings screen', () => {
   });
 
   test('the old emoji became lucide icons', () => {
-    assert.match(VIEW, /<Sparkles className="w-3\.5 h-3\.5 text-amber-500 shrink-0" \/>/);
+    assert.match(VIEW, /<Award className="w-3\.5 h-3\.5 text-amber-500 shrink-0" \/>/);
     assert.match(VIEW, /<Gem className="w-3\.5 h-3\.5 text-blue-500 shrink-0" \/>/);
   });
 });

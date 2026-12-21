@@ -3,7 +3,7 @@ import { broadcastNotification } from '../_lib/broadcastNotification.js';
 
 // القالب الثابت ليوم الجمعة المبارك
 const FRIDAY_TEMPLATE = {
-  title: 'يوم الجمعة المبارك ✨',
+  title: 'يوم الجمعة المبارك',
   body: 'لا تنسَ قراءة سورة الكهف، والإكثار من الصلاة على النبي ﷺ، والدعاء في ساعة الاستجابة.'
 };
 

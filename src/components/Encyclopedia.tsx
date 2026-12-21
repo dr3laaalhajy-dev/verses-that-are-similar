@@ -4,7 +4,7 @@ import {
   BookOpen,
   ExternalLink,
   Globe,
-  Sparkles,
+  PenLine,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -30,7 +30,7 @@ const SECTION_OPTIONS = [
   { id: 'similar', label: 'المتشابهات القرآنية', icon: Layers },
   { id: 'tafsir', label: 'التفاسير المعتمدة', icon: BookOpen },
   { id: 'meanings', label: 'معاني الكلمات', icon: FileText },
-  { id: 'e3rab', label: 'إعراب الآيات', icon: Sparkles },
+  { id: 'e3rab', label: 'إعراب الآيات', icon: PenLine },
   { id: 'qiraat', label: 'القراءات القرآنية', icon: Globe },
   { id: 'asbab', label: 'أسباب النزول', icon: CheckCircle2 },
 ] as const;

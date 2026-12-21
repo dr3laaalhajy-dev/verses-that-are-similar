@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Trophy, Sparkles, History, Home, XCircle, CheckCircle2, ChevronDown, ChevronUp, Award } from 'lucide-react';
+import { Trophy, Coins, History, Home, XCircle, CheckCircle2, ChevronDown, ChevronUp, Award } from 'lucide-react';
 import { View } from '../types/challenges';
 import { normalizeSurahName } from '../utils/arabic';
 import { ChallengeCertificate } from '../components/ChallengeCertificate';
@@ -255,7 +255,7 @@ export const SkillsResultsPage: React.FC<SkillsResultsPageProps> = ({
 
         <HubGroupLabel>النقاط</HubGroupLabel>
         <HubGroup>
-          <HubRow id="earned" as="div" disabled icon={<Sparkles className="w-5 h-5" />} bg="#d1fae5" color="#065f46" title="النقاط المكتسبة"
+          <HubRow id="earned" as="div" disabled icon={<Coins className="w-5 h-5" />} bg="#d1fae5" color="#065f46" title="النقاط المكتسبة"
             trailing={(
               <b className="text-base font-bold text-[#065f46] dark:text-emerald-300 tabular-nums shrink-0">
                 +{earnedPoints} {earnedPoints === 1 ? 'نقطة' : earnedPoints === 2 ? 'نقطتان' : (earnedPoints >= 3 && earnedPoints <= 10) ? 'نقاط' : 'نقطة'}

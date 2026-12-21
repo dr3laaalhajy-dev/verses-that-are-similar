@@ -23,7 +23,7 @@ export const VIDEO_CATEGORIES: IslamicVideoCategory[] = [
     id: 'all',
     name: 'الكل',
     description: 'أحدث المقاطع والإضافات من كافة الأقسام',
-    iconName: 'Sparkles',
+    iconName: 'LayoutGrid',
     subCategories: []
   },
   {
