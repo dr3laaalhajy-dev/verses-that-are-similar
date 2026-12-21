@@ -451,7 +451,7 @@ const KNOWN_FIELDS = new Set([
   // identity
   'username', 'name', 'playerId',
   // used
-  'points', 'rewardPoints', 'isReward', 'source', 'challengeId', 'dailyDone',
+  'points', 'rewardPoints', 'isReward', 'source', 'challengeId', 'mode', 'dailyDone',
   // old APKs only (the server ignores the number; the body shape marks the daily challenge)
   'streak', 'streakCount',
   'seerahCompleted', 'generalCompleted', 'quranCompleted', 'activeFrame', 'roomId', 'score',

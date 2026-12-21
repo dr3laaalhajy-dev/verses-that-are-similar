@@ -11,6 +11,7 @@ import { isValidAvatarId } from './_lib/avatars.js'
 import { scoreAnswer, answerFormatLogLine, roomAudioCap } from './_lib/answerJudge.js'
 import { isBlockedBetween, MSG as BLOCK_MSG } from './_lib/playerSafety.js'
 import { readHideGroupChallenge } from './_lib/groupChallengeVisibility.js'
+import { AUDIO_HIDDEN, includesAudio, isAudioType, readHideAudioChallenge } from './_lib/audioChallengeVisibility.js'
 import {
   REVEAL_DURATION_MS,
   areAllOnlineRevealPlayersReady,
@@ -531,6 +532,9 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
     if (finalIsPrivate && !finalPassword) {
       return res.status(400).json({ message: 'يرجى إدخال كلمة المرور للغرفة الخاصة' })
     }
+    if (includesAudio(gameMode, gameModes, customChallenges) && await readHideAudioChallenge()) {
+      return res.status(403).json(AUDIO_HIDDEN)
+    }
     const finalRoomName = (name && String(name).trim()) || (roomName && String(roomName).trim()) || 'غرفة التحدي'
     const finalTransitionMode = (transitionMode === 'ASYNC' || transition_mode === 'ASYNC') ? 'ASYNC' : 'SYNC'
 
@@ -578,6 +582,9 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
         selectedChallenges = challenges || [];
         if (selectedChallenges.length !== questionIds.length) {
           return res.status(400).json({ message: 'بعض الأسئلة المختارة غير موجودة' })
+        }
+        if (includesAudio(null, null, selectedChallenges) && await readHideAudioChallenge()) {
+          return res.status(403).json(AUDIO_HIDDEN)
         }
       } else {
         let query = supabaseAdmin.from('challenges').select('id');
@@ -901,7 +908,9 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
       if (orphanIds.size > 0) {
         await supabaseAdmin.from('rooms').update({ status: 'CANCELLED' }).in('id', [...orphanIds]).eq('status', 'WAITING')
       }
-      const visibleRooms = (rooms || []).filter(r => !orphanIds.has(String(r.id)))
+      const hideAudio = await readHideAudioChallenge()
+      const visibleRooms = (rooms || []).filter(r => !orphanIds.has(String(r.id)) &&
+        !(hideAudio && includesAudio(r.gameMode, r.gameModes, r.challengeIds)))
 
       const hostIds = Array.from(new Set(visibleRooms.map(r => r.player1Id).filter(Boolean)));
       let hostMap = new Map<number, any>();
@@ -1659,6 +1668,10 @@ async function handleStart(req: VercelRequest, res: VercelResponse) {
   const { roomId } = req.body
   try {
     const { data: room } = await supabaseAdmin.from('rooms').select('*').eq('id', roomId as string).maybeSingle()
+    if (room && room.status === 'WAITING' && await readHideAudioChallenge() &&
+      includesAudio(room.gameMode, null, await loadRoomQuestions(room))) {
+      return res.status(403).json(AUDIO_HIDDEN)
+    }
     const updatePatch: any = {
       status: 'PLAYING',
       currentQuestionIndex: 0,
@@ -1732,7 +1745,12 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
       return refuse('STALE_QUESTION', 'QUESTION_MISMATCH')
     }
 
-    const scored = scoreAnswer(question, room, req.body)
+    const judged = scoreAnswer(question, room, req.body)
+    // Audio hidden while this room is playing: the answer is kept with no points, never refused,
+    // so the room goes on to its next question.
+    const scored = isAudioType(question?.type) && await readHideAudioChallenge()
+      ? { ...judged, isCorrect: false, pointsEarned: 0, basePoints: 0, bonusPoints: 0, discoveredBonusSurahs: [] }
+      : judged
     const formatLine = answerFormatLogLine(scored.format, scored.kind) // once every 50 answers
     if (formatLine) console.info(formatLine)
     const away = req.body?.awayFlag === true
@@ -2287,6 +2305,7 @@ async function handleSubmitProgress(req: VercelRequest, res: VercelResponse) {
 
 async function handleListChallenges(req: VercelRequest, res: VercelResponse) {
   const { type } = req.query
+  if ((!type || isAudioType(type)) && await readHideAudioChallenge()) return res.status(200).json([])
   try {
     let query = supabaseAdmin.from('challenges').select('id, keyword, category, level, type, options, correctText, verses');
     if (type === 'COMPLETION') query = query.eq('type', 'COMPLETION');
@@ -2878,6 +2897,9 @@ async function handleUpdateRoomSettings(req: VercelRequest, res: VercelResponse)
   if (notAllowed.length > 0) {
     return res.status(400).json({ code: 'COLUMN_NOT_ALLOWED', columns: notAllowed })
   }
+  if (includesAudio(updatePayload.gameMode, null, updatePayload.challengeIds) && await readHideAudioChallenge()) {
+    return res.status(403).json(AUDIO_HIDDEN)
+  }
 
   try {
     let { error: updateErr } = await supabaseAdmin
@@ -3158,6 +3180,9 @@ async function handleRematch(req: VercelRequest, res: VercelResponse) {
     // there was no type filter at all, and with no match it fell back to any challenges, mostly
     // audio (STANDARD).
     const selectedIds = await buildRematchQuestions(room);
+    if (includesAudio(room.gameMode, null, selectedIds) && await readHideAudioChallenge()) {
+      return res.status(403).json({ success: false, ...AUDIO_HIDDEN });
+    }
     if (selectedIds.length === 0) {
       return res.status(409).json({ success: false, message: 'تعذّر تجهيز أسئلة الجولة الجديدة، يرجى إنشاء غرفة جديدة' });
     }

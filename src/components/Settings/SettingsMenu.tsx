@@ -217,6 +217,7 @@ export function SettingsRow({
   danger = false,
   arrow = true,
   sub,
+  dotLabel,
 }: {
   id: string;
   icon: React.ReactNode;
@@ -228,6 +229,8 @@ export function SettingsRow({
   arrow?: boolean;
   /** A short second line under the text. */
   sub?: string;
+  /** Something new inside: a red dot, read out as this text. */
+  dotLabel?: string;
 }) {
   return (
     <button type="button" data-settings-row={id} onClick={onClick} className={ROW_CLASS}>
@@ -236,6 +239,9 @@ export function SettingsRow({
         {text}
         {sub && <span data-settings-row-sub className="block text-xs text-[#78716c] dark:text-zinc-400 mt-0.5">{sub}</span>}
       </span>
+      {dotLabel && (
+        <span data-settings-row-dot role="img" aria-label={dotLabel} className="w-2.5 h-2.5 rounded-full bg-[#dc2626] dark:bg-red-500 shrink-0" />
+      )}
       {arrow && <ChevronLeft className="w-[18px] h-[18px] text-[#a8a29e] dark:text-zinc-500 shrink-0" />}
     </button>
   );
@@ -462,6 +468,8 @@ export interface SettingsMenuProps {
   onToggleOccasionsNotifications?: () => void;
   onToggleStreakNotifications?: () => void;
   onToggleFriendNotifications?: () => void;
+  /** A reply to one of the player's reports was not read yet. */
+  unreadReportReply?: boolean;
   showAdminRow: boolean;
   /** Under "لوحة الإدارة": enter with the PIN, or activate first. */
   adminRowSub?: string;
@@ -516,6 +524,7 @@ export function SettingsMenu(p: SettingsMenuProps) {
           text={SETTINGS_PAGE_TITLES.blocked} onClick={() => p.onOpenPage('blocked')} />
         <SettingsRow id="myReports" icon={<Flag className={ICON} />} bg="#ffedd5" color="#9a3412"
           text={SETTINGS_PAGE_TITLES.myReports} sub="متابعة بلاغاتك وردود الإدارة"
+          dotLabel={p.unreadReportReply ? 'رد جديد من الإدارة' : undefined}
           onClick={() => p.onOpenPage('myReports')} />
       </Group>
 

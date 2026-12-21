@@ -1,6 +1,5 @@
 import { supabaseAdmin } from './supabaseAdmin.js';
 
-export const ADMIN_REPLY_MAX = 500;
 const REPORT_REPLIES_FALLBACK_ROW_ID = 6;
 const MAX_FALLBACK_REPLIES = 400;
 
@@ -9,10 +8,20 @@ export interface ReportReplyFallbackEntry {
   repliedAt: string;
 }
 
-export function cleanAdminReply(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const normalized = value.replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
-  return normalized ? normalized : null;
+/** The columns of SQL 23 for a reply. A new reply is unread again. */
+export function replyPatch(reply: { text: string; template: string | null }, adminId: unknown, nowIso: string) {
+  return {
+    admin_reply: reply.text,
+    reply_template: reply.template,
+    replied_at: nowIso,
+    replied_by: Number(adminId),
+    reply_seen_at: null,
+  };
+}
+
+/** The table is not there yet (its SQL file was not run). */
+export function isMissingTableError(err: any): boolean {
+  return ['42P01', 'PGRST205'].includes(String(err?.code || ''));
 }
 
 export function isReportReplyColumnError(err: any): boolean {

@@ -4083,7 +4083,7 @@ export default function AdminDashboard({
                   <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
                     <div className="hidden md:flex items-center gap-1 text-[10px] font-bold">
                       <span className={`px-2 py-0.5 rounded-md ${localSettings.hideAudioChallenge ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'}`}>
-                        المتشابهات: {localSettings.hideAudioChallenge ? 'مخفي' : 'ظاهر'}
+                        الصوتي: {localSettings.hideAudioChallenge ? 'مخفي' : 'ظاهر'}
                       </span>
                       <span className={`px-2 py-0.5 rounded-md ${localSettings.hideCompletionChallenge ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'}`}>
                         التكملة: {localSettings.hideCompletionChallenge ? 'مخفي' : 'ظاهر'}
@@ -4143,16 +4143,19 @@ export default function AdminDashboard({
                           <div>
                             <div className="flex items-center justify-between mb-1.5">
                               <span className="text-xs font-bold flex items-center gap-1.5">
-                                <Mic className="w-3.5 h-3.5" /> المتشابهات
+                                <Mic className="w-3.5 h-3.5 shrink-0" /> إظهار التحدي الصوتي للاعبين
                               </span>
                               <button
                                 type="button"
+                                role="switch"
+                                aria-checked={!localSettings.hideAudioChallenge}
+                                aria-label="إظهار التحدي الصوتي للاعبين"
                                 disabled={isUpdatingSettings}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleToggleSetting('hideAudioChallenge', !localSettings.hideAudioChallenge);
                                 }}
-                                className={`w-10 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${
+                                className={`w-10 h-5 shrink-0 rounded-full p-0.5 transition-colors cursor-pointer ${
                                   localSettings.hideAudioChallenge ? 'bg-[#b91c1c]' : 'bg-[#064e3b]'
                                 }`}
                               >

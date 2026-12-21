@@ -736,7 +736,6 @@ export const AppRouter: React.FC = () => {
           setRoom={app.setRoom}
           playerUsername={app.playerUsername}
           playerName={app.playerName}
-          transcript={app.transcript}
         />
       )}
     </AnimatePresence>

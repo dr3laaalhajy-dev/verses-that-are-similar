@@ -181,10 +181,10 @@ describe('phase 4 topics: solo challenges, points', () => {
     assert.deepEqual(POINTS_GUIDE.sections.map((s) => s.id), ['earn', 'spend', 'cups', 'leaderboard']);
   });
 
-  test('no audio challenge (hidden by the founder setting)', () => {
+  test('no audio challenge (the founder can hide it); the app shows it unless the setting says otherwise', () => {
     const text = [SOLO_GUIDE, POINTS_GUIDE].map(topicText).join('\n');
     for (const word of ['الصوتي', 'صوت', 'تلاوة']) assert.ok(!text.includes(word), word);
-    assert.match(read('src/contexts/AppContext.tsx'), /hideAudioChallenge: true, \/\/ Hidden by founder default/);
+    assert.match(read('src/contexts/AppContext.tsx'), /hideAudioChallenge: false, \/\/ Visible until the founder hides it/);
   });
 
   test('surah points: 1 per surah, capped by the server per question, no solo bonus', () => {
@@ -227,9 +227,9 @@ describe('phase 4 topics: solo challenges, points', () => {
     const score = read('api/player-score.ts');
     // Answer points: sent per answer by addPoint without roomId, so player-score adds them.
     assert.ok(text.includes('نقاط إجاباتك الصحيحة تُضاف إلى رصيدك أثناء اللعب'));
-    assert.match(ctx, /addPoint\(\{ challengeId: currentQuestion\?\.id, roomId: room\?\.id \}\);/);
-    assert.match(ctx, /addPoint\(\{ challengeId: currentQuestion\?\.id, roomId: room\?\.id, points: questionScore \}\);/);
-    assert.match(ctx, /fetch\('\/api\/player-score', \{[\s\S]{0,200}?points: pts,[\s\S]{0,400}?challengeId: metadata\?\.roomId \? undefined : metadata\?\.challengeId\s*\}\)/);
+    assert.match(ctx, /addPoint\(\{ challengeId: currentQuestion\?\.id, roomId: room\?\.id, mode: 'complete' \}\);/);
+    assert.match(ctx, /addPoint\(\{ challengeId: currentQuestion\?\.id, roomId: room\?\.id, points: questionScore, mode: 'surah' \}\);/);
+    assert.match(ctx, /fetch\('\/api\/player-score', \{[\s\S]{0,200}?points: pts,[\s\S]{0,400}?challengeId: metadata\?\.roomId \? undefined : metadata\?\.challengeId,\s*mode: metadata\?\.mode\s*\}\)/);
     assert.doesNotMatch(ctx.slice(ctx.indexOf('const addPoint = useCallback'), ctx.indexOf('const addPoint = useCallback') + 1500), /roomId: metadata/);
     assert.match(score, /if \(roomId\) \{[\s\S]{0,300}?Room scores are saved by \/api\/1v1/);
     assert.match(score, /updateData\.points = Number\(player\.points \|\| 0\) \+ award;/);
