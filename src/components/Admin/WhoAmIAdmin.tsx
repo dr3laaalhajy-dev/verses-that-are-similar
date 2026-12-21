@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  HelpCircle, Plus, Edit2, Trash2, Search, Filter, FolderPlus,
-  Sparkles, Users, BookOpen, Shield, ChevronDown, Check, X,
+  HelpCircle, Plus, Edit2, Trash2, Search, Filter, FolderPlus, Users, BookOpen, Shield, ChevronDown, Check, X,
   AlertCircle, RefreshCw, Layers, CheckCircle2, MessageSquare, Info
 } from 'lucide-react';
 import { composeWhoAmIAnswer, parseWhoAmIAnswer, WHO_AM_I_NAME_REQUIRED_MESSAGE } from '../../lib/whoAmI';
@@ -585,7 +584,7 @@ export default function WhoAmIAdmin({ onNotify, editQuestion, onEditOpened }: Wh
               <div>
                 <div className="flex items-start justify-between gap-2.5 mb-2">
                   <div className="w-[34px] h-[34px] rounded-[10px] bg-[#dbeafe] dark:bg-sky-500/15 text-[#1e3a8a] dark:text-sky-300 flex items-center justify-center shrink-0">
-                    <Sparkles className="w-[18px] h-[18px]" />
+                    <HelpCircle className="w-[18px] h-[18px]" />
                   </div>
                   <div className="flex items-center gap-1">
                     <button

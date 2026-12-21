@@ -2,7 +2,7 @@ import React, { useMemo, useState, useEffect, useRef, useCallback } from "react"
 import { normalizeArabicText } from "../utils/arabic";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowRight, Sparkles, BookOpen, Search, XCircle, ChevronDown, Check,
+  ArrowRight, BookOpen, Search, XCircle, ChevronDown, Check,
   ChevronLeft, ChevronRight, Settings, ZoomIn, ZoomOut, Maximize2, Minimize2, Hash, Moon, RotateCcw, X, ListFilter,
   Clock, Info
 } from "lucide-react";
@@ -872,7 +872,7 @@ export const MushafPage: React.FC<MushafPageProps> = ({
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-4">
                             <div className="w-12 h-12 rounded-2xl bg-brand-emerald flex items-center justify-center text-brand-gold">
-                              <Sparkles className="w-6 h-6" />
+                              <BookOpen className="w-6 h-6" />
                             </div>
                             <div>
                               <h2 className="text-xl md:text-3xl font-black text-brand-emerald">الجزء {selectedJuz}</h2>

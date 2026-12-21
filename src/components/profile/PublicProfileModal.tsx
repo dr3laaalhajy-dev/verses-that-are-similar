@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, UserPlus, UserCheck, Award, BookOpen, Flame, Trophy,
-  Star, Copy, Check, Shield, Sparkles, UserMinus, Loader2, CheckCircle2, Lock, Flag, Ban, Clock
+  Star, Copy, Check, Shield, UserRound, UserMinus, Loader2, CheckCircle2, Lock, Flag, Ban, Clock
 } from 'lucide-react';
 import { CertificateModal } from '../CertificateModal';
 import { CompletedAchievement } from '../../services/milestoneProgressService';
@@ -541,7 +541,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           <div className="px-4 py-3 bg-white dark:bg-obsidian-900 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-[10px] bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4" aria-hidden="true" />
+                <UserRound className="w-4 h-4" aria-hidden="true" />
               </div>
               <span className="text-sm sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100 truncate">
                 الملف الشخصي للاعب

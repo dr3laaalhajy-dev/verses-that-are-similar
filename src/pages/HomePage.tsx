@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Gamepad2, Play, Trophy, Star, CheckCircle2, Sun, Moon, Flame, Zap, ArrowLeft,
-  Volume2, VolumeX, BookOpen, Share2, Check, Sparkles, ChevronLeft, Copy
+  Volume2, VolumeX, BookOpen, Share2, Check, ChevronLeft, Copy
 } from 'lucide-react';
 import { View } from '../types/challenges';
 import Dashboard from '../components/Dashboard';
@@ -726,7 +726,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="px-3.5 py-3 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <span className="w-[34px] h-[34px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
-                <Sparkles className="w-[18px] h-[18px]" aria-hidden="true" />
+                <BookOpen className="w-[18px] h-[18px]" aria-hidden="true" />
               </span>
               <h3 className="text-[15px] font-medium text-[#1c1917] dark:text-regalGold-100">
                 الأذكار والتسبيح السريع

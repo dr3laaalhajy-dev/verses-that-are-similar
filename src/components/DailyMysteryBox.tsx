@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Sparkles, Trophy, CheckCircle2, ChevronLeft, Gift, X, Clock
+  Coins, Trophy, CheckCircle2, ChevronLeft, Gift, X, Clock
 } from 'lucide-react';
 import { Lottie } from 'lottie-react';
 import dollarCoinsChestAnimation from '../assets/lottie/dollar-coins-chest.json';
@@ -384,7 +384,7 @@ export const DailyMysteryBox: React.FC<DailyMysteryBoxProps> = ({ className = ''
                     {!isRevealed ? (
                       <>
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#92400e] dark:text-amber-300 bg-[#fef3c7] dark:bg-amber-950/50 border-[0.5px] border-[#fde68a] dark:border-amber-800/40 px-2.5 py-1 rounded-xl">
-                          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                          <Gift className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>مكافأة يومية مفاجئة</span>
                         </span>
                         <div>
@@ -429,7 +429,7 @@ export const DailyMysteryBox: React.FC<DailyMysteryBoxProps> = ({ className = ''
                     ) : (
                       <>
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#92400e] dark:text-amber-300 bg-[#fef3c7] dark:bg-amber-950/50 border-[0.5px] border-[#fde68a] dark:border-amber-800/40 px-2.5 py-1 rounded-xl">
-                          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                          <Coins className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>
                             المكافأة: +{toArabicIndic(finalEarnedPoints)} نقطة
                             {attemptsCount > 1 ? ` (المحاولة ${toArabicIndic(attemptsCount)})` : ''}

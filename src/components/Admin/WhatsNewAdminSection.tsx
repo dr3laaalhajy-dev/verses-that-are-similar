@@ -15,7 +15,7 @@ import {
   Plus,
   RefreshCw,
   Save,
-  Sparkles,
+  Megaphone,
   Trash2,
   Upload,
   X,
@@ -640,7 +640,7 @@ export default function WhatsNewAdminSection({
       <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-[36px] h-[36px] rounded-[10px] bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-400 flex items-center justify-center shrink-0">
-            <Sparkles className="w-[18px] h-[18px]" />
+            <Megaphone className="w-[18px] h-[18px]" />
           </div>
           <div className="min-w-0">
             <h3 className="text-[15px] sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100 truncate">
@@ -1050,7 +1050,7 @@ export default function WhatsNewAdminSection({
         </div>
       ) : albums.length === 0 ? (
         <div className="py-10 px-4 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc]">
-          <Sparkles className="w-8 h-8 text-[#a8a29e] mx-auto mb-2" />
+          <Megaphone className="w-8 h-8 text-[#a8a29e] mx-auto mb-2" />
           <p className="text-sm font-bold text-[#1c1917] dark:text-regalGold-100">لا توجد ألبومات تحديثات بعد</p>
           <p className="text-xs text-[#78716c] mt-1">اضغط «إضافة تحديث جديد» لإنشاء شرائح الميزات وإظهارها للاعبين</p>
         </div>
@@ -1250,7 +1250,7 @@ export default function WhatsNewAdminSection({
                     data-whats-new-copy-ai-prompt
                     className="px-3 py-1.5 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    {copiedKind === 'prompt' ? <Check className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
+                    {copiedKind === 'prompt' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedKind === 'prompt' ? 'تم نسخ البرومبت الكامل' : 'نسخ برومبت جاهز + القالب لأي AI'}</span>
                   </button>
                 </div>
@@ -1393,7 +1393,7 @@ export default function WhatsNewAdminSection({
                 data-whats-new-convert-btn
                 className="px-5 py-2 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
               >
-                <Sparkles className="w-4 h-4" />
+                <Eye className="w-4 h-4" />
                 <span>أوكي — تحويل للديزاين ومعاينة</span>
               </button>
             </div>

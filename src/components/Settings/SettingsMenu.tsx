@@ -25,7 +25,7 @@ import {
   Pencil,
   Radio,
   ShieldCheck,
-  Sparkles,
+  Megaphone,
   Star,
   Sun,
   Trash2,
@@ -613,7 +613,7 @@ export function SettingsMenu(p: SettingsMenuProps) {
           text="تقييم التطبيق" sub={p.rateSub || 'شاركنا تقييمك وملاحظاتك'}
           onClick={p.onOpenRateApp ?? (() => {})} />
         {p.showWhatsNewRow !== false && (
-          <SettingsRow id="whatsNew" icon={<Sparkles className={ICON} />} bg="#d1fae5" color="#065f46"
+          <SettingsRow id="whatsNew" icon={<Megaphone className={ICON} />} bg="#d1fae5" color="#065f46"
             text="التحديثات الجديدة" sub={p.whatsNewSub || 'تعرف على أبرز الإضافات والتحسينات'}
             onClick={p.onOpenWhatsNew ?? (() => {})} arrow={false} />
         )}

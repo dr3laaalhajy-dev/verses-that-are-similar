@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { CheckCircle2, XCircle, Clock, EyeOff, LogOut, Zap, ArrowLeft, Check, Users, Sparkles, BarChart3, Flag } from 'lucide-react';
+import { CheckCircle2, XCircle, Clock, EyeOff, LogOut, Zap, ArrowLeft, Check, Users, Gift, BarChart3, Flag } from 'lucide-react';
 import type { SyncRoundState, RevealPlayerResult } from '../../../api/_lib/roundReveal';
 import { REVEAL_DURATION_MS } from '../../../api/_lib/roundReveal';
 import { renderQuranText } from '../../utils/quranUtils';
@@ -232,7 +232,7 @@ export const RoundRevealCard: React.FC<RoundRevealCardProps> = ({
                 ))}
                 {Array.isArray(summary.bonusSurahs) && summary.bonusSurahs.length > 0 && (
                   <span className="text-[11px] font-bold text-[#92400e] dark:text-amber-300 bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-500/30 px-2.5 py-1 rounded-xl inline-flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                    <Gift className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                     <span>بونص إضافي: {summary.bonusSurahs.join('، ')}</span>
                   </span>
                 )}

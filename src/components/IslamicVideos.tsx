@@ -10,7 +10,7 @@ import {
   X,
   Clock,
   User,
-  Sparkles,
+  LayoutGrid,
   MessageSquareText,
   Scroll,
   Scale,
@@ -140,8 +140,8 @@ export const IslamicVideos: React.FC<IslamicVideosProps> = ({ onBack }) => {
   // Icon mapping helper
   const getCategoryIcon = (iconName: string) => {
     switch (iconName) {
-      case 'Sparkles':
-        return <Sparkles className="w-4 h-4" />;
+      case 'LayoutGrid':
+        return <LayoutGrid className="w-4 h-4" />;
       case 'MessageSquareText':
         return <MessageSquareText className="w-4 h-4" />;
       case 'Scroll':

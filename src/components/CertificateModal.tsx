@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Share2, Printer, Download, Check, Award, Sparkles, CheckCircle2, Copy, Image as ImageIcon } from 'lucide-react';
+import { X, Share2, Printer, Download, Check, Award, CheckCircle2, Copy, Image as ImageIcon } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { inlineLegacyColors } from '../utils/html2canvasColors';
 
@@ -315,11 +315,11 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
 
               <div className="relative inline-block mt-0.5 sm:mt-1">
                 <div className="flex items-center justify-center gap-2">
-                  <Sparkles className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-[#c29631]" />
+                  <Award className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-[#c29631]" />
                   <h1 className="font-quran text-xl sm:text-3xl md:text-4xl font-bold text-[#c29631] drop-shadow-sm">
                     شَهَادَةُ إِنجَازٍ وَتَفَوُّق
                   </h1>
-                  <Sparkles className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-[#c29631]" />
+                  <Award className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-[#c29631]" />
                 </div>
                 <p className="text-[10px] sm:text-xs md:text-sm font-tajawal font-bold text-[#064E3B] tracking-wider mt-2 sm:mt-3">
                   تَطْبِيقُ مَتِين لِعُلُومِ القُرْآنِ الكَرِيمِ وَالمُتَشَابِهَات

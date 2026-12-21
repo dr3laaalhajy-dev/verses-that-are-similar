@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Swords, X, Play, Clock, Sparkles, Loader2, AlertCircle } from 'lucide-react';
+import { Swords, X, Play, Clock, Loader2, AlertCircle } from 'lucide-react';
 import { inviteSender, rememberDnd } from '../../lib/inviteDnd';
 import { friendsRealtimeService, type RoomInvitePayload } from '../../services/friendsRealtimeService';
 
@@ -215,7 +215,7 @@ export const RoomInviteModal: React.FC<RoomInviteModalProps> = ({
 
           <div className="space-y-1">
             <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-lg bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300">
-              <Sparkles className="w-3 h-3" aria-hidden="true" />
+              <Swords className="w-3 h-3" aria-hidden="true" />
               <span>دعوة لتحدٍ مباشر</span>
             </span>
             <h3 className="text-base sm:text-lg font-bold text-[#1c1917] dark:text-regalGold-100 pt-1 text-balance">

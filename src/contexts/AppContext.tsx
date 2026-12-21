@@ -6147,6 +6147,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const currentQuestion = currentChallenge;
       if (!currentQuestion) return;
       setSkillsFeedback(true);
+      setSessionWrong(prev => prev + 1);
+      setSessionMistakes(prev => [...prev, audioReview()]);
       setTimeout(() => {
         moveToNextQuestion();
       }, 1000);
@@ -6637,7 +6639,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const correctOpt = skillsOptions.find(o => o.isCorrect);
         if (correctOpt) rawCorrect = correctOpt.text;
       }
-      setSessionMistakes(prev => [...prev, {
+      setSessionMistakes(prev => [...prev, !room && isAudioQuestion ? audioReview() : {
         challenge: currentQuestion,
         keyword: currentQuestion.keyword || currentQuestion.verseText || currentQuestion.text || "",
         userAnswer: "تخطي السؤال",
@@ -7484,9 +7486,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsNextChallengeModalOpen(true);
   };
 
+  /** Audio question of the solo challenge, for the review in the results: each verse with its red words. */
+  const audioReview = () => ({
+    type: 'AUDIO',
+    challenge: currentChallenge,
+    keyword: KEYWORD,
+    verses: targetVerses.map((v: any) => ({
+      text: v.text,
+      surah: v.surah,
+      number: v.number,
+      opened: matchedIds.has(v.id),
+      missed: Object.entries(wordStates[v.id] || {}).filter(([, state]) => state === 'missed').map(([i]) => Number(i)),
+    })),
+    isFullyCorrect: matchedIds.size >= targetVerses.length,
+    pointsEarned: matchedIds.size,
+    totalPossible: targetVerses.length,
+  });
+
   const confirmNextChallenge = () => {
     saveScore(KEYWORD, score);
     setSessionCorrect(prev => prev + 1);
+    if (!room && isAudioQuestion) setSessionMistakes(prev => [...prev, audioReview()]);
     setIsNextChallengeModalOpen(false);
 
     if (currentChallengeIndex >= challenges.length - 1) {

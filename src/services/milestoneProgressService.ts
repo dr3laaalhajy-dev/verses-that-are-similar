@@ -91,7 +91,7 @@ export const MILESTONES_CONFIG: MilestoneItem[] = [
     id: 'hadith_100',
     title: 'إتمام 100 حديث شريف في السنة النبوية',
     category: 'الحديث الشريف',
-    icon: '✨',
+    icon: '📜',
     target: 100,
     scope: 'متون الحديث والأربعين النووية',
     rank: 'محدث متقن',

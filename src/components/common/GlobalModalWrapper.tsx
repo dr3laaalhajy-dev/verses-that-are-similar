@@ -5,7 +5,7 @@ import {
   Check,
   Info,
   Loader2,
-  Sparkles,
+  Megaphone,
   X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -116,7 +116,7 @@ const MODAL_ICON_CONFIG: Record<ModalType, { boxClass: string; icon: React.React
   },
   invite: {
     boxClass: 'bg-[#faf8f2] dark:bg-[#064e3b]/20 text-[#064e3b] dark:text-emerald-300 border-[#e7e0cc] dark:border-emerald-700/40',
-    icon: <Sparkles className="w-6 h-6" strokeWidth={2.1} />,
+    icon: <Megaphone className="w-6 h-6" strokeWidth={2.1} />,
   },
   default: {
     boxClass: 'bg-[#faf8f2] dark:bg-zinc-800 text-[#064e3b] dark:text-emerald-300 border-[#e7e0cc] dark:border-zinc-700',

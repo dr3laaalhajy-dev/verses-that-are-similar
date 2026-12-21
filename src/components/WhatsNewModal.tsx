@@ -10,7 +10,7 @@ import {
   Gift,
   Rocket,
   Shield,
-  Sparkles,
+  type LucideIcon, Megaphone,
   Star,
   Users,
   X,
@@ -44,8 +44,8 @@ export interface WhatsNewAlbum {
   updatedAt?: string;
 }
 
-export const WHATS_NEW_ICON_OPTIONS: Array<{ id: string; label: string; Icon: typeof Sparkles }> = [
-  { id: 'sparkles', label: 'ميزة جديدة', Icon: Sparkles },
+export const WHATS_NEW_ICON_OPTIONS: Array<{ id: string; label: string; Icon: LucideIcon }> = [
+  { id: 'sparkles', label: 'ميزة جديدة', Icon: Megaphone },
   { id: 'book', label: 'الموسوعة / المصحف', Icon: BookOpen },
   { id: 'shield', label: 'حماية وأمان', Icon: Shield },
   { id: 'clock', label: 'المواقيت / الوقت', Icon: Clock },
@@ -62,9 +62,9 @@ export function whatsNewViewKey(album: { id: string; revision?: number } | null 
   return `${album.id}:${Math.max(1, Number(album.revision) || 1)}`;
 }
 
-function getSlideIcon(iconId: string): typeof Sparkles {
+function getSlideIcon(iconId: string): LucideIcon {
   const found = WHATS_NEW_ICON_OPTIONS.find((item) => item.id === iconId);
-  return found ? found.Icon : Sparkles;
+  return found ? found.Icon : Megaphone;
 }
 
 export interface WhatsNewModalProps {
