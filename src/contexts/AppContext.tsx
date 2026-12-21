@@ -15,6 +15,7 @@ import { NOT_ADMIN, clearStoredAdminSession, fetchPlayerAdminStatus, isPlayerAdm
 import { ADMIN_SESSION_ENDED_MESSAGE, installAdminSessionGuard } from '../lib/adminSessionGuard';
 import { NO_SHOWN_QUESTIONS, recordShown, shownSession, type ShownQuestions } from '../lib/questionReports';
 import { fetchBlockedPlayers, isInviteFromBlocked, type BlockedPlayer } from '../lib/playerBlocks';
+import { refuseInviteDuringDnd } from '../lib/inviteDnd';
 import { clearLocalStorageKeepingLoginDevice, loginDeviceField } from '../lib/loginDevice';
 import { loginRetryUntil as retryUntilFromAnswer } from '../lib/loginCountdown';
 import { whatsNewViewKey, type WhatsNewAlbum } from '../components/WhatsNewModal';
@@ -5147,6 +5148,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 const hostU = (invite.hostUsername || '').trim().toLowerCase().replace(/^@+/, '');
                 if ((hostN && hostN === myName) || (hostU && hostU === myUser)) return;
                 if (isInviteFromBlocked(invite, blockedPlayersRef.current)) return;
+                if (refuseInviteDuringDnd(invite, playerId || uniquePlayerId || playerUsername || playerName, (...a) => friendsRealtimeService.sendInviteResponse(...a))) return;
                 setIncomingRoomInvite(invite);
               });
 
@@ -5244,6 +5246,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         // Invites from a blocked player are dropped quietly.
         if (isInviteFromBlocked(invite, blockedPlayersRef.current)) return;
+        if (refuseInviteDuringDnd(invite, playerId || uniquePlayerId || playerUsername || playerName, (...a) => friendsRealtimeService.sendInviteResponse(...a))) return;
         setIncomingRoomInvite(invite);
       }
     );

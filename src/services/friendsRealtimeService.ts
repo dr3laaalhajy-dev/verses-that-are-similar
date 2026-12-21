@@ -25,6 +25,8 @@ export interface RoomInviteResponsePayload {
   friendName?: string;
   senderId?: number | string;
   doNotDisturb?: boolean;
+  /** Seconds left, when the five minutes had already started. */
+  cooldownRemaining?: number;
   action?: string;
   timestamp: number;
 }
@@ -471,6 +473,7 @@ export class FriendsRealtimeService {
       friendName?: string;
       senderId?: number | string;
       doNotDisturb?: boolean;
+      cooldownRemaining?: number;
       action?: string;
       timestamp?: number;
     }

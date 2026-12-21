@@ -472,7 +472,7 @@ describe('1v1', () => {
     presence: POST('presence', { playerId: 'alice', isOnline: false }),
     'cancel-room': POST('cancel-room', { playerId: 'alice' }),
     reaction: POST('reaction', { playerId: 'alice', playerName: 'Alice', emoji: 'x' }),
-    'dnd-cooldown': POST('dnd-cooldown', { senderId: 'alice', receiverId: 'carol' }),
+    'dnd-cooldown': POST('dnd-cooldown', { senderId: 'carol', receiverId: 'alice' }),
     resign: POST('resign', { playerId: 'alice' }),
     withdraw: POST('withdraw', { playerId: 'alice' }),
     leaveRoom: POST('leaveRoom', { playerId: 'alice' }),
@@ -534,6 +534,20 @@ describe('1v1', () => {
       else assert.equal(room().name, 'New');
     });
   }
+
+  test('five minutes without invites: saved by the invited player, then the sender is refused', async () => {
+    // Bob does not want invites from Alice; Alice cannot set or skip it for him.
+    const set = await duel(POST('dnd-cooldown', { senderId: '1', receiverId: '2', durationSeconds: 300 }), await tokenFor(2));
+    assert.equal(set.statusCode, 200, JSON.stringify(set.body));
+    const refused = await duel(POST('send-invite', { senderId: '1', receiverId: '2' }), await tokenFor(1));
+    assert.equal(refused.statusCode, 429);
+    assert.ok(refused.body.cooldownRemaining > 290);
+    const other = await duel(POST('send-invite', { senderId: '1', receiverId: '3' }), await tokenFor(1));
+    assert.equal(other.statusCode, 200);
+    await duel(POST('dnd-cooldown', { senderId: '1', receiverId: '2', durationSeconds: 999999 }), await tokenFor(2));
+    const capped = await duel(POST('send-invite', { senderId: '1', receiverId: '2' }), await tokenFor(1));
+    assert.ok(capped.body.cooldownRemaining <= 300, 'never more than five minutes');
+  });
 
   test('owner check: unknown room -> 403', async () => {
     const r = await duel({ body: { action: 'start', roomId: 'nope' } }, await tokenFor(1));

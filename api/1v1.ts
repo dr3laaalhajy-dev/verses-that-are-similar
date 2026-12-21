@@ -42,7 +42,8 @@ export const ACTOR_SPECS: Record<string, ActorSpec> = (() => {
     presence: player,
     'cancel-room': player,
     reaction: player,
-    'dnd-cooldown': { fields: { senderId: 'id' } },
+    // Sent by the invited player: the receiver acts, senderId is who they do not want to hear from.
+    'dnd-cooldown': { fields: { receiverId: 'id' } },
     // Owner-only actions carry no identity; ownership is checked below.
     start: {},
   }
@@ -3011,7 +3012,8 @@ async function handleDndCooldown(req: VercelRequest, res: VercelResponse) {
     receiverPlayer?.uniquePlayerId ? receiverPlayer.uniquePlayerId.toUpperCase() : null
   ].filter(Boolean) as string[]
 
-  const expiry = Date.now() + Number(durationSeconds) * 1000
+  // Five minutes at most, whatever the request says.
+  const expiry = Date.now() + Math.min(Math.max(Number(durationSeconds) || 300, 1), 300) * 1000
   for (const s of senderKeys) {
     for (const r of receiverKeys) {
       dndCooldowns.set(`${s.toLowerCase()}_${r.toLowerCase()}`, expiry)
