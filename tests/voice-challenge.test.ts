@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { VoiceRound, type SpeechSegment, type VoiceVerse } from '../src/lib/voiceMatcher';
 import { foldHeard, isTypo, voiceWord } from '../src/lib/voiceWords';
 import { MAX_FAILURES, RESTART_MS, createSpeechSession, type Speech } from '../src/lib/speechSession';
-import { devVoiceLogger, rejectedWords } from '../src/lib/voiceDevLog';
+import { clearRejected, devVoiceLogger, latestRejected, onRejectedChange, rejectedWords } from '../src/lib/voiceDevLog';
 
 const final = (...texts: string[]): SpeechSegment[] => texts.map((text) => ({ text, isFinal: true }));
 const interim = (text: string): SpeechSegment[] => [{ text, isFinal: false }];
@@ -229,6 +229,67 @@ describe('cards that begin alike', () => {
   });
 });
 
+describe('two cards that begin alike, in one session (reported bug)', () => {
+  const A = { id: 'a', text: 'نص تجريبي أول للتحدي ١' };
+  const B = { id: 'b', text: 'نص تجريبي ثانٍ للتحدي ١' };
+  // The keyword of the test data is not in its verses, so the cards have no opening words.
+  const round = () => new VoiceRound('test-keyword-1', [A, B]);
+  const a = 'نص تجريبي أول للتحدي ١';
+
+  test('one after the other, as two results', () => {
+    const r = round();
+    assert.deepEqual(say(r, a, 'نص تجريبي ثانٍ للتحدي ١'), ['a', 'b']);
+    assert.deepEqual(missed(r, B), []);
+  });
+
+  test('one after the other in one breath, growing word by word', () => {
+    const r = round();
+    const words = `${a} نص تجريبي ثانٍ للتحدي ١`.split(' ');
+    const opened: string[] = [];
+    words.forEach((_, i) => opened.push(...r.hear(1, interim(words.slice(0, i + 1).join(' ')))));
+    opened.push(...r.hear(1, final(words.join(' '))));
+    assert.deepEqual(opened, ['a', 'b']);
+    assert.deepEqual(missed(r, B), []);
+  });
+
+  test('the second result sent again with the first one (Chrome on Android)', () => {
+    assert.deepEqual(say(round(), a, `${a} نص تجريبي ثانٍ للتحدي ١`), ['a', 'b']);
+  });
+
+  test('tanween written as yaa, only for the words that end so', () => {
+    assert.deepEqual(say(round(), a, 'نص تجريبي ثاني للتحدي ١'), ['a', 'b']);
+    const reads = (quran: string, heard: string) => say(new VoiceRound('', [{ id: 'v', text: quran }]), heard).length === 1;
+    for (const [quran, heard] of [['هَادٖ', 'هادي'], ['هَادٍ', 'هاد'], ['وَاقٖ', 'واقي'], ['بَاغٖ', 'باغي'], ['لَأٓتٖ', 'لآتي'], ['وَلَيَالٍ', 'وليالي']]) {
+      assert.ok(reads(quran, heard), `${quran} <- ${heard}`);
+    }
+    for (const [quran, heard] of [['عَذَابٖ', 'عذابي'], ['قَوۡمٖ', 'قومي'], ['ٱلۡمُهۡتَدِ', 'المهتدي']]) {
+      assert.ok(!reads(quran, heard), `${quran} <- ${heard}`);
+    }
+  });
+
+  test('numbers: Indic digits, Western digits and words', () => {
+    for (const forms of [['١', '1', 'واحد'], ['٢', '2', 'اثنين', 'اثنان'], ['٣', '3', 'ثلاثة'], ['١٠', '10', 'عشرة'], ['١١', '11', 'أحد عشر'], ['١٢', '12', 'اثنا عشر']]) {
+      for (const card of forms) for (const heard of forms) {
+        if (card.startsWith('اثن') && heard.startsWith('اثن')) continue; // different words when both are written out
+        const r = new VoiceRound('', [{ id: 'v', text: `للتحدي ${card}` }]);
+        assert.deepEqual(say(r, `للتحدي ${heard}`), ['v'], `${card} <- ${heard}`);
+      }
+    }
+    const r = round();
+    assert.deepEqual(say(r, 'نص تجريبي أول للتحدي'), [], 'the number is a word of the card');
+    assert.deepEqual(say(new VoiceRound('', [{ id: 'v', text: 'للتحدي ١' }]), 'للتحدي ٢'), []);
+    assert.equal(voiceWord('﴿١﴾', 0), null, 'a verse number is not recited');
+    assert.equal(voiceWord('۝١', 0), null);
+  });
+
+  test('a word that is on no card does not lock the cards that are left', () => {
+    const r = fil(AAD);
+    assert.deepEqual(say(r, 'فعل ربك بأصحاب الفيل نعم فعل ربك بعاد'), ['fil', 'aad']);
+    assert.deepEqual(say(fil(AAD), 'طيب فعل ربك بعاد'), ['aad']);
+    assert.deepEqual(say(fil(AAD), 'فعل ربك بأصحاب الفيل', 'فعل ربك بأصحاب الفيل فعل ربك بعاد'), ['fil', 'aad']);
+  });
+});
+
 describe('cards one after the other', () => {
   test('three in one breath: none lost, none counted twice', () => {
     const r = nuh(NUH_HUD, MUSA);
@@ -387,6 +448,22 @@ describe('development log', () => {
     delete (globalThis as any).__voiceLog;
   });
 
+  test('a word heard while no card waits is logged too; the panel is told of each change', () => {
+    clearRejected();
+    let calls = 0;
+    const off = onRejectedChange(() => { calls++; });
+    const r = new VoiceRound('ألم تر كيف', [FIL], { onRejected: devVoiceLogger(true) });
+    r.hear(1, final('طيب'));
+    assert.deepEqual(latestRejected(), [{ expected: '', heard: 'طيب', times: 1 }]);
+    r.hear(1, final('طيب', 'فعل ربنا'));
+    assert.deepEqual(latestRejected().map((p) => p.heard), ['ربنا', 'طيب']);
+    assert.equal(calls, 2);
+    off();
+    clearRejected();
+    assert.equal(calls, 2);
+    delete (globalThis as any).__voiceLog;
+  });
+
   test('nothing is sent or stored', () => {
     const src = ['voiceDevLog', 'voiceMatcher', 'voiceWords', 'speechSession']
       .map((f) => readFileSync(new URL(`../src/lib/${f}.ts`, import.meta.url), 'utf8')).join('\n');
@@ -411,6 +488,7 @@ describe('app (wiring)', () => {
   });
 
   test('the logger is asked for in development only', () => {
+    assert.match(read('src/components/challenge/AudioChallengeUI.tsx'), /\{import\.meta\.env\.DEV && <VoiceDevPanel \/>\}/);
     assert.match(ctx, /devVoiceLogger\(import\.meta\.env\.DEV\)/);
   });
 

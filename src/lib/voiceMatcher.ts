@@ -8,12 +8,13 @@
  *  - Starting the verse again runs beside the stuck pointer; whichever ends first opens the card.
  *  - The card's opening words are already on screen, so saying them is optional.
  */
-import { heardWords, joinHeard, matchesWord, voiceWord, type VoiceWord } from './voiceWords';
+import { heardWords, joinHeard, matchesJoined, matchesWord, voiceWord, type VoiceWord } from './voiceWords';
 
 export type VoiceWordState = 'correct' | 'missed';
 export type VoiceWordStates = Record<string, Record<number, VoiceWordState>>;
 export interface SpeechSegment { text: string; isFinal: boolean }
 export interface VoiceVerse { id: string; text: string }
+/** `expected` is empty when no card was waiting for a word. */
 export interface RejectedWord { expected: string; heard: string }
 
 interface CardWord extends VoiceWord { optional: boolean }
@@ -22,6 +23,8 @@ interface Card {
   words: CardWord[];
   /** The pointer passes this once the words said fit no other card (Infinity: they always do). */
   ownFrom: number;
+  /** Two or more words to say: one word heard by chance cannot open it. */
+  long: boolean;
 }
 interface CardState {
   opened: boolean;
@@ -51,6 +54,8 @@ interface State {
   pending: number;
   /** Next word may begin a card without its opening words. */
   fresh: boolean;
+  /** `fresh`, then only words that fit nowhere: a long card may still begin. */
+  waiting: boolean;
   rejected: RejectedWord[];
 }
 
@@ -110,6 +115,7 @@ export class VoiceRound {
       return {
         id: v.id,
         ownFrom: 0,
+        long: false,
         words: words.map((w, i) => ({ ...w, optional: at !== null && !whole && i >= at[0] && i < at[1] })),
       };
     });
@@ -124,6 +130,7 @@ export class VoiceRound {
           && sameWord(c.words[required[i][n]], other.words[required[j][n]])) n++;
         shared = Math.max(shared, n);
       });
+      c.long = required[i].length > 1;
       c.ownFrom = shared < required[i].length ? required[i][shared] : Infinity;
     });
     this.base = {
@@ -131,7 +138,7 @@ export class VoiceRound {
         opened: false, main: 0, from: 0, run: 0, runFrom: 0, runLength: 0, runOther: 0, mainBefore: 0, mainTaken: 0, gap: 0,
         missed: new Set<number>(), runMissed: new Set<number>(),
       })),
-      active: -1, pending: -1, fresh: true, rejected: [],
+      active: -1, pending: -1, fresh: true, waiting: false, rejected: [],
     };
     this.now = copy(this.base);
   }
@@ -172,6 +179,7 @@ export class VoiceRound {
       previous = all;
       openBefore = openCount();
       s.fresh = true;
+      s.waiting = false;
       this.listen(s, words, segment.isFinal);
       if (segment.isFinal && s.pending >= 0) this.open(s, s.pending);
     });
@@ -216,7 +224,7 @@ export class VoiceRound {
     for (let q = from; q < card.words.length; q++) {
       if (matchesWord(card.words[q], heard, this.cardWords, !joined)) return q + 1;
       const after = card.words[q + 1];
-      if (after && joinHeard([card.words[q].main, after.main]) === heard) return q + 2;
+      if (after && matchesJoined(joinHeard([card.words[q].main, after.main]), heard)) return q + 2;
       if (!card.words[q].optional) break;
     }
     return -1;
@@ -302,7 +310,9 @@ export class VoiceRound {
       const byOpening = card.words[start - 1].optional;
       const retry = c.run > this.awaited(card, 0);
       const ofActive = activeCard !== null && active !== null && this.has(activeCard, heard, active.main);
-      if (!byOpening && !retry && (!s.fresh || ofActive)) return;
+      // The first word of a verse is a beginning wherever it is said, like the opening words.
+      const begins = s.fresh || (card.long && (s.waiting || start === 1));
+      if (!byOpening && !retry && (!begins || ofActive)) return;
       if (!retry) c.runMissed.clear();
       this.startRun(c, card, start, heard);
       c.runFrom = start - 1;
@@ -314,6 +324,7 @@ export class VoiceRound {
       return taken;
     }
     s.fresh = this.opening.includes(heard);
+    s.waiting = false;
     s.cards.forEach((c, i) => {
       if (i !== s.active && !ate.includes(i) && c.run > 0 && !this.has(this.cards[i], heard, c.run)) this.stopRun(c);
     });
@@ -349,7 +360,7 @@ export class VoiceRound {
       c.mainBefore = c.main; c.mainTaken = 0;
     }
     if (c.main >= this.cards[index].words.length) {
-      if (c.opened) s.active = -1;
+      if (c.opened) { s.active = -1; s.fresh = true; }
       else this.open(s, index);
     }
   }
@@ -411,7 +422,9 @@ export class VoiceRound {
       if (this.onRejected) s.rejected.push({ expected: card.words[at].text, heard });
     };
     const elsewhere = this.cards.map((c) => this.has(c, heard));
+    s.waiting = s.active < 0 && (s.fresh || s.waiting);
     s.fresh = this.opening.includes(heard);
+    const before = s.rejected.length;
     if (s.active >= 0) {
       const c = s.cards[s.active];
       const card = this.cards[s.active];
@@ -430,5 +443,7 @@ export class VoiceRound {
       if (ofOther || ++c.gap > MAX_GAP) { this.stopRun(c); c.runMissed.clear(); return; }
       if (isFinal && !c.opened && c.run < card.words.length) reject(card, this.awaited(card, c.run), c.runMissed);
     });
+    // No card was waiting for a word: logged too, or a card that never begins would leave no trace.
+    if (this.onRejected && isFinal && s.rejected.length === before) s.rejected.push({ expected: '', heard });
   }
 }

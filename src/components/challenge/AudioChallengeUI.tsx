@@ -2,6 +2,7 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Ear, Mic, X, Trophy, BookOpen } from 'lucide-react';
 import { VerseCard } from './VerseCard';
+import { VoiceDevPanel } from './VoiceDevPanel';
 
 export interface AudioChallengeUIProps {
   targetVerses: any[];
@@ -56,6 +57,7 @@ export const AudioChallengeUI: React.FC<AudioChallengeUIProps> = ({
 
   return (
     <div className="flex flex-col items-center gap-3 md:gap-5 w-full">
+      {import.meta.env.DEV && <VoiceDevPanel />}
       <div className="relative group">
         <div className={`absolute inset-0 bg-brand-emerald/20 blur-xl rounded-full transition-all duration-700 group-hover:scale-110 ${isListening ? 'opacity-100 animate-pulse' : 'opacity-0'}`} />
 

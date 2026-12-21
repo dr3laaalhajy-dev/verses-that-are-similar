@@ -21,10 +21,13 @@ export const SPELLING_GROUPS: readonly (readonly string[])[] = [
   ['فطرت', 'فطره'], ['بقيت', 'بقيه'], ['معصيت', 'معصيه'], ['لعنت', 'لعنه'], ['كلمت', 'كلمه'],
   ['غيابت', 'غيابه'], ['بينت', 'بينه'], ['امرات', 'امراه'], ['ابنت', 'ابنه'], ['مرضات', 'مرضاه'],
   // Numbers the recognizer may write as digits
-  ['واحد', '1'], ['واحده', '1'], ['اثنين', '2'], ['ثلاثه', '3'], ['ثلاث', '3'], ['اربعه', '4'], ['اربع', '4'],
+  ['واحد', '1'], ['واحده', '1'], ['اثنين', '2'], ['اثنان', '2'], ['اثنتين', '2'], ['اثنتان', '2'], ['ثلاثه', '3'], ['ثلاث', '3'], ['اربعه', '4'], ['اربع', '4'],
   ['خمسه', '5'], ['خمس', '5'], ['سته', '6'], ['ست', '6'], ['سبعه', '7'], ['سبع', '7'], ['ثمانيه', '8'], ['ثماني', '8'],
   ['تسعه', '9'], ['تسع', '9'], ['عشره', '10'], ['عشر', '10'], ['عشرون', '20'], ['ثلاثين', '30'], ['ثلاثون', '30'],
   ['اربعين', '40'], ['خمسين', '50'], ['ستين', '60'], ['سبعين', '70'], ['سبعون', '70'], ['ثمانين', '80'], ['الف', '1000'],
+  ['عشرين', '20'], ['اربعون', '40'], ['خمسون', '50'], ['ستون', '60'], ['ثمانون', '80'], ['تسعين', '90'], ['تسعون', '90'],
+  ['احدعشر', '11'], ['اثناعشر', '12'], ['اثنيعشر', '12'], ['اثنتاعشره', '12'], ['اثنتيعشره', '12'], ['ثلاثهعشر', '13'],
+  ['اربعهعشر', '14'], ['خمسهعشر', '15'], ['ستهعشر', '16'], ['سبعهعشر', '17'], ['ثمانيهعشر', '18'], ['تسعهعشر', '19'],
   // Opening letters, spoken by their names
   ['الم', 'الفلامميم'], ['المص', 'الفلامميمصاد'], ['الر', 'الفلامرا'], ['المر', 'الفلامميمرا'],
   ['كهيعص', 'كافهاياعينصاد'], ['طه', 'طاها'], ['طسم', 'طاسينميم', 'طاسيميم'], ['طس', 'طاسين'], ['يس', 'ياسين'],
@@ -33,6 +36,12 @@ export const SPELLING_GROUPS: readonly (readonly string[])[] = [
 
 /** Short words normally written without their long alif: the only short ones accepted without it. */
 const SHORT_WITHOUT_ALIF = new Set(['هذا', 'هذه', 'ذلك', 'لكن', 'اله', 'هلا' /* هؤلاء */]);
+
+/** Words that drop their yaa under tanween (هادٍ); the recognizer writes it back (هادي). */
+const YAA_UNDER_TANWEEN = new Set([
+  'ثان', 'هاد', 'وال', 'واق', 'قاض', 'باق', 'زان', 'ناج', 'باغ', 'عاد', 'حام', 'ات', 'غواش', 'ليال', 'عال', 'هار', 'جاز',
+  'كاف', 'واد', 'ايد', 'راق', 'دان', 'فان', 'ان', 'ملاق', 'تراض', 'موص', 'مفتر', 'مهتد', 'معتد', 'مستخف',
+]);
 
 const spellings = new Map<string, Set<string>>();
 for (const group of SPELLING_GROUPS) {
@@ -54,14 +63,20 @@ function sameSpellings(word: string): string[] {
   return [];
 }
 
+/** Two words of a card that the recognizer writes as one: joined, or as a number (أحد عشر / 11). */
+export const matchesJoined = (joined: string, heard: string): boolean =>
+  joined === heard || (/^\d+$/.test(heard) && sameSpellings(joined).includes(heard));
+
+const westernDigits = (s: string): string =>
+  s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+
 /** Double alif to one, and the silent alif after a final waw. */
 const tidy = (w: string): string => w.replace(/اا+/g, 'ا').replace(/وا$/, 'و');
 
 /** One recognized word in the form words are compared in. Empty when it has no letter or digit. */
 export function foldHeard(word: string): string {
   return tidy(
-    word
-      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    westernDigits(word)
       .replace(/[أإآٱ]/g, 'ا')
       .replace(/[ءؤئ]/g, '')
       .replace(/ة/g, 'ه')
@@ -90,6 +105,8 @@ export interface VoiceWord {
 /** A word of the verse with the spellings it is accepted in. Null for a lone pause mark. */
 export function voiceWord(text: string, display: number): VoiceWord | null {
   const s = text.replace(/[ـ\u200B-\u200F\uFEFF]/g, '');
+  const number = westernDigits(s);
+  if (/^\d+$/.test(number)) return { display, text, main: number, sure: new Set([number, ...sameSpellings(number)]), loose: new Set() };
   // Each letter gives one or more readings, the everyday spelling first.
   const parts: { options: string[]; alif?: boolean }[] = [];
   for (let i = 0; i < s.length; i++) {
@@ -131,6 +148,9 @@ export function voiceWord(text: string, display: number): VoiceWord | null {
     const w = tidy(r.w);
     if (!w || (r.dropped && w.length < 4 && !SHORT_WITHOUT_ALIF.has(w))) continue;
     [w, ...sameSpellings(w)].forEach((x) => { if (!sure.has(x)) loose.add(x); });
+  }
+  if (/[\u064D\u0656][^ء-ي]*$/.test(s) && [0, 1, 2].some((n) => /^[وفبكل]*$/.test(main.slice(0, n)) && YAA_UNDER_TANWEEN.has(main.slice(n)))) {
+    loose.add(`${main}ي`);
   }
   return { display, text, main, sure, loose };
 }
