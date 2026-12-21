@@ -1,20 +1,27 @@
 /**
- * "آية اليوم" as a picture (PNG): the verse in a glass box on one of two backgrounds, which already
- * carry the app's logo. The verse is never changed or cut: a long one goes on the taller background,
+ * "آية اليوم" as a picture (PNG): the verse in a glass box on a background that already
+ * carries the app's logo. The verse is never changed or cut: a long one goes on a taller background,
  * with a smaller font. Nothing about the player is drawn.
  */
 export const CARD_WIDTH = 1080;
 export const MAX_FONT = 84;
-/** Below this on the short background, the tall one is used. */
-export const SHORT_MIN_FONT = 56;
+/** A verse that needs less than this on a short background goes on a tall one. */
+export const SHORT_MIN_FONT = 52;
 /** Room for the marks above and below the letters. */
 export const LINE_HEIGHT = 1.9;
 
-/** `top` and `bottom`: the empty sky, between the logo (or the moon) and the minarets. */
-export const FORMATS = {
-  short: { src: '/assets/ayah-card-short.webp', height: 1440, top: 310, bottom: 1080 },
-  long: { src: '/assets/ayah-card-long.webp', height: 1920, top: 420, bottom: 1555 },
-} as const;
+export const FORMATS = { short: { height: 1440 }, long: { height: 1920 } } as const;
+export type Format = keyof typeof FORMATS;
+
+export const BACKGROUNDS = ['clouds', 'crescent'] as const;
+export type Background = (typeof BACKGROUNDS)[number];
+
+/** The empty sky of each picture, between the logo (or the moon) and the minarets. */
+export const SKY: Record<Background, Record<Format, { top: number; bottom: number }>> = {
+  clouds: { short: { top: 310, bottom: 1080 }, long: { top: 420, bottom: 1555 } },
+  crescent: { short: { top: 402, bottom: 1082 }, long: { top: 516, bottom: 1455 } },
+};
+export const backgroundSrc = (background: Background, format: Format) => `/assets/ayah-card-${background}-${format}.webp`;
 
 const BOX_WIDTH = 960;
 export const TEXT_WIDTH = 860;
@@ -29,7 +36,7 @@ export const QURAN_FONT = '"Amiri", "Noto Naskh Arabic", serif';
 const UI_FONT = '"Tajawal", sans-serif';
 
 export interface AyahCardData { text: string; surahTitle: string; number: number }
-export interface AyahLayout { format: keyof typeof FORMATS; fontSize: number; lines: string[] }
+export interface AyahLayout { format: Format; fontSize: number; lines: string[] }
 
 /** Same words, same order: the verse is only divided at its spaces. */
 function wrap(words: string[], widths: number[], space: number, max: number): string[] {
@@ -48,24 +55,20 @@ function wrap(words: string[], widths: number[], space: number, max: number): st
 }
 
 /** `measure`: width of a text for a font size of 1. */
-export function layoutAyah(text: string, measure: (text: string) => number): AyahLayout {
+export function layoutAyah(text: string, measure: (text: string) => number, background: Background): AyahLayout {
   const words = text.split(/\s+/).filter(Boolean);
   const widths = words.map(measure);
   const space = measure(' ');
   const widest = Math.max(0, ...widths);
   const linesAt = (size: number, max = TEXT_WIDTH) => wrap(words, widths, space, max / size);
-  const fits = (format: AyahLayout['format'], size: number) =>
+  const fits = (id: Background, format: Format, size: number) =>
     widest * size <= TEXT_WIDTH
-    && linesAt(size).length * size * LINE_HEIGHT <= FORMATS[format].bottom - FORMATS[format].top - BOX_EXTRA;
+    && linesAt(size).length * size * LINE_HEIGHT <= SKY[id][format].bottom - SKY[id][format].top - BOX_EXTRA;
 
-  let format: AyahLayout['format'] = 'short';
+  // The length of the verse decides, so every background is offered in the same shape.
+  const format: Format = BACKGROUNDS.every((id) => fits(id, 'short', SHORT_MIN_FONT)) ? 'short' : 'long';
   let fontSize = MAX_FONT;
-  while (fontSize > SHORT_MIN_FONT && !fits('short', fontSize)) fontSize -= 2;
-  if (!fits('short', fontSize)) {
-    format = 'long';
-    fontSize = MAX_FONT;
-    while (fontSize > 2 && !fits('long', fontSize)) fontSize -= 2;
-  }
+  while (fontSize > 2 && !fits(background, format, fontSize)) fontSize -= 2;
 
   // Lines of about the same length, without a lone word at the end.
   let lines = linesAt(fontSize);
@@ -122,20 +125,21 @@ function drawGlass(ctx: CanvasRenderingContext2D, x: number, y: number, width: n
   ctx.stroke();
 }
 
-export async function drawAyahCard(data: AyahCardData): Promise<HTMLCanvasElement> {
+export async function drawAyahCard(data: AyahCardData, background: Background): Promise<HTMLCanvasElement> {
   await loadFonts(data);
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('ayah card: no canvas');
   ctx.font = `400 100px ${QURAN_FONT}`;
-  const { format, fontSize, lines } = layoutAyah(data.text, (t) => ctx.measureText(t).width / 100);
-  const { src, height, top, bottom } = FORMATS[format];
-  const background = await loadImage(src);
+  const { format, fontSize, lines } = layoutAyah(data.text, (t) => ctx.measureText(t).width / 100, background);
+  const { height } = FORMATS[format];
+  const { top, bottom } = SKY[background][format];
+  const image = await loadImage(backgroundSrc(background, format));
 
   canvas.width = CARD_WIDTH;
   canvas.height = height; // also resets the context
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(background, 0, 0, CARD_WIDTH, height);
+  ctx.drawImage(image, 0, 0, CARD_WIDTH, height);
 
   const lineHeight = fontSize * LINE_HEIGHT;
   const boxHeight = Math.ceil(lines.length * lineHeight + BOX_EXTRA);
@@ -155,8 +159,8 @@ export async function drawAyahCard(data: AyahCardData): Promise<HTMLCanvasElemen
   return canvas;
 }
 
-export async function ayahCardFile(data: AyahCardData): Promise<File> {
-  const canvas = await drawAyahCard(data);
+export async function ayahCardFile(data: AyahCardData, background: Background): Promise<File> {
+  const canvas = await drawAyahCard(data, background);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!blob) throw new Error('ayah card: no image');
   return new File([blob], 'matin-ayah.png', { type: 'image/png' });
