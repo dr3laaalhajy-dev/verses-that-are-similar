@@ -16,10 +16,10 @@ export type Format = keyof typeof FORMATS;
 export const BACKGROUNDS = ['clouds', 'crescent'] as const;
 export type Background = (typeof BACKGROUNDS)[number];
 
-/** The empty sky of each picture, between the logo (or the moon) and the minarets. */
-export const SKY: Record<Background, Record<Format, { top: number; bottom: number }>> = {
-  clouds: { short: { top: 310, bottom: 1080 }, long: { top: 420, bottom: 1555 } },
-  crescent: { short: { top: 402, bottom: 1082 }, long: { top: 516, bottom: 1455 } },
+/** Where the box goes, the same on every picture: under the moon and the light of the clouds, above the minarets. */
+export const SKY: Record<Format, { top: number; bottom: number }> = {
+  short: { top: 402, bottom: 1080 },
+  long: { top: 516, bottom: 1455 },
 };
 export const backgroundSrc = (background: Background, format: Format) => `/assets/ayah-card-${background}-${format}.webp`;
 
@@ -55,20 +55,19 @@ function wrap(words: string[], widths: number[], space: number, max: number): st
 }
 
 /** `measure`: width of a text for a font size of 1. */
-export function layoutAyah(text: string, measure: (text: string) => number, background: Background): AyahLayout {
+export function layoutAyah(text: string, measure: (text: string) => number): AyahLayout {
   const words = text.split(/\s+/).filter(Boolean);
   const widths = words.map(measure);
   const space = measure(' ');
   const widest = Math.max(0, ...widths);
   const linesAt = (size: number, max = TEXT_WIDTH) => wrap(words, widths, space, max / size);
-  const fits = (id: Background, format: Format, size: number) =>
+  const fits = (format: Format, size: number) =>
     widest * size <= TEXT_WIDTH
-    && linesAt(size).length * size * LINE_HEIGHT <= SKY[id][format].bottom - SKY[id][format].top - BOX_EXTRA;
+    && linesAt(size).length * size * LINE_HEIGHT <= SKY[format].bottom - SKY[format].top - BOX_EXTRA;
 
-  // The length of the verse decides, so every background is offered in the same shape.
-  const format: Format = BACKGROUNDS.every((id) => fits(id, 'short', SHORT_MIN_FONT)) ? 'short' : 'long';
+  const format: Format = fits('short', SHORT_MIN_FONT) ? 'short' : 'long';
   let fontSize = MAX_FONT;
-  while (fontSize > 2 && !fits(background, format, fontSize)) fontSize -= 2;
+  while (fontSize > 2 && !fits(format, fontSize)) fontSize -= 2;
 
   // Lines of about the same length, without a lone word at the end.
   let lines = linesAt(fontSize);
@@ -102,8 +101,8 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
 function drawGlass(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number) {
   // Drawn very small, then large again: a blur that every browser can do.
   const small = document.createElement('canvas');
-  small.width = Math.ceil(width / 40);
-  small.height = Math.ceil(height / 40);
+  small.width = Math.ceil(width / 24);
+  small.height = Math.ceil(height / 24);
   const smallCtx = small.getContext('2d');
   if (!smallCtx) throw new Error('ayah card: no canvas');
   smallCtx.imageSmoothingQuality = 'high';
@@ -115,7 +114,7 @@ function drawGlass(ctx: CanvasRenderingContext2D, x: number, y: number, width: n
   ctx.clip();
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(small, x, y, width, height);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.21)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.27)';
   ctx.fillRect(x, y, width, height);
   ctx.restore();
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
@@ -131,9 +130,9 @@ export async function drawAyahCard(data: AyahCardData, background: Background): 
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('ayah card: no canvas');
   ctx.font = `400 100px ${QURAN_FONT}`;
-  const { format, fontSize, lines } = layoutAyah(data.text, (t) => ctx.measureText(t).width / 100, background);
+  const { format, fontSize, lines } = layoutAyah(data.text, (t) => ctx.measureText(t).width / 100);
   const { height } = FORMATS[format];
-  const { top, bottom } = SKY[background][format];
+  const { top, bottom } = SKY[format];
   const image = await loadImage(backgroundSrc(background, format));
 
   canvas.width = CARD_WIDTH;
@@ -150,6 +149,9 @@ export async function drawAyahCard(data: AyahCardData, background: Background): 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   const middle = CARD_WIDTH / 2;
+  // The box is light: a soft shadow keeps the letters clear where the sky behind is bright.
+  ctx.shadowColor = 'rgba(2, 16, 30, 0.6)';
+  ctx.shadowBlur = 10;
   ctx.fillStyle = '#ffffff';
   ctx.font = `400 ${fontSize}px ${QURAN_FONT}`;
   lines.forEach((line, i) => ctx.fillText(line, middle, boxTop + PAD + lineHeight * (i + 0.7)));

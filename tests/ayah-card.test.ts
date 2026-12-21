@@ -4,13 +4,12 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import {
   BACKGROUNDS, BOX_EXTRA, FORMATS, LINE_HEIGHT, MAX_FONT, QURAN_FONT, SHORT_MIN_FONT, SKY, TEXT_WIDTH,
-  ayahReference, backgroundSrc, layoutAyah as layout, shareOrDownload, type Background, type Format,
+  ayahReference, backgroundSrc, layoutAyah, shareOrDownload, type Format,
 } from '../src/lib/ayahCard';
 import { quranData } from '../src/services/QuranRepository';
 
 /** About Amiri's: marks have no width. */
 const measure = (t: string) => t.replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g, '').length * 0.45;
-const layoutAyah = (text: string, m: typeof measure, background: Background = 'clouds') => layout(text, m, background);
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const verse = (surah: number, id: number): string => quranData.find((s: any) => s.id === surah)!.verses.find((v: any) => v.id === id)!.text;
 
@@ -28,28 +27,23 @@ describe('fitting the verse', () => {
 
   test('a long verse: the tall background; the longest one (2:282) still readable', () => {
     assert.equal(layoutAyah(verse(2, 255), measure).format, 'long');
-    for (const id of BACKGROUNDS) {
-      const l = layoutAyah(verse(2, 282), measure, id);
-      assert.equal(l.format, 'long');
-      // The real font is narrower than `measure`: 42 and 36 in the browser.
-      assert.ok(l.fontSize >= 32, `${id} ${l.fontSize}`);
-    }
+    const l = layoutAyah(verse(2, 282), measure);
+    assert.equal(l.format, 'long');
+    // The real font is narrower than `measure`: 36 in the browser.
+    assert.ok(l.fontSize >= 32, String(l.fontSize));
   });
 
   test('every verse of the Quran: same words in the same order, inside the box, clear of the logo and the minarets', () => {
-    for (const id of BACKGROUNDS) for (const s of quranData as any[]) for (const v of s.verses) {
-      const l = layoutAyah(v.text, measure, id);
+    for (const s of quranData as any[]) for (const v of s.verses) {
+      const l = layoutAyah(v.text, measure);
       assert.equal(l.lines.join(' '), v.text.split(/\s+/).filter(Boolean).join(' '), `${s.id}:${v.id}`);
       assert.ok(l.lines.every((x) => measure(x) * l.fontSize <= TEXT_WIDTH + 0.001), `${s.id}:${v.id} width`);
-      const { top, bottom } = SKY[id][l.format];
+      const { top, bottom } = SKY[l.format];
       assert.ok(l.lines.length * l.fontSize * LINE_HEIGHT + BOX_EXTRA <= bottom - top, `${s.id}:${v.id} height`);
     }
   });
 
-  test('the choice is between pictures of the same shape, and all of them are in the app', () => {
-    for (const [surah, id] of [[112, 1], [2, 7], [2, 255], [2, 282], [4, 12]]) {
-      assert.equal(new Set(BACKGROUNDS.map((b) => layoutAyah(verse(surah, id), measure, b).format)).size, 1, `${surah}:${id}`);
-    }
+  test('every background is in the app, in both shapes', () => {
     for (const b of BACKGROUNDS) for (const f of Object.keys(FORMATS) as Format[]) {
       assert.ok(existsSync(new URL(`../public${backgroundSrc(b, f)}`, import.meta.url)), backgroundSrc(b, f));
     }
