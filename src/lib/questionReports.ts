@@ -1,14 +1,15 @@
 /**
- * "بلّغ عن خطأ في السؤال", on the app side: which questions of the game just played can be
- * reported, and the request. Server: api/_lib/questionReports.ts (report-question).
+ * "بلّغ عن خطأ في السؤال", on the app side: the questions shown in the game just played, and the
+ * request. Server: api/_lib/questionReports.ts (report-question).
  *
- * Only questions stored in the database can be reported (the server checks they exist there).
- * Questions generated from the Quran on the device, and the Islamic questions kept in the app's
- * own files, are left out. Nothing is fetched here: the lists come from the game's own data.
+ * A question of the database is sent by its id; one from the app's own code (source 'static':
+ * generated from the Quran, the Islamic files, the offline list) by its key, with its text and
+ * answer. Nothing is fetched here: the lists come from the game's own data.
  */
+import { ALL_QURAN_SURAHS } from '../services/JuzRepository';
 import { NETWORK_ERROR } from './playerBlocks';
-import { seenKey } from './seenQuestions';
 import {
+  cleanQuestionId,
   cleanQuestionNote,
   questionPlace,
   type QuestionReportReason,
@@ -28,23 +29,75 @@ export interface ReportableQuestion {
   text: string;
   /** Surah and ayah, or the category; '' when unknown. */
   place: string;
+  /** The correct answer, for static questions only (the admin has no edit screen for them). */
+  answer?: string;
 }
 
-/** A question of the `challenges` table (not generated, not from the app's files or its offline list). */
-function isDatabaseChallenge(q: any): boolean {
-  return Boolean(seenKey(q)?.startsWith('db:')) && String(q.type || '').toUpperCase() !== 'KEYWORD';
+const CATEGORY_TITLES: Record<string, string> = {
+  general: 'أسئلة عامة',
+  seerah: 'السيرة النبوية',
+  bidaa: 'أسئلة البدع',
+  akida: 'العقيدة الإسلامية',
+  figh: 'الفقه الإسلامي',
+  hadith: 'الحديث الشريف',
+  tafseer: 'تفسير القرآن',
+  history: 'التاريخ الإسلامي',
+  arabia: 'اللغة العربية',
+};
+
+/** Where a static question is from, by its key: "سورة البقرة، آية 42" or its Islamic category. */
+export function staticPlace(key: string): string {
+  const ayah = /^ayah:(\d+):(\d+)/.exec(key);
+  if (ayah) {
+    const surah = ALL_QURAN_SURAHS.find((s) => s.id === Number(ayah[1]));
+    return `${surah ? `سورة ${surah.name}` : `سورة رقم ${ayah[1]}`}، آية ${ayah[2]}`;
+  }
+  return CATEGORY_TITLES[key.split('/')[0]] || '';
+}
+
+/** Source and permanent id of a question of the game; null when it has none. */
+function identify(q: any): { source: 'challenges' | 'static'; questionId: string } | null {
+  if (!q || typeof q !== 'object') return null;
+  const isSurah = String(q.type || '').toUpperCase() === 'SURAH';
+  let key = typeof q.sourceKey === 'string' ? q.sourceKey : '';
+  // The same ayah can be asked in both ways, and those are two questions.
+  if (key.startsWith('ayah:') && isSurah) key += ':surah';
+  // The app's offline list (defaultChallenges.ts); its ids are not ids of the table.
+  if (!key && String(q.type || '').toUpperCase() === 'KEYWORD') key = `default:${q.id}`;
+  if (key) {
+    const questionId = cleanQuestionId('static', key);
+    return questionId && { source: 'static', questionId };
+  }
+  if (String(q.verses?.[0]?.id ?? '').startsWith('gen-')) return null;
+  // A surah question made from a mutashabihat row has a temporary id; dbId is the row's own.
+  const questionId = cleanQuestionId('challenges', q.dbId ?? q.id);
+  return questionId && { source: 'challenges', questionId };
+}
+
+/** The correct answer as text: a surah question keeps its surahs as a JSON list. */
+function answerText(q: any): string {
+  const raw = String(q.correctText ?? '').trim();
+  if (!raw.startsWith('[')) return raw;
+  try {
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? list.join('، ') : raw;
+  } catch {
+    return raw;
+  }
 }
 
 /** The questions of a game that can be reported, once each, in the order played. */
 export function reportableChallenges(played: ReadonlyArray<any> | null | undefined): ReportableQuestion[] {
   const out = new Map<string, ReportableQuestion>();
   for (const q of played || []) {
-    if (!isDatabaseChallenge(q) || out.has(String(q.id))) continue;
-    out.set(String(q.id), {
-      source: 'challenges',
-      questionId: String(q.id),
+    const found = identify(q);
+    if (!found || out.has(`${found.source} ${found.questionId}`)) continue;
+    const isStatic = found.source === 'static';
+    out.set(`${found.source} ${found.questionId}`, {
+      ...found,
       text: String(q.keyword || q.verseText || q.text || '').trim(),
-      place: questionPlace(q),
+      place: (isStatic && staticPlace(found.questionId)) || questionPlace(q),
+      ...(isStatic ? { answer: answerText(q) } : {}),
     });
   }
   return [...out.values()];
@@ -57,12 +110,11 @@ export function reportableChallenges(played: ReadonlyArray<any> | null | undefin
 export interface ShownQuestions {
   /** 'solo', 'daily' or 'room:<id>'. */
   session: string;
+  /** Skipped ones too: they were shown. */
   questions: any[];
-  /** Ids of the questions the player skipped: not listed. */
-  skipped: string[];
 }
 
-export const NO_SHOWN_QUESTIONS: ShownQuestions = { session: '', questions: [], skipped: [] };
+export const NO_SHOWN_QUESTIONS: ShownQuestions = { session: '', questions: [] };
 
 export function shownSession(challengeMode: unknown, roomId: unknown): string {
   return challengeMode === 'daily' ? 'daily' : roomId ? `room:${roomId}` : 'solo';
@@ -72,18 +124,15 @@ export function shownSession(challengeMode: unknown, roomId: unknown): string {
 export function recordShown(prev: ShownQuestions, session: string, question: any, opened: boolean): ShownQuestions {
   const isNew = prev.session !== session || (opened && !session.startsWith('room:'));
   const base = isNew ? { ...NO_SHOWN_QUESTIONS, session } : prev;
-  if (base.questions.some((q) => String(q.id) === String(question.id))) return base;
+  // Generated questions can share a temporary id (97000...), so their key counts too.
+  if (base.questions.some((q) => String(q.id) === String(question.id) && q.sourceKey === question.sourceKey)) return base;
   return { ...base, questions: [...base.questions, question] };
 }
 
-export function recordSkipped(prev: ShownQuestions, question: any): ShownQuestions {
-  return { ...prev, skipped: [...prev.skipped, String(question.id)] };
-}
-
-/** The report list of a finished game: what was shown in that session, without the skipped ones. */
+/** The report list of a finished game: what was shown in that session. */
 export function reportableShown(shown: ShownQuestions, session: string): ReportableQuestion[] {
   if (shown.session !== session) return [];
-  return reportableChallenges(shown.questions.filter((q) => !shown.skipped.includes(String(q.id))));
+  return reportableChallenges(shown.questions);
 }
 
 /** "من أنا؟": the rounds whose question was on this device's screen (`shown`), in order. */
@@ -111,7 +160,7 @@ export function questionOptionLabel(q: ReportableQuestion, index: number, max = 
 }
 
 export async function reportQuestion(
-  q: Pick<ReportableQuestion, 'source' | 'questionId'>,
+  q: Pick<ReportableQuestion, 'source' | 'questionId'> & Partial<ReportableQuestion>,
   reason: QuestionReportReason,
   note: string,
   fetchImpl: typeof fetch = fetch
@@ -120,7 +169,14 @@ export async function reportQuestion(
     const res = await fetchImpl('/api/friends?action=report-question', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'report-question', source: q.source, questionId: q.questionId, reason, note: cleanQuestionNote(note) }),
+      body: JSON.stringify({
+        action: 'report-question',
+        source: q.source,
+        questionId: q.questionId,
+        reason,
+        note: cleanQuestionNote(note),
+        ...(q.source === 'static' ? { questionText: q.text, answer: q.answer } : {}),
+      }),
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) return { ok: true, message: '' };

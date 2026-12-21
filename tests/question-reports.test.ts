@@ -13,10 +13,14 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  NO_SHOWN_QUESTIONS, questionOptionLabel, recordShown, recordSkipped, reportQuestion, reportableChallenges, reportableShown,
-  reportableWhoAmI, shownSession,
+  NO_SHOWN_QUESTIONS, questionOptionLabel, recordShown, reportQuestion, reportableChallenges, reportableShown,
+  reportableWhoAmI, shownSession, staticPlace,
 } from '../src/lib/questionReports.ts';
-import { questionPlace } from '../api/_lib/questionReportRules.ts';
+import { cleanQuestionId, questionPlace } from '../api/_lib/questionReportRules.ts';
+import { getAvailableSurahChallenges } from '../src/services/JuzRepository.ts';
+import { generateCompletionChallenges, generateSurahChallenges } from '../src/services/challengeGenerator.ts';
+import { getTargetedIslamicQuestions } from '../src/utils/islamicChallengeHelper.ts';
+import { islamicCategoriesData } from '../src/data/islamicCategories/index.ts';
 import { reportablePlayers } from '../src/lib/playerBlocks.ts';
 import { QuestionReportButton, QuestionReportForm, ReportSteps } from '../src/components/challenge/QuestionReport.tsx';
 import { QuestionReportCard } from '../src/components/Admin/QuestionReportsPanel.tsx';
@@ -190,6 +194,27 @@ describe('report-question', () => {
     assert.equal(db.rows('question_reports').length, 0);
   });
 
+  test('a question from the code: its key, with the text and answer of the device, cleaned and cut', async () => {
+    const t = await tokenFor(1);
+    const body = { source: 'static', questionId: 'ayah:2:42', questionText: ' نص \n الآية\u202E ', answer: 'ت'.repeat(900) };
+    assert.equal((await report(t, body)).statusCode, 200);
+    const [row] = db.rows('question_reports');
+    assert.deepEqual([row.question_source, row.question_id, row.question_text], ['static', 'ayah:2:42', 'نص الآية']);
+    assert.equal(row.question_answer.length, 500);
+    assert.equal((await report(t, body)).statusCode, 409);
+    assert.equal((await report(t, { ...body, questionId: 'ayah:2:42:surah', answer: undefined })).statusCode, 200);
+    assert.equal(db.rows('question_reports')[1].question_answer, null);
+    for (const bad of [{ questionId: 'ayah:115:1' }, { questionId: 'ayah:2' }, { questionId: '5' }, { questionId: 'x' }, { questionId: 'ayah:3:1', questionText: ' ' }, { questionId: 'ayah:3:1', questionText: { a: 1 } }]) {
+      assert.equal((await report(t, { ...body, ...bad })).statusCode, 404, JSON.stringify(bad));
+    }
+    // For a question of the database the device's text and answer are ignored.
+    await report(t, { questionId: '4', questionText: 'مزوّر', answer: 'مزوّر' });
+    assert.deepEqual([db.rows('question_reports')[2].question_text, db.rows('question_reports')[2].question_answer], ['نص السؤال 4', null]);
+    const list = await admin(adminToken(1, 'FOUNDER'));
+    const shown = list.body.reports.find((x: any) => x.questionId === 'ayah:2:42');
+    assert.deepEqual([shown.source, shown.questionText, shown.question, shown.answer.length], ['static', 'نص الآية', null, 500]);
+  });
+
   test('the same question within 24 hours: 409; after them, or by another player: accepted', async () => {
     const t = await tokenFor(1);
     assert.equal((await report(t)).statusCode, 200);
@@ -285,16 +310,53 @@ describe('admin question-reports', () => {
 describe('the questions of the finished game', () => {
   const q = (id: number, extra: Row = {}) => ({ id, type: 'STANDARD', keyword: `س${id}`, verses: [{ id: '2-5', number: 5, surah: 'البقرة' }], ...extra });
 
-  test('only questions of the database, once each', () => {
+  test('every question shown is listed once, whatever its source', () => {
     const list = reportableChallenges([
       q(1), q(1), q(2), null, undefined,
-      q(98000, { verses: [{ id: 'gen-comp-0', surah: 'النساء' }] }),
-      q(85000, { sourceKey: 'ayah:2:5' }),
-      q(990001, { sourceKey: 'cat/topic/easy#1' }),
+      q(98002, { type: 'COMPLETION', sourceKey: 'ayah:2:42', correctText: 'تتمة', verses: [{ id: 'gen-comp-0', number: 1, surah: 'البقرة' }] }),
+      q(85000, { type: 'SURAH', sourceKey: 'ayah:2:42', correctText: '["البقرة"]' }),
+      q(990001, { sourceKey: 'figh/tahara/1#4', correctText: 'جواب', verses: undefined }),
       defaultChallenges[0],
     ]);
-    assert.deepEqual(list.map((x) => x.questionId), ['1', '2']);
+    assert.deepEqual(list.map((x) => `${x.source} ${x.questionId}`), [
+      'challenges 1', 'challenges 2', 'static ayah:2:42', 'static ayah:2:42:surah', 'static figh/tahara/1#4', 'static default:1',
+    ]);
     assert.deepEqual(list[0], { source: 'challenges', questionId: '1', text: 'س1', place: 'سورة البقرة، آية 5' });
+    assert.deepEqual(list[2], { source: 'static', questionId: 'ayah:2:42', text: 'س98002', place: 'سورة البقرة، آية 42', answer: 'تتمة' });
+    assert.equal(list[3].answer, 'البقرة');
+    assert.deepEqual([list[4].place, list[4].answer], ['الفقه الإسلامي', 'جواب']);
+  });
+
+  test('the reported room: two rows of the table and one generated ayah, all three listed', () => {
+    const room = [q(3, { type: 'COMPLETION' }), q(4, { type: 'COMPLETION' }), q(98002, { type: 'COMPLETION', sourceKey: 'ayah:2:42' })];
+    const shown = room.reduce((s, x, i) => recordShown(s, 'room:1', x, i === 0), NO_SHOWN_QUESTIONS);
+    assert.deepEqual(reportableShown(shown, 'room:1').map((x) => x.questionId), ['3', '4', 'ayah:2:42']);
+  });
+
+  test('a surah question made from a mutashabihat row is sent with the id of the row, not 50000+id', () => {
+    const [made] = getAvailableSurahChallenges([q(7)], {});
+    assert.equal(made.id, 50007);
+    const [item] = reportableChallenges([made]);
+    assert.deepEqual([item.source, item.questionId], ['challenges', '7']);
+    // Every place that makes a temporary id keeps the permanent one.
+    const ctx = read('src/contexts/AppContext.tsx');
+    assert.match(ctx, /50000 \+ c\.id,\s+dbId: c\.dbId \?\? c\.id,/);
+    assert.equal((ctx.match(/id: 9[789]000 \+ [^\n]*\n\s+sourceKey: [gc]\.sourceKey,/g) || []).length, (ctx.match(/id: 9[789]000 \+/g) || []).length);
+  });
+
+  test('the keys the code really makes are accepted by the server and by SQL 22', () => {
+    const completion = generateCompletionChallenges(100000, { juzs: [1, 15, 29] });
+    const islamic = getTargetedIslamicQuestions({ all: 100000 }, [1, 2, 3], ['all']).map((x: any) => x.sourceKey);
+    const topics = Object.values(islamicCategoriesData).flatMap((c) => c.topics.map((t) => `${c.id}/${t.slug}/3#12`));
+    const keys = [...completion.map((c) => c.sourceKey!), ...generateSurahChallenges(300).map((c) => `${c.sourceKey}:surah`), ...islamic, ...topics, 'default:1'];
+    const sql = read('supabase/hotfix/22-question-reports.sql');
+    const forms = [...sql.slice(sql.indexOf("'static' AND (\n")).matchAll(/question_id ~ '([^']+)'/g)].slice(0, 3).map((m) => new RegExp(m[1]));
+    assert.equal(forms.length, 3);
+    for (const k of keys) {
+      assert.equal(cleanQuestionId('static', k), k);
+      assert.ok(forms.some((f) => f.test(k)), k);
+      if (!k.startsWith('default:')) assert.ok(staticPlace(k), k);
+    }
   });
 
   const play = (session: string, ids: number[], from = NO_SHOWN_QUESTIONS) =>
@@ -311,11 +373,11 @@ describe('the questions of the finished game', () => {
     assert.deepEqual(ids(shown, 'room:7'), []);
   });
 
-  test('a skipped question is not listed; showing the same question again adds nothing', () => {
-    let s = play('solo', [1, 2, 3]);
-    s = recordSkipped(s, q(2));
-    assert.deepEqual(ids(s, 'solo'), ['1', '3']);
+  test('a skipped question stays listed; showing the same question again adds nothing', () => {
+    const s = play('solo', [1, 2, 3]);
+    assert.deepEqual(ids(s, 'solo'), ['1', '2', '3']);
     assert.equal(recordShown(s, 'solo', q(3), false), s);
+    assert.doesNotMatch(read('src/contexts/AppContext.tsx'), /recordSkipped/);
   });
 
   test('a new game starts empty; coming back to the same room keeps its questions', () => {
@@ -337,7 +399,6 @@ describe('the questions of the finished game', () => {
     // Written in one place, only while the challenge screen is open.
     assert.equal((ctx.match(/recordShown\(prev/g) || []).length, 1);
     assert.match(ctx, /if \(view !== 'challenge'\) \{[\s\S]{0,400}recordShown\(prev/);
-    assert.match(ctx, /const handleSkip = [\s\S]{0,400}recordSkipped\(prev, currentQuestion\)/);
     assert.equal((read('src/components/challenge/QuestionReport.tsx').match(/fetch\(/g) || []).length, 0);
   });
 
@@ -364,6 +425,8 @@ describe('the questions of the finished game', () => {
     const ok = async (url: any, init: any) => { sent.push([url, JSON.parse(init.body)]); return new Response('{"success":true}', { status: 200 }); };
     assert.equal((await reportQuestion({ source: 'challenges', questionId: '4' }, 'unclear', ' أ  ب ', ok as any)).ok, true);
     assert.deepEqual(sent, [['/api/friends?action=report-question', { action: 'report-question', source: 'challenges', questionId: '4', reason: 'unclear', note: 'أ ب' }]]);
+    await reportQuestion({ source: 'static', questionId: 'ayah:2:42', text: 'نص', answer: 'تتمة' }, 'unclear', '', ok as any);
+    assert.deepEqual([sent[1][1].source, sent[1][1].questionText, sent[1][1].answer], ['static', 'نص', 'تتمة']);
     const no = await reportQuestion({ source: 'challenges', questionId: '4' }, 'unclear', '', (async () => new Response('{}', { status: 401 })) as any);
     assert.deepEqual(no, { ok: false, message: 'سجّل الدخول أولاً لإرسال البلاغ' });
     const down = await reportQuestion({ source: 'challenges', questionId: '4' }, 'unclear', '', (async () => { throw new Error('x'); }) as any);
@@ -434,6 +497,10 @@ describe('the screens', () => {
     for (const s of ['data-question-report-link', 'اسم السورة - سورة البقرة', 'خطأ إملائي', 'ملاحظة', 'تمت المراجعة', 'رفض البلاغ']) assert.ok(html.includes(s), s);
     const deleted = card({ ...base, question: null });
     assert.ok(!deleted.includes('data-question-report-link') && deleted.includes('هذا السؤال محذوف'));
+    const ayah = card({ ...base, source: 'static', questionId: 'ayah:2:42', question: null, answer: 'تتمة' });
+    for (const s of ['هذا السؤال من الكود', 'تكملة الآية - سورة البقرة، آية 42', 'نص', 'تتمة']) assert.ok(ayah.includes(s), s);
+    assert.ok(!ayah.includes('data-question-report-link') && !ayah.includes('data-question-report-deleted'));
+    assert.match(card({ ...base, source: 'static', questionId: 'figh/tahara/1#4', question: null, answer: 'جواب' }), /الإجابة الصحيحة:<\/span> جواب[\s\S]*سؤال إسلامي - الفقه الإسلامي/);
   });
 
   test('the dashboard tab: same rule as the reports tab, and the link opens the existing edit screens', () => {

@@ -7,13 +7,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, FileWarning, Loader2, PenLine, RefreshCw, X } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
-import { QUESTION_REPORT_REASON_LABELS } from '../../lib/questionReports';
+import { QUESTION_REPORT_REASON_LABELS, staticPlace } from '../../lib/questionReports';
 
 export interface AdminQuestionReport {
   id: string;
-  source: 'challenges' | 'who_am_i_questions';
+  /** 'static': the question is in the app's code, so there is nothing to open or edit. */
+  source: 'challenges' | 'who_am_i_questions' | 'static';
   questionId: string;
   questionText: string;
+  /** The correct answer, static questions only. */
+  answer?: string | null;
   /** Surah and ayah (challenges) or the category ("من أنا؟"). */
   place: string;
   /** The question as it is now; null when it was deleted. */
@@ -45,6 +48,10 @@ const CARD = 'bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border
 
 function questionKind(r: AdminQuestionReport): string {
   if (r.source === 'who_am_i_questions') return 'من أنا؟';
+  if (r.source === 'static') {
+    return r.questionId.endsWith(':surah') ? 'اسم السورة' : r.questionId.startsWith('ayah:') ? 'تكملة الآية'
+      : r.questionId.startsWith('default:') ? 'المتشابهات' : 'سؤال إسلامي';
+  }
   const t = String(r.question?.type || '').toUpperCase();
   return t === 'COMPLETION' ? 'تكملة الآية' : t === 'SURAH' ? 'اسم السورة' : 'المتشابهات';
 }
@@ -68,7 +75,15 @@ export function QuestionReportCard({ report, busy, onStatus, onOpenQuestion }: {
         <span className="text-[#78716c] dark:text-regalGold-300/75">{formatTime(report.createdAt)}</span>
       </div>
 
-      {report.question ? (
+      {report.source === 'static' ? (
+        <div data-question-report-static>
+          <p className="text-sm leading-relaxed font-bold text-[#1c1917] dark:text-regalGold-100 break-words">{text}</p>
+          {report.answer && (
+            <p className="text-xs leading-relaxed text-[#57534e] dark:text-regalGold-200 mt-1 break-words"><span className="font-bold">الإجابة الصحيحة:</span> {report.answer}</p>
+          )}
+          <p className="text-[11px] text-[#92400e] dark:text-regalGold-300 mt-1">هذا السؤال من الكود</p>
+        </div>
+      ) : report.question ? (
         <button
           type="button"
           data-question-report-link
@@ -86,7 +101,9 @@ export function QuestionReportCard({ report, busy, onStatus, onOpenQuestion }: {
         </div>
       )}
       <p className="text-xs text-[#78716c] dark:text-regalGold-300/75">
-        {report.question ? [questionKind(report), report.place].filter(Boolean).join(' - ') : ''}
+        {report.source === 'static'
+          ? [questionKind(report), staticPlace(report.questionId)].filter(Boolean).join(' - ')
+          : report.question ? [questionKind(report), report.place].filter(Boolean).join(' - ') : ''}
       </p>
 
       <div className="text-xs leading-relaxed text-[#57534e] dark:text-regalGold-200 space-y-1">
@@ -208,7 +225,7 @@ export default function QuestionReportsPanel({ token, onOpenQuestion, onNewCount
             </div>
             <div className="min-w-0">
               <h3 className="text-[15px] sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100 truncate">بلاغات الأسئلة</h3>
-              <p className="text-xs text-[#78716c] dark:text-regalGold-300/75">اضغط على السؤال لفتح شاشة تعديله</p>
+              <p className="text-xs text-[#78716c] dark:text-regalGold-300/75">اضغط على السؤال لفتح شاشة تعديله (إلا أسئلة الكود)</p>
             </div>
           </div>
           <button

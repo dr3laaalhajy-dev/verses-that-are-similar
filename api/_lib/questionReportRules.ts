@@ -3,8 +3,8 @@
  * the app (src/lib/questionReports.ts). Pure functions, no database, no imports.
  */
 
-/** The tables whose questions can be reported (question_reports.question_source). */
-export const QUESTION_SOURCES = ['challenges', 'who_am_i_questions'] as const;
+/** question_reports.question_source: a table, or 'static' for the questions in the app's own code. */
+export const QUESTION_SOURCES = ['challenges', 'who_am_i_questions', 'static'] as const;
 export type QuestionSource = (typeof QUESTION_SOURCES)[number];
 
 export const QUESTION_REPORT_REASONS = ['wrong_question', 'wrong_answer', 'spelling', 'unclear'] as const;
@@ -29,20 +29,31 @@ export function cutText(text: string, max: number): string {
   return Array.from(text).slice(0, max).join('').trim();
 }
 
-/** One line: no control or text-direction characters, single spaces, cut to 300. Empty: null. */
-export function cleanQuestionNote(value: unknown): string | null {
+/** One line: no control or text-direction characters, single spaces, cut to `max`. Empty: null. */
+export function cleanLine(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null;
   const oneLine = value
     .replace(/\s+/g, ' ')
     .replace(/[\p{Cc}\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/gu, '')
     .replace(/ +/g, ' ')
     .trim();
-  return cutText(oneLine, QUESTION_NOTE_MAX) || null;
+  return cutText(oneLine, max) || null;
 }
 
-/** The id as stored, when its form fits its table's key (challenges: integer, who_am_i_questions: uuid). */
+export const cleanQuestionNote = (value: unknown) => cleanLine(value, QUESTION_NOTE_MAX);
+
+/**
+ * Keys of the static questions: `ayah:<surah>:<ayah>` ("complete the verse"), the same with
+ * `:surah` ("name the surah"), `category/topic/level#n` (Islamic) and `default:<n>` (offline list).
+ */
+const STATIC_KEY =
+  /^(ayah:([1-9]|[1-9]\d|10\d|11[0-4]):[1-9]\d{0,2}(:surah)?|[a-z]{1,20}\/[A-Za-z0-9_-]{1,60}\/[a-z0-9]{1,10}#\d{1,5}|default:[1-9]\d{0,4})$/;
+
+/** The id as stored, when its form fits its source (challenges: integer, who_am_i_questions: uuid, static: key). */
 export function cleanQuestionId(source: unknown, value: unknown): string | null {
-  const s = typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim().toLowerCase() : '';
+  const raw = typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : '';
+  if (source === 'static') return STATIC_KEY.test(raw) ? raw : null; // Some topics have capitals (Yasin).
+  const s = raw.toLowerCase();
   if (source === 'challenges') return /^[1-9]\d{0,9}$/.test(s) && Number(s) <= 2147483647 ? s : null;
   if (source === 'who_am_i_questions') return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s) ? s : null;
   return null;

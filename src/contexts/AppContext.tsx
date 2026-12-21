@@ -13,7 +13,7 @@ import { createSerialQueue, isQuestionTimeUp, postWithRetry, startRoomResync, RO
 import { clearPlayerSession, hasPlayerToken, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
 import { NOT_ADMIN, clearStoredAdminSession, fetchPlayerAdminStatus, isPlayerAdminToken, readTokenClaims, type PlayerAdminStatus } from '../lib/adminAccess';
 import { ADMIN_SESSION_ENDED_MESSAGE, installAdminSessionGuard } from '../lib/adminSessionGuard';
-import { NO_SHOWN_QUESTIONS, recordShown, recordSkipped, shownSession, type ShownQuestions } from '../lib/questionReports';
+import { NO_SHOWN_QUESTIONS, recordShown, shownSession, type ShownQuestions } from '../lib/questionReports';
 import { fetchBlockedPlayers, isInviteFromBlocked, type BlockedPlayer } from '../lib/playerBlocks';
 import { clearLocalStorageKeepingLoginDevice, loginDeviceField } from '../lib/loginDevice';
 import { loginRetryUntil as retryUntilFromAnswer } from '../lib/loginCountdown';
@@ -1887,6 +1887,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               pool.push({
                 ...c,
                 id: c.id >= 10000 ? c.id : 50000 + c.id,
+                dbId: c.dbId ?? c.id,
                 type: 'SURAH',
                 correctText: JSON.stringify(surahs),
                 verses: c.verses
@@ -1983,6 +1984,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const gen = generateCompletionChallenges(count, { surahs: chosenSurahs });
               const mappedGen = gen.map((g, idx) => ({
                 id: 98000 + idx,
+                sourceKey: g.sourceKey,
                 type: 'COMPLETION',
                 keyword: g.prompt,
                 verseText: g.prompt,
@@ -2015,6 +2017,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const gen = generateCompletionChallenges(count, { juzs: chosenJuzs });
               const mappedGen = gen.map((g, idx) => ({
                 id: 97000 + idx,
+                sourceKey: g.sourceKey,
                 type: 'COMPLETION',
                 keyword: g.prompt,
                 verseText: g.prompt,
@@ -2287,6 +2290,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const generated = generateCompletionChallenges(50);
       return generated.map((c, idx) => ({
         id: 99000 + idx,
+        sourceKey: c.sourceKey,
         type: 'COMPLETION',
         keyword: c.prompt,
         verseText: c.prompt,
@@ -6592,7 +6596,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Count as mistake as requested
     const currentQuestion = currentChallenge;
     if (currentQuestion) {
-      setShownQuestions(prev => recordSkipped(prev, currentQuestion));
       setSessionWrong(prev => prev + 1);
       let rawCorrect = currentQuestion.correctText || "";
       if (!rawCorrect && skillsOptions && Array.isArray(skillsOptions)) {

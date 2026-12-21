@@ -1,6 +1,7 @@
 /**
  * "بلّغ عن خطأ في السؤال" (SQL: supabase/hotfix/22-question-reports.sql).
- *   POST /api/friends?action=report-question { source, questionId, reason, note? }
+ *   POST /api/friends?action=report-question { source, questionId, reason, note?, questionText?, answer? }
+ *     questionText and answer are read only for source 'static' (questions in the app's code)
  *     always with the player's session (requirePlayer): the reporter is the session's player
  *   /api/admin?action=question-reports, behind authenticateAdminRequest (api/admin.ts)
  *     GET  ?status=new|reviewed|dismissed   the list and the number of new reports
@@ -13,6 +14,7 @@ import { requirePlayer } from './playerSession.js';
 import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
 import {
   QUESTION_TEXT_MAX,
+  cleanLine,
   cleanQuestionId,
   cleanQuestionNote,
   cutText,
@@ -37,13 +39,26 @@ export const MSG = {
   failed: 'تعذر تنفيذ الطلب، حاول مرة أخرى',
 } as const;
 
-const textOf = (source: QuestionSource, row: any): string =>
+type TableSource = Exclude<QuestionSource, 'static'>;
+
+const textOf = (source: TableSource, row: any): string =>
   cutText(
     source === 'challenges'
       ? String(row.keyword ?? '').trim()
       : [row.hint_1, row.hint_2].map((h) => String(h ?? '').trim()).filter(Boolean).join(' / '),
     QUESTION_TEXT_MAX
   );
+
+/** The saved text of a question in the database: the database's, never the app's. Null: not there. */
+async function databaseText(source: TableSource, id: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin
+    .from(source)
+    .select(source === 'challenges' ? 'id, keyword' : 'id, hint_1, hint_2')
+    .eq('id', source === 'challenges' ? Number(id) : id)
+    .maybeSingle();
+  if (error) throw new Error('question');
+  return data ? textOf(source, data) : null;
+}
 
 export async function handleQuestionReport(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -58,14 +73,14 @@ export async function handleQuestionReport(req: VercelRequest, res: VercelRespon
     const questionId = cleanQuestionId(source, req.body?.questionId);
     if (!questionId) return res.status(404).json({ error: MSG.notFound });
 
-    // The saved text is the database's, never the app's.
-    const { data: question, error: questionErr } = await supabaseAdmin
-      .from(source as QuestionSource)
-      .select(source === 'challenges' ? 'id, keyword' : 'id, hint_1, hint_2')
-      .eq('id', source === 'challenges' ? Number(questionId) : questionId)
-      .maybeSingle();
-    if (questionErr) throw new Error('question');
-    if (!question) return res.status(404).json({ error: MSG.notFound });
+    // A static question is not in the database: its text and answer come from the player's device,
+    // cleaned and cut, and are only ever shown to the admins as text.
+    const isStatic = source === 'static';
+    const text = isStatic
+      ? cleanLine(req.body?.questionText, QUESTION_TEXT_MAX)
+      : await databaseText(source as TableSource, questionId);
+    if (text === null) return res.status(404).json({ error: MSG.notFound });
+    const answer = isStatic ? cleanLine(req.body?.answer, QUESTION_TEXT_MAX) : null;
 
     const since = new Date(Date.now() - DAY_MS).toISOString();
     const { data: recent, error: recentErr } = await supabaseAdmin
@@ -85,7 +100,8 @@ export async function handleQuestionReport(req: VercelRequest, res: VercelRespon
       reporter_id: me,
       question_id: questionId,
       question_source: source,
-      question_text: textOf(source, question),
+      question_text: text,
+      question_answer: answer,
       reason,
       note,
     });
@@ -117,7 +133,7 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
       const status = STATUSES.includes(String(req.query?.status)) ? String(req.query.status) : null;
       let query = supabaseAdmin
         .from('question_reports')
-        .select('id, reporter_id, question_id, question_source, question_text, reason, note, status, created_at, reviewed_at');
+        .select('id, reporter_id, question_id, question_source, question_text, question_answer, reason, note, status, created_at, reviewed_at');
       if (status) query = query.eq('status', status);
       const { data, error } = await query.order('created_at', { ascending: false }).limit(QUESTION_REPORTS_LIST_LIMIT);
       if (error) throw new Error('list');
@@ -148,6 +164,8 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
             source: r.question_source,
             questionId: r.question_id,
             questionText: r.question_text ?? '',
+            // Static questions only: there is no row to open.
+            answer: r.question_answer ?? null,
             place: !question ? '' : isChallenge ? questionPlace(question) : String(question.category ?? ''),
             question,
             reason: r.reason,
