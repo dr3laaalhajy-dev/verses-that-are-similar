@@ -166,7 +166,8 @@ export async function ayahCardFile(data: AyahCardData): Promise<File> {
 export async function shareOrDownload(file: File): Promise<'shared' | 'cancelled' | 'downloaded'> {
   if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: 'آية اليوم' });
+      // The picture alone: with a title, "copy" in the share sheet can give two things to paste.
+      await navigator.share({ files: [file] });
       return 'shared';
     } catch (err: any) {
       if (err?.name === 'AbortError') return 'cancelled';

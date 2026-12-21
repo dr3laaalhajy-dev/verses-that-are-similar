@@ -200,8 +200,9 @@ const DailyAyah: React.FC = () => {
           text: shareText,
           url: window.location.href,
         });
-      } catch (err) {
-        handleCopy();
+      } catch (err: any) {
+        // Closing the share sheet must not replace what was just copied from it.
+        if (err?.name !== 'AbortError') handleCopy();
       }
     } else {
       handleCopy();

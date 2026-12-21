@@ -91,10 +91,14 @@ describe('sharing', () => {
     let shared: any;
     const clicked = device({ canShare: () => true, share: async (d: any) => { shared = d; } });
     assert.equal(await shareOrDownload(file), 'shared');
-    assert.deepEqual(shared.files, [file]);
+    assert.deepEqual(shared, { files: [file] }, 'one thing only, so that a copy pastes once');
     device({ canShare: () => true, share: refuse('AbortError') });
     assert.equal(await shareOrDownload(file), 'cancelled');
     assert.deepEqual(clicked, []);
+  });
+
+  test('closing the text share sheet does not copy the verse again', () => {
+    assert.match(read('src/components/DailyAyah.tsx'), /if \(err\?\.name !== 'AbortError'\) handleCopy\(\);/);
   });
 
   test('a download when files cannot be shared, or the share is refused', async (t) => {
