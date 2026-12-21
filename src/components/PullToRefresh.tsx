@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RotateCw } from 'lucide-react';
+import { isPageLocked } from '../lib/pageLock';
 
 interface PullToRefreshProps {
   children: React.ReactNode;
@@ -27,7 +28,8 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({ children, onRefres
     const handleTouchStart = (e: TouchEvent) => {
       // Only allow pull to refresh when scrolled at the very top
       const scrollTop = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
-      if (scrollTop <= 5 && !isRefreshingRef.current) {
+      // Nor from inside a window over the page.
+      if (scrollTop <= 5 && !isRefreshingRef.current && !isPageLocked()) {
         touchStartY.current = e.touches[0].clientY;
         isPulling.current = true;
       } else {

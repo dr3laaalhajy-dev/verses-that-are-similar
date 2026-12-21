@@ -10,18 +10,16 @@ const app = read('src/App.tsx');
 function run(pages: string[]) {
   const body = app.match(/useLayoutEffect\(\(\) => \{([\s\S]*?)\n  \}, \[page\]\);/)?.[1];
   assert.ok(body, 'the effect depends on the page only');
-  const calls: any[] = [];
-  const effect = new Function('page', 'shownPage', 'window', body);
+  const calls: string[] = [];
+  const effect = new Function('page', 'shownPage', 'scrollPageToTop', body);
   const shownPage = { current: pages[0] };
-  for (const page of pages) effect(page, shownPage, { scrollTo: (o: any) => calls.push(o) });
+  for (const page of pages) effect(page, shownPage, () => calls.push(page));
   return calls;
 }
 
 test('each page change goes to the top at once, without an animation', () => {
-  assert.deepEqual(run(['home', 'settings', 'challenges']), [
-    { top: 0, behavior: 'instant' },
-    { top: 0, behavior: 'instant' },
-  ]);
+  assert.deepEqual(run(['home', 'settings', 'challenges']), ['settings', 'challenges']);
+  assert.match(read('src/lib/pageLock.ts'), /setY: \(top\) => window\.scrollTo\(\{ top, behavior: 'instant' \}\)/);
 });
 
 test('the first page and the same page again do not move', () => {

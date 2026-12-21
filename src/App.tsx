@@ -6,6 +6,7 @@ import { GlobalOverlays, AppDialogHost } from './components/common';
 import AdminDashboard from './components/Admin/AdminDashboard';
 import { canUseSavedAdminToken } from './lib/adminAccess';
 import { useRouter } from './services/router';
+import { scrollPageToTop, watchWindows } from './lib/pageLock';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 function AppContent() {
@@ -14,14 +15,17 @@ function AppContent() {
 
   // Every page starts at its top. The window is what scrolls, so it would keep the place of the page
   // before. `showScores` is the leaderboard, a page without a view of its own. Not on the first
-  // page: a reload keeps its place, as does the browser's own back button.
+  // page: a reload keeps its place.
   const page = app.showScores ? 'scores' : app.view;
   const shownPage = useRef(page);
   useLayoutEffect(() => {
     if (shownPage.current === page) return;
     shownPage.current = page;
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    scrollPageToTop();
   }, [page]);
+
+  // The page behind an open window does not scroll.
+  useEffect(() => watchWindows(), []);
 
   // Requirement 2 & 3: Notification Action Listeners (Push & Local) with router.push direct navigation
   useEffect(() => {

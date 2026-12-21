@@ -59,6 +59,26 @@
     -webkit-overflow-scrolling: touch;
   }
 
+  /* The page behind an open window (src/lib/pageLock.ts). */
+  html[data-page-locked] {
+    overflow: hidden !important;
+  }
+  html[data-page-locked='gutter'] {
+    scrollbar-gutter: stable;
+  }
+  /* Never on body: it does not stop the page, and the sticky bar jumps away. */
+  body {
+    overflow-x: clip !important;
+    overflow-y: visible !important;
+  }
+  /* A window at the end of its own scroll does not pass it on. */
+  .fixed.inset-0,
+  .fixed.inset-0 :is(.overflow-y-auto, .overflow-auto, .overflow-y-scroll),
+  [data-page-lock],
+  [data-page-lock] :is(.overflow-y-auto, .overflow-auto, .overflow-y-scroll) {
+    overscroll-behavior: contain;
+  }
+
   html[data-font-size='small'] {
     font-size: 14.5px;
   }
