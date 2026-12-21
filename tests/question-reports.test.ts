@@ -17,7 +17,8 @@ import {
   reportableWhoAmI, shownSession,
 } from '../src/lib/questionReports.ts';
 import { questionPlace } from '../api/_lib/questionReportRules.ts';
-import { QuestionReportButton, QuestionReportForm } from '../src/components/challenge/QuestionReport.tsx';
+import { reportablePlayers } from '../src/lib/playerBlocks.ts';
+import { QuestionReportButton, QuestionReportForm, ReportSteps } from '../src/components/challenge/QuestionReport.tsx';
 import { QuestionReportCard } from '../src/components/Admin/QuestionReportsPanel.tsx';
 import { resolveActivityNavigationTarget } from '../src/lib/adminActivityNavigation.ts';
 import { defaultChallenges } from '../src/data/defaultChallenges.ts';
@@ -375,7 +376,30 @@ describe('the screens', () => {
 
   test('the icon is hidden when nothing can be reported', () => {
     assert.equal(renderToStaticMarkup(React.createElement(QuestionReportButton, { questions: [] })), '');
-    assert.match(renderToStaticMarkup(React.createElement(QuestionReportButton, { questions })), /aria-label="بلّغ عن خطأ في السؤال"/);
+    assert.match(renderToStaticMarkup(React.createElement(QuestionReportButton, { questions })), /<button[^>]*bg-\[#b91c1c\][^>]*>[\s\S]*<span>إبلاغ<\/span>/);
+    assert.match(renderToStaticMarkup(React.createElement(QuestionReportButton, { questions: [], players: [{ id: 2, name: 'Bob' }] })), /إبلاغ/);
+  });
+
+  test('a room asks "player or question"; without players the question form opens at once', () => {
+    const steps = (props: any) => renderToStaticMarkup(React.createElement(ReportSteps, { onClose: () => {}, questions, players: [], ...props }));
+    const players = [{ id: 2, name: 'Bob', username: 'bob' }, { id: 3, name: 'Carol', username: 'carol' }];
+    const both = steps({ players });
+    assert.match(both, /إبلاغ عن لاعب[\s\S]*إبلاغ عن سؤال/);
+    assert.ok(!both.includes('data-question-report-form'));
+    assert.match(steps({}), /data-question-report-form/);
+    assert.match(steps({ players, questions: [] }), /data-report-player="2"[\s\S]*Bob[\s\S]*data-report-player="3"/);
+  });
+
+  test('the listed players: the others of this room only, once each', () => {
+    const room = [{ id: 1, name: 'Alice', username: 'alice' }, { id: 2, name: 'Bob', username: 'bob' }, { id: 2, name: 'Bob' }, { id: 'x', name: 'Guest' }, null];
+    assert.deepEqual(reportablePlayers(room, { id: '1' }).map((p) => p.id), [2]);
+    assert.deepEqual(reportablePlayers(room, { username: 'Alice' }).map((p) => p.id), [2]);
+    assert.deepEqual(reportablePlayers(room, { id: 53, username: 'alice' }).map((p) => p.id), [2], 'stale id');
+    assert.deepEqual(reportablePlayers(undefined, { id: 1 }), []);
+    const page = read('src/pages/GroupGameResultsPage.tsx');
+    assert.match(page, /reportablePlayers\(room\?\.participants,/);
+    assert.match(page, /players=\{otherPlayers\}/);
+    assert.match(page, /reportPlayers=\{otherPlayers\}/);
   });
 
   test('the sheet: list, 4 reasons, optional note with a 300 counter, send disabled at first', () => {

@@ -15,6 +15,7 @@ import { roomQuestionsAllowRewards } from '../../api/_lib/roomRanking';
 import { GroupGuideButton } from '../components/GroupGuideModal';
 import { QuestionReportButton } from '../components/challenge/QuestionReport';
 import { reportableShown, shownSession } from '../lib/questionReports';
+import { reportablePlayers } from '../lib/playerBlocks';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
 
 export interface GroupGameResultsPageProps {
@@ -42,6 +43,9 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
   const app = useApp();
 
   // Order of the server (saved rank), the same shared rule for the rest (src/lib/roomResults.ts)
+  /** The players who were in this room, for "إبلاغ". */
+  const otherPlayers = reportablePlayers(room?.participants, { id: app?.playerId, username: playerUsername, name: playerName });
+
   const sortedPlayers = React.useMemo(() => {
     return sortRoomResultPlayers((room?.participants || [])
       .map((p: any) => {
@@ -339,6 +343,7 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
               name: p.name || p.username || 'لاعب'
             }))}
             category={room.categoryFilter || room.category || 'الصحابة'}
+            reportPlayers={otherPlayers}
             categoriesConfig={Array.isArray(room.surahFilters) && room.surahFilters.length > 0 && room.surahFilters[0]?.category ? room.surahFilters : (room.categories_config || undefined)}
             totalRounds={room.questionCount || 10}
             onExit={() => {
@@ -371,7 +376,10 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
               sub="ترتيب المتسابقين والنقاط والمكافآت المكتسبة"
             >
               <div className="flex items-center gap-2 shrink-0">
-                <QuestionReportButton questions={reportableShown(app.shownQuestions, shownSession('normal', room?.id))} />
+                <QuestionReportButton
+                  questions={reportableShown(app.shownQuestions, shownSession('normal', room?.id))}
+                  players={otherPlayers}
+                />
                 <GroupGuideButton />
               </div>
             </HubHeader>

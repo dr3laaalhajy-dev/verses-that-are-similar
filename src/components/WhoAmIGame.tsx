@@ -71,6 +71,8 @@ export interface WhoAmIGameProps {
   onWithdraw?: () => void;
   /** The room's latest reaction (rooms.lastReaction), for the reactions button in the bottom bar. */
   incomingReaction?: any;
+  /** The other players (players.id), for "إبلاغ" on the results. */
+  reportPlayers?: Array<{ id: number; name: string; username: string }>;
 }
 
 export default function WhoAmIGame({
@@ -89,6 +91,7 @@ export default function WhoAmIGame({
   onCancelRoom,
   onWithdraw,
   incomingReaction,
+  reportPlayers,
 }: WhoAmIGameProps) {
   const [rounds, setRounds] = useState<any[]>([]);
   const [answers, setAnswers] = useState<any[]>([]);
@@ -675,7 +678,7 @@ export default function WhoAmIGame({
           players={scores.map((p) => ({ ...p, correctCount: p.correct }))}
           questionCount={playedRounds || totalForUi}
           isMe={(p: any) => String(p.id) === String(currentUser.id)}
-          headerAction={<QuestionReportButton questions={reportableWhoAmI(rounds, shownQuestionsRef.current)} />}
+          headerAction={<QuestionReportButton questions={reportableWhoAmI(rounds, shownQuestionsRef.current)} players={reportPlayers} />}
         >
           {onExit && (
             <div className="flex flex-col items-center gap-3 w-full max-w-md mx-auto">
