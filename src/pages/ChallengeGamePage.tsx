@@ -601,7 +601,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
       );
     }
 
-    if (skillsType === 'audio' && !systemSettings.hideAudioChallenge && challengeMode !== 'daily') {
+    if (skillsType === 'audio' && (isMultiplayer || !systemSettings.hideAudioChallenge) && challengeMode !== 'daily') {
       return (
         <AudioChallengeUI
           targetVerses={targetVerses}

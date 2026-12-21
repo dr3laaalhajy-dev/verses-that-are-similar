@@ -489,7 +489,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (saved) {
         const parsed = JSON.parse(saved);
         return {
-          hideAudioChallenge: parsed.hideAudioChallenge !== undefined ? !!parsed.hideAudioChallenge : true,
+          hideAudioChallenge: !!parsed.hideAudioChallenge,
           hideCompletionChallenge: !!parsed.hideCompletionChallenge,
           hideSurahChallenge: !!parsed.hideSurahChallenge,
           hideIslamicVideos: !!parsed.hideIslamicVideos,
@@ -498,7 +498,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     } catch { }
     return {
-      hideAudioChallenge: true, // Hidden by founder default
+      hideAudioChallenge: false, // Visible until the founder hides it (admin dashboard)
       hideCompletionChallenge: false,
       hideSurahChallenge: false,
       hideIslamicVideos: false,
@@ -524,6 +524,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         try {
           localStorage.setItem('cached_system_settings', JSON.stringify(newSettings));
         } catch { }
+        return newSettings;
       }
     } catch (e) {
       console.warn('Failed to fetch settings (offline fallback active):', e);
@@ -1802,6 +1803,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const handleStartSkillsSession = async (count: number, chosenJuzs?: number[], chosenSurahs?: string[]) => {
+    // The founder may have hidden audio since the app opened: the effect on hideAudioChallenge
+    // then shows the message and goes back to the challenges.
+    if (skillsType === 'audio' && (await fetchSettings())?.hideAudioChallenge) return;
     setQuestionsCount(count);
     setSessionCorrect(0);
     setSessionScore(0);
@@ -2517,7 +2521,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   /**
    * Centralized point awarding function - strictly +1 point per correct answer across all challenges.
    */
-  const addPoint = useCallback((metadata?: { challengeId?: number; roomId?: string; points?: number }) => {
+  const addPoint = useCallback((metadata?: { challengeId?: number; roomId?: string; points?: number; mode?: string }) => {
     let nextVal = 0;
     const pts = metadata?.points ?? 1;
     setTotalPoints(prev => {
@@ -2540,11 +2544,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // In a room only the points are sent: roomId made the server expect a room score update
           // (playerId + score) and answer 400, and a challengeId would add a cup per question.
           // Room scores and cups are handled by /api/1v1.
-          challengeId: metadata?.roomId ? undefined : metadata?.challengeId
+          challengeId: metadata?.roomId ? undefined : metadata?.challengeId,
+          mode: metadata?.mode
         })
       })
       .then(res => res.json())
       .then(data => {
+        if (data?.code === 'AUDIO_CHALLENGE_HIDDEN') {
+          // Hidden by the founder during this session: take the point back and re-read the settings
+          // (a solo session then closes, see the effect on hideAudioChallenge).
+          setTotalPoints(prev => {
+            const back = Math.max(0, prev - pts);
+            try { localStorage.setItem('quran_total_points', String(back)); } catch { }
+            return back;
+          });
+          fetchSettings();
+          return;
+        }
         const p = data?.player || data?.user || data;
         if (p && typeof p.points === 'number') {
           setTotalPoints(p.points);
@@ -2557,7 +2573,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     return nextVal;
-  }, [playerUsername, playerName]);
+  }, [playerUsername, playerName, fetchSettings]);
 
   // A solo win never touches the streak: only the daily challenge does (incrementStreak).
   const updateStatsAfterWin = useCallback(() => {
@@ -6026,6 +6042,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem('quran_incomplete_challenge', JSON.stringify(info));
   };
 
+  // Audio hidden while a solo audio session (or its setup) is open: close it calmly. A room in play
+  // goes on, the server just gives its audio questions no points.
+  useEffect(() => {
+    if (!systemSettings.hideAudioChallenge || skillsType !== 'audio' || room?.id) return;
+    if (challengeMode === 'daily' || !['challenge', 'speed_challenge', 'skills_count_selection'].includes(view)) return;
+    stopListening();
+    resetTranscript();
+    setSkillsType(null);
+    toast.info('هذا التحدي غير متاح حالياً');
+    setView('challenges');
+  }, [systemSettings.hideAudioChallenge, skillsType, room?.id, challengeMode, view, stopListening, resetTranscript, setView]);
+
   const handleStartNormal = () => {
     setChallengeMode('normal');
     setView('list'); // Show all challenges to pick from
@@ -6214,7 +6242,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setScore(prev => prev + 1);
 
           // توحيد منح النقاط: نقطة واحدة فقط (+1) عبر الدالة المركزية
-          addPoint({ challengeId: currentQuestion?.id, roomId: room?.id });
+          addPoint({ challengeId: currentQuestion?.id, roomId: room?.id, mode: 'complete' });
         }
 
         setSessionMistakes(prev => [...prev, {
@@ -6445,7 +6473,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Update player's active score state immediately
     if (questionScore > 0) {
-      addPoint({ challengeId: currentQuestion?.id, roomId: room?.id, points: questionScore });
+      addPoint({ challengeId: currentQuestion?.id, roomId: room?.id, points: questionScore, mode: 'surah' });
     }
     setSessionScore(prev => prev + questionScore);
     setScore(prev => prev + questionScore);
@@ -7290,6 +7318,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         cups: 0,
         totalCups: newCupsCount,
         challengeId: currentChallenge?.id,
+        mode: challengeMode === 'daily' ? 'complete' : (skillsType || undefined),
         roomId: room?.id,
         score: totalPoints,
         seerahCompleted: (getActiveAchievement() === 'seerah'),
@@ -7552,7 +7581,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       // Room: no points for a question during which the page stayed hidden too long.
       if (!isAwayThisQuestion()) {
-        addPoint({ challengeId: currentChallenge?.id, roomId: room?.id });
+        addPoint({ challengeId: currentChallenge?.id, roomId: room?.id, mode: 'audio' });
         setScore(prev => prev + 1);
       }
     }
