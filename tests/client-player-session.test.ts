@@ -255,6 +255,37 @@ describe('installApiFetch', () => {
     assert.equal(ended, 0);
   });
 
+  it('signed-in player without a token: 401 SESSION_INVALID ends the session', async () => {
+    const s = new MemoryStorage();
+    s.setItem('quran_player_id', '42');
+    const ended: string[] = [];
+    const { target, calls } = fakeTarget(() => jsonResponse(401, { code: 'SESSION_INVALID' }));
+    installApiFetch(target, { storage: s, onSessionEnded: (c) => ended.push(c) });
+    const res = await target.fetch('/api/player-score');
+    await flush();
+    assert.equal(authOf(calls[0].init), null);
+    assert.equal(res.status, 401);
+    assert.deepEqual(ended, ['SESSION_INVALID']);
+  });
+
+  it('signed-in player without a token: other answers and admin requests never end the session', async () => {
+    const s = new MemoryStorage();
+    s.setItem('quran_unique_player_id', 'p-1');
+    let ended = 0;
+    let next: Response = jsonResponse(200, {});
+    const { target } = fakeTarget(() => next);
+    installApiFetch(target, { storage: s, onSessionEnded: () => ended++ });
+    await target.fetch('/api/player-score');
+    next = jsonResponse(401, { message: 'Invalid token' });
+    await target.fetch('/api/player-score');
+    next = jsonResponse(401, { code: 'SESSION_REPLACED' });
+    await target.fetch('/api/player-score');
+    next = jsonResponse(401, { code: 'SESSION_INVALID' });
+    await target.fetch('/api/admin?action=reports', { headers: { Authorization: 'Bearer admin-token' } });
+    await flush();
+    assert.equal(ended, 0);
+  });
+
   for (const code of ['SESSION_REPLACED', 'SESSION_INVALID'] as const) {
     it(`401 ${code} with a token ends the session, and the caller can still read the body`, async () => {
       const s = new MemoryStorage();

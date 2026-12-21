@@ -8,7 +8,9 @@
  * - 401 { code: 'SESSION_REPLACED' | 'SESSION_INVALID' } on a request that carried the player token
  *   ends the session on this device: local data is cleared and the app returns to /login, where a
  *   message is shown once.
- * - Players from the old app version have no token: nothing is sent and nothing ends their session.
+ * - Players from the old app version have no token: nothing is sent. If the server refuses such a
+ *   player (401 SESSION_INVALID, once REQUIRE_PLAYER_TOKEN is on) while a player is signed in on
+ *   this device, the session ends too, so they sign in again and receive a token.
  * - The token is never written to the console, never put in a URL, never stored anywhere else.
  */
 
@@ -293,6 +295,21 @@ export async function readSessionEndCode(res: Response): Promise<SessionEndCode 
 // fetch wrapper for /api/*
 // ---------------------------------------------------------------------------
 
+/** localStorage keys that mean a player is signed in on this device (set by AppContext). */
+export const SIGNED_IN_PLAYER_KEYS = ['quran_player_id', 'quran_unique_player_id'] as const;
+
+/** True when a player is signed in on this device (whether or not a token is stored). */
+export function hasSignedInPlayer(storage: StorageLike | null = defaultLocal()): boolean {
+  try {
+    return SIGNED_IN_PLAYER_KEYS.some((key) => {
+      const value = storage?.getItem(key);
+      return typeof value === 'string' && value.trim() !== '';
+    });
+  } catch {
+    return false;
+  }
+}
+
 /** Relative "/api/..." path for an app API URL, or null for anything else (other sites, assets). */
 export function apiPathOf(url: string, currentOrigin?: string): string | null {
   if (typeof url !== 'string') return null;
@@ -330,7 +347,8 @@ export interface InstallApiFetchOptions {
  * Wraps target.fetch once:
  *  - native app: "/api/..." goes to the production server (was in main.tsx before);
  *  - adds the player token to /api/* requests;
- *  - ends the session on 401 SESSION_REPLACED / SESSION_INVALID for requests that carried it.
+ *  - ends the session on 401 SESSION_REPLACED / SESSION_INVALID for requests that carried it,
+ *    and on 401 SESSION_INVALID for a signed-in player who has no token yet.
  */
 export function installApiFetch(target: any, options: InstallApiFetchOptions = {}): void {
   if (!target || typeof target.fetch !== 'function' || target.__matinApiFetchInstalled) return;
@@ -350,12 +368,20 @@ export function installApiFetch(target: any, options: InstallApiFetchOptions = {
     const { init: authInit, attached } = withPlayerAuthorization(init, getPlayerToken(storage));
     const finalUrl = url.startsWith('/api/') && isNative() ? `${NATIVE_API_ORIGIN}${url}` : input;
 
+    // A signed-in player without a token (signed in before tokens existed): if the server refuses
+    // the request for lack of a session, end the session so the player signs in again.
+    // A request that set its own Authorization header (admin token) never does this.
+    const callerSetAuth = new Headers(init?.headers ?? undefined).has('authorization');
+    const tokenless = !attached && !callerSetAuth && hasSignedInPlayer(storage);
+
     const promise: Promise<Response> = originalFetch(finalUrl, authInit);
-    if (!attached) return promise;
+    if (!attached && !tokenless) return promise;
     return promise.then((res: Response) => {
       if (res && res.status === 401) {
         readSessionEndCode(res).then((code) => {
-          if (code) onSessionEnded(code);
+          if (!code) return;
+          if (attached) onSessionEnded(code);
+          else if (code === 'SESSION_INVALID') onSessionEnded(code);
         });
       }
       return res;
