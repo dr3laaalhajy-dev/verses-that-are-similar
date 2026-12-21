@@ -13,6 +13,7 @@ import { createSerialQueue, isQuestionTimeUp, postWithRetry, startRoomResync, RO
 import { clearPlayerSession, hasPlayerToken, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
 import { NOT_ADMIN, clearStoredAdminSession, fetchPlayerAdminStatus, isPlayerAdminToken, readTokenClaims, type PlayerAdminStatus } from '../lib/adminAccess';
 import { ADMIN_SESSION_ENDED_MESSAGE, installAdminSessionGuard } from '../lib/adminSessionGuard';
+import { NO_SHOWN_QUESTIONS, recordShown, recordSkipped, shownSession, type ShownQuestions } from '../lib/questionReports';
 import { fetchBlockedPlayers, isInviteFromBlocked, type BlockedPlayer } from '../lib/playerBlocks';
 import { clearLocalStorageKeepingLoginDevice, loginDeviceField } from '../lib/loginDevice';
 import { loginRetryUntil as retryUntilFromAnswer } from '../lib/loginCountdown';
@@ -2343,6 +2344,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (challenges.length === 0) return null;
     return challenges[currentChallengeIndex];
   }, [view, challenges, room?.challenges, challengeMode, dailyChallengeIndex, dailyChallengeOffset, currentChallengeIndex, completionChallenges]);
+
+  // The questions really displayed in this game, for the report list on the results screens.
+  const [shownQuestions, setShownQuestions] = useState<ShownQuestions>(NO_SHOWN_QUESTIONS);
+  const challengeOpenRef = useRef(false);
+  useEffect(() => {
+    if (view !== 'challenge') {
+      challengeOpenRef.current = false;
+      return;
+    }
+    if (!currentChallenge || (challengeMode === 'daily' && dailyCompleted)) return;
+    const opened = !challengeOpenRef.current;
+    challengeOpenRef.current = true;
+    setShownQuestions(prev => recordShown(prev, shownSession(challengeMode, room?.id), currentChallenge, opened));
+  }, [view, currentChallenge, challengeMode, dailyCompleted, room?.id]);
 
   const KEYWORD = currentChallenge?.verseText || currentChallenge?.text || currentChallenge?.keyword || '';
 
@@ -6577,6 +6592,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Count as mistake as requested
     const currentQuestion = currentChallenge;
     if (currentQuestion) {
+      setShownQuestions(prev => recordSkipped(prev, currentQuestion));
       setSessionWrong(prev => prev + 1);
       let rawCorrect = currentQuestion.correctText || "";
       if (!rawCorrect && skillsOptions && Array.isArray(skillsOptions)) {
@@ -7811,7 +7827,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     dailyStreak: streak, setDailyStreak: setStreak,
     timeLeft, setTimeLeft,
     challengeMode, setChallengeMode,
-    dailyChallengeOffset, setDailyChallengeOffset, dailyChallengeIndex, stayOnDailyDone,
+    dailyChallengeOffset, setDailyChallengeOffset, shownQuestions, stayOnDailyDone,
     handleStartDaily,
     handleStartDailyChallenge,
     incrementStreak,

@@ -291,7 +291,7 @@ export default function WhoAmIGame({
       .single()
       .then(({ data, error }) => {
         if (error) console.error('[WhoAmIGame] Error loading question:', error);
-        if (data?.id) shownQuestionsRef.current.set(String(data.id), data);
+        if (data?.id && !isRoomCompleted) shownQuestionsRef.current.set(String(data.id), data);
         setQuestion(data);
       });
     setInput('');

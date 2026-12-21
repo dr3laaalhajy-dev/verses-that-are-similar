@@ -13,7 +13,8 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  dailyPlayedQuestions, questionOptionLabel, reportQuestion, reportableChallenges, reportableWhoAmI, soloPlayedQuestions,
+  NO_SHOWN_QUESTIONS, questionOptionLabel, recordShown, recordSkipped, reportQuestion, reportableChallenges, reportableShown,
+  reportableWhoAmI, shownSession,
 } from '../src/lib/questionReports.ts';
 import { questionPlace } from '../api/_lib/questionReportRules.ts';
 import { QuestionReportButton, QuestionReportForm } from '../src/components/challenge/QuestionReport.tsx';
@@ -295,28 +296,57 @@ describe('the questions of the finished game', () => {
     assert.deepEqual(list[0], { source: 'challenges', questionId: '1', text: 'س1', place: 'سورة البقرة، آية 5' });
   });
 
-  test('solo: the reviewed questions, then the rest of the session; never the whole bank', () => {
-    const ids = (l: any[]) => reportableChallenges(l).map((x) => x.questionId);
-    assert.deepEqual(ids(soloPlayedQuestions([{ challenge: q(2) }], [q(1), q(2)])), ['2', '1']);
-    assert.deepEqual(ids(soloPlayedQuestions([{ challenge: q(2) }], Array.from({ length: 51 }, (_, i) => q(i + 1)))), ['2']);
+  const play = (session: string, ids: number[], from = NO_SHOWN_QUESTIONS) =>
+    ids.reduce((s, id, i) => recordShown(s, session, q(id), i === 0), from);
+  const ids = (s: typeof NO_SHOWN_QUESTIONS, session: string) => reportableShown(s, session).map((x) => x.questionId);
+
+  test('the list holds only the questions shown in this session, not the rest of the bank or the room', () => {
+    const bank = Array.from({ length: 40 }, (_, i) => q(i + 1));
+    // A session of the 40, ended after three questions.
+    const shown = [bank[4], bank[17], bank[2]].reduce((s, x, i) => recordShown(s, 'solo', x, i === 0), NO_SHOWN_QUESTIONS);
+    assert.deepEqual(ids(shown, 'solo'), ['5', '18', '3']);
+    assert.deepEqual(ids(NO_SHOWN_QUESTIONS, 'solo'), []);
+    assert.deepEqual(ids(shown, 'daily'), []);
+    assert.deepEqual(ids(shown, 'room:7'), []);
   });
 
-  test('daily: today, and the replacements after wrong answers', () => {
-    const pool = [q(1), q(2), q(3), q(4)];
-    const ids = (i: number, o: number) => dailyPlayedQuestions(pool, i, o).map((x) => x.id);
-    assert.deepEqual(ids(2, 0), [3]);
-    assert.deepEqual(ids(3, 1), [1, 4]);
-    assert.deepEqual(ids(0, 9).length, 4);
-    assert.deepEqual(dailyPlayedQuestions([], 0, 0), []);
+  test('a skipped question is not listed; showing the same question again adds nothing', () => {
+    let s = play('solo', [1, 2, 3]);
+    s = recordSkipped(s, q(2));
+    assert.deepEqual(ids(s, 'solo'), ['1', '3']);
+    assert.equal(recordShown(s, 'solo', q(3), false), s);
   });
 
-  test('"من أنا؟": revealed rounds in order; a round this device did not load has its number', () => {
+  test('a new game starts empty; coming back to the same room keeps its questions', () => {
+    assert.deepEqual(ids(play('solo', [8, 9], play('solo', [1, 2])), 'solo'), ['8', '9']);
+    assert.deepEqual(ids(play('daily', [4], play('solo', [1, 2])), 'daily'), ['4']);
+    assert.deepEqual(ids(play('room:7', [3], play('room:7', [1, 2])), 'room:7'), ['1', '2', '3']);
+    assert.deepEqual(ids(play('room:8', [3], play('room:7', [1, 2])), 'room:8'), ['3']);
+    assert.equal(shownSession('daily', 7), 'daily');
+    assert.equal(shownSession('normal', 7), 'room:7');
+    assert.equal(shownSession('normal', null), 'solo');
+  });
+
+  test('the results screens take the list from the shown questions only, without a request', () => {
+    const router = read('src/routes/AppRouter.tsx');
+    assert.match(router, /reportQuestions=\{reportableShown\(app\.shownQuestions, 'solo'\)\}/);
+    assert.match(router, /questions=\{reportableShown\(app\.shownQuestions, 'daily'\)\}/);
+    assert.match(read('src/pages/GroupGameResultsPage.tsx'), /questions=\{reportableShown\(app\.shownQuestions, shownSession\('normal', room\?\.id\)\)\}/);
+    const ctx = read('src/contexts/AppContext.tsx');
+    // Written in one place, only while the challenge screen is open.
+    assert.equal((ctx.match(/recordShown\(prev/g) || []).length, 1);
+    assert.match(ctx, /if \(view !== 'challenge'\) \{[\s\S]{0,400}recordShown\(prev/);
+    assert.match(ctx, /const handleSkip = [\s\S]{0,400}recordSkipped\(prev, currentQuestion\)/);
+    assert.equal((read('src/components/challenge/QuestionReport.tsx').match(/fetch\(/g) || []).length, 0);
+  });
+
+  test('"من أنا؟": the rounds this device showed, in order; not the ones it missed', () => {
     const other = '22222222-2222-4222-8222-222222222222';
     const list = reportableWhoAmI(
-      [{ round_no: 2, status: 'revealed', question_id: other }, { round_no: 1, status: 'revealed', question_id: WHO_ID }, { round_no: 3, status: 'active', question_id: 'z' }],
-      new Map([[WHO_ID, { hint_1: 'تلميح', category: 'الصحابة' }]])
+      [{ round_no: 2, question_id: other }, { round_no: 1, question_id: WHO_ID }, { round_no: 3, question_id: 'missed' }],
+      new Map([[WHO_ID, { hint_1: 'تلميح', category: 'الصحابة' }], [other, { hint_1: 'ثان' }], ['another-room', { hint_1: 'س' }]])
     );
-    assert.deepEqual(list.map((x) => [x.questionId, x.text, x.place]), [[WHO_ID, 'تلميح', 'الصحابة'], [other, 'السؤال رقم 2', '']]);
+    assert.deepEqual(list.map((x) => [x.questionId, x.text, x.place]), [[WHO_ID, 'تلميح', 'الصحابة'], [other, 'ثان', '']]);
   });
 
   test('short label with the surah; the place of each kind of question', () => {

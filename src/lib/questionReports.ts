@@ -50,40 +50,54 @@ export function reportableChallenges(played: ReadonlyArray<any> | null | undefin
   return [...out.values()];
 }
 
-/** More questions than this in the list: it is the whole bank, not one session. */
-const SESSION_MAX = 50;
-
-/** Solo: the answered questions, then the session's others (recited questions are not in the review). */
-export function soloPlayedQuestions(review: ReadonlyArray<any>, sessionQuestions: ReadonlyArray<any>): any[] {
-  return [
-    ...(review || []).map((m) => m?.challenge),
-    ...((sessionQuestions || []).length <= SESSION_MAX ? sessionQuestions || [] : []),
-  ];
+/**
+ * The questions that were on this player's screen in one game (kept in AppContext, written only
+ * when a question is displayed). The report list is built from this and from nothing else.
+ */
+export interface ShownQuestions {
+  /** 'solo', 'daily' or 'room:<id>'. */
+  session: string;
+  questions: any[];
+  /** Ids of the questions the player skipped: not listed. */
+  skipped: string[];
 }
 
-/** Daily: today's question, and the ones that replaced it after a wrong answer (the last first). */
-export function dailyPlayedQuestions(pool: ReadonlyArray<any>, index: number, offset: number): any[] {
-  if (!pool?.length) return [];
-  const shown = Math.min(offset + 1, pool.length);
-  return Array.from({ length: shown }, (_, i) => pool[(index + offset - i) % pool.length]);
+export const NO_SHOWN_QUESTIONS: ShownQuestions = { session: '', questions: [], skipped: [] };
+
+export function shownSession(challengeMode: unknown, roomId: unknown): string {
+  return challengeMode === 'daily' ? 'daily' : roomId ? `room:${roomId}` : 'solo';
 }
 
-/** "من أنا؟": the revealed rounds; `loaded` holds the questions this device showed. */
-export function reportableWhoAmI(rounds: ReadonlyArray<any>, loaded: ReadonlyMap<string, any>): ReportableQuestion[] {
+/** `opened`: the challenge screen was just opened. That is a new game, except in the same room. */
+export function recordShown(prev: ShownQuestions, session: string, question: any, opened: boolean): ShownQuestions {
+  const isNew = prev.session !== session || (opened && !session.startsWith('room:'));
+  const base = isNew ? { ...NO_SHOWN_QUESTIONS, session } : prev;
+  if (base.questions.some((q) => String(q.id) === String(question.id))) return base;
+  return { ...base, questions: [...base.questions, question] };
+}
+
+export function recordSkipped(prev: ShownQuestions, question: any): ShownQuestions {
+  return { ...prev, skipped: [...prev.skipped, String(question.id)] };
+}
+
+/** The report list of a finished game: what was shown in that session, without the skipped ones. */
+export function reportableShown(shown: ShownQuestions, session: string): ReportableQuestion[] {
+  if (shown.session !== session) return [];
+  return reportableChallenges(shown.questions.filter((q) => !shown.skipped.includes(String(q.id))));
+}
+
+/** "من أنا؟": the rounds whose question was on this device's screen (`shown`), in order. */
+export function reportableWhoAmI(rounds: ReadonlyArray<any>, shown: ReadonlyMap<string, any>): ReportableQuestion[] {
   const out = new Map<string, ReportableQuestion>();
-  const played = (rounds || [])
-    .filter((r) => r?.status === 'revealed' && r.question_id)
-    .sort((a, b) => Number(a.round_no) - Number(b.round_no));
-  for (const r of played) {
+  for (const r of [...(rounds || [])].sort((a, b) => Number(a.round_no) - Number(b.round_no))) {
     const id = String(r.question_id);
-    if (out.has(id)) continue;
-    const q = loaded.get(id);
+    const q = shown.get(id);
+    if (!q || out.has(id)) continue;
     out.set(id, {
       source: 'who_am_i_questions',
       questionId: id,
-      // A round played before this device (re)joined: its number is all the game data holds.
-      text: String(q?.hint_1 || '').trim() || `السؤال رقم ${Number(r.round_no) || out.size + 1}`,
-      place: String(q?.category || '').trim(),
+      text: String(q.hint_1 || '').trim(),
+      place: String(q.category || '').trim(),
     });
   }
   return [...out.values()];
