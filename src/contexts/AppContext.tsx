@@ -100,8 +100,10 @@ export interface ModularRoomSettings {
 import { getPageNumber, juzStartPages, surahStartPages } from '../services/PageRepository';
 import { adhkarData, Dhikr, resolveAdhkarCategoryId } from '../services/AdhkarRepository';
 import { router } from '../services/router';
-import { normalizeArabicText, normalizeSurahName, getSimilarity, convertArabicNumbersToEnglish } from '../utils/arabic';
+import { normalizeArabicText, normalizeSurahName, convertArabicNumbersToEnglish } from '../utils/arabic';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
+import { VoiceRound, type VoiceWordStates } from '../lib/voiceMatcher';
+import { devVoiceLogger } from '../lib/voiceDevLog';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../services/supabase';
 import { joinRoomChannel, sendRoomBroadcast } from '../lib/roomChannel';
@@ -489,7 +491,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (saved) {
         const parsed = JSON.parse(saved);
         return {
-          hideAudioChallenge: parsed.hideAudioChallenge !== undefined ? !!parsed.hideAudioChallenge : true,
+          hideAudioChallenge: !!parsed.hideAudioChallenge,
           hideCompletionChallenge: !!parsed.hideCompletionChallenge,
           hideSurahChallenge: !!parsed.hideSurahChallenge,
           hideIslamicVideos: !!parsed.hideIslamicVideos,
@@ -498,7 +500,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     } catch { }
     return {
-      hideAudioChallenge: true, // Hidden by founder default
+      hideAudioChallenge: false, // Visible until the founder hides it (admin dashboard)
       hideCompletionChallenge: false,
       hideSurahChallenge: false,
       hideIslamicVideos: false,
@@ -524,6 +526,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         try {
           localStorage.setItem('cached_system_settings', JSON.stringify(newSettings));
         } catch { }
+        return newSettings;
       }
     } catch (e) {
       console.warn('Failed to fetch settings (offline fallback active):', e);
@@ -1802,6 +1805,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const handleStartSkillsSession = async (count: number, chosenJuzs?: number[], chosenSurahs?: string[]) => {
+    // The founder may have hidden audio since the app opened: the effect on hideAudioChallenge
+    // then shows the message and goes back to the challenges.
+    if (skillsType === 'audio' && (await fetchSettings())?.hideAudioChallenge) return;
     setQuestionsCount(count);
     setSessionCorrect(0);
     setSessionScore(0);
@@ -2324,7 +2330,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [dailyChallengeOffset, setDailyChallengeOffset] = useState<number>(0);
   const [allTargetVerses, setAllTargetVerses] = useState<Verse[]>([]);
   const [matchedIds, setMatchedIds] = useState<Set<string>>(new Set());
-  const [wordStates, setWordStates] = useState<Record<string, Record<number, 'correct' | 'skipped'>>>({});
+  const [wordStates, setWordStates] = useState<VoiceWordStates>({});
   const [score, setScore] = useState(0);
   const [showScores, setShowScores] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -2334,7 +2340,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const { width, height } = useWindowSize();
 
-  const { isListening, transcript, startListening, stopListening, resetTranscript, hasRecognition } = useSpeechRecognition();
+  const { isListening, speech, speechResets, startListening, stopListening, resetTranscript, hasRecognition } = useSpeechRecognition((reason) => {
+    toast.error(reason === 'denied' ? 'لم يُسمح باستخدام المايك' : 'التعرّف على الصوت غير متاح على هذا الجهاز');
+  });
 
   const currentChallenge = useMemo(() => {
     if (view === 'group_game') {
@@ -2517,7 +2525,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   /**
    * Centralized point awarding function - strictly +1 point per correct answer across all challenges.
    */
-  const addPoint = useCallback((metadata?: { challengeId?: number; roomId?: string; points?: number }) => {
+  const addPoint = useCallback((metadata?: { challengeId?: number; roomId?: string; points?: number; mode?: string }) => {
     let nextVal = 0;
     const pts = metadata?.points ?? 1;
     setTotalPoints(prev => {
@@ -2540,11 +2548,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // In a room only the points are sent: roomId made the server expect a room score update
           // (playerId + score) and answer 400, and a challengeId would add a cup per question.
           // Room scores and cups are handled by /api/1v1.
-          challengeId: metadata?.roomId ? undefined : metadata?.challengeId
+          challengeId: metadata?.roomId ? undefined : metadata?.challengeId,
+          mode: metadata?.mode
         })
       })
       .then(res => res.json())
       .then(data => {
+        if (data?.code === 'AUDIO_CHALLENGE_HIDDEN') {
+          // Hidden by the founder during this session: take the point back and re-read the settings
+          // (a solo session then closes, see the effect on hideAudioChallenge).
+          setTotalPoints(prev => {
+            const back = Math.max(0, prev - pts);
+            try { localStorage.setItem('quran_total_points', String(back)); } catch { }
+            return back;
+          });
+          fetchSettings();
+          return;
+        }
         const p = data?.player || data?.user || data;
         if (p && typeof p.points === 'number') {
           setTotalPoints(p.points);
@@ -2557,7 +2577,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     return nextVal;
-  }, [playerUsername, playerName]);
+  }, [playerUsername, playerName, fetchSettings]);
 
   // A solo win never touches the streak: only the daily challenge does (incrementStreak).
   const updateStatsAfterWin = useCallback(() => {
@@ -5623,10 +5643,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               handleRoomTimeout();
             } else if (view === 'speed_challenge') {
               setIsSpeedGameOver(true);
+              stopListening();
             } else {
               handleSpeedTimeout();
             }
-            stopListening();
             return 0;
           }
           return prev - 1;
@@ -6026,6 +6046,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem('quran_incomplete_challenge', JSON.stringify(info));
   };
 
+  // Audio hidden while a solo audio session (or its setup) is open: close it calmly. A room in play
+  // goes on, the server just gives its audio questions no points.
+  useEffect(() => {
+    if (!systemSettings.hideAudioChallenge || skillsType !== 'audio' || room?.id) return;
+    if (challengeMode === 'daily' || !['challenge', 'speed_challenge', 'skills_count_selection'].includes(view)) return;
+    stopListening();
+    resetTranscript();
+    setSkillsType(null);
+    toast.info('هذا التحدي غير متاح حالياً');
+    setView('challenges');
+  }, [systemSettings.hideAudioChallenge, skillsType, room?.id, challengeMode, view, stopListening, resetTranscript, setView]);
+
   const handleStartNormal = () => {
     setChallengeMode('normal');
     setView('list'); // Show all challenges to pick from
@@ -6112,6 +6144,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const currentQuestion = currentChallenge;
       if (!currentQuestion) return;
       setSkillsFeedback(true);
+      setSessionWrong(prev => prev + 1);
+      setSessionMistakes(prev => [...prev, audioReview()]);
       setTimeout(() => {
         moveToNextQuestion();
       }, 1000);
@@ -6214,7 +6248,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setScore(prev => prev + 1);
 
           // توحيد منح النقاط: نقطة واحدة فقط (+1) عبر الدالة المركزية
-          addPoint({ challengeId: currentQuestion?.id, roomId: room?.id });
+          addPoint({ challengeId: currentQuestion?.id, roomId: room?.id, mode: 'complete' });
         }
 
         setSessionMistakes(prev => [...prev, {
@@ -6445,7 +6479,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Update player's active score state immediately
     if (questionScore > 0) {
-      addPoint({ challengeId: currentQuestion?.id, roomId: room?.id, points: questionScore });
+      addPoint({ challengeId: currentQuestion?.id, roomId: room?.id, points: questionScore, mode: 'surah' });
     }
     setSessionScore(prev => prev + questionScore);
     setScore(prev => prev + questionScore);
@@ -6602,7 +6636,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const correctOpt = skillsOptions.find(o => o.isCorrect);
         if (correctOpt) rawCorrect = correctOpt.text;
       }
-      setSessionMistakes(prev => [...prev, {
+      setSessionMistakes(prev => [...prev, !room && isAudioQuestion ? audioReview() : {
         challenge: currentQuestion,
         keyword: currentQuestion.keyword || currentQuestion.verseText || currentQuestion.text || "",
         userAnswer: "تخطي السؤال",
@@ -7290,6 +7324,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         cups: 0,
         totalCups: newCupsCount,
         challengeId: currentChallenge?.id,
+        mode: challengeMode === 'daily' ? 'complete' : (skillsType || undefined),
         roomId: room?.id,
         score: totalPoints,
         seerahCompleted: (getActiveAchievement() === 'seerah'),
@@ -7406,165 +7441,69 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return (KEYWORD || '').split(' ').filter(Boolean).length;
   }, [KEYWORD]);
 
-  const distinguishingWordCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    if (!KEYWORD || !targetVerses || targetVerses.length === 0) return counts;
+  // Audio challenge: the words heard are matched with the cards (src/lib/voiceMatcher.ts).
+  const isAudioQuestion = (view === 'challenge' || view === 'speed_challenge') && skillsType === 'audio' && challengeMode !== 'daily';
+  const voiceRoundRef = useRef<VoiceRound | null>(null);
 
-    const normalizedKeyword = normalizeArabicText(KEYWORD || '');
-
-    targetVerses.forEach(verse => {
-      if (!verse) return;
-      const normalizedVerse = normalizeArabicText(verse.text || '');
-      const uniquePart = normalizedVerse.replace(normalizedKeyword, '').trim();
-      const uniqueWords = (uniquePart || '').split(' ').filter(Boolean);
-
-      if (uniqueWords.length === 0) {
-        if (verse.id) counts[verse.id] = 0;
-        return;
-      }
-
-      let wordsNeeded = 1;
-      while (wordsNeeded < uniqueWords.length) {
-        const prefix = uniqueWords.slice(0, wordsNeeded).join(' ');
-        const isUnique = !targetVerses.some(otherVerse => {
-          if (!otherVerse || otherVerse.id === verse.id) return false;
-          const otherNormalized = normalizeArabicText(otherVerse.text || '');
-          const otherUniquePart = otherNormalized.replace(normalizedKeyword, '').trim();
-          return otherUniquePart.startsWith(prefix);
-        });
-
-        if (isUnique) break;
-        wordsNeeded++;
-      }
-      if (verse.id) {
-        counts[verse.id] = Math.max(wordsNeeded, Math.min(2, uniqueWords.length));
-      }
-    });
-    return counts;
-  }, [targetVerses, KEYWORD]);
-
-  // التحقق من المطابقة كلما تغير النص المسموع
+  // A new set of cards. The microphone stays on; what was heard before belongs to the last question.
   useEffect(() => {
-    if (!transcript || !targetVerses || targetVerses.length === 0) return;
-
-    const normalizedTranscript = normalizeArabicText(transcript || '');
-    const transcriptWords = (normalizedTranscript || '').split(' ').filter(Boolean);
-
-    const candidates: { verse: Verse, score: number, distRatio: number, fullRatio: number }[] = [];
-    const newWordStates = { ...wordStates };
-    let countsChanged = false;
-
-    targetVerses.forEach(verse => {
-      if (!verse || !verse.id || matchedIds.has(verse.id)) return;
-
-      const normalizedVerse = normalizeArabicText(verse.text || '');
-      const normalizedKeyword = normalizeArabicText(KEYWORD || '');
-
-      const uniquePart = normalizedVerse.replace(normalizedKeyword, '').trim();
-      const uniqueWords = (uniquePart || '').split(' ').filter(Boolean);
-
-      if (uniqueWords.length === 0) {
-        if (normalizedTranscript.includes(normalizedKeyword)) {
-          candidates.push({ verse, score: 1000, distRatio: 1, fullRatio: 1 });
-        }
-        return;
-      }
-
-      // Linear Word Tracking Logic
-      const currentVerseStates = { ...(newWordStates[verse.id] || {}) };
-      let lastIndex = -1;
-      const indices = Object.keys(currentVerseStates).map(Number);
-      if (indices.length > 0) {
-        lastIndex = Math.max(...indices);
-      }
-
-      transcriptWords.forEach(tWord => {
-        const normTWord = normalizeArabicText(tWord);
-
-        for (let i = lastIndex + 1; i < uniqueWords.length; i++) {
-          const normVWord = normalizeArabicText(uniqueWords[i]);
-
-          if (normTWord === normVWord || getSimilarity(normTWord, normVWord) > 0.8) {
-            // Found a match at index i
-            // Mark intermediate as skipped - REMOVED for strictness
-            // Mark current as correct
-            if (currentVerseStates[i] !== 'correct') {
-              currentVerseStates[i] = 'correct';
-              countsChanged = true;
-            }
-            lastIndex = i;
-            break;
-          }
-        }
-      });
-
-      if (countsChanged) {
-        newWordStates[verse.id] = currentVerseStates;
-      }
-
-      const correctCount = Object.values(currentVerseStates).filter(s => s === 'correct').length;
-      const skippedCount = Object.values(currentVerseStates).filter(s => s === 'skipped').length;
-      const fullRatio = (correctCount + skippedCount) / uniqueWords.length;
-
-      const transcriptRemaining = transcriptWords.slice(keywordWordCount).join(' ');
-      const targetRemaining = uniqueWords.join(' ');
-      const similarity = getSimilarity(transcriptRemaining, targetRemaining);
-
-      const score = (correctCount * 20) - (skippedCount * 5) + (similarity * 50);
-
-      let requiredFullRatio = 0.9;
-      if (difficulty === 'easy') requiredFullRatio = 0.75;
-      else if (difficulty === 'medium') requiredFullRatio = 0.85;
-
-      // Full Text Match Fallback: If the transcript clearly contains the verse, consider it matched
-      const normalizedTranscriptFull = normalizeArabicText(transcript || '');
-      const normalizedVerseMatch = normalizeArabicText(verse.text || '');
-      const isFullTextMatch = normalizedTranscriptFull.includes(normalizedVerseMatch) ||
-        (getSimilarity(normalizedTranscriptFull, normalizedVerseMatch) > 0.85) ||
-        (normalizedTranscriptFull.includes(normalizeArabicText(KEYWORD || '')) &&
-          uniqueWords.length > 0 &&
-          uniqueWords.filter(w => normalizedTranscriptFull.includes(normalizeArabicText(w))).length / uniqueWords.length >= 0.8);
-
-      if (isFullTextMatch || fullRatio >= requiredFullRatio || similarity > 0.9 || (correctCount + skippedCount >= uniqueWords.length - 1 && uniqueWords.length > 3)) {
-        candidates.push({ verse, score, distRatio: correctCount / uniqueWords.length, fullRatio });
-      }
-    });
-
-    if (countsChanged) {
-      setWordStates(newWordStates);
+    if (!isAudioQuestion || targetVerses.length === 0) {
+      voiceRoundRef.current = null;
+      return;
     }
+    const round = new VoiceRound(KEYWORD, targetVerses, { onRejected: devVoiceLogger(import.meta.env.DEV) });
+    if (speech) round.skipHeard(speech.session, speech.segments);
+    voiceRoundRef.current = round;
+    // `speech` is only read here: a new word must not start the cards again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAudioQuestion, targetVerses, KEYWORD, speechResets]);
 
-    if (candidates.length > 0) {
-      candidates.sort((a, b) => b.score - a.score);
-      const best = candidates[0];
-
-      setMatchedIds(prev => {
-        const newSet = new Set(prev);
-        newSet.add(best.verse.id);
-        return newSet;
-      });
-
-      stopListening();
-      resetTranscript();
-      setTimeout(() => {
-        startListening();
-      }, 400);
-
-      // Room: no points for a question during which the page stayed hidden too long.
-      if (!isAwayThisQuestion()) {
-        addPoint({ challengeId: currentChallenge?.id, roomId: room?.id });
-        setScore(prev => prev + 1);
-      }
+  useEffect(() => {
+    const round = voiceRoundRef.current;
+    if (!speech || !round || hasAnsweredCurrentQuestion || skillsFeedback || isSpeedGameOver) return;
+    const opened = round.hear(speech.session, speech.segments);
+    setWordStates(round.wordStates());
+    if (opened.length === 0) return;
+    setMatchedIds(prev => new Set([...prev, ...opened]));
+    // Room: no points for a question during which the page stayed hidden too long.
+    if (!isAwayThisQuestion()) {
+      opened.forEach(() => addPoint({ challengeId: currentChallenge?.id, roomId: room?.id, mode: 'audio' }));
+      setScore(prev => prev + opened.length);
     }
-  }, [transcript, targetVerses, matchedIds, KEYWORD, difficulty, wordStates, stopListening, resetTranscript, startListening, keywordWordCount, distinguishingWordCounts]);
+    // Runs once per result of the recognizer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [speech]);
+
+  // The microphone restarts by itself, so it is turned off on leaving the audio challenge.
+  useEffect(() => {
+    if (isListening && !isAudioQuestion) stopListening();
+  }, [isListening, isAudioQuestion, stopListening]);
 
   const handlePromptNextChallenge = () => {
     setIsNextChallengeModalOpen(true);
   };
 
+  /** Audio question of the solo challenge, for the review in the results: each verse with its red words. */
+  const audioReview = () => ({
+    type: 'AUDIO',
+    challenge: currentChallenge,
+    keyword: KEYWORD,
+    verses: targetVerses.map((v: any) => ({
+      text: v.text,
+      surah: v.surah,
+      number: v.number,
+      opened: matchedIds.has(v.id),
+      missed: Object.entries(wordStates[v.id] || {}).filter(([, state]) => state === 'missed').map(([i]) => Number(i)),
+    })),
+    isFullyCorrect: matchedIds.size >= targetVerses.length,
+    pointsEarned: matchedIds.size,
+    totalPossible: targetVerses.length,
+  });
+
   const confirmNextChallenge = () => {
     saveScore(KEYWORD, score);
     setSessionCorrect(prev => prev + 1);
+    if (!room && isAudioQuestion) setSessionMistakes(prev => [...prev, audioReview()]);
     setIsNextChallengeModalOpen(false);
 
     if (currentChallengeIndex >= challenges.length - 1) {
@@ -7841,10 +7780,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     targetVerses,
     isComplete,
     width, height,
-    transcript, listening: isListening, isListening, speechError: '',
+    listening: isListening, isListening, speechError: '',
     startListening, stopListening, resetTranscript,
     matchedKeywords,
-    keywordWordCount, distinguishingWordCounts,
+    keywordWordCount,
     handlePromptNextChallenge, confirmNextChallenge,
     handleSkip, handleBackToHome, confirmExitToHome,
     saveScore,

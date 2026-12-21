@@ -1,7 +1,8 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mic, X, Trophy, BookOpen } from 'lucide-react';
+import { Ear, Mic, X, Trophy, BookOpen } from 'lucide-react';
 import { VerseCard } from './VerseCard';
+import { VoiceDevPanel } from './VoiceDevPanel';
 
 export interface AudioChallengeUIProps {
   targetVerses: any[];
@@ -10,7 +11,7 @@ export interface AudioChallengeUIProps {
   onToggleListening: () => void;
   keyword: string;
   keywordWordCount: number;
-  wordStates: Record<string, Record<number, 'correct' | 'skipped'>>;
+  wordStates: Record<string, Record<number, 'correct' | 'missed'>>;
   onSkip?: () => void;
   isComplete?: boolean;
   challengeMode?: string;
@@ -52,8 +53,11 @@ export const AudioChallengeUI: React.FC<AudioChallengeUIProps> = ({
   onEndRoom,
   isEndingRoom
 }) => {
+  const hasMissed = Object.values(wordStates).some((states) => Object.values(states).includes('missed'));
+
   return (
     <div className="flex flex-col items-center gap-3 md:gap-5 w-full">
+      {import.meta.env.DEV && <VoiceDevPanel />}
       <div className="relative group">
         <div className={`absolute inset-0 bg-brand-emerald/20 blur-xl rounded-full transition-all duration-700 group-hover:scale-110 ${isListening ? 'opacity-100 animate-pulse' : 'opacity-0'}`} />
 
@@ -84,6 +88,13 @@ export const AudioChallengeUI: React.FC<AudioChallengeUIProps> = ({
         </motion.button>
       </div>
 
+      {isListening && !isComplete && (
+        <div role="status" className="flex items-center gap-1.5 text-brand-emerald text-[11px] md:text-xs font-bold">
+          <Ear className="w-4 h-4 animate-pulse" aria-hidden="true" />
+          <span>المايك يسمعك</span>
+        </div>
+      )}
+
       {onSkip && (
         <button onClick={onSkip} className="text-slate-400 font-bold hover:text-red-500 transition-colors flex items-center gap-1 text-[11px] md:text-xs">
           <X className="w-3 h-3 md:w-3.5 md:h-3.5" /> تخطي هذا الموضع
@@ -102,6 +113,9 @@ export const AudioChallengeUI: React.FC<AudioChallengeUIProps> = ({
             <Trophy className="w-10 h-10 md:w-12 md:h-12 mb-2 text-brand-gold mx-auto drop-shadow-xs" />
             <h3 className="text-xl md:text-2xl font-black mb-1.5 text-brand-emerald">فتح الله عليك!</h3>
             <p className="mb-4 text-slate-600 text-xs md:text-sm font-medium">أتقنت جميع المتشابهات في هذا الموضع ببراعة بارك الله فيك.</p>
+            {hasMissed && (
+              <p className="mb-4 -mt-2 text-red-600 text-xs md:text-sm font-bold">الكلمات الحمراء في البطاقات بالأسفل هي التي تعثرت فيها.</p>
+            )}
 
             <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
               {challengeMode !== 'daily' && onViewTafsir && (

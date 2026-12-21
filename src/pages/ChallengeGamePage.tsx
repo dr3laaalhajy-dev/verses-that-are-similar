@@ -75,7 +75,6 @@ export interface ChallengeGamePageProps {
   setRoom: (room: any) => void;
   playerUsername: string | null;
   playerName: string | null;
-  transcript: string;
   handleSurahInputChange?: (idx: number, val: string) => void;
 }
 
@@ -134,7 +133,6 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
   setRoom,
   playerUsername,
   playerName,
-  transcript,
   handleSurahInputChange
 }) => {
   const app = useApp();
@@ -613,7 +611,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
       );
     }
 
-    if (skillsType === 'audio' && !systemSettings.hideAudioChallenge && challengeMode !== 'daily') {
+    if (skillsType === 'audio' && (isMultiplayer || !systemSettings.hideAudioChallenge) && challengeMode !== 'daily') {
       return (
         <AudioQuestion
           targetVerses={targetVerses}
@@ -1079,19 +1077,6 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
           )}
         </AnimatePresence>
 
-        {/* Transcript Debug */}
-        <AnimatePresence>
-          {isListening && transcript && (
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="p-4 glass bg-brand-gold/5 border-brand-gold/10 rounded-2xl text-slate-200 text-center quran-text text-base italic absolute bottom-14 inset-x-4 z-40"
-            >
-              "{transcript}"
-            </motion.div>
-          )}
-        </AnimatePresence>
       </div>
     );
   }
@@ -1272,19 +1257,6 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
         </SoloSheet>
       )}
 
-      {/* Transcript Debug */}
-      <AnimatePresence>
-        {isListening && transcript && (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="p-4 rounded-[18px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 text-center quran-text text-lg leading-loose"
-          >
-            "{transcript}"
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 };

@@ -2,6 +2,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Trophy, Coins, History, Zap, XCircle, CheckCircle2, ChevronDown, ChevronUp, Award } from 'lucide-react';
+import { renderQuranText } from '../utils/quranUtils';
 import { normalizeSurahName } from '../utils/arabic';
 import { ChallengeCertificate } from '../components/ChallengeCertificate';
 import { HubBadge, HubGroup, HubGroupLabel, HubHeader, HubRow, HubScreen } from '../components/hub/HubList';
@@ -76,7 +77,20 @@ function AnswerReview({ m }: { m: any }) {
         </HubBadge>
       </div>
 
-      {m.type === 'AUDIO_MISS' ? (
+      {m.type === 'AUDIO' ? (
+        (m.verses || []).map((v: any, idx: number) => (
+          <AnswerBox key={idx} right={v.opened} label={v.opened ? (v.missed.length > 0 ? 'تلوتها، وتعثرت في الكلمات الحمراء:' : 'تلوتها دون تعثر:') : 'لم تكملها:'}>
+            <span className="quran-text block text-lg font-bold leading-loose break-words">
+              {String(v.text || '').split(' ').filter(Boolean).map((word, w) => (
+                <span key={w} data-missed-word={v.missed.includes(w) || undefined} className={v.opened && v.missed.includes(w) ? 'text-[#dc2626] dark:text-rose-400' : undefined}>
+                  {renderQuranText(word)}{' '}
+                </span>
+              ))}
+            </span>
+            {v.surah && <span className="block text-[11px] mt-0.5">سورة {v.surah} · آية {v.number}</span>}
+          </AnswerBox>
+        ))
+      ) : m.type === 'AUDIO_MISS' ? (
         <AnswerBox right={false} label="نتيجة التلاوة:">
           <b className="text-sm font-bold tabular-nums">{m.matchedCount || 0} من {m.totalPossible || 1}</b>
           <p className="text-xs mt-0.5">
@@ -224,9 +238,10 @@ export const SkillsResultsPage: React.FC<SkillsResultsPageProps> = ({
   // شرط استحقاق الشهادة للإنجازات الكبرى فقط (Milestone Condition)
   const totalQuestions = sessionCorrect + sessionWrong;
   const isMajorMilestone = totalQuestions >= 100 || (totalQuestions >= 20 && sessionWrong === 0);
+  const certificateChallenge = skillsType === 'surah' ? 'تحدي تحديد اسم السورة' : skillsType === 'audio' ? 'تحدي التلاوة' : 'تحدي إكمال الآية الكريمة';
   const milestoneChallengeName = totalQuestions >= 100
-    ? `إتمام 100 سؤال في ${skillsType === 'surah' ? 'تحدي تحديد اسم السورة' : 'تحدي إكمال الآية الكريمة'}`
-    : `ختم جولة متقنة بدرجة امتياز في ${skillsType === 'surah' ? 'تحدي تحديد اسم السورة' : 'تحدي إكمال الآية الكريمة'}`;
+    ? `إتمام 100 سؤال في ${certificateChallenge}`
+    : `ختم جولة متقنة بدرجة امتياز في ${certificateChallenge}`;
 
   return (
     <motion.div
@@ -244,11 +259,11 @@ export const SkillsResultsPage: React.FC<SkillsResultsPageProps> = ({
         <div className="grid grid-cols-2 gap-2.5 mt-4">
           <div className={`rounded-[18px] border-[0.5px] p-4 text-center ${SOLO_RIGHT_BOX}`}>
             <span className="block text-3xl font-bold tabular-nums">{sessionCorrect}</span>
-            <span className="text-xs">{skillsType === 'surah' ? 'سورة صحيحة' : 'إجابة صحيحة'}</span>
+            <span className="text-xs">{skillsType === 'surah' ? 'سورة صحيحة' : skillsType === 'audio' ? 'سؤال أكملته' : 'إجابة صحيحة'}</span>
           </div>
           <div className={`rounded-[18px] border-[0.5px] p-4 text-center ${SOLO_WRONG_BOX}`}>
             <span className="block text-3xl font-bold tabular-nums">{sessionWrong}</span>
-            <span className="text-xs">{skillsType === 'surah' ? 'سورة خاطئة' : 'إجابة خاطئة'}</span>
+            <span className="text-xs">{skillsType === 'surah' ? 'سورة خاطئة' : skillsType === 'audio' ? 'سؤال لم تكمله' : 'إجابة خاطئة'}</span>
           </div>
         </div>
 

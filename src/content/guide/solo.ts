@@ -1,6 +1,6 @@
 /**
  * "التحديات الفردية": skills, speed, Islamic quiz and the power-ups, as "دليل متين" explains them.
- * The audio challenge is hidden by the founder's setting, so it is not described.
+ * The audio challenge can be hidden by the founder's setting, so it is not described.
  * Speed times come from src/utils/challengeHelpers.ts. Power-up prices, the freeze time and the
  * per-room freeze limit live in api/1v1.ts (a server handler, not imported here):
  * tests/app-guide.test.ts checks the numbers below against it.

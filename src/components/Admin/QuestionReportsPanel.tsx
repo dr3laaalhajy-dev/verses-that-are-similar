@@ -1,12 +1,13 @@
 /**
  * Admin dashboard, "بلاغات الأسئلة": mistakes players reported in questions.
  * Server: api/admin.ts action 'question-reports' (GET ?status= list + new count, POST
- * {reportId, status}). The question is not edited here: pressing it opens the existing edit
+ * {reportId, status, replyTemplate?, replyText?}). The question is not edited here: pressing it opens the existing edit
  * screen of that question (onOpenQuestion, in the dashboard).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, FileWarning, Loader2, PenLine, RefreshCw, X } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
+import ReportReplyBox, { type ReplyPayload } from './ReportReplyBox';
 import { QUESTION_REPORT_REASON_LABELS, isQuranQuestion, quranDisplay, staticPlace } from '../../lib/questionReports';
 
 export interface AdminQuestionReport {
@@ -26,6 +27,8 @@ export interface AdminQuestionReport {
   status: 'new' | 'reviewed' | 'dismissed';
   createdAt: string;
   reviewedAt: string | null;
+  adminReply?: string | null;
+  adminRepliedAt?: string | null;
   reporter: { id: number; name: string; username: string } | null;
 }
 
@@ -61,10 +64,11 @@ function formatTime(iso: string): string {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export function QuestionReportCard({ report, busy, onStatus, onOpenQuestion }: {
+export function QuestionReportCard({ report, busy, onStatus, onReply, onOpenQuestion }: {
   report: AdminQuestionReport;
   busy: boolean;
   onStatus: (r: AdminQuestionReport, status: 'reviewed' | 'dismissed') => void;
+  onReply?: (r: AdminQuestionReport, reply: ReplyPayload) => void;
   onOpenQuestion: (r: AdminQuestionReport) => void;
 }) {
   const isQuran = isQuranQuestion(report.source, report.questionId) && Boolean(report.questionText);
@@ -113,6 +117,18 @@ export function QuestionReportCard({ report, busy, onStatus, onOpenQuestion }: {
         <p><span className="font-bold">السبب:</span> {(QUESTION_REPORT_REASON_LABELS as Record<string, string>)[report.reason] || report.reason}</p>
         {report.note && <p className="break-words"><span className="font-bold">الملاحظة:</span> {report.note}</p>}
         <p><span className="font-bold">المبلّغ:</span> {report.reporter ? report.reporter.name || report.reporter.username : 'حساب محذوف'}</p>
+      </div>
+
+      <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+        <ReportReplyBox
+          kind="question"
+          reportId={report.id}
+          savedReply={report.adminReply}
+          repliedAt={report.adminRepliedAt ? formatTime(report.adminRepliedAt) : ''}
+          reportStatus={report.status}
+          busy={busy}
+          onSend={(reply) => onReply?.(report, reply)}
+        />
       </div>
 
       {report.status === 'new' && (
@@ -192,23 +208,30 @@ export default function QuestionReportsPanel({ token, onOpenQuestion, onNewCount
     return () => window.removeEventListener(ADMIN_FOCUS_EVENT, onFocus);
   }, []);
 
-  const setStatus = async (r: AdminQuestionReport, status: 'reviewed' | 'dismissed') => {
+  /** Changes the status, with a reply or without. */
+  const update = async (r: AdminQuestionReport, reply: ReplyPayload) => {
     setBusyId(r.id);
     setError(null);
     try {
       const res = await fetch('/api/admin?action=question-reports', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ reportId: r.id, status }),
+        body: JSON.stringify({ reportId: r.id, ...reply }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.message || '');
+      const updated: AdminQuestionReport = {
+        ...r,
+        status: reply.status,
+        reviewedAt: data.reviewedAt ?? null,
+        ...(data.adminReply ? { adminReply: data.adminReply, adminRepliedAt: data.adminRepliedAt ?? null } : {}),
+      };
       setReports((prev) =>
-        filter === 'ALL'
-          ? prev.map((x) => (x.id === r.id ? { ...x, status, reviewedAt: data.reviewedAt ?? null } : x))
+        filter === 'ALL' || filter === reply.status
+          ? prev.map((x) => (x.id === r.id ? updated : x))
           : prev.filter((x) => x.id !== r.id)
       );
-      const next = Math.max(0, newCount - 1);
+      const next = r.status === 'new' ? Math.max(0, newCount - 1) : newCount;
       setNewCount(next);
       onNewCount?.(next);
     } catch (e: any) {
@@ -217,6 +240,7 @@ export default function QuestionReportsPanel({ token, onOpenQuestion, onNewCount
       setBusyId(null);
     }
   };
+  const setStatus = (r: AdminQuestionReport, status: 'reviewed' | 'dismissed') => update(r, { status });
 
   return (
     <div className="space-y-3.5" data-question-reports-panel>
@@ -279,7 +303,7 @@ export default function QuestionReportsPanel({ token, onOpenQuestion, onNewCount
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {reports.map((r) => (
-            <QuestionReportCard key={r.id} report={r} busy={busyId === r.id} onStatus={setStatus} onOpenQuestion={onOpenQuestion} />
+            <QuestionReportCard key={r.id} report={r} busy={busyId === r.id} onStatus={setStatus} onReply={update} onOpenQuestion={onOpenQuestion} />
           ))}
         </div>
       )}

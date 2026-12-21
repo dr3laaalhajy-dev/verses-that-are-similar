@@ -6,6 +6,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { pickAnswersLayout, SOLO_ANSWERS_GRID } from '../src/components/challenge/soloUi.tsx';
 import { IslamicRoomQuestion, isIslamicQuestion } from '../src/components/challenge/IslamicQuestion.tsx';
+import { SkillsResultsPage } from '../src/pages/SkillsResultsPage.tsx';
 import { SoloCompleteChallenge } from '../src/components/challenge/SoloCompleteChallenge.tsx';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -67,5 +68,21 @@ describe('solo challenge look', () => {
     assert.equal(html(false).match(/quran-text/g)?.length, 1);
     assert.doesNotMatch(html(false), /data-answer="(right|wrong)"|data-solo-verdict/);
     assert.match(html(true), /data-answer="right"[\s\S]*data-answer="wrong"[\s\S]*data-solo-verdict="wrong"/);
+  });
+
+  test('audio results: points of every verse opened, and the red words in the review', () => {
+    const verse = (text: string, opened: boolean, missed: number[]) => ({ text, surah: 'الفيل', number: 1, opened, missed });
+    const html = renderToStaticMarkup(React.createElement(SkillsResultsPage, {
+      sessionCorrect: 1, sessionScore: 0, sessionWrong: 1, skillsType: 'audio', totalPoints: 3, cups: 0, showMistakes: true,
+      sessionMistakes: [
+        { type: 'AUDIO', keyword: 'ألم', isFullyCorrect: true, pointsEarned: 2, totalPossible: 2, verses: [verse('فعل ربك', true, [1]), verse('فعل ربنا', true, [])] },
+        { type: 'AUDIO', keyword: 'ألم', isFullyCorrect: false, pointsEarned: 1, totalPossible: 2, verses: [verse('قال ربك', true, []), verse('قال ربنا', false, [0])] },
+      ],
+      onBackToChallenges: () => {},
+    }));
+    assert.match(html, /\+3 نقاط/);
+    assert.match(html, /سؤال أكملته[\s\S]*سؤال لم تكمله/);
+    assert.equal(html.match(/text-\[#dc2626\]/g)?.length, 1, 'red only in a verse that was opened');
+    assert.match(html, /لم تكملها:/);
   });
 });

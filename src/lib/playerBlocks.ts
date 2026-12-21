@@ -1,8 +1,8 @@
 /**
  * Reporting and blocking players, on the app side.
- * Server: api/friends.ts (report-player, block-player, unblock-player, blocked-list), always with
- * the player's session (the /api wrapper adds it). The server also refuses friend requests and
- * room invites between blocked players; the app only hides them from lists.
+ * Server: api/friends.ts (report-player, block-player, unblock-player, blocked-list,
+ * my-reports, mark-reports-seen), always with the player's session (the /api wrapper adds it).
+ * The server also refuses friend requests and room invites between blocked players; the app only hides them from lists.
  */
 
 export interface BlockedPlayer {
@@ -15,6 +15,8 @@ export interface BlockedPlayer {
 
 export interface MyReportItem {
   id: string;
+  /** About a player (default) or about a question. */
+  type?: 'player' | 'question';
   reportNumber?: number;
   reason: ReportReason | string;
   note: string | null;
@@ -28,6 +30,10 @@ export interface MyReportItem {
     name: string;
     username: string;
   } | null;
+  /** The reported question: a short text, as it was when reported. */
+  question?: { source: string; id: string; text: string } | null;
+  /** There is a reply this player has not opened yet. */
+  unread?: boolean;
 }
 
 export type ReportReason = 'offensive_name' | 'offensive_behavior' | 'cheating' | 'other';
@@ -140,6 +146,7 @@ export async function fetchMyReports(fetchImpl: typeof fetch = fetch): Promise<M
       .filter((r: any) => r && typeof r.id === 'string')
       .map((r: any) => ({
         id: r.id,
+        type: r.type === 'question' ? ('question' as const) : ('player' as const),
         reportNumber: r.reportNumber != null ? Number(r.reportNumber) : undefined,
         reason: String(r.reason || ''),
         note: typeof r.note === 'string' && r.note ? r.note : null,
@@ -155,10 +162,19 @@ export async function fetchMyReports(fetchImpl: typeof fetch = fetch): Promise<M
               username: String(r.reported.username || ''),
             }
           : null,
+        question: r.question && typeof r.question === 'object'
+          ? { source: String(r.question.source || ''), id: String(r.question.id || ''), text: String(r.question.text || '') }
+          : null,
+        unread: r.unread === true,
       }));
   } catch {
     return null;
   }
+}
+
+/** The replies to this player's reports were read. */
+export function markReportsSeen(fetchImpl: typeof fetch = fetch) {
+  return post('mark-reports-seen', {}, fetchImpl);
 }
 
 const norm = (v: unknown) => String(v ?? '').trim().toLowerCase().replace(/^@+/, '');
