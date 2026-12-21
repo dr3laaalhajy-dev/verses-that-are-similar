@@ -136,6 +136,7 @@ export const AyahActionSheet: React.FC<AyahActionSheetProps> = ({
 
   return (
     <div
+      data-page-lock
       onClick={(e) => e.stopPropagation()}
       className={`fixed bottom-0 left-0 right-0 z-[999] rounded-t-3xl border-t shadow-2xl transition-all duration-300 animate-in slide-in-from-bottom max-h-[85vh] flex flex-col ${
         darkMode

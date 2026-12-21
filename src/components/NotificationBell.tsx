@@ -757,6 +757,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
         {isOpen && (
           <motion.div
             dir="rtl"
+            data-page-lock
             initial={{ opacity: 0, y: 8, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.98 }}

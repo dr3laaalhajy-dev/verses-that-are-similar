@@ -83,6 +83,7 @@ export const GlobalOverlays: React.FC = () => {
       {/* 2. Floating Streak Flame Badge on Home */}
       {app.view === 'home' && (
         <motion.div
+          data-refresh-hides
           initial={{ scale: 0, x: 20 }}
           animate={{ scale: 1, x: 0 }}
           onClick={() => app.setIsStreakModalOpen(true)}
