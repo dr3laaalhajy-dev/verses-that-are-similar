@@ -5,7 +5,7 @@ import { CheckCircle2, XCircle } from 'lucide-react';
 import { renderQuranText } from '../../utils/quranUtils';
 import { superNormalizeArabic } from '../../utils/challengeHelpers';
 import type { CompleteChallengeUIProps } from './CompleteChallengeUI';
-import { SOLO_CARD, SOLO_PRIMARY_BUTTON, SoloSolvedCard, SoloVerdict, SOLO_ANSWERS_GRID, useAnswersLayout } from './soloUi';
+import { SOLO_CARD, SOLO_PRIMARY_BUTTON, SoloVerdict, SOLO_ANSWERS_GRID, useAnswersLayout } from './soloUi';
 
 const ANSWER_LOOK = {
   idle: 'bg-[#faf8f2] border-[#e7e0cc] text-[#1c1917] hover:border-[#065f46]/40 hover:bg-[#f5f5f4] dark:bg-obsidian-850 dark:border-regalGold-500/20 dark:text-regalGold-100 dark:hover:bg-obsidian-800',
@@ -22,17 +22,7 @@ export const SoloCompleteChallenge: React.FC<CompleteChallengeUIProps> = ({
   onOptionSelect,
   onConfirm,
   feedback,
-  isComplete,
-  challengeMode,
-  saveScore,
-  KEYWORD,
-  score = 0,
-  setDailyCompleted,
-  updateStatsAfterWin,
-  handlePromptNextChallenge,
-  onViewTafsir,
   currentChallenge,
-  onFinishDaily,
   correctText,
   eliminatedIndices,
 }) => {
@@ -42,14 +32,6 @@ export const SoloCompleteChallenge: React.FC<CompleteChallengeUIProps> = ({
   const matchesCorrect = (text: string) => Boolean(correctText && superNormalizeArabic(text) === superNormalizeArabic(correctText));
   const answeredRight = Boolean(selectedOption && (selectedOption.isCorrect || matchesCorrect(selectedText)));
   const firstVerse = currentChallenge?.verses?.[0];
-
-  const finishDaily = () => {
-    if (saveScore && KEYWORD) saveScore(KEYWORD, score);
-    localStorage.setItem('quran_daily_completed', new Date().toISOString().split('T')[0]);
-    setDailyCompleted?.(true);
-    updateStatsAfterWin?.();
-    onFinishDaily?.();
-  };
 
   return (
     <div className="space-y-3 w-full">
@@ -113,21 +95,6 @@ export const SoloCompleteChallenge: React.FC<CompleteChallengeUIProps> = ({
           </motion.button>
         )}
       </div>
-
-      {isComplete && (
-        <SoloSolvedCard
-          text="أحسنت التوقع، إجابة صحيحة بارك الله فيك."
-          daily={challengeMode === 'daily'}
-          onFinishDaily={finishDaily}
-          onTafsir={onViewTafsir && (() => {
-            if (firstVerse) onViewTafsir(firstVerse.surah_number, firstVerse.verse_number, firstVerse.text);
-          })}
-          onNext={() => {
-            handlePromptNextChallenge?.();
-            updateStatsAfterWin?.();
-          }}
-        />
-      )}
     </div>
   );
 };

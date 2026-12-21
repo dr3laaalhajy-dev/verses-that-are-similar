@@ -322,7 +322,7 @@ export const AppRouter: React.FC = () => {
           reportQuestions={reportableShown(app.shownQuestions, 'solo')}
           showMistakes={app.showMistakes}
           setShowMistakes={app.setShowMistakes}
-          setView={app.setView}
+          onBackToChallenges={goToChallenges}
         />
       ) : app.view === 'settings' ? (
         <SettingsView

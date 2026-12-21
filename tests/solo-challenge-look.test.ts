@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { pickAnswersLayout, SOLO_ANSWERS_GRID } from '../src/components/challenge/soloUi.tsx';
+import { IslamicRoomQuestion, isIslamicQuestion } from '../src/components/challenge/IslamicQuestion.tsx';
 import { SoloCompleteChallenge } from '../src/components/challenge/SoloCompleteChallenge.tsx';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -35,10 +36,36 @@ describe('solo challenge look', () => {
     assert.match(html(true), /data-answer-text="true" class="quran-text /);
   });
 
+  test('no "well done, next" card under the answers', () => {
+    for (const f of ['soloUi', 'SoloCompleteChallenge', 'SoloSurahChallenge', 'SoloAudioChallenge', 'IslamicQuestion']) {
+      assert.doesNotMatch(read(`src/components/challenge/${f}.tsx`), /SoloSolvedCard|فتح الله عليك/, f);
+    }
+  });
+
   test('rooms keep their components', () => {
     const page = read('src/pages/ChallengeGamePage.tsx');
-    for (const [room, solo] of [['CompleteChallengeUI', 'SoloCompleteChallenge'], ['SurahChallengeUI', 'SoloSurahChallenge'], ['AudioChallengeUI', 'SoloAudioChallenge']]) {
+    for (const [room, solo] of [['SurahChallengeUI', 'SoloSurahChallenge'], ['AudioChallengeUI', 'SoloAudioChallenge']]) {
       assert.ok(page.includes(`isMultiplayer ? ${room} : ${solo}`), room);
     }
+    assert.match(page, /isMultiplayer\s*\? \(isIslamicQuestion\(currentChallenge\) \? IslamicRoomQuestion : CompleteChallengeUI\)\s*: SoloCompleteChallenge/);
+  });
+
+  test('room Islamic questions are told apart from verse questions', () => {
+    assert.ok(isIslamicQuestion({ id: 990003, sourceKey: 'akida/tawhid/1#4' }));
+    assert.ok(isIslamicQuestion({ id: 5, sourceKey: 'general/all/easy#12' }));
+    assert.ok(!isIslamicQuestion({ id: 12, sourceKey: 'ayah:2:5' }));
+    assert.ok(!isIslamicQuestion({ id: 12 }));
+    assert.ok(!isIslamicQuestion(null));
+  });
+
+  test('Islamic question: only the verse uses the Quran font; the answer shows only when revealed', () => {
+    const options = [{ text: 'توحيد الألوهية', isCorrect: true }, { text: 'توحيد الربوبية', isCorrect: false }];
+    const html = (feedback: boolean) => renderToStaticMarkup(React.createElement(IslamicRoomQuestion, {
+      verseText: 'قوله تعالى: ﴿إِيَّاكَ نَعْبُدُ﴾ يدل على', options, selectedOption: options[1], onOptionSelect: () => {}, onConfirm: () => {}, feedback, correctText: options[0].text,
+    }));
+    assert.match(html(false), /<span class="quran-text">﴿إِيَّاكَ نَعْبُدُ﴾<\/span>/);
+    assert.equal(html(false).match(/quran-text/g)?.length, 1);
+    assert.doesNotMatch(html(false), /data-answer="(right|wrong)"|data-solo-verdict/);
+    assert.match(html(true), /data-answer="right"[\s\S]*data-answer="wrong"[\s\S]*data-solo-verdict="wrong"/);
   });
 });

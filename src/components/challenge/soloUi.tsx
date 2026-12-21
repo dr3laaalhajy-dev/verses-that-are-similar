@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { BookOpen, CheckCircle2, ListChecks, Mic, Snowflake, Timer, Trophy, X, XCircle } from 'lucide-react';
+import { BookOpen, CheckCircle2, ListChecks, Mic, Snowflake, Timer, X, XCircle } from 'lucide-react';
 import { HubBadge } from '../hub/HubList';
 
 export const SOLO_CARD =
@@ -116,19 +116,21 @@ function SoloTimer({ seconds, frozen, frozenSeconds }: { seconds: number; frozen
  * Top card: which challenge, which question, the points, the timer, then the help buttons and skip.
  * On a phone held sideways it becomes one line, so the answers stay on the screen.
  */
-export function SoloChallengeHeader({ mode, title, index, total, points, level, timer, children, onSkip }: {
+export function SoloChallengeHeader({ mode, title, index, total, points = 0, status, level, timer, children, onSkip }: {
   mode?: string;
   title: string;
   index: number;
   total: number;
-  points: number;
+  /** Points balance; the Islamic quiz passes the right answers so far through `status`. */
+  points?: number;
+  status?: string;
   level?: string;
   timer?: { seconds: number; frozen: boolean; frozenSeconds: number } | null;
   /** The help buttons. */
   children?: React.ReactNode;
   onSkip?: () => void;
 }) {
-  const Icon = mode === 'audio' ? Mic : mode === 'surah' ? BookOpen : ListChecks;
+  const Icon = mode === 'audio' ? Mic : mode === 'surah' || mode === 'islamic' ? BookOpen : ListChecks;
   return (
     <div data-solo-header className={`${SOLO_CARD} p-3 flex flex-col gap-2.5 [@media(orientation:landscape)_and_(max-height:500px)]:flex-row [@media(orientation:landscape)_and_(max-height:500px)]:items-center [@media(orientation:landscape)_and_(max-height:500px)]:p-2`}>
       <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -146,7 +148,7 @@ export function SoloChallengeHeader({ mode, title, index, total, points, level, 
               )
             )}
           </div>
-          <p className={`text-xs mt-0.5 tabular-nums ${SOLO_MUTED}`}>السؤال {index + 1} من {total} · {points} نقطة</p>
+          <p className={`text-xs mt-0.5 tabular-nums ${SOLO_MUTED}`}>السؤال {index + 1} من {total} · {status ?? `${points} نقطة`}</p>
         </div>
         {timer && <SoloTimer {...timer} />}
       </div>
@@ -245,45 +247,6 @@ export function SoloVerdict({ correct, children }: { correct: boolean; children:
       <div className="flex-1 min-w-0">
         <b className="block text-sm font-bold">{correct ? 'إجابة صحيحة! أحسنت' : 'إجابة غير صحيحة'}</b>
         <div className="mt-1 text-xs text-[#57534e] dark:text-regalGold-200">{children}</div>
-      </div>
-    </motion.div>
-  );
-}
-
-/** After a solved question that waits for the player (daily, recitation): tafsir, then go on. */
-export function SoloSolvedCard({ text, onTafsir, daily, onFinishDaily, onNext }: {
-  text: string;
-  onTafsir?: () => void;
-  daily: boolean;
-  onFinishDaily: () => void;
-  onNext: () => void;
-}) {
-  return (
-    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} data-solo-solved className={`${SOLO_CARD} w-full p-4 space-y-3`}>
-      <div className="flex items-center gap-3">
-        <span aria-hidden="true" className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-[#fef3c7] text-[#92400e] dark:bg-obsidian-800 dark:text-amber-300">
-          <Trophy className="w-5 h-5" />
-        </span>
-        <div className="flex-1 min-w-0">
-          <h3 className={`text-[15px] font-medium ${SOLO_TEXT}`}>فتح الله عليك!</h3>
-          <p className={`text-xs mt-0.5 leading-relaxed ${SOLO_MUTED}`}>{text}</p>
-        </div>
-      </div>
-      <div className="flex flex-col sm:flex-row gap-2">
-        {daily ? (
-          <button type="button" onClick={onFinishDaily} className={SOLO_PRIMARY_BUTTON}>
-            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-            <span>إنهاء التحدي اليومي</span>
-          </button>
-        ) : (
-          <button type="button" onClick={onNext} className={SOLO_PRIMARY_BUTTON}>التحدي التالي</button>
-        )}
-        {!daily && onTafsir && (
-          <button type="button" onClick={onTafsir} className={SOLO_SECONDARY_BUTTON}>
-            <BookOpen className="w-4 h-4" aria-hidden="true" />
-            <span>عرض التفسير</span>
-          </button>
-        )}
       </div>
     </motion.div>
   );

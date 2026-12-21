@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Trophy, RotateCcw, ChevronLeft, CheckCircle2, XCircle, Award, BookOpen, Lock, Play, ChevronRight, Eye, ExternalLink, ArrowRight, Loader2, WifiOff, Cloud, Sprout, Zap, Flame } from 'lucide-react';
+import { Trophy, RotateCcw, ChevronLeft, CheckCircle2, Award, Lock, Play, Eye, ExternalLink, Loader2, WifiOff, Sprout, Zap, Flame } from 'lucide-react';
 import { HubScreen, HubHeader, HubGroupLabel, HubGroup, HubRow, HubBadge, HubBackButton, HubRowAction } from './hub/HubList';
+import { IslamicQuestion } from './challenge/IslamicQuestion';
+import { SoloChallengeHeader, soloHelpClass } from './challenge/soloUi';
 import { quizQuestions } from '../data/quizQuestionsData';
 import { islamicCategoriesData, islamicCategoriesList, CategoryQuestion } from '../data/islamicCategories';
 import CertificateGenerator from './CertificateGenerator';
@@ -1236,105 +1238,32 @@ const IslamicQuiz: React.FC<{
       : (isSeerah ? 'السيرة النبوية' : `الأسئلة العامة (${difficulty === 'easy' ? 'المستوى السهل' : 'المستوى الصعب'})`);
 
     return (
-      <div className="max-w-2xl mx-auto px-4 py-4 md:py-6" dir="rtl">
-        {/* Header Bar */}
-        <div className="bg-white rounded-3xl p-5 md:p-6 shadow-md border border-slate-100 mb-6 islamic-watermark">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2 mb-1.5">
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800">
-                  {title}
-                </span>
-                <span className="text-xs font-black text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                  تم الاجتياز ✓
-                </span>
-              </div>
-              <h2 className="text-xl md:text-2xl font-black text-slate-800">
-                مراجعة: {getGroupName(selectedGroup)}
-              </h2>
-              <p className="text-xs md:text-sm text-slate-400 font-bold mt-1">
-                استعراض كامل لجميع الأسئلة ({questions.length} سؤالاً) مع الإجابات المعتمدة والمصادر
-              </p>
-            </div>
-
-            <button
-              onClick={() => setGameStatus('levels')}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 font-bold text-xs md:text-sm transition-all shrink-0"
-            >
-              <ChevronLeft className="w-4 h-4 rotate-180" />
-              <span>العودة للموضوعات</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Questions List */}
-        <div className="space-y-4">
+      <HubScreen>
+        <HubHeader title={`مراجعة: ${getGroupName(selectedGroup)}`} sub={`${title} · ${questions.length} سؤالاً مع الإجابات والمصادر`}>
+          <HubBackButton label="العودة للموضوعات" onClick={() => setGameStatus('levels')} />
+        </HubHeader>
+        <div className="space-y-3 mt-4">
           {questions.map((q, idx) => (
-            <motion.div
+            <IslamicQuestion
               key={idx}
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: Math.min(idx * 0.03, 0.4) }}
-              className="bg-white rounded-2xl md:rounded-3xl p-5 md:p-6 shadow-xs border border-slate-100 hover:shadow-md transition-all relative overflow-hidden"
-            >
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-black text-xs">
-                  السؤال {idx + 1} من {questions.length}
-                </span>
-                {q.link && (
-                  <a
-                    href={q.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-[11px] font-bold text-emerald-600 hover:text-emerald-800 transition-colors"
-                  >
-                    <span>المصدر: الدرر السنية</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
-              </div>
-
-              <h3 className="text-base md:text-lg font-black text-slate-800 leading-snug mb-4">
-                {q.question}
-              </h3>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {q.options.map((opt, optIdx) => {
-                  const isCorrect = opt === q.answer;
-                  return (
-                    <div
-                      key={optIdx}
-                      className={`p-3 rounded-xl border-2 text-right font-bold text-xs sm:text-sm flex items-center justify-between transition-all ${
-                        isCorrect
-                          ? 'bg-emerald-50 border-emerald-500 text-emerald-900 shadow-xs'
-                          : 'bg-slate-50/70 border-slate-100 text-slate-600'
-                      }`}
-                    >
-                      <span className={isCorrect ? 'font-black text-emerald-950' : ''}>{opt}</span>
-                      {isCorrect && (
-                        <div className="flex items-center gap-1 shrink-0 text-emerald-600 mr-2">
-                          <span className="text-[10px] font-black bg-emerald-200/60 px-1.5 py-0.5 rounded">صحيح</span>
-                          <CheckCircle2 className="w-4 h-4" />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </motion.div>
+              label={`السؤال ${idx + 1} من ${questions.length}`}
+              question={q.question}
+              options={q.options}
+              selected={null}
+              revealed
+              readOnly
+              isRight={(option) => option === q.answer}
+              onSelect={() => {}}
+              aside={q.link && (
+                <a href={q.link} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs font-medium text-[#065f46] dark:text-emerald-300 hover:underline shrink-0">
+                  <span>المصدر: الدرر السنية</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+              )}
+            />
           ))}
         </div>
-
-        <div className="text-center mt-8 pb-8">
-          <button
-            onClick={() => setGameStatus('levels')}
-            className="px-8 py-3.5 bg-emerald-600 text-white rounded-2xl font-black text-sm md:text-base hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-600/20 active:scale-95 flex items-center gap-2 mx-auto"
-          >
-            <ChevronLeft className="w-4 h-4 rotate-180" />
-            <span>العودة للموضوعات</span>
-          </button>
-        </div>
-      </div>
+      </HubScreen>
     );
   }
 
@@ -1342,120 +1271,45 @@ const IslamicQuiz: React.FC<{
   const currentQuestion = questions[currentIndex];
   if (!currentQuestion) return null;
 
-  const progress = ((currentIndex + 1) / questions.length) * 100;
-
   return (
-    <div className="max-w-xl mx-auto px-3 py-2 md:py-3" dir="rtl">
-      {/* Header & Progress */}
-      <div className="mb-3 md:mb-4">
-        <div className="flex justify-between items-center mb-2 md:mb-3">
-          <button
-            onClick={() => setGameStatus('levels')}
-            className="flex items-center gap-1.5 text-slate-400 font-bold hover:text-emerald-600 transition-colors"
-          >
-            <ChevronLeft className="w-3.5 h-3.5 rotate-180" />
-            <span className="text-xs">الموضوعات</span>
+    <div className="w-full max-w-4xl mx-auto pt-2 pb-20 space-y-3 text-right" dir="rtl">
+      <SoloChallengeHeader
+        mode="islamic"
+        title={getGroupName(selectedGroup)}
+        index={currentIndex}
+        total={questions.length}
+        status={`الصحيحة ${score}`}
+      >
+        <button type="button" onClick={() => setGameStatus('levels')} className={soloHelpClass(false)}>
+          <RotateCcw className="w-4 h-4 text-[#065f46] dark:text-emerald-300" aria-hidden="true" />
+          <span>تغيير الموضوع</span>
+        </button>
+        {onBack && (
+          <button type="button" onClick={onBack} className={soloHelpClass(false)}>
+            <Zap className="w-4 h-4 text-[#92400e] dark:text-amber-300" aria-hidden="true" />
+            <span>العودة للتحديات</span>
           </button>
-          <div className="flex items-center gap-2">
-            <span className="px-3 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">
-              {getGroupName(selectedGroup)}
-            </span>
-          </div>
-        </div>
+        )}
+      </SoloChallengeHeader>
 
-        <div className="flex justify-between items-end mb-2">
-          <div className="flex flex-col">
-            <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider mb-0.5">التقدم</span>
-            <span className="text-base font-black text-emerald-600 tabular-nums">
-              السؤال {currentIndex + 1} <span className="text-slate-300 text-xs">من {questions.length}</span>
-            </span>
-          </div>
-          <div className="flex flex-col items-end">
-            <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider mb-0.5">النقاط</span>
-            <span className="text-base font-black text-brand-gold tabular-nums">{score}</span>
-          </div>
-        </div>
-        <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-          <motion.div
-            initial={{ width: 0 }}
-            animate={{ width: `${progress}%` }}
-            className="h-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.3)]"
-          />
-        </div>
-      </div>
-
-      {/* Question Card */}
       <AnimatePresence mode="wait">
         <motion.div
           key={currentIndex}
           initial={{ opacity: 0, x: 15 }}
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -15 }}
-          className="bg-white rounded-2xl md:rounded-3xl p-4 md:p-6 shadow-xl border border-slate-100 relative overflow-hidden card-hover islamic-watermark"
         >
-          <div className="relative z-10">
-            <div className="flex items-center gap-2 mb-2.5">
-              <div className="w-6 h-6 bg-emerald-50 rounded-lg flex items-center justify-center text-emerald-600">
-                <BookOpen className="w-3.5 h-3.5" />
-              </div>
-              <span className="font-bold text-slate-400 text-xs">
-                {isCustomCategory && customCatData ? `${customCatData.title} • المستوى ${selectedLevelNum}` : 'تحدي المعلومات الإسلامية'}
-              </span>
-            </div>
-
-            <h3 className="text-base md:text-lg font-black text-slate-800 leading-snug mb-4">
-              {currentQuestion.question}
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 md:gap-2.5">
-              {currentQuestion.options.map((option, idx) => {
-                const isSelected = selectedAnswer === option;
-                const isCorrect = option === currentQuestion.answer;
-                const isWrong = isSelected && !isCorrect;
-
-                let btnClass = "bg-slate-50 border-slate-100 text-slate-700 hover:border-emerald-200 hover:bg-emerald-50/50";
-                if (selectedAnswer) {
-                  if (isCorrect) btnClass = "bg-emerald-500 border-emerald-500 text-white shadow-md shadow-emerald-200";
-                  else if (isWrong) btnClass = "bg-red-500 border-red-500 text-white shadow-md shadow-red-200";
-                  else btnClass = "bg-slate-50 border-slate-100 text-slate-300 opacity-50";
-                }
-
-                return (
-                  <button
-                    key={idx}
-                    disabled={!!selectedAnswer}
-                    onClick={() => handleAnswerSelect(option)}
-                    className={`group relative p-2.5 md:p-3 rounded-xl border-2 transition-all duration-200 text-right font-bold text-xs sm:text-sm md:text-base flex items-center justify-between ${btnClass}`}
-                  >
-                    <span>{option}</span>
-                    {selectedAnswer && isCorrect && <CheckCircle2 className="w-4 h-4 md:w-5 md:h-5 shrink-0" />}
-                    {selectedAnswer && isWrong && <XCircle className="w-4 h-4 md:w-5 md:h-5 shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <IslamicQuestion
+            label={isCustomCategory && customCatData ? `${customCatData.title} · المستوى ${selectedLevelNum}` : 'تحدي المعلومات الإسلامية'}
+            question={currentQuestion.question}
+            options={currentQuestion.options}
+            selected={selectedAnswer}
+            revealed={!!selectedAnswer}
+            isRight={(option) => option === currentQuestion.answer}
+            onSelect={(i) => handleAnswerSelect(currentQuestion.options[i])}
+          />
         </motion.div>
       </AnimatePresence>
-
-      <div className="mt-4 md:mt-6 flex flex-col items-center gap-3">
-        <button
-          onClick={() => setGameStatus('levels')}
-          className="flex items-center gap-1.5 text-slate-400 font-bold hover:text-emerald-600 transition-colors text-xs md:text-sm"
-        >
-          <RotateCcw className="w-4 h-4 rotate-180" />
-          <span>تغيير الموضوع</span>
-        </button>
-
-        {onBack && (
-          <button
-            onClick={onBack}
-            className="flex items-center gap-1 text-slate-400 font-bold hover:text-slate-600 transition-colors text-xs"
-          >
-            <span>للرجوع للقائمة الرئيسية</span>
-          </button>
-        )}
-      </div>
     </div>
   );
 };

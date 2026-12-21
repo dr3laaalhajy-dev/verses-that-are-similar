@@ -1,8 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Trophy, Coins, History, Home, XCircle, CheckCircle2, ChevronDown, ChevronUp, Award } from 'lucide-react';
-import { View } from '../types/challenges';
+import { Trophy, Coins, History, Zap, XCircle, CheckCircle2, ChevronDown, ChevronUp, Award } from 'lucide-react';
 import { normalizeSurahName } from '../utils/arabic';
 import { ChallengeCertificate } from '../components/ChallengeCertificate';
 import { HubBadge, HubGroup, HubGroupLabel, HubHeader, HubRow, HubScreen } from '../components/hub/HubList';
@@ -24,7 +23,7 @@ export interface SkillsResultsPageProps {
   reportQuestions?: ReportableQuestion[];
   showMistakes?: boolean;
   setShowMistakes?: (show: boolean) => void;
-  setView: (view: View) => void;
+  onBackToChallenges: () => void;
 }
 
 /** What the app stores instead of an answer (not Quran text). */
@@ -135,7 +134,7 @@ export const SkillsResultsPage: React.FC<SkillsResultsPageProps> = ({
   reportQuestions = [],
   showMistakes: externalShowMistakes,
   setShowMistakes: externalSetShowMistakes,
-  setView
+  onBackToChallenges
 }) => {
   // 1. Resilient internal state for details toggle
   const [showDetails, setShowDetails] = React.useState<boolean>(Boolean(externalShowMistakes));
@@ -280,9 +279,9 @@ export const SkillsResultsPage: React.FC<SkillsResultsPageProps> = ({
               {isDetailsOpen ? <ChevronUp className="w-4 h-4" aria-hidden="true" /> : <ChevronDown className="w-4 h-4" aria-hidden="true" />}
             </button>
           )}
-          <button type="button" onClick={() => setView('home')} className={SOLO_SECONDARY_BUTTON}>
-            <Home className="w-4 h-4" aria-hidden="true" />
-            <span>العودة للرئيسية</span>
+          <button type="button" onClick={onBackToChallenges} className={SOLO_SECONDARY_BUTTON}>
+            <Zap className="w-4 h-4" aria-hidden="true" />
+            <span>العودة للتحديات</span>
           </button>
         </div>
 

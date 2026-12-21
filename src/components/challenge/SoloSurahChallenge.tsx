@@ -6,7 +6,7 @@ import { normalizeSurahName } from '../../utils/arabic';
 import { quranData } from '../../services/QuranRepository';
 import { filterSurahNames } from '../../utils/surahPicker';
 import type { SurahChallengeUIProps } from './SurahChallengeUI';
-import { SOLO_CARD, SOLO_MUTED, SOLO_PRIMARY_BUTTON, SoloSolvedCard, SoloVerdict } from './soloUi';
+import { SOLO_CARD, SOLO_MUTED, SOLO_PRIMARY_BUTTON, SoloVerdict } from './soloUi';
 
 const withSurah = (name: string) => (name.startsWith('سورة') ? name : `سورة ${name}`);
 
@@ -16,11 +16,6 @@ export const SoloSurahChallenge: React.FC<SurahChallengeUIProps> = ({
   onInputChange,
   onSubmit,
   feedback,
-  isComplete,
-  updateStatsAfterWin,
-  handlePromptNextChallenge,
-  onViewTafsir,
-  currentChallenge,
   surahFeedbackData,
 }) => {
   // Which box the surah list is open for (a <datalist> alone shows nothing on most phones).
@@ -42,7 +37,6 @@ export const SoloSurahChallenge: React.FC<SurahChallengeUIProps> = ({
   const picks = !feedback && pickerFor !== null && pickerFor < inputs.length
     ? filterSurahNames(inputs[pickerFor], quranData as any)
     : null;
-  const firstVerse = currentChallenge?.verses?.[0];
 
   return (
     <div className="space-y-3 w-full">
@@ -147,21 +141,6 @@ export const SoloSurahChallenge: React.FC<SurahChallengeUIProps> = ({
           </button>
         </form>
       </div>
-
-      {isComplete && (
-        <SoloSolvedCard
-          text="أحسنت القول، إجابتك صحيحة وموفقة."
-          daily={false}
-          onFinishDaily={() => {}}
-          onTafsir={onViewTafsir && (() => {
-            if (firstVerse) onViewTafsir(firstVerse.surah_number, firstVerse.verse_number, firstVerse.text);
-          })}
-          onNext={() => {
-            handlePromptNextChallenge?.();
-            updateStatsAfterWin?.();
-          }}
-        />
-      )}
     </div>
   );
 };

@@ -9,6 +9,7 @@ import { CompleteChallengeUI } from '../components/challenge/CompleteChallengeUI
 import { SoloAudioChallenge } from '../components/challenge/SoloAudioChallenge';
 import { SoloSurahChallenge } from '../components/challenge/SoloSurahChallenge';
 import { SoloCompleteChallenge } from '../components/challenge/SoloCompleteChallenge';
+import { IslamicRoomQuestion, isIslamicQuestion } from '../components/challenge/IslamicQuestion';
 import { SoloChallengeHeader, SoloHelpCount, SoloSheet, soloHelpClass } from '../components/challenge/soloUi';
 import { HubGroup, HubRow } from '../components/hub/HubList';
 import { RoomSettingsMenu, RoomPlayerAvatar, RoomBottomBar } from '../components/room/RoomGameChrome';
@@ -593,7 +594,9 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
   // Solo and daily have their own look (settings style); the rooms keep theirs.
   const AudioQuestion = isMultiplayer ? AudioChallengeUI : SoloAudioChallenge;
   const SurahQuestion = isMultiplayer ? SurahChallengeUI : SoloSurahChallenge;
-  const CompleteQuestion = isMultiplayer ? CompleteChallengeUI : SoloCompleteChallenge;
+  const CompleteQuestion = isMultiplayer
+    ? (isIslamicQuestion(currentChallenge) ? IslamicRoomQuestion : CompleteChallengeUI)
+    : SoloCompleteChallenge;
 
   const renderChallengeMainContent = (isMultiplayerLayout = false) => {
     if (isRoomLoading) {
