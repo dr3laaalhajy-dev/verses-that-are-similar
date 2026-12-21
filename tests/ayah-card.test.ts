@@ -1,9 +1,9 @@
 /** "آية اليوم" as a picture: the verse always fits and is never changed. */
 import { afterEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import {
-  CARD_HEIGHT, LINE_HEIGHT, MAX_FONT, MIN_FONT, QURAN_FONT, ayahReference, layoutAyah, shareOrDownload,
+  BOX_EXTRA, FORMATS, LINE_HEIGHT, MAX_FONT, QURAN_FONT, SHORT_MIN_FONT, TEXT_WIDTH, ayahReference, layoutAyah, shareOrDownload,
 } from '../src/lib/ayahCard';
 import { quranData } from '../src/services/QuranRepository';
 
@@ -13,31 +13,36 @@ const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'u
 const verse = (surah: number, id: number): string => quranData.find((s: any) => s.id === surah)!.verses.find((v: any) => v.id === id)!.text;
 
 describe('fitting the verse', () => {
-  test('a short verse: the largest font and the normal size', () => {
+  test('a short verse: the short background and the largest font', () => {
     const l = layoutAyah(verse(112, 1), measure);
-    assert.equal(l.fontSize, MAX_FONT);
-    assert.equal(l.height, CARD_HEIGHT);
+    assert.deepEqual([l.format, l.fontSize], ['short', MAX_FONT]);
   });
 
-  test('a longer verse: a smaller font first, in the normal size', () => {
-    const l = layoutAyah(verse(2, 255), measure);
-    assert.ok(l.fontSize < MAX_FONT && l.fontSize >= MIN_FONT, String(l.fontSize));
+  test('a longer verse: a smaller font first, on the short background', () => {
+    const l = layoutAyah(verse(2, 6) + ' ' + verse(2, 7), measure);
+    assert.equal(l.format, 'short');
+    assert.ok(l.fontSize < MAX_FONT && l.fontSize >= SHORT_MIN_FONT, String(l.fontSize));
   });
 
-  test('the longest verse (2:282): the smallest font, then a taller picture', () => {
+  test('a long verse: the tall background; the longest one (2:282) still readable', () => {
+    assert.equal(layoutAyah(verse(2, 255), measure).format, 'long');
     const l = layoutAyah(verse(2, 282), measure);
-    assert.equal(l.fontSize, MIN_FONT);
-    assert.ok(l.height > CARD_HEIGHT);
-    assert.ok(l.height >= l.lines.length * MIN_FONT * LINE_HEIGHT + 400, 'room for every line and the footer');
+    assert.equal(l.format, 'long');
+    assert.ok(l.fontSize >= 36, String(l.fontSize));
   });
 
-  test('every verse of the Quran: same words in the same order, no line too wide, nothing below the footer', () => {
+  test('every verse of the Quran: same words in the same order, inside the box, clear of the logo and the minarets', () => {
     for (const s of quranData as any[]) for (const v of s.verses) {
       const l = layoutAyah(v.text, measure);
       assert.equal(l.lines.join(' '), v.text.split(/\s+/).filter(Boolean).join(' '), `${s.id}:${v.id}`);
-      assert.ok(l.lines.every((x) => measure(x) * l.fontSize <= 840.001), `${s.id}:${v.id} width`);
-      assert.ok(l.height - 490 >= l.lines.length * l.fontSize * LINE_HEIGHT, `${s.id}:${v.id} height`);
+      assert.ok(l.lines.every((x) => measure(x) * l.fontSize <= TEXT_WIDTH + 0.001), `${s.id}:${v.id} width`);
+      const { top, bottom } = FORMATS[l.format];
+      assert.ok(l.lines.length * l.fontSize * LINE_HEIGHT + BOX_EXTRA <= bottom - top, `${s.id}:${v.id} height`);
     }
+  });
+
+  test('both backgrounds are in the app', () => {
+    for (const { src } of Object.values(FORMATS)) assert.ok(existsSync(new URL(`../public${src}`, import.meta.url)), src);
   });
 
   test('no lone word on the last line when the lines can be even', () => {

@@ -1,24 +1,35 @@
 /**
- * "آية اليوم" as a picture (PNG), drawn on a canvas. The verse is never changed or cut: a long one
- * gets a smaller font, then a taller picture. Nothing about the player is drawn.
+ * "آية اليوم" as a picture (PNG): the verse in a glass box on one of two backgrounds, which already
+ * carry the app's logo. The verse is never changed or cut: a long one goes on the taller background,
+ * with a smaller font. Nothing about the player is drawn.
  */
 export const CARD_WIDTH = 1080;
-export const CARD_HEIGHT = 1350;
 export const MAX_FONT = 84;
-export const MIN_FONT = 44;
+/** Below this on the short background, the tall one is used. */
+export const SHORT_MIN_FONT = 56;
 /** Room for the marks above and below the letters. */
-export const LINE_HEIGHT = 1.95;
+export const LINE_HEIGHT = 1.9;
 
-const TEXT_WIDTH = 840;
-const TEXT_TOP = 170;
-const FOOTER = 320;
+/** `top` and `bottom`: the empty sky, between the logo (or the moon) and the minarets. */
+export const FORMATS = {
+  short: { src: '/assets/ayah-card-short.webp', height: 1440, top: 310, bottom: 1080 },
+  long: { src: '/assets/ayah-card-long.webp', height: 1920, top: 420, bottom: 1555 },
+} as const;
+
+const BOX_WIDTH = 960;
+export const TEXT_WIDTH = 860;
+const PAD = 36;
+/** The surah and the verse number, under the verse. */
+const REFERENCE = 100;
+/** Everything in the box but the verse. */
+export const BOX_EXTRA = PAD * 2 + REFERENCE;
 
 /** The app's fonts (--font-quran and --font-sans in index.css). */
 export const QURAN_FONT = '"Amiri", "Noto Naskh Arabic", serif';
 const UI_FONT = '"Tajawal", sans-serif';
 
 export interface AyahCardData { text: string; surahTitle: string; number: number }
-export interface AyahLayout { fontSize: number; lines: string[]; height: number }
+export interface AyahLayout { format: keyof typeof FORMATS; fontSize: number; lines: string[] }
 
 /** Same words, same order: the verse is only divided at its spaces. */
 function wrap(words: string[], widths: number[], space: number, max: number): string[] {
@@ -41,12 +52,20 @@ export function layoutAyah(text: string, measure: (text: string) => number): Aya
   const words = text.split(/\s+/).filter(Boolean);
   const widths = words.map(measure);
   const space = measure(' ');
-  const room = CARD_HEIGHT - TEXT_TOP - FOOTER;
   const widest = Math.max(0, ...widths);
   const linesAt = (size: number, max = TEXT_WIDTH) => wrap(words, widths, space, max / size);
+  const fits = (format: AyahLayout['format'], size: number) =>
+    widest * size <= TEXT_WIDTH
+    && linesAt(size).length * size * LINE_HEIGHT <= FORMATS[format].bottom - FORMATS[format].top - BOX_EXTRA;
 
+  let format: AyahLayout['format'] = 'short';
   let fontSize = MAX_FONT;
-  while (fontSize > MIN_FONT && (linesAt(fontSize).length * fontSize * LINE_HEIGHT > room || widest * fontSize > TEXT_WIDTH)) fontSize -= 2;
+  while (fontSize > SHORT_MIN_FONT && !fits('short', fontSize)) fontSize -= 2;
+  if (!fits('short', fontSize)) {
+    format = 'long';
+    fontSize = MAX_FONT;
+    while (fontSize > 2 && !fits('long', fontSize)) fontSize -= 2;
+  }
 
   // Lines of about the same length, without a lone word at the end.
   let lines = linesAt(fontSize);
@@ -55,8 +74,7 @@ export function layoutAyah(text: string, measure: (text: string) => number): Aya
     if (narrower.length > lines.length) break;
     lines = narrower;
   }
-  const textHeight = Math.ceil(lines.length * fontSize * LINE_HEIGHT);
-  return { fontSize, lines, height: Math.max(CARD_HEIGHT, TEXT_TOP + textHeight + FOOTER) };
+  return { format, fontSize, lines };
 }
 
 export const ayahReference = ({ surahTitle, number }: Pick<AyahCardData, 'surahTitle' | 'number'>): string => `${surahTitle} • آية ${number}`;
@@ -65,78 +83,75 @@ export const ayahReference = ({ surahTitle, number }: Pick<AyahCardData, 'surahT
 async function loadFonts(data: AyahCardData) {
   const loaded = await Promise.all([
     document.fonts.load('400 84px "Amiri"', data.text),
-    document.fonts.load('700 42px "Tajawal"', `${ayahReference(data)} متين`),
+    document.fonts.load('700 42px "Tajawal"', ayahReference(data)),
   ]);
   if (loaded.some((faces) => faces.length === 0)) throw new Error('ayah card: font not available');
 }
 
-function drawBackground(ctx: CanvasRenderingContext2D, height: number) {
-  const green = ctx.createLinearGradient(0, 0, CARD_WIDTH, height);
-  green.addColorStop(0, '#065f46');
-  green.addColorStop(0.55, '#064e3b');
-  green.addColorStop(1, '#022c22');
-  ctx.fillStyle = green;
-  ctx.fillRect(0, 0, CARD_WIDTH, height);
+async function loadImage(src: string): Promise<HTMLImageElement> {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  return image;
+}
 
-  // Circles crossing on a square grid: a net of four-petal flowers.
-  const step = 120;
-  ctx.strokeStyle = 'rgba(212, 175, 55, 0.09)';
+/** A see-through whitish box; what is behind it is blurred, so that no star looks like a mark. */
+function drawGlass(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number) {
+  // Drawn very small, then large again: a blur that every browser can do.
+  const small = document.createElement('canvas');
+  small.width = Math.ceil(width / 40);
+  small.height = Math.ceil(height / 40);
+  const smallCtx = small.getContext('2d');
+  if (!smallCtx) throw new Error('ayah card: no canvas');
+  smallCtx.imageSmoothingQuality = 'high';
+  smallCtx.drawImage(ctx.canvas, x, y, width, height, 0, 0, small.width, small.height);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, height, 40);
+  ctx.clip();
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(small, x, y, width, height);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.21)';
+  ctx.fillRect(x, y, width, height);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
   ctx.lineWidth = 2;
-  for (let y = (height % step) / 2 - step; y <= height + step; y += step) {
-    for (let x = 0; x <= CARD_WIDTH; x += step) {
-      ctx.beginPath();
-      ctx.arc(x, y, step / Math.SQRT2, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  }
-
-  ctx.strokeStyle = 'rgba(212, 175, 55, 0.7)';
-  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.roundRect(44, 44, CARD_WIDTH - 88, height - 88, 36);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(212, 175, 55, 0.3)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.roundRect(58, 58, CARD_WIDTH - 116, height - 116, 26);
+  ctx.roundRect(x, y, width, height, 40);
   ctx.stroke();
 }
 
 export async function drawAyahCard(data: AyahCardData): Promise<HTMLCanvasElement> {
   await loadFonts(data);
   const canvas = document.createElement('canvas');
-  let ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('ayah card: no canvas');
   ctx.font = `400 100px ${QURAN_FONT}`;
-  const { fontSize, lines, height } = layoutAyah(data.text, (t) => ctx!.measureText(t).width / 100);
+  const { format, fontSize, lines } = layoutAyah(data.text, (t) => ctx.measureText(t).width / 100);
+  const { src, height, top, bottom } = FORMATS[format];
+  const background = await loadImage(src);
 
   canvas.width = CARD_WIDTH;
   canvas.height = height; // also resets the context
-  drawBackground(ctx, height);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(background, 0, 0, CARD_WIDTH, height);
+
+  const lineHeight = fontSize * LINE_HEIGHT;
+  const boxHeight = Math.ceil(lines.length * lineHeight + BOX_EXTRA);
+  const boxTop = Math.round((top + bottom - boxHeight) / 2);
+  drawGlass(ctx, (CARD_WIDTH - BOX_WIDTH) / 2, boxTop, BOX_WIDTH, boxHeight);
+
   ctx.direction = 'rtl';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   const middle = CARD_WIDTH / 2;
-
-  const lineHeight = fontSize * LINE_HEIGHT;
-  const free = height - TEXT_TOP - FOOTER - lines.length * lineHeight;
-  ctx.fillStyle = '#fdfbf3';
+  ctx.fillStyle = '#ffffff';
   ctx.font = `400 ${fontSize}px ${QURAN_FONT}`;
-  lines.forEach((line, i) => ctx!.fillText(line, middle, TEXT_TOP + free / 2 + lineHeight * (i + 0.62)));
-
-  const footer = height - FOOTER + 60;
-  ctx.fillStyle = 'rgba(212, 175, 55, 0.7)';
-  ctx.fillRect(middle - 150, footer, 120, 2);
-  ctx.fillRect(middle + 30, footer, 120, 2);
-  ctx.beginPath();
-  ctx.arc(middle, footer + 1, 6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#f3e3a8';
-  ctx.font = `700 42px ${UI_FONT}`;
-  ctx.fillText(ayahReference(data), middle, footer + 78);
-  ctx.fillStyle = 'rgba(253, 251, 243, 0.75)';
-  ctx.font = `700 32px ${UI_FONT}`;
-  ctx.fillText('متين', middle, footer + 146);
+  lines.forEach((line, i) => ctx.fillText(line, middle, boxTop + PAD + lineHeight * (i + 0.7)));
+  ctx.fillStyle = '#f7dd94';
+  ctx.font = `700 40px ${UI_FONT}`;
+  ctx.fillText(ayahReference(data), middle, boxTop + boxHeight - PAD - 22);
   return canvas;
 }
 
