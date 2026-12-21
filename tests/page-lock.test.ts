@@ -86,6 +86,6 @@ describe('where it is wired', () => {
   });
 
   test('pulling inside a window does not refresh the page', () => {
-    assert.match(read('src/components/PullToRefresh.tsx'), /&& !isPageLocked\(\)\) \{/);
+    assert.match(read('src/components/PullToRefresh.tsx'), /const allowed = latest\.current\.enabled && !isPageLocked\(\) && !insideScroller\(e\.target\);/);
   });
 });

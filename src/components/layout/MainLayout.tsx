@@ -14,6 +14,7 @@ import { Link } from '../common/Link';
 import { router } from '../../services/router';
 import { supabase } from '../../services/supabase';
 import { isImmersiveRoomView } from '../../lib/immersiveView';
+import { REFRESH_PAGES } from '../../lib/pullToRefresh';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { showRoomExitButtons } from '../../lib/roomExitButtons';
 import { WelcomeGate } from '../auth/WelcomeGate';
@@ -337,7 +338,10 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
           {children}
         </main>
       ) : (
-        <PullToRefresh onRefresh={app.handlePullToRefresh}>
+        <PullToRefresh
+          enabled={REFRESH_PAGES.has(app.showScores ? 'scores' : app.view)}
+          onRefresh={() => Promise.all([app.handlePullToRefresh(), app.showScores && app.syncLeaderboard()])}
+        >
           <main className={`w-full ${isImmersive
             ? 'h-[100dvh] max-h-[100dvh] overflow-hidden p-0 m-0'
             : app.view === 'mushaf'

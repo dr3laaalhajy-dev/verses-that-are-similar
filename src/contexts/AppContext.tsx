@@ -3073,7 +3073,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const tasks: Promise<any>[] = [
         fetchAvailableRooms(true),
-        fetchSettings(),
+        // Gives nothing back when the server cannot be reached.
+        fetchSettings().then(settings => { if (!settings) throw new Error('settings not refreshed'); }),
         fetchChallenges(),
         fetchCompletionChallenges()
       ];
@@ -3099,13 +3100,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               if (typeof data.user.cups === 'number') setCups(data.user.cups);
               applyStreakFromServer(data.user);
             }
-          }).catch(() => {})
+          })
         );
       }
 
-      await Promise.allSettled(tasks);
-    } catch (err) {
-      console.warn('PullToRefresh background error:', err);
+      await Promise.all(tasks); // the first failure ends it: PullToRefresh tells the player
     } finally {
       setIsPullRefreshing(false);
       setIsLoadingRooms(false);

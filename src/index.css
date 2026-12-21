@@ -59,6 +59,11 @@
     -webkit-overflow-scrolling: touch;
   }
 
+  /* The browser's own pull to refresh and bounce: the app has its own (PullToRefresh). */
+  html, body {
+    overscroll-behavior-y: none;
+  }
+
   /* The page behind an open window (src/lib/pageLock.ts). */
   html[data-page-locked] {
     overflow: hidden !important;
