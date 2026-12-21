@@ -9,6 +9,7 @@ import { attachAvatarIds } from './_lib/playerAvatar.js';
 import { isValidAvatarId } from './_lib/avatars.js';
 import { decideKhatmaPages, khatmaSummary, utcDay, type KhatmaRow } from './_lib/khatma.js';
 import { SAFETY_ACTIONS, handleSafetyAction, isBlockedBetween, MSG as SAFETY_MSG } from './_lib/playerSafety.js';
+import { QUESTION_REPORT_ACTIONS, handleQuestionReport } from './_lib/questionReports.js';
 import { getPendingDeletion, getPendingDeletionPlayerIds } from './_lib/scheduledDeletion.js';
 import {
   notifyFriendRequestAccepted,
@@ -217,6 +218,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // Report and block (api/_lib/playerSafety.ts): always with the player's session.
   if (SAFETY_ACTIONS.has(action)) return handleSafetyAction(action, req, res);
+  // Report a mistake in a question (api/_lib/questionReports.ts): same rule.
+  if (QUESTION_REPORT_ACTIONS.has(action)) return handleQuestionReport(req, res);
 
   if (rejectUnlistedAction(action, ACTOR_SPECS, PUBLIC_ACTIONS, res)) return;
 

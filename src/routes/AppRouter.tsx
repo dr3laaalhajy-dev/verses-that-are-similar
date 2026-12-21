@@ -29,6 +29,8 @@ import BookReader from '../components/BookReader';
 import Encyclopedia from '../components/Encyclopedia';
 import { IslamicVideos } from '../components/IslamicVideos';
 import IslamicQuiz from '../components/IslamicQuiz';
+import { QuestionReportButton } from '../components/challenge/QuestionReport';
+import { reportableShown } from '../lib/questionReports';
 import { CertificatePreviewPage } from '../pages/CertificatePreviewPage';
 
 export const AppRouter: React.FC = () => {
@@ -317,6 +319,7 @@ export const AppRouter: React.FC = () => {
           totalPoints={app.totalPoints}
           cups={app.cups}
           sessionMistakes={app.sessionMistakes}
+          reportQuestions={reportableShown(app.shownQuestions, 'solo')}
           showMistakes={app.showMistakes}
           setShowMistakes={app.setShowMistakes}
           setView={app.setView}
@@ -523,8 +526,13 @@ export const AppRouter: React.FC = () => {
           key="daily-done"
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
-          className="glass p-6 md:p-12 rounded-2xl md:rounded-[4rem] text-center max-w-2xl mx-auto border-brand-gold/20"
+          className="glass p-6 md:p-12 rounded-2xl md:rounded-[4rem] text-center max-w-2xl mx-auto border-brand-gold/20 relative"
         >
+          <QuestionReportButton
+            questions={reportableShown(app.shownQuestions, 'daily')}
+            onOpen={app.stayOnDailyDone}
+            className="absolute top-4 left-4 md:top-8 md:left-8 z-20"
+          />
           <div className="mb-8 relative inline-block">
             <div className="absolute inset-0 bg-brand-gold/20 blur-3xl rounded-full scale-150 animate-pulse" />
             <CheckCircle className="w-24 h-24 text-brand-gold relative z-10" />

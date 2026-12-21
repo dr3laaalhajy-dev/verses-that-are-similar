@@ -33,6 +33,8 @@ export interface GroupResultsBoardProps {
   title?: string;
   /** Hide the inner card title bar when an outer HubHeader already displays the title. */
   hideHeader?: boolean;
+  /** Small button at the end of the title bar. */
+  headerAction?: React.ReactNode;
   /** Buttons under the ranking (play again, home, exit...). */
   children?: React.ReactNode;
 }
@@ -77,6 +79,7 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
   onOpenProfile,
   title = 'النتائج النهائية',
   hideHeader = false,
+  headerAction,
   children,
 }) => {
   const isRace = mode === 'race';
@@ -99,12 +102,13 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
             >
               <Trophy className="w-5 h-5" />
             </span>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h2 className="text-lg sm:text-xl font-bold text-[#1c1917] dark:text-regalGold-100">{title}</h2>
               <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5">
                 ترتيب المتسابقين ({players.length})
               </p>
             </div>
+            {headerAction}
           </div>
         )}
 

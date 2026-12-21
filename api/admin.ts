@@ -47,6 +47,7 @@ import {
   readFallbackReportReplies,
   writeFallbackReportReply,
 } from './_lib/reportReplies.js';
+import { handleAdminQuestionReports } from './_lib/questionReports.js';
 
 /** Every action of this endpoint (stage 6). Anything else answers 404. */
 export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
@@ -55,7 +56,7 @@ export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
   // founder only
   'grant-admin', 'revoke-admin', 'reactivate-admin', 'set-admin-permissions', 'linked-admins',
   // with an admin token (checked by adminAuth)
-  'me', 'users', 'testers', 'reports', 'ratings', 'activity-log',
+  'me', 'users', 'testers', 'reports', 'question-reports', 'ratings', 'activity-log',
 ]);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -143,6 +144,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return handleTesters(req, res, currentAdmin);
     case 'reports':
       return handleReports(req, res, currentAdmin);
+    case 'question-reports':
+      return handleAdminQuestionReports(req, res, currentAdmin);
     case 'ratings':
       return handleRatings(req, res, currentAdmin);
     case 'activity-log': {

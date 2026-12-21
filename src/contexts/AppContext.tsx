@@ -13,6 +13,7 @@ import { createSerialQueue, isQuestionTimeUp, postWithRetry, startRoomResync, RO
 import { clearPlayerSession, hasPlayerToken, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
 import { NOT_ADMIN, clearStoredAdminSession, fetchPlayerAdminStatus, isPlayerAdminToken, readTokenClaims, type PlayerAdminStatus } from '../lib/adminAccess';
 import { ADMIN_SESSION_ENDED_MESSAGE, installAdminSessionGuard } from '../lib/adminSessionGuard';
+import { NO_SHOWN_QUESTIONS, recordShown, shownSession, type ShownQuestions } from '../lib/questionReports';
 import { fetchBlockedPlayers, isInviteFromBlocked, type BlockedPlayer } from '../lib/playerBlocks';
 import { clearLocalStorageKeepingLoginDevice, loginDeviceField } from '../lib/loginDevice';
 import { loginRetryUntil as retryUntilFromAnswer } from '../lib/loginCountdown';
@@ -1886,6 +1887,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               pool.push({
                 ...c,
                 id: c.id >= 10000 ? c.id : 50000 + c.id,
+                dbId: c.dbId ?? c.id,
                 type: 'SURAH',
                 correctText: JSON.stringify(surahs),
                 verses: c.verses
@@ -1982,6 +1984,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const gen = generateCompletionChallenges(count, { surahs: chosenSurahs });
               const mappedGen = gen.map((g, idx) => ({
                 id: 98000 + idx,
+                sourceKey: g.sourceKey,
                 type: 'COMPLETION',
                 keyword: g.prompt,
                 verseText: g.prompt,
@@ -2014,6 +2017,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const gen = generateCompletionChallenges(count, { juzs: chosenJuzs });
               const mappedGen = gen.map((g, idx) => ({
                 id: 97000 + idx,
+                sourceKey: g.sourceKey,
                 type: 'COMPLETION',
                 keyword: g.prompt,
                 verseText: g.prompt,
@@ -2269,6 +2273,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const currentChallengeIndexRef = useRef(0);
   currentChallengeIndexRef.current = currentChallengeIndex;
   const [dailyCompleted, setDailyCompleted] = useState(false);
+  const dailyExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [timeLeft, setTimeLeft] = useState('');
 
   const completionChallenges = useMemo(() => {
@@ -2285,6 +2290,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const generated = generateCompletionChallenges(50);
       return generated.map((c, idx) => ({
         id: 99000 + idx,
+        sourceKey: c.sourceKey,
         type: 'COMPLETION',
         keyword: c.prompt,
         verseText: c.prompt,
@@ -2342,6 +2348,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (challenges.length === 0) return null;
     return challenges[currentChallengeIndex];
   }, [view, challenges, room?.challenges, challengeMode, dailyChallengeIndex, dailyChallengeOffset, currentChallengeIndex, completionChallenges]);
+
+  // The questions really displayed in this game, for the report list on the results screens.
+  const [shownQuestions, setShownQuestions] = useState<ShownQuestions>(NO_SHOWN_QUESTIONS);
+  const challengeOpenRef = useRef(false);
+  useEffect(() => {
+    if (view !== 'challenge') {
+      challengeOpenRef.current = false;
+      return;
+    }
+    if (!currentChallenge || (challengeMode === 'daily' && dailyCompleted)) return;
+    const opened = !challengeOpenRef.current;
+    challengeOpenRef.current = true;
+    setShownQuestions(prev => recordShown(prev, shownSession(challengeMode, room?.id), currentChallenge, opened));
+  }, [view, currentChallenge, challengeMode, dailyCompleted, room?.id]);
 
   const KEYWORD = currentChallenge?.verseText || currentChallenge?.text || currentChallenge?.keyword || '';
 
@@ -6068,6 +6088,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSkillsCorrectAnswer(correctValue);
   }, [currentChallenge?.id || currentChallenge?.keyword]);
 
+  /** The daily "done" screen stays open while the player reports a question: no automatic exit. */
+  const stayOnDailyDone = () => {
+    if (!dailyExitTimerRef.current) return;
+    clearTimeout(dailyExitTimerRef.current);
+    dailyExitTimerRef.current = null;
+    setSkillsFeedback(false);
+  };
+
   const handleSpeedTimeout = () => {
     if (room?.id) {
       handleRoomTimeout();
@@ -6228,7 +6256,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // Requirement 2: Trigger central streak increment immediately upon solving daily question
           incrementStreak();
           setSkillsFeedback(true);
-          setTimeout(() => {
+          dailyExitTimerRef.current = setTimeout(() => {
+            dailyExitTimerRef.current = null;
             setSkillsFeedback(false);
             setChallengeMode('normal');
             setView('home');
@@ -7801,7 +7830,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     dailyStreak: streak, setDailyStreak: setStreak,
     timeLeft, setTimeLeft,
     challengeMode, setChallengeMode,
-    dailyChallengeOffset, setDailyChallengeOffset,
+    dailyChallengeOffset, setDailyChallengeOffset, shownQuestions, stayOnDailyDone,
     handleStartDaily,
     handleStartDailyChallenge,
     incrementStreak,

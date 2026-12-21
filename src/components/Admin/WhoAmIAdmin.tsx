@@ -28,6 +28,22 @@ interface Question {
 
 interface WhoAmIAdminProps {
   onNotify?: (msg: string, type?: 'success' | 'error') => void;
+  /** Opens the edit window of this question when the screen opens (from "بلاغات الأسئلة"). */
+  editQuestion?: Pick<Question, 'id' | 'category' | 'hint_1' | 'hint_2' | 'answer'> | null;
+  onEditOpened?: () => void;
+}
+
+type QuestionForm = { id?: string; category: string; hint_1: string; hint_2: string; answer: string; titles?: string };
+
+function formOf(q: NonNullable<WhoAmIAdminProps['editQuestion']>): QuestionForm {
+  return {
+    id: q.id,
+    category: q.category,
+    hint_1: q.hint_1,
+    hint_2: q.hint_2,
+    answer: parseWhoAmIAnswer(q.answer).name,
+    titles: parseWhoAmIAnswer(q.answer).titles.join(' / ')
+  };
 }
 
 /** The admin token: the server only accepts question-bank changes from an admin. */
@@ -43,7 +59,7 @@ function adminHeaders(): Record<string, string> {
     : { 'Content-Type': 'application/json' };
 }
 
-export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
+export default function WhoAmIAdmin({ onNotify, editQuestion, onEditOpened }: WhoAmIAdminProps) {
   // Tabs: 'questions' | 'categories'
   const [subTab, setSubTab] = useState<'questions' | 'categories'>('questions');
 
@@ -76,15 +92,16 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
     icon: 'HelpCircle'
   });
 
-  const [isQuestionModalOpen, setIsQuestionModalOpen] = useState(false);
+  const [isQuestionModalOpen, setIsQuestionModalOpen] = useState(Boolean(editQuestion));
+  useEffect(() => { if (editQuestion) onEditOpened?.(); }, []);
   // answer = the full name (required), titles = optional "لقب / لقب آخر". Saved together in the
   // same `answer` column as "الاسم الكامل / لقب" (no new column).
-  const [questionForm, setQuestionForm] = useState<{ id?: string; category: string; hint_1: string; hint_2: string; answer: string; titles?: string }>({
+  const [questionForm, setQuestionForm] = useState<QuestionForm>(() => (editQuestion ? formOf(editQuestion) : {
     category: '',
     hint_1: '',
     hint_2: '',
     answer: ''
-  });
+  }));
 
   const [deleteConfirm, setDeleteConfirm] = useState<{
     isOpen: boolean;
@@ -499,14 +516,7 @@ export default function WhoAmIAdmin({ onNotify }: WhoAmIAdminProps) {
                         <button
                           type="button"
                           onClick={() => {
-                            setQuestionForm({
-                              id: q.id,
-                              category: q.category,
-                              hint_1: q.hint_1,
-                              hint_2: q.hint_2,
-                              answer: parseWhoAmIAnswer(q.answer).name,
-                              titles: parseWhoAmIAnswer(q.answer).titles.join(' / ')
-                            });
+                            setQuestionForm(formOf(q));
                             setIsQuestionModalOpen(true);
                           }}
                           className="w-7 h-7 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 hover:text-[#064e3b] text-[#57534e] dark:text-regalGold-200 flex items-center justify-center transition-colors cursor-pointer"

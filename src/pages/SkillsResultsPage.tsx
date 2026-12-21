@@ -5,6 +5,8 @@ import { Trophy, Sparkles, History, XCircle, CheckCircle, ChevronDown, ChevronUp
 import { View } from '../types/challenges';
 import { normalizeArabicText, normalizeSurahName } from '../utils/arabic';
 import { ChallengeCertificate } from '../components/ChallengeCertificate';
+import { QuestionReportButton } from '../components/challenge/QuestionReport';
+import type { ReportableQuestion } from '../lib/questionReports';
 
 export interface SkillsResultsPageProps {
   sessionCorrect: number;
@@ -14,6 +16,8 @@ export interface SkillsResultsPageProps {
   totalPoints: number;
   cups: number;
   sessionMistakes?: any[];
+  /** The questions shown in the session, for reporting a mistake in one. */
+  reportQuestions?: ReportableQuestion[];
   showMistakes?: boolean;
   setShowMistakes?: (show: boolean) => void;
   setView: (view: View) => void;
@@ -27,6 +31,7 @@ export const SkillsResultsPage: React.FC<SkillsResultsPageProps> = ({
   totalPoints = 0,
   cups = 0,
   sessionMistakes = [],
+  reportQuestions = [],
   showMistakes: externalShowMistakes,
   setShowMistakes: externalSetShowMistakes,
   setView
@@ -133,6 +138,10 @@ export const SkillsResultsPage: React.FC<SkillsResultsPageProps> = ({
     >
       <div className="glass p-6 sm:p-12 rounded-[2.5rem] sm:rounded-[3.5rem] text-center border-white/50 shadow-2xl relative overflow-hidden">
         <div className="absolute top-0 left-0 w-full h-2 bg-linear-to-r from-brand-emerald via-brand-gold to-brand-emerald" />
+        <QuestionReportButton
+          questions={reportQuestions}
+          className="absolute top-5 left-5 z-20"
+        />
 
         <div className="w-20 h-20 sm:w-24 sm:h-24 bg-brand-gold/10 rounded-full flex items-center justify-center mx-auto mb-6 sm:mb-8">
           <Trophy className="w-10 h-10 sm:w-12 sm:h-12 text-brand-gold" />

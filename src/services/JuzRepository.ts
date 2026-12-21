@@ -119,6 +119,8 @@ export const getAvailableSurahChallenges = (
           candidates.push({
             ...c,
             id: c.id >= 10000 ? c.id : 50000 + c.id,
+            // The id in the challenges table, for question reports.
+            dbId: c.dbId ?? c.id,
             type: 'SURAH',
             correctText: JSON.stringify(surahs),
             verses: c.verses

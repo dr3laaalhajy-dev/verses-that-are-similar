@@ -63,7 +63,8 @@ function Done({ text, onClose }: { text: string; onClose: () => void }) {
   );
 }
 
-export function ReportSheet({ target, onClose }: { target: SafetyTarget; onClose: () => void }) {
+/** The reasons, note and send button: in the profile's sheet and in "إبلاغ" on the results screens. */
+export function ReportPlayerForm({ target, onClose }: { target: SafetyTarget; onClose: () => void }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
@@ -80,53 +81,56 @@ export function ReportSheet({ target, onClose }: { target: SafetyTarget; onClose
     else setError(r.message);
   };
 
+  if (done) return <Done text={REPORT_SENT_MESSAGE} onClose={onClose} />;
+  return (
+    <div data-report-sheet>
+      <p className="text-xs font-bold text-[#78716c] dark:text-regalGold-300/75 mb-2">سبب البلاغ</p>
+      <div className="grid grid-cols-2 gap-2 mb-3">
+        {REPORT_REASON_OPTIONS.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            data-report-reason={o.value}
+            onClick={() => setReason(o.value)}
+            aria-pressed={reason === o.value}
+            className={`py-2.5 rounded-[12px] text-xs font-bold border-[0.5px] transition-colors cursor-pointer ${
+              reason === o.value
+                ? 'bg-[#d1fae5]/70 dark:bg-holyEmerald-500/20 border-[#065f46] text-[#065f46] dark:text-holyEmerald-200'
+                : 'bg-[#faf8f2] dark:bg-obsidian-850 border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-200'
+            }`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <label htmlFor="report-note" className="block text-xs font-bold text-[#78716c] dark:text-regalGold-300/75 mb-1.5">ملاحظة (اختيارية)</label>
+      <textarea
+        id="report-note"
+        value={note}
+        maxLength={REPORT_NOTE_MAX}
+        onChange={(e) => setNote(e.target.value.slice(0, REPORT_NOTE_MAX))}
+        rows={3}
+        className="w-full px-3 py-2.5 rounded-[12px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 text-sm text-[#1c1917] dark:text-regalGold-100 outline-none focus:border-[#065f46] focus:bg-white resize-none"
+      />
+      <div className="text-left text-[11px] text-[#a8a29e] font-mono mb-3" data-report-counter>{note.length}/{REPORT_NOTE_MAX}</div>
+      {error && <p className="text-xs font-bold text-[#b91c1c] mb-2" data-safety-error>{error}</p>}
+      <button
+        type="button"
+        onClick={send}
+        disabled={!reason || sending}
+        className="w-full py-2.5 bg-[#b91c1c] hover:bg-[#991b1b] text-white rounded-[12px] text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+      >
+        {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Flag className="w-4 h-4" />}
+        <span>إرسال البلاغ</span>
+      </button>
+    </div>
+  );
+}
+
+export function ReportSheet({ target, onClose }: { target: SafetyTarget; onClose: () => void }) {
   return (
     <Sheet title={`إبلاغ عن ${atUsername(target.username) || target.name || 'اللاعب'}`} icon={<Flag className="w-4 h-4 text-[#b91c1c]" />} onClose={onClose}>
-      {done ? (
-        <Done text={REPORT_SENT_MESSAGE} onClose={onClose} />
-      ) : (
-        <div data-report-sheet>
-          <p className="text-xs font-bold text-[#78716c] dark:text-regalGold-300/75 mb-2">سبب البلاغ</p>
-          <div className="grid grid-cols-2 gap-2 mb-3">
-            {REPORT_REASON_OPTIONS.map((o) => (
-              <button
-                key={o.value}
-                type="button"
-                data-report-reason={o.value}
-                onClick={() => setReason(o.value)}
-                aria-pressed={reason === o.value}
-                className={`py-2.5 rounded-[12px] text-xs font-bold border-[0.5px] transition-colors cursor-pointer ${
-                  reason === o.value
-                    ? 'bg-[#d1fae5]/70 dark:bg-holyEmerald-500/20 border-[#065f46] text-[#065f46] dark:text-holyEmerald-200'
-                    : 'bg-[#faf8f2] dark:bg-obsidian-850 border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-200'
-                }`}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
-          <label htmlFor="report-note" className="block text-xs font-bold text-[#78716c] dark:text-regalGold-300/75 mb-1.5">ملاحظة (اختيارية)</label>
-          <textarea
-            id="report-note"
-            value={note}
-            maxLength={REPORT_NOTE_MAX}
-            onChange={(e) => setNote(e.target.value.slice(0, REPORT_NOTE_MAX))}
-            rows={3}
-            className="w-full px-3 py-2.5 rounded-[12px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 text-sm text-[#1c1917] dark:text-regalGold-100 outline-none focus:border-[#065f46] focus:bg-white resize-none"
-          />
-          <div className="text-left text-[11px] text-[#a8a29e] font-mono mb-3" data-report-counter>{note.length}/{REPORT_NOTE_MAX}</div>
-          {error && <p className="text-xs font-bold text-[#b91c1c] mb-2" data-safety-error>{error}</p>}
-          <button
-            type="button"
-            onClick={send}
-            disabled={!reason || sending}
-            className="w-full py-2.5 bg-[#b91c1c] hover:bg-[#991b1b] text-white rounded-[12px] text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-          >
-            {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Flag className="w-4 h-4" />}
-            <span>إرسال البلاغ</span>
-          </button>
-        </div>
-      )}
+      <ReportPlayerForm target={target} onClose={onClose} />
     </Sheet>
   );
 }

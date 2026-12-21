@@ -60,6 +60,26 @@ export function blockConfirmText(username: string | null | undefined, name?: str
   return `حظر ${who}؟ لن يتمكن من إرسال طلبات صداقة أو دعوات لك، وسيُزال من أصدقائك.`;
 }
 
+/** The other players of a finished room, once each: the ones this player can report. */
+export function reportablePlayers(
+  participants: ReadonlyArray<any> | null | undefined,
+  me: { id?: string | number | null; username?: string | null; name?: string | null }
+): Array<{ id: number; name: string; username: string }> {
+  const lower = (v: unknown) => String(v ?? '').trim().toLowerCase();
+  const isMe = (p: any) =>
+    (Number(me.id) > 0 && Number(p.id) === Number(me.id)) ||
+    (lower(me.username) !== '' && lower(p.username) === lower(me.username)) ||
+    // The name alone (not unique) only when nothing else is known.
+    (!Number(me.id) && !lower(me.username) && lower(p.name) === lower(me.name));
+  const out = new Map<number, { id: number; name: string; username: string }>();
+  for (const p of participants || []) {
+    const id = Number(p?.id);
+    if (!Number.isSafeInteger(id) || id <= 0 || isMe(p)) continue;
+    out.set(id, { id, name: String(p.name || p.username || 'لاعب'), username: String(p.username || '') });
+  }
+  return [...out.values()];
+}
+
 async function post(action: string, body: object, fetchImpl: typeof fetch): Promise<SafetyResult> {
   try {
     const res = await fetchImpl(`/api/friends?action=${action}`, {
