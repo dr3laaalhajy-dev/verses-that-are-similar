@@ -216,7 +216,7 @@ describe('enforcePlayerActor', () => {
   test('no token -> 401 SESSION_INVALID; replaced token -> 401 SESSION_REPLACED', async () => {
     const res = mockRes();
     assert.equal(await A.enforcePlayerActor({ method: 'POST', body: {}, query: {}, headers: {} } as any, res as any, spec as any), null);
-    assert.deepEqual([res.statusCode, res.body], [401, { code: 'SESSION_INVALID' }]);
+    assert.deepEqual([res.statusCode, res.body], [401, { code: 'SESSION_INVALID', tokenRequired: true }]);
 
     const old = (await S.issuePlayerSession(1, { db: proxyDb })).token;
     await S.issuePlayerSession(1, { db: proxyDb }); // newer login replaces it
@@ -281,7 +281,7 @@ describe('player-register', () => {
   for (const [action, body] of Object.entries(cases)) {
     test(`${action}: on + no token -> 401`, async () => {
       const r = await reg(body);
-      assert.deepEqual([r.statusCode, r.body], [401, { code: 'SESSION_INVALID' }]);
+      assert.deepEqual([r.statusCode, r.body], [401, { code: 'SESSION_INVALID', tokenRequired: true }]);
       assert.ok(player(1), 'nothing changed');
       assert.equal(player(1).name, 'Alice');
     });
@@ -375,7 +375,7 @@ describe('friends', () => {
   for (const [action, opts] of Object.entries(cases)) {
     test(`${action}: on + no token -> 401`, async () => {
       const r = await fr(opts);
-      assert.deepEqual([r.statusCode, r.body], [401, { code: 'SESSION_INVALID' }]);
+      assert.deepEqual([r.statusCode, r.body], [401, { code: 'SESSION_INVALID', tokenRequired: true }]);
     });
     test(`${action}: on + another player's token -> 403`, async () => {
       const r = await fr(opts, await tokenFor(2));
@@ -502,7 +502,7 @@ describe('1v1', () => {
     test(`${action}: on + no token -> 401`, async () => {
       const before = JSON.stringify(db.tables);
       const r = await duel(opts);
-      assert.deepEqual([r.statusCode, r.body], [401, { code: 'SESSION_INVALID' }]);
+      assert.deepEqual([r.statusCode, r.body], [401, { code: 'SESSION_INVALID', tokenRequired: true }]);
       assert.equal(JSON.stringify(db.tables), before, 'nothing changed');
     });
   }
