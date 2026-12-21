@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Quote, Copy, Share2, Check, BookOpen, X, RefreshCw } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { Quote, Copy, Share2, Check, BookOpen, X, RefreshCw, Image as ImageIcon, Loader2 } from 'lucide-react';
 import { quranData } from '../services/QuranRepository';
 import { normalizeQuranTashkeel } from '../utils/quranUtils';
 import { normalizeArabicText } from '../utils/arabic';
+import { ayahCardFile, shareOrDownload } from '../lib/ayahCard';
+import { toast } from '../contexts/AppContext';
 
 interface AyahData {
   text: string;
@@ -46,10 +49,14 @@ const getDailyAyahNumber = (dateStr: string) => {
   return (hash % 6236) + 1;
 };
 
+/** The Android app's WebView can neither share nor download a file without a native plugin. */
+const CAN_SHARE_IMAGE = !Capacitor.isNativePlatform();
+
 const DailyAyah: React.FC = () => {
   const [currentAyah, setCurrentAyah] = useState<AyahData | null>(null);
   const [copied, setCopied] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isMakingImage, setIsMakingImage] = useState(false);
   const [isOpen, setIsOpen] = useState(() => {
     try {
       const todayKey = getTodayKey();
@@ -201,6 +208,24 @@ const DailyAyah: React.FC = () => {
     }
   };
 
+  const handleShareImage = async () => {
+    if (!currentAyah || isMakingImage) return;
+    setIsMakingImage(true);
+    try {
+      const file = await ayahCardFile({
+        text: currentAyah.text,
+        surahTitle: cleanSurahTitle(currentAyah.surah, currentAyah.surahNumber),
+        number: currentAyah.number,
+      });
+      if (await shareOrDownload(file) === 'downloaded') toast.success('تم تنزيل صورة الآية');
+    } catch (err) {
+      console.error('Ayah image failed:', err);
+      toast.error('تعذر تجهيز الصورة، حاول مرة أخرى');
+    } finally {
+      setIsMakingImage(false);
+    }
+  };
+
   if (loading) return null;
   if (!currentAyah) return null;
 
@@ -296,6 +321,20 @@ const DailyAyah: React.FC = () => {
                   >
                     <Share2 className="w-4 h-4" />
                   </button>
+
+                  {CAN_SHARE_IMAGE && (
+                    <button
+                      onClick={handleShareImage}
+                      disabled={isMakingImage || isRefreshing}
+                      aria-busy={isMakingImage}
+                      aria-label="مشاركة كصورة"
+                      title="مشاركة كصورة"
+                      className="flex items-center gap-1.5 px-3 md:px-2 py-1.5 md:py-2 bg-emerald-50 text-emerald-700 rounded-xl font-black text-xs hover:bg-emerald-100 transition-all shadow-sm disabled:opacity-60"
+                    >
+                      {isMakingImage ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
+                      <span className="md:hidden">مشاركة كصورة</span>
+                    </button>
+                  )}
 
                   <div className="hidden md:block w-px h-5 bg-slate-200 mx-1" />
 
