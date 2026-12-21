@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  BookOpen, Clock, X, Check, Bell, Sparkles, CheckCircle2,
+  BookOpen, Clock, X, Check, Bell, CheckCircle2,
   Calendar, ArrowLeft, Loader2, Bookmark, Flame, AlertCircle
 } from 'lucide-react';
 import { supabase } from '../services/supabase';
@@ -223,7 +223,7 @@ export const UserWirdModal: React.FC<UserWirdModalProps> = ({
               <div>
                 <h3 className="text-base sm:text-lg font-bold text-[#1c1917] dark:text-zinc-100 flex items-center gap-1.5">
                   <span>الورد القرآني المخصص</span>
-                  <Sparkles className="w-4 h-4 text-[#b45309] dark:text-amber-400" />
+                  <BookOpen className="w-4 h-4 text-[#b45309] dark:text-amber-400" />
                 </h3>
                 <p className="text-xs font-medium text-[#78716c] dark:text-zinc-400">
                   حدد مقدار قراءتك اليومية ووقت تذكيرك الذكي

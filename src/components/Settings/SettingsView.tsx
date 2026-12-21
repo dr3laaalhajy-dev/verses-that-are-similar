@@ -17,7 +17,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Calendar,
-  Sparkles,
+  Award,
   Check,
   X,
   Smartphone,
@@ -1083,7 +1083,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="flex-1 min-w-0">
                 <h3 className="font-black text-slate-800 text-[13px] flex items-center gap-1 truncate">
                   <span className="truncate">السيرة النبوية الذهبي</span>
-                  {isSeerahUnlocked && <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+                  {isSeerahUnlocked && <Award className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
                 </h3>
                 <p className="text-[11px] text-slate-500 font-medium mt-0.5 truncate">لأبطال تحدي السيرة النبوية</p>
               </div>

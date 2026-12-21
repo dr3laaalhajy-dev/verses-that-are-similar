@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bell, Check, X, Sparkles, Smartphone, CheckCheck, Clock, User, ChevronLeft, ShieldCheck } from 'lucide-react';
+import { Bell, Check, X, Smartphone, CheckCheck, Clock, User, ChevronLeft, ShieldCheck } from 'lucide-react';
 import { supabase } from '../services/supabase';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { useApp, toast } from '../contexts/AppContext';
@@ -843,7 +843,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
               ) : visibleNotifications.length === 0 ? (
                 <div className="py-10 text-center px-4">
                   <div className="w-11 h-11 rounded-[14px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex items-center justify-center mx-auto mb-2.5 text-[#a8a29e]">
-                    <Sparkles className="w-5 h-5" aria-hidden="true" />
+                    <Bell className="w-5 h-5" aria-hidden="true" />
                   </div>
                   <p className="text-xs sm:text-sm font-bold text-[#1c1917] dark:text-regalGold-100">لا توجد تنبيهات حالياً</p>
                   <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/70 mt-1 block">ستصلك أحدث المستجدات والتحديات هنا فور نشرها</span>

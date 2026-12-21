@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useId } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  X, Moon, Sunrise, Calendar, Sparkles, Heart, CheckCircle2,
+  X, Moon, Sunrise, Calendar, Sun, Heart, CheckCircle2,
   Share2, Check, BookOpen, Clock, Bell, Copy
 } from 'lucide-react';
 import {
@@ -136,7 +136,7 @@ export default function IslamicOccasionsModal({
       case 'calendar':
         return <Calendar className={className} aria-hidden="true" />;
       case 'sparkles':
-        return <Sparkles className={className} aria-hidden="true" />;
+        return <Sun className={className} aria-hidden="true" />;
       default:
         return <Moon className={className} aria-hidden="true" />;
     }
@@ -375,7 +375,7 @@ export default function IslamicOccasionsModal({
                             }}
                             className="px-3 py-1.5 rounded-xl bg-[#fef3c7]/80 hover:bg-[#fef3c7] dark:bg-amber-950/60 text-[#92400e] dark:text-amber-300 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
-                            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>فتح أذكار المسلم</span>
                           </button>
                         )}
@@ -430,7 +430,7 @@ export default function IslamicOccasionsModal({
                         className="w-[34px] h-[34px] rounded-[10px] flex items-center justify-center shrink-0 mt-0.5"
                         style={{ background: '#fef3c7', color: '#b45309' }}
                       >
-                        <Sparkles className="w-[18px] h-[18px]" aria-hidden="true" />
+                        <BookOpen className="w-[18px] h-[18px]" aria-hidden="true" />
                       </span>
                       <p className="text-[13px] sm:text-sm text-[#1c1917] dark:text-zinc-200 leading-relaxed">
                         {currentOccasion.virtue}

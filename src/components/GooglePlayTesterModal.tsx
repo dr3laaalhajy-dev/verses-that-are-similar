@@ -16,7 +16,7 @@ import {
   AlertTriangle,
   Copy,
   ChevronLeft,
-  Sparkles,
+  Info,
 } from 'lucide-react';
 
 // Official-style multi-color Google Play triangle SVG icon
@@ -415,7 +415,7 @@ export const GooglePlayTesterModal: React.FC<GooglePlayTesterModalProps> = ({
                 </div>
 
                 <div className="bg-white dark:bg-[#181D21] rounded-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 p-3 flex items-start gap-2.5 text-xs text-[#78716c] dark:text-zinc-400 leading-relaxed">
-                  <Sparkles className="w-4 h-4 text-[#b45309] dark:text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                  <Info className="w-4 h-4 text-[#b45309] dark:text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
                     لا حاجة للضغط على أي زر؛ بمجرد أن تعتمد الإدارة طلبك، ستتحول هذه الشاشة تلقائياً لتمكين التثبيت المباشر.
                   </span>

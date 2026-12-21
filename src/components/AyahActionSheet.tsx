@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   BookOpen,
-  Sparkles,
+  Layers,
   Volume2,
   VolumeX,
   Copy,
@@ -237,7 +237,7 @@ export const AyahActionSheet: React.FC<AyahActionSheetProps> = ({
               : 'bg-slate-100 text-slate-600 hover:text-slate-900'
           }`}
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <Layers className="w-3.5 h-3.5" />
           <span>المتشابهات</span>
           {similarAyahs.length > 0 && (
             <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/30 text-amber-300 font-bold">

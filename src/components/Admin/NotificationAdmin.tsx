@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Bell, Send, CheckCircle2, AlertCircle, Loader2, Users, Smartphone,
-  Radio, Clock, ShieldCheck, RefreshCw, Sparkles, MessageSquare,
+  Radio, Clock, ShieldCheck, RefreshCw, FileText, MessageSquare,
   Pencil, Trash2, X, Save, Link2, ExternalLink, ChevronDown, Search,
   UserCheck, User, Globe, CheckSquare, Square
 } from 'lucide-react';
@@ -996,7 +996,7 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
               <label className="block text-xs text-[#57534e] dark:text-regalGold-300/75 mb-1 flex items-center justify-between">
                 <span>اختر قالباً جاهزاً (اختياري)</span>
                 <span className="text-[10px] text-[#92400e] dark:text-regalGold-400 font-bold flex items-center gap-1">
-                  <Sparkles className="w-3 h-3" />
+                  <FileText className="w-3 h-3" />
                   قوالب إسلامية جاهزة
                 </span>
               </label>

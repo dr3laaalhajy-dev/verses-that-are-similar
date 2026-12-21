@@ -4,7 +4,7 @@ import { CheckCircle, BookOpen, Lightbulb, Check, Copy } from 'lucide-react';
 import { renderQuranText } from '../../utils/quranUtils';
 import { VerseCardProps } from '../../types/challenges';
 
-export const VerseCard = memo(({ verse, keyword, isMatched, index, keywordWordCount, wordStates }: VerseCardProps) => {
+export const VerseCard = memo(({ verse, keyword, isMatched, index, keywordWordCount, wordStates, solo = false }: VerseCardProps) => {
   const [copied, setCopied] = useState(false);
   const [isRevealed, setIsRevealed] = useState(false);
   const [hintLevel, setHintLevel] = useState(0);
@@ -76,12 +76,14 @@ export const VerseCard = memo(({ verse, keyword, isMatched, index, keywordWordCo
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ delay: index * 0.1 }}
-      className={`relative p-1.5 md:p-6 rounded-xl md:rounded-3xl border md:border-2 transition-all duration-700 flex flex-col justify-between overflow-hidden group card-hover islamic-watermark ${isMatched
+      className={solo
+        ? `relative p-4 rounded-[18px] flex flex-col justify-between overflow-hidden bg-white dark:bg-obsidian-900 ${isMatched ? 'border-[1.5px] border-[#059669] dark:!border-emerald-500' : 'border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20'}`
+        : `relative p-1.5 md:p-6 rounded-xl md:rounded-3xl border md:border-2 transition-all duration-700 flex flex-col justify-between overflow-hidden group card-hover islamic-watermark ${isMatched
         ? 'glass bg-white/90 border-brand-emerald shadow-lg'
         : 'glass bg-white/40 border-white/50 hover:border-brand-gold/30'
         }`}
     >
-      {isMatched && (
+      {isMatched && !solo && (
         <div className="absolute top-0 right-0 w-24 h-24 md:w-32 md:h-32 bg-brand-emerald/5 rounded-bl-full -mr-12 -mt-12 md:-mr-16 md:-mt-16 transition-transform group-hover:scale-110" />
       )}
 

@@ -2,8 +2,7 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Confetti from 'react-confetti';
 import {
-  Flame, X, Quote, AlertCircle, Lock, Loader2, BookOpen, RefreshCw, Smartphone, Share2, Check,
-  Sparkles, Code2, Lightbulb, Heart, Clock, ChevronLeft, Trophy
+  Flame, X, Quote, AlertCircle, Lock, Loader2, BookOpen, RefreshCw, Smartphone, Share2, Check, Code2, Lightbulb, Heart, Clock, ChevronLeft, Trophy
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { supabase } from '../../services/supabase';
@@ -278,7 +277,7 @@ export const GlobalOverlays: React.FC = () => {
 
                         <div className="px-3.5 py-3 flex items-start gap-3">
                           <span className="w-9 h-9 rounded-[11px] bg-[#dbeafe] dark:bg-sky-500/15 text-[#1e3a8a] dark:text-sky-300 flex items-center justify-center shrink-0 mt-0.5">
-                            <Sparkles className="w-[18px] h-[18px]" aria-hidden="true" />
+                            <Lightbulb className="w-[18px] h-[18px]" aria-hidden="true" />
                           </span>
                           <div className="min-w-0">
                             <div className="text-xs sm:text-sm font-bold text-[#1c1917] dark:text-regalGold-100">

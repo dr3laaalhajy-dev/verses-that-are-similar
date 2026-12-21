@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Plus, Edit2, Trash2, Save, X, BookOpen,
-  LayoutDashboard, Search, Sparkles, AlertCircle, ArrowRight,
+  LayoutDashboard, Search, MapPin, Megaphone, Wand2, AlertCircle, ArrowRight,
   Hash, List, ChevronDown, ChevronUp, ChevronLeft, Users, Shield, Loader2, Home,
   Crown, Lock, KeyRound, Copy, Check, User, Menu, LogOut, UserX, UserCheck,
   Trophy, Star, RefreshCw, Eye, EyeOff, ShieldCheck, CheckCircle2, XCircle,
@@ -584,7 +584,7 @@ const CompletionSurahJuzPicker: React.FC<{
       {value ? (
         <div className="p-3 bg-linear-to-r from-emerald-50 via-teal-50 to-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between text-xs">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+            <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
             <span className="text-slate-500 font-bold">الموضع المحدد:</span>
             <span className="text-emerald-900 font-black quran-text text-sm">
               {value}
@@ -2599,7 +2599,7 @@ export default function AdminDashboard({
                     <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
                       activeTab === 'whats_new' ? 'bg-white/15 text-white' : 'bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400'
                     }`}>
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <Megaphone className="w-3.5 h-3.5" />
                     </span>
                     <span>عرض التحديثات الجديدة</span>
                   </div>
@@ -4609,7 +4609,7 @@ export default function AdminDashboard({
                               disabled={!keyword.trim() || isSearching}
                               className="w-full sm:w-auto h-[42px] px-4 bg-[#fef3c7] text-[#92400e] border-[0.5px] border-[#fde68a] dark:bg-regalGold-500/20 dark:text-regalGold-200 dark:border-regalGold-500/30 rounded-[12px] font-extrabold text-xs hover:brightness-95 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                             >
-                              {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                              {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
                               <span>بحث عن تطابقات</span>
                             </button>
                           </div>
@@ -4783,7 +4783,7 @@ export default function AdminDashboard({
                               disabled={!searchQuery.trim() || isSearching}
                               className="px-4 py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[12px] font-bold text-xs transition-all disabled:opacity-50 flex items-center gap-1.5 shrink-0"
                             >
-                              {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                              {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
                               <span>بحث</span>
                             </button>
                           </div>
@@ -5013,7 +5013,7 @@ export default function AdminDashboard({
                               onClick={handleGenerateDistractors}
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#fef3c7] hover:bg-[#fde68a]/80 text-[#92400e] border-[0.5px] border-[#fde68a] dark:bg-regalGold-500/20 dark:text-regalGold-200 dark:border-regalGold-500/30 font-extrabold text-[11px] transition-all active:scale-95 cursor-pointer"
                             >
-                              <Sparkles className="w-3.5 h-3.5" />
+                              <Wand2 className="w-3.5 h-3.5" />
                               <span>توليد خيارات خاطئة تلقائياً</span>
                             </button>
                           </div>

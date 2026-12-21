@@ -74,5 +74,7 @@ export interface VerseCardProps {
   keywordWordCount: number;
   /** By the word's index in the verse text (split on spaces). */
   wordStates: Record<number, 'correct' | 'missed'>;
+  /** The solo challenge look (settings style); rooms leave it out. */
+  solo?: boolean;
 }
 

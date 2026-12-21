@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Quote, Copy, Share2, Sparkles, Check, BookOpen, X, RefreshCw } from 'lucide-react';
+import { Quote, Copy, Share2, Check, BookOpen, X, RefreshCw } from 'lucide-react';
 import { quranData } from '../services/QuranRepository';
 import { normalizeQuranTashkeel } from '../utils/quranUtils';
 import { normalizeArabicText } from '../utils/arabic';

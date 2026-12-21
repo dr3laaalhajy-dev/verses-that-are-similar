@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Sparkles } from 'lucide-react';
+import { X, BookOpen } from 'lucide-react';
 import { IslamicInfoSettingsForm, IslamicInfoSettings } from './challenge/IslamicInfoSettingsForm';
 
 interface IslamicRoomConfigModalProps {
@@ -73,7 +73,7 @@ const IslamicRoomConfigModal: React.FC<IslamicRoomConfigModalProps> = ({
           <div className="flex items-center justify-between pb-4 mb-4 border-b-[0.5px] border-[#efeae0] dark:border-zinc-800">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-[#fef3c7] dark:bg-amber-950/40 border border-[#fde68a] dark:border-amber-700/40 flex items-center justify-center text-[#92400e] dark:text-amber-300 shrink-0">
-                <Sparkles className="w-5 h-5" />
+                <BookOpen className="w-5 h-5" />
               </div>
               <div>
                 <h3 className="text-base sm:text-lg font-bold text-[#1c1917] dark:text-zinc-100">إعدادات المعلومات الإسلامية</h3>

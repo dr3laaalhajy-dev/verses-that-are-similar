@@ -1,7 +1,7 @@
 import React, { useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Flame, X, Clock, AlertTriangle, ShieldCheck, Zap, ArrowLeft, Sparkles } from 'lucide-react';
+import { Flame, X, Clock, AlertTriangle, ShieldCheck, Zap, ArrowLeft } from 'lucide-react';
 import { StreakInfo, STREAK_DEADLINE_TEXT } from '../utils/streakManager';
 import { GuideButton } from './guide/GuideModal';
 
@@ -157,7 +157,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
 
               {status === 'active' && (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#ffedd5] dark:bg-orange-950/50 text-[#9a3412] dark:text-orange-300 border-[0.5px] border-[#fed7aa] dark:border-orange-800/40 text-xs font-bold">
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Flame className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>الشعلة مشتعلة ومتقدة بنجاح</span>
                 </span>
               )}
