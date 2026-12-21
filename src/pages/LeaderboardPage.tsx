@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Trophy, Users, Star, Flame, Crown } from 'lucide-react';
+import { Trophy, Users, Star, Crown } from 'lucide-react';
+import { StreakFlame } from '../components/StreakFlame';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
 import { GuideButton } from '../components/guide/GuideModal';
 
@@ -159,7 +160,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
         title="عدد الشعلات / أيام حل التحدي اليومي المتتالية"
         className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-[7px] sm:rounded-[9px] bg-[#ffedd5] dark:bg-orange-500/15 border-[0.5px] border-[#fed7aa] dark:border-orange-500/25 text-[#9a3412] dark:text-orange-300"
       >
-        <Flame className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-current shrink-0" aria-hidden="true" />
+        <StreakFlame className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-current shrink-0" aria-hidden="true" />
         <span className="font-bold text-[10px] sm:text-xs tabular-nums">{playerStreak}</span>
       </span>
     </div>
@@ -266,7 +267,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
               title="عدد الشعلات / أيام حل التحدي اليومي المتتالية"
               className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-[7px] bg-[#ffedd5] dark:bg-orange-500/15 text-[#9a3412] dark:text-orange-300 font-medium"
             >
-              <Flame className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-current" aria-hidden="true" />
+              <StreakFlame className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-current" aria-hidden="true" />
               <span>الشعلات</span>
             </span>
           </div>

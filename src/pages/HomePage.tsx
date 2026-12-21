@@ -1,9 +1,10 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Gamepad2, Play, Trophy, Star, CheckCircle2, Sun, Moon, Flame, Zap, ArrowLeft,
+  Gamepad2, Play, Trophy, Star, CheckCircle2, Sun, Moon, Zap, ArrowLeft,
   Volume2, VolumeX, BookOpen, Share2, Check, ChevronLeft, Copy
 } from 'lucide-react';
+import { StreakFlame } from '../components/StreakFlame';
 import { View } from '../types/challenges';
 import Dashboard from '../components/Dashboard';
 import { DailyChallengeEmblem, VideoLibraryIcon } from '../components/IslamicChallengeEmblems';
@@ -863,7 +864,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </span>
           <span className="text-[11px] text-[#065f46] dark:text-holyEmerald-400 font-medium hidden sm:inline-flex items-center gap-1">
             <span>{STREAK_DEADLINE_TEXT}</span>
-            <Flame className="w-3.5 h-3.5 text-[#9a3412] dark:text-amber-400" aria-hidden="true" />
+            <StreakFlame className="w-3.5 h-3.5" aria-hidden="true" />
           </span>
         </div>
 
@@ -899,7 +900,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="p-3.5 sm:p-4 rounded-[18px] bg-[#fffbeb] dark:bg-obsidian-900 border-[0.5px] border-[#f59e0b]/50 dark:border-regalGold-500 flex flex-col sm:flex-row items-center justify-between gap-3 text-right">
             <div className="flex items-center gap-3 w-full sm:w-auto">
               <div className="w-[34px] h-[34px] rounded-[10px] bg-[#ffedd5] dark:bg-amber-500/20 text-[#9a3412] dark:text-amber-300 flex items-center justify-center shrink-0">
-                <Flame className="w-[18px] h-[18px]" aria-hidden="true" />
+                <StreakFlame className="w-[18px] h-[18px]" aria-hidden="true" />
               </div>
               <div>
                 <span className="inline-block text-[10px] bg-[#fef3c7] dark:bg-amber-500/20 text-[#92400e] dark:text-amber-300 font-medium px-2 py-0.5 rounded-lg">

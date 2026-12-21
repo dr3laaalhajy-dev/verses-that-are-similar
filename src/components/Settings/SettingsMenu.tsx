@@ -17,8 +17,7 @@ import {
   Download,
   FileText,
   Flag,
-  Flame,
-  Frame,
+    Frame,
   Lock,
   LogOut,
   Moon,
@@ -33,6 +32,7 @@ import {
   UserPlus,
   UserRound,
 } from 'lucide-react';
+import { StreakFlame } from '../StreakFlame';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import {
   FONT_SIZE_LABELS,
@@ -416,7 +416,7 @@ export function NotificationsSettingsPage({
       />
       <SettingsSwitchRow
         id="streakNotifications"
-        icon={<Flame className={ICON} />}
+        icon={<StreakFlame className={ICON} />}
         bg="#ffedd5"
         color="#c2410c"
         text="إشعارات السلسلة اليومية (الستريك)"

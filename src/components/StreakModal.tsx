@@ -1,7 +1,8 @@
 import React, { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Flame, RotateCcw, X } from 'lucide-react';
+import { RotateCcw, X } from 'lucide-react';
+import { StreakFlame } from './StreakFlame';
 import { StreakInfo, timeToNextStreakDay } from '../utils/streakManager';
 import { STREAK_RESTORE_COST, restoreDaysLeft } from '../utils/streakDay';
 import { streakLabel } from '../lib/streakWeek';
@@ -58,13 +59,6 @@ export const StreakModal: React.FC<StreakModalProps> = ({
 
   const { streak, status, lostStreak, lastPlayedDate } = streakInfo;
 
-  const headerIconStyle =
-    status === 'active'
-      ? { background: '#ffedd5', color: '#9a3412' }
-      : status === 'warning'
-        ? { background: '#fef3c7', color: '#92400e' }
-        : { background: '#f5f5f4', color: '#57534e' };
-
   const daysLeft = restoreDaysLeft(lastPlayedDate);
   const missingPoints = Math.max(0, STREAK_RESTORE_COST - totalPoints);
   const handleRestore = async () => {
@@ -96,10 +90,9 @@ export const StreakModal: React.FC<StreakModalProps> = ({
           <div className="bg-white dark:bg-[#181D21] border-b-[0.5px] border-[#e7e0cc] dark:border-zinc-800 px-4 py-3 flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
               <div
-                className="w-[38px] h-[38px] rounded-[11px] flex items-center justify-center shrink-0 dark:!bg-obsidian-800"
-                style={headerIconStyle}
+                className="w-[38px] h-[38px] rounded-[11px] flex items-center justify-center shrink-0 bg-[#fee2e2] dark:bg-red-500/15"
               >
-                <Flame className="w-[18px] h-[18px]" aria-hidden="true" />
+                <StreakFlame className="w-[18px] h-[18px]" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <h2

@@ -2,7 +2,7 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Confetti from 'react-confetti';
 import {
-  Flame, X, Quote, AlertCircle, Lock, Loader2, BookOpen, RefreshCw, Smartphone, Share2, Check, Code2, Lightbulb, Heart, Clock, ChevronLeft, Trophy
+  X, Quote, AlertCircle, Lock, Loader2, BookOpen, RefreshCw, Smartphone, Share2, Check, Code2, Lightbulb, Heart, Clock, ChevronLeft, Trophy
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { supabase } from '../../services/supabase';

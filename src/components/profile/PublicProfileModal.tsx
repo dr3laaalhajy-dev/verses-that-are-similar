@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  X, UserPlus, UserCheck, Award, BookOpen, Flame, Trophy,
+  X, UserPlus, UserCheck, Award, BookOpen, Trophy,
   Star, Copy, Check, Shield, UserRound, UserMinus, Loader2, CheckCircle2, Lock, Flag, Ban, Clock
 } from 'lucide-react';
+import { StreakFlame } from '../StreakFlame';
 import { CertificateModal } from '../CertificateModal';
 import { CompletedAchievement } from '../../services/milestoneProgressService';
 import { useAchievements } from '../../hooks/useAchievements';
@@ -637,7 +638,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
                   <div className="p-2.5 sm:p-3 rounded-[16px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex flex-col items-center justify-center">
                     <span className="w-7 h-7 rounded-[9px] bg-[#ffedd5] dark:bg-orange-500/15 text-[#9a3412] dark:text-orange-300 flex items-center justify-center mb-1.5">
-                      <Flame className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                      <StreakFlame className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
                     </span>
                     <span className="text-lg sm:text-xl font-bold text-[#1c1917] dark:text-regalGold-100 tabular-nums leading-none">
                       {player?.streak || 0}

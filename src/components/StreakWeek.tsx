@@ -1,6 +1,7 @@
 /** The ring and the week of the streak: the daily "done" screen and the streak window. */
 import React from 'react';
-import { Check, Flame, RotateCcw, X } from 'lucide-react';
+import { Check, RotateCcw, X } from 'lucide-react';
+import { StreakFlame } from './StreakFlame';
 import { dayPassed, streakLabel, streakWeek, type WeekDay } from '../lib/streakWeek';
 import { getTodayStreakDay, readRestoredDays } from '../utils/streakManager';
 import { SOLO_CARD, SOLO_MUTED, SOLO_TEXT } from './challenge/soloUi';
@@ -25,7 +26,7 @@ export function StreakRing({ label, timeLeft, streak, small = false }: { label: 
         <b className={`${small ? 'text-[28px] [@media(max-height:700px)]:text-[20px]' : 'text-[34px]'} leading-tight font-bold tabular-nums ${SOLO_TEXT}`} dir="ltr">{timeLeft}</b>
         {streak > 0 && (
           <span className="mt-1 inline-flex items-center gap-1 text-[13px] font-bold text-[#b45309] dark:text-amber-300">
-            <Flame className="w-4 h-4" aria-hidden="true" />
+            <StreakFlame className="w-4 h-4" aria-hidden="true" />
             {streakLabel(streak)}
           </span>
         )}
