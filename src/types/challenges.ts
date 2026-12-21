@@ -73,5 +73,7 @@ export interface VerseCardProps {
   index: number;
   keywordWordCount: number;
   wordStates: Record<number, 'correct' | 'skipped'>;
+  /** The solo challenge look (settings style); rooms leave it out. */
+  solo?: boolean;
 }
 

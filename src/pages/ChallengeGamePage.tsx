@@ -1,12 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { canDeleteOptions } from '../lib/roomUi';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Zap, Loader2, Users, AlertCircle, Trophy, CheckCircle2, XCircle, Plus, ShoppingBag, X } from 'lucide-react';
+import { Zap, Loader2, Users, AlertCircle, Trophy, CheckCircle2, XCircle, Plus, ShoppingBag, X, Snowflake, Scissors } from 'lucide-react';
 import { View } from '../types/challenges';
-import { SkillsChallengeHeader } from '../components/challenge/SkillsChallengeHeader';
 import { AudioChallengeUI } from '../components/challenge/AudioChallengeUI';
 import { SurahChallengeUI } from '../components/challenge/SurahChallengeUI';
 import { CompleteChallengeUI } from '../components/challenge/CompleteChallengeUI';
+import { SoloAudioChallenge } from '../components/challenge/SoloAudioChallenge';
+import { SoloSurahChallenge } from '../components/challenge/SoloSurahChallenge';
+import { SoloCompleteChallenge } from '../components/challenge/SoloCompleteChallenge';
+import { SoloChallengeHeader, SoloHelpCount, SoloSheet, soloHelpClass } from '../components/challenge/soloUi';
+import { HubGroup, HubRow } from '../components/hub/HubList';
 import { RoomSettingsMenu, RoomPlayerAvatar, RoomBottomBar } from '../components/room/RoomGameChrome';
 import { RoundRevealCard } from '../components/room/RoundRevealCard';
 import { getRoundState, REVEAL_DURATION_MS } from '../../api/_lib/roundReveal';
@@ -586,6 +590,11 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
 
   const showPowerUpsStore = hasActiveTimer || hasMultipleChoiceOptions;
 
+  // Solo and daily have their own look (settings style); the rooms keep theirs.
+  const AudioQuestion = isMultiplayer ? AudioChallengeUI : SoloAudioChallenge;
+  const SurahQuestion = isMultiplayer ? SurahChallengeUI : SoloSurahChallenge;
+  const CompleteQuestion = isMultiplayer ? CompleteChallengeUI : SoloCompleteChallenge;
+
   const renderChallengeMainContent = (isMultiplayerLayout = false) => {
     if (isRoomLoading) {
       return (
@@ -603,7 +612,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
 
     if (skillsType === 'audio' && !systemSettings.hideAudioChallenge && challengeMode !== 'daily') {
       return (
-        <AudioChallengeUI
+        <AudioQuestion
           targetVerses={targetVerses}
           matchedIds={matchedIds}
           isListening={isListening}
@@ -632,7 +641,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
 
     if (skillsType === 'surah' && !systemSettings.hideSurahChallenge && challengeMode !== 'daily') {
       return (
-        <SurahChallengeUI
+        <SurahQuestion
           verseText={KEYWORD}
           inputs={surahInputs}
           onInputChange={(idx: number, val: string) => {
@@ -685,7 +694,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
 
     if ((skillsType === 'complete' && !systemSettings.hideCompletionChallenge) || challengeMode === 'daily') {
       return (
-        <CompleteChallengeUI
+        <CompleteQuestion
           verseText={KEYWORD}
           options={skillsOptions || []}
           selectedOption={selectedOption}
@@ -1088,43 +1097,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
   // 2. SOLO / DAILY CHALLENGE VIEW
   // ═══════════════════════════════════════════════════════════════════
   return (
-    <div key="game" className="space-y-2 md:space-y-4 max-w-xl md:max-w-3xl lg:max-w-4xl mx-auto w-full px-2 md:px-4 pt-1 md:pt-4">
-      {/* Floating Timer UI for Speed Mode or Multiplayer Room with Timer */}
-      {(isSpeedMode || (room && (room.timePerQuestion || 0) > 0)) && (
-        <div className="flex justify-center mb-2 sticky top-2 z-50">
-          <motion.div
-            animate={{
-              scale: isFreezeActive ? 1.05 : speedTimeLeft <= 5 ? [1, 1.05, 1] : 1,
-              backgroundColor: isFreezeActive ? '#e0f2fe' : speedTimeLeft <= 5 ? '#fee2e2' : '#ffffff'
-            }}
-            transition={{ repeat: speedTimeLeft <= 5 && !isFreezeActive ? Infinity : 0, duration: 0.5 }}
-            className={`glass px-3.5 md:px-4 py-1 rounded-full shadow-md border flex items-center gap-2 ${
-              isFreezeActive ? 'border-cyan-400 ring-2 ring-cyan-300' : speedTimeLeft <= 5 ? 'border-red-500' : 'border-brand-emerald/20'
-            }`}
-          >
-            <div className={`p-1 rounded-lg ${isFreezeActive ? 'bg-cyan-500 text-white' : speedTimeLeft <= 5 ? 'bg-red-500 text-white' : 'bg-brand-emerald text-white'}`}>
-              {isFreezeActive ? <span className="text-xs">🧊</span> : <Zap className="w-3.5 h-3.5" />}
-            </div>
-            <div className="text-right flex items-center gap-1.5">
-              <span className={`text-xs md:text-sm font-black tabular-nums ${isFreezeActive ? 'text-cyan-700' : speedTimeLeft <= 5 ? 'text-red-600' : 'text-slate-800'}`}>
-                {isFreezeActive ? `مجمّد! (${freezeSecondsLeft}ث)` : `${speedTimeLeft} ثانية`}
-              </span>
-              {isSpeedMode && currentChallenge?.level && (
-                <span className={`text-[10px] md:text-xs font-bold px-1.5 py-0.5 rounded-full ${
-                  (currentChallenge.level === 'hard' || currentChallenge.level === 'صعب') ? 'bg-rose-100 text-rose-700' :
-                  (currentChallenge.level === 'easy' || currentChallenge.level === 'سهل') ? 'bg-emerald-100 text-emerald-700' :
-                  'bg-amber-100 text-amber-700'
-                }`}>
-                  {(currentChallenge.level === 'hard' || currentChallenge.level === 'صعب') ? 'صعب (20ث)' :
-                   (currentChallenge.level === 'easy' || currentChallenge.level === 'سهل') ? 'سهل (10ث)' :
-                   'متوسط (15ث)'}
-                </span>
-              )}
-            </div>
-          </motion.div>
-        </div>
-      )}
-
+    <div key="game" dir="rtl" className="w-full max-w-4xl mx-auto pt-2 pb-20 space-y-3 text-right">
       {/* Multiplayer Real-time Question Counter & Speed Bonus Indicator */}
       {room && room.transitionMode !== 'ASYNC' && (
         <motion.div
@@ -1194,172 +1167,107 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
         </motion.div>
       )}
 
-      {/* Power-ups HUD & Store (المخزون والمتجر) */}
-      {showPowerUpsStore && (
-        <div className="w-full max-w-lg mx-auto my-2 px-1 space-y-2">
-          {/* Top Action Buttons (Usage from Inventory) */}
-          <div className="flex items-center justify-center gap-2.5 sm:gap-4">
-            {/* Freeze Time Action Button */}
-            {hasActiveTimer && (
-              <button
-                type="button"
-                onClick={handleExecuteFreezeTime}
-                disabled={isPowerUpUsedThisQuestion || isFreezeActive || hasAnsweredCurrentQuestion}
-                title={
-                  (powerups.freeze || 0) <= 0
-                    ? 'رصيدك صفر، قم بالشراء من المتجر أدناه'
-                    : 'تجميد الوقت لمدة 10 ثوانٍ'
-                }
-                className={`flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl border text-xs sm:text-sm font-black shadow-xs transition-all active:scale-95 cursor-pointer ${
-                  isFreezeActive
-                    ? 'bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border-cyan-400 ring-2 ring-cyan-300 animate-pulse'
-                    : isPowerUpUsedThisQuestion || hasAnsweredCurrentQuestion
-                    ? 'bg-slate-100 dark:bg-slate-800/50 text-slate-400 border-slate-200 dark:border-slate-700 opacity-50 cursor-not-allowed'
-                    : (powerups.freeze || 0) > 0
-                    ? 'bg-white dark:bg-slate-800 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-cyan-700 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700 hover:border-cyan-400'
-                    : 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700 opacity-60'
-                }`}
-              >
-                <span className="text-base leading-none">🧊</span>
-                <span>تجميد الوقت</span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-xs font-black transition-all ${
-                    (powerups.freeze || 0) > 0
-                      ? 'bg-cyan-500 text-white shadow-xs'
-                      : 'bg-slate-200 dark:bg-slate-700 text-slate-500'
-                  }`}
-                >
-                  {powerups.freeze || 0}
-                </span>
-              </button>
-            )}
-
-            {/* 50/50 Delete Two Action Button */}
-            {hasMultipleChoiceOptions && (
-              <button
-                type="button"
-                onClick={handleExecuteDeleteTwo}
-                disabled={
-                  isPowerUpUsedThisQuestion ||
-                  hasAnsweredCurrentQuestion ||
-                  eliminatedOptionIndices.length > 0 ||
-                  !canDeleteOptions(skillsOptions, currentChallenge?.options)
-                }
-                title={
-                  (powerups.fiftyFifty || 0) <= 0
-                    ? 'رصيدك صفر، قم بالشراء من المتجر أدناه'
-                    : 'حذف إجابتين خاطئتين'
-                }
-                className={`flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl border text-xs sm:text-sm font-black shadow-xs transition-all active:scale-95 cursor-pointer ${
-                  eliminatedOptionIndices.length > 0
-                    ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-400 ring-2 ring-amber-300'
-                    : isPowerUpUsedThisQuestion || hasAnsweredCurrentQuestion
-                    ? 'bg-slate-100 dark:bg-slate-800/50 text-slate-400 border-slate-200 dark:border-slate-700 opacity-50 cursor-not-allowed'
-                    : (powerups.fiftyFifty || 0) > 0
-                    ? 'bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700 hover:border-amber-400'
-                    : 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700 opacity-60'
-                }`}
-              >
-                <span className="text-base leading-none">✂️</span>
-                <span>حذف إجابتين (50/50)</span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-xs font-black transition-all ${
-                    (powerups.fiftyFifty || 0) > 0
-                      ? 'bg-amber-500 text-white shadow-xs'
-                      : 'bg-slate-200 dark:bg-slate-700 text-slate-500'
-                  }`}
-                >
-                  {powerups.fiftyFifty || 0}
-                </span>
-              </button>
-            )}
-          </div>
-
-          {/* Store Bar (متجر الشراء للمخزون) */}
-          <div className="bg-gradient-to-r from-amber-500/10 via-emerald-500/10 to-amber-500/10 dark:from-slate-800/80 dark:to-slate-800/80 p-2 sm:p-2.5 rounded-2xl border border-amber-500/20 backdrop-blur-md shadow-xs flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-black text-amber-600 dark:text-amber-400">
-              <ShoppingBag className="w-4 h-4 text-amber-500" />
-              <span>متجر المساعدات:</span>
-              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold hidden sm:inline">(اشترِ وخزّن في رصيدك)</span>
-            </div>
-
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {hasActiveTimer && (
-                <button
-                  type="button"
-                  onClick={() => buyPowerup('freeze')}
-                  title={`شراء 1 تجميد وقت وإضافته للمخزون بـ 30 نقطة (رصيدك: ${totalPoints})`}
-                  disabled={totalPoints < 30 || isPurchasingPowerup}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-black transition-all cursor-pointer ${
-                    totalPoints >= 30 && !isPurchasingPowerup
-                      ? 'bg-cyan-50 dark:bg-cyan-950/40 hover:bg-cyan-100 dark:hover:bg-cyan-900/50 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700/60 active:scale-95 shadow-xs'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 opacity-50 cursor-not-allowed'
-                  }`}
-                >
-                  {isPurchasingPowerup ? (
-                    <Loader2 className="w-3 h-3 text-cyan-600 dark:text-cyan-400 animate-spin" />
-                  ) : (
-                    <Plus className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
-                  )}
-                  <span>تجميد وقت</span>
-                  <span className="font-mono text-[10px] opacity-80">(-30ن)</span>
-                </button>
-              )}
-
-              {hasMultipleChoiceOptions && (
-                <button
-                  type="button"
-                  onClick={() => buyPowerup('fiftyFifty')}
-                  title={`شراء 1 حذف إجابتين وإضافته للمخزون بـ 50 نقطة (رصيدك: ${totalPoints})`}
-                  disabled={totalPoints < 50 || isPurchasingPowerup}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-black transition-all cursor-pointer ${
-                    totalPoints >= 50 && !isPurchasingPowerup
-                      ? 'bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/60 active:scale-95 shadow-xs'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 opacity-50 cursor-not-allowed'
-                  }`}
-                >
-                  {isPurchasingPowerup ? (
-                    <Loader2 className="w-3 h-3 text-amber-600 dark:text-amber-400 animate-spin" />
-                  ) : (
-                    <Plus className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-                  )}
-                  <span>حذف إجابتين</span>
-                  <span className="font-mono text-[10px] opacity-80">(-50ن)</span>
-                </button>
-              )}
-
-              <div className="flex items-center gap-1 bg-amber-500/15 dark:bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black text-amber-700 dark:text-amber-300">
-                <span>🪙</span>
-                <span>{totalPoints}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <SkillsChallengeHeader
-        index={challengeMode === 'daily' ? 0 : (currentChallengeIndex)}
-        total={challengeMode === 'daily' ? 1 : (challenges.length > 50 ? 20 : Math.max(challenges.length, 1))}
+      <SoloChallengeHeader
         mode={challengeMode === 'daily' ? 'complete' : skillsType}
-        title={challengeMode === 'daily' ? 'التحدي اليومي: إكمال الآية' : (room?.gameMode === 'ISLAMIC' || v1GameModes.includes('islamic') ? 'تحدي معلومات إسلامية' : undefined)}
-        verseText={KEYWORD}
-        totalPoints={totalPoints}
-        onSkip={challengeMode !== 'daily' ? handleSkip : undefined}
-        isComplete={isComplete}
+        title={challengeMode === 'daily'
+          ? 'التحدي اليومي: إكمال الآية'
+          : (room?.gameMode === 'ISLAMIC' || v1GameModes.includes('islamic'))
+            ? 'تحدي معلومات إسلامية'
+            : skillsType === 'audio' ? 'تحدي التلاوة' : skillsType === 'surah' ? 'تحدي السور' : 'تحدي الإكمال'}
+        index={challengeMode === 'daily' ? 0 : currentChallengeIndex}
+        total={challengeMode === 'daily' ? 1 : (challenges.length > 50 ? 20 : Math.max(challenges.length, 1))}
+        points={totalPoints || 0}
         level={currentChallenge?.level}
-        isDaily={challengeMode === 'daily'}
-        onFinishDaily={() => {
-          saveScore(KEYWORD, score);
-          const todayStr = new Date().toISOString().split('T')[0];
-          localStorage.setItem('quran_daily_completed', todayStr);
-          setDailyCompleted(true);
-          updateStatsAfterWin();
-          setChallengeMode('normal');
-          setView('home');
-        }}
-      />
+        timer={isSpeedMode || (room && (room.timePerQuestion || 0) > 0)
+          ? { seconds: speedTimeLeft, frozen: isFreezeActive, frozenSeconds: freezeSecondsLeft }
+          : null}
+        onSkip={challengeMode !== 'daily' && !isComplete ? handleSkip : undefined}
+      >
+        {hasActiveTimer && (
+          <button
+            type="button"
+            onClick={handleExecuteFreezeTime}
+            disabled={isPowerUpUsedThisQuestion || isFreezeActive || hasAnsweredCurrentQuestion}
+            title={(powerups.freeze || 0) <= 0 ? 'رصيدك صفر، قم بالشراء من المتجر' : 'تجميد الوقت لمدة 10 ثوانٍ'}
+            className={soloHelpClass(isFreezeActive)}
+          >
+            <Snowflake className="w-4 h-4 text-[#0369a1] dark:text-sky-300" aria-hidden="true" />
+            <span>تجميد<span className="hidden md:inline"> الوقت</span></span>
+            <SoloHelpCount count={powerups.freeze || 0} />
+          </button>
+        )}
+        {hasMultipleChoiceOptions && (
+          <button
+            type="button"
+            onClick={handleExecuteDeleteTwo}
+            disabled={
+              isPowerUpUsedThisQuestion ||
+              hasAnsweredCurrentQuestion ||
+              eliminatedOptionIndices.length > 0 ||
+              !canDeleteOptions(skillsOptions, currentChallenge?.options)
+            }
+            title={(powerups.fiftyFifty || 0) <= 0 ? 'رصيدك صفر، قم بالشراء من المتجر' : 'حذف إجابتين خاطئتين'}
+            className={soloHelpClass(eliminatedOptionIndices.length > 0)}
+          >
+            <Scissors className="w-4 h-4 text-[#92400e] dark:text-amber-300" aria-hidden="true" />
+            <span>حذف <span className="md:hidden">2</span><span className="hidden md:inline">إجابتين</span></span>
+            <SoloHelpCount count={powerups.fiftyFifty || 0} />
+          </button>
+        )}
+        {showPowerUpsStore && (
+          <button
+            type="button"
+            data-solo-store
+            onClick={() => setIsStoreModalOpen(true)}
+            aria-label="متجر المساعدات"
+            title="متجر المساعدات"
+            className={soloHelpClass(false)}
+          >
+            <ShoppingBag className="w-4 h-4 text-[#065f46] dark:text-emerald-300" aria-hidden="true" />
+            <span className="hidden md:inline">المتجر</span>
+          </button>
+        )}
+      </SoloChallengeHeader>
 
       {renderChallengeMainContent(false)}
+
+      {/* Store: buy help and keep it for later (opened from the store button in the top card) */}
+      {showPowerUpsStore && isStoreModalOpen && (
+        <SoloSheet title="متجر المساعدات" icon={<ShoppingBag className="w-4 h-4" />} onClose={() => setIsStoreModalOpen(false)}>
+          <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 mb-2.5">رصيدك {totalPoints} نقطة. ما تشتريه يبقى محفوظاً لك.</p>
+          <HubGroup>
+            {([
+              hasActiveTimer && { type: 'freeze', title: 'تجميد الوقت', cost: 30, owned: powerups.freeze || 0, sub: 'يوقف المؤقت 10 ثوانٍ', icon: <Snowflake className="w-5 h-5" />, bg: '#e0f2fe', color: '#0369a1' },
+              hasMultipleChoiceOptions && { type: 'fiftyFifty', title: 'حذف إجابتين', cost: 50, owned: powerups.fiftyFifty || 0, sub: 'يحذف إجابتين خاطئتين', icon: <Scissors className="w-5 h-5" />, bg: '#fef3c7', color: '#92400e' },
+            ] as const).map((item) => item && (
+              <HubRow
+                key={item.type}
+                id={`store-${item.type}`}
+                as="div"
+                disabled
+                icon={item.icon}
+                bg={item.bg}
+                color={item.color}
+                title={item.title}
+                sub={<>{item.sub} · <span className="whitespace-nowrap">لديك {item.owned}</span></>}
+                trailing={(
+                  <button
+                    type="button"
+                    onClick={() => buyPowerup(item.type)}
+                    disabled={totalPoints < item.cost || isPurchasingPowerup}
+                    className="h-9 px-3 rounded-xl text-xs font-medium bg-[#064e3b] hover:bg-[#065f46] text-white flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-95 transition-all disabled:bg-[#e7e5e4] disabled:text-[#78716c] dark:disabled:bg-obsidian-800 dark:disabled:text-regalGold-300/60 disabled:cursor-not-allowed"
+                  >
+                    {isPurchasingPowerup
+                      ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      : <Plus className="w-3.5 h-3.5" aria-hidden="true" />}
+                    <span>شراء بـ {item.cost} نقطة</span>
+                  </button>
+                )}
+              />
+            ))}
+          </HubGroup>
+        </SoloSheet>
+      )}
 
       {/* Transcript Debug */}
       <AnimatePresence>
@@ -1368,7 +1276,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="p-4 md:p-8 glass bg-brand-gold/5 border-brand-gold/10 rounded-2xl md:rounded-3xl text-slate-700 text-center quran-text text-lg md:text-xl italic mt-6"
+            className="p-4 rounded-[18px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 text-center quran-text text-lg leading-loose"
           >
             "{transcript}"
           </motion.div>

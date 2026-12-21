@@ -1,10 +1,14 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Trophy, Sparkles, History, XCircle, CheckCircle, ChevronDown, ChevronUp, Award } from 'lucide-react';
+import { Trophy, Sparkles, History, Home, XCircle, CheckCircle2, ChevronDown, ChevronUp, Award } from 'lucide-react';
 import { View } from '../types/challenges';
-import { normalizeArabicText, normalizeSurahName } from '../utils/arabic';
+import { normalizeSurahName } from '../utils/arabic';
 import { ChallengeCertificate } from '../components/ChallengeCertificate';
+import { HubBadge, HubGroup, HubGroupLabel, HubHeader, HubRow, HubScreen } from '../components/hub/HubList';
+import {
+  SOLO_CARD, SOLO_PRIMARY_BUTTON, SOLO_RIGHT_BOX, SOLO_SECONDARY_BUTTON, SOLO_TEXT, SOLO_WRONG_BOX,
+} from '../components/challenge/soloUi';
 import { QuestionReportButton } from '../components/challenge/QuestionReport';
 import type { ReportableQuestion } from '../lib/questionReports';
 
@@ -21,6 +25,103 @@ export interface SkillsResultsPageProps {
   showMistakes?: boolean;
   setShowMistakes?: (show: boolean) => void;
   setView: (view: View) => void;
+}
+
+/** What the app stores instead of an answer (not Quran text). */
+const NO_ANSWER = /^(تخطي السؤال|لم يتم اختيار|لا يوجد إجابة)/;
+
+/** One labelled box inside a reviewed question: the player's answer or the right one. */
+function AnswerBox({ right, label, children }: { right: boolean; label: string; children: React.ReactNode }) {
+  const Icon = right ? CheckCircle2 : XCircle;
+  return (
+    <div className={`flex items-start gap-2 p-2.5 rounded-xl border-[0.5px] ${right ? SOLO_RIGHT_BOX : SOLO_WRONG_BOX}`}>
+      <Icon className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+      <div className="flex-1 min-w-0">
+        <span className="block text-[11px] text-[#57534e] dark:text-regalGold-200 mb-0.5">{label}</span>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function SurahChip({ right, children }: { right: boolean; children: React.ReactNode }) {
+  const Icon = right ? CheckCircle2 : XCircle;
+  return (
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-bold ${
+      right
+        ? 'bg-[#d1fae5] text-[#065f46] dark:bg-emerald-500/15 dark:text-emerald-300'
+        : 'bg-[#fee2e2] text-[#b91c1c] dark:bg-rose-500/15 dark:text-rose-300'
+    }`}>
+      <Icon className="w-3 h-3" aria-hidden="true" />
+      {children}
+    </span>
+  );
+}
+
+/** One question in "عرض تفاصيل الإجابات". */
+function AnswerReview({ m }: { m: any }) {
+  const isFullyCorrect = Boolean(m.isFullyCorrect);
+  const keywordText = m.keyword || m.text || m.challenge?.keyword || m.challenge?.verseText || m.challenge?.text || '';
+  const correctList: any[] = Array.isArray(m.correctSurahsList) ? m.correctSurahsList : [];
+  const inputs: string[] = (Array.isArray(m.userInputs) ? m.userInputs : [])
+    .map((u: any) => (typeof u === 'string' ? u.trim() : String(u || '')));
+  const userAnswer = m.userAnswer || 'لم يتم اختيار إجابة';
+  const verse = m.challenge?.verses?.[0];
+
+  return (
+    <div data-answer-review={isFullyCorrect ? 'right' : 'wrong'} className={`${SOLO_CARD} p-3.5 space-y-2.5`}>
+      <div className="flex items-start justify-between gap-3">
+        <p className={`quran-text text-lg leading-loose flex-1 min-w-0 break-words ${SOLO_TEXT}`}>{keywordText}</p>
+        <HubBadge tone={isFullyCorrect ? 'emerald' : 'amber'}>
+          <span className="tabular-nums">{m.pointsEarned ?? (isFullyCorrect ? 1 : 0)} من {m.totalPossible || 1}</span>
+        </HubBadge>
+      </div>
+
+      {m.type === 'AUDIO_MISS' ? (
+        <AnswerBox right={false} label="نتيجة التلاوة:">
+          <b className="text-sm font-bold tabular-nums">{m.matchedCount || 0} من {m.totalPossible || 1}</b>
+          <p className="text-xs mt-0.5">
+            تم التعرف على {m.matchedCount || 0} آيات، وفاتك {m.missedCount || 0} آيات بسبب ضيق الوقت.
+          </p>
+        </AnswerBox>
+      ) : m.type === 'SURAH' || correctList.length > 0 ? (
+        <>
+          <AnswerBox right={isFullyCorrect} label="ما اخترته/أدخلته أنت:">
+            {inputs.some(Boolean) ? (
+              <div className="flex flex-wrap gap-1.5">
+                {inputs.map((input, idx) => (
+                  <SurahChip key={idx} right={correctList.some((c) => normalizeSurahName(String(c || '').trim()) === normalizeSurahName(input))}>
+                    {input || '(فارغ)'}
+                  </SurahChip>
+                ))}
+              </div>
+            ) : (
+              <span className="text-xs font-bold">لم تُدخل أي إجابة</span>
+            )}
+          </AnswerBox>
+          <AnswerBox right label="الإجابات الصحيحة (أسماء السور):">
+            <div className="flex flex-wrap gap-1.5">
+              {correctList.map((s, idx) => <SurahChip key={idx} right>{String(s || '')}</SurahChip>)}
+            </div>
+          </AnswerBox>
+        </>
+      ) : (
+        <>
+          <AnswerBox right={isFullyCorrect} label="إجابتك التي اخترتها:">
+            <span className={NO_ANSWER.test(userAnswer) ? 'text-xs font-bold' : 'quran-text block text-lg font-bold leading-loose break-words'}>{userAnswer}</span>
+          </AnswerBox>
+          <AnswerBox right label="الإجابة الصحيحة (تكملة الآية):">
+            <span className="quran-text block text-lg font-bold leading-loose break-words">
+              {m.correctAnswer || m.correctText || m.challenge?.correctText || m.challenge?.options?.find((o: any) => o?.isCorrect)?.text || 'غير متوفر'}
+            </span>
+            {verse?.surah && (
+              <span className="block text-[11px] mt-0.5">سورة {verse.surah}{verse.juz ? ` · الجزء ${verse.juz}` : ''}</span>
+            )}
+          </AnswerBox>
+        </>
+      )}
+    </div>
+  );
 }
 
 export const SkillsResultsPage: React.FC<SkillsResultsPageProps> = ({
@@ -131,91 +232,57 @@ export const SkillsResultsPage: React.FC<SkillsResultsPageProps> = ({
   return (
     <motion.div
       key="skills_results"
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 15 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
-      className="max-w-3xl mx-auto py-12 md:py-20 px-4 sm:px-6 relative z-10"
+      dir="rtl"
     >
-      <div className="glass p-6 sm:p-12 rounded-[2.5rem] sm:rounded-[3.5rem] text-center border-white/50 shadow-2xl relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-2 bg-linear-to-r from-brand-emerald via-brand-gold to-brand-emerald" />
-        <QuestionReportButton
-          questions={reportQuestions}
-          className="absolute top-5 left-5 z-20"
-        />
+      <HubScreen>
+        <HubHeader title="اكتمل التحدي!" sub="بارك الله فيك، إليك ملخص أدائك في هذا التحدي">
+          <QuestionReportButton questions={reportQuestions} />
+        </HubHeader>
 
-        <div className="w-20 h-20 sm:w-24 sm:h-24 bg-brand-gold/10 rounded-full flex items-center justify-center mx-auto mb-6 sm:mb-8">
-          <Trophy className="w-10 h-10 sm:w-12 sm:h-12 text-brand-gold" />
-        </div>
-
-        <h2 className="text-3xl sm:text-4xl font-black text-slate-800 mb-2">اكتمل التحدي!</h2>
-        <h2 className="text-2xl sm:text-3xl font-black text-brand-gold mb-2">بارك الله فيك</h2>
-
-        <p className="text-slate-500 font-bold mb-8 sm:mb-10 text-sm sm:text-base">إليك ملخص أدائك في هذا التحدي</p>
-
-        <div className="grid grid-cols-2 gap-4 sm:gap-6 mb-6">
-          <div className="bg-brand-emerald/5 p-5 sm:p-8 rounded-[1.5rem] sm:rounded-[2rem] border border-brand-emerald/10">
-            <span className="text-3xl sm:text-4xl font-black text-brand-emerald block mb-1">{sessionCorrect}</span>
-            <span className="text-slate-500 font-bold text-xs sm:text-sm">{skillsType === 'surah' ? 'سورة صحيحة' : 'إجابة صحيحة'}</span>
+        <div className="grid grid-cols-2 gap-2.5 mt-4">
+          <div className={`rounded-[18px] border-[0.5px] p-4 text-center ${SOLO_RIGHT_BOX}`}>
+            <span className="block text-3xl font-bold tabular-nums">{sessionCorrect}</span>
+            <span className="text-xs">{skillsType === 'surah' ? 'سورة صحيحة' : 'إجابة صحيحة'}</span>
           </div>
-          <div className="bg-red-50 p-5 sm:p-8 rounded-[1.5rem] sm:rounded-[2rem] border border-red-100">
-            <span className="text-3xl sm:text-4xl font-black text-red-600 block mb-1">{sessionWrong}</span>
-            <span className="text-slate-500 font-bold text-xs sm:text-sm">{skillsType === 'surah' ? 'سورة خاطئة' : 'إجابة خاطئة'}</span>
+          <div className={`rounded-[18px] border-[0.5px] p-4 text-center ${SOLO_WRONG_BOX}`}>
+            <span className="block text-3xl font-bold tabular-nums">{sessionWrong}</span>
+            <span className="text-xs">{skillsType === 'surah' ? 'سورة خاطئة' : 'إجابة خاطئة'}</span>
           </div>
         </div>
 
-        {/* Points and cups summary badge */}
-        <div className="mb-8 sm:mb-10 p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-linear-to-r from-brand-emerald/10 via-amber-500/10 to-brand-emerald/10 border border-brand-gold/30 flex items-center justify-around gap-4 flex-wrap">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-brand-gold shrink-0" />
-            <span className="text-slate-600 font-bold text-xs sm:text-sm">النقاط المكتسبة:</span>
-            <span className="text-brand-emerald font-black text-lg sm:text-xl">
-              +{earnedPoints} {earnedPoints === 1 ? 'نقطة' : earnedPoints === 2 ? 'نقطتان' : (earnedPoints >= 3 && earnedPoints <= 10) ? 'نقاط' : 'نقطة'}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Trophy className="w-5 h-5 text-amber-500 shrink-0" />
-            <span className="text-slate-600 font-bold text-xs sm:text-sm">إجمالي رصيدك:</span>
-            <span className="text-slate-800 font-black text-sm sm:text-base">{displayTotalPoints} نقطة • {cups} كأس</span>
-          </div>
-        </div>
+        <HubGroupLabel>النقاط</HubGroupLabel>
+        <HubGroup>
+          <HubRow id="earned" as="div" disabled icon={<Sparkles className="w-5 h-5" />} bg="#d1fae5" color="#065f46" title="النقاط المكتسبة"
+            trailing={(
+              <b className="text-base font-bold text-[#065f46] dark:text-emerald-300 tabular-nums shrink-0">
+                +{earnedPoints} {earnedPoints === 1 ? 'نقطة' : earnedPoints === 2 ? 'نقطتان' : (earnedPoints >= 3 && earnedPoints <= 10) ? 'نقاط' : 'نقطة'}
+              </b>
+            )} />
+          <HubRow id="balance" as="div" disabled icon={<Trophy className="w-5 h-5" />} bg="#fef3c7" color="#92400e" title="إجمالي رصيدك"
+            trailing={<span className={`text-sm font-medium tabular-nums shrink-0 ${SOLO_TEXT}`}>{displayTotalPoints} نقطة · {cups} كأس</span>} />
+        </HubGroup>
 
-        <div className="flex flex-col gap-3 sm:gap-4 relative z-20">
+        <div className="mt-4 space-y-2">
           {/* إظهار زر استلام الشهادة فقط عند تحقق شرط الإنجاز الكبير */}
           {isMajorMilestone && (
-            <motion.button
-              type="button"
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              onClick={() => setShowCertificateModal(true)}
-              className="w-full py-4 sm:py-5 bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 text-white rounded-2xl sm:rounded-3xl font-black text-base sm:text-lg shadow-xl shadow-amber-500/25 hover:from-amber-600 hover:to-amber-800 active:scale-[0.99] transition-all flex items-center justify-center gap-3 cursor-pointer"
-            >
-              <Award className="w-5 h-5 sm:w-6 sm:h-6" />
-              <span>مبارك! استلم شهادة الإنجاز الرسمي 📜</span>
-            </motion.button>
-          )}
-
-          {hasAnswers && (
-            <button
-              type="button"
-              onClick={handleToggleDetails}
-              className="w-full py-4 sm:py-5 bg-slate-800 text-white rounded-2xl sm:rounded-3xl font-black text-base sm:text-lg shadow-xl hover:bg-slate-900 active:scale-[0.99] transition-all flex items-center justify-center gap-3 cursor-pointer"
-            >
-              <History className="w-5 h-5 sm:w-6 sm:h-6" />
-              <span>{isDetailsOpen ? 'إخفاء التفاصيل' : 'عرض تفاصيل الإجابات'}</span>
-              {isDetailsOpen ? (
-                <ChevronUp className="w-5 h-5 opacity-70" />
-              ) : (
-                <ChevronDown className="w-5 h-5 opacity-70" />
-              )}
+            <button type="button" onClick={() => setShowCertificateModal(true)} className={SOLO_PRIMARY_BUTTON}>
+              <Award className="w-4 h-4" aria-hidden="true" />
+              <span>مبارك! استلم شهادة الإنجاز الرسمي</span>
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={() => setView('home')}
-            className="w-full py-4 sm:py-5 bg-white border-2 border-slate-100 text-slate-600 rounded-2xl sm:rounded-3xl font-black text-base sm:text-lg hover:bg-slate-50 active:scale-[0.99] transition-all cursor-pointer"
-          >
-            العودة للرئيسية
+          {hasAnswers && (
+            <button type="button" onClick={handleToggleDetails} aria-expanded={isDetailsOpen} className={isMajorMilestone ? SOLO_SECONDARY_BUTTON : SOLO_PRIMARY_BUTTON}>
+              <History className="w-4 h-4" aria-hidden="true" />
+              <span>{isDetailsOpen ? 'إخفاء التفاصيل' : 'عرض تفاصيل الإجابات'}</span>
+              {isDetailsOpen ? <ChevronUp className="w-4 h-4" aria-hidden="true" /> : <ChevronDown className="w-4 h-4" aria-hidden="true" />}
+            </button>
+          )}
+          <button type="button" onClick={() => setView('home')} className={SOLO_SECONDARY_BUTTON}>
+            <Home className="w-4 h-4" aria-hidden="true" />
+            <span>العودة للرئيسية</span>
           </button>
         </div>
 
@@ -226,192 +293,25 @@ export const SkillsResultsPage: React.FC<SkillsResultsPageProps> = ({
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
               transition={{ duration: 0.3 }}
-              className="mt-8 sm:mt-10 pt-8 sm:pt-10 border-t border-slate-200/80 text-right overflow-hidden relative z-20"
+              className="overflow-hidden"
             >
-              <h3 className="text-lg sm:text-xl font-black text-slate-800 mb-4 sm:mb-6 flex items-center justify-between">
-                <span>مراجعة الإجابات:</span>
-                <span className="text-xs font-bold text-slate-400 font-mono">
-                  {mistakesList.length} {mistakesList.length === 1 ? 'سؤال' : 'أسئلة'}
-                </span>
-              </h3>
-
+              <HubGroupLabel>
+                مراجعة الإجابات ({mistakesList.length} {mistakesList.length === 1 ? 'سؤال' : 'أسئلة'})
+              </HubGroupLabel>
               {mistakesList.length === 0 ? (
-                <div className="p-6 rounded-2xl bg-brand-emerald/5 border border-brand-emerald/10 text-center">
-                  <CheckCircle className="w-8 h-8 text-brand-emerald mx-auto mb-2" />
-                  <p className="text-sm font-black text-brand-emerald">
-                    ما شاء الله! جميع إجاباتك كانت صحيحة، لا توجد أخطاء مسجلة.
-                  </p>
+                <div className={`p-4 rounded-[18px] border-[0.5px] text-center text-sm font-medium ${SOLO_RIGHT_BOX}`}>
+                  <CheckCircle2 className="w-6 h-6 mx-auto mb-2" aria-hidden="true" />
+                  ما شاء الله! جميع إجاباتك كانت صحيحة، لا توجد أخطاء مسجلة.
                 </div>
               ) : (
-                <div className="space-y-4 md:space-y-6 max-h-[60vh] md:max-h-[600px] overflow-y-auto px-1 sm:px-2">
-                  {mistakesList.map((m: any, i: number) => {
-                    if (!m) return null;
-                    const isFullyCorrect = Boolean(m.isFullyCorrect);
-                    const keywordText = m.keyword || m.text || m.challenge?.keyword || m.challenge?.verseText || m.challenge?.text || "";
-                    const correctList = Array.isArray(m.correctSurahsList) ? m.correctSurahsList : [];
-                    const userInputsList = Array.isArray(m.userInputs) ? m.userInputs : [];
-
-                    return (
-                      <div
-                        key={i}
-                        className={`p-3.5 md:p-6 rounded-xl md:rounded-2xl border transition-all text-right ${
-                          isFullyCorrect
-                            ? 'bg-emerald-50/40 border-emerald-200/70 shadow-xs'
-                            : 'bg-slate-50/80 border-slate-200/80'
-                        }`}
-                      >
-                        <div className="flex justify-between items-start mb-2 md:mb-4 gap-2 md:gap-4">
-                          <p className="quran-text text-sm md:text-xl text-slate-800 leading-loose flex-1 text-right font-medium">
-                            {keywordText}
-                          </p>
-                          <div
-                            className={`px-2.5 py-1 rounded-full text-[10px] md:text-xs font-black uppercase tracking-wider shrink-0 flex items-center gap-1 ${
-                              isFullyCorrect
-                                ? 'bg-brand-emerald text-white'
-                                : 'bg-brand-gold/20 text-brand-emerald border border-brand-gold/40'
-                            }`}
-                          >
-                            <span>{m.pointsEarned ?? (isFullyCorrect ? 1 : 0)}</span>
-                            <span>/</span>
-                            <span>{m.totalPossible || 1}</span>
-                          </div>
-                        </div>
-
-                        {m.type === 'AUDIO_MISS' ? (
-                          <div className="mt-4 p-4 rounded-xl bg-red-50/50 border border-red-100">
-                            <div className="flex items-center justify-between mb-2">
-                              <span className="text-sm font-black text-slate-500">نتيجة التلاوة:</span>
-                              <span className="text-lg font-black text-red-600 tabular-nums">
-                                {m.matchedCount || 0} / {m.totalPossible || 1}
-                              </span>
-                            </div>
-                            <p className="text-xs font-bold text-red-500">
-                              تم التعرف على {m.matchedCount || 0} آيات، وفاتك {m.missedCount || 0} آيات بسبب ضيق الوقت.
-                            </p>
-                          </div>
-                        ) : m.type === 'SURAH' || correctList.length > 0 ? (
-                          <div className="flex flex-col gap-2.5 text-xs sm:text-sm mt-3 pt-3 border-t border-slate-200/60">
-                            {/* ما أدخله المستخدم */}
-                            <div
-                              className={`flex items-start gap-2 p-2.5 rounded-xl border ${
-                                isFullyCorrect
-                                  ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
-                                  : 'bg-red-50/70 border-red-100 text-red-700'
-                              }`}
-                            >
-                              {isFullyCorrect ? (
-                                <CheckCircle className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" />
-                              ) : (
-                                <XCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-500" />
-                              )}
-                              <div className="flex-1 text-right">
-                                <span className="text-slate-500 font-semibold block text-[11px] mb-1">
-                                  ما اخترته/أدخلته أنت:
-                                </span>
-                                <div className="flex flex-wrap gap-1.5">
-                                  {userInputsList.length > 0 && userInputsList.some((u: any) => typeof u === 'string' ? u.trim() : Boolean(u)) ? (
-                                    userInputsList.map((input: any, uIdx: number) => {
-                                      const inputStr = typeof input === 'string' ? input.trim() : String(input || '');
-                                      const isMatch = correctList.some((c: any) => {
-                                        const cStr = typeof c === 'string' ? c.trim() : String(c || '');
-                                        return normalizeSurahName(cStr) === normalizeSurahName(inputStr);
-                                      });
-                                      return (
-                                        <span
-                                          key={uIdx}
-                                          className={`px-2.5 py-0.5 rounded-md text-xs font-black border ${
-                                            isMatch
-                                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                              : 'bg-red-100 text-red-800 border-red-300'
-                                          }`}
-                                        >
-                                          {inputStr || "(فارغ)"} {isMatch ? '✓' : '✗'}
-                                        </span>
-                                      );
-                                    })
-                                  ) : (
-                                    <span className="text-red-700 font-bold">لم تُدخل أي إجابة</span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* الإجابات الصحيحة */}
-                            <div className="flex items-start gap-2 bg-emerald-50/70 p-2.5 rounded-xl border border-emerald-100 text-right">
-                              <CheckCircle className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" />
-                              <div className="text-right">
-                                <span className="text-slate-500 font-semibold block text-[11px] mb-1">
-                                  الإجابات الصحيحة (أسماء السور):
-                                </span>
-                                <div className="flex flex-wrap gap-1.5">
-                                  {correctList.map((s: any, sIdx: number) => {
-                                    const sStr = typeof s === 'string' ? s : String(s || '');
-                                    return (
-                                      <span
-                                        key={sIdx}
-                                        className="px-2.5 py-0.5 rounded-md text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-300"
-                                      >
-                                        {sStr}
-                                      </span>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="flex flex-col gap-2.5 text-xs sm:text-sm mt-3 pt-3 border-t border-slate-200/60 text-right">
-                            {/* إجابة المستخدم */}
-                            <div
-                              className={`flex items-start gap-2 p-2.5 rounded-xl border text-right ${
-                                isFullyCorrect
-                                  ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
-                                  : 'bg-red-50/70 border-red-100 text-red-700'
-                              }`}
-                            >
-                              {isFullyCorrect ? (
-                                <CheckCircle className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" />
-                              ) : (
-                                <XCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-500" />
-                              )}
-                              <div className="text-right">
-                                <span className="text-slate-500 font-semibold block text-[11px] mb-0.5">
-                                  إجابتك التي اخترتها:
-                                </span>
-                                <span className={`quran-text text-sm sm:text-base font-black ${isFullyCorrect ? 'text-emerald-800' : 'text-red-700'}`}>
-                                  {m.userAnswer || "لم يتم اختيار إجابة"}
-                                </span>
-                              </div>
-                            </div>
-
-                            {/* الإجابة الصحيحة لتكملة الآية */}
-                            <div className="flex items-start gap-2 bg-emerald-50/70 p-2.5 rounded-xl border border-emerald-100 text-emerald-800 text-right">
-                              <CheckCircle className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" />
-                              <div className="text-right">
-                                <span className="text-slate-500 font-semibold block text-[11px] mb-0.5">
-                                  الإجابة الصحيحة (تكملة الآية):
-                                </span>
-                                <span className="quran-text text-sm sm:text-base font-black text-emerald-800">
-                                  {m.correctAnswer || m.correctText || m.challenge?.correctText || m.challenge?.options?.find((o: any) => o?.isCorrect)?.text || "غير متوفر"}
-                                </span>
-                                {m.challenge?.verses?.[0]?.surah && (
-                                  <span className="block text-[11px] text-emerald-600 font-bold mt-1">
-                                    (الموضع: سورة {m.challenge.verses[0].surah}{m.challenge.verses[0].juz ? ` • الجزء ${m.challenge.verses[0].juz}` : ''})
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                <div className="space-y-2.5">
+                  {mistakesList.map((m: any, i: number) => m && <AnswerReview key={i} m={m} />)}
                 </div>
               )}
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
+      </HubScreen>
 
       {/* نافذة شهادة الإنجاز المنبثقة */}
       {typeof document !== 'undefined' && createPortal(
