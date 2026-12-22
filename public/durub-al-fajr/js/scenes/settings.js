@@ -104,7 +104,7 @@ const AQSA = {
   credit: { words: "مواقع مباني الحرم القدسي من بيانات © OpenStreetMap", href: "https://www.openstreetmap.org/copyright" },
   titleLines: ["قبة الصخرة", "والمسجد الأقصى"], // one under the other where the screen is narrow
   place: "المشهد",
-  sounds: "صوت الخطوات والأبواب",
+  sounds: "أصوات المشهد",
   isHeard: (file) => !file.startsWith("loop_water"), // no water here
   halaqat: false,
   bakedLight: false,
@@ -138,7 +138,7 @@ const AQSA = {
   },
   // Downloaded only when this scene is opened.
   async build(kit) {
-    const [{ buildAqsa, groundHeight, nearestDoors, stepsAndDoors, surfaceAt }, view, places] = await Promise.all([import("./aqsa.js"), import("./overview.js"), import("./places.js")]);
+    const [{ buildAqsa, groundHeight, nearestDoors, sceneSounds, surfaceAt }, view, places] = await Promise.all([import("./aqsa.js"), import("./overview.js"), import("./places.js")]);
     AQSA.overview = (camera, player) => {
       const light = view.overview(camera, player);
       places.showPlace(player, Boolean(light));
@@ -149,7 +149,7 @@ const AQSA = {
     AQSA.ground = groundHeight;
     AQSA.surface = surfaceAt;
     AQSA.litDoors = nearestDoors;
-    stepsAndDoors(kit.audio);
+    sceneSounds(kit.audio);
     return buildAqsa(kit);
   },
 };

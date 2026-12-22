@@ -1,11 +1,13 @@
-/** Footsteps and doors: the city's sounds, chosen by what is underfoot, and nothing else. */
+/** Footsteps by what is underfoot, doors, and one soft breeze. */
 import { before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadCityEngine } from './helpers/city-engine.ts';
 // @ts-expect-error plain browser module, no types
-import { stepsAndDoors, surfaceAt } from '../public/durub-al-fajr/js/scenes/aqsa.js';
+import { sceneSounds, surfaceAt } from '../public/durub-al-fajr/js/scenes/aqsa.js';
+// @ts-expect-error plain browser module, no types
+import { besideTrees, gust } from '../public/durub-al-fajr/js/scenes/aqsa/sounds.js';
 // @ts-expect-error plain browser module, no types
 import { STEP_SOUNDS, stepSound } from '../public/durub-al-fajr/js/scenes/aqsa/surfaces.js';
 // @ts-expect-error plain browser module, no types
@@ -97,7 +99,7 @@ describe('the city\'s sound system in the scene', () => {
       transient: () => played.push('soft'),
       tone: () => ({ frequency: {} }),
     });
-    stepsAndDoors(audio);
+    sceneSounds(audio);
     return { audio, played };
   }
 
@@ -109,12 +111,49 @@ describe('the city\'s sound system in the scene', () => {
     assert.match(files('wood').join(), /^footstep_wood_0[1-4]$/);
   });
 
-  it('nothing is heard while the visitor stands still: no water, wind, birds or music', () => {
+  it('no water, birds or music while the visitor stands still', () => {
     const { audio, played } = listen();
-    audio.ambience();
     audio._startWaterLoops();
     for (let i = 0; i < 600; i++) audio.update(1, { x: 0, y: 4, z: 40, yaw: 0 }, null, { id: 'street', shade: 0 });
     assert.deepEqual(played, []);
+  });
+
+  it('one soft breeze: a trace of it indoors, a little fuller beside a tree, and no hiss', () => {
+    const { audio } = listen();
+    const param = () => ({ value: 0, setTargetAtTime(v: number) { this.value = v; } });
+    const [gains, filters]: any[][] = [[], []];
+    const node = (more = {}) => ({ connect() {}, start() {}, ...more });
+    const kept = (list: any[], made: any) => { list.push(made); return made; };
+    audio.ctx = {
+      currentTime: 0,
+      createGain: () => kept(gains, node({ gain: param() })),
+      createBiquadFilter: () => kept(filters, node({ frequency: param(), Q: param() })),
+    };
+    audio.noiseSource = () => node();
+    audio.ambience();
+    assert.deepEqual(filters.map((f) => f.type), ['lowpass', 'lowpass']);
+    const loudest = (x: number, z: number) => {
+      let most = 0;
+      for (let i = 0; i < 1200; i++) {
+        audio.ctx.currentTime += 0.21;
+        audio.update(0.1, { x, y: 1.6, z, yaw: 0 }, null, { id: 'street', shade: 0 });
+        most = Math.max(most, gains[0].gain.value);
+        assert.ok(filters.every((f) => f.frequency.value <= 520));
+      }
+      return most;
+    };
+    const tree = TREES.find((t: any) => t.mapped);
+    const [open, inside, beside] = [loudest(25, 40), loudest(ROCK.east, -ROCK.north), loudest(tree.east + 3, -tree.north)];
+    assert.ok(open > 0.05 && open < 0.1 && inside < 0.01 && beside > open * 1.2 && beside < open * 1.6);
+    assert.equal(gains.length, 1, 'nothing else is heard');
+  });
+
+  it('the breeze rises and dies down slowly and never stops at once', () => {
+    for (let t = 0; t < 600; t += 0.1) {
+      assert.ok(gust(t) >= 0.2 - 1e-9 && gust(t) <= 1 + 1e-9);
+      assert.ok(Math.abs(gust(t + 0.1) - gust(t)) < 0.013);
+    }
+    assert.equal(besideTrees(0, 1000), 0);
   });
 
   it('the same volume setting and the same default as in the city, and mute stays the city\'s', () => {
