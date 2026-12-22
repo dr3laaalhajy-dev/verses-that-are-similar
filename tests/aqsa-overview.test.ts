@@ -76,24 +76,72 @@ describe('the view from above', () => {
     leave();
   });
 
-  it('one finger drags the ground, two fingers zoom, turn and tilt', () => {
+  it('a finger on the left half goes the way it is pulled, and never turns, wherever it wanders', () => {
     const { cam, player, leave } = above();
-    const start = target(cam);
-    const [yaw, pitch] = [cam.rotation.y, cam.rotation.x];
-    finger.down(1, 300, 200);
-    finger.move(1, 300, 260); // pulls the ground down: the view goes forward
+    player.held.clear();
+    settle(cam, player); // the first frame still had the key of the visitor
+    const [start, yaw] = [target(cam), cam.rotation.y];
+    const moved = () => {
+      const { east, north } = target(cam);
+      const [e, n] = [east - start.east, north - start.north];
+      return { forward: -e * Math.sin(yaw) + n * Math.cos(yaw), aside: e * Math.cos(yaw) + n * Math.sin(yaw) };
+    };
+    finger.down(1, 200, 260);
+    const pull = (x: number, y: number) => { finger.move(1, x, y); settle(cam, player); return moved(); };
+    const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-3, `${a} ${b}`);
+    const up = pull(200, 230);
+    assert.ok(up.forward > 5, 'up: forward'); near(up.aside, 0);
+    const down = pull(200, 290);
+    assert.ok(down.forward < -5, 'down: back'); near(down.aside, 0);
+    const right = pull(230, 260);
+    assert.ok(right.aside > 5, 'right: to the right'); near(right.forward, 0);
+    const left = pull(170, 260);
+    assert.ok(left.aside < -5, 'left: to the left'); near(left.forward, 0);
+    pull(420, 260); // across to the other half: still goes, still does not turn
+    assert.ok(moved().aside > 5);
+    assert.ok(Math.abs(cam.rotation.y - yaw) < 1e-6);
+    finger.up(1);
+    leave();
+  });
+
+  it('a finger on the right half turns only', () => {
+    const { cam, player, leave } = above();
+    player.held.clear();
+    settle(cam, player); // the first frame still had the key of the visitor
+    const [start, yaw, pitch] = [target(cam), cam.rotation.y, cam.rotation.x];
+    finger.down(1, 500, 200);
+    finger.move(1, 600, 320);
     settle(cam, player);
-    assert.ok(target(cam).north > start.north + 5);
-    finger.down(2, 400, 260);
-    finger.move(2, 500, 260);
+    assert.ok(cam.rotation.y < yaw - 0.4, 'to the right: looks right');
+    finger.move(1, 300, 100);
+    settle(cam, player);
+    assert.ok(cam.rotation.y > yaw + 0.4, 'to the left: looks left');
+    const end = target(cam);
+    for (const key of ['east', 'north', 'distance'] as const) assert.ok(Math.abs(end[key] - start[key]) < 1e-3, key);
+    assert.ok(Math.abs(cam.rotation.x - pitch) < 1e-6);
+    finger.up(1);
+    leave();
+  });
+
+  it('two fingers zoom, one on each half too, and tilt; they do not turn or go', () => {
+    const { cam, player, leave } = above();
+    player.held.clear();
+    settle(cam, player); // the first frame still had the key of the visitor
+    const [start, yaw, pitch] = [target(cam), cam.rotation.y, cam.rotation.x];
+    finger.down(1, 330, 200);
+    finger.down(2, 430, 200);
+    finger.move(1, 280, 200);
+    finger.move(2, 480, 200);
     settle(cam, player);
     assert.ok(Math.abs(target(cam).distance - start.distance / 2) < 5, 'twice as far apart: twice as close');
-    assert.ok(Math.abs(cam.rotation.y - yaw) < 1e-6);
-    finger.move(2, 300, 460); // a quarter turn clockwise
+    finger.move(1, 330, 200);
+    finger.move(2, 430, 200);
     settle(cam, player);
-    assert.ok(Math.abs(cam.rotation.y - yaw - Math.PI / 2) < 1e-6, 'the ground turns with the fingers');
-    finger.move(1, 300, 300);
-    finger.move(2, 300, 500);
+    const end = target(cam);
+    for (const key of ['east', 'north', 'distance'] as const) assert.ok(Math.abs(end[key] - start[key]) < 1e-3, key);
+    assert.ok(Math.abs(cam.rotation.y - yaw) < 1e-6);
+    finger.move(1, 330, 240);
+    finger.move(2, 430, 240);
     settle(cam, player);
     assert.ok(cam.rotation.x < pitch - 0.1, 'both down: steeper');
     finger.up(1); finger.up(2);

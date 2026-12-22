@@ -1,6 +1,7 @@
 // The view from above, moved like a map: slide over the compound, come closer or go back, turn, and
 // look flatter or steeper. The visitor stays where they were; only the camera is lifted.
-//   touch: one finger slides, two fingers zoom, turn, and tilt (both up or down); + and - zoom
+//   touch: a finger on the left half of the screen goes the way it is pulled (up: forward), on the
+//   right half it turns; two fingers zoom, and tilt (both up or down); + and - zoom
 //   computer: WASD or arrows slide (Shift: faster), the mouse turns and tilts, or slides with its
 //   button down, the wheel (or + and -) zooms
 import { MINARETS } from "./aqsa/minarets.js";
@@ -21,7 +22,7 @@ const ICON = {
 };
 const LABEL = { up: "المنظر العلوي", down: "العودة إلى الأرض", closer: "تقريب", farther: "إبعاد" };
 const HELP = {
-  touch: "إصبع واحد للتنقّل · إصبعان للتقريب والتدوير",
+  touch: "يسار الشاشة: للتنقّل · يمينها: للدوران · إصبعان: للتقريب",
   mouse: "W A S D للتنقّل · عجلة الفأرة للتقريب · حرّك الفأرة للتدوير",
 };
 
@@ -92,20 +93,23 @@ export function turn(bearing, tilt) {
   goal.tilt += tilt;
   limit();
 }
-/** Drags the ground with a finger, or with the mouse button down, by pixels. */
+/** Drags the ground with the mouse button down, by pixels. */
 function drag(dx, dy, camera) {
   const metres = (2 * goal.distance * Math.tan(((camera?.fov ?? 60) * RAD) / 2)) / (globalThis.innerHeight || 720);
   slide(-dx * metres, (dy * metres) / Math.max(0.5, Math.sin(goal.tilt)));
 }
+const TURN = 0.006; // a finger across half of a phone's screen: about a third of a circle
 
-// Fingers on the screen: where each is, and where it was in the last frame.
+// Fingers on the screen: where each is, where it was in the last frame, and the half it came down on,
+// which is kept until it is lifted.
 const fingers = new Map();
 let eye = null; // the camera, once the view has opened
 export function fingersMoved(camera) {
   const list = [...fingers.values()];
   if (list.length === 1) {
     const [f] = list;
-    drag(f.x - f.px, f.y - f.py, camera);
+    if (f.turns) turn((f.x - f.px) * TURN, 0);
+    else drag(f.px - f.x, f.py - f.y, camera);
   } else if (list.length > 1) {
     const [a, b] = list;
     const was = [b.px - a.px, b.py - a.py];
@@ -113,16 +117,12 @@ export function fingersMoved(camera) {
     const [before, after] = [Math.hypot(...was), Math.hypot(...is)];
     const [up, down] = [a.y - a.py, b.y - b.py];
     if (up * down > 0 && Math.abs(up + down) / 2 > Math.abs(after - before)) turn(0, ((up + down) / 2) * 0.005);
-    else if (before > 20 && after > 20) {
-      zoom(before / after);
-      const angle = Math.atan2(is[1], is[0]) - Math.atan2(was[1], was[0]);
-      turn(-Math.atan2(Math.sin(angle), Math.cos(angle)), 0);
-    }
+    else if (before > 20 && after > 20) zoom(before / after);
   }
   for (const f of list) [f.px, f.py] = [f.x, f.y];
 }
 export const finger = {
-  down: (id, x, y) => fingers.set(id, { x, y, px: x, py: y }),
+  down: (id, x, y) => fingers.set(id, { x, y, px: x, py: y, turns: x >= (globalThis.innerWidth || 760) / 2 }),
   move: (id, x, y) => fingers.has(id) && Object.assign(fingers.get(id), { x, y }),
   up(id) {
     if (!fingers.has(id)) return;
