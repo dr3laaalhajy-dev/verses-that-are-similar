@@ -1,7 +1,7 @@
 /** The screen that chooses between Madinat Matin and the Dome of the Rock scene. */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -32,6 +32,13 @@ describe('scene picker', () => {
     assert.ok(html.includes('مدينة متين') && html.includes('قبة الصخرة والمسجد الأقصى'));
     for (const card of cards) card.props.onClick();
     assert.deepEqual(picked, ['city', 'aqsa']);
+  });
+
+  it('each card shows a light picture of its own scene', () => {
+    for (const { image } of CITY_SCENES) {
+      assert.ok(html.includes(`src="${image}"`));
+      assert.ok(statSync(join(import.meta.dirname, '..', 'public', image)).size < 120_000, image);
+    }
   });
 
   it('goes back, and has no list of sources and no emoji', () => {
