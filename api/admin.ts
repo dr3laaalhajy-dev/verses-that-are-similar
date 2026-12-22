@@ -48,6 +48,7 @@ import {
 } from './_lib/reportReplies.js';
 import { isReplyRequest, parseReply } from './_lib/reportReplyRules.js';
 import { handleAdminQuestionReports } from './_lib/questionReports.js';
+import { handleAdminStats } from './_lib/adminStats.js';
 
 /** Every action of this endpoint (stage 6). Anything else answers 404. */
 export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
@@ -56,7 +57,7 @@ export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
   // founder only
   'grant-admin', 'revoke-admin', 'reactivate-admin', 'set-admin-permissions', 'linked-admins',
   // with an admin token (checked by adminAuth)
-  'me', 'users', 'testers', 'reports', 'question-reports', 'ratings', 'activity-log',
+  'me', 'users', 'testers', 'reports', 'question-reports', 'ratings', 'activity-log', 'stats',
 ]);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -148,6 +149,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return handleAdminQuestionReports(req, res, currentAdmin);
     case 'ratings':
       return handleRatings(req, res, currentAdmin);
+    case 'stats':
+      return handleAdminStats(req, res);
     case 'activity-log': {
       if (req.method !== 'GET') return res.status(405).json({ message: 'Method not allowed' });
       if (!isFounder) {
