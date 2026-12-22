@@ -129,7 +129,8 @@ kbd { min-width: 30px; padding: 3px 7px; border: 1px solid var(--line); border-r
 #joy-zone { position: absolute; left: max(18px, env(safe-area-inset-left, 18px)); bottom: max(18px, env(safe-area-inset-bottom, 18px)); display: grid; place-items: center; width: 136px; height: 136px; pointer-events: auto; touch-action: none; }
 #joy-ring { display: grid; place-items: center; width: 118px; height: 118px; border: 1px solid var(--line); border-radius: 50%; background: color-mix(in srgb, var(--card) 62%, transparent); box-shadow: var(--float); }
 #joy-knob { width: 50px; height: 50px; border: 4px solid var(--card); border-radius: 50%; background: var(--green); box-shadow: 0 3px 10px rgba(0, 0, 0, .3); will-change: transform; }
-/* Speed by how far the stick is pulled: beyond the ring it goes with the finger, and both turn to amber. */
+/* Speed by how far the stick is pulled: the knob stays inside the ring (31px in
+   game.js), and both turn to amber as the finger goes beyond it. */
 .analog-stick #btn-sprint { display: none; }
 .analog-stick #joy-ring { --run: 0; --heat: calc(var(--run) * 100%); border: 3px solid color-mix(in srgb, #f59e0b var(--heat), var(--line)); }
 .analog-stick #joy-knob { background: color-mix(in oklch, #ea8a0c var(--heat), var(--green)); }
