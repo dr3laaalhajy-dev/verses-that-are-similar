@@ -1,6 +1,7 @@
 // The courtyard, its walls, the raised platform, and the eight staircases with their arcades.
 import { ARCADE_HEIGHT, PLATFORM, PLATFORM_HEIGHT, STAIRS, WALLS, terrain } from "./plan.js";
-import { archWall, column, face, facing, panel, voussoirs } from "./shapes.js";
+import { OPENING } from "./cave.js";
+import { archWall, column, face, facing, ground as level, panel, voussoirs } from "./shapes.js";
 
 const RISER = 0.165;
 const PARAPET = 0.55;
@@ -13,12 +14,7 @@ function along(s, [ax, ay], [bx, by], build) {
 }
 
 function ground(s, m) {
-  const [x0, x1, z0, z1] = [-230, 270, -330, 330];
-  s.grid(4, 44, (u, v) => {
-    const x = x0 + (x1 - x0) * u;
-    const z = z0 + (z1 - z0) * v;
-    return { p: [x, terrain(x, z), z], uv: [x / m.paving.su, -z / m.paving.sv] };
-  }, m.paving);
+  level(s, [WALLS.flatMap(({ path }) => path.slice(0, -1))], (east, north) => terrain(east, -north), m.paving, 10);
 }
 
 function walls(s, m) {
@@ -48,8 +44,8 @@ const onStairs = (east, north) =>
   });
 
 function platform(s, m) {
-  // extrude() draws in x and y with its depth along z; laid down, y becomes north.
-  s.rotate(0, 0, 0, -Math.PI / 2, 0, 0, () => s.extrude(PLATFORM, PLATFORM_HEIGHT - 0.1, 0.2, m.slabs));
+  // Open over the stairs to the cave.
+  level(s, [PLATFORM, OPENING], PLATFORM_HEIGHT, m.slabs);
   for (let i = 0; i < PLATFORM.length; i++) {
     const a = PLATFORM[i];
     const b = PLATFORM[(i + 1) % PLATFORM.length];

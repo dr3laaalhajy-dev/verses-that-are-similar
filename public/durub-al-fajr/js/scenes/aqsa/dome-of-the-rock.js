@@ -13,6 +13,7 @@
 // no text. The rows of the carpet face the Kaaba (carpet.js), not the axis of the building.
 import { ROCK } from "../settings.js";
 import { prayerRows } from "./carpet.js";
+import { CAVE, NOTCH, buildCave, caveCarpet } from "./cave.js";
 import { archPanel, archWall, around, column, face, facing, panel, star, turned, voussoirs } from "./shapes.js";
 
 const { apothem: OUTER, side: SIDE, floor: FLOOR } = ROCK;
@@ -295,22 +296,59 @@ function innerSide(s, m, hasDoor) {
   }
 }
 
-/** The bare rock inside its low enclosure. */
+/**
+ * The bare rock inside its low enclosure: highest in the north-west, lower towards the south-east,
+ * where the stairs to the cave cut into it and the shaft of the cave comes out.
+ */
 function theRock(s, m) {
   const swell = (a) => 1 + 0.07 * Math.sin(3 * a + 0.6) + 0.05 * Math.sin(5 * a + 2) + 0.03 * Math.sin(9 * a);
-  s.grid(40, 9, (u, v) => {
-    const a = u * Math.PI * 2;
-    const r = v * swell(a);
-    const height = 1.7 * (1 - v ** 4) + 0.16 * Math.sin(7 * v + 3 * a) * v * (1 - v) * 4 + 0.35 * (1 - v ** 2) * Math.sin(a + 0.8) * v;
-    return { p: [Math.sin(a) * r * 6.1, Math.max(-0.05, height), Math.cos(a) * r * 8.1], uv: [(Math.sin(a) * r * 6.1) / m.rock.su, (Math.cos(a) * r * 8.1) / m.rock.sv] };
+  const [hx, hz] = [Math.sin(CAVE.turn) * CAVE.middle, Math.cos(CAVE.turn) * CAVE.middle];
+  /** 0 in the middle of the rock, 1 at its edge. */
+  const reach = (x, z) => Math.hypot(x / 6.1, z / 8.1) / swell(Math.atan2(x / 6.1, z / 8.1));
+  const height = (x, z) => {
+    const e = Math.min(1, reach(x, z));
+    return (1.62 - 0.05 * x - 0.055 * z) * (1 - e ** 5) + 0.13 * Math.sin(1.1 * x + 0.7) * Math.sin(0.9 * z) * (1 - e);
+  };
+  // Lines run out from the shaft, more of them beside the cut of the stairs.
+  const cut = Math.atan2(NOTCH.half, NOTCH.from - CAVE.middle);
+  const lines = [-cut + 1e-4, -cut / 2, 0, cut / 2, cut - 1e-4];
+  for (let i = 0; i <= 48; i++) lines.push(cut + 1e-4 + ((Math.PI * 2 - cut * 2 - 2e-4) * i) / 48);
+  const edge = lines.map((a) => {
+    if (Math.abs(a) < cut) return (NOTCH.from - CAVE.middle) / Math.cos(a);
+    let [near, far] = [0, 14];
+    for (let i = 0; i < 24; i++) {
+      const r = (near + far) / 2;
+      if (reach(hx + Math.sin(a + CAVE.turn) * r, hz + Math.cos(a + CAVE.turn) * r) < 1) near = r;
+      else far = r;
+    }
+    return near;
+  });
+  const rows = 9;
+  s.grid(lines.length - 1, rows, (u, v, i, j) => {
+    const a = lines[i] + CAVE.turn;
+    const r = CAVE.shaft + (edge[i] - CAVE.shaft) * Math.min(1, j / (rows - 1));
+    const [x, z] = [hx + Math.sin(a) * r, hz + Math.cos(a) * r];
+    const y = j === rows ? CAVE.ceiling - 0.02 : Math.max(-0.05, height(x, z));
+    return { p: [x, y, z], uv: [(x + Math.sin(a) * (1.6 - y)) / m.rock.su, (z + Math.cos(a) * (1.6 - y)) / m.rock.sv] };
   }, m.rock);
+  // The enclosure, open where the stairs begin.
   const radius = 9.6;
-  for (const [y, thick] of [[0.12, 0.09], [1.15, 0.07]]) s.hoop(0, y, 0, radius, thick, m.timber, 48, 5);
-  for (let i = 0; i < 64; i++) {
-    const a = (i / 64) * Math.PI * 2;
+  const count = 64;
+  const gate = (1.05 / radius) * 1.02;
+  const step = (Math.PI * 2 - gate * 2) / count;
+  for (let i = 0; i <= count; i++) {
+    const a = CAVE.turn + gate + i * step;
     s.box(Math.sin(a) * radius, 0.62, Math.cos(a) * radius, 0.09, 1.05, 0.09, m.timber, a);
+    if (i === count) break;
+    const mid = a + step / 2;
+    for (const [y, thick] of [[0.12, 0.16], [1.15, 0.12]]) s.box(Math.sin(mid) * radius, y, Math.cos(mid) * radius, step * radius + 0.02, thick, thick, m.timber, mid);
   }
-  s.circle(0, 0, DOME_RADIUS + 0.95, -1, 3, "rock");
+  // Around it the visitor stays under the arches, except on the way to the stairs.
+  const ring = DOME_RADIUS + 0.45;
+  const free = (CAVE.width / 2 + 0.05) / ring;
+  const parts = 28;
+  const part = (Math.PI * 2 - free * 2) / parts;
+  for (let i = 0; i < parts; i++) s.at(0, 0, 0, CAVE.turn + free + (i + 0.5) * part, () => s.rect(0, ring, part * (ring + 0.5), 1, -1, 3, 0, "rock"));
 }
 
 /** The room inside the eight walls, for the rows of the carpet. */
@@ -356,12 +394,15 @@ export function buildDomeOfTheRock(s, m) {
         });
       }
     });
+    buildCave(s, m);
     // Finer work, one group for each side so that a phone loads only the side in front of it.
     for (let k = 0; k < 8; k++) {
       s.at(0, 0, 0, (-k * Math.PI) / 4, () => s.near(`dome-of-the-rock-${k}`, () => s.detail(1, () => sideDetail(s, m, k % 2 === 0))));
     }
   });
   s.near("dome-of-the-rock", () => s.at(ROCK.east, FLOOR, -ROCK.north, 0, () => prayerRows(s, m.carpetLine, SIDES, DOME_RADIUS + 1.1)));
+  caveCarpet(s, m);
+  s.zones.push({ id: "cave", x0: ROCK.east - 9, x1: ROCK.east + 9, z0: -ROCK.north - 9, z1: -ROCK.north + 9, lo: 0, hi: FLOOR - 1, shade: 1 });
   // Darker than the courtyard: the engine opens the eye a little here.
   s.zones.push({ id: "dome-of-the-rock", x0: ROCK.east - 17, x1: ROCK.east + 17, z0: -ROCK.north - 17, z1: -ROCK.north + 17, lo: FLOOR - 1, hi: FLOOR + 5, shade: 0.8 });
 }

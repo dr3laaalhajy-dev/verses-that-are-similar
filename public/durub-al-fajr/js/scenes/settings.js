@@ -59,7 +59,11 @@ function indoorsShader() {
     return `vec2(${f(x)},${f(z)})`;
   };
   const q = QIBLI;
-  return `bool indoors(vec3 p){
+  return `float underRock(vec3 p){
+ vec2 d=p.xz-vec2(${f(ROCK.east)},${f(-ROCK.north)});
+ return p.y>${f(ROCK.floor - 3.1)}&&dot(d,d)<87.?1.-smoothstep(${f(ROCK.floor - 1.9)},${f(ROCK.floor + 0.1)},p.y):0.;
+}
+bool indoors(vec3 p){
  if(p.z>${f(-q.north - 12)}){
   vec2 o=p.xz-vec2(${f(q.east)},${f(-q.north)});
   float s=dot(o,${axis(q.bearing)}),w=abs(dot(o,${axis(q.bearing - 90)}));
@@ -70,7 +74,8 @@ function indoorsShader() {
  }
  vec2 d=p.xz-vec2(${f(ROCK.east)},${f(-ROCK.north)});
  float y=p.y-${f(ROCK.floor)};
- if(y<-.1||dot(d,d)>680.)return false;
+ if(dot(d,d)>680.)return false;
+ if(y<-.1)return y>-3.1&&dot(d,d)<100.;
  if(length(vec2(length(d)/10.6,max(0.,y-19.)/11.8))<1.)return true;
  vec2 a=abs(vec2(dot(d,${normal(0)}),dot(d,${normal(90)})));
  return y<9.35&&max(max(a.x,a.y),(a.x+a.y)*.70711)<${f(ROCK.apothem - 1.1)};
@@ -112,7 +117,7 @@ const AQSA = {
     // Night: an even warm glow under the two roofs in place of more real lamps, one line for a phone.
     // There is less haze under a roof as well.
     // The phone tier's picture cannot hold values above 1: sunlit stone would be cut to flat white.
-    s = swap(s, " outColor=vec4(fogged(max(lit*(1.-contact*.27)", " if(uLantern>.0001&&indoors(P)){lit+=diffuse*vec3(.25,.15,.075)*uLantern*(1.1-.35*N.y);}\n if(indoors(P))dist*=.4;\n if(uQuality<1){lit*=.8;float peak=max(lit.r,max(lit.g,lit.b));if(peak>.5)lit*=(1.-.5*exp(1.-2.*peak))/peak;}\n outColor=vec4(fogged(max(lit*(1.-contact*.27)");
+    s = swap(s, " outColor=vec4(fogged(max(lit*(1.-contact*.27)", " if(uLantern>.0001&&indoors(P)){lit+=diffuse*vec3(.25,.15,.075)*uLantern*(1.1-.35*N.y);}\n if(indoors(P))dist*=.4;\n lit=mix(lit,lit*.42+diffuse*vec3(.2,.13,.07),underRock(P));\n if(uQuality<1){lit*=.8;float peak=max(lit.r,max(lit.g,lit.b));if(peak>.5)lit*=(1.-.5*exp(1.-2.*peak))/peak;}\n outColor=vec4(fogged(max(lit*(1.-contact*.27)");
     s = swap(s, "vec3 solarBounce(vec3 P,vec3 N){", "vec3 solarBounce(vec3 P,vec3 N){\n return vec3(0.);");
     return swap(s, "if(paved&&N.y>.64&&", "if(false&&N.y>.64&&");
   },

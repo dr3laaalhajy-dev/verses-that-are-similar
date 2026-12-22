@@ -69,6 +69,34 @@ export function face(s, points, material, map = same) {
   s.poly(points.map((p) => map(...p)), material, null, uv);
 }
 
+/**
+ * Level ground of any outline, holes included: cut into strips from west to east.
+ * outlines: lists of [east, north]; height: a number or a function of [east, north].
+ */
+export function ground(s, outlines, height, material, step = Infinity) {
+  const at = typeof height === "function" ? height : () => height;
+  const edges = outlines.flatMap((points) => points.map((p, i) => [p, points[(i + 1) % points.length]]));
+  const norths = [...new Set(outlines.flat().map((p) => p[1]))].sort((a, b) => a - b);
+  for (let i = 1; i < norths.length; i++) {
+    const parts = Math.max(1, Math.ceil((norths[i] - norths[i - 1]) / step));
+    for (let k = 0; k < parts; k++) {
+      const south = norths[i - 1] + ((norths[i] - norths[i - 1]) * k) / parts;
+      const north = norths[i - 1] + ((norths[i] - norths[i - 1]) * (k + 1)) / parts;
+      const middle = (south + north) / 2;
+      const crossed = edges
+        .filter(([a, b]) => a[1] > middle !== b[1] > middle)
+        .map(([a, b]) => (n) => a[0] + ((b[0] - a[0]) * (n - a[1])) / (b[1] - a[1]))
+        .sort((a, b) => a(middle) - b(middle));
+      for (let c = 0; c + 1 < crossed.length; c += 2) {
+        const [west, east] = [crossed[c], crossed[c + 1]];
+        const corners = [[west(south), south], [east(south), south], [east(north), north], [west(north), north]];
+        const points = corners.filter((p, j) => Math.abs(p[0] - corners[(j + 1) % 4][0]) > 0.01 || p[1] !== corners[(j + 1) % 4][1]);
+        if (points.length > 2) s.poly(points.map(([e, n]) => [e, at(e, n), -n]), material, [0, 1, 0], points.map(([e, n]) => [e / material.su, n / material.sv]));
+      }
+    }
+  }
+}
+
 /** An upright rectangle facing z. */
 export const panel = (s, x0, x1, y0, y1, z, material, map) =>
   face(s, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], material, map);

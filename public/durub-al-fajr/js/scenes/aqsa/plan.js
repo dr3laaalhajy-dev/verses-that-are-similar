@@ -9,6 +9,8 @@
 //   - the number of arches in each arcade: the arcades have 2 to 4 columns, so 3 to 5 arches
 //     (Wikipedia, "Al-Mawazin"); each is given the number that suits its mapped width.
 
+import { caveFloor } from "./cave.js";
+
 /** The platform of the Dome of the Rock is about 4 m above the courtyard (Madain Project). */
 export const PLATFORM_HEIGHT = 4;
 
@@ -106,5 +108,5 @@ export function groundHeight(x, z) {
     if (Math.abs(v) <= stair.width / 2 && u >= -stair.head - 1 && u <= stair.foot) height = Math.max(height, stair.heightAt(u));
   }
   if (height < PLATFORM_HEIGHT && insidePolygon(PLATFORM, x, -z)) height = PLATFORM_HEIGHT;
-  return height;
+  return height + (caveFloor(x, z) ?? 0);
 }
