@@ -3,7 +3,7 @@ import { Flame, RotateCcw } from 'lucide-react';
 import { StreakFlame } from './StreakFlame';
 import { daysLabel, flameState, streakLabel, type FlameState } from '../lib/streakWeek';
 import { restoreDaysLeft } from '../utils/streakDay';
-import type { StreakInfo } from '../utils/streakManager';
+import { getTodayStreakDay, type StreakInfo } from '../utils/streakManager';
 
 /** The words under the flame (phones; lit: the days) and beside it (wider screens). */
 const WORDS: Record<FlameState, { short: string; long: string }> = {
@@ -46,7 +46,7 @@ function BadgeFlame({ state }: { state: FlameState }) {
  * a far, soft one). On phones it is as big as a button of the bottom bar.
  */
 export function StreakBadge({ info, onClick }: { info: StreakInfo; onClick: () => void }) {
-  const state = flameState(info.status, info.lostStreak, restoreDaysLeft(info.lastPlayedDate));
+  const state = flameState(info.status, info.lostStreak, restoreDaysLeft(info.lastPlayedDate, getTodayStreakDay()));
   const number = info.lostStreak || info.streak;
   const { short, long } = WORDS[state];
   const color = WORD_COLOR[state] ?? 'text-[#1c1917] dark:text-regalGold-100';

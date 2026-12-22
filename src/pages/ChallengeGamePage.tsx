@@ -48,7 +48,6 @@ export interface ChallengeGamePageProps {
   isComplete: boolean;
   saveScore: (keyword: string, score: number) => void;
   score: number;
-  setDailyCompleted: (completed: boolean) => void;
   updateStatsAfterWin: () => void;
   setChallengeMode: (mode: any) => void;
   isRoomLoading: boolean;
@@ -106,7 +105,6 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
   isComplete,
   saveScore,
   score,
-  setDailyCompleted,
   updateStatsAfterWin,
   setChallengeMode,
   isRoomLoading,
@@ -627,7 +625,6 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
           saveScore={saveScore}
           KEYWORD={KEYWORD}
           score={score}
-          setDailyCompleted={setDailyCompleted}
           updateStatsAfterWin={updateStatsAfterWin}
           handlePromptNextChallenge={handlePromptNextChallenge}
           onViewTafsir={handleOpenTafsir}
@@ -674,7 +671,6 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
           saveScore={saveScore}
           KEYWORD={KEYWORD}
           score={score}
-          setDailyCompleted={setDailyCompleted}
           updateStatsAfterWin={updateStatsAfterWin}
           handlePromptNextChallenge={handlePromptNextChallenge}
           onViewTafsir={handleOpenTafsir}
@@ -709,7 +705,6 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
           saveScore={saveScore}
           KEYWORD={KEYWORD}
           score={score}
-          setDailyCompleted={setDailyCompleted}
           updateStatsAfterWin={updateStatsAfterWin}
           handlePromptNextChallenge={handlePromptNextChallenge}
           onViewTafsir={handleOpenTafsir}

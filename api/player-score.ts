@@ -60,6 +60,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'GET') {
     const { action, leaderboard, playerId, username, name, uniquePlayerId } = req.query;
 
+    // 0. The server's clock: the app takes "today" from it (src/lib/serverClock.ts). No database read.
+    if (action === 'clock') return res.status(200).json({ serverTime: Date.now() });
+
     // 1. Leaderboard handler
     if (action === 'leaderboard' || leaderboard !== undefined) {
       try {

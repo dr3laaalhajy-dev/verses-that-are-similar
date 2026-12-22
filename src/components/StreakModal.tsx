@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RotateCcw, X } from 'lucide-react';
 import { StreakFlame } from './StreakFlame';
-import { StreakInfo, timeToNextStreakDay } from '../utils/streakManager';
+import { StreakInfo, getTodayStreakDay, timeToNextStreakDay } from '../utils/streakManager';
 import { STREAK_RESTORE_COST, restoreDaysLeft } from '../utils/streakDay';
 import { streakLabel } from '../lib/streakWeek';
 import { StreakRing, StreakWeek } from './StreakWeek';
@@ -59,7 +59,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
 
   const { streak, status, lostStreak, lastPlayedDate } = streakInfo;
 
-  const daysLeft = restoreDaysLeft(lastPlayedDate);
+  const daysLeft = restoreDaysLeft(lastPlayedDate, getTodayStreakDay());
   const missingPoints = Math.max(0, STREAK_RESTORE_COST - totalPoints);
   const handleRestore = async () => {
     setRestoring(true);

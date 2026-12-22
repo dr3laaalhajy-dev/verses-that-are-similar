@@ -496,7 +496,6 @@ export const AppRouter: React.FC = () => {
           timeLeft={app.timeLeft}
           setIsSpeedMode={app.setIsSpeedMode}
           systemSettings={app.systemSettings}
-          dailyChallenge={app.currentChallenge || (app.challenges && app.challenges[app.dailyChallengeIndex])}
           userId={app.playerId || app.uniquePlayerId || app.playerUsername || app.playerName}
           activeRunningRoom={app.activeRunningRoom}
           handleResumeActiveRoom={app.handleResumeActiveRoom}
@@ -698,7 +697,6 @@ export const AppRouter: React.FC = () => {
           isComplete={app.isComplete}
           saveScore={app.saveScore}
           score={app.score}
-          setDailyCompleted={app.setDailyCompleted}
           updateStatsAfterWin={app.updateStatsAfterWin}
           setChallengeMode={app.setChallengeMode}
           isRoomLoading={app.isRoomLoading}

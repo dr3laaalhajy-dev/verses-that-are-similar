@@ -461,3 +461,52 @@ describe('15) restoring a broken streak', () => {
     assert.equal(row(1).points, 100);
   });
 });
+
+describe('16) one day and one "done" for every device', () => {
+  const store = new Map<string, string>();
+  const phone = async () => {
+    (globalThis as any).window ??= globalThis;
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+      getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); },
+    } });
+    return { ...(await import('../src/utils/streakManager.ts')), ...(await import('../src/lib/serverClock.ts')) };
+  };
+  beforeEach(() => mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-21T22:30:00Z') }));
+  afterEach(() => mock.timers.reset());
+
+  test('GET ?action=clock: the server time, without reading the database', async () => {
+    const res = await call(scoreHandler, 'GET', { action: 'clock' });
+    assert.deepEqual([res.statusCode, res.body], [200, { serverTime: Date.now() }]);
+    assert.match(res.headers['Cache-Control'], /no-store/);
+    assert.equal(db.selects.length, 0);
+  });
+
+  test('two devices: done on one, done on the other; both send it: +1 only', async () => {
+    alice({ streak: 5, lastStreakDay: '2026-12-20', bestStreak: 5 });
+    await Promise.all([post({ ...who, dailyDone: true }), post({ ...who, dailyDone: true })]);
+    await post({ ...who, dailyDone: true });
+    assert.deepEqual([row(1).streak, row(1).lastStreakDay, row(1).bestStreak], [6, '2026-12-21', 6]);
+
+    const second = await phone();
+    store.clear();
+    second.keepServerTime(Date.now());
+    second.saveServerStreak((await call(meHandler, 'GET', { id: '1' })).body.user);
+    const info = second.calculateStreakInfo(...(Object.values(second.readLocalStreak()) as [number, string]));
+    assert.deepEqual([info.doneToday, info.streak], [true, 6]);
+  });
+
+  test('midnight UTC, 12 hours, a whole day: the server alone counts', async () => {
+    alice({ streak: 5, lastStreakDay: '2026-12-20', bestStreak: 5 });
+    await post({ ...who, dailyDone: true, day: '2026-12-25', date: '2030-01-01' }); // a day sent by the app is nothing
+    assert.equal(row(1).lastStreakDay, '2026-12-21');
+    mock.timers.setTime(Date.parse('2026-12-22T00:00:00Z'));
+    await post({ ...who, dailyDone: true });
+    assert.deepEqual([row(1).streak, row(1).lastStreakDay], [7, '2026-12-22']);
+    mock.timers.setTime(Date.parse('2026-12-22T12:00:00Z'));
+    assert.equal((await post({ ...who, dailyDone: true })).body.streak, 7);
+    mock.timers.setTime(Date.parse('2026-12-24T00:00:00Z'));
+    assert.equal((await call(meHandler, 'GET', { id: '1' })).body.user.streak, 0);
+    assert.equal((await post({ ...who, dailyDone: true })).body.streak, 1);
+    assert.equal(row(1).bestStreak, 7);
+  });
+});
