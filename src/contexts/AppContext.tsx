@@ -2165,6 +2165,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (view === 'mushaf' && prevViewForMushafRef.current !== 'mushaf') {
       setIsPageModeActive(true);
     }
+    // The ayah window goes with the Mushaf, and its recitation with it
+    if (view !== 'mushaf' && prevViewForMushafRef.current === 'mushaf') {
+      setSelectedAyah(null);
+    }
     prevViewForMushafRef.current = view;
   }, [view]);
   const [isMushafFeaturesModalOpen, setIsMushafFeaturesModalOpen] = useState(false);

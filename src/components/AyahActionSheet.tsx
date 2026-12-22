@@ -24,6 +24,7 @@ import {
   SimilarAyah,
 } from '../services/AyahSelectionService';
 import { getPageNumber } from '../services/PageRepository';
+import { stopAyahAudio } from '../lib/ayahAudio';
 import { renderQuranText } from '../utils/quranUtils';
 
 interface AyahActionSheetProps {
@@ -69,15 +70,16 @@ export const AyahActionSheet: React.FC<AyahActionSheetProps> = ({
     setSimilarAyahs(list);
   }, [surah, ayah]);
 
-  // Audio cleanup & reset on ayah or reciter change
+  // Each ayah and reciter starts silent; the sound stops on a change and when the window closes
   useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.src = '';
-      setIsPlaying(false);
-      setAudioProgress(0);
-      setAudioError(false);
-    }
+    setIsPlaying(false);
+    setAudioLoading(false);
+    setAudioProgress(0);
+    setAudioError(false);
+    return () => {
+      stopAyahAudio(audioRef.current);
+      audioRef.current = null;
+    };
   }, [surah, ayah, selectedReciter]);
 
   const toggleAudio = () => {
@@ -111,15 +113,18 @@ export const AyahActionSheet: React.FC<AyahActionSheetProps> = ({
     }
 
     const audioUrl = getAyahAudioUrl(surah, ayah, selectedReciter);
-    audioRef.current.src = audioUrl;
+    const audio = audioRef.current;
+    audio.src = audioUrl;
 
-    audioRef.current
+    audio
       .play()
       .then(() => {
+        if (audioRef.current !== audio) return;
         setAudioLoading(false);
         setIsPlaying(true);
       })
       .catch(() => {
+        if (audioRef.current !== audio) return;
         setAudioLoading(false);
         setIsPlaying(false);
         setAudioError(true);
