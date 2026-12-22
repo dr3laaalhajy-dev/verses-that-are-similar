@@ -1,6 +1,7 @@
 // What differs between the scenes that share the engine in game.js. The quality tiers, chunk
 // streaming, distance proxies and controls are the engine's own and are the same for every scene.
 import { bearingToDirection, bearingToYaw } from "./qibla.js";
+import { pace } from "./pace.js";
 
 /** Madinat Matin: exactly the numbers the engine was written with. */
 const CITY = {
@@ -30,6 +31,9 @@ const CITY = {
   landmark: () => false, // meshes drawn at any distance, by name
   shader: (source) => source,
   build: null,
+  // null: the stick has one walking speed and a button to run. For speed by how far it is pushed, as in
+  // the other scene: (push, stick, sprint) => pace(push, stick, sprint, false).
+  pace: null,
   overview: null, // takes the camera over while the scene is seen from above
 };
 
@@ -113,6 +117,8 @@ const AQSA = {
   warmup: [[AQSA_START.x, 1.65, AQSA_START.z, AQSA_START.yaw]],
   dust: [],
   landmark: (name) => name.startsWith("horizon|"),
+  indoors: () => false, // replaced by the real buildings when the scene is built
+  pace: (push, stick, sprint, visitor) => pace(push, stick, sprint, AQSA.indoors(visitor.x, visitor.z)),
   ground: () => 0, // replaced by the real heights when the scene is built
   // Leave out what is tied to places in the city: the light fields, the hall and the wet street.
   shader(source) {
@@ -131,7 +137,7 @@ const AQSA = {
   },
   // Downloaded only when this scene is opened.
   async build(kit) {
-    const [{ buildAqsa, groundHeight, nearestDoors, stepsAndDoors, surfaceAt }, view, places] = await Promise.all([import("./aqsa.js"), import("./overview.js"), import("./places.js")]);
+    const [{ buildAqsa, groundHeight, indoorsAt, nearestDoors, stepsAndDoors, surfaceAt }, view, places] = await Promise.all([import("./aqsa.js"), import("./overview.js"), import("./places.js")]);
     AQSA.overview = (camera, player) => {
       const light = view.overview(camera, player);
       places.showPlace(player, Boolean(light));
@@ -141,6 +147,7 @@ const AQSA = {
     places.addPlaceCard();
     AQSA.ground = groundHeight;
     AQSA.surface = surfaceAt;
+    AQSA.indoors = indoorsAt;
     AQSA.litDoors = nearestDoors;
     stepsAndDoors(kit.audio);
     return buildAqsa(kit);
@@ -169,6 +176,8 @@ if (typeof document !== "undefined" && document.documentElement?.classList) foll
 
 /** Play.html is written for the city; the other scenes only change its words. */
 export function applySceneText(scene = SC) {
+  // The button to run gives way to the rim of the stick (style.css).
+  if (scene.pace) document.documentElement.classList.add("analog-stick");
   if (scene.id === "city") return;
   document.title = scene.title;
   // The styles of a long title are in style.css.

@@ -35,6 +35,16 @@ function insideRock(dx, dy) {
   return most;
 }
 
+/** Depth from the front of the Qibli mosque and distance from its axis. */
+function inQibli(east, north) {
+  const [dx, dy] = [east - QIBLI.east, north - QIBLI.north];
+  return [dx * SIN + dy * COS, Math.abs(dx * COS - dy * SIN)];
+}
+const underQibliRoof = (depth, across) => depth > ROOM.porch && depth < QIBLI.depth && across < QIBLI.half;
+
+/** Is this point inside the Qibli mosque or the Dome of the Rock, its cave included? Their doorways count. */
+export const indoorsAt = (x, z) => insideRock(x - ROCK.east, -z - ROCK.north) < ROCK.apothem || underQibliRoof(...inQibli(x, -z));
+
 /** The surface under a point of the scene. The engine asks for it at every step. */
 export function surfaceAt(x, z) {
   const [east, north] = [x, -z];
@@ -44,10 +54,8 @@ export function surfaceAt(x, z) {
   }
   const wall = insideRock(east - ROCK.east, north - ROCK.north);
   if (wall < ROCK.apothem) return wall < ROCK.apothem - 1.3 ? "carpet" : "marble";
-  const [dx, dy] = [east - QIBLI.east, north - QIBLI.north];
-  const depth = dx * SIN + dy * COS;
-  const across = Math.abs(dx * COS - dy * SIN);
-  if (depth > ROOM.porch && depth < QIBLI.depth && across < QIBLI.half) return depth > ROOM.from && across < ROOM.half ? "carpet" : "marble";
+  const [depth, across] = inQibli(east, north);
+  if (underQibliRoof(depth, across)) return depth > ROOM.from && across < ROOM.half ? "carpet" : "marble";
   for (const stair of STAIRS) {
     const [u, v] = stair.local(east, north);
     if (u > stair.head && u < stair.foot && Math.abs(v) <= stair.width / 2) return "stairs";
