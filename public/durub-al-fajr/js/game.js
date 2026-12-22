@@ -965,15 +965,15 @@ void main(){
   const rr=(x,y,rw,rh,r)=>{ctx.beginPath(),ctx.moveTo(x+r,y),ctx.arcTo(x+rw,y,x+rw,y+rh,r),ctx.arcTo(x+rw,y+rh,x,y+rh,r),ctx.arcTo(x,y+rh,x,y,r),ctx.arcTo(x,y,x+rw,y,r),ctx.closePath();};
   rr(8,8,w-16,ht-16,24);
   const grad=ctx.createLinearGradient(0,0,w,ht);
-  grad.addColorStop(0,"rgba(6,78,59,0.92)"),grad.addColorStop(1,"rgba(4,95,70,0.92)");
+  grad.addColorStop(0,"#ffffff"),grad.addColorStop(1,"#faf8f2");
   ctx.fillStyle=grad,ctx.fill();
-  ctx.lineWidth=3,ctx.strokeStyle="rgba(244,212,146,0.85)",ctx.stroke();
+  ctx.lineWidth=3,ctx.strokeStyle="#e7e0cc",ctx.stroke();
   rr(16,16,w-32,ht-32,18);
-  ctx.lineWidth=1,ctx.strokeStyle="rgba(244,212,146,0.35)",ctx.stroke();
+  ctx.lineWidth=1,ctx.strokeStyle="rgba(231,224,204,0)",ctx.stroke();
   ctx.textAlign="center",ctx.textBaseline="middle",ctx.direction="rtl";
-  ctx.fillStyle="#f4d492",ctx.font="600 26px 'Noto Sans Arabic', Tahoma, sans-serif";
+  ctx.fillStyle="#1c1917",ctx.font="600 26px 'Noto Sans Arabic', Tahoma, sans-serif";
   ctx.fillText("حَلْقَةُ الذِّكْر",w/2,44);
-  ctx.fillStyle="#fff8ea",ctx.font="700 32px 'Noto Sans Arabic', Tahoma, sans-serif";
+  ctx.fillStyle="#022c22",ctx.font="700 32px 'Noto Sans Arabic', Tahoma, sans-serif";
   ctx.fillText(h.title,w/2,88);
   const img=ctx.getImageData(0,0,w,ht).data,flipped=new Uint8Array(w*ht*4);
   for(let y=0;y<ht;y++){const src=(ht-1-y)*w*4,dst=y*w*4;flipped.set(img.subarray(src,src+w*4),dst);}

@@ -5,6 +5,7 @@ import { useApp } from '../../contexts/AppContext';
 import { loadHalaqahBank } from '../../services/halaqahQuestions';
 import { HalaqahChallengeModal, HalaqahChallengeModalProps } from './HalaqahChallengeModal';
 import { HalaqahSetup } from './HalaqahSetup';
+import { ICON_BUTTON } from './HalaqahFrame';
 
 export { sheikhVoice };
 
@@ -38,7 +39,7 @@ const SheikhMuteButton: React.FC<{ className: string }> = ({ className }) => {
       title={muted ? 'تشغيل صوت الشيخ' : 'كتم صوت الشيخ'}
       className={className}
     >
-      <Icon className="w-4 h-4" />
+      <Icon className="w-5 h-5" />
     </button>
   );
 };
@@ -65,7 +66,7 @@ export const HalaqahSession: React.FC<HalaqahSessionProps> = ({ playerName, onSh
   }, [isSurahMode]);
 
   const muteButton = (
-    <SheikhMuteButton className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer" />
+    <SheikhMuteButton className={ICON_BUTTON} />
   );
 
   useEffect(() => {
@@ -109,11 +110,11 @@ export const HalaqahSession: React.FC<HalaqahSessionProps> = ({ playerName, onSh
               sheikhVoice.stop();
               setGreeting(false);
             }}
-            className="px-6 py-2.5 rounded-full bg-emerald-900/95 hover:bg-emerald-800 text-amber-100 text-sm font-black border border-amber-300/50 shadow-lg cursor-pointer"
+            className="min-h-12 px-6 rounded-2xl bg-white dark:bg-obsidian-900 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 text-[#1c1917] dark:text-zinc-100 text-[15px] font-bold border border-[#e7e0cc] dark:border-obsidian-600 shadow-lg cursor-pointer"
           >
             تخطّي الترحيب
           </button>
-          <SheikhMuteButton className="w-10 h-10 rounded-full bg-emerald-900/95 hover:bg-emerald-800 text-amber-100 border border-amber-300/50 shadow-lg flex items-center justify-center cursor-pointer" />
+          <SheikhMuteButton className="w-12 h-12 rounded-2xl bg-white dark:bg-obsidian-900 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 text-[#065f46] dark:text-emerald-400 border border-[#e7e0cc] dark:border-obsidian-600 shadow-lg flex items-center justify-center cursor-pointer" />
         </div>
       )}
       {!greeting && !questions && (

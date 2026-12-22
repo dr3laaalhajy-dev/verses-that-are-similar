@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, BookOpen, X } from 'lucide-react';
-import { ScopeSelector } from './ScopeSelector';
-import { QuestionCountPicker } from './QuestionCountPicker';
-import { validateSurahChallengeScope } from '../../services/JuzRepository';
+import { AlertTriangle, ArrowLeft, BookOpen, Search } from 'lucide-react';
+import { ALL_QURAN_SURAHS, validateSurahChallengeScope } from '../../services/JuzRepository';
 import { drawHalaqahQuestions, hasScope } from '../../services/halaqahQuestions';
+import { filterSurahNames } from '../../utils/surahPicker';
+import { CARD, COLUMN, HalaqahFrame, PRIMARY, SOFT, TWO_COLUMNS } from './HalaqahFrame';
 
 export interface HalaqahSetupProps {
   isSurahMode: boolean;
@@ -18,19 +18,52 @@ export interface HalaqahSetupProps {
 const questionsWord = (n: number) =>
   n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالان' : n <= 10 ? `${n} أسئلة` : `${n} سؤالاً`;
 
-/** Before the halaqah challenge: the same scope and count choices as the individual challenge. */
-export const HalaqahSetup: React.FC<HalaqahSetupProps> = ({
-  isSurahMode,
-  title,
-  bank,
-  onStart,
-  onClose,
-  headerAction,
-}) => {
+const ALL_JUZS = Array.from({ length: 30 }, (_, i) => i + 1);
+const QUICK_SURAHS = [
+  { label: 'جزء عمّ', names: ALL_QURAN_SURAHS.filter((s) => s.id >= 78).map((s) => s.name) },
+  { label: 'السور الطوال', names: ['البقرة', 'آل عمران', 'النساء', 'المائدة', 'الأنعام', 'الأعراف'] },
+];
+
+const toggled = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
+
+const choice = (on: boolean) =>
+  on
+    ? 'bg-[#064e3b] border-[#064e3b] dark:bg-emerald-700 dark:border-emerald-700 text-white'
+    : 'bg-[#faf8f2] border-[#efeae0] hover:border-[#065f46]/50 dark:bg-obsidian-850 dark:border-obsidian-700';
+
+/** A row of choices of which one is on, like the segments in the settings. */
+function Segments<T extends string | number>({ label, items, value, onChange }: {
+  label: string;
+  items: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className={`${CARD} shrink-0 flex gap-1 p-1`}>
+      {items.map((item) => (
+        <button
+          key={item.value}
+          type="button"
+          role="radio"
+          aria-checked={item.value === value}
+          onClick={() => onChange(item.value)}
+          className={`flex-1 min-h-11 rounded-[14px] text-[15px] font-bold transition-colors cursor-pointer ${
+            item.value === value ? 'bg-[#064e3b] dark:bg-emerald-700 text-white' : 'hover:bg-[#faf8f2] dark:hover:bg-obsidian-850'
+          }`}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Before the halaqah challenge: what to be asked about, and how many questions. */
+export const HalaqahSetup: React.FC<HalaqahSetupProps> = ({ isSurahMode, title, bank, onStart, onClose, headerAction }) => {
   const [scopeMode, setScopeMode] = useState<'juz' | 'surah'>('juz');
   const [selectedJuzs, setSelectedJuzs] = useState<number[]>([]);
   const [selectedSurahs, setSelectedSurahs] = useState<string[]>([]);
-  const [surahSearch, setSurahSearch] = useState('');
+  const [search, setSearch] = useState('');
   const [wanted, setWanted] = useState(5);
 
   const scope = useMemo(
@@ -54,66 +87,40 @@ export const HalaqahSetup: React.FC<HalaqahSetupProps> = ({
 
   let notice: string | null = tooFewSurahs;
   if (drawn && drawn.length === 0) {
-    notice = 'لا توجد أي أسئلة في هذا النطاق. يرجى توسيع النطاق باختيار أجزاء أو سور أخرى.';
+    notice = 'لا توجد أسئلة في هذا النطاق. اختر أجزاء أو سوراً أخرى.';
   } else if (drawn && count < wanted) {
-    notice = `المتاح في اختيارك ${questionsWord(count)} فقط، فسيكون التحدي من ${questionsWord(count)}. وسّع النطاق لأسئلة أكثر.`;
+    notice = `المتاح في اختيارك ${questionsWord(count)} فقط. وسّع النطاق لأسئلة أكثر.`;
   }
   const ready = Boolean(drawn && drawn.length > 0);
 
+  const byJuz = scopeMode === 'juz';
+  const picked = byJuz ? selectedJuzs.length : selectedSurahs.length;
+  const clear = () => (byJuz ? setSelectedJuzs([]) : setSelectedSurahs([]));
+  const surahs = filterSurahNames(search, ALL_QURAN_SURAHS);
+  const link = 'min-h-9 px-3 rounded-[10px] text-[13px] font-bold text-[#065f46] dark:text-emerald-400 bg-[#d1fae5]/60 dark:bg-emerald-500/15 cursor-pointer';
+
   return (
-    <div
-      data-testid="halaqah-setup"
-      dir="rtl"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      className="fixed inset-0 z-[70] bg-slate-950/75 flex items-center justify-center p-2.5 sm:p-5"
-    >
-      <div className="w-full max-w-2xl max-h-full flex flex-col rounded-3xl bg-[#faf8f2] dark:bg-obsidian-950 border border-amber-300/35 shadow-2xl overflow-hidden text-right">
-        <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-emerald-950 text-white shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <BookOpen className="w-5 h-5 text-amber-300 shrink-0" />
-            <h3 className="text-sm sm:text-base font-black truncate">{title}</h3>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {headerAction}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="إغلاق والعودة للحلقة"
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4 space-y-3">
-          <ScopeSelector
-            scopeMode={scopeMode}
-            setScopeMode={setScopeMode}
-            selectedJuzs={selectedJuzs}
-            setSelectedJuzs={setSelectedJuzs}
-            selectedSurahs={selectedSurahs}
-            setSelectedSurahs={setSelectedSurahs}
-            surahSearch={surahSearch}
-            setSurahSearch={setSurahSearch}
-            title="بماذا تريد أن يسألك الشيخ؟"
-            description="اختر أجزاء أو سور معينة لحصر أسئلة التحدي داخلها"
-            emptyText="لم تختر بعد: اختر جزءاً أو سورة على الأقل"
+    <HalaqahFrame testId="halaqah-setup" title={title} icon={<BookOpen className="w-[18px] h-[18px]" />} actions={headerAction} onClose={onClose}>
+      <div className={TWO_COLUMNS}>
+        <div className={COLUMN}>
+          <div className={`text-xs mx-1.5 ${SOFT}`}>بماذا يسألك الشيخ؟</div>
+          <Segments<'juz' | 'surah'>
+            label="بماذا يسألك الشيخ؟"
+            items={[{ value: 'juz', label: 'أجزاء' }, { value: 'surah', label: 'سور' }]}
+            value={scopeMode}
+            onChange={setScopeMode}
           />
-          <div className="text-sm font-medium text-[#1c1917] dark:text-regalGold-100">عدد الأسئلة</div>
-          <QuestionCountPicker value={wanted} onChange={setWanted} />
-        </div>
-
-        <div className="shrink-0 p-3 sm:px-4 border-t border-[#e7e0cc] dark:border-regalGold-500/20 space-y-2">
+          <div className={`text-xs mx-1.5 mt-1 ${SOFT}`}>عدد الأسئلة</div>
+          <Segments<number>
+            label="عدد الأسئلة"
+            items={[5, 10, 15, 20].map((n) => ({ value: n, label: String(n) }))}
+            value={wanted}
+            onChange={setWanted}
+          />
           {notice && (
-            <div
-              role="status"
-              className="p-2.5 rounded-2xl bg-[#fffbeb] dark:bg-obsidian-900 border-[0.5px] border-[#f59e0b]/40 flex items-start gap-2 text-xs text-[#92400e] dark:text-amber-200 leading-relaxed"
-            >
-              <AlertTriangle className="w-4 h-4 text-[#b45309] dark:text-amber-400 shrink-0 mt-0.5" />
-              <div className="flex-1">{notice}</div>
+            <div role="status" className="flex items-start gap-2 p-2.5 rounded-[14px] bg-[#fef3c7] text-[#92400e] text-[13px] leading-relaxed">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span className="flex-1">{notice}</span>
             </div>
           )}
           <button
@@ -121,11 +128,7 @@ export const HalaqahSetup: React.FC<HalaqahSetupProps> = ({
             data-testid="halaqah-start"
             disabled={!ready}
             onClick={() => drawn && onStart(drawn.slice(0, count))}
-            className={`w-full py-3 rounded-2xl text-sm font-medium transition-all flex items-center justify-center gap-2 ${
-              ready
-                ? 'bg-[#064e3b] hover:bg-[#065f46] text-white active:scale-[0.99] cursor-pointer'
-                : 'bg-[#e7e5e4] dark:bg-obsidian-800 text-[#78716c] cursor-not-allowed'
-            }`}
+            className={`${PRIMARY} mt-auto shrink-0`}
           >
             <span>
               {!chosen
@@ -139,7 +142,65 @@ export const HalaqahSetup: React.FC<HalaqahSetupProps> = ({
             {ready && <ArrowLeft className="w-4 h-4" />}
           </button>
         </div>
+
+        <div className={`${CARD} min-h-0 min-w-0 flex flex-col [@media(min-height:600px)]:h-[430px]`}>
+          <div className="shrink-0 flex flex-wrap items-center gap-2 p-2.5 border-b border-[#efeae0] dark:border-obsidian-700">
+            {byJuz ? (
+              <span className="flex-1 px-1.5 text-sm font-bold">{picked ? `الأجزاء المختارة: ${picked}` : 'اختر الأجزاء'}</span>
+            ) : (
+              <label className="flex-1 min-w-32 flex items-center gap-2 h-9 px-3 rounded-[10px] bg-[#faf8f2] dark:bg-obsidian-850">
+                <Search className={`w-4 h-4 shrink-0 ${SOFT}`} />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="ابحث عن سورة"
+                  aria-label="ابحث عن سورة"
+                  className="w-full min-w-0 bg-transparent outline-none text-sm"
+                />
+              </label>
+            )}
+            {picked > 0 ? (
+              <button type="button" onClick={clear} className={link}>{byJuz ? 'إلغاء التحديد' : `إلغاء (${picked})`}</button>
+            ) : byJuz ? (
+              <button type="button" onClick={() => setSelectedJuzs(ALL_JUZS)} className={link}>كل القرآن</button>
+            ) : (
+              QUICK_SURAHS.map((quick) => (
+                <button key={quick.label} type="button" onClick={() => setSelectedSurahs(quick.names)} className={link}>{quick.label}</button>
+              ))
+            )}
+          </div>
+          <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain grid content-start gap-2 p-2.5 ${byJuz ? 'grid-cols-5' : 'grid-cols-2 md:grid-cols-3'}`}>
+            {byJuz
+              ? ALL_JUZS.map((juz) => (
+                  <button
+                    key={juz}
+                    type="button"
+                    aria-pressed={selectedJuzs.includes(juz)}
+                    aria-label={`الجزء ${juz}`}
+                    onClick={() => setSelectedJuzs(toggled(selectedJuzs, juz).sort((a, b) => a - b))}
+                    className={`min-h-11 [@media(min-height:600px)]:min-h-[52px] rounded-xl border text-base font-bold transition-colors cursor-pointer ${choice(selectedJuzs.includes(juz))}`}
+                  >
+                    {juz}
+                  </button>
+                ))
+              : surahs.map((surah) => (
+                  <button
+                    key={surah.id}
+                    type="button"
+                    aria-pressed={selectedSurahs.includes(surah.name)}
+                    onClick={() => setSelectedSurahs(toggled(selectedSurahs, surah.name))}
+                    className={`min-h-11 px-2 rounded-xl border text-sm font-bold truncate transition-colors cursor-pointer ${choice(selectedSurahs.includes(surah.name))}`}
+                  >
+                    {surah.name}
+                  </button>
+                ))}
+            {!byJuz && surahs.length === 0 && (
+              <p className={`col-span-full py-6 text-center text-sm ${SOFT}`}>لا توجد سورة بهذا الاسم</p>
+            )}
+          </div>
+        </div>
       </div>
-    </div>
+    </HalaqahFrame>
   );
 };
