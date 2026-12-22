@@ -7,6 +7,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CityScenePicker } from '../src/components/city/CityScenePicker.tsx';
 import { CITY_SCENES, cityScene } from '../src/lib/cityScenes.ts';
+// @ts-expect-error plain browser module, no types
+import { sceneFor } from '../public/durub-al-fajr/js/scenes/settings.js';
 
 const read = (file: string) => readFileSync(join(import.meta.dirname, '..', file), 'utf8');
 
@@ -32,12 +34,18 @@ describe('scene picker', () => {
     assert.deepEqual(picked, ['city', 'aqsa']);
   });
 
-  it('goes back, credits OpenStreetMap, and has no emoji', () => {
+  it('goes back, and has no list of sources and no emoji', () => {
     hostElements(tree).find((el) => 'data-hub-back' in el.props).props.onClick();
     assert.equal(left, 1);
-    assert.ok(html.includes('https://www.openstreetmap.org/copyright') && html.includes('ODbL'));
-    assert.match(read('public/durub-al-fajr/CREDITS.md'), /OpenStreetMap contributors/);
+    assert.doesNotMatch(html, /OpenStreetMap|المصادر/);
     assert.doesNotMatch(html, /\p{Extended_Pictographic}(?<!©)/u);
+  });
+
+  it('OpenStreetMap is credited, with a link, where the scene drawn from it begins', () => {
+    const { credit } = sceneFor('?scene=aqsa');
+    assert.match(credit.words, /© OpenStreetMap/);
+    assert.equal(credit.href, 'https://www.openstreetmap.org/copyright');
+    assert.match(read('public/durub-al-fajr/CREDITS.md'), /OpenStreetMap contributors/);
   });
 
   it('Madinat Matin keeps its address; the new scene is named in its own', () => {

@@ -100,6 +100,8 @@ const AQSA = {
   ...CITY,
   id: "aqsa",
   title: "قبة الصخرة والمسجد الأقصى",
+  // In small letters at the foot of the first screen; the licence of the map asks for it.
+  credit: { words: "مواقع مباني الحرم القدسي من بيانات © OpenStreetMap", href: "https://www.openstreetmap.org/copyright" },
   titleLines: ["قبة الصخرة", "والمسجد الأقصى"], // one under the other where the screen is narrow
   place: "المشهد",
   sounds: "صوت الخطوات والأبواب",
@@ -197,4 +199,5 @@ export function applySceneText(scene = SC) {
   text("#reset .words", "العودة إلى نقطة البداية");
   text("#portrait-rotate p", "يرجى تدوير الهاتف للوضع الأفقي لمشاهدة المكان");
   text('label[for="amb"]', scene.sounds);
+  document.querySelector("#start")?.append(Object.assign(document.createElement("a"), { id: "credit", textContent: scene.credit.words, href: scene.credit.href, target: "_blank", rel: "noopener noreferrer" }));
 }

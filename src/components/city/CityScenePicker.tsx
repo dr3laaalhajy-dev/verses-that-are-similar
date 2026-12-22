@@ -1,10 +1,10 @@
 /**
- * The first screen after "الدخول إلى المدينة": one card per 3D scene, then the sources.
+ * The first screen after "الدخول إلى المدينة": one card per 3D scene.
  * Presentational only; CityExplorePage opens the chosen scene.
  */
 import React from 'react';
-import { ArrowLeft, Building2, ExternalLink, Map as MapIcon } from 'lucide-react';
-import { HubBackButton, HubGroup, HubGroupLabel, HubHeader, HubRow } from '../hub/HubList';
+import { ArrowLeft, Building2 } from 'lucide-react';
+import { HubBackButton, HubHeader } from '../hub/HubList';
 import { CITY_SCENES, type CitySceneId } from '../../lib/cityScenes';
 
 /** A dome on its drum over a plain wall. */
@@ -59,23 +59,6 @@ export function CityScenePicker({ onPick, onBack }: { onPick: (id: CitySceneId) 
             </button>
           ))}
         </div>
-
-        <HubGroupLabel>المصادر والشكر</HubGroupLabel>
-        <HubGroup>
-          <HubRow
-            id="osm"
-            as="a"
-            href="https://www.openstreetmap.org/copyright"
-            target="_blank"
-            rel="noopener noreferrer"
-            icon={<MapIcon className="w-5 h-5" />}
-            bg="#dbeafe"
-            color="#1e3a8a"
-            title="OpenStreetMap"
-            sub="مواقع مباني الحرم القدسي من بيانات © المساهمين في OpenStreetMap، برخصة ODbL"
-            trailing={<ExternalLink className="w-4 h-4 text-[#a8a29e] shrink-0" aria-hidden="true" />}
-          />
-        </HubGroup>
       </div>
     </div>
   );
