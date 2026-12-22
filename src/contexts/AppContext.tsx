@@ -116,13 +116,14 @@ import { islamicCategoriesList } from '../data/islamicCategories';
 import {
   calculateStreakInfo,
   StreakInfo,
-  getTodayLocalDateStr,
+  dailySent, getTodayStreakDay, hasUnsentDaily, timeToNextStreakDay,
   readLocalStreak,
   saveRestoredDays, saveServerStreak,
   applyLocalDailyActivity,
   clearLocalStreak,
 } from '../utils/streakManager';
 import { withStreakColumnsFallback } from '../utils/streakDay';
+import { syncServerTime } from '../lib/serverClock';
 import { LeaderboardUser, compareLeaderboardUsers, calculateHiddenRankingScore } from '../utils/leaderboardRanking';
 import { generateCompletionChallenges, generateSurahChallenges } from '../services/challengeGenerator';
 import { defaultChallenges } from '../data/defaultChallenges';
@@ -2279,7 +2280,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // room, so a closure would keep the index of the moment it subscribed).
   const currentChallengeIndexRef = useRef(0);
   currentChallengeIndexRef.current = currentChallengeIndex;
-  const [dailyCompleted, setDailyCompleted] = useState(false);
+  const [streakInfo, setStreakInfo] = useState<StreakInfo>(() => {
+    const local = readLocalStreak();
+    return calculateStreakInfo(local.streak, local.lastStreakDay);
+  });
+  /** Today's challenge is done: only from the streak's last day, never kept apart. */
+  const dailyCompleted = Boolean(streakInfo?.doneToday);
   const dailyExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [timeLeft, setTimeLeft] = useState('');
 
@@ -2320,13 +2326,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [dbCompletionChallenges, allChallenges]);
 
+  // The question of the day changes with the streak day, but not under a player who is answering it.
+  const streakToday = getTodayStreakDay();
+  const [dailyDay, setDailyDay] = useState(streakToday);
+  const answeringDaily = view === 'challenge' && challengeMode === 'daily';
+  useEffect(() => {
+    if (!answeringDaily) setDailyDay(streakToday);
+  }, [answeringDaily, streakToday]);
+
   const dailyChallengeIndex = useMemo(() => {
     const pool = completionChallenges.length > 0 ? completionChallenges : challenges;
     if (pool.length === 0) return 0;
-    const today = new Date();
-    const daysSinceEpoch = Math.floor(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) / 86400000);
-    return Math.abs(daysSinceEpoch) % pool.length;
-  }, [completionChallenges, challenges]);
+    return Math.abs(Date.parse(dailyDay) / 86400000) % pool.length;
+  }, [completionChallenges, challenges, dailyDay]);
 
   const [dailyChallengeOffset, setDailyChallengeOffset] = useState<number>(0);
   const [allTargetVerses, setAllTargetVerses] = useState<Verse[]>([]);
@@ -2401,11 +2413,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [streak, setStreak] = useState(0);
   const [lastPlayedDate, setLastPlayedDate] = useState('');
   const [isStreakModalOpen, setIsStreakModalOpen] = useState(false);
-  const [streakInfo, setStreakInfo] = useState<StreakInfo>(() => {
-    const local = readLocalStreak();
-    return calculateStreakInfo(local.streak, local.lastStreakDay);
-  });
   const lastStreakSchedKeyRef = useRef<string>('');
+  const sendingDailyRef = useRef(false);
+  const applyStreakRef = useRef<(p: any) => void>(() => {});
   useEffect(() => {
     const pushDisabled = typeof window !== 'undefined' && localStorage.getItem('quran_notifications_disabled') === 'true';
     const enabled = !pushDisabled && shouldSendStreakNotifications(normalizeUserPreferences(librarySettings));
@@ -2455,8 +2465,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (savedPoints) setTotalPoints(parseInt(savedPoints));
 
     // Recomputed every second from what the server sent (streak + lastStreakDay): a missed day
-    // shows 0 at UTC midnight, and the countdown moves. Nothing is written here.
+    // shows 0 at midnight in Makkah, and the countdown moves. Nothing is written here.
     const syncStreak = () => {
+      void syncServerTime();
       const local = readLocalStreak();
       const info = calculateStreakInfo(local.streak, local.lastStreakDay);
       setStreak(info.streak);
@@ -2476,15 +2487,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => clearInterval(interval);
   }, []);
 
+  /** Tells the server that today's challenge was done; without a connection it is sent again later. */
+  const sendDaily = useCallback(async () => {
+    if (sendingDailyRef.current || !(playerUsername || playerName)) return;
+    sendingDailyRef.current = true;
+    try {
+      const res = await fetch('/api/player-score', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: playerUsername,
+          name: playerName,
+          dailyDone: true
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const player = data?.player || data?.user || data;
+        dailySent(player);
+        applyStreakRef.current(player);
+      } else if (res.status < 500 && res.status !== 429) {
+        dailySent(null); // refused: the next answer of the server decides
+      }
+    } catch (err) {
+      console.error('Failed to sync streak to backend:', err);
+    } finally {
+      sendingDailyRef.current = false;
+    }
+  }, [playerUsername, playerName]);
+
   /** Keeps the streak the server sent (stored value + lastStreakDay) and shows it. */
   const applyStreakFromServer = useCallback((p: any) => {
     const saved = saveServerStreak(p);
+    if (hasUnsentDaily()) void sendDaily();
     if (!saved) return;
     const info = calculateStreakInfo(saved.streak, saved.lastStreakDay);
     setStreak(info.streak);
     setLastPlayedDate(info.lastPlayedDate);
     setStreakInfo(info);
-  }, []);
+  }, [sendDaily]);
+  applyStreakRef.current = applyStreakFromServer;
 
   /** Buys a broken streak back: the server takes the points and answers with the player. */
   const handleRestoreStreak = useCallback(async () => {
@@ -2512,41 +2554,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [applyStreakFromServer]);
 
   /**
-   * The daily challenge was solved: the server adds +1 once per calendar day (UTC).
+   * The daily challenge was solved: the server adds +1 once per calendar day (Makkah).
    * The same rule is applied here at once, then replaced by the server's answer.
    * No streak number is sent: the server ignores it.
    */
   const incrementStreak = useCallback(() => {
-    const today = getTodayLocalDateStr();
     const next = applyLocalDailyActivity();
 
     setStreak(next.streak);
     setLastPlayedDate(next.lastStreakDay);
-    setDailyCompleted(true);
     setIncompleteChallenge(null);
     localStorage.removeItem('quran_incomplete_challenge');
-    localStorage.setItem('quran_daily_completed', today);
     setStreakInfo(calculateStreakInfo(next.streak, next.lastStreakDay));
 
-    if (playerUsername || playerName) {
-      fetch('/api/player-score', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: playerUsername,
-          name: playerName,
-          dailyDone: true
-        })
-      })
-      .then(res => (res.ok ? res.json() : null))
-      .then(data => {
-        if (data) applyStreakFromServer(data?.player || data?.user || data);
-      })
-      .catch(err => console.error('Failed to sync streak to backend:', err));
-    }
-
+    void sendDaily();
     return next.streak;
-  }, [playerUsername, playerName, applyStreakFromServer]);
+  }, [sendDaily]);
 
   /**
    * Centralized point awarding function - strictly +1 point per correct answer across all challenges.
@@ -2649,11 +2672,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.removeItem('quran_incomplete_challenge');
   }, [streak, lastPlayedDate, totalPoints, score]);
 
+  // Done (here or on another device): an unfinished daily challenge is not offered any more.
+  // A new day while the "done" screen is open: back to the home page.
+  const wasDailyCompleted = useRef(dailyCompleted);
   useEffect(() => {
-    const todayStr = getTodayLocalDateStr();
-    const savedDaily = localStorage.getItem('quran_daily_completed');
-    if (savedDaily === todayStr) {
-      setDailyCompleted(true);
+    if (dailyCompleted) {
       const savedIncomplete = localStorage.getItem('quran_incomplete_challenge');
       if (savedIncomplete) {
         try {
@@ -2664,10 +2687,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         } catch {}
       }
-    } else {
-      setDailyCompleted(false);
+    } else if (wasDailyCompleted.current && answeringDaily) {
+      setChallengeMode('normal');
+      setView('home');
     }
-  }, [view]);
+    wasDailyCompleted.current = dailyCompleted;
+  }, [view, dailyCompleted]);
 
   // Join the room of an invite link (kept at start, see saveRoomCodeFromLocation) once the player
   // is logged in. The code is taken (removed) first, so it is joined once.
@@ -7237,7 +7262,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCups(0);
     setStreak(0);
     setStreakInfo(null);
-    setDailyCompleted(false);
 
     localStorage.removeItem('quran_player_name');
     localStorage.removeItem('quran_player_username');
@@ -7250,7 +7274,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.removeItem('quran_total_points');
     localStorage.removeItem('quran_cups');
     clearLocalStreak();
-    localStorage.removeItem('quran_daily_completed');
     localStorage.removeItem('quran_daily_mystery_gift');
     localStorage.removeItem('quran_quiz_progress_seerah');
     localStorage.removeItem('quran_quiz_progress_general');
@@ -7371,25 +7394,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     syncLeaderboard();
   };
   useEffect(() => {
-    if (challengeMode !== 'daily' || !dailyCompleted) return;
+    if (!dailyCompleted) return;
 
-    const updateTimer = () => {
-      const now = new Date();
-      const tomorrow = new Date(now);
-      tomorrow.setUTCHours(24, 0, 0, 0);
-      const diff = tomorrow.getTime() - now.getTime();
-
-      const h = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-      const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-      const s = Math.floor((diff % (1000 * 60)) / 1000);
-
-      setTimeLeft(`${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`);
-    };
+    const updateTimer = () => setTimeLeft(timeToNextStreakDay());
 
     updateTimer();
     const timer = setInterval(updateTimer, 1000);
     return () => clearInterval(timer);
-  }, [challengeMode, dailyCompleted]);
+  }, [dailyCompleted]);
 
   useEffect(() => {
     const savedScores = localStorage.getItem('quran_game_scores');
@@ -7792,7 +7804,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     speedTotalTimeSpent, setSpeedTotalTimeSpent,
     isSpeedGameOver, setIsSpeedGameOver,
     handleStartSpeedChallenge,
-    dailyCompleted, setDailyCompleted,
+    dailyCompleted,
     dailyStreak: streak, setDailyStreak: setStreak,
     timeLeft, setTimeLeft,
     challengeMode, setChallengeMode,

@@ -18,7 +18,6 @@ export interface AudioChallengeUIProps {
   saveScore?: (keyword: string, score: number) => void;
   KEYWORD?: string;
   score?: number;
-  setDailyCompleted?: (completed: boolean) => void;
   updateStatsAfterWin?: () => void;
   handlePromptNextChallenge?: () => void;
   onViewTafsir?: (surahNumber: any, verseNumber: any, text: string) => void;
@@ -43,7 +42,6 @@ export const AudioChallengeUI: React.FC<AudioChallengeUIProps> = ({
   saveScore,
   KEYWORD,
   score = 0,
-  setDailyCompleted,
   updateStatsAfterWin,
   handlePromptNextChallenge,
   onViewTafsir,
@@ -137,9 +135,6 @@ export const AudioChallengeUI: React.FC<AudioChallengeUIProps> = ({
                 <button
                   onClick={() => {
                     if (saveScore && KEYWORD) saveScore(KEYWORD, score);
-                    const todayStr = new Date().toISOString().split('T')[0];
-                    localStorage.setItem('quran_daily_completed', todayStr);
-                    if (setDailyCompleted) setDailyCompleted(true);
                     if (updateStatsAfterWin) updateStatsAfterWin();
                   }}
                   className="px-5 py-2.5 bg-brand-gold text-brand-emerald rounded-xl font-bold text-xs md:text-sm hover:bg-white transition-all shadow-md"

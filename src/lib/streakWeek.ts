@@ -1,4 +1,4 @@
-/** The daily "done" screen: this week's days (Saturday to Friday, UTC like the streak) and the ring. */
+/** The daily "done" screen: this week's days (Saturday to Friday, Makkah like the streak) and the ring. */
 const DAY_MS = 86_400_000;
 const NAMES = ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'];
 
@@ -45,12 +45,11 @@ export function daysLabel(n: number): string {
   return n >= 3 && n <= 10 ? `${n} أيام` : `${n} يوماً`;
 }
 
-/** lit: done today. fading: not yet today. broken / lastChance: can be restored. out: over. */
-export type FlameState = 'lit' | 'fading' | 'broken' | 'lastChance' | 'out';
+/** lit: done today. fading: not yet today. broken: can be restored. out: over. */
+export type FlameState = 'lit' | 'fading' | 'broken' | 'out';
 
-export function flameState(status: 'active' | 'warning' | 'zero', lostStreak: number, restoreDays: number): FlameState {
+export function flameState(status: 'active' | 'warning' | 'zero', lostStreak: number): FlameState {
   if (status === 'active') return 'lit';
   if (status === 'warning') return 'fading';
-  if (lostStreak > 0 && restoreDays > 0) return restoreDays > 1 ? 'broken' : 'lastChance';
-  return 'out';
+  return lostStreak > 0 ? 'broken' : 'out';
 }

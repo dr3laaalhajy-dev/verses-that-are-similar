@@ -559,7 +559,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         localStorage.removeItem('quran_total_points');
         localStorage.removeItem('quran_cups');
         clearLocalStreak();
-        localStorage.removeItem('quran_daily_completed');
         localStorage.removeItem('quran_daily_mystery_gift');
       }
 

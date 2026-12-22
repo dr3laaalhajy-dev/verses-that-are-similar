@@ -2,7 +2,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { calculateStreakInfo } from '../src/utils/streakManager';
-import { restoreDaysLeft } from '../api/_lib/streakDay';
 import { dayPassed, daysLabel, flameState, streakLabel, streakWeek } from '../src/lib/streakWeek';
 
 const done = (streak: number, last: string, today: string, restored?: [string, string]) => streakWeek(streak, last, today, restored).map((d) => (d.state === 'done' ? 1 : d.state === 'missed' ? 'x' : d.state === 'restored' ? 'r' : 0)).join('');
@@ -44,9 +43,9 @@ test('the number of days in words', () => {
 test('the flame of the home button, day after day without a challenge', () => {
   const at = (streak: number, last: string | null) => {
     const info = calculateStreakInfo(streak, last, Date.parse('2026-12-22T10:00:00Z'));
-    return flameState(info.status, info.lostStreak, restoreDaysLeft(info.lastPlayedDate, '2026-12-22'));
+    return flameState(info.status, info.lostStreak);
   };
-  assert.deepEqual(['22', '21', '20', '19', '18'].map((d) => at(5, `2026-12-${d}`)), ['lit', 'fading', 'broken', 'lastChance', 'out']);
+  assert.deepEqual(['22', '21', '20', '19', '18'].map((d) => at(5, `2026-12-${d}`)), ['lit', 'fading', 'broken', 'out', 'out']);
   assert.equal(at(0, null), 'out');
   assert.equal(at(0, '2026-12-20'), 'out', 'nothing left to restore');
 });

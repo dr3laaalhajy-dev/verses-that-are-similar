@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { RotateCcw, X } from 'lucide-react';
 import { StreakFlame } from './StreakFlame';
 import { StreakInfo, timeToNextStreakDay } from '../utils/streakManager';
-import { STREAK_RESTORE_COST, restoreDaysLeft } from '../utils/streakDay';
+import { STREAK_RESTORE_COST } from '../utils/streakDay';
 import { streakLabel } from '../lib/streakWeek';
 import { StreakRing, StreakWeek } from './StreakWeek';
 import { GuideButton } from './guide/GuideModal';
@@ -59,7 +59,6 @@ export const StreakModal: React.FC<StreakModalProps> = ({
 
   const { streak, status, lostStreak, lastPlayedDate } = streakInfo;
 
-  const daysLeft = restoreDaysLeft(lastPlayedDate);
   const missingPoints = Math.max(0, STREAK_RESTORE_COST - totalPoints);
   const handleRestore = async () => {
     setRestoring(true);
@@ -127,8 +126,8 @@ export const StreakModal: React.FC<StreakModalProps> = ({
 
             {lostStreak > 0 && (
               <div data-streak-restore className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 px-4 py-3 text-center">
-                <p className="text-sm font-bold text-[#1c1917] dark:text-zinc-100">{daysLeft > 1 ? 'فاتك تحدي الأمس' : 'فاتك يومان'} وضاعت {streakLabel(lostStreak)}</p>
-                <p className="text-xs text-[#78716c] dark:text-zinc-400 mt-1 mb-3">{daysLeft > 1 ? 'استعدها اليوم أو غداً' : 'اليوم آخر فرصة'}، قبل أن تحل التحدي اليومي</p>
+                <p className="text-sm font-bold text-[#1c1917] dark:text-zinc-100">فاتك تحدي الأمس وضاعت {streakLabel(lostStreak)}</p>
+                <p className="text-xs text-[#78716c] dark:text-zinc-400 mt-1 mb-3">يمكنك استعادتها حتى منتصف الليل بتوقيت مكة، قبل أن تحل التحدي اليومي</p>
                 <button
                   type="button"
                   disabled={restoring || missingPoints > 0}
