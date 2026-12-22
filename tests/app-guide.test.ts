@@ -14,6 +14,7 @@ import { ACCOUNT_GUIDE } from '../src/content/guide/account.ts';
 import { FRIENDS_GUIDE } from '../src/content/guide/friends.ts';
 import { GOOGLE_PLAY_GUIDE } from '../src/content/guide/googlePlay.ts';
 import { AVATAR_COUNT } from '../api/_lib/avatars.ts';
+import { CITY_GUIDE } from '../src/content/guide/city.ts';
 import { DAILY_GUIDE } from '../src/content/guide/daily.ts';
 import { READING_GUIDE } from '../src/content/guide/reading.ts';
 import { SOLO_GUIDE } from '../src/content/guide/solo.ts';
@@ -79,7 +80,7 @@ const topicText = (t: { sections: { items: string[] }[] }) => t.sections.flatMap
 
 describe('phase 2 topics: start, friends, account', () => {
   test('listed in reading order', () => {
-    assert.deepEqual(GUIDE_TOPICS.map((t) => t.id), ['start', 'home', 'reading', 'library', 'daily', 'solo', 'group', 'points', 'achievements', 'friends', 'account', 'google-play']);
+    assert.deepEqual(GUIDE_TOPICS.map((t) => t.id), ['start', 'home', 'reading', 'library', 'daily', 'solo', 'group', 'city', 'points', 'achievements', 'friends', 'account', 'google-play']);
     assert.deepEqual(START_GUIDE.sections.map((s) => s.id), ['register', 'navigation', 'device']);
     assert.deepEqual(FRIENDS_GUIDE.sections.map((s) => s.id), ['add', 'requests', 'list', 'invite']);
     assert.deepEqual(ACCOUNT_GUIDE.sections.map((s) => s.id), ['name', 'password', 'blocked', 'avatar', 'frames', 'display', 'play-privacy', 'notifications', 'app-tools', 'privacy', 'delete']);
@@ -123,6 +124,28 @@ describe('phase 2 topics: start, friends, account', () => {
       assert.ok(nav.includes(tab), tab);
       assert.ok(layout.includes(tab), tab);
     }
+  });
+});
+
+describe('the 3D walk', () => {
+  const text = topicText(CITY_GUIDE);
+
+  test('the buttons it names are the real ones', () => {
+    const app = ['src/components/hub/MainCards.tsx', 'src/components/city/CityScenePicker.tsx', 'src/lib/cityScenes.ts'].map(read).join();
+    const city = ['Play.html', 'js/scenes/overview.js', 'js/scenes/flight.js'].map((f) => read(`public/durub-al-fajr/${f}`)).join();
+    for (const name of ['التجوال ثلاثي الأبعاد', 'انطلق', 'مدينة متين', 'قبة الصخرة والمسجد الأقصى']) assert.ok(text.includes(name) && app.includes(name), name);
+    for (const name of ['افتح الباب', 'ركض', 'انضم للحلقة', 'الخيارات', 'وقت اليوم', 'منخفضة', 'العودة إلى تطبيق متين', 'المنظر العلوي', 'حلّق كحمامة', 'ارتفع', 'انزل']) {
+      assert.ok(text.includes(name) && city.includes(name), name);
+    }
+  });
+
+  test('question times, counts and points of the halaqah', () => {
+    const modal = read('src/components/challenge/HalaqahChallengeModal.tsx');
+    assert.match(modal, /complete: 20,/);
+    assert.match(modal, /surah: 30,/);
+    assert.equal(modal.match(/points: 1 }/g)!.length, 2);
+    assert.match(read('src/components/challenge/HalaqahSetup.tsx'), /\[5, 10, 15, 20\]/);
+    assert.ok(text.includes('20 ثانية في «أكمل الآية»، و30 ثانية في «المتشابهات»'));
   });
 });
 
@@ -346,7 +369,7 @@ describe('entry points', () => {
   });
 
   test('every topic has a page button or is reached from the full guide', () => {
-    // achievements: no chip on its page; the settings row «دليل متين» opens the full guide, which lists it.
+    // achievements: no chip on its page; the settings row «دليل متين» opens the full guide, which lists it; city too.
     assert.ok(GUIDE_TOPICS.some((t) => t.id === 'achievements'));
     assert.match(read('src/components/Settings/SettingsView.tsx'), /<GuideModal isOpen=\{isGuideOpen\} onClose=\{\(\) => setIsGuideOpen\(false\)\} \/>/);
     const files = ['src/pages/HomePage.tsx', 'src/pages/ChallengesHubPage.tsx', 'src/pages/LeaderboardPage.tsx',
