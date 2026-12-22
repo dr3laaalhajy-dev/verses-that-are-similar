@@ -5,7 +5,7 @@ import { device, loadCityEngine } from './helpers/city-engine.ts';
 // @ts-expect-error plain browser module, no types
 import { buildAqsa } from '../public/durub-al-fajr/js/scenes/aqsa.js';
 // @ts-expect-error plain browser module, no types
-import { AISLE_COLUMNS, DOME_COLUMNS, NAVE_COLUMNS, PIERS } from '../public/durub-al-fajr/js/scenes/aqsa/qibli-mosque.js';
+import { AISLE_COLUMNS, DOME_COLUMNS, NAVE_COLUMNS, NORTH_DOORS, PIERS, SIDE_DOORS } from '../public/durub-al-fajr/js/scenes/aqsa/qibli-mosque.js';
 // @ts-expect-error plain browser module, no types
 import { QIBLI } from '../public/durub-al-fajr/js/scenes/settings.js';
 
@@ -69,11 +69,64 @@ describe('the Qibli mosque', () => {
     assert.ok(end > 76 && end < QIBLI.depth, `depth ${end.toFixed(1)}`);
   });
 
-  for (const across of [-22.9, -16.4, -9.8, 9.8, 16.4, 22.9]) {
-    it(`the side door ${across} m from the axis is open`, () => {
-      assert.ok(walk(place(-4, across), QIBLI.bearing, 12) > 12);
-    });
+  const acrossOf = (x: number, z: number) => -(x - QIBLI.east) * Math.cos(axis) + (-z - QIBLI.north) * Math.sin(axis);
+  /** Walks through the given points and returns every step as [depth, across]. */
+  function route(points: number[][]) {
+    const player = new engine.Player(scene, null);
+    player.floorAt = () => ({ y: 0, type: 'stone' });
+    player.setPose({ ...place(...(points[0] as [number, number])), yaw: 0, pitch: 0 });
+    player.held.add('KeyW');
+    const path: number[][] = [];
+    for (const point of points.slice(1)) {
+      const goal = place(...(point as [number, number]));
+      for (let i = 0; i < 60 * 115 && Math.hypot(player.x - goal.x, player.z - goal.z) > 0.3; i++) {
+        player.yaw = Math.atan2(player.x - goal.x, player.z - goal.z);
+        player.step(1 / 115);
+        path.push([depthOf(player.x, player.z), acrossOf(player.x, player.z)]);
+      }
+      assert.ok(Math.hypot(player.x - goal.x, player.z - goal.z) < 0.4, `stopped before ${point}`);
+    }
+    return path;
   }
+  const crossing = (path: number[][], axisIndex: number, at: number) =>
+    path.filter((p, i) => i && path[i - 1][axisIndex] > at !== p[axisIndex] > at);
+
+  it('has seven doors in the north, the middle one the largest, one in the east and two in the west', () => {
+    assert.equal(NORTH_DOORS.length, 7);
+    const sizes = NORTH_DOORS.map((d: any) => d.half);
+    assert.ok(sizes.every((half: number, i: number) => (i === 3 ? half === Math.max(...sizes) : half < sizes[3])));
+    assert.deepEqual(SIDE_DOORS.map((d: any) => d.side), ['east', 'west', 'west']);
+  });
+
+  it('from the courtyard to the mihrab the way leads through the main door', () => {
+    const path = route([[-12, 5], [-3, 0], [74, 0]]);
+    const [through, ...more] = crossing(path, 0, 6.75);
+    assert.equal(more.length, 0);
+    assert.ok(Math.abs(through[1]) < NORTH_DOORS[3].half);
+  });
+
+  NORTH_DOORS.forEach((door: any, i: number) => {
+    it(`one can go in and out through northern door ${i + 1}`, () => {
+      const path = route([[-4, door.x], [11, door.x], [-4, door.x]]);
+      const crossed = crossing(path, 0, 6.75);
+      assert.equal(crossed.length, 2);
+      for (const [, across] of crossed) assert.ok(Math.abs(across - door.x) < door.half);
+    });
+  });
+
+  SIDE_DOORS.forEach((door: any, i: number) => {
+    it(`one can go in and out through side door ${i + 1} (${door.side})`, () => {
+      const path = route([[door.z, door.x * 32], [door.z, door.x * 22], [door.z, door.x * 32]]);
+      const crossed = crossing(path, 1, door.x * 27);
+      assert.equal(crossed.length, 2);
+      for (const [depth] of crossed) assert.ok(Math.abs(depth - door.z) < 1.2);
+    });
+  });
+
+  it('one can go in from the west, reach the mihrab, and leave to the east', () => {
+    route([[SIDE_DOORS[1].z, -32], [SIDE_DOORS[1].z, 0], [74, 0]]);
+    route([[74, 0], [SIDE_DOORS[0].z, 0], [SIDE_DOORS[0].z, 32]]);
+  });
 
   it('on a phone the hall is loaded well before the doors and kept up to the mihrab', () => {
     const chunk = [...scene.chunks.values()].find((c: any) => c.byLod.flat().some((p: any) => p.name.startsWith('qibli-mosque')));
@@ -81,17 +134,17 @@ describe('the Qibli mosque', () => {
     assert.ok(away(-25) < 54 && away(78) < 54);
   });
 
-  it('the long walls cannot be crossed', () => {
+  it('the long walls cannot be crossed away from the doors', () => {
     for (const side of [-1, 1]) {
-      const end = walk(place(30, side * 32), QIBLI.bearing + side * 90, 6);
-      assert.ok(Math.abs(end - 30) < 3);
+      const end = walk(place(40, side * 32), QIBLI.bearing + side * 90, 6);
+      assert.ok(Math.abs(end - 40) < 3);
     }
     const inside = new engine.Player(scene, null);
     inside.floorAt = () => ({ y: 0, type: 'stone' });
-    inside.setPose({ ...place(30, 24), yaw: -(QIBLI.bearing - 90) * RAD, pitch: 0 });
+    inside.setPose({ ...place(40, 24), yaw: -(QIBLI.bearing - 90) * RAD, pitch: 0 });
     inside.held.add('KeyW');
     for (let i = 0; i < 700; i++) inside.step(1 / 115);
-    const start = place(30, 24);
+    const start = place(40, 24);
     assert.ok(Math.hypot(inside.x - start.x, inside.z - start.z) < 3);
   });
 });

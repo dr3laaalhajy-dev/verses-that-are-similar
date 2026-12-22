@@ -1,7 +1,8 @@
 // The Qibli mosque (the congregational mosque of al-Aqsa) at the south of the compound.
 //
-// From sources: 80 m long, 55 m wide, seven aisles, 11 doors of which 7 in the north (WAFA;
-// Madain Project); the nave twice as wide as the other aisles, a dome with lead sheeting in front of
+// From sources: 80 m long, 55 m wide, seven aisles (WAFA; Madain Project); 11 doors: 7 in the north
+// behind a porch of seven arches, 1 in the east, 2 in the west, 1 in the south (Al Jazeera
+// encyclopedia; Arabic Wikipedia; WAFA); the nave twice as wide as the other aisles, a dome with lead sheeting in front of
 // the mihrab, 45 columns (Wikipedia); 53 columns and 49 square piers in WAFA. Outline, axis of
 // 170.3 degrees, place and width of the dome (14.6 m), 20 m to the roof and 35 m to the top of the
 // dome: OpenStreetMap.
@@ -9,10 +10,11 @@
 // ESTIMATED, no published figure was found: where each column stands (here 42 large columns, 20 square piers
 // and 4 piers under the dome, an even layout that lands close to the 45 of the sources), heights of
 // the aisles (9 m), nave (15 m), columns and porch, size of doors and windows, the height of the
-// side buildings (7 m), the minbar and the ornament of the mihrab.
+// side buildings (7 m), how far along the long walls the three side doors stand (no source gives it:
+// they are where the courtyard reaches the wall), the minbar and the ornament of the mihrab.
 //
 // Decisions for this scene: building and mihrab keep their real axis; the carpet rows face the
-// Kaaba (carpet.js). Bands that carry writing in reality hold eight-pointed stars, no text.
+// Kaaba (carpet.js). The southern door is drawn closed: it would lead out of the compound. Bands that carry writing in reality hold eight-pointed stars, no text.
 import { QIBLI } from "../settings.js";
 import { prayerRows } from "./carpet.js";
 import { finial } from "./dome-of-the-rock.js";
@@ -40,6 +42,17 @@ const BAYS = [-3, -2, -1, 0, 1, 2, 3].map((i) => {
 const SIDE_BAYS = 11;
 const PITCH = (QIBLA_WALL - HALL) / SIDE_BAYS;
 
+/** The seven northern doors: middle, half width, height to the spring of the arch. */
+export const NORTH_DOORS = BAYS.map(({ i, centre }) => ({ x: centre, half: i ? 1.3 : 2, spring: i ? 3.4 : 4 }));
+/** The doors of the long walls, in the middle of a bay so that no pier stands behind them. */
+export const SIDE_DOORS = [
+  { side: "east", x: 1, z: HALL + 3.5 * PITCH },
+  { side: "west", x: -1, z: HALL + 1.5 * PITCH },
+  { side: "west", x: -1, z: HALL + 6.5 * PITCH },
+];
+const SIDE_DOOR = { half: 1.2, spring: 2.6, rise: 1.2 };
+const SOUTH_DOOR = 16.4; // west of the mihrab
+
 /** Columns and piers, [x, z]; also read by the tests. */
 export const NAVE_COLUMNS = [];
 export const AISLE_COLUMNS = [];
@@ -65,6 +78,48 @@ const alongside = (s, x, build) => s.at(x, 0, 0, -Math.PI / 2, build);
 const openingsOf = (from, pitch, count, support) =>
   Array.from({ length: count }, (_, i) => ({ a: from + i * pitch + support / 2, b: from + (i + 1) * pitch - support / 2 }));
 
+/**
+ * What makes a doorway plain to see, drawn facing z: a marble frame standing out of the wall, a
+ * raised threshold strip, a glazed fan over a transom, and two leaves folded back into the opening.
+ * z: outer face of the wall; into: towards the room, 1 or -1; closed: the leaves are shut.
+ */
+function doorway(s, m, { x, half, spring, rise }, z, into, deep, closed = false) {
+  const out = z - into * 0.14;
+  for (const side of [-1, 1]) {
+    s.box(x + side * (half + 0.17), spring / 2, z - into * 0.05, 0.34, spring, 0.34, m.marble);
+    s.box(x + side * (half + 0.17), spring + 0.07, z - into * 0.07, 0.44, 0.16, 0.42, m.light);
+    s.box(x + side * (half + 0.17), 0.2, z - into * 0.07, 0.44, 0.4, 0.42, m.light);
+  }
+  voussoirs(s, x, half, spring, rise, 0.36, out, m.light, m.rose, { segments: 10 });
+  s.box(x, 0.025, z + into * (deep / 2 - 0.1), half * 2 + 0.7, 0.05, deep + 0.5, m.marble);
+  const inside = z + into * (closed ? 0.12 : deep * 0.35);
+  // The fan: glass behind ribs that spread like rays.
+  archPanel(s, x, half, spring, spring + 0.01, rise, inside, m.glass, { segments: 10 });
+  s.box(x, spring, inside, half * 2, 0.16, 0.16, m.timber);
+  for (let k = 1; k < 6; k++) {
+    const a = (k / 6) * Math.PI;
+    const tip = [x - Math.cos(a) * half * 0.97, spring + Math.sin(a) * rise * 0.97];
+    const [dx, dy] = [Math.sin(a) * 0.035, Math.cos(a) * 0.035];
+    face(s, [[x - dx, spring - dy, inside - into * 0.03], [x + dx, spring + dy, inside - into * 0.03], [tip[0] + dx, tip[1] + dy, inside - into * 0.03], [tip[0] - dx, tip[1] - dy, inside - into * 0.03]], m.gilt);
+  }
+  const leaf = half - 0.04;
+  const height = spring - 0.12;
+  for (const side of [-1, 1]) {
+    // An open leaf stands along the side of the opening, a shut one across it.
+    const [cx, cz, turn] = closed ? [x + (side * leaf) / 2, z + into * 0.1, 0] : [x + side * (half - 0.07), inside + (into * leaf) / 2, Math.PI / 2];
+    s.at(cx, 0, cz, turn, () => {
+      s.box(0, height / 2 + 0.05, 0, leaf, height, 0.08, m.timber);
+      for (const face of [-0.05, 0.05]) {
+        for (const [y, h] of [[0.27, 0.36], [0.7, 0.34]]) {
+          s.box(0, height * y, face, leaf * 0.72, height * h, 0.03, m.gilt);
+          s.box(0, height * y, face * 1.3, leaf * 0.62, height * h - leaf * 0.1, 0.03, m.timber);
+          star(s, 0, height * y, face * 1.7 + Math.sign(face) * 0.012, leaf * 0.22, m.gilt);
+        }
+      }
+    });
+  }
+}
+
 function front(s, m) {
   for (const { i, centre, from, to } of BAYS) {
     const main = i === 0;
@@ -88,12 +143,10 @@ function front(s, m) {
       for (const x of [from, to]) face(s, [[x, 10.2, 0], [x, 10.2, 1.2], [x, top, 1.2], [x, top, 0]], m.honey);
     } else archPanel(s, centre, 0.42, 7.9, 8.8, 0.5, -0.03, m.glass, { segments: 8 });
     // The doors at the back of the porch.
-    const width = main ? 2 : 1.3;
-    const height = main ? 4 : 3.4;
+    const { half: width, spring: height } = NORTH_DOORS[i + 3];
     archWall(s, { from, to, openings: [{ a: centre - width, b: centre + width }], spring: height, rise: width, top: main ? NAVE : EAVES, front: PORCH, back: HALL, material: m.honey, soffit: m.light, segments: 10 });
-    voussoirs(s, centre, width, height, width, 0.34, PORCH - 0.02, m.light, m.rose, { segments: 10 });
+    doorway(s, m, { x: centre, half: width, spring: height, rise: width }, PORCH, 1, HALL - PORCH);
     for (const side of [-1, 1]) {
-      s.box(centre + side * (width - 0.06), height / 2, PORCH + 0.8, 0.08, height - 0.1, 1.25, m.timber);
       for (const [z, depth, open] of [[0.6, 1.2, half], [(PORCH + HALL) / 2, HALL - PORCH, width]]) {
         const [a, b] = side < 0 ? [from, centre - open] : [centre + open, to];
         s.rect((a + b) / 2, z, b - a, depth, -1, 9);
@@ -105,22 +158,35 @@ function front(s, m) {
   face(s, [[-HALF, 10, 1], [HALF, 10, 1], [HALF, 10, PORCH], [-HALF, 10, PORCH]], m.lead);
 }
 
+/** The parts of a long wall between its doors, [from, to] in depth. */
+const wallParts = (side) => {
+  const doors = SIDE_DOORS.filter((door) => door.x === side);
+  const ends = [0, ...doors.flatMap(({ z }) => [z - SIDE_DOOR.half, z + SIDE_DOOR.half]), DEPTH];
+  return Array.from({ length: doors.length + 1 }, (_, i) => [ends[i * 2], ends[i * 2 + 1]]);
+};
+const sideOpenings = (side, at) =>
+  SIDE_DOORS.filter((door) => door.x === side)
+    .map(({ z }) => ({ a: at(z) - SIDE_DOOR.half, b: at(z) + SIDE_DOOR.half }))
+    .sort((p, q) => p.a - q.a);
+
 /** The long walls, east and west, with one window to each bay. */
 function longWalls(s, m) {
   for (const side of [-1, 1]) {
     s.at(0, 0, 0, (side * Math.PI) / 2, () => {
       const at = (z) => -side * z;
-      panel(s, at(0), at(DEPTH), -0.5, EAVES, HALF, m.honey);
+      const [from, to] = [at(0), at(DEPTH)].sort((a, b) => a - b);
+      archWall(s, { from, to, openings: sideOpenings(side, at), ...SIDE_DOOR, top: EAVES, front: HALF, back: HALF - 0.75, material: m.honey, soffit: m.light, segments: 10 });
+      for (const door of SIDE_DOORS) if (door.x === side) doorway(s, m, { x: at(door.z), ...SIDE_DOOR }, HALF, -1, 1.5);
       s.box(at(DEPTH / 2), EAVES + 0.1, HALF - 0.4, DEPTH, 0.2, 1.1, m.coping);
       for (let i = 0; i < SIDE_BAYS; i++) {
         const x = at(HALL + (i + 0.5) * PITCH);
         archPanel(s, x, 1.05, 4.4, 6.9, 1.2, HALF + 0.03, m.light, { segments: 8 });
         archPanel(s, x, 0.85, 4.6, 6.9, 1, HALF + 0.05, m.glass, { segments: 8 });
       }
-      // The end of the porch is open on both sides.
-      archPanel(s, at(3.6), 1.4, 0, 3.6, 1.5, HALF + 0.03, m.timber, { segments: 8 });
+      // A blind arch at the end of the porch.
+      archPanel(s, at(3.6), 1.4, 0, 3.6, 1.5, HALF + 0.03, m.light, { segments: 8 });
     });
-    s.rect(side * (HALF - 0.75), DEPTH / 2, 1.5, DEPTH, -1, 9);
+    for (const [from, to] of wallParts(side)) s.rect(side * (HALF - 0.75), (from + to) / 2, 1.5, to - from, -1, 9);
   }
   panel(s, -HALF, HALF, -0.5, EAVES, DEPTH, m.honey);
   s.rect(0, DEPTH - 0.6, HALF * 2, 1.8, -1, 9);
@@ -319,6 +385,7 @@ function qiblaWall(s, m) {
     archPanel(s, centre, 0.78, 5.55, 7, 0.84, z - 0.04, m.daylight, { segments: 8 });
   }
   minbar(s, m, -3.6);
+  doorway(s, m, { x: -SOUTH_DOOR, half: 0.95, spring: 2.5, rise: 0.95 }, z - 0.17, 1, 0.1, true);
 }
 
 function minbar(s, m, x) {
@@ -351,9 +418,12 @@ function room(s, m) {
     flat(side * AISLE, side * INSIDE, HALL, QIBLA_WALL, CEILING, m.timber);
     s.at(0, 0, 0, (side * Math.PI) / 2, () => {
       const at = (z) => -side * z;
-      panel(s, at(HALL), at(QIBLA_WALL), 0, 3.4, INSIDE, m.veined);
-      panel(s, at(HALL), at(QIBLA_WALL), 3.4, CEILING, INSIDE, m.light);
-      s.box(at((HALL + QIBLA_WALL) / 2), 3.4, INSIDE - 0.04, QIBLA_WALL - HALL, 0.16, 0.08, m.rose);
+      const [from, to] = [at(HALL), at(QIBLA_WALL)].sort((a, b) => a - b);
+      const openings = sideOpenings(side, at);
+      archWall(s, { from, to, openings, ...SIDE_DOOR, top: 4, front: INSIDE, back: INSIDE + 0.75, material: m.veined, soffit: m.light, segments: 10 });
+      panel(s, from, to, 4, CEILING, INSIDE, m.light);
+      s.box(at((HALL + QIBLA_WALL) / 2), 4, INSIDE - 0.04, QIBLA_WALL - HALL, 0.16, 0.08, m.rose);
+      for (const { a, b } of openings) voussoirs(s, (a + b) / 2, SIDE_DOOR.half, SIDE_DOOR.spring, SIDE_DOOR.rise, 0.3, INSIDE - 0.02, m.light, m.rose, { segments: 10 });
       for (let i = 0; i < SIDE_BAYS; i++) {
         const x = at(HALL + (i + 0.5) * PITCH);
         archPanel(s, x, 1, 4.5, 6.9, 1.1, INSIDE - 0.02, m.gilt, { segments: 8 });
