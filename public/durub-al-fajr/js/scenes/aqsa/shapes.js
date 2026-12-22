@@ -48,10 +48,14 @@ export const compoundBuilder = (Builder) =>
 
 const same = (x, y, z) => [x, y, z];
 
-/** A flat piece. Texture runs along x and up y, or along x and z for level pieces. */
+/** A flat piece. The texture is laid along the two axes in which the piece is largest. */
 export function face(s, points, material, map = same) {
-  const level = points.every((p) => Math.abs(p[1] - points[0][1]) < 1e-6);
-  const across = points.every((p) => Math.abs(p[0] - points[0][0]) < 1e-6);
+  const [dx, dy, dz] = [0, 1, 2].map((axis) => {
+    const values = points.map((p) => p[axis]);
+    return Math.max(...values) - Math.min(...values);
+  });
+  const level = dy < dx && dy < dz;
+  const across = !level && dx < dz;
   const uv = points.map(([x, y, z]) => [(across ? z : x) / material.su, (level ? -z : y) / material.sv]);
   s.poly(points.map((p) => map(...p)), material, null, uv);
 }

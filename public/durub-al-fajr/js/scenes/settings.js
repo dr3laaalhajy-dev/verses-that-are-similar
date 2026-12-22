@@ -1,6 +1,6 @@
 // What differs between the scenes that share the engine in game.js. The quality tiers, chunk
 // streaming, distance proxies and controls are the engine's own and are the same for every scene.
-import { bearingToYaw } from "./qibla.js";
+import { bearingToDirection, bearingToYaw } from "./qibla.js";
 
 /** Madinat Matin: exactly the numbers the engine was written with. */
 const CITY = {
@@ -34,6 +34,30 @@ function swap(source, from, to) {
   return source.replace(from, () => to);
 }
 
+/**
+ * Where the Dome of the Rock stands (OpenStreetMap), used by the building and by the shader below.
+ * bearing: the way its southern door faces. apothem: centre to outer wall, for a side of 20.59 m.
+ */
+export const ROCK = { east: -9.9, north: 1.8, floor: 4, bearing: 171.1, side: 20.59, apothem: 20.59 / 2 / Math.tan(Math.PI / 8) };
+
+/** GLSL: is this point under the roof of the Dome of the Rock? */
+function indoorsShader() {
+  const f = (n) => n.toFixed(4);
+  const normal = (turn) => {
+    const [x, z] = bearingToDirection(ROCK.bearing + turn);
+    return `vec2(${f(x)},${f(z)})`;
+  };
+  return `bool indoors(vec3 p){
+ vec2 d=p.xz-vec2(${f(ROCK.east)},${f(-ROCK.north)});
+ float y=p.y-${f(ROCK.floor)};
+ if(y<-.1||dot(d,d)>680.)return false;
+ if(length(vec2(length(d)/10.6,max(0.,y-19.)/11.8))<1.)return true;
+ vec2 a=abs(vec2(dot(d,${normal(0)}),dot(d,${normal(90)})));
+ return y<9.35&&max(max(a.x,a.y),(a.x+a.y)*.70711)<${f(ROCK.apothem - 1.1)};
+}
+`;
+}
+
 // In the southern courtyard, looking north over the stairs at the Dome of the Rock.
 const AQSA_START = { x: 7, z: 94, yaw: bearingToYaw(-10), pitch: 0.1 };
 
@@ -60,7 +84,12 @@ const AQSA = {
   ground: () => 0, // replaced by the real heights when the scene is built
   // Leave out what is tied to places in the city: the light fields, the hall and the wet street.
   shader(source) {
-    let s = swap(source, "vec4 probe(vec3 p){", "vec4 probe(vec3 p){\n return vec4(.77,.85,.85,0.);");
+    let s = swap(source, "vec4 probe(vec3 p){", "vec4 probe(vec3 p){\n return indoors(p)?vec4(.78,.7,.92,0.):vec4(.77,.85,.85,0.);");
+    // Phones draw no shadows, so the roof has to be told to stop the sun.
+    s = swap(s, "float visibility(", indoorsShader() + "float visibility(");
+    s = swap(s, " float bias=.008+.021*(1.-max(0.,dot(N,L)));", " if(uQuality<1&&indoors(P))return 0.;\n float bias=.008+.021*(1.-max(0.,dot(N,L)));");
+    // The phone tier's picture cannot hold values above 1: sunlit stone would be cut to flat white.
+    s = swap(s, " outColor=vec4(fogged(max(lit*(1.-contact*.27)", " if(uQuality<1){lit*=.8;float peak=max(lit.r,max(lit.g,lit.b));if(peak>.5)lit*=(1.-.5*exp(1.-2.*peak))/peak;}\n outColor=vec4(fogged(max(lit*(1.-contact*.27)");
     s = swap(s, "vec3 solarBounce(vec3 P,vec3 N){", "vec3 solarBounce(vec3 P,vec3 N){\n return vec3(0.);");
     return swap(s, "if(paved&&N.y>.64&&", "if(false&&N.y>.64&&");
   },
