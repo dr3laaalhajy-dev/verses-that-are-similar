@@ -103,6 +103,12 @@ function AppContent() {
     app.setView(app.playerId ? 'settings' : 'home');
   });
 
+  // Every hook stays above the first return: leaving or entering the dashboard must not change
+  // how many hooks run (it crashed the page).
+  const handleBackFromCity = useCallback(() => {
+    app.setView('challenges');
+  }, [app.setView]);
+
   if (app.view === 'admin') {
     if (!adminAllowed) return null;
     return (
@@ -133,10 +139,6 @@ function AppContent() {
       </div>
     );
   }
-
-  const handleBackFromCity = useCallback(() => {
-    app.setView('challenges');
-  }, [app.setView]);
 
   if (app.view === 'city') {
     return <CityExplorePage onBack={handleBackFromCity} />;
