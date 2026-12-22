@@ -131,9 +131,14 @@ const AQSA = {
   },
   // Downloaded only when this scene is opened.
   async build(kit) {
-    const [{ buildAqsa, groundHeight, nearestDoors, stepsAndDoors, surfaceAt }, view] = await Promise.all([import("./aqsa.js"), import("./overview.js")]);
-    AQSA.overview = view.overview;
+    const [{ buildAqsa, groundHeight, nearestDoors, stepsAndDoors, surfaceAt }, view, places] = await Promise.all([import("./aqsa.js"), import("./overview.js"), import("./places.js")]);
+    AQSA.overview = (camera, player) => {
+      const light = view.overview(camera, player);
+      places.showPlace(player, Boolean(light));
+      return light;
+    };
     view.addOverviewButtons();
+    places.addPlaceCard();
     AQSA.ground = groundHeight;
     AQSA.surface = surfaceAt;
     AQSA.litDoors = nearestDoors;

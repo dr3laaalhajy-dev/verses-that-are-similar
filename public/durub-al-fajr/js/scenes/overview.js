@@ -5,6 +5,7 @@
 //   button down, the wheel (or + and -) zooms
 import { MINARETS } from "./aqsa/minarets.js";
 import { WALLS, insidePolygon } from "./aqsa/plan.js";
+import { QIBLI, ROCK } from "./settings.js";
 
 const RAD = Math.PI / 180;
 /** It opens on the whole compound from the south-west. distance: from the camera to the point it looks at. */
@@ -29,8 +30,8 @@ const clamp = (v, [low, high]) => Math.max(low, Math.min(high, v));
 // The camera never goes into a building: how high it must stay over each place. The figures are the
 // tops of what is built there, with a little air.
 const TALL = [
-  { east: 0, north: 0, radius: 29, top: 45 },
-  ...[14, 40, 66].map((depth) => ({ east: 13.95 + Math.sin(170.3 * RAD) * depth, north: -161.25 + Math.cos(170.3 * RAD) * depth, radius: 33, top: 42 })),
+  { east: ROCK.east, north: ROCK.north, radius: 29, top: 45 },
+  ...[14, 40, 66].map((depth) => ({ east: QIBLI.east + Math.sin(QIBLI.bearing * RAD) * depth, north: QIBLI.north + Math.cos(QIBLI.bearing * RAD) * depth, radius: 33, top: 42 })),
   ...MINARETS.map(({ at, height }) => ({ east: at[0], north: at[1], radius: 6, top: height + 8 })),
 ];
 const OUTLINE = WALLS.flatMap(({ path }) => path.slice(0, -1));

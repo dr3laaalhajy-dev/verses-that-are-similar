@@ -26,3 +26,16 @@
 #above-help .touch{display:none}
 @media(pointer:coarse),(hover:none){#above-help .touch{display:inline}#above-help .mouse{display:none}}
 @keyframes above-help{0%{opacity:0}8%,85%{opacity:1}100%{opacity:0;visibility:hidden}}
+
+/* The place one stands beside: a button with its name, and its card on the right. */
+#place[hidden],#place [hidden]{display:none!important}
+#place-button{position:fixed;z-index:7;left:50%;bottom:max(22px,env(safe-area-inset-bottom,22px));transform:translate(-50%);display:flex;align-items:center;gap:9px;padding:11px 18px;border-radius:999px;background:#063e2fee;border:1.5px solid #f4d492;color:#fff3db;font-size:15px;font-weight:600;white-space:nowrap;box-shadow:0 6px 20px #0007;cursor:pointer;touch-action:manipulation}
+#place-card{position:fixed;z-index:7;box-sizing:border-box;right:max(14px,env(safe-area-inset-right,14px));top:14px;width:min(300px,calc(100vw - 28px));max-height:calc(100% - 28px);overflow-y:auto;padding:14px 18px 18px;border-radius:18px;background:#071c18f0;border:1px solid #f4d49280;color:#fff3db;box-shadow:0 12px 40px #0009;direction:rtl;text-align:right}
+#place-card header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:8px;border-bottom:1px solid #f4d49255}
+#place-card h3{margin:0;font-family:Amiri,serif;font-weight:400;font-size:27px;line-height:1.4;color:#f4d492}
+#place-card header button{display:flex;align-items:center;justify-content:center;gap:8px;flex:none;min-width:44px;min-height:44px;margin-inline-end:-10px;padding:0;background:none;border:0;color:inherit;cursor:pointer}
+#place-card p{margin:10px 0 0;font-size:14px;line-height:1.9}
+#place-card div{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#place-card div span{padding:5px 11px;border-radius:9px;background:#ffffff14;font-size:12px}
+@media(min-width:900px){#place-card{top:24px;right:24px;width:360px}#place-card h3{font-size:32px}#place-card p{font-size:16px}}
+@media(pointer:coarse),(hover:none){#place kbd{display:none}}
