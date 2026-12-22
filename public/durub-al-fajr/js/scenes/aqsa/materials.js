@@ -11,6 +11,7 @@ export function materials(material, kinds) {
     rampart: material(4, 0xad9f83, 3.2, 0.9),
     coping: material(13, 0xc8bca4, 2.2, 0.8),
     ashlar: material(14, 0xc9bb9d, 2.9, 0.8),
+    honey: material(14, 0xdfd2b6, 2.9, 0.8),
     light: material(13, 0xd6cbb4, 1.6, 0.7),
     rose: material(13, 0xb08d78, 1.6, 0.75),
     marble: material(13, 0xd9d4c8, 1.9, 0.42),

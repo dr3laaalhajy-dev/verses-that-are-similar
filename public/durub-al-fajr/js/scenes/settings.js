@@ -40,14 +40,33 @@ function swap(source, from, to) {
  */
 export const ROCK = { east: -9.9, north: 1.8, floor: 4, bearing: 171.1, side: 20.59, apothem: 20.59 / 2 / Math.tan(Math.PI / 8) };
 
-/** GLSL: is this point under the roof of the Dome of the Rock? */
+/**
+ * The Qibli mosque (OpenStreetMap): the middle of its northern front, its axis, and its inner
+ * measures in its own frame, depth from the front to the south and width from the axis.
+ */
+export const QIBLI = { east: 13.95, north: -161.25, bearing: 170.3, half: 27.7, depth: 80.8, aisle: 6.55, dome: 68.9, ceiling: 9, nave: 15, crossing: 16 };
+
+/** GLSL: is this point under the roof of the Dome of the Rock or of the Qibli mosque? */
 function indoorsShader() {
   const f = (n) => n.toFixed(4);
   const normal = (turn) => {
     const [x, z] = bearingToDirection(ROCK.bearing + turn);
     return `vec2(${f(x)},${f(z)})`;
   };
+  const axis = (bearing) => {
+    const [x, z] = bearingToDirection(bearing);
+    return `vec2(${f(x)},${f(z)})`;
+  };
+  const q = QIBLI;
   return `bool indoors(vec3 p){
+ if(p.z>${f(-q.north - 12)}){
+  vec2 o=p.xz-vec2(${f(q.east)},${f(-q.north)});
+  float s=dot(o,${axis(q.bearing)}),w=abs(dot(o,${axis(q.bearing - 90)}));
+  if(p.y<-.1||s<.6||s>${f(q.depth - 0.7)}||w>${f(q.half - 0.8)})return false;
+  if(p.y<${f(q.ceiling + 0.02)})return true;
+  if(length(vec2(s-${f(q.dome)},w))<6.6&&p.y<28.6)return true;
+  return s>6.7&&w<${f(q.aisle)}&&p.y<(abs(s-${f(q.dome)})<${f(q.aisle)}?${f(q.crossing + 0.02)}:${f(q.nave + 0.02)});
+ }
  vec2 d=p.xz-vec2(${f(ROCK.east)},${f(-ROCK.north)});
  float y=p.y-${f(ROCK.floor)};
  if(y<-.1||dot(d,d)>680.)return false;
@@ -88,8 +107,10 @@ const AQSA = {
     // Phones draw no shadows, so the roof has to be told to stop the sun.
     s = swap(s, "float visibility(", indoorsShader() + "float visibility(");
     s = swap(s, " float bias=.008+.021*(1.-max(0.,dot(N,L)));", " if(uQuality<1&&indoors(P))return 0.;\n float bias=.008+.021*(1.-max(0.,dot(N,L)));");
+    // Night: an even warm glow under the two roofs in place of more real lamps, one line for a phone.
+    // There is less haze under a roof as well.
     // The phone tier's picture cannot hold values above 1: sunlit stone would be cut to flat white.
-    s = swap(s, " outColor=vec4(fogged(max(lit*(1.-contact*.27)", " if(uQuality<1){lit*=.8;float peak=max(lit.r,max(lit.g,lit.b));if(peak>.5)lit*=(1.-.5*exp(1.-2.*peak))/peak;}\n outColor=vec4(fogged(max(lit*(1.-contact*.27)");
+    s = swap(s, " outColor=vec4(fogged(max(lit*(1.-contact*.27)", " if(uLantern>.0001&&indoors(P)){lit+=diffuse*vec3(.25,.15,.075)*uLantern*(1.1-.35*N.y);}\n if(indoors(P))dist*=.4;\n if(uQuality<1){lit*=.8;float peak=max(lit.r,max(lit.g,lit.b));if(peak>.5)lit*=(1.-.5*exp(1.-2.*peak))/peak;}\n outColor=vec4(fogged(max(lit*(1.-contact*.27)");
     s = swap(s, "vec3 solarBounce(vec3 P,vec3 N){", "vec3 solarBounce(vec3 P,vec3 N){\n return vec3(0.);");
     return swap(s, "if(paved&&N.y>.64&&", "if(false&&N.y>.64&&");
   },

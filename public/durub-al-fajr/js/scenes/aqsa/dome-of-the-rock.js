@@ -10,9 +10,9 @@
 // porches, and the size of the rock (about 18 by 13 m, drawn to stay inside its enclosure).
 //
 // Decisions for this scene: the bands that carry writing in reality hold plain eight-pointed stars,
-// no text. The rows of the carpet face the Kaaba (QIBLA_BEARING), not the axis of the building.
-import { QIBLA_BEARING, bearingToDirection } from "../qibla.js";
+// no text. The rows of the carpet face the Kaaba (carpet.js), not the axis of the building.
 import { ROCK } from "../settings.js";
+import { prayerRows } from "./carpet.js";
 import { archPanel, archWall, around, column, face, facing, panel, star, turned, voussoirs } from "./shapes.js";
 
 const { apothem: OUTER, side: SIDE, floor: FLOOR } = ROCK;
@@ -313,38 +313,11 @@ function theRock(s, m) {
   s.circle(0, 0, DOME_RADIUS + 0.95, -1, 3, "rock");
 }
 
-/** Bearing the rows of the carpet face. */
-export const CARPET_BEARING = QIBLA_BEARING;
+/** The room inside the eight walls, for the rows of the carpet. */
+const SIDES = Array.from({ length: 8 }, (_, k) => [ROCK.bearing + k * 45, INNER - 0.35]);
 
-/** Red carpet with the rows of prayer marked on it, square to the direction of the Kaaba. */
 function carpet(s, m) {
   ring(s, [[0.02, DOME_RADIUS + 0.9], [0.02, (a) => octagonAt(INNER, a)]], m.carpet);
-}
-function carpetRows(s, m) {
-  const [fx, fz] = bearingToDirection(CARPET_BEARING); // the way people face
-  const [rx, rz] = [-fz, fx]; // along the row
-  const sides = Array.from({ length: 8 }, (_, k) => bearingToDirection(ROCK.bearing + k * 45));
-  const room = INNER - 0.35;
-  const hole = DOME_RADIUS + 1.1;
-  const line = (d, from, to) => {
-    if (to - from < 0.4) return;
-    const at = (t, w) => [fx * (d + w) + rx * t, 0.035, fz * (d + w) + rz * t];
-    face(s, [at(from, -0.035), at(to, -0.035), at(to, 0.035), at(from, 0.035)], m.carpetLine);
-  };
-  for (let d = -room; d < room; d += 1.25) {
-    let [from, to] = [-99, 99];
-    for (const [nx, nz] of sides) {
-      const slope = rx * nx + rz * nz;
-      const left = room - d * (fx * nx + fz * nz);
-      if (slope > 1e-6) to = Math.min(to, left / slope);
-      else if (slope < -1e-6) from = Math.max(from, left / slope);
-    }
-    if (Math.abs(d) < hole) {
-      const gap = Math.sqrt(hole * hole - d * d);
-      line(d, from, -gap);
-      line(d, gap, to);
-    } else line(d, from, to);
-  }
 }
 
 function lamps(s, m) {
@@ -388,7 +361,7 @@ export function buildDomeOfTheRock(s, m) {
       s.at(0, 0, 0, (-k * Math.PI) / 4, () => s.near(`dome-of-the-rock-${k}`, () => s.detail(1, () => sideDetail(s, m, k % 2 === 0))));
     }
   });
-  s.near("dome-of-the-rock", () => s.at(ROCK.east, FLOOR, -ROCK.north, 0, () => carpetRows(s, m)));
+  s.near("dome-of-the-rock", () => s.at(ROCK.east, FLOOR, -ROCK.north, 0, () => prayerRows(s, m.carpetLine, SIDES, DOME_RADIUS + 1.1)));
   // Darker than the courtyard: the engine opens the eye a little here.
   s.zones.push({ id: "dome-of-the-rock", x0: ROCK.east - 17, x1: ROCK.east + 17, z0: -ROCK.north - 17, z1: -ROCK.north + 17, lo: FLOOR - 1, hi: FLOOR + 5, shade: 0.8 });
 }

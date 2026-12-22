@@ -7,9 +7,11 @@ import { device, loadCityEngine } from './helpers/city-engine.ts';
 // @ts-expect-error plain browser module, no types
 import { buildAqsa } from '../public/durub-al-fajr/js/scenes/aqsa.js';
 // @ts-expect-error plain browser module, no types
+import { CARPET_BEARING } from '../public/durub-al-fajr/js/scenes/aqsa/carpet.js';
+// @ts-expect-error plain browser module, no types
 import { CHAIN } from '../public/durub-al-fajr/js/scenes/aqsa/dome-of-the-chain.js';
 // @ts-expect-error plain browser module, no types
-import { CARPET_BEARING, DOME_TOP } from '../public/durub-al-fajr/js/scenes/aqsa/dome-of-the-rock.js';
+import { DOME_TOP } from '../public/durub-al-fajr/js/scenes/aqsa/dome-of-the-rock.js';
 // @ts-expect-error plain browser module, no types
 import { STAR_POINTS } from '../public/durub-al-fajr/js/scenes/aqsa/shapes.js';
 // @ts-expect-error plain browser module, no types
