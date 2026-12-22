@@ -48,6 +48,8 @@ import {
 } from './_lib/reportReplies.js';
 import { isReplyRequest, parseReply } from './_lib/reportReplyRules.js';
 import { handleAdminQuestionReports } from './_lib/questionReports.js';
+import { handleAdminStats } from './_lib/adminStats.js';
+import { handleAdminStreakRestore, handleAdminStreakView } from './_lib/adminStreak.js';
 
 /** Every action of this endpoint (stage 6). Anything else answers 404. */
 export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
@@ -56,7 +58,7 @@ export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
   // founder only
   'grant-admin', 'revoke-admin', 'reactivate-admin', 'set-admin-permissions', 'linked-admins',
   // with an admin token (checked by adminAuth)
-  'me', 'users', 'testers', 'reports', 'question-reports', 'ratings', 'activity-log',
+  'me', 'users', 'testers', 'reports', 'question-reports', 'ratings', 'activity-log', 'stats',
 ]);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -148,6 +150,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return handleAdminQuestionReports(req, res, currentAdmin);
     case 'ratings':
       return handleRatings(req, res, currentAdmin);
+    case 'stats':
+      return handleAdminStats(req, res);
     case 'activity-log': {
       if (req.method !== 'GET') return res.status(405).json({ message: 'Method not allowed' });
       if (!isFounder) {
@@ -790,6 +794,7 @@ async function handleChangePin(req: VercelRequest, res: VercelResponse) {
 
 async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
   if (req.method === 'GET') {
+    if (req.query.streakOf) return handleAdminStreakView(req, res);
     const search = String(req.query.search || '').trim();
     const isMissingScoreCol = (err: any) => {
       if (!err) return false;
@@ -842,6 +847,7 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
   if (req.method === 'POST') {
     const { subAction, id, name, username, points, cups, newPassword, isBlocked } = req.body || {};
     if (!id) return res.status(400).json({ message: 'معرف المستخدم مطلوب' });
+    if (subAction === 'restore-streak') return handleAdminStreakRestore(req, res, currentAdmin);
 
     const { data: player, error: fetchErr } = await supabaseAdmin
       .from('players')

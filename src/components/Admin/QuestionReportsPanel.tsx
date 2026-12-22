@@ -49,7 +49,7 @@ const STATUS_CLASS: Record<string, string> = {
 };
 const CARD = 'bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20';
 
-function questionKind(r: AdminQuestionReport): string {
+export function questionKind(r: Pick<AdminQuestionReport, 'source' | 'questionId' | 'question'>): string {
   if (r.source === 'who_am_i_questions') return 'من أنا؟';
   if (r.source === 'static') {
     return r.questionId.endsWith(':surah') ? 'اسم السورة' : r.questionId.startsWith('ayah:') ? 'تكملة الآية'
