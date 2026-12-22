@@ -95,6 +95,7 @@ const AQSA = {
   ...CITY,
   id: "aqsa",
   title: "قبة الصخرة والمسجد الأقصى",
+  titleLines: ["قبة الصخرة", "والمسجد الأقصى"], // one under the other where the screen is narrow
   place: "المشهد",
   sounds: "صوت الخطوات والأبواب",
   isHeard: (file) => !file.startsWith("loop_water"), // no water here
@@ -155,7 +156,12 @@ export const SC = sceneFor(typeof location === "undefined" ? "" : location.searc
 export function applySceneText(scene = SC) {
   if (scene.id === "city") return;
   document.title = scene.title;
-  for (const h of document.querySelectorAll(".brand-title h1")) h.textContent = scene.title;
+  // The styles of a long title are in style.css.
+  document.documentElement.classList.add("long-title");
+  for (const h of document.querySelectorAll(".brand-title h1")) {
+    const lines = scene.titleLines.map((words) => Object.assign(document.createElement("span"), { textContent: words }));
+    h.replaceChildren(lines[0], " ", lines[1]);
+  }
   const text = (selector, value) => {
     const el = document.querySelector(selector);
     if (el) el.textContent = value;

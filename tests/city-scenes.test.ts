@@ -55,6 +55,11 @@ describe('scene settings', () => {
     assert.deepEqual([build, start, ground, dust, warmup], [null, null, null, null, null]);
   });
 
+  it('the long name of the new scene is cut into two lines without losing a word', () => {
+    const { title, titleLines } = sceneFor('?scene=aqsa');
+    assert.equal(titleLines.join(' '), title);
+  });
+
   it('only the new scene lights the strip that the empty phone shadow map leaves dark', () => {
     assert.equal(sceneFor('').litWithoutShadows, false);
     assert.equal(sceneFor('?scene=aqsa').litWithoutShadows, true);
