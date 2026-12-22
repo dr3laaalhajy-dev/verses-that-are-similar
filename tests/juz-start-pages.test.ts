@@ -16,21 +16,32 @@ const bounds: Record<string, { b: { s: number; a: number }[] }> = JSON.parse(
 const ayahsOn = (page: number) => bounds[String(page)].b.map((x) => `${x.s}:${x.a}`);
 const JUZ = Array.from({ length: 30 }, (_, i) => i + 1);
 
+// The rule 20 x (n - 1) + 2 does not hold for these two: in the page pictures the juz begins
+// one page earlier, on the last ayahs of the page (5:82 on page 121, 9:93 on page 201).
+const EXCEPTIONS: Record<number, number> = { 7: 121, 11: 201 };
+
 describe('juz start pages', () => {
-  it('juz 1 opens page 1, juz n opens page 20 x (n - 1) + 2', () => {
+  it('juz 1 opens page 1, juz n opens page 20 x (n - 1) + 2, except juz 7 and 11', () => {
     assert.deepEqual(Object.keys(juzStartPages).map(Number), JUZ);
-    for (const n of JUZ) assert.equal(juzStartPages[n], n === 1 ? 1 : 20 * (n - 1) + 2, `juz ${n}`);
+    for (const n of JUZ) {
+      assert.equal(juzStartPages[n], EXCEPTIONS[n] ?? (n === 1 ? 1 : 20 * (n - 1) + 2), `juz ${n}`);
+    }
   });
 
-  it('the first ayah of the juz is on the page it opens', () => {
-    const first: Record<number, string> = {
-      1: '1:1', 2: '2:142', 3: '2:253', 4: '3:93', 5: '4:24', 6: '4:148', 8: '6:111', 9: '7:88', 10: '8:41',
-      12: '11:6', 13: '12:53', 14: '15:1', 15: '17:1', 16: '18:75', 17: '21:1', 18: '23:1', 19: '25:21', 20: '27:56',
-      21: '29:46', 22: '33:31', 23: '36:28', 24: '39:32', 25: '41:47', 26: '46:1', 27: '51:31', 28: '58:1', 29: '67:1', 30: '78:1',
-      // Not here: juz 7 (5:82) and juz 11 (9:93) begin low on the page before, 121 and 201.
-    };
-    for (const [n, ayah] of Object.entries(first)) {
-      assert.ok(ayahsOn(juzStartPages[Number(n)]).includes(ayah), `juz ${n}: ${ayah}`);
+  it('the first ayah of the juz is on the page it opens, and not on an earlier one', () => {
+    const first = [
+      '1:1', '2:142', '2:253', '3:93', '4:24', '4:148', '5:82', '6:111', '7:88', '8:41',
+      '9:93', '11:6', '12:53', '15:1', '17:1', '18:75', '21:1', '23:1', '25:21', '27:56',
+      '29:46', '33:31', '36:28', '39:32', '41:47', '46:1', '51:31', '58:1', '67:1', '78:1',
+    ];
+    for (const n of JUZ) {
+      const page = juzStartPages[n];
+      assert.ok(ayahsOn(page).includes(first[n - 1]), `juz ${n}: ${first[n - 1]}`);
+      if (page > 1) assert.ok(!ayahsOn(page - 1).includes(first[n - 1]), `juz ${n}: not on page ${page - 1}`);
     }
+  });
+
+  it('page 62 (juz 4) opens with 3:92; the mark of the juz is on the ayah after it, 3:93', () => {
+    assert.deepEqual(ayahsOn(juzStartPages[4]).slice(0, 2), ['3:92', '3:93']);
   });
 });
