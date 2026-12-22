@@ -1,0 +1,96 @@
+// What differs between the scenes that share the engine in game.js. The quality tiers, chunk
+// streaming, distance proxies and controls are the engine's own and are the same for every scene.
+import { QIBLI_BUILDING_BEARING, bearingToYaw } from "./qibla.js";
+
+/** Madinat Matin: exactly the numbers the engine was written with. */
+const CITY = {
+  id: "city",
+  title: "مدينة متين",
+  place: "المدينة",
+  silent: false,
+  halaqat: true,
+  bakedLight: true, // probes.bin, transfer.bin and lamps.bin were computed for the city only
+  fountain: true,
+  walkLimit: 76, // the player is put back beyond this distance from the origin
+  safeLimit: 74.5, // last distance remembered as a safe place
+  mobileHorizon: 84, // phones skip far scenery (lod 3) beyond this
+  cameraFar: 355,
+  shadow: { size: 194, center: [0, 5, 0], distance: 131, far: 285 },
+  entry: { x: 3.45, z: -15.3, yaw: 0.12, pitch: 0.08 },
+  start: null, // null: the engine's own value
+  warmup: null,
+  dust: null,
+  ground: null,
+  shader: (source) => source,
+  build: null,
+};
+
+/** Replaces one piece of the shader and fails loudly if the engine's text ever changes. */
+function swap(source, from, to) {
+  if (source.split(from).length !== 2) throw Error("Shader text not found: " + from);
+  return source.replace(from, () => to);
+}
+
+const AQSA_START = { x: 0, z: 40, yaw: bearingToYaw(QIBLI_BUILDING_BEARING), pitch: 0.06 };
+
+/** The Dome of the Rock and al-Aqsa. Origin: 31.7780 N, 35.2354 E; metres. */
+const AQSA = {
+  ...CITY,
+  id: "aqsa",
+  title: "قبة الصخرة والمسجد الأقصى",
+  place: "المشهد",
+  silent: true,
+  halaqat: false,
+  bakedLight: false,
+  fountain: false,
+  walkLimit: 300,
+  safeLimit: 298,
+  mobileHorizon: 300,
+  cameraFar: 700,
+  shadow: { size: 620, center: [0, 5, 0], distance: 340, far: 700 },
+  entry: AQSA_START,
+  start: AQSA_START,
+  warmup: [[0, 1.65, 40, AQSA_START.yaw]],
+  dust: [],
+  ground: () => 0,
+  // Leave out what is tied to places in the city: the light fields, the hall and the wet street.
+  shader(source) {
+    let s = swap(source, "vec4 probe(vec3 p){", "vec4 probe(vec3 p){\n return vec4(.77,.85,.85,0.);");
+    s = swap(s, "vec3 solarBounce(vec3 P,vec3 N){", "vec3 solarBounce(vec3 P,vec3 N){\n return vec3(0.);");
+    return swap(s, "if(paved&&N.y>.64&&", "if(false&&N.y>.64&&");
+  },
+  // Downloaded only when this scene is opened.
+  build: async (kit) => (await import("./aqsa.js")).buildAqsa(kit),
+};
+
+const SCENES = { city: CITY, aqsa: AQSA };
+
+/** The scene named in the address (Play.html?scene=aqsa); anything else is the city. */
+export function sceneFor(search) {
+  const id = new URLSearchParams(search).get("scene");
+  return Object.hasOwn(SCENES, id ?? "") ? SCENES[id] : CITY;
+}
+
+export const SC = sceneFor(typeof location === "undefined" ? "" : location.search);
+
+/** Stands in for the city's sounds in a silent scene: nothing is downloaded or played. */
+export function silentAudio() {
+  const none = () => {};
+  return { ctx: null, timer: 0, start: none, pause: none, levels: none, update: none, prepare: none, foot: none, door: none };
+}
+
+/** Play.html is written for the city; the other scenes only change its words. */
+export function applySceneText(scene = SC) {
+  if (scene.id === "city") return;
+  document.title = scene.title;
+  for (const h of document.querySelectorAll(".brand-title h1")) h.textContent = scene.title;
+  const text = (selector, value) => {
+    const el = document.querySelector(selector);
+    if (el) el.textContent = value;
+  };
+  document.querySelector("#city")?.setAttribute("aria-label", scene.title);
+  text("#stage", "نُهيّئ المشهد");
+  text("#reset", "العودة إلى نقطة البداية");
+  text("#portrait-rotate p", "يرجى تدوير الهاتف للوضع الأفقي لمشاهدة المكان");
+  if (scene.silent) document.querySelector("#amb")?.closest(".row")?.remove();
+}
