@@ -315,11 +315,11 @@ describe('question counts', () => {
 // ---------------------------------------------------------------------------
 describe('last question: manual approval before the end', () => {
   test('the host ends only by pressing a button: no timer ends the game for the host', () => {
-    // every call of finishGame: the end button, "end now" (with confirm), and goNext only with allowFinish
+    // every call of finishGame: the end button, "end now" (with appConfirm), and goNext only with allowFinish
     const calls = GAME.match(/[^\n]*finishGame\(\)[^\n]*/g) || [];
     assert.deepEqual(calls.map((l) => l.trim()), [
       'if (allowFinish) await finishGame();',
-      "if (window.confirm('إنهاء التحدي الآن وعرض النتائج؟')) finishGame();",
+      'if (confirmed) finishGame();',
       '<button className={PRIMARY_BTN} onClick={isLastRound ? () => finishGame() : () => goNext()}>',
     ]);
     // the host's buttons never pass allowFinish; only the substitute's timer does

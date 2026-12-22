@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  X, UserPlus, UserCheck, Award, BookOpen, Flame, Trophy,
-  Star, Copy, Check, Shield, Sparkles, UserMinus, Loader2, CheckCircle2, Lock, Flag, Ban, Clock
+  X, UserPlus, UserCheck, Award, BookOpen, Trophy,
+  Star, Copy, Check, Shield, UserRound, UserMinus, Loader2, CheckCircle2, Lock, Flag, Ban, Clock
 } from 'lucide-react';
+import { StreakFlame } from '../StreakFlame';
 import { CertificateModal } from '../CertificateModal';
 import { CompletedAchievement } from '../../services/milestoneProgressService';
 import { useAchievements } from '../../hooks/useAchievements';
@@ -14,6 +15,7 @@ import { badgeStreak, withShownStreak, withStreakColumnsFallback } from '../../u
 import { useApp } from '../../contexts/AppContext';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { BlockSheet, ReportSheet } from './PlayerSafetySheets';
+import { appConfirm } from '../../lib/appDialog';
 
 export interface PublicProfileModalProps {
   isOpen: boolean;
@@ -339,7 +341,13 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
   const handleRemoveFriend = async () => {
     if (!currentViewer || !profileData?.player) return;
-    if (!confirm('هل أنت متأكد من رغبتك في إزالة الصداقة؟')) return;
+    const confirmed = await appConfirm('هل أنت متأكد من رغبتك في إزالة الصداقة؟', {
+      title: 'إزالة الصداقة',
+      tone: 'danger',
+      confirmLabel: 'إزالة الصداقة',
+      cancelLabel: 'إلغاء',
+    });
+    if (!confirmed) return;
 
     setActionLoading(true);
     try {
@@ -534,7 +542,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           <div className="px-4 py-3 bg-white dark:bg-obsidian-900 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-[10px] bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4" aria-hidden="true" />
+                <UserRound className="w-4 h-4" aria-hidden="true" />
               </div>
               <span className="text-sm sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100 truncate">
                 الملف الشخصي للاعب
@@ -630,7 +638,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
                   <div className="p-2.5 sm:p-3 rounded-[16px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex flex-col items-center justify-center">
                     <span className="w-7 h-7 rounded-[9px] bg-[#ffedd5] dark:bg-orange-500/15 text-[#9a3412] dark:text-orange-300 flex items-center justify-center mb-1.5">
-                      <Flame className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                      <StreakFlame className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
                     </span>
                     <span className="text-lg sm:text-xl font-bold text-[#1c1917] dark:text-regalGold-100 tabular-nums leading-none">
                       {player?.streak || 0}

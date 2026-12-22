@@ -1,17 +1,32 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { AppProvider, useApp } from './contexts/AppContext';
 import { AppRouter } from './routes/AppRouter';
 import { MainLayout } from './components/layout/MainLayout';
-import { GlobalOverlays } from './components/common/GlobalOverlays';
+import { GlobalOverlays, AppDialogHost } from './components/common';
 import AdminDashboard from './components/Admin/AdminDashboard';
 import { canUseSavedAdminToken } from './lib/adminAccess';
 import { useRouter } from './services/router';
+import { scrollPageToTop, watchWindows } from './lib/pageLock';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { CityExplorePage } from './pages/CityExplorePage';
 
 function AppContent() {
   const app = useApp();
   const router = useRouter();
+
+  // Every page starts at its top. The window is what scrolls, so it would keep the place of the page
+  // before. `showScores` is the leaderboard, a page without a view of its own. Not on the first
+  // page: a reload keeps its place.
+  const page = app.showScores ? 'scores' : app.view;
+  const shownPage = useRef(page);
+  useLayoutEffect(() => {
+    if (shownPage.current === page) return;
+    shownPage.current = page;
+    scrollPageToTop();
+  }, [page]);
+
+  // The page behind an open window does not scroll.
+  useEffect(() => watchWindows(), []);
 
   // Requirement 2 & 3: Notification Action Listeners (Push & Local) with router.push direct navigation
   useEffect(() => {
@@ -171,6 +186,7 @@ export default function App() {
     <ErrorBoundary>
       <AppProvider>
         <AppContent />
+        <AppDialogHost />
       </AppProvider>
     </ErrorBoundary>
   );

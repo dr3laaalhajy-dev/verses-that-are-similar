@@ -450,8 +450,10 @@ describe('13-15) rooms, blocked, token', () => {
 const KNOWN_FIELDS = new Set([
   // identity
   'username', 'name', 'playerId',
+  // buys a broken streak back (api/_lib/streakRestore.ts)
+  'action',
   // used
-  'points', 'rewardPoints', 'isReward', 'source', 'challengeId', 'dailyDone',
+  'points', 'rewardPoints', 'isReward', 'source', 'challengeId', 'mode', 'dailyDone',
   // old APKs only (the server ignores the number; the body shape marks the daily challenge)
   'streak', 'streakCount',
   'seerahCompleted', 'generalCompleted', 'quranCompleted', 'activeFrame', 'roomId', 'score',
@@ -499,7 +501,7 @@ describe('16) fields sent by the app', () => {
         found.push({ where: `${relative(root, p)}:${src.slice(0, m.index!).split('\n').length}`, keys: names });
       }
     }
-    assert.equal(found.length, 10, `expected the 10 POST callers, found ${found.length}`);
+    assert.equal(found.length, 11, `expected the 11 POST callers, found ${found.length}`);
     const unknown = found.map((f) => ({ where: f.where, extra: f.keys.filter((k) => !KNOWN_FIELDS.has(k)) })).filter((f) => f.extra.length);
     assert.deepEqual(unknown, []);
   });

@@ -7,7 +7,9 @@ import { findPlayerRow, toSafePlayer } from './_lib/playerSecurity.js';
 import { enforcePlayerActor, type ActorSpec } from './_lib/playerAuth.js';
 import { dailyActivityUpdate, hasStreakColumns, isDailyActivityBody, selectWithStreakColumns, shownStreak } from './_lib/playerStreak.js';
 import { streakDayOf } from './_lib/streakDay.js';
+import { RESTORE_STREAK_ACTION, handleStreakRestore } from './_lib/streakRestore.js';
 import { attachAvatarIds } from './_lib/playerAvatar.js';
+import { AUDIO_HIDDEN, isAudioType, readHideAudioChallenge } from './_lib/audioChallengeVisibility.js';
 import { getPendingDeletionPlayerIds } from './_lib/scheduledDeletion.js';
 
 /**
@@ -18,10 +20,13 @@ import { getPendingDeletionPlayerIds } from './_lib/scheduledDeletion.js';
  *   challengeId       added to completedChallengeIds, only if the id exists in `challenges` and
  *                     is not completed yet. Never a cup: cups come only from group rooms
  *                     (/api/1v1, first place).
- *   streak            owned by the server (calendar days in UTC, see _lib/streakDay.ts).
+ *   streak            owned by the server (calendar days in Makkah, see _lib/streakDay.ts).
  *                     Any streak number sent by the app is ignored. The daily challenge
  *                     (dailyDone: true, or the old incrementStreak body without `score`) adds +1
  *                     once per day; a missed day breaks it; reads show the effective streak.
+ *   mode              'audio' (the app says which challenge this is): refused with 403 while the
+ *                     founder hides the audio challenge. Old apps send no mode: the type of
+ *                     challengeId decides.
  *   seerah/general    false -> true only (a certificate is never taken away).
  *   quranCompleted    true only when the player has >= QURAN_COMPLETED_MIN completed challenges.
  *   activeFrame       null, or the frame of a certificate the player has.
@@ -54,6 +59,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Handle GET request to retrieve player stats or full leaderboard
   if (req.method === 'GET') {
     const { action, leaderboard, playerId, username, name, uniquePlayerId } = req.query;
+
+    // 0. The server's clock: the app takes "today" from it (src/lib/serverClock.ts). No database read.
+    if (action === 'clock') return res.status(200).json({ serverTime: Date.now() });
 
     // 1. Leaderboard handler
     if (action === 'leaderboard' || leaderboard !== undefined) {
@@ -229,6 +237,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ message: 'Method not allowed' });
   }
 
+  if (req.body?.action === RESTORE_STREAK_ACTION) return handleStreakRestore(req, res);
+
   // No effect while REQUIRE_PLAYER_TOKEN is off; when on, the identity fields must name the token's player.
   const gate = await enforcePlayerActor(req, res, SCORE_ACTOR_SPEC);
   if (!gate) return;
@@ -244,6 +254,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: 'Missing required fields: roomId, playerId, or score' });
     }
     return res.status(200).json({ success: true, message: 'Room scores are saved by /api/1v1' });
+  }
+
+  if (body.mode === 'audio' && await readHideAudioChallenge()) {
+    return res.status(403).json(AUDIO_HIDDEN);
   }
 
   // 2. Single-player Score Update
@@ -290,16 +304,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (cId !== null && !completedIds.some(id => String(id) === String(cId))) {
       const { data: challenge } = await supabaseAdmin
         .from('challenges')
-        .select('id')
+        .select('id, type')
         .eq('id', cId)
         .maybeSingle();
+      if (challenge && body.mode === undefined && isAudioType(challenge.type) && await readHideAudioChallenge()) {
+        return res.status(403).json(AUDIO_HIDDEN);
+      }
       if (challenge) {
         updateData.completedChallengeIds = [...completedIds, cId];
       }
     }
 
     // Streak: the number sent by the app is never used. The daily challenge adds +1 once per
-    // calendar day (UTC); a missed day restarts at 1. Nothing changes before the 08 SQL is run.
+    // calendar day (Makkah); a missed day restarts at 1. Nothing changes before the 08 SQL is run.
     if (isDailyActivityBody(body)) {
       const streakUpdate = dailyActivityUpdate(player);
       if (streakUpdate) Object.assign(updateData, streakUpdate);

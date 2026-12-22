@@ -27,7 +27,7 @@ export interface LeaderboardUser {
   points?: number;
   cups?: number;
   streak?: number;
-  /** Last day the daily challenge counted (UTC), when the database has it (08 SQL). */
+  /** Last day the daily challenge counted (Makkah), when the database has it (08 SQL). */
   lastStreakDay?: string | null;
   /** Earliest-achieved score timestamp (ISO string or ms); earlier stays ranked higher on ties. */
   scoreUpdatedAt?: string | number | null;

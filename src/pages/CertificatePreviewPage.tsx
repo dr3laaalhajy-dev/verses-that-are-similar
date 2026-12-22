@@ -1,6 +1,6 @@
 import React from 'react';
 import { AchievementsMilestoneTracker } from '../components/AchievementsMilestoneTracker';
-import { Sparkles, ArrowRight } from 'lucide-react';
+import { BookOpen, ArrowRight } from 'lucide-react';
 import { useRouter } from '../services/router';
 
 export const CertificatePreviewPage: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
@@ -28,7 +28,7 @@ export const CertificatePreviewPage: React.FC<{ onBack?: () => void }> = ({ onBa
         </button>
 
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-bold">
-          <Sparkles className="w-4 h-4" />
+          <BookOpen className="w-4 h-4" />
           <span>تطبيق متين لعلوم القرآن الكريم</span>
         </div>
       </div>

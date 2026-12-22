@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
+import { AUDIO_HIDDEN, isAudioType } from './_lib/audioChallengeVisibility.js'
 import { supabaseAdmin } from './_lib/supabaseAdmin.js'
 import { authenticateAdminRequest } from './_lib/adminAuth.js'
 import { logAdminActivity, formatActorPhrase, challengeTypeArabic } from './_lib/adminActivity.js'
@@ -185,13 +186,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     try {
       // Check system settings for hidden challenge types
       let hiddenTypes: string[] = [];
+      let hideAudio = false;
       try {
         const { data: setting } = await supabaseAdmin.from('system_settings').select('*').eq('id', 1).maybeSingle();
         if (setting?.hideAudioChallenge) hiddenTypes.push('AUDIO');
+        hideAudio = Boolean(setting?.hideAudioChallenge ?? setting?.hide_audio_challenge);
         if (setting?.hideCompletionChallenge) hiddenTypes.push('COMPLETION');
         if (setting?.hideSurahChallenge) hiddenTypes.push('SURAH');
       } catch (e) {
         // Fallback silently if table not ready
+      }
+
+      // Asking for the audio questions starts an audio session. The list without a type keeps its
+      // STANDARD rows: the surah challenge is built from them too.
+      if (hideAudio && isAudioType(effectiveType)) {
+        return res.status(403).json(AUDIO_HIDDEN);
       }
 
       let query = supabaseAdmin.from('challenges').select('*');

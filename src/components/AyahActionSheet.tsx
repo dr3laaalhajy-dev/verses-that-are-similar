@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   BookOpen,
-  Sparkles,
+  Layers,
   Volume2,
   VolumeX,
   Copy,
@@ -24,6 +24,7 @@ import {
   SimilarAyah,
 } from '../services/AyahSelectionService';
 import { getPageNumber } from '../services/PageRepository';
+import { stopAyahAudio } from '../lib/ayahAudio';
 import { renderQuranText } from '../utils/quranUtils';
 
 interface AyahActionSheetProps {
@@ -69,15 +70,16 @@ export const AyahActionSheet: React.FC<AyahActionSheetProps> = ({
     setSimilarAyahs(list);
   }, [surah, ayah]);
 
-  // Audio cleanup & reset on ayah or reciter change
+  // Each ayah and reciter starts silent; the sound stops on a change and when the window closes
   useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.src = '';
-      setIsPlaying(false);
-      setAudioProgress(0);
-      setAudioError(false);
-    }
+    setIsPlaying(false);
+    setAudioLoading(false);
+    setAudioProgress(0);
+    setAudioError(false);
+    return () => {
+      stopAyahAudio(audioRef.current);
+      audioRef.current = null;
+    };
   }, [surah, ayah, selectedReciter]);
 
   const toggleAudio = () => {
@@ -111,15 +113,18 @@ export const AyahActionSheet: React.FC<AyahActionSheetProps> = ({
     }
 
     const audioUrl = getAyahAudioUrl(surah, ayah, selectedReciter);
-    audioRef.current.src = audioUrl;
+    const audio = audioRef.current;
+    audio.src = audioUrl;
 
-    audioRef.current
+    audio
       .play()
       .then(() => {
+        if (audioRef.current !== audio) return;
         setAudioLoading(false);
         setIsPlaying(true);
       })
       .catch(() => {
+        if (audioRef.current !== audio) return;
         setAudioLoading(false);
         setIsPlaying(false);
         setAudioError(true);
@@ -136,6 +141,7 @@ export const AyahActionSheet: React.FC<AyahActionSheetProps> = ({
 
   return (
     <div
+      data-page-lock
       onClick={(e) => e.stopPropagation()}
       className={`fixed bottom-0 left-0 right-0 z-[999] rounded-t-3xl border-t shadow-2xl transition-all duration-300 animate-in slide-in-from-bottom max-h-[85vh] flex flex-col ${
         darkMode
@@ -237,7 +243,7 @@ export const AyahActionSheet: React.FC<AyahActionSheetProps> = ({
               : 'bg-slate-100 text-slate-600 hover:text-slate-900'
           }`}
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <Layers className="w-3.5 h-3.5" />
           <span>المتشابهات</span>
           {similarAyahs.length > 0 && (
             <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/30 text-amber-300 font-bold">

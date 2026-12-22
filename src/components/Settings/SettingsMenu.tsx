@@ -17,14 +17,14 @@ import {
   Download,
   FileText,
   Flag,
-  Frame,
+    Frame,
   Lock,
   LogOut,
   Moon,
   Pencil,
   Radio,
   ShieldCheck,
-  Sparkles,
+  Megaphone,
   Star,
   Sun,
   Trash2,
@@ -32,11 +32,19 @@ import {
   UserPlus,
   UserRound,
 } from 'lucide-react';
+import { StreakFlame } from '../StreakFlame';
 import { PlayerAvatar } from '../common/PlayerAvatar';
-import { FONT_SIZE_LABELS, type FontSizeOption } from '../../lib/userPreferences';
+import {
+  FONT_SIZE_LABELS,
+  FONT_WEIGHT_OPTIONS,
+  getFontFamilyMeta,
+  type FontFamilyOption,
+  type FontSizeOption,
+  type FontWeightOption,
+} from '../../lib/userPreferences';
 
 /** The inner pages; 'main' is the grouped list. */
-export type SettingsPageId = 'main' | 'profile' | 'password' | 'blocked' | 'myReports' | 'avatar' | 'frames' | 'certificates' | 'notifications' | 'admin';
+export type SettingsPageId = 'main' | 'profile' | 'password' | 'blocked' | 'myReports' | 'avatar' | 'frames' | 'certificates' | 'fontSettings' | 'notifications' | 'admin';
 
 /** Title of each inner page (also the row text in the list). */
 export const SETTINGS_PAGE_TITLES: Record<Exclude<SettingsPageId, 'main'>, string> = {
@@ -47,6 +55,7 @@ export const SETTINGS_PAGE_TITLES: Record<Exclude<SettingsPageId, 'main'>, strin
   avatar: 'صورة البروفايل',
   frames: 'إطارات الصورة',
   certificates: 'إنجازاتي',
+  fontSettings: 'إعدادات الخط',
   notifications: 'إشعارات',
   admin: 'لوحة الإدارة',
 };
@@ -62,7 +71,15 @@ export const SETTINGS_PUSH_OFF_HINT = 'تم إيقاف الإشعارات وإل
  * Inner page bar: flat and white, edge to edge right under the app bar (it cancels the main
  * area's side padding), with a back arrow and the page title.
  */
-export function SettingsPageBar({ title, onBack }: { title: string; onBack: () => void }) {
+export function SettingsPageBar({
+  title,
+  onBack,
+  headerAction,
+}: {
+  title: string;
+  onBack: () => void;
+  headerAction?: React.ReactNode;
+}) {
   return (
     <div
       data-settings-top
@@ -78,6 +95,7 @@ export function SettingsPageBar({ title, onBack }: { title: string; onBack: () =
         <ArrowRight className="w-5 h-5" />
       </button>
       <h1 className="flex-1 text-base font-medium text-[#1c1917] dark:text-zinc-100">{title}</h1>
+      {headerAction}
     </div>
   );
 }
@@ -199,6 +217,7 @@ export function SettingsRow({
   danger = false,
   arrow = true,
   sub,
+  dotLabel,
 }: {
   id: string;
   icon: React.ReactNode;
@@ -210,6 +229,8 @@ export function SettingsRow({
   arrow?: boolean;
   /** A short second line under the text. */
   sub?: string;
+  /** Something new inside: a red dot, read out as this text. */
+  dotLabel?: string;
 }) {
   return (
     <button type="button" data-settings-row={id} onClick={onClick} className={ROW_CLASS}>
@@ -218,6 +239,9 @@ export function SettingsRow({
         {text}
         {sub && <span data-settings-row-sub className="block text-xs text-[#78716c] dark:text-zinc-400 mt-0.5">{sub}</span>}
       </span>
+      {dotLabel && (
+        <span data-settings-row-dot role="img" aria-label={dotLabel} className="w-2.5 h-2.5 rounded-full bg-[#dc2626] dark:bg-red-500 shrink-0" />
+      )}
       {arrow && <ChevronLeft className="w-[18px] h-[18px] text-[#a8a29e] dark:text-zinc-500 shrink-0" />}
     </button>
   );
@@ -270,57 +294,15 @@ export function SettingsSwitchRow({
   );
 }
 
-/** Segmented option row (e.g. font size small / medium / large) inside a Settings group. */
-export function SettingsFontSizeRow({
-  value,
-  onChange,
-}: {
-  value: FontSizeOption;
-  onChange?: (next: FontSizeOption) => void;
-}) {
-  return (
-    <div
-      data-settings-row="fontSize"
-      className="w-full flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-3 border-b-[0.5px] border-[#efeae0] dark:border-zinc-800"
-    >
-      <div className="flex items-center gap-3 min-w-0">
-        <RowIcon bg="#ede9fe" color="#5b21b6">
-          <Type className={ICON} />
-        </RowIcon>
-        <div className="text-right">
-          <span className="block text-[15px] text-[#1c1917] dark:text-zinc-100">حجم الخط</span>
-          <span className="block text-xs text-[#78716c] dark:text-zinc-400 mt-0.5">تخصيص حجم القراءة والواجهة</span>
-        </div>
-      </div>
-
-      <div
-        role="radiogroup"
-        aria-label="حجم الخط"
-        className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#faf8f2] dark:bg-zinc-900 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 shrink-0 mr-auto"
-      >
-        {FONT_SIZE_LABELS.map((opt) => {
-          const active = value === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              data-font-size-option={opt.id}
-              onClick={() => onChange?.(opt.id)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#064e3b] ${
-                active
-                  ? 'bg-[#064e3b] text-[#ffffff] shadow-xs'
-                  : 'text-[#57534e] dark:text-zinc-300 hover:bg-white/70 dark:hover:bg-zinc-800'
-              }`}
-            >
-              {opt.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
+export function formatFontSummary(
+  fontFamily: FontFamilyOption,
+  fontSize: FontSizeOption,
+  fontWeight: FontWeightOption,
+): string {
+  const familyName = getFontFamilyMeta(fontFamily).name;
+  const sizeLabel = FONT_SIZE_LABELS.find((s) => s.id === fontSize)?.label ?? 'متوسط';
+  const weightLabel = FONT_WEIGHT_OPTIONS.find((w) => w.id === fontWeight)?.label ?? 'عادي';
+  return `${familyName} · ${sizeLabel} · ${weightLabel}`;
 }
 
 /** Notifications toggle row inside the Notifications settings page. */
@@ -384,8 +366,12 @@ export function NotificationsSettingsPage({
   onToggle,
   adhkarEnabled = true,
   occasionsEnabled = true,
+  streakEnabled = true,
+  friendsEnabled = true,
   onToggleAdhkar,
   onToggleOccasions,
+  onToggleStreak,
+  onToggleFriends,
 }: {
   granted: boolean;
   loading: boolean;
@@ -393,8 +379,12 @@ export function NotificationsSettingsPage({
   onToggle: () => void;
   adhkarEnabled?: boolean;
   occasionsEnabled?: boolean;
+  streakEnabled?: boolean;
+  friendsEnabled?: boolean;
   onToggleAdhkar?: () => void;
   onToggleOccasions?: () => void;
+  onToggleStreak?: () => void;
+  onToggleFriends?: () => void;
 }) {
   return (
     <div data-notifications-settings-page className="[&>*:last-child]:border-b-0">
@@ -424,6 +414,26 @@ export function NotificationsSettingsPage({
         checked={occasionsEnabled}
         onToggle={onToggleOccasions}
       />
+      <SettingsSwitchRow
+        id="streakNotifications"
+        icon={<StreakFlame className={ICON} />}
+        bg="#ffedd5"
+        color="#c2410c"
+        text="إشعارات السلسلة اليومية (الستريك)"
+        sub="تذكير لطيف الساعة 10:00 مساءً قبل انقطاع سلسلتك"
+        checked={streakEnabled}
+        onToggle={onToggleStreak}
+      />
+      <SettingsSwitchRow
+        id="friendNotifications"
+        icon={<UserPlus className={ICON} />}
+        bg="#dbeafe"
+        color="#1e3a8a"
+        text="إشعارات الصداقة"
+        sub="تنبيهك عند وصول طلب صداقة جديد أو قبول طلبك"
+        checked={friendsEnabled}
+        onToggle={onToggleFriends}
+      />
     </div>
   );
 }
@@ -438,6 +448,8 @@ export interface SettingsMenuProps {
   darkMode?: boolean;
   onToggleDarkMode?: () => void;
   fontSize?: FontSizeOption;
+  fontFamily?: FontFamilyOption;
+  fontWeight?: FontWeightOption;
   onChangeFontSize?: (size: FontSizeOption) => void;
   showDailyAyah?: boolean;
   onToggleDailyAyah?: () => void;
@@ -450,8 +462,14 @@ export interface SettingsMenuProps {
   pushHint: string | null;
   adhkarNotifications?: boolean;
   occasionsNotifications?: boolean;
+  streakNotifications?: boolean;
+  friendNotifications?: boolean;
   onToggleAdhkarNotifications?: () => void;
   onToggleOccasionsNotifications?: () => void;
+  onToggleStreakNotifications?: () => void;
+  onToggleFriendNotifications?: () => void;
+  /** A reply to one of the player's reports was not read yet. */
+  unreadReportReply?: boolean;
   showAdminRow: boolean;
   /** Under "لوحة الإدارة": enter with the PIN, or activate first. */
   adminRowSub?: string;
@@ -478,6 +496,8 @@ const ICON = 'w-[18px] h-[18px]';
 export function SettingsMenu(p: SettingsMenuProps) {
   const darkMode = Boolean(p.darkMode);
   const fontSize: FontSizeOption = p.fontSize ?? 'medium';
+  const fontFamily: FontFamilyOption = p.fontFamily ?? 'tajawal';
+  const fontWeight: FontWeightOption = p.fontWeight ?? 'normal';
   const showDailyAyah = p.showDailyAyah !== false;
   const receiveInvites = p.receiveInvites !== false;
   const showOnlineStatus = p.showOnlineStatus !== false;
@@ -504,6 +524,7 @@ export function SettingsMenu(p: SettingsMenuProps) {
           text={SETTINGS_PAGE_TITLES.blocked} onClick={() => p.onOpenPage('blocked')} />
         <SettingsRow id="myReports" icon={<Flag className={ICON} />} bg="#ffedd5" color="#9a3412"
           text={SETTINGS_PAGE_TITLES.myReports} sub="متابعة بلاغاتك وردود الإدارة"
+          dotLabel={p.unreadReportReply ? 'رد جديد من الإدارة' : undefined}
           onClick={() => p.onOpenPage('myReports')} />
       </Group>
 
@@ -527,7 +548,15 @@ export function SettingsMenu(p: SettingsMenuProps) {
           checked={darkMode}
           onToggle={p.onToggleDarkMode}
         />
-        <SettingsFontSizeRow value={fontSize} onChange={p.onChangeFontSize} />
+        <SettingsRow
+          id="fontSettings"
+          icon={<Type className={ICON} />}
+          bg="#ede9fe"
+          color="#5b21b6"
+          text={SETTINGS_PAGE_TITLES.fontSettings}
+          sub={formatFontSummary(fontFamily, fontSize, fontWeight)}
+          onClick={() => p.onOpenPage('fontSettings')}
+        />
         <SettingsSwitchRow
           id="dailyAyah"
           icon={<BookOpenCheck className={ICON} />}
@@ -558,7 +587,7 @@ export function SettingsMenu(p: SettingsMenuProps) {
           bg="#dcfce7"
           color="#166534"
           text="إظهار حالة متصل الآن"
-          sub={showOnlineStatus ? 'يظهر للأصدقاء أنك متواجد الآن' : 'حالة التواجد مخفية عن الأصدقاء'}
+          sub={showOnlineStatus ? 'يظهر للأصدقاء أنك متواجد الآن وتتمكن من رؤية حالتهم' : 'تظهر للجميع كغير متصل دائماً — لا تصلك دعوات الغرف ولا ترى حالة الأصدقاء'}
           checked={showOnlineStatus}
           onToggle={p.onToggleShowOnlineStatus}
         />
@@ -584,7 +613,7 @@ export function SettingsMenu(p: SettingsMenuProps) {
           text="تقييم التطبيق" sub={p.rateSub || 'شاركنا تقييمك وملاحظاتك'}
           onClick={p.onOpenRateApp ?? (() => {})} />
         {p.showWhatsNewRow !== false && (
-          <SettingsRow id="whatsNew" icon={<Sparkles className={ICON} />} bg="#d1fae5" color="#065f46"
+          <SettingsRow id="whatsNew" icon={<Megaphone className={ICON} />} bg="#d1fae5" color="#065f46"
             text="التحديثات الجديدة" sub={p.whatsNewSub || 'تعرف على أبرز الإضافات والتحسينات'}
             onClick={p.onOpenWhatsNew ?? (() => {})} arrow={false} />
         )}
@@ -621,18 +650,20 @@ export function SettingsMenu(p: SettingsMenuProps) {
 export function SettingsSubPage({
   page,
   onBack,
+  headerAction,
   children,
   bare = false,
 }: {
   page: Exclude<SettingsPageId, 'main'>;
   onBack: () => void;
+  headerAction?: React.ReactNode;
   children: React.ReactNode;
   /** The page lays out its own white cards (achievements); no shared box. */
   bare?: boolean;
 }) {
   return (
     <div data-settings-page={page}>
-      <SettingsPageBar title={SETTINGS_PAGE_TITLES[page]} onBack={onBack} />
+      <SettingsPageBar title={SETTINGS_PAGE_TITLES[page]} onBack={onBack} headerAction={headerAction} />
       {bare ? (
         <div className="mt-3">{children}</div>
       ) : (

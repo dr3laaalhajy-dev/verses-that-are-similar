@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Globe, Lock, Eye, EyeOff, Mic, CheckCircle, BookOpen, Sparkles, HelpCircle,
+  Globe, Lock, Eye, EyeOff, Mic, CheckCircle, BookOpen, HelpCircle,
   Check, ArrowLeft, Settings, X, AlertTriangle, Plus, Minus, SlidersHorizontal, Trophy, Timer, Users, Zap
 } from 'lucide-react';
 import { View } from '../types/challenges';
@@ -754,7 +754,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
 
           <SkillRow
             id="islamic"
-            icon={<Sparkles className="w-5 h-5" />}
+            icon={<BookOpen className="w-5 h-5" />}
             bg="#fef3c7"
             color="#b45309"
             title="معلومات إسلامية"
@@ -1256,7 +1256,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                   <div className="flex items-center justify-between border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 pb-3">
                     <div className="flex items-center gap-2.5">
                       <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                        <Sparkles className="w-5 h-5" />
+                        <BookOpen className="w-5 h-5" />
                       </div>
                       <div>
                         <h3 className="text-base font-bold text-[#1c1917] dark:text-regalGold-100">إعدادات المعلومات الإسلامية</h3>

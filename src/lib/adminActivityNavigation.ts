@@ -11,6 +11,7 @@ export type AdminNavTab =
   | 'whats_new'
   | 'notifications'
   | 'reports'
+  | 'question_reports'
   | 'ratings'
   | 'activity';
 
@@ -75,6 +76,12 @@ export function resolveActivityNavigationTarget(
         tab: 'reports',
         targetId,
         highlightSelector: escapedId ? `[data-report-card="${escapedId}"]` : null,
+      };
+    case 'question_report':
+      return {
+        tab: 'question_reports',
+        targetId,
+        highlightSelector: escapedId ? `[data-question-report-card="${escapedId}"]` : null,
       };
     case 'player':
       return {

@@ -9,7 +9,13 @@ import { attachAvatarIds } from './_lib/playerAvatar.js';
 import { isValidAvatarId } from './_lib/avatars.js';
 import { decideKhatmaPages, khatmaSummary, utcDay, type KhatmaRow } from './_lib/khatma.js';
 import { SAFETY_ACTIONS, handleSafetyAction, isBlockedBetween, MSG as SAFETY_MSG } from './_lib/playerSafety.js';
+import { QUESTION_REPORT_ACTIONS, handleQuestionReport } from './_lib/questionReports.js';
 import { getPendingDeletion, getPendingDeletionPlayerIds } from './_lib/scheduledDeletion.js';
+import {
+  notifyFriendRequestAccepted,
+  notifyFriendRequestReceived,
+} from './_lib/friendNotifications.js';
+import { getHiddenPresencePlayerIds } from './_lib/notificationPrefs.js';
 
 // Actions that act on behalf of a player (REQUIRE_PLAYER_TOKEN on): the acting player comes from
 // the token and these fields (naming the actor, never the other player) must match it.
@@ -212,6 +218,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // Report and block (api/_lib/playerSafety.ts): always with the player's session.
   if (SAFETY_ACTIONS.has(action)) return handleSafetyAction(action, req, res);
+  // Report a mistake in a question (api/_lib/questionReports.ts): same rule.
+  if (QUESTION_REPORT_ACTIONS.has(action)) return handleQuestionReport(req, res);
 
   if (rejectUnlistedAction(action, ACTOR_SPECS, PUBLIC_ACTIONS, res)) return;
 
@@ -341,8 +349,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
 
+      const hiddenPresenceIds = await getHiddenPresencePlayerIds(supabaseAdmin).catch(() => new Set<number>());
       const results = (players || []).map(p => ({
         ...p,
+        hideOnlineStatus: hiddenPresenceIds.has(Number(p.id)),
         status: friendshipMap.get(p.id) || 'NONE'
       }));
 
@@ -393,6 +403,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               .eq('id', existing.id)
               .select()
               .single();
+            await notifyFriendRequestAccepted(requester, target);
             return res.status(200).json({ success: true, message: 'تم قبول طلب الصداقة المتبادل', status: 'ACCEPTED', friendship: accepted });
           }
           return res.status(200).json({ success: true, message: 'تم إرسال الطلب مسبقاً', status: 'PENDING_SENT' });
@@ -411,6 +422,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .select()
           .single();
 
+        await notifyFriendRequestReceived(requester, target);
         return res.status(200).json({ success: true, message: 'تم إرسال طلب الصداقة بنجاح', status: 'PENDING_SENT', friendship: updated });
       }
 
@@ -428,6 +440,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         console.error('[Friends] Send request error:', error.message);
         return res.status(500).json({ error: 'فشل إرسال طلب الصداقة' });
       }
+
+      await notifyFriendRequestReceived(requester, target);
 
       return res.status(200).json({
         success: true,
@@ -478,6 +492,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .eq('id', friendshipRecord.id)
           .select()
           .single();
+        const origRequesterId = friendshipRecord.user_id || friendshipRecord.requesterId;
+        const origRequester = origRequesterId ? await resolvePlayer(origRequesterId).catch(() => null) : null;
+        if (origRequester) {
+          await notifyFriendRequestAccepted(viewer, origRequester);
+        }
         return res.status(200).json({ success: true, message: 'تم قبول طلب الصداقة', status: 'ACCEPTED', friendship: updated });
       } else {
         await supabaseAdmin
@@ -580,6 +599,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const seenFriendIds = new Set<number>();
       const staleFriendshipIds: Array<string | number> = [];
       const pendingDeletionIds = await getPendingDeletionPlayerIds(supabaseAdmin);
+      const hiddenPresenceIds = await getHiddenPresencePlayerIds(supabaseAdmin).catch(() => new Set<number>());
 
       for (const f of (friendships || [])) {
         const reqId = Number(f.user_id || f.requesterId);
@@ -606,6 +626,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             seenFriendIds.add(friendData.id);
             friends.push({
               ...friendData,
+              hideOnlineStatus: hiddenPresenceIds.has(Number(friendData.id)),
               friendshipId: f.id,
               since: f.createdAt || f.created_at
             });

@@ -78,6 +78,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         activeInstance = this;
+        MyFirebaseMessagingService.ensureNotificationChannel(this);
 
         // تهيئة الفايربيس مسبقاً لضمان عمل الـ FCM
         ensureFirebaseInitialized(this);

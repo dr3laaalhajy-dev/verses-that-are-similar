@@ -17,7 +17,6 @@ export interface CompleteChallengeUIProps {
   saveScore?: (keyword: string, score: number) => void;
   KEYWORD?: string;
   score?: number;
-  setDailyCompleted?: (completed: boolean) => void;
   updateStatsAfterWin?: () => void;
   handlePromptNextChallenge?: () => void;
   onViewTafsir?: (surahNumber: any, verseNumber: any, text: string) => void;
@@ -50,7 +49,6 @@ export const CompleteChallengeUI: React.FC<CompleteChallengeUIProps> = ({
   saveScore,
   KEYWORD,
   score = 0,
-  setDailyCompleted,
   updateStatsAfterWin,
   handlePromptNextChallenge,
   onViewTafsir,
@@ -68,9 +66,6 @@ export const CompleteChallengeUI: React.FC<CompleteChallengeUIProps> = ({
   const oneRow = wide && options.every((o: any) => String(o?.text || '').replace(/\p{M}/gu, '').length <= ONE_ROW_LETTERS);
   const handleFinishDailyAction = () => {
     if (saveScore && KEYWORD) saveScore(KEYWORD, score);
-    const todayStr = new Date().toISOString().split('T')[0];
-    localStorage.setItem('quran_daily_completed', todayStr);
-    if (setDailyCompleted) setDailyCompleted(true);
     if (updateStatsAfterWin) updateStatsAfterWin();
     if (onFinishDaily) onFinishDaily();
   };

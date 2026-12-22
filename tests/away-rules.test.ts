@@ -328,7 +328,7 @@ describe('wiring (client)', () => {
   it('no points / addPoint for an away question', () => {
     assert.match(ctx, /const basePoints = away \? 0 : matchedRequiredCount \* 1;/);
     assert.match(ctx, /if \(!away\) \{\n\s+setSessionScore\(prev => prev \+ 1\);/);
-    assert.match(ctx, /if \(!isAwayThisQuestion\(\)\) \{\n\s+addPoint\(/);
+    assert.match(ctx, /if \(!isAwayThisQuestion\(\)\) \{\n\s+(opened\.forEach\(\(\) => )?addPoint\(/);
   });
 
   it('away = page hidden only; presence reports hidden / visible / resume (never a withdrawal)', () => {

@@ -2,12 +2,12 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Plus, Edit2, Trash2, Save, X, BookOpen,
-  LayoutDashboard, Search, Sparkles, AlertCircle, ArrowRight,
+  LayoutDashboard, Search, MapPin, Megaphone, Wand2, AlertCircle, ArrowRight,
   Hash, List, ChevronDown, ChevronUp, ChevronLeft, Users, Shield, Loader2, Home,
   Crown, Lock, KeyRound, Copy, Check, User, Menu, LogOut, UserX, UserCheck,
   Trophy, Star, RefreshCw, Eye, EyeOff, ShieldCheck, CheckCircle2, XCircle,
   Smartphone, Mail, ExternalLink, Clock, CheckCircle, Video, Play, Rocket,
-  HelpCircle, Bell, Lightbulb, AlertTriangle, Building2, Mic, PenLine, Flag, Activity
+  HelpCircle, Bell, Lightbulb, AlertTriangle, Building2, Mic, PenLine, Flag, Activity, FileWarning, BarChart3
 } from 'lucide-react';
 import { searchGroupedAyahsByStart, searchGroupedAyahs, findAyahsMatchingPrefix, GroupedAyah } from '../../services/QuranRepository';
 import { ALL_QURAN_SURAHS, getJuzsForSurah, formatJuzsDescription, JUZ_NAMES_AR } from '../../services/JuzRepository';
@@ -27,9 +27,13 @@ import WhoAmIAdmin from './WhoAmIAdmin';
 import NotificationAdmin from './NotificationAdmin';
 import AdminPermissionsPanel from './AdminPermissionsPanel';
 import ReportsPanel from './ReportsPanel';
+import QuestionReportsPanel, { type AdminQuestionReport } from './QuestionReportsPanel';
 import RatingsPanel from './RatingsPanel';
+import StatsPanel from './StatsPanel';
+import PlayerStreakAdmin from './PlayerStreakAdmin';
 import AdminActivityPanel, { type AdminActivityLogItem } from './AdminActivityPanel';
 import WhatsNewAdminSection from './WhatsNewAdminSection';
+import { appAlert, appConfirm } from '../../lib/appDialog';
 import {
   dispatchAdminFocusTarget,
   resolveActivityNavigationTarget,
@@ -90,6 +94,7 @@ interface AdminDashboardProps {
     hideSurahChallenge: boolean;
     hideIslamicVideos?: boolean;
     hideCity?: boolean;
+    hideGroupChallenge?: boolean;
   };
   onSettingsUpdated?: () => void;
   onLogout: () => void;
@@ -582,7 +587,7 @@ const CompletionSurahJuzPicker: React.FC<{
       {value ? (
         <div className="p-3 bg-linear-to-r from-emerald-50 via-teal-50 to-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between text-xs">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+            <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
             <span className="text-slate-500 font-bold">الموضع المحدد:</span>
             <span className="text-emerald-900 font-black quran-text text-sm">
               {value}
@@ -641,9 +646,12 @@ export default function AdminDashboard({
   onBackHome 
 }: AdminDashboardProps) {
   const [challenges, setChallenges] = useState<Challenge[]>([]);
-  const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'whats_new' | 'notifications' | 'reports' | 'ratings' | 'activity'>('STANDARD');
+  const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'whats_new' | 'notifications' | 'reports' | 'question_reports' | 'ratings' | 'activity' | 'stats'>('STANDARD');
   // New player reports (badge on the reports tab): read once per token, then kept by ReportsPanel.
   const [reportsNewCount, setReportsNewCount] = useState(0);
+  const [questionReportsNewCount, setQuestionReportsNewCount] = useState(0);
+  /** "من أنا؟" question to open in its edit window (pressed in "بلاغات الأسئلة"). */
+  const [whoAmIEdit, setWhoAmIEdit] = useState<any>(null);
   // New app ratings (badge on the ratings tab): read once per token, then kept by RatingsPanel.
   const [ratingsNewCount, setRatingsNewCount] = useState(0);
   
@@ -869,10 +877,10 @@ export default function AdminDashboard({
       if (res.ok && data.success) {
         await fetchTesters();
       } else {
-        alert(data.message || 'حدث خطأ أثناء تنفيذ الإجراء');
+        await appAlert(data.message || 'حدث خطأ أثناء تنفيذ الإجراء', { tone: 'danger' });
       }
     } catch (err: any) {
-      alert(err.message || 'حدث خطأ في الاتصال');
+      await appAlert(err.message || 'حدث خطأ في الاتصال', { tone: 'danger' });
     } finally {
       setTesterActionLoading(null);
     }
@@ -897,10 +905,10 @@ export default function AdminDashboard({
         setManualTesterEmail('');
         await fetchTesters();
       } else {
-        alert(data.message || 'حدث خطأ أثناء إضافة البريد');
+        await appAlert(data.message || 'حدث خطأ أثناء إضافة البريد', { tone: 'danger' });
       }
     } catch (err: any) {
-      alert(err.message || 'حدث خطأ في الاتصال');
+      await appAlert(err.message || 'حدث خطأ في الاتصال', { tone: 'danger' });
     } finally {
       setIsAddingManualTester(false);
     }
@@ -981,6 +989,7 @@ export default function AdminDashboard({
     hideSurahChallenge: systemSettings?.hideSurahChallenge ?? false,
     hideIslamicVideos: systemSettings?.hideIslamicVideos ?? false,
     hideCity: systemSettings?.hideCity ?? false,
+    hideGroupChallenge: systemSettings?.hideGroupChallenge ?? false,
   });
   const [isUpdatingSettings, setIsUpdatingSettings] = useState(false);
   const [isSettingsDropdownOpen, setIsSettingsDropdownOpen] = useState(false);
@@ -1029,6 +1038,7 @@ export default function AdminDashboard({
         hideSurahChallenge: !!systemSettings.hideSurahChallenge,
         hideIslamicVideos: !!systemSettings.hideIslamicVideos,
         hideCity: !!systemSettings.hideCity,
+        hideGroupChallenge: !!systemSettings.hideGroupChallenge,
       });
     }
   }, [systemSettings]);
@@ -1053,7 +1063,7 @@ export default function AdminDashboard({
     if (activeTab === 'activity' && !canSeeActivityLogTab) {
       setActiveTab('STANDARD');
     }
-    if ((activeTab === 'reports' || activeTab === 'ratings' || activeTab === 'notifications') && !canSeeSystemSection) {
+    if ((activeTab === 'reports' || activeTab === 'question_reports' || activeTab === 'ratings' || activeTab === 'notifications' || activeTab === 'stats') && !canSeeSystemSection) {
       setActiveTab('STANDARD');
     }
   }, [activeTab, canSeeAdminsTab, canManageUsersTab, canManageTestersTab, canManageAppUpdateTab, canManageWhatsNewTab, canSeeActivityLogTab, canSeeSystemSection]);
@@ -1077,7 +1087,7 @@ export default function AdminDashboard({
     }
   }, [localSettings, isFounderAlaa, activeTab, canSeeAdminsTab, canManageUsersTab, canManageTestersTab]);
 
-  const handleToggleSetting = async (key: 'hideAudioChallenge' | 'hideCompletionChallenge' | 'hideSurahChallenge' | 'hideIslamicVideos' | 'hideCity', nextVal: boolean) => {
+  const handleToggleSetting = async (key: 'hideAudioChallenge' | 'hideCompletionChallenge' | 'hideSurahChallenge' | 'hideIslamicVideos' | 'hideGroupChallenge' | 'hideCity', nextVal: boolean) => {
     setIsUpdatingSettings(true);
     const updated = { ...localSettings, [key]: nextVal };
     setLocalSettings(updated);
@@ -1326,6 +1336,10 @@ export default function AdminDashboard({
     fetch('/api/admin?action=reports', { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (alive && d) setReportsNewCount(Number(d.newCount) || 0); })
+      .catch(() => {});
+    fetch('/api/admin?action=question-reports&status=new', { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (alive && d) setQuestionReportsNewCount(Number(d.newCount) || 0); })
       .catch(() => {});
     fetch('/api/admin?action=ratings', { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => (r.ok ? r.json() : null))
@@ -1886,7 +1900,7 @@ export default function AdminDashboard({
     setLevel('');
     setVerses([]);
     setSuggestions([]);
-    setType(activeTab === 'admins' || activeTab === 'users' || activeTab === 'testers' || activeTab === 'reports' || activeTab === 'ratings' || activeTab === 'videos' || activeTab === 'app_update' || activeTab === 'whats_new' || activeTab === 'who_am_i' || activeTab === 'notifications' || activeTab === 'activity' ? 'STANDARD' : activeTab);
+    setType(activeTab === 'admins' || activeTab === 'users' || activeTab === 'testers' || activeTab === 'reports' || activeTab === 'question_reports' || activeTab === 'ratings' || activeTab === 'videos' || activeTab === 'app_update' || activeTab === 'whats_new' || activeTab === 'who_am_i' || activeTab === 'notifications' || activeTab === 'activity' || activeTab === 'stats' ? 'STANDARD' : activeTab);
     setAudioUrl('');
     setOptions(['', '', '', '']);
     setCorrectIndex(null);
@@ -1976,6 +1990,27 @@ export default function AdminDashboard({
     setIsAdding(true);
   };
 
+  /** Opens the edit screen of a reported question, with the same limits as its own tab. */
+  const openReportedQuestion = (report: AdminQuestionReport) => {
+    const q = report.question;
+    if (!q) return;
+    if (report.source === 'who_am_i_questions') {
+      setWhoAmIEdit(q);
+      setActiveTab('who_am_i');
+    } else {
+      const hidden =
+        q.type === 'COMPLETION' ? localSettings.hideCompletionChallenge
+        : q.type === 'SURAH' ? localSettings.hideSurahChallenge
+        : localSettings.hideAudioChallenge;
+      if (hidden && !isFounderAlaa) {
+        showAlert('تنبيه', 'قسم هذا السؤال مخفي حالياً، ولا يفتحه إلا المؤسس');
+        return;
+      }
+      startEdit(q);
+    }
+    window.scrollTo({ top: 0 });
+  };
+
   // Filtered users for users management tab
   const filteredUsers = useMemo(() => {
     return usersList.filter(user => {
@@ -2053,7 +2088,7 @@ export default function AdminDashboard({
             <div className="min-w-0">
               <h1 className="text-xs font-bold text-[#1c1917] dark:text-regalGold-100 leading-tight truncate">لوحة الإدارة</h1>
               <span className="text-[11px] text-[#065f46] dark:text-holyEmerald-400 font-medium block truncate">
-                {activeTab === 'STANDARD' ? 'المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : activeTab === 'SURAH' ? 'اسم السورة' : activeTab === 'videos' ? 'المكتبة المرئية' : activeTab === 'who_am_i' ? 'تحدي من أنا؟' : activeTab === 'users' ? 'إدارة المستخدمين' : activeTab === 'testers' ? 'طلبات Google Play' : activeTab === 'reports' ? 'البلاغات' : activeTab === 'ratings' ? 'التقييم والملاحظات' : activeTab === 'app_update' ? 'نظام تحديث التطبيق' : activeTab === 'whats_new' ? 'التحديثات الجديدة' : activeTab === 'notifications' ? 'نظام إرسال التنبيهات' : activeTab === 'activity' ? 'سجل نشاط الإدارة' : 'المشرفين'}
+                {activeTab === 'STANDARD' ? 'المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : activeTab === 'SURAH' ? 'اسم السورة' : activeTab === 'videos' ? 'المكتبة المرئية' : activeTab === 'who_am_i' ? 'تحدي من أنا؟' : activeTab === 'users' ? 'إدارة المستخدمين' : activeTab === 'testers' ? 'طلبات Google Play' : activeTab === 'reports' ? 'البلاغات' : activeTab === 'question_reports' ? 'بلاغات الأسئلة' : activeTab === 'ratings' ? 'التقييم والملاحظات' : activeTab === 'app_update' ? 'نظام تحديث التطبيق' : activeTab === 'whats_new' ? 'التحديثات الجديدة' : activeTab === 'notifications' ? 'نظام إرسال التنبيهات' : activeTab === 'activity' ? 'سجل نشاط الإدارة' : activeTab === 'stats' ? 'الإحصائيات' : 'المشرفين'}
               </span>
             </div>
           </div>
@@ -2329,6 +2364,31 @@ export default function AdminDashboard({
               الإدارة والنظام
             </span>
             <div className="bg-white dark:bg-obsidian-900 rounded-[14px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
+              {/* الإحصائيات: أرقام مجمّعة فقط، بنفس صلاحية البلاغات */}
+              <button
+                type="button"
+                data-admin-tab="stats"
+                onClick={() => {
+                  resetForm();
+                  setActiveTab('stats');
+                  setIsMobileSidebarOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
+                  activeTab === 'stats'
+                    ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                    : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                    activeTab === 'stats' ? 'bg-white/15 text-white' : 'bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400'
+                  }`}>
+                    <BarChart3 className="w-3.5 h-3.5" />
+                  </span>
+                  <span>الإحصائيات</span>
+                </div>
+              </button>
+
               {/* إدارة المستخدمين */}
               {canManageUsersTab && (
                 <button
@@ -2415,6 +2475,36 @@ export default function AdminDashboard({
                 {reportsNewCount > 0 && (
                   <span data-reports-badge className="text-[10px] px-1.5 py-0.5 rounded-md font-bold bg-[#b91c1c] text-white tabular-nums">
                     {reportsNewCount}
+                  </span>
+                )}
+              </button>
+
+              {/* بلاغات اللاعبين عن أخطاء الأسئلة: بنفس صلاحية البلاغات */}
+              <button
+                type="button"
+                data-admin-tab="question_reports"
+                onClick={() => {
+                  resetForm();
+                  setActiveTab('question_reports');
+                  setIsMobileSidebarOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
+                  activeTab === 'question_reports'
+                    ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                    : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                    activeTab === 'question_reports' ? 'bg-white/15 text-white' : 'bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-300'
+                  }`}>
+                    <FileWarning className="w-3.5 h-3.5" />
+                  </span>
+                  <span>بلاغات الأسئلة</span>
+                </div>
+                {questionReportsNewCount > 0 && (
+                  <span data-question-reports-badge className="text-[10px] px-1.5 py-0.5 rounded-md font-bold bg-[#b91c1c] text-white tabular-nums">
+                    {questionReportsNewCount}
                   </span>
                 )}
               </button>
@@ -2539,7 +2629,7 @@ export default function AdminDashboard({
                     <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
                       activeTab === 'whats_new' ? 'bg-white/15 text-white' : 'bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400'
                     }`}>
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <Megaphone className="w-3.5 h-3.5" />
                     </span>
                     <span>عرض التحديثات الجديدة</span>
                   </div>
@@ -2632,7 +2722,7 @@ export default function AdminDashboard({
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 min-h-screen p-3 sm:p-4 lg:p-6 overflow-x-hidden">
         {/* Top Action Bar in Main Area (when viewing Questions tabs) */}
-        {activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'reports' && activeTab !== 'ratings' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'whats_new' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && activeTab !== 'activity' && (
+        {activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'reports' && activeTab !== 'question_reports' && activeTab !== 'ratings' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'whats_new' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && activeTab !== 'activity' && activeTab !== 'stats' && (
           <div className="max-w-5xl mx-auto mb-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-[36px] h-[36px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
@@ -3520,8 +3610,8 @@ export default function AdminDashboard({
 
                       <button
                         type="button"
-                        onClick={() => {
-                          if (confirm('هل أنت متأكد من رغبتك في حذف جميع المختبرين المضافين مسبقاً نهائياً من قاعدة البيانات؟')) {
+                        onClick={async () => {
+                          if (await appConfirm('هل أنت متأكد من رغبتك في حذف جميع المختبرين المضافين مسبقاً نهائياً من قاعدة البيانات؟', { title: 'تأكيد الحذف النهائي', tone: 'danger', confirmLabel: 'حذف السجل نهائياً', cancelLabel: 'إلغاء' })) {
                             handleTesterAction('delete-approved');
                           }
                         }}
@@ -3583,8 +3673,8 @@ export default function AdminDashboard({
 
                       <button
                         type="button"
-                        onClick={() => {
-                          if (confirm('هل أنت متأكد من حذف جميع الطلبات المرفوضة نهائياً من قاعدة البيانات؟')) {
+                        onClick={async () => {
+                          if (await appConfirm('هل أنت متأكد من حذف جميع الطلبات المرفوضة نهائياً من قاعدة البيانات؟', { title: 'تأكيد الحذف النهائي', tone: 'danger', confirmLabel: 'حذف المرفوضين نهائياً', cancelLabel: 'إلغاء' })) {
                             handleTesterAction('delete-rejected');
                           }
                         }}
@@ -3971,10 +4061,16 @@ export default function AdminDashboard({
           canSeeSystemSection ? (
             <ReportsPanel token={token} canManageUsers={canManageUsersTab} askConfirm={showConfirm} onNewCount={setReportsNewCount} />
           ) : null
+        ) : activeTab === 'question_reports' ? (
+          canSeeSystemSection ? (
+            <QuestionReportsPanel token={token} onOpenQuestion={openReportedQuestion} onNewCount={setQuestionReportsNewCount} />
+          ) : null
         ) : activeTab === 'ratings' ? (
           canSeeSystemSection ? (
             <RatingsPanel token={token} onNewCount={setRatingsNewCount} />
           ) : null
+        ) : activeTab === 'stats' ? (
+          canSeeSystemSection ? <StatsPanel token={token} /> : null
         ) : activeTab === 'activity' ? (
           canSeeActivityLogTab ? (
             <AdminActivityPanel token={token} onNavigateEntry={handleNavigateFromActivity} />
@@ -4019,7 +4115,7 @@ export default function AdminDashboard({
                   <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
                     <div className="hidden md:flex items-center gap-1 text-[10px] font-bold">
                       <span className={`px-2 py-0.5 rounded-md ${localSettings.hideAudioChallenge ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'}`}>
-                        المتشابهات: {localSettings.hideAudioChallenge ? 'مخفي' : 'ظاهر'}
+                        الصوتي: {localSettings.hideAudioChallenge ? 'مخفي' : 'ظاهر'}
                       </span>
                       <span className={`px-2 py-0.5 rounded-md ${localSettings.hideCompletionChallenge ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'}`}>
                         التكملة: {localSettings.hideCompletionChallenge ? 'مخفي' : 'ظاهر'}
@@ -4029,6 +4125,9 @@ export default function AdminDashboard({
                       </span>
                       <span className={`px-2 py-0.5 rounded-md ${localSettings.hideIslamicVideos ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'}`}>
                         المرئية: {localSettings.hideIslamicVideos ? 'مخفية' : 'ظاهرة'}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-md ${localSettings.hideGroupChallenge ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'}`}>
+                        الجماعي: {localSettings.hideGroupChallenge ? 'مخفي' : 'ظاهر'}
                       </span>
                       <span className={`px-2 py-0.5 rounded-md ${localSettings.hideCity ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'}`}>
                         المدينة: {localSettings.hideCity ? 'مخفية' : 'ظاهرة'}
@@ -4069,7 +4168,7 @@ export default function AdminDashboard({
                       </div>
 
                       {/* Compact Toggles Grid */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                         {/* Audio / Similar Challenge Toggle */}
                         <div className={`p-3 rounded-[14px] border-[0.5px] flex flex-col justify-between gap-2 ${
                           localSettings.hideAudioChallenge
@@ -4079,16 +4178,19 @@ export default function AdminDashboard({
                           <div>
                             <div className="flex items-center justify-between mb-1.5">
                               <span className="text-xs font-bold flex items-center gap-1.5">
-                                <Mic className="w-3.5 h-3.5" /> المتشابهات
+                                <Mic className="w-3.5 h-3.5 shrink-0" /> إظهار التحدي الصوتي للاعبين
                               </span>
                               <button
                                 type="button"
+                                role="switch"
+                                aria-checked={!localSettings.hideAudioChallenge}
+                                aria-label="إظهار التحدي الصوتي للاعبين"
                                 disabled={isUpdatingSettings}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleToggleSetting('hideAudioChallenge', !localSettings.hideAudioChallenge);
                                 }}
-                                className={`w-10 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${
+                                className={`w-10 h-5 shrink-0 rounded-full p-0.5 transition-colors cursor-pointer ${
                                   localSettings.hideAudioChallenge ? 'bg-[#b91c1c]' : 'bg-[#064e3b]'
                                 }`}
                               >
@@ -4263,6 +4365,56 @@ export default function AdminDashboard({
                           >
                             <Video className="w-3 h-3 text-[#9a3412]" />
                             <span>إدارة الفيديوهات</span>
+                          </button>
+                        </div>
+
+                        {/* Group Challenge Toggle */}
+                        <div className={`p-3 rounded-[14px] border-[0.5px] flex flex-col justify-between gap-2 ${
+                          localSettings.hideGroupChallenge
+                            ? 'bg-[#fee2e2]/40 border-[#fecaca] text-[#b91c1c]'
+                            : 'bg-white dark:bg-obsidian-900 border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100'
+                        }`}>
+                          <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                              <span className="text-xs font-bold flex items-center gap-1.5">
+                                <Users className="w-3.5 h-3.5" /> التحدي الجماعي
+                              </span>
+                              <button
+                                type="button"
+                                disabled={isUpdatingSettings}
+                                aria-label="إخفاء أو إظهار التحدي الجماعي"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleToggleSetting('hideGroupChallenge', !localSettings.hideGroupChallenge);
+                                }}
+                                className={`w-10 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${
+                                  localSettings.hideGroupChallenge ? 'bg-[#b91c1c]' : 'bg-[#064e3b]'
+                                }`}
+                              >
+                                <div className={`w-4 h-4 rounded-full bg-white transition-transform ${
+                                  localSettings.hideGroupChallenge ? '-translate-x-5' : 'translate-x-0'
+                                }`} />
+                              </button>
+                            </div>
+                            <div className="text-[11px]">
+                              {localSettings.hideGroupChallenge ? (
+                                <span className="text-[#b91c1c] inline-flex items-center gap-1"><XCircle className="w-3 h-3 shrink-0" /> مخفي عن العامة</span>
+                              ) : (
+                                <span className="text-[#065f46] inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3 shrink-0" /> متاح وظاهر</span>
+                              )}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              resetForm();
+                              setActiveTab('who_am_i');
+                            }}
+                            className="w-full py-1.5 px-2.5 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] hover:bg-[#f5f5f4] text-[#1c1917] dark:text-regalGold-100 text-[11px] font-bold transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Users className="w-3 h-3 text-[#065f46]" />
+                            <span>إدارة «من أنا؟»</span>
                           </button>
                         </div>
 
@@ -4468,7 +4620,7 @@ export default function AdminDashboard({
                 </div>
               </div>
             ) : activeTab === 'who_am_i' ? (
-              <WhoAmIAdmin />
+              <WhoAmIAdmin editQuestion={whoAmIEdit} onEditOpened={() => setWhoAmIEdit(null)} />
             ) : (
               <>
             <AnimatePresence>
@@ -4532,7 +4684,7 @@ export default function AdminDashboard({
                               disabled={!keyword.trim() || isSearching}
                               className="w-full sm:w-auto h-[42px] px-4 bg-[#fef3c7] text-[#92400e] border-[0.5px] border-[#fde68a] dark:bg-regalGold-500/20 dark:text-regalGold-200 dark:border-regalGold-500/30 rounded-[12px] font-extrabold text-xs hover:brightness-95 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                             >
-                              {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                              {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
                               <span>بحث عن تطابقات</span>
                             </button>
                           </div>
@@ -4706,7 +4858,7 @@ export default function AdminDashboard({
                               disabled={!searchQuery.trim() || isSearching}
                               className="px-4 py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[12px] font-bold text-xs transition-all disabled:opacity-50 flex items-center gap-1.5 shrink-0"
                             >
-                              {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                              {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
                               <span>بحث</span>
                             </button>
                           </div>
@@ -4936,7 +5088,7 @@ export default function AdminDashboard({
                               onClick={handleGenerateDistractors}
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#fef3c7] hover:bg-[#fde68a]/80 text-[#92400e] border-[0.5px] border-[#fde68a] dark:bg-regalGold-500/20 dark:text-regalGold-200 dark:border-regalGold-500/30 font-extrabold text-[11px] transition-all active:scale-95 cursor-pointer"
                             >
-                              <Sparkles className="w-3.5 h-3.5" />
+                              <Wand2 className="w-3.5 h-3.5" />
                               <span>توليد خيارات خاطئة تلقائياً</span>
                             </button>
                           </div>
@@ -5490,6 +5642,8 @@ export default function AdminDashboard({
                   </button>
                 </div>
               </form>
+
+              <PlayerStreakAdmin key={editingUser.id} token={token} player={editingUser} />
             </motion.div>
           </div>
         )}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { HelpCircle, Check, X, Sparkles, Loader2 } from 'lucide-react';
+import { HelpCircle, Check, X, Loader2 } from 'lucide-react';
 import { supabase } from '../services/supabase';
 import { visibleWhoAmISelection } from '../lib/whoAmI';
 
@@ -225,21 +225,21 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
   const formContent = (
     <>
       {/* 1. رأس النافذة */}
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div className="flex items-center justify-between border-b-[0.5px] border-[#efeae0] dark:border-zinc-800 pb-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-[#ecfdf5] dark:bg-emerald-950/40 border border-[#a7f3d0] dark:border-emerald-700/40 text-[#065f46] dark:text-emerald-300 flex items-center justify-center shrink-0">
             <HelpCircle className="w-5 h-5" />
           </div>
           <div className="text-right">
-            <h3 className="text-base sm:text-lg font-black text-slate-800">{title}</h3>
-            <p className="text-xs text-slate-400 font-bold">اختر الفئات وحدد عدد الأسئلة</p>
+            <h3 className="text-base sm:text-lg font-bold text-[#1c1917] dark:text-zinc-100">{title}</h3>
+            <p className="text-xs text-[#78716c] dark:text-zinc-400">اختر الفئات وحدد عدد الأسئلة</p>
           </div>
         </div>
         {(onClose || onCancel) && (
           <button
             type="button"
             onClick={handleCancelClick}
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-all cursor-pointer"
+            className="w-8 h-8 rounded-full bg-[#faf8f2] dark:bg-zinc-800 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 text-[#57534e] dark:text-zinc-300 hover:bg-[#f1ece0] dark:hover:bg-zinc-700 flex items-center justify-center transition-colors cursor-pointer"
             aria-label="إغلاق"
           >
             <X className="w-4 h-4" />
@@ -250,8 +250,8 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
       {/* 2. قسم اختيار الفئات */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <label className="text-xs font-black text-slate-700">اختر الفئات المطلوبة للتحدي:</label>
-          <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">
+          <label className="text-xs font-bold text-[#1c1917] dark:text-zinc-200">اختر الفئات المطلوبة للتحدي:</label>
+          <span className="text-[10px] font-bold text-[#065f46] dark:text-emerald-300 bg-[#ecfdf5] dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-[#a7f3d0] dark:border-emerald-700/40">
             تم تحديد ({visibleSelected.length})
           </span>
         </div>
@@ -263,14 +263,14 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
                 key={cat}
                 type="button"
                 onClick={() => handleToggleCategory(cat)}
-                className={`p-3 rounded-xl border-2 text-right transition-all cursor-pointer flex items-center justify-between active:scale-[0.98] ${
+                className={`p-3 rounded-xl border text-right transition-all cursor-pointer flex items-center justify-between active:scale-[0.98] ${
                   isSelected
-                    ? 'border-indigo-600 bg-indigo-50 text-indigo-900 font-black shadow-2xs'
-                    : 'border-slate-200 bg-white text-slate-600 font-bold hover:bg-slate-50'
+                    ? 'border-[#064e3b] dark:border-emerald-500 bg-[#ecfdf5] dark:bg-emerald-950/40 text-[#064e3b] dark:text-emerald-200 font-bold'
+                    : 'border-[#e7e0cc] dark:border-zinc-700 bg-[#faf8f2] dark:bg-zinc-900/60 text-[#57534e] dark:text-zinc-300 font-medium hover:bg-[#f5f5f4] dark:hover:bg-zinc-800'
                 }`}
               >
                 <span className="text-xs">{cat}</span>
-                {isSelected && <Check className="w-4 h-4 text-indigo-600 shrink-0" />}
+                {isSelected && <Check className="w-4 h-4 text-[#064e3b] dark:text-emerald-400 shrink-0" />}
               </button>
             );
           })}
@@ -343,15 +343,15 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
       </div>
 
       {/* 4. أزرار الحفظ والإلغاء */}
-      <div className="pt-2 flex items-center gap-3">
+      <div className="pt-2 flex items-center gap-2.5">
         <button
           type="button"
           onClick={handleSave}
           disabled={!isLoadingCount && availableQuestionsCount === 0}
-          className={`flex-1 py-3 text-white rounded-2xl font-black text-sm shadow-md transition-all flex items-center justify-center gap-2 ${
+          className={`flex-1 py-2.5 text-white rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 ${
             !isLoadingCount && availableQuestionsCount === 0
-              ? 'bg-slate-300 cursor-not-allowed shadow-none'
-              : 'bg-indigo-600 hover:bg-indigo-700 cursor-pointer active:scale-[0.98]'
+              ? 'bg-zinc-300 dark:bg-zinc-700 cursor-not-allowed'
+              : 'bg-[#064e3b] hover:bg-[#065f46] dark:bg-emerald-700 dark:hover:bg-emerald-600 cursor-pointer active:scale-[0.98]'
           }`}
         >
           <Check className="w-4 h-4" />
@@ -360,7 +360,7 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
         <button
           type="button"
           onClick={handleCancelClick}
-          className="py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-2xl font-bold text-sm cursor-pointer transition-all active:scale-[0.98]"
+          className="py-2.5 px-4 bg-[#f5f5f4] hover:bg-[#e7e5e4] text-[#1c1917] border-[0.5px] border-[#e7e0cc] dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 dark:border-zinc-700 rounded-xl font-bold text-sm cursor-pointer transition-all active:scale-[0.98]"
         >
           إلغاء
         </button>
@@ -381,16 +381,16 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
         <AnimatePresence>
           {(isOpen === undefined || isOpen) && (
             <div
-              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto"
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 overflow-y-auto"
               dir="rtl"
               onClick={handleCancelClick}
             >
               <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: 10 }}
+                initial={{ opacity: 0, scale: 0.96, y: 10 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 10 }}
+                exit={{ opacity: 0, scale: 0.96, y: 10 }}
                 onClick={(e) => e.stopPropagation()}
-                className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto bg-white rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-100 text-right space-y-5"
+                className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto bg-white dark:bg-[#181D21] rounded-3xl p-5 sm:p-6 shadow-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 text-right space-y-5"
               >
                 {formContent}
               </motion.div>

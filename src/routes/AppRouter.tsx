@@ -1,7 +1,7 @@
 import { router } from '../services/router';
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AlertCircle, RotateCcw, CheckCircle } from 'lucide-react';
+import { AlertCircle, RotateCcw } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { supabase } from '../services/supabase';
 
@@ -30,6 +30,10 @@ import BookReader from '../components/BookReader';
 import Encyclopedia from '../components/Encyclopedia';
 import { IslamicVideos } from '../components/IslamicVideos';
 import IslamicQuiz from '../components/IslamicQuiz';
+import { HubScreen } from '../components/hub/HubList';
+import { DailyDone } from '../components/DailyDone';
+import { QuestionReportButton } from '../components/challenge/QuestionReport';
+import { reportableShown } from '../lib/questionReports';
 import { CertificatePreviewPage } from '../pages/CertificatePreviewPage';
 
 export const AppRouter: React.FC = () => {
@@ -135,6 +139,17 @@ export const AppRouter: React.FC = () => {
           equippedNameColor={app.equippedNameColor}
           onOpenPlayerProfile={app.handleOpenPlayerProfile}
         />
+      ) : (app.view === "group_create" || app.view === "group_waiting" || app.view === "group_join" || app.view === "group_game" || app.view === "group_menu") && app.systemSettings.hideGroupChallenge ? (
+        <div className="text-center py-24 px-4 max-w-md mx-auto">
+          <p className="text-slate-500 font-bold mb-4">هذا القسم غير متاح حالياً.</p>
+          <button
+            type="button"
+            onClick={() => app.setView('home')}
+            className="px-6 py-2.5 bg-brand-emerald text-white rounded-xl font-black text-sm cursor-pointer"
+          >
+            العودة للرئيسية
+          </button>
+        </div>
       ) : app.view === "group_create" ? (
         <GroupCreatePage
           v1RoomName={app.v1RoomName}
@@ -307,9 +322,10 @@ export const AppRouter: React.FC = () => {
           totalPoints={app.totalPoints}
           cups={app.cups}
           sessionMistakes={app.sessionMistakes}
+          reportQuestions={reportableShown(app.shownQuestions, 'solo')}
           showMistakes={app.showMistakes}
           setShowMistakes={app.setShowMistakes}
-          setView={app.setView}
+          onBackToChallenges={goToChallenges}
         />
       ) : app.view === 'settings' ? (
         <SettingsView
@@ -479,7 +495,6 @@ export const AppRouter: React.FC = () => {
           dailyCompleted={app.dailyCompleted}
           setIsSpeedMode={app.setIsSpeedMode}
           systemSettings={app.systemSettings}
-          dailyChallenge={app.currentChallenge || (app.challenges && app.challenges[app.dailyChallengeIndex])}
           userId={app.playerId || app.uniquePlayerId || app.playerUsername || app.playerName}
           activeRunningRoom={app.activeRunningRoom}
           handleResumeActiveRoom={app.handleResumeActiveRoom}
@@ -507,32 +522,25 @@ export const AppRouter: React.FC = () => {
           setIncompleteChallenge={app.setIncompleteChallenge}
         />
       ) : app.challengeMode === 'daily' && app.dailyCompleted ? (
-        <motion.div
-          key="daily-done"
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="glass p-6 md:p-12 rounded-2xl md:rounded-[4rem] text-center max-w-2xl mx-auto border-brand-gold/20"
-        >
-          <div className="mb-8 relative inline-block">
-            <div className="absolute inset-0 bg-brand-gold/20 blur-3xl rounded-full scale-150 animate-pulse" />
-            <CheckCircle className="w-24 h-24 text-brand-gold relative z-10" />
-          </div>
-          <h2 className="text-2xl md:text-4xl font-black text-brand-emerald mb-4">أتممت تحديك اليومي!</h2>
-          <p className="text-slate-500 mb-10 text-lg font-medium">بارك الله فيك، التحدي القادم ينتظرك في:</p>
-          <div className="text-4xl md:text-6xl font-black text-brand-emerald mb-12 tabular-nums tracking-tighter" dir="ltr">
-            {app.timeLeft}
-          </div>
-          <button
-            onClick={() => {
-              app.setChallengeMode('normal');
-              app.setCurrentChallengeIndex(0);
-              app.setView('home');
-            }}
-            className="group relative px-10 py-5 bg-brand-emerald text-white rounded-3xl font-black text-lg hover:bg-brand-emerald/90 transition-all shadow-2xl hover:scale-105 active:scale-95"
-          >
-            <span className="relative z-10">استمر بالتحديات الحرة</span>
-            <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20 rounded-b-3xl group-hover:h-full transition-all duration-300 opacity-0 group-hover:opacity-10" />
-          </button>
+        <motion.div key="daily-done" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} dir="rtl">
+          <HubScreen>
+            <div className="flex justify-end min-h-9">
+              <QuestionReportButton
+                questions={reportableShown(app.shownQuestions, 'daily')}
+                onOpen={app.stayOnDailyDone}
+              />
+            </div>
+            <DailyDone
+              timeLeft={app.timeLeft}
+              streak={app.streak}
+              lastDay={app.streakInfo?.lastPlayedDate || ''}
+              onContinue={() => {
+                app.setChallengeMode('normal');
+                app.setCurrentChallengeIndex(0);
+                app.setView('home');
+              }}
+            />
+          </HubScreen>
         </motion.div>
       ) : app.view === "mushaf" ? (
         <MushafPage
@@ -649,6 +657,17 @@ export const AppRouter: React.FC = () => {
         </motion.div>
       ) : app.view === 'city' ? (
         <CityExplorePage onBack={goToChallenges} />
+      ) : app.challengeMode !== 'daily' && Boolean(app.room?.id) && app.systemSettings.hideGroupChallenge ? (
+        <div className="text-center py-24 px-4 max-w-md mx-auto">
+          <p className="text-slate-500 font-bold mb-4">هذا القسم غير متاح حالياً.</p>
+          <button
+            type="button"
+            onClick={() => app.setView('home')}
+            className="px-6 py-2.5 bg-brand-emerald text-white rounded-xl font-black text-sm cursor-pointer"
+          >
+            العودة للرئيسية
+          </button>
+        </div>
       ) : (
         <ChallengeGamePage
           currentChallenge={app.currentChallenge}
@@ -679,7 +698,6 @@ export const AppRouter: React.FC = () => {
           isComplete={app.isComplete}
           saveScore={app.saveScore}
           score={app.score}
-          setDailyCompleted={app.setDailyCompleted}
           updateStatsAfterWin={app.updateStatsAfterWin}
           setChallengeMode={app.setChallengeMode}
           isRoomLoading={app.isRoomLoading}
@@ -707,7 +725,6 @@ export const AppRouter: React.FC = () => {
           setRoom={app.setRoom}
           playerUsername={app.playerUsername}
           playerName={app.playerName}
-          transcript={app.transcript}
         />
       )}
     </AnimatePresence>

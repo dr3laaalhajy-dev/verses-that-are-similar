@@ -1,9 +1,10 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Gamepad2, Play, Trophy, Star, CheckCircle2, Sun, Moon, Flame, Zap, ArrowLeft,
-  Volume2, VolumeX, BookOpen, Share2, Check, Sparkles, ChevronLeft, Copy
+  Gamepad2, Play, Trophy, Star, CheckCircle2, Sun, Moon, Zap, ArrowLeft,
+  Volume2, VolumeX, BookOpen, Share2, Check, ChevronLeft, Copy
 } from 'lucide-react';
+import { StreakFlame } from '../components/StreakFlame';
 import { View } from '../types/challenges';
 import Dashboard from '../components/Dashboard';
 import { DailyChallengeEmblem, VideoLibraryIcon } from '../components/IslamicChallengeEmblems';
@@ -37,6 +38,7 @@ export interface HomePageProps {
   handleStartDaily: () => void;
   systemSettings: {
     hideIslamicVideos?: boolean;
+    hideGroupChallenge?: boolean;
     [key: string]: any;
   };
   isNativeApp: boolean;
@@ -359,7 +361,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       className="flex flex-col gap-3.5 w-full pt-3 sm:pt-5 pb-28 sm:pb-36 overflow-visible text-[#1c1917] dark:text-regalGold-100"
     >
       {/* Active Running Room Banner */}
-      {activeRunningRoom && (
+      {activeRunningRoom && !systemSettings.hideGroupChallenge && (
         <div className="p-3.5 sm:p-4 rounded-[18px] bg-[#fffbeb] dark:bg-obsidian-900 border-[0.5px] border-[#f59e0b]/40 dark:border-amber-500/35 flex flex-col sm:flex-row items-center justify-between gap-3 text-right">
           <div className="flex items-center gap-3 w-full sm:w-auto">
             <div className="w-[34px] h-[34px] rounded-[10px] bg-[#ffedd5] dark:bg-orange-500/15 text-[#9a3412] dark:text-orange-300 flex items-center justify-center shrink-0">
@@ -725,7 +727,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="px-3.5 py-3 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <span className="w-[34px] h-[34px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
-                <Sparkles className="w-[18px] h-[18px]" aria-hidden="true" />
+                <BookOpen className="w-[18px] h-[18px]" aria-hidden="true" />
               </span>
               <h3 className="text-[15px] font-medium text-[#1c1917] dark:text-regalGold-100">
                 الأذكار والتسبيح السريع
@@ -862,7 +864,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </span>
           <span className="text-[11px] text-[#065f46] dark:text-holyEmerald-400 font-medium hidden sm:inline-flex items-center gap-1">
             <span>{STREAK_DEADLINE_TEXT}</span>
-            <Flame className="w-3.5 h-3.5 text-[#9a3412] dark:text-amber-400" aria-hidden="true" />
+            <StreakFlame className="w-3.5 h-3.5" aria-hidden="true" />
           </span>
         </div>
 
@@ -898,11 +900,11 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="p-3.5 sm:p-4 rounded-[18px] bg-[#fffbeb] dark:bg-obsidian-900 border-[0.5px] border-[#f59e0b]/50 dark:border-regalGold-500 flex flex-col sm:flex-row items-center justify-between gap-3 text-right">
             <div className="flex items-center gap-3 w-full sm:w-auto">
               <div className="w-[34px] h-[34px] rounded-[10px] bg-[#ffedd5] dark:bg-amber-500/20 text-[#9a3412] dark:text-amber-300 flex items-center justify-center shrink-0">
-                <Flame className="w-[18px] h-[18px]" aria-hidden="true" />
+                <StreakFlame className="w-[18px] h-[18px]" aria-hidden="true" />
               </div>
               <div>
                 <span className="inline-block text-[10px] bg-[#fef3c7] dark:bg-amber-500/20 text-[#92400e] dark:text-amber-300 font-medium px-2 py-0.5 rounded-lg">
-                  حتى منتصف الليل بالتوقيت العالمي (UTC): متبقي {streakInfo?.timeLeftFormatted}
+                  ينتهي اليوم عند منتصف الليل بتوقيت مكة: متبقي {streakInfo?.timeLeftFormatted}
                 </span>
                 <h4 className="font-bold text-[#1c1917] dark:text-regalGold-100 text-sm sm:text-[15px] mt-1">
                   شعلتك في خطر! لم تُكمل تحدي اليوم بعد

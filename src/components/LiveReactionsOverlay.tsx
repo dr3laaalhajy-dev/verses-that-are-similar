@@ -70,7 +70,7 @@ export const REACTION_ACTIONS: ReactionActionDef[] = [
     title: 'ما شاء الله تبارك الله',
     textLine1: 'ما شاء الله',
     textLine2: 'تبارك الله',
-    icon: '✨',
+    icon: '🤍',
     color: '#D4AF37',
     badgeBg: 'bg-amber-500/10 text-amber-300 border-amber-400/40 hover:bg-amber-500/20'
   },
@@ -151,7 +151,7 @@ export function getReactionDetails(rawTypeOrEmoji?: string, customLine1?: string
     type: 'royal' as ReactionType,
     textLine1: customLine1 || 'ما شاء الله',
     textLine2: customLine2 || 'تبارك الله',
-    icon: '✨',
+    icon: '🤍',
     color: '#D4AF37'
   };
 }

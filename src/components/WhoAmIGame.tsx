@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { appAlert, appConfirm } from '../lib/appDialog';
 import { supabase } from '../services/supabase';
 import { sendRoomBroadcast } from '../lib/roomChannel';
 import { startRoomResync, ROOM_SAFETY_POLL_MS } from '../lib/roomSync';
@@ -36,6 +37,8 @@ import { motion } from 'framer-motion';
 import { Users } from 'lucide-react';
 import { RoomSettingsMenu, RoomPlayerAvatar, RoomBottomBar } from './room/RoomGameChrome';
 import GroupResultsBoard from './GroupResultsBoard';
+import { QuestionReportButton } from './challenge/QuestionReport';
+import { reportableWhoAmI } from '../lib/questionReports';
 
 const PHASE_SECONDS = 20;
 const TOTAL_SECONDS = 40;
@@ -68,6 +71,8 @@ export interface WhoAmIGameProps {
   onWithdraw?: () => void;
   /** The room's latest reaction (rooms.lastReaction), for the reactions button in the bottom bar. */
   incomingReaction?: any;
+  /** The other players (players.id), for "إبلاغ" on the results. */
+  reportPlayers?: Array<{ id: number; name: string; username: string }>;
 }
 
 export default function WhoAmIGame({
@@ -86,6 +91,7 @@ export default function WhoAmIGame({
   onCancelRoom,
   onWithdraw,
   incomingReaction,
+  reportPlayers,
 }: WhoAmIGameProps) {
   const [rounds, setRounds] = useState<any[]>([]);
   const [answers, setAnswers] = useState<any[]>([]);
@@ -113,6 +119,8 @@ export default function WhoAmIGame({
   const advancingRoundRef = useRef<string | null>(null);
   const finishingRef = useRef<string | null>(null);
   const questionListRef = useRef<string[] | null>(null);
+  /** The questions this device showed, for the report list on the results screen. */
+  const shownQuestionsRef = useRef(new Map<string, any>());
 
   // No automatic withdrawal when the player leaves the screen (owner's decision); the manual
   // withdraw button (onWithdraw) is unchanged.
@@ -286,6 +294,7 @@ export default function WhoAmIGame({
       .single()
       .then(({ data, error }) => {
         if (error) console.error('[WhoAmIGame] Error loading question:', error);
+        if (data?.id && !isRoomCompleted) shownQuestionsRef.current.set(String(data.id), data);
         setQuestion(data);
       });
     setInput('');
@@ -492,7 +501,7 @@ export default function WhoAmIGame({
     const ids = await ensureQuestionList(fresh.room);
     const done = Number(latest?.round_no) || 0;
     if (ids.length === 0 && done === 0) {
-      if (!firstOnly) alert('لا توجد أسئلة متاحة في الفئات المختارة');
+      if (!firstOnly) await appAlert('لا توجد أسئلة متاحة في الفئات المختارة', { tone: 'warning', title: 'لا توجد أسئلة' });
       return false;
     }
     const total = totalRoundsFor(ids, fresh.room?.questionCount ?? totalRounds, totalRounds);
@@ -516,8 +525,14 @@ export default function WhoAmIGame({
   };
 
   /** Last resort for the leader: end the game now. */
-  const endNow = () => {
-    if (window.confirm('إنهاء التحدي الآن وعرض النتائج؟')) finishGame();
+  const endNow = async () => {
+    const confirmed = await appConfirm('إنهاء التحدي الآن وعرض النتائج؟', {
+      title: 'إنهاء التحدي',
+      tone: 'warning',
+      confirmLabel: 'إنهاء التحدي',
+      cancelLabel: 'متابعة اللعب',
+    });
+    if (confirmed) finishGame();
   };
 
   /**
@@ -663,6 +678,7 @@ export default function WhoAmIGame({
           players={scores.map((p) => ({ ...p, correctCount: p.correct }))}
           questionCount={playedRounds || totalForUi}
           isMe={(p: any) => String(p.id) === String(currentUser.id)}
+          headerAction={<QuestionReportButton questions={reportableWhoAmI(rounds, shownQuestionsRef.current)} players={reportPlayers} />}
         >
           {onExit && (
             <div className="flex flex-col items-center gap-3 w-full max-w-md mx-auto">

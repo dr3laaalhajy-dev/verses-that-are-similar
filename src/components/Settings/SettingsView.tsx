@@ -17,7 +17,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Calendar,
-  Sparkles,
+  Award,
   Check,
   X,
   Smartphone,
@@ -26,7 +26,8 @@ import {
   Gem,
   Share2,
   Loader2,
-  LogOut
+  LogOut,
+  RotateCcw
 } from 'lucide-react';
 import {
   APP_RATING_NOTE_MAX,
@@ -35,13 +36,16 @@ import {
 import {
   applyAppRating,
   copyTextToClipboard,
+  DEFAULT_USER_PREFERENCES,
   normalizeUserPreferences,
   RATING_LABELS,
   shouldAcceptIncomingInvite,
   shouldBroadcastPresence,
   shouldShowDailyAyah,
   shouldSendAdhkarNotifications,
+  shouldSendFriendNotifications,
   shouldSendOccasionsNotifications,
+  shouldSendStreakNotifications,
   type FontSizeOption,
   type UserPreferences,
 } from '../../lib/userPreferences';
@@ -56,6 +60,8 @@ import { GuideModal } from '../guide/GuideModal';
 import { AdminAccessScreen, type AdminSignIn } from './AdminAccessScreen';
 import BlockedPlayersPage from './BlockedPlayersPage';
 import MyReportsPage from './MyReportsPage';
+import { fetchMyReports } from '../../lib/playerBlocks';
+import { FontSettingsPage } from './FontSettingsPage';
 import { adminRowSubtitle, canUseSavedAdminToken, readTokenClaims } from '../../lib/adminAccess';
 import {
   SettingsMenu,
@@ -302,6 +308,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
   const [showDeletePass, setShowDeletePass] = useState(false);
   const [showLogoutConfirmModal, setShowLogoutConfirmModal] = useState(false);
+  const [showOfflineConfirmModal, setShowOfflineConfirmModal] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   // Preferences, one-tap copy, install & rate modals
@@ -328,6 +335,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       showUsernameConfirmModal ||
       showDeleteAccountModal ||
       showLogoutConfirmModal ||
+      showOfflineConfirmModal ||
       showInstallModal ||
       showRateModal;
     if (anyModalOpen) {
@@ -341,6 +349,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       if (e.key !== 'Escape') return;
       if (showRateModal) setShowRateModal(false);
       else if (showInstallModal) setShowInstallModal(false);
+      else if (showOfflineConfirmModal) setShowOfflineConfirmModal(false);
       else if (showLogoutConfirmModal && !isLoggingOut) setShowLogoutConfirmModal(false);
       else if (showDeleteAccountModal && !isDeletingAccount) setShowDeleteAccountModal(false);
       else if (showUsernameConfirmModal && !isUpdatingProfile) setShowUsernameConfirmModal(false);
@@ -357,6 +366,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     showUsernameConfirmModal,
     showDeleteAccountModal,
     showLogoutConfirmModal,
+    showOfflineConfirmModal,
     showInstallModal,
     showRateModal,
     isLoggingOut,
@@ -549,7 +559,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         localStorage.removeItem('quran_total_points');
         localStorage.removeItem('quran_cups');
         clearLocalStreak();
-        localStorage.removeItem('quran_daily_completed');
         localStorage.removeItem('quran_daily_mystery_gift');
       }
 
@@ -617,6 +626,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     app.refreshPlayerAdminStatus?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // The dot on "بلاغاتي": read once when the settings open; opening the page clears it.
+  const [unreadReportReply, setUnreadReportReply] = useState(false);
+  useEffect(() => {
+    if (!app?.playerId) return;
+    let alive = true;
+    void fetchMyReports().then((items) => {
+      if (alive && items) setUnreadReportReply(items.some((r) => r.unread));
+    });
+    return () => { alive = false; };
+  }, [app?.playerId]);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (new URLSearchParams(window.location.search).get('page') === 'myReports') {
@@ -743,13 +762,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             darkMode={Boolean(prefs.darkMode)}
             onToggleDarkMode={() => updatePreference({ darkMode: !prefs.darkMode })}
             fontSize={prefs.fontSize}
+            fontFamily={prefs.fontFamily}
+            fontWeight={prefs.fontWeight}
             onChangeFontSize={(size: FontSizeOption) => updatePreference({ fontSize: size })}
             showDailyAyah={shouldShowDailyAyah(prefs)}
             onToggleDailyAyah={() => updatePreference({ showDailyAyah: !shouldShowDailyAyah(prefs) })}
             receiveInvites={shouldAcceptIncomingInvite(prefs)}
             onToggleReceiveInvites={() => updatePreference({ receiveInvites: !shouldAcceptIncomingInvite(prefs) })}
             showOnlineStatus={shouldBroadcastPresence(prefs)}
-            onToggleShowOnlineStatus={() => updatePreference({ showOnlineStatus: !shouldBroadcastPresence(prefs) })}
+            onToggleShowOnlineStatus={() => {
+              if (shouldBroadcastPresence(prefs)) {
+                setShowOfflineConfirmModal(true);
+              } else {
+                updatePreference({ showOnlineStatus: true });
+              }
+            }}
             pushGranted={isPushGranted}
             pushLoading={isPushLoading}
             pushHint={
@@ -760,6 +787,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   ? SETTINGS_PUSH_OFF_HINT
                   : SETTINGS_IPHONE_PUSH_HINT)
             }
+            unreadReportReply={unreadReportReply}
             showAdminRow={hasAdminSession}
             adminRowSub={adminRowSubtitle(adminStatus)}
             installSub={installRowSub}
@@ -807,7 +835,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Reports submitted by this player and admin replies */}
         {page === 'myReports' && (
           <SettingsSubPage page="myReports" onBack={() => openPage('main')} bare>
-            <MyReportsPage />
+            <MyReportsPage onSeen={() => setUnreadReportReply(false)} />
           </SettingsSubPage>
         )}
 
@@ -1054,7 +1082,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="flex-1 min-w-0">
                 <h3 className="font-black text-slate-800 text-[13px] flex items-center gap-1 truncate">
                   <span className="truncate">السيرة النبوية الذهبي</span>
-                  {isSeerahUnlocked && <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+                  {isSeerahUnlocked && <Award className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
                 </h3>
                 <p className="text-[11px] text-slate-500 font-medium mt-0.5 truncate">لأبطال تحدي السيرة النبوية</p>
               </div>
@@ -1212,6 +1240,50 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </SettingsSubPage>
         )}
 
+        {/* Font settings inner page */}
+        {page === 'fontSettings' && (
+          <SettingsSubPage
+            page="fontSettings"
+            onBack={() => openPage('main')}
+            bare
+            headerAction={(() => {
+              const isDefaultFont =
+                prefs.fontFamily === DEFAULT_USER_PREFERENCES.fontFamily &&
+                prefs.fontSize === DEFAULT_USER_PREFERENCES.fontSize &&
+                prefs.fontWeight === DEFAULT_USER_PREFERENCES.fontWeight;
+              return (
+                <button
+                  type="button"
+                  data-font-reset-btn
+                  disabled={isDefaultFont}
+                  onClick={() => {
+                    updatePreference({
+                      fontFamily: DEFAULT_USER_PREFERENCES.fontFamily,
+                      fontSize: DEFAULT_USER_PREFERENCES.fontSize,
+                      fontWeight: DEFAULT_USER_PREFERENCES.fontWeight,
+                    });
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition shrink-0 ${
+                    isDefaultFont
+                      ? 'border-[#e7e0cc] dark:border-zinc-700 bg-[#faf8f2] dark:bg-zinc-900 text-[#a8a29e] dark:text-zinc-500 opacity-60 cursor-default'
+                      : 'border-[#064e3b]/30 bg-[#ecfdf5] dark:bg-emerald-950/40 text-[#064e3b] dark:text-emerald-300 hover:bg-[#d1fae5] dark:hover:bg-emerald-900/50 cursor-pointer'
+                  }`}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>افتراضي</span>
+                </button>
+              );
+            })()}
+          >
+            <FontSettingsPage
+              fontFamily={prefs.fontFamily}
+              fontSize={prefs.fontSize}
+              fontWeight={prefs.fontWeight}
+              onChange={(patch) => updatePreference(patch)}
+            />
+          </SettingsSubPage>
+        )}
+
         {/* Notifications settings inner page */}
         {page === 'notifications' && (
           <SettingsSubPage page="notifications" onBack={() => openPage('main')}>
@@ -1229,8 +1301,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onToggle={handleNotificationsToggle}
               adhkarEnabled={shouldSendAdhkarNotifications(prefs)}
               occasionsEnabled={shouldSendOccasionsNotifications(prefs)}
+              streakEnabled={shouldSendStreakNotifications(prefs)}
+              friendsEnabled={shouldSendFriendNotifications(prefs)}
               onToggleAdhkar={() => updatePreference({ adhkarNotifications: prefs.adhkarNotifications === false })}
               onToggleOccasions={() => updatePreference({ occasionsNotifications: prefs.occasionsNotifications === false })}
+              onToggleStreak={() => updatePreference({ streakNotifications: prefs.streakNotifications === false })}
+              onToggleFriends={() => updatePreference({ friendNotifications: prefs.friendNotifications === false })}
             />
           </SettingsSubPage>
         )}
@@ -1300,6 +1376,70 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className="py-2.5 px-4 bg-[#f5f5f4] hover:bg-[#e7e5e4] dark:bg-zinc-800 dark:hover:bg-zinc-700 text-[#1c1917] dark:text-zinc-200 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer"
                     >
                       إلغاء وتراجع
+                    </button>
+                  </div>
+                </motion.div>
+              </div>
+            )}
+
+            {showOfflineConfirmModal && (
+              <div
+                dir="rtl"
+                data-settings-offline-modal
+                onClick={() => setShowOfflineConfirmModal(false)}
+                className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md overscroll-contain overflow-y-auto"
+              >
+                <motion.div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="settings-offline-modal-title"
+                  initial={{ scale: 0.92, opacity: 0, y: 12 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  exit={{ scale: 0.92, opacity: 0, y: 12 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="bg-white dark:bg-[#181D21] rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl border border-[#e7e0cc] dark:border-zinc-800 text-center relative my-auto max-h-[90dvh] overflow-y-auto overscroll-contain"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setShowOfflineConfirmModal(false)}
+                    aria-label="إغلاق"
+                    className="absolute top-4 left-4 w-8 h-8 rounded-full bg-[#faf8f2] dark:bg-zinc-800 text-[#57534e] dark:text-zinc-300 flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+
+                  <div className="w-12 h-12 bg-[#fef3c7] dark:bg-amber-950/40 rounded-2xl flex items-center justify-center mx-auto mb-3.5 text-[#92400e] dark:text-amber-300 border border-[#fde68a] dark:border-amber-700/40">
+                    <EyeOff className="w-6 h-6" aria-hidden="true" />
+                  </div>
+
+                  <h3 id="settings-offline-modal-title" className="text-base sm:text-lg font-bold text-[#1c1917] dark:text-zinc-100 mb-2">
+                    تفعيل وضع «غير متصل»؟
+                  </h3>
+
+                  <p className="text-xs sm:text-sm text-[#78716c] dark:text-zinc-400 leading-relaxed mb-5">
+                    إذا قمت بإيقاف إظهار حالة متصل الآن، فستظهر للآخرين كأنك غير متصل دائماً حتى لو كنت متصلاً بالفعل، ولن يستطيع أصدقاؤك دعوتك إلى الغرف، كما لن تتمكن من رؤية حالة اتصالهم.
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updatePreference({ showOnlineStatus: false });
+                        setShowOfflineConfirmModal(false);
+                      }}
+                      data-settings-offline-confirm
+                      className="py-2.5 px-4 bg-[#064e3b] hover:bg-[#053e2f] active:scale-[0.99] text-white rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <span>تأكيد</span>
+                    </button>
+                    <button
+                      type="button"
+                      autoFocus
+                      onClick={() => setShowOfflineConfirmModal(false)}
+                      data-settings-offline-cancel
+                      className="py-2.5 px-4 bg-[#f5f5f4] hover:bg-[#e7e5e4] dark:bg-zinc-800 dark:hover:bg-zinc-700 text-[#1c1917] dark:text-zinc-200 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer"
+                    >
+                      إلغاء
                     </button>
                   </div>
                 </motion.div>

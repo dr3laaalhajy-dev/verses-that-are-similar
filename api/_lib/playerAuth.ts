@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
-import { isPlayerTokenRequired, requirePlayer, type SessionDeps } from './playerSession.js';
+import { extractBearerToken, isPlayerTokenRequired, requirePlayer, type SessionDeps } from './playerSession.js';
 
 /**
  * "Who is acting?" for player endpoints, when REQUIRE_PLAYER_TOKEN is on.
@@ -143,6 +143,13 @@ export async function enforcePlayerActor(
   deps?: PlayerAuthDeps
 ): Promise<ActorGate | null> {
   if (!isPlayerTokenRequired(deps?.env)) return { enforced: false };
+
+  // No token at all while enforcement is on: tell the app this refusal comes from the switch,
+  // so a player who signed in before tokens existed is sent to sign in again (and only then).
+  if (!extractBearerToken(req)) {
+    res.status(401).json({ code: 'SESSION_INVALID', tokenRequired: true });
+    return null;
+  }
 
   const session = await requirePlayer(req, res, deps);
   if (!session) return null;

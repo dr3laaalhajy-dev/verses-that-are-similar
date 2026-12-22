@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Sparkles,
+  ListChecks,
   Check,
   Search,
   AlertCircle,
@@ -282,7 +282,7 @@ const CategorySettingsModal: React.FC<CategorySettingsModalProps> = ({
               {catMeta?.icon ? (
                 <img src={catMeta.icon} alt={title} className="w-full h-full object-contain" />
               ) : (
-                <Sparkles className="w-5 h-5 text-amber-600" />
+                <BookOpen className="w-5 h-5 text-amber-600" />
               )}
             </div>
             <div>
@@ -857,7 +857,7 @@ export const IslamicInfoSettingsForm: React.FC<IslamicInfoSettingsFormProps> = (
       {title && (
         <div className="flex items-center gap-3 pb-3 border-b border-slate-150">
           <div className="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
-            <Sparkles className="w-5 h-5" />
+            <BookOpen className="w-5 h-5" />
           </div>
           <div>
             <h3 className="text-base sm:text-lg font-black text-slate-800">{title}</h3>
@@ -963,7 +963,7 @@ export const IslamicInfoSettingsForm: React.FC<IslamicInfoSettingsFormProps> = (
       <div className="p-4 rounded-2xl bg-amber-500/10 border-2 border-amber-300/80 flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <span className="text-xs sm:text-sm font-black text-amber-950 flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-amber-600" />
+            <ListChecks className="w-4 h-4 text-amber-600" />
             <span>إجمالي أسئلة المعلومات الإسلامية:</span>
           </span>
           <span className="text-base sm:text-lg font-black text-amber-900 font-mono">

@@ -1,0 +1,137 @@
+/**
+ * GET /api/admin?action=stats: the numbers of the "الإحصائيات" tab. Read only.
+ *   - Any admin adminAuth accepts (api/admin.ts), as for the reports.
+ *   - Totals only: no player's id, name or username is read or sent, nor who reported a question.
+ *   - Counted by the database (head: true, no rows). Two reads have rows: the best streak (one
+ *     number) and the question reports of the last 30 days (source and id only, grouped here).
+ *   - A section that cannot be read is null, so one missing table does not hide the others.
+ */
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { supabaseAdmin } from './supabaseAdmin.js';
+import { addDays, effectiveStreak, streakDayOf } from './streakDay.js';
+import { questionPlace } from './questionReportRules.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const TOP_QUESTIONS = 10;
+/** Reports read for the top questions: pages of 1000 (the most PostgREST sends), 5 at most. */
+const PAGE = 1000;
+const MAX_PAGES = 5;
+
+/** How many rows of `table` pass the filters. */
+async function countOf(table: string, filters: (q: any) => any = (q) => q): Promise<number> {
+  const { count, error } = await filters(supabaseAdmin.from(table).select('id', { count: 'exact', head: true }));
+  if (error || typeof count !== 'number') throw new Error(table);
+  return count;
+}
+
+async function section<T>(name: string, read: () => Promise<T>): Promise<T | null> {
+  try {
+    return await read();
+  } catch {
+    console.error(`[adminStats] ${name} failed`);
+    return null;
+  }
+}
+
+async function topQuestions(since: string) {
+  const groups = new Map<string, { source: string; questionId: string; count: number }>();
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const { data, error } = await supabaseAdmin
+      .from('question_reports')
+      .select('question_source, question_id')
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(page * PAGE, (page + 1) * PAGE - 1);
+    if (error) throw new Error('question_reports');
+    for (const r of data || []) {
+      const key = `${r.question_source}|${r.question_id}`;
+      const group = groups.get(key);
+      if (group) group.count++;
+      else groups.set(key, { source: String(r.question_source), questionId: String(r.question_id), count: 1 });
+    }
+    if ((data || []).length < PAGE) break;
+  }
+  // Equal counts: the question reported last comes first (the order of the rows).
+  const top = [...groups.values()].sort((a, b) => b.count - a.count).slice(0, TOP_QUESTIONS);
+
+  return Promise.all(top.map(async (q) => {
+    const isStatic = q.source === 'static';
+    const [report, row] = await Promise.all([
+      supabaseAdmin.from('question_reports').select('question_text')
+        .eq('question_source', q.source).eq('question_id', q.questionId)
+        .order('created_at', { ascending: false }).limit(1).maybeSingle(),
+      isStatic ? null : supabaseAdmin.from(q.source).select(q.source === 'challenges' ? '*' : 'id, category')
+        .eq('id', q.source === 'challenges' ? Number(q.questionId) : q.questionId).maybeSingle(),
+    ]);
+    if (report.error || row?.error) throw new Error('question');
+    const question: any = row?.data ?? null;
+    return {
+      ...q,
+      text: String(report.data?.question_text ?? ''),
+      type: q.source === 'challenges' ? question?.type ?? null : null,
+      place: !question ? '' : q.source === 'challenges' ? questionPlace(question) : String(question.category ?? ''),
+      deleted: !isStatic && !question,
+    };
+  }));
+}
+
+export async function handleAdminStats(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'GET') return res.status(405).json({ message: 'Method not allowed' });
+
+  const now = Date.now();
+  const daysAgo = (n: number) => new Date(now - n * DAY_MS).toISOString();
+  const today = streakDayOf(now);
+  const yesterday = addDays(today, -1);
+  // The oldest last day whose streak is still alive: the rule itself says (see STREAK_LAST_UTC_DAY).
+  const before = addDays(yesterday, -1);
+  const aliveSince = effectiveStreak(1, before, today, now) > 0 ? before : yesterday;
+  const streakOf = (n: number) => countOf('players', (q) => q.gte('streak', n).gte('lastStreakDay', aliveSince));
+
+  const [players, daily, streaks, rooms, playerReports, questionReports, reportedQuestions] = await Promise.all([
+    section('players', async () => {
+      const [total, new7, new30] = await Promise.all([
+        countOf('players'),
+        countOf('players', (q) => q.gte('createdAt', daysAgo(7))),
+        countOf('players', (q) => q.gte('createdAt', daysAgo(30))),
+      ]);
+      return { total, new7, new30 };
+    }),
+    section('daily', async () => {
+      // Only the last day is kept: whoever did today's challenge with a streak of 2 or more did yesterday's too.
+      const [doneToday, lastYesterday, bothDays] = await Promise.all([
+        countOf('players', (q) => q.gte('lastStreakDay', today)),
+        countOf('players', (q) => q.eq('lastStreakDay', yesterday)),
+        countOf('players', (q) => q.gte('lastStreakDay', today).gte('streak', 2)),
+      ]);
+      return { today: doneToday, yesterday: lastYesterday + bothDays };
+    }),
+    section('streaks', async () => {
+      const [from3, from7, best] = await Promise.all([
+        streakOf(3),
+        streakOf(7),
+        supabaseAdmin.from('players').select('bestStreak').order('bestStreak', { ascending: false }).limit(1).maybeSingle(),
+      ]);
+      if (best.error) throw new Error('best');
+      return { from3, from7, best: Number((best.data as any)?.bestStreak) || 0 };
+    }),
+    section('rooms', async () => {
+      // Every room is a group challenge; the played ones are those the host started.
+      const [created7, played7] = await Promise.all([
+        countOf('rooms', (q) => q.gte('createdAt', daysAgo(7))),
+        countOf('rooms', (q) => q.gte('createdAt', daysAgo(7)).in('status', ['PLAYING', 'FINISHED'])),
+      ]);
+      return { created7, played7 };
+    }),
+    section('player reports', () => countOf('player_reports', (q) => q.eq('status', 'new'))),
+    section('question reports', () => countOf('question_reports', (q) => q.eq('status', 'new'))),
+    section('top questions', () => topQuestions(daysAgo(30))),
+  ]);
+
+  const stats = { players, daily, streaks, rooms, openReports: { players: playerReports, questions: questionReports }, topQuestions: reportedQuestions };
+  if ([players, daily, streaks, rooms, playerReports, questionReports, reportedQuestions].every((s) => s === null)) {
+    return res.status(500).json({ message: 'تعذر تحميل الإحصائيات' });
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  return res.status(200).json(stats);
+}

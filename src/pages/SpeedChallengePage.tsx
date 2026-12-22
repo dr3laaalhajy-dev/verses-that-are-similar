@@ -35,7 +35,7 @@ export interface SpeedChallengePageProps {
   stopListening: () => void;
   startListening: () => void;
   keywordWordCount: number;
-  wordStates: Record<string, Record<number, 'correct' | 'skipped'>>;
+  wordStates: Record<string, Record<number, 'correct' | 'missed'>>;
   surahInputs: string[];
   setSurahInputs: (inputs: string[]) => void;
   handleSubmitSurah: () => void;

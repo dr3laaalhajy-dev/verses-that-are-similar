@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Trophy,
   RotateCcw,
-  Sparkles,
   CheckCircle2,
   XCircle,
   HelpCircle,
@@ -191,7 +190,7 @@ export const DailyChestChallengePage: React.FC = () => {
           {/* Center: Challenge Badge */}
           <div className="flex flex-col items-center">
             <span className="text-[10px] sm:text-xs font-black px-2.5 py-0.5 rounded-full bg-amber-100/90 dark:bg-amber-950/60 border border-amber-300/60 dark:border-amber-700/50 text-amber-900 dark:text-amber-200 flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+              <Gift className="w-3 h-3 text-amber-600 dark:text-amber-400" />
               <span>تحدي الصندوق اليومي</span>
             </span>
             <h2 className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100 mt-0.5">

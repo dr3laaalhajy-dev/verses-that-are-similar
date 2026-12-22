@@ -16,7 +16,7 @@ const MORNING_ADHKAR_TEMPLATES = [
     body: '«بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ» • من قالها ثلاثاً حين يصبح لم يضره شيء حتى يمسي.'
   },
   {
-    title: '✨ سيد الاستغفار | أذكار الصباح',
+    title: 'سيد الاستغفار | أذكار الصباح',
     body: '«اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَهَ إِلَّا أَنْتَ» • من قالها موقناً بها حين يصبح فمات من يومه دخل الجنة.'
   }
 ];
@@ -28,7 +28,7 @@ const EVENING_ADHKAR_TEMPLATES = [
     body: '«أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ» • أقبل الليل فحصّن نفسك وأهلك بأذكار المساء لتنعم بالسكينة والأمان.'
   },
   {
-    title: '✨ سكينة وطمأنينة | أذكار المساء',
+    title: 'سكينة وطمأنينة | أذكار المساء',
     body: '«أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ» • من قالها ثلاثاً حين يمسي لم يضره مكروه في ليلته.'
   },
   {
@@ -93,6 +93,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       targetUrl: adhkarRoute,
       senderRole: 'SYSTEM_CRON',
       senderName: timePeriodLabel,
+      preferenceCategory: 'adhkar',
       metadata: {
         type: isMorning ? 'MORNING_ADHKAR' : 'EVENING_ADHKAR',
         timePeriod: isMorning ? 'morning' : 'evening',

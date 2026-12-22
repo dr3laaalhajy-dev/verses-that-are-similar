@@ -74,6 +74,9 @@ export interface VerseCardProps {
   isMatched: boolean;
   index: number;
   keywordWordCount: number;
-  wordStates: Record<number, 'correct' | 'skipped'>;
+  /** By the word's index in the verse text (split on spaces). */
+  wordStates: Record<number, 'correct' | 'missed'>;
+  /** The solo challenge look (settings style); rooms leave it out. */
+  solo?: boolean;
 }
 

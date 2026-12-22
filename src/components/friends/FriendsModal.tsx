@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Users, Search, UserPlus, UserCheck, X, Check, Copy, Flame,
-  Trophy, Star, Clock, AlertCircle, Loader2, CheckCircle2, UserX
+  Users, Search, UserPlus, UserCheck, X, Check, Copy,   Trophy, Star, Clock, AlertCircle, Loader2, CheckCircle2, UserX, EyeOff
 } from 'lucide-react';
+import { StreakFlame } from '../StreakFlame';
 import { useApp, toast } from '../../contexts/AppContext';
 import { withoutBlocked } from '../../lib/playerBlocks';
+import { shouldBroadcastPresence } from '../../lib/userPreferences';
 import { friendsRealtimeService } from '../../services/friendsRealtimeService';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 
@@ -32,6 +33,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   isInRoomLobby = false
 }) => {
   const app = useApp();
+  const canSeePresence = shouldBroadcastPresence(app?.librarySettings);
   const [activeTab, setActiveTab] = useState<'friends' | 'requests' | 'search'>('friends');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
@@ -67,7 +69,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
       // Requirement 3: Update local friend state without calling API
       setFriendsList(prev =>
         prev.map(f => {
-          const isOnline = friendsRealtimeService.isPlayerOnline(f);
+          const isOnline = !f.hideOnlineStatus && friendsRealtimeService.isPlayerOnline(f);
           return f.isOnline !== isOnline ? { ...f, isOnline } : f;
         })
       );
@@ -78,10 +80,43 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   }, []);
 
   const isPlayerOnline = (player: any) => {
+    if (!canSeePresence || player?.hideOnlineStatus) return false;
     if (player && typeof player.isOnline === 'boolean') {
       return player.isOnline;
     }
     return friendsRealtimeService.isPlayerOnline(player);
+  };
+
+  const renderPresenceDot = (online: boolean) => {
+    if (!canSeePresence) return null;
+    return (
+      <span
+        data-presence-dot={online ? 'online' : 'offline'}
+        className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-obsidian-900 ${
+          online ? 'bg-emerald-500' : 'bg-[#dc2626] dark:bg-rose-500'
+        }`}
+        title={online ? 'متصل الآن' : 'غير متصل'}
+      />
+    );
+  };
+
+  const renderPresenceBadge = (online: boolean) => {
+    if (!canSeePresence) return null;
+    return online ? (
+      <span
+        data-presence-badge="online"
+        className="text-[10px] font-bold text-[#065f46] bg-[#d1fae5] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 px-1.5 py-0.5 rounded-md"
+      >
+        متصل
+      </span>
+    ) : (
+      <span
+        data-presence-badge="offline"
+        className="text-[10px] font-bold text-[#b91c1c] bg-[#fee2e2] dark:bg-rose-500/15 dark:text-rose-300 px-1.5 py-0.5 rounded-md"
+      >
+        غير متصل
+      </span>
+    );
   };
 
   const currentViewerParam = currentPlayer
@@ -102,7 +137,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
         const data = await res.json();
         const incomingFriends = (data.friends || []).map((f: any) => ({
           ...f,
-          isOnline: friendsRealtimeService.isPlayerOnline(f)
+          isOnline: !f.hideOnlineStatus && friendsRealtimeService.isPlayerOnline(f)
         }));
         setFriendsList(incomingFriends);
         const inc = data.incomingRequests || [];
@@ -349,6 +384,15 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
 
           {/* List Content */}
           <div className="p-3 sm:p-4 overflow-y-auto space-y-2.5 flex-1 min-h-[220px]">
+            {!canSeePresence && activeTab !== 'requests' && (
+              <div
+                data-presence-hidden-banner
+                className="px-3 py-2 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex items-center gap-2 text-[11px] text-[#57534e] dark:text-regalGold-300/85"
+              >
+                <EyeOff className="w-3.5 h-3.5 shrink-0 text-[#92400e] dark:text-amber-300" aria-hidden="true" />
+                <span>أنت في وضع «غير متصل» — حالة اتصال الأصدقاء مخفية عنك، ولن تصلك دعوات الغرف.</span>
+              </div>
+            )}
             {/* 1. Search Results */}
             {searchQuery.trim().length > 0 ? (
               <div>
@@ -378,17 +422,15 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                               <div className="w-10 h-10 rounded-full overflow-hidden bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold text-sm flex items-center justify-center border-[0.5px] border-[#e7e0cc]">
                                 <PlayerAvatar avatarId={player.avatarId} name={player.name} />
                               </div>
-                              <span
-                                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-obsidian-900 ${
-                                  isOnline ? 'bg-emerald-500' : 'bg-[#d6d3d1] dark:bg-obsidian-600'
-                                }`}
-                                title={isOnline ? 'متصل الآن' : 'غير متصل'}
-                              />
+                              {renderPresenceDot(isOnline)}
                             </div>
 
                             <div className="text-right min-w-0">
-                              <div className="font-bold text-xs sm:text-sm text-[#1c1917] dark:text-regalGold-100 truncate">
-                                {player.name}
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-bold text-xs sm:text-sm text-[#1c1917] dark:text-regalGold-100 truncate">
+                                  {player.name}
+                                </span>
+                                {renderPresenceBadge(isOnline)}
                               </div>
                               <div className="flex items-center gap-2 text-[10px] text-[#78716c] dark:text-regalGold-300/75 mt-0.5 flex-wrap">
                                 {player.uniquePlayerId && (
@@ -469,12 +511,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                               <div className="w-10 h-10 rounded-full overflow-hidden bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold text-sm flex items-center justify-center border-[0.5px] border-[#e7e0cc]">
                                 <PlayerAvatar avatarId={friend.avatarId} name={friend.name} />
                               </div>
-                              <span
-                                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-obsidian-900 ${
-                                  isOnline ? 'bg-emerald-500' : 'bg-[#d6d3d1] dark:bg-obsidian-600'
-                                }`}
-                                title={isOnline ? 'متصل الآن' : 'غير متصل'}
-                              />
+                              {renderPresenceDot(isOnline)}
                             </div>
 
                             <div className="text-right min-w-0">
@@ -482,11 +519,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                                 <span className="font-bold text-xs sm:text-sm text-[#1c1917] dark:text-regalGold-100 truncate">
                                   {friend.name}
                                 </span>
-                                {isOnline && (
-                                  <span className="text-[10px] font-bold text-[#065f46] bg-[#d1fae5] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 px-1.5 py-0.5 rounded-md">
-                                    متصل
-                                  </span>
-                                )}
+                                {renderPresenceBadge(isOnline)}
                               </div>
                               <div className="flex items-center gap-2 text-[10px] text-[#78716c] dark:text-regalGold-300/75 mt-0.5 flex-wrap">
                                 {friend.uniquePlayerId && (
@@ -499,7 +532,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                                   <span>{friend.points || 0}</span>
                                 </span>
                                 <span className="inline-flex items-center gap-0.5 tabular-nums">
-                                  <Flame className="w-3 h-3 text-orange-500 fill-orange-500" aria-hidden="true" />
+                                  <StreakFlame className="w-3 h-3" aria-hidden="true" />
                                   <span>{friend.streak || 0}</span>
                                 </span>
                               </div>
@@ -511,15 +544,23 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onInviteFriendToRoom(friend)}
-                                disabled={!isOnline}
-                                title={isOnline ? 'دعوة للغرفة' : 'اللاعب غير متصل حالياً'}
+                                disabled={!canSeePresence || !isOnline}
+                                title={
+                                  !canSeePresence
+                                    ? 'فعّل إظهار حالة متصل الآن من الإعدادات لدعوة الأصدقاء'
+                                    : isOnline
+                                      ? 'دعوة للغرفة'
+                                      : 'اللاعب غير متصل حالياً'
+                                }
                                 className={`px-2.5 py-1.5 rounded-[10px] text-[11px] font-bold transition-colors active:scale-95 ${
-                                  isOnline
-                                    ? 'bg-[#064e3b] hover:bg-[#053e2f] text-white cursor-pointer'
-                                    : 'bg-[#f5f5f4] dark:bg-obsidian-800 text-[#a8a29e] cursor-not-allowed'
+                                  !canSeePresence
+                                    ? 'bg-[#f5f5f4] dark:bg-obsidian-800 text-[#a8a29e] cursor-not-allowed'
+                                    : isOnline
+                                      ? 'bg-[#064e3b] hover:bg-[#053e2f] text-white cursor-pointer'
+                                      : 'bg-[#fee2e2]/80 dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-300 cursor-not-allowed'
                                 }`}
                               >
-                                {isOnline ? 'دعوة للتحدي' : 'غير متصل'}
+                                {!canSeePresence ? 'التواجد مخفي' : isOnline ? 'دعوة للتحدي' : 'غير متصل'}
                               </button>
                             )}
                             <button

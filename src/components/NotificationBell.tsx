@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bell, Check, X, Sparkles, Smartphone, CheckCheck, Clock, User, ChevronLeft, ShieldCheck } from 'lucide-react';
+import { Bell, Check, X, Smartphone, CheckCheck, Clock, User, ChevronLeft, ShieldCheck } from 'lucide-react';
 import { supabase } from '../services/supabase';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { useApp, toast } from '../contexts/AppContext';
@@ -204,7 +204,22 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
         calculateUnread(synchronized, stored);
       };
 
-      // الاستعلام الأساسي لجلب إشعارات المستخدم الحالي (الشخصية) بالإضافة للإشعارات العامة (null)
+      // 1. Primary API: Fetch from server endpoint so per-player read status (notification_reads)
+      // on global broadcasts is merged accurately across devices.
+      try {
+        const apiRes = await fetch(
+          `/api/notifications?receiverId=${encodeURIComponent(targetId)}&includeGlobal=1&limit=30`
+        );
+        if (apiRes.ok) {
+          const apiData = await apiRes.json().catch(() => null);
+          if (apiData && Array.isArray(apiData.notifications)) {
+            applyRows(apiData.notifications);
+            return;
+          }
+        }
+      } catch (_) {}
+
+      // 2. Fallback: direct Supabase read if API endpoint is unreachable
       const { data, error } = await supabase
         .from('notifications')
         .select('*')
@@ -223,20 +238,6 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
           console.warn('[NotificationBell Diagnostic] تعارض في نوع البيانات (receiver_id mismatch).');
         }
       }
-
-      // خطة بديلة عبر نقطة النهاية في الخادم (تتجاوز قيود anon أو اختلاف صيغة المعرّف)
-      try {
-        const apiRes = await fetch(
-          `/api/notifications?receiverId=${encodeURIComponent(targetId)}&includeGlobal=1&limit=30`
-        );
-        if (apiRes.ok) {
-          const apiData = await apiRes.json().catch(() => null);
-          if (apiData && Array.isArray(apiData.notifications)) {
-            applyRows(apiData.notifications);
-            return;
-          }
-        }
-      } catch (_) {}
 
       // خطة حماية طارئة في حال لم يكن العمود receiver_id مضافاً بعد في قاعدة البيانات (خطأ 42703):
       if (error && (error.code === '42703' || error.message?.includes('receiver_id'))) {
@@ -279,19 +280,24 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
     });
     setUnreadCount(prev => Math.max(0, prev - 1));
 
-    // Database update query (Requirement 1)
-    try {
-      if (notificationId && notificationId !== 'undefined') {
-        await supabase
-          .from('notifications')
-          .update({ is_read: true })
-          .eq('id', notificationId);
+    const targetItem = notifications.find(n => n.id === notificationId);
+    const isPersonalRow = Boolean(targetItem?.receiver_id || targetItem?.user_id);
+
+    // Direct personal DB update only (never mutate shared broadcast is_read directly from client)
+    if (isPersonalRow) {
+      try {
+        if (notificationId && notificationId !== 'undefined') {
+          await supabase
+            .from('notifications')
+            .update({ is_read: true })
+            .eq('id', notificationId);
+        }
+      } catch (err) {
+        console.warn('[NotificationBell] Supabase markAsRead error:', err);
       }
-    } catch (err) {
-      console.warn('[NotificationBell] Supabase markAsRead error:', err);
     }
 
-    // Backend fallback
+    // Backend per-player persistence (handles both personal rows and broadcast notification_reads)
     try {
       fetch('/api/notifications?action=mark-read', {
         method: 'POST',
@@ -364,6 +370,20 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
           app.setView('adhkar');
         }
         router.push(target);
+        return;
+      }
+
+      // Friends modal route (/friends, /friends?tab=requests)
+      if (target.includes('/friends') || target.replace(/^\//, '').split('?')[0].split('#')[0] === 'friends') {
+        if (app.setIsFriendsModalOpen) {
+          app.setIsFriendsModalOpen(true);
+        }
+        return;
+      }
+
+      // Streak reminder route (/?streak=1, /streak)
+      if (target.includes('streak=1') || target.includes('/streak')) {
+        if (app.setView) app.setView('home');
         return;
       }
 
@@ -456,16 +476,20 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
       return next;
     });
 
-    // 2. Persist batch update in Supabase database (Requirement 2)
+    // 2. Persist batch update on personal rows only (broadcast reads go through API notification_reads)
+    const personalUnreadIds = notifications
+      .filter(n => isItemUnread(n) && Boolean(n.receiver_id || n.user_id))
+      .map(n => n.id)
+      .filter(id => Boolean(id) && id !== 'undefined' && id !== 'null');
+
     try {
-      if (unreadIds.length > 0) {
+      if (personalUnreadIds.length > 0) {
         await supabase
           .from('notifications')
           .update({ is_read: true })
-          .in('id', unreadIds);
+          .in('id', personalUnreadIds);
       }
 
-      // Safe user_id query validation: ensure defined, not null, and valid UUID syntax
       const currentPlayerId = userId || app?.playerId || app?.uniquePlayerId || app?.playerUsername || app?.playerName;
       if (isValidUuid(currentPlayerId)) {
         await supabase
@@ -499,25 +523,32 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
     if (isOpen && unreadCount > 0) {
       const syncReadToDb = async () => {
         try {
-          const unreadIds = notifications
+          const allUnreadIds = notifications
             .filter(n => isItemUnread(n))
             .map(n => n.id)
             .filter(id => Boolean(id) && id !== 'undefined' && id !== 'null');
 
-          if (unreadIds.length > 0) {
+          const personalUnreadIds = notifications
+            .filter(n => isItemUnread(n) && Boolean(n.receiver_id || n.user_id))
+            .map(n => n.id)
+            .filter(id => Boolean(id) && id !== 'undefined' && id !== 'null');
+
+          if (personalUnreadIds.length > 0) {
             await supabase
               .from('notifications')
               .update({ is_read: true })
-              .in('id', unreadIds);
+              .in('id', personalUnreadIds);
           }
 
-          const currentPlayerId = userId || app?.playerId || app?.uniquePlayerId || app?.playerUsername || app?.playerName;
-          if (isValidUuid(currentPlayerId)) {
-            await supabase
-              .from('notifications')
-              .update({ is_read: true })
-              .eq('user_id', String(currentPlayerId))
-              .eq('is_read', false);
+          if (allUnreadIds.length > 0) {
+            fetch('/api/notifications?action=mark-all-read', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                ids: allUnreadIds,
+                userId: userId || app?.playerId || app?.uniquePlayerId || app?.playerUsername || app?.playerName
+              })
+            }).catch(() => {});
           }
         } catch (_) {}
       };
@@ -726,6 +757,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
         {isOpen && (
           <motion.div
             dir="rtl"
+            data-page-lock
             initial={{ opacity: 0, y: 8, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.98 }}
@@ -812,7 +844,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
               ) : visibleNotifications.length === 0 ? (
                 <div className="py-10 text-center px-4">
                   <div className="w-11 h-11 rounded-[14px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex items-center justify-center mx-auto mb-2.5 text-[#a8a29e]">
-                    <Sparkles className="w-5 h-5" aria-hidden="true" />
+                    <Bell className="w-5 h-5" aria-hidden="true" />
                   </div>
                   <p className="text-xs sm:text-sm font-bold text-[#1c1917] dark:text-regalGold-100">لا توجد تنبيهات حالياً</p>
                   <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/70 mt-1 block">ستصلك أحدث المستجدات والتحديات هنا فور نشرها</span>

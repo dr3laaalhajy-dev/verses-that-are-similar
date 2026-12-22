@@ -1,8 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, GraduationCap, Radio, RotateCcw, Target, Timer } from 'lucide-react';
 import { View } from '../types/challenges';
-import { supabase } from '../services/supabase';
 import { useApp } from '../contexts/AppContext';
 import { router } from '../services/router';
 import { GuideButton } from '../components/guide/GuideModal';
@@ -24,9 +23,9 @@ export interface ChallengesHubPageProps {
   setIsSpeedMode: (isSpeed: boolean) => void;
   systemSettings: {
     hideAudioChallenge?: boolean;
+    hideGroupChallenge?: boolean;
     [key: string]: any;
   };
-  dailyChallenge?: any;
   userId?: string | number | null;
   activeRunningRoom?: any;
   handleResumeActiveRoom?: (room: any) => void;
@@ -40,7 +39,6 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
   dailyCompleted,
   setIsSpeedMode,
   systemSettings,
-  dailyChallenge,
   userId,
   activeRunningRoom,
   handleResumeActiveRoom
@@ -51,6 +49,10 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
   const [queriedActiveRoom, setQueriedActiveRoom] = useState<any | null>(null);
 
   useEffect(() => {
+    if (systemSettings?.hideGroupChallenge) {
+      setQueriedActiveRoom(null);
+      return;
+    }
     let isMounted = true;
     const checkActiveRoom = async () => {
       const activeUser = userId || app?.playerUsername || app?.playerName ||
@@ -80,122 +82,12 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
 
     checkActiveRoom();
     return () => { isMounted = false; };
-  }, [userId, app?.playerUsername, app?.playerName]);
+  }, [userId, app?.playerUsername, app?.playerName, systemSettings?.hideGroupChallenge]);
 
-  const effectiveActiveRoom = activeRunningRoom || app?.activeRunningRoom || queriedActiveRoom;
+  const effectiveActiveRoom = systemSettings?.hideGroupChallenge ? null : (activeRunningRoom || app?.activeRunningRoom || queriedActiveRoom);
   const effectiveResumeRoom = handleResumeActiveRoom || app?.handleResumeActiveRoom;
-  // 1. حالة التحقق من إتمام التحدي اليومي
-  const [isDailyCompleted, setIsDailyCompleted] = useState<boolean>(() => {
-    if (dailyCompleted) return true;
-    try {
-      const today = new Date().toISOString().split('T')[0];
-      return localStorage.getItem('quran_daily_completed') === today;
-    } catch {
-      return false;
-    }
-  });
-
-  // استعلام التحقق من إتمام التحدي من Supabase والتخزين المحلي
-  const checkDailyCompletion = useCallback(async () => {
-    const today = new Date().toISOString().split('T')[0];
-
-    // أ. فحص سريع من الحالة والتخزين المحلي
-    try {
-      if (dailyCompleted || localStorage.getItem('quran_daily_completed') === today) {
-        setIsDailyCompleted(true);
-        // مسح التحدي اليومي غير المكتمل من التخزين إن وُجد
-        const savedIncomplete = localStorage.getItem('quran_incomplete_challenge');
-        if (savedIncomplete) {
-          const parsed = JSON.parse(savedIncomplete);
-          if (parsed.mode === 'daily') {
-            localStorage.removeItem('quran_incomplete_challenge');
-          }
-        }
-        return;
-      }
-    } catch {}
-
-    // ب. التحقق من جدول اللاعبين (players.completedChallengeIds) والتخزين المحلي
-    try {
-      const activeUser = userId || 
-                         localStorage.getItem('quran_player_id') || 
-                         localStorage.getItem('quran_unique_player_id') || 
-                         localStorage.getItem('quran_player_username') || 
-                         localStorage.getItem('quran_player_name');
-
-      if (!activeUser) return;
-
-      const challengeId = dailyChallenge?.id;
-
-      // 1. فحص التخزين المحلي للتحديات المكتملة
-      if (challengeId) {
-        const localCompleted = localStorage.getItem('quran_completed_challenges') || localStorage.getItem('quran_completed_ids');
-        if (localCompleted) {
-          try {
-            const ids = JSON.parse(localCompleted);
-            if (Array.isArray(ids) && ids.includes(challengeId)) {
-              setIsDailyCompleted(true);
-              localStorage.setItem('quran_daily_completed', today);
-              return;
-            }
-          } catch {}
-        }
-      }
-
-      // 2. فحص جدول players لقائمة completedChallengeIds
-      const isNum = !isNaN(Number(activeUser)) && Number(activeUser) > 0;
-      let query = supabase.from('players').select('completedChallengeIds');
-      if (isNum) {
-        query = query.or(`id.eq.${activeUser},uniquePlayerId.eq.${activeUser}`);
-      } else {
-        query = query.or(`uniquePlayerId.eq.${activeUser},username.eq.${activeUser},name.eq.${activeUser}`);
-      }
-
-      const { data: playerData, error: playerErr } = await query.limit(1).maybeSingle();
-
-      if (!playerErr && playerData?.completedChallengeIds && Array.isArray(playerData.completedChallengeIds)) {
-        if (challengeId && playerData.completedChallengeIds.includes(challengeId)) {
-          setIsDailyCompleted(true);
-          localStorage.setItem('quran_daily_completed', today);
-          return;
-        }
-      }
-    } catch (err) {
-      console.error('[ChallengesHubPage] Safe catch verifying daily challenge completion:', err);
-    }
-  }, [dailyCompleted, userId, dailyChallenge]);
-
-  // تحديث الحالة عند تغير الـ Prop
-  useEffect(() => {
-    if (dailyCompleted) {
-      setIsDailyCompleted(true);
-    } else {
-      checkDailyCompletion();
-    }
-  }, [dailyCompleted, checkDailyCompletion]);
-
-  // 3. إعادة جلب البيانات والتحقق عند العودة للشاشة وتركيز النافذة (Revalidation on Focus)
-  useEffect(() => {
-    const handleRevalidate = () => {
-      checkDailyCompletion();
-    };
-
-    window.addEventListener('focus', handleRevalidate);
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        handleRevalidate();
-      }
-    });
-
-    handleRevalidate();
-
-    return () => {
-      window.removeEventListener('focus', handleRevalidate);
-    };
-  }, [checkDailyCompletion]);
-
   // التحقق الشرطي من وجود تحدٍ غير مكتمل قابل للاستئناف
-  const showIncompleteAlert = incompleteChallenge && (!isDailyCompleted || incompleteChallenge.mode !== 'daily');
+  const showIncompleteAlert = incompleteChallenge && (!dailyCompleted || incompleteChallenge.mode !== 'daily');
 
   const resumeActiveRoom = () => {
     const target = effectiveActiveRoom;
@@ -300,9 +192,9 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
           </div>
         )}
 
-        {/* The two main things of the app (the founder may hide the city) */}
+        {/* The two main things of the app (the founder may hide either) */}
         <div className="mt-4 space-y-3">
-          <GroupChallengeCard onOpen={() => setView('group_join')} />
+          {!systemSettings.hideGroupChallenge && <GroupChallengeCard onOpen={() => setView('group_join')} />}
           {!systemSettings.hideCity && <CityCard onOpen={() => setView('city')} />}
         </div>
 

@@ -2,7 +2,7 @@ import { HubBackButton } from '../components/hub/HubList';
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Sparkles, RotateCcw, X, Sun, Moon,
+  LayoutGrid, RotateCcw, X, Sun, Moon,
   Compass, Home, Plane, BookOpen, CheckCircle, ArrowRight,
   Shield, Heart, CloudRain, Utensils, ChevronLeft, Search
 } from 'lucide-react';
@@ -81,7 +81,7 @@ interface AdhkarTab {
 }
 
 const ADHKAR_TABS: AdhkarTab[] = [
-  { id: 'all', label: 'جميع الأذكار', icon: Sparkles },
+  { id: 'all', label: 'جميع الأذكار', icon: LayoutGrid },
   { id: 'daily', label: 'أذكار اليوم', icon: Sun },
   { id: 'prayer', label: 'الصلاة والمساجد', icon: Compass },
   { id: 'protection', label: 'التحصين والأدعية', icon: Shield },

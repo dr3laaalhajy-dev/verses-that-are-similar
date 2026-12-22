@@ -21,6 +21,10 @@
       "schedule": "0 16 * * *"
     },
     {
+      "path": "/api/notifications?job=streak",
+      "schedule": "0 19 * * *"
+    },
+    {
       "path": "/api/notifications?job=cleanup-deleted",
       "schedule": "0 2 * * *"
     }

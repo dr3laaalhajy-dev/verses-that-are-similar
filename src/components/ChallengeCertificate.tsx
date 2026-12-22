@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, Share2, Printer, CheckCircle2, Award, Sparkles, Copy, Check, Edit3, X, Image as ImageIcon } from 'lucide-react';
+import { Download, Share2, Printer, CheckCircle2, Award, Copy, Check, Edit3, X, Image as ImageIcon } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { inlineLegacyColors } from '../utils/html2canvasColors';
 
@@ -403,11 +403,11 @@ export const ChallengeCertificate: React.FC<ChallengeCertificateProps> = ({
           {/* وسام التاج والترويسة المركزية */}
           <div className="relative inline-block mt-0.5 sm:mt-1">
             <div className="flex items-center justify-center gap-2">
-              <Sparkles className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-[#c29631]" />
+              <Award className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-[#c29631]" />
               <h1 className="font-quran text-xl sm:text-3xl md:text-4xl font-bold text-[#c29631] drop-shadow-sm">
                 شَهَادَةُ إِنجَازٍ وَتَفَوُّق
               </h1>
-              <Sparkles className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-[#c29631]" />
+              <Award className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-[#c29631]" />
             </div>
 
             {/* مسافة عمودية كافية لفك الضغط البصري mt-3 sm:mt-4 */}

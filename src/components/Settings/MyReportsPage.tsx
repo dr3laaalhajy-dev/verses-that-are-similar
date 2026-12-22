@@ -1,21 +1,36 @@
 /**
- * Settings -> "بلاغاتي": reports submitted by the current player along with
- * review status and any official reply written by Administration.
+ * Settings -> "بلاغاتي": the reports this player sent, about players and
+ * about questions, with their status and the admins' reply. Opening it marks the replies as read.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Flag, Hash, Loader2, MessageSquareReply, RefreshCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, FileWarning, Flag, Hash, Loader2, MessageSquareReply, RefreshCw } from 'lucide-react';
 import {
   atUsername,
   fetchMyReports,
+  markReportsSeen,
   REPORT_REASON_OPTIONS,
   type MyReportItem,
 } from '../../lib/playerBlocks';
+import { QUESTION_REPORT_REASON_LABELS, isQuranQuestion, quranDisplay } from '../../lib/questionReports';
 
 export const MY_REPORTS_EMPTY_TEXT = 'لم تقم بإرسال أي بلاغات';
 
 const REASON_LABELS: Record<string, string> = Object.fromEntries(
   REPORT_REASON_OPTIONS.map((o) => [o.value, o.label])
 );
+
+type TypeFilter = 'ALL' | 'question' | 'player';
+const TYPE_FILTERS: ReadonlyArray<{ id: TypeFilter; label: string }> = [
+  { id: 'ALL', label: 'الكل' },
+  { id: 'question', label: 'الأسئلة' },
+  { id: 'player', label: 'اللاعبون' },
+];
+const isQuestionReport = (r: MyReportItem) => r.type === 'question';
+
+function reasonLabel(r: MyReportItem): string {
+  const labels: Record<string, string> = isQuestionReport(r) ? QUESTION_REPORT_REASON_LABELS : REASON_LABELS;
+  return labels[r.reason] || r.reason;
+}
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   new: {
@@ -27,7 +42,7 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
     cls: 'bg-[#d1fae5] text-[#065f46] dark:bg-emerald-900/40 dark:text-emerald-300',
   },
   dismissed: {
-    label: 'تم الإغلاق',
+    label: 'رُفض',
     cls: 'bg-[#f5f5f4] text-[#57534e] dark:bg-zinc-800 dark:text-zinc-300',
   },
 };
@@ -50,6 +65,9 @@ export function MyReportsList({
   error: string | null;
   onRefresh?: () => void;
 }) {
+  const [filter, setFilter] = useState<TypeFilter>('ALL');
+  const shown = filter === 'ALL' ? reports : reports.filter((r) => isQuestionReport(r) === (filter === 'question'));
+
   if (loading && reports.length === 0) {
     return (
       <div
@@ -90,13 +108,42 @@ export function MyReportsList({
       {error && (
         <div
           data-my-reports-error
-          className="p-3 rounded-2xl bg-[#fee2e2]/70 dark:bg-rose-950/30 border-[0.5px] border-[#fecaca] dark:border-rose-700/40 text-xs font-medium text-[#b91c1c] dark:text-rose-300"
+          role="alert"
+          className="p-3 rounded-2xl bg-[#fee2e2]/70 dark:bg-rose-950/30 border-[0.5px] border-[#fecaca] dark:border-rose-700/40 text-xs font-medium text-[#b91c1c] dark:text-rose-300 flex items-center gap-2"
         >
-          {error}
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span className="flex-1">{error}</span>
+          {onRefresh && (
+            <button type="button" onClick={onRefresh} disabled={loading} className="font-bold underline cursor-pointer disabled:opacity-50 shrink-0">
+              إعادة المحاولة
+            </button>
+          )}
         </div>
       )}
 
-      {reports.length === 0 ? (
+      {reports.length > 0 && (
+        <div className="flex items-center gap-1.5" role="group" aria-label="نوع البلاغ">
+          {TYPE_FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              data-my-reports-filter={f.id}
+              aria-pressed={filter === f.id}
+              onClick={() => setFilter(f.id)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                filter === f.id
+                  ? 'bg-[#064e3b] dark:bg-emerald-600 text-white'
+                  : 'bg-white dark:bg-[#181D21] border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 text-[#57534e] dark:text-zinc-200'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* After a failed load there may be reports: only the error is shown, not "no reports". */}
+      {reports.length === 0 && error ? null : shown.length === 0 ? (
         <div
           data-my-reports-empty
           className="py-10 px-4 text-center bg-white dark:bg-[#181D21] rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-zinc-800"
@@ -104,14 +151,16 @@ export function MyReportsList({
           <span className="w-11 h-11 rounded-full bg-[#faf8f2] dark:bg-zinc-800 text-[#a8a29e] flex items-center justify-center mx-auto mb-2.5">
             <Flag className="w-5 h-5" />
           </span>
-          <p className="text-sm font-bold text-[#1c1917] dark:text-zinc-100">{MY_REPORTS_EMPTY_TEXT}</p>
+          <p className="text-sm font-bold text-[#1c1917] dark:text-zinc-100">{reports.length === 0 ? MY_REPORTS_EMPTY_TEXT : 'لا توجد بلاغات من هذا النوع'}</p>
           <p className="text-xs text-[#78716c] dark:text-zinc-400 mt-1 max-w-xs mx-auto leading-relaxed">
-            عند إبلاغك عن أي لاعب ستظهر هنا تفاصيل البلاغ ورد الإدارة فور مراجعته.
+            عند إبلاغك عن لاعب أو عن خطأ في سؤال ستظهر هنا تفاصيل البلاغ ورد الإدارة فور مراجعته.
           </p>
         </div>
       ) : (
         <div className="space-y-2.5">
-          {reports.map((r) => {
+          {shown.map((r) => {
+            const isQuestion = isQuestionReport(r);
+            const isQuran = Boolean(r.question?.text && isQuranQuestion(r.question.source, r.question.id));
             const statusInfo = STATUS_BADGE[r.status] || STATUS_BADGE.new;
             const reportedLabel = r.reported
               ? atUsername(r.reported.username) || r.reported.name || 'لاعب'
@@ -124,6 +173,13 @@ export function MyReportsList({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      data-my-report-type={isQuestion ? 'question' : 'player'}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-[#9a3412] dark:text-amber-300 shrink-0"
+                    >
+                      {isQuestion ? <FileWarning className="w-3.5 h-3.5" /> : <Flag className="w-3.5 h-3.5" />}
+                      {isQuestion ? 'سؤال' : 'لاعب'}
+                    </span>
                     {r.reportNumber != null && (
                       <span
                         data-my-report-number={r.reportNumber}
@@ -135,7 +191,7 @@ export function MyReportsList({
                       </span>
                     )}
                     <span className="text-[13px] font-bold text-[#1c1917] dark:text-zinc-100 truncate">
-                      {REASON_LABELS[r.reason] || r.reason}
+                      {reasonLabel(r)}
                     </span>
                   </div>
                   <span className={`text-[11px] px-2.5 py-0.5 rounded-lg font-bold shrink-0 ${statusInfo.cls}`}>
@@ -143,15 +199,25 @@ export function MyReportsList({
                   </span>
                 </div>
 
-                <div className="text-xs text-[#78716c] dark:text-zinc-400 flex flex-wrap items-center gap-1.5">
-                  <span>بلاغ بحق:</span>
-                  <span className="font-bold text-[#1c1917] dark:text-zinc-100" dir="ltr">
-                    {reportedLabel}
-                  </span>
-                  {r.reported?.name && r.reported?.username && (
-                    <span className="text-[#78716c] dark:text-zinc-400">({r.reported.name})</span>
-                  )}
-                </div>
+                {isQuestion ? (
+                  <p
+                    dir="rtl"
+                    data-my-report-question
+                    className={`${isQuran ? 'quran-text text-lg leading-loose' : 'text-sm leading-relaxed'} text-[#1c1917] dark:text-zinc-100 break-words`}
+                  >
+                    {isQuran ? quranDisplay(r.question!.text) : r.question?.text || `سؤال رقم ${r.question?.id || ''}`}
+                  </p>
+                ) : (
+                  <div className="text-xs text-[#78716c] dark:text-zinc-400 flex flex-wrap items-center gap-1.5">
+                    <span>بلاغ بحق:</span>
+                    <span className="font-bold text-[#1c1917] dark:text-zinc-100" dir="ltr">
+                      {reportedLabel}
+                    </span>
+                    {r.reported?.name && r.reported?.username && (
+                      <span className="text-[#78716c] dark:text-zinc-400">({r.reported.name})</span>
+                    )}
+                  </div>
+                )}
 
                 {r.note && (
                   <div className="text-xs text-[#57534e] dark:text-zinc-300 bg-[#faf8f2] dark:bg-zinc-900 border-[0.5px] border-[#efeae0] dark:border-zinc-800 rounded-xl p-2.5 break-words">
@@ -169,11 +235,11 @@ export function MyReportsList({
                       <MessageSquareReply className="w-3.5 h-3.5" />
                       <span>رد الإدارة</span>
                     </div>
-                    <p className="text-xs text-[#064e3b] dark:text-emerald-100 leading-relaxed break-words">
+                    <p className="text-sm font-medium text-[#064e3b] dark:text-emerald-100 leading-relaxed break-words whitespace-pre-line">
                       {r.adminReply}
                     </p>
                     {r.adminRepliedAt && (
-                      <div className="text-[10px] text-[#047857]/75 dark:text-emerald-300/70">
+                      <div className="text-[10px] text-[#047857] dark:text-emerald-300">
                         {formatDate(r.adminRepliedAt)}
                       </div>
                     )}
@@ -193,7 +259,7 @@ export function MyReportsList({
                   </div>
                 )}
 
-                <div className="text-[10px] text-[#a8a29e] dark:text-zinc-500">
+                <div className="text-[11px] text-[#78716c] dark:text-zinc-400">
                   تاريخ الإرسال: {formatDate(r.createdAt)}
                 </div>
               </div>
@@ -205,7 +271,7 @@ export function MyReportsList({
   );
 }
 
-export default function MyReportsPage() {
+export default function MyReportsPage({ onSeen }: { onSeen?: () => void }) {
   const [reports, setReports] = useState<MyReportItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -218,8 +284,12 @@ export default function MyReportsPage() {
       setError('تعذر تحميل بلاغاتك حالياً، حاول مرة أخرى');
     } else {
       setReports(items);
+      // The replies are on the screen now. If this fails, the dot is there again next time.
+      if (items.some((r) => r.unread)) void markReportsSeen().then((r) => { if (r.ok) onSeen?.(); });
     }
     setLoading(false);
+    // onSeen is a setter from the settings screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

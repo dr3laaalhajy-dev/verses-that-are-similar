@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Quote, Copy, Share2, Sparkles, Check, BookOpen, X, RefreshCw } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { Quote, Copy, Share2, Check, BookOpen, X, RefreshCw } from 'lucide-react';
 import { quranData } from '../services/QuranRepository';
 import { normalizeQuranTashkeel } from '../utils/quranUtils';
 import { normalizeArabicText } from '../utils/arabic';
+import { AyahImagePicker } from './AyahImagePicker';
+import { SOLO_CARD, SOLO_MUTED, SOLO_TEXT, SoloSheet, soloHelpClass } from './challenge/soloUi';
 
 interface AyahData {
   text: string;
@@ -46,10 +49,19 @@ const getDailyAyahNumber = (dateStr: string) => {
   return (hash % 6236) + 1;
 };
 
+/** The Android app's WebView can neither share nor download a file without a native plugin. */
+const CAN_SHARE_IMAGE = !Capacitor.isNativePlatform();
+
+const ACTION = `${soloHelpClass(false)} flex-1 md:flex-none justify-center whitespace-nowrap`;
+/** The verse keeps its own font and spacing. */
+const VERSE = 'leading-relaxed text-center !font-quran font-normal !tracking-normal';
+const VERSE_STYLE = { letterSpacing: '0', wordSpacing: 'normal', fontFeatureSettings: '"rlig" 1, "calt" 1' };
+
 const DailyAyah: React.FC = () => {
   const [currentAyah, setCurrentAyah] = useState<AyahData | null>(null);
   const [copied, setCopied] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isOpen, setIsOpen] = useState(() => {
     try {
       const todayKey = getTodayKey();
@@ -61,9 +73,9 @@ const DailyAyah: React.FC = () => {
   const [isTafsirModalOpen, setIsTafsirModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  // Body scroll lock when Tafsir modal is open
+  // Body scroll lock when a window is open
   useEffect(() => {
-    if (isTafsirModalOpen) {
+    if (isTafsirModalOpen || isPickerOpen) {
       document.body.classList.add('overflow-hidden');
     } else {
       document.body.classList.remove('overflow-hidden');
@@ -71,7 +83,7 @@ const DailyAyah: React.FC = () => {
     return () => {
       document.body.classList.remove('overflow-hidden');
     };
-  }, [isTafsirModalOpen]);
+  }, [isTafsirModalOpen, isPickerOpen]);
 
   const fetchAyah = async (ayahNumber: number, saveToStorage = true) => {
     try {
@@ -182,145 +194,100 @@ const DailyAyah: React.FC = () => {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleShare = async () => {
-    if (!currentAyah) return;
-    const surahTitle = cleanSurahTitle(currentAyah.surah, currentAyah.surahNumber);
-    const shareText = `"${currentAyah.text}"\n${surahTitle} - آية ${currentAyah.number}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'آية اليوم',
-          text: shareText,
-          url: window.location.href,
-        });
-      } catch (err) {
-        handleCopy();
-      }
-    } else {
-      handleCopy();
-    }
-  };
-
   if (loading) return null;
   if (!currentAyah) return null;
 
+  const reference = `${cleanSurahTitle(currentAyah.surah, currentAyah.surahNumber)} • آية ${currentAyah.number}`;
+
   return (
     <>
-      <div className="sticky top-[52px] sm:top-[60px] md:top-[56px] z-30 w-full max-w-5xl mx-auto px-3 sm:px-6 py-2 pointer-events-none">
+      <div data-refresh-hides className="sticky top-[52px] sm:top-[60px] md:top-[56px] z-30 w-full max-w-5xl mx-auto px-3 sm:px-6 py-2 pointer-events-none" dir="rtl">
         <AnimatePresence>
           {isOpen ? (
             <motion.div
               key="expanded"
-              initial={{ opacity: 0, y: -12, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -12, scale: 0.97 }}
-              className="pointer-events-auto relative group w-full"
+              initial={{ opacity: 0, y: -12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              data-daily-ayah
+              className={`pointer-events-auto w-full p-3.5 shadow-lg flex flex-col gap-3 ${SOLO_CARD}`}
             >
-              <div className="relative glass p-3.5 md:p-3.5 md:px-7 rounded-[2rem] md:rounded-full border border-slate-200/80 shadow-xl flex flex-col md:flex-row items-center gap-3 md:gap-6 bg-white/95 backdrop-blur-2xl transition-all duration-500">
-
-                {/* Mobile Section: Label & Close Icon */}
-                <div className="flex items-center justify-between w-full md:w-auto md:border-r border-slate-100 md:pr-6 md:shrink-0 pb-2 md:pb-0 border-b md:border-b-0">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 md:w-9 md:h-9 bg-emerald-50 text-emerald-700 rounded-lg md:rounded-xl flex items-center justify-center shadow-inner">
-                      <Quote className="w-4 h-4 md:w-4.5 md:h-4.5" />
-                    </div>
-                    <div className="flex flex-col items-start leading-none">
-                      <span className="text-[10px] md:text-[11px] font-black uppercase tracking-[0.1em] text-emerald-800">آية اليوم</span>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={handleHide}
-                    className="md:hidden p-1.5 text-slate-400 hover:text-red-500 transition-all rounded-lg hover:bg-slate-100"
-                    title="إخفاء لهذا اليوم"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+              <div className="flex items-center gap-3">
+                <span aria-hidden="true" className="w-[34px] h-[34px] rounded-[10px] flex items-center justify-center shrink-0 bg-[#d1fae5] text-[#065f46] dark:bg-obsidian-800 dark:text-emerald-300">
+                  <Quote className="w-[18px] h-[18px]" />
+                </span>
+                <div className="flex-1 min-w-0">
+                  <b className={`block text-[15px] font-medium ${SOLO_TEXT}`}>آية اليوم</b>
+                  <span className={`block text-xs mt-0.5 ${SOLO_MUTED}`}>{reference}</span>
                 </div>
+                <button
+                  type="button"
+                  onClick={handleHide}
+                  aria-label="إخفاء لهذا اليوم"
+                  title="إخفاء لهذا اليوم"
+                  className="w-8 h-8 rounded-full bg-[#faf8f2] hover:bg-[#f5f5f4] dark:bg-obsidian-850 dark:hover:bg-obsidian-800 text-[#78716c] dark:text-regalGold-300/75 flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-all"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-                {/* Content: The Ayah Text */}
-                <div className="flex-1 min-w-0 py-1 md:py-0 w-full md:w-auto text-center md:text-right">
-                  <AnimatePresence mode="wait">
-                    <motion.h2
-                      key={currentAyah.text}
-                      initial={{ opacity: 0, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.2 }}
-                      className="!text-lg md:!text-xl lg:!text-2xl text-slate-800 leading-relaxed text-center !font-quran font-normal !tracking-normal"
-                      dir="rtl"
-                      style={{ letterSpacing: '0', wordSpacing: 'normal', fontFeatureSettings: '"rlig" 1, "calt" 1' }}
-                    >
-                      {currentAyah.text}
-                    </motion.h2>
-                  </AnimatePresence>
-                  <div className="mt-1 flex items-center justify-center md:justify-start gap-1.5">
-                    <span className="!text-[10px] md:!text-xs font-bold text-slate-600 bg-slate-100 border border-slate-200/60 px-2.5 py-0.5 rounded-full" dir="rtl">
-                      {cleanSurahTitle(currentAyah.surah, currentAyah.surahNumber)} • آية {currentAyah.number}
-                    </span>
-                  </div>
-                </div>
+              <AnimatePresence mode="wait">
+                <motion.h2
+                  key={currentAyah.text}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.2 }}
+                  className={`!text-lg md:!text-xl lg:!text-2xl ${SOLO_TEXT} ${VERSE}`}
+                  style={VERSE_STYLE}
+                >
+                  {currentAyah.text}
+                </motion.h2>
+              </AnimatePresence>
 
-                {/* Actions Section */}
-                <div className="flex items-center justify-center gap-1.5 sm:gap-2 md:border-l border-slate-100 md:pl-6 shrink-0 w-full md:w-auto pt-2.5 md:pt-0 border-t md:border-t-0 flex-wrap">
+              <div className="flex items-center justify-center gap-1.5 sm:gap-2">
+                <button type="button" onClick={() => setIsTafsirModalOpen(true)} className={ACTION}>
+                  <BookOpen className="w-4 h-4" aria-hidden="true" />
+                  <span>التفسير</span>
+                </button>
+                <button type="button" onClick={handleNextAyah} disabled={isRefreshing} title="إظهار آية أخرى" className={ACTION}>
+                  <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+                  <span>آية أخرى</span>
+                </button>
+                <button type="button" onClick={handleCopy} className={ACTION}>
+                  {copied
+                    ? <Check className="w-4 h-4 text-[#065f46] dark:text-emerald-300" aria-hidden="true" />
+                    : <Copy className="w-4 h-4" aria-hidden="true" />}
+                  <span>نسخ</span>
+                </button>
+                {CAN_SHARE_IMAGE && (
                   <button
-                    onClick={() => setIsTafsirModalOpen(true)}
-                    className="flex items-center gap-1.5 px-3 md:px-3.5 py-1.5 md:py-2 bg-emerald-50 text-emerald-700 rounded-xl font-black text-xs hover:bg-emerald-100 transition-all shadow-sm"
-                  >
-                    <BookOpen className="w-4 h-4 text-emerald-600" />
-                    <span>التفسير</span>
-                  </button>
-
-                  <button
-                    onClick={handleNextAyah}
+                    type="button"
+                    onClick={() => setIsPickerOpen(true)}
                     disabled={isRefreshing}
-                    className="flex items-center gap-1.5 px-3 md:px-3.5 py-1.5 md:py-2 bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200/60 rounded-xl font-black text-xs transition-all shadow-sm active:scale-95 disabled:opacity-60"
-                    title="إظهار آية أخرى"
+                    aria-label="مشاركة كصورة"
+                    title="مشاركة كصورة"
+                    className="h-9 px-2 md:px-3 flex-1 md:flex-none justify-center whitespace-nowrap rounded-xl text-xs font-medium flex items-center gap-1.5 bg-[#064e3b] hover:bg-[#065f46] text-white active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 text-amber-600 ${isRefreshing ? 'animate-spin' : ''}`} />
-                    <span>آية أخرى</span>
+                    <Share2 className="w-4 h-4" aria-hidden="true" />
+                    <span>مشاركة</span>
                   </button>
-
-                  <button
-                    onClick={handleCopy}
-                    className="p-1.5 md:p-2 bg-white border border-slate-200/70 text-slate-600 rounded-xl hover:bg-emerald-50 transition-all shadow-sm"
-                    title="نسخ"
-                  >
-                    {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                  </button>
-
-                  <button
-                    onClick={handleShare}
-                    className="p-1.5 md:p-2 bg-emerald-600 text-white rounded-xl shadow-md shadow-emerald-200 hover:bg-emerald-700 transition-all"
-                    title="مشاركة"
-                  >
-                    <Share2 className="w-4 h-4" />
-                  </button>
-
-                  <div className="hidden md:block w-px h-5 bg-slate-200 mx-1" />
-
-                  <button
-                    onClick={handleHide}
-                    className="hidden md:block px-2.5 py-1.5 text-xs font-bold text-slate-400 hover:text-red-500 rounded-lg transition-all"
-                    title="إخفاء لهذا اليوم"
-                  >
-                    إخفاء
-                  </button>
-                </div>
+                )}
               </div>
             </motion.div>
           ) : (
             <div className="flex justify-start pointer-events-auto">
               <motion.button
                 key="minimized"
+                type="button"
                 initial={{ opacity: 0, scale: 0.85 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.85 }}
                 onClick={() => setIsOpen(true)}
-                className="flex items-center gap-2 px-3 py-1.5 bg-emerald-700/95 text-white rounded-xl shadow-xl shadow-emerald-950/20 hover:bg-emerald-800 active:scale-95 transition-all text-xs font-bold group border border-white/20"
+                className={`h-9 px-3 rounded-xl border-[0.5px] text-xs font-medium flex items-center gap-1.5 shadow-md cursor-pointer active:scale-95 transition-all bg-white dark:bg-obsidian-900 border-[#e7e0cc] dark:border-regalGold-500/20 ${SOLO_TEXT}`}
                 title="عرض آية اليوم"
               >
-                <Quote className="w-3.5 h-3.5 text-emerald-200" />
+                <Quote className="w-4 h-4 text-[#065f46] dark:text-emerald-300" aria-hidden="true" />
                 <span>آية اليوم</span>
               </motion.button>
             </div>
@@ -328,70 +295,26 @@ const DailyAyah: React.FC = () => {
         </AnimatePresence>
       </div>
 
-      {/* Tafsir Modal */}
-      <AnimatePresence>
-        {isTafsirModalOpen && (
-          <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 md:p-6 bg-slate-900/60 backdrop-blur-xl">
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              className="bg-white rounded-[2rem] md:rounded-[3.5rem] p-6 md:p-10 max-w-2xl w-full shadow-2xl relative overflow-hidden text-center islamic-watermark border border-emerald-100 max-h-[90vh] overflow-y-auto"
-            >
-              <div className="relative z-10">
-                <button
-                  onClick={() => setIsTafsirModalOpen(false)}
-                  className="absolute top-0 left-0 p-2 md:p-3 text-slate-400 hover:text-red-500 transition-colors"
-                >
-                  <X className="w-6 h-6 md:w-8 md:h-8" />
-                </button>
+      {isPickerOpen && (
+        <AyahImagePicker
+          ayah={{
+            text: currentAyah.text,
+            surahTitle: cleanSurahTitle(currentAyah.surah, currentAyah.surahNumber),
+            number: currentAyah.number,
+          }}
+          onClose={() => setIsPickerOpen(false)}
+        />
+      )}
 
-                <div className="w-12 h-12 md:w-16 md:h-16 bg-emerald-50 rounded-xl md:rounded-2xl flex items-center justify-center mx-auto mb-6 md:mb-8 text-emerald-600">
-                  <BookOpen className="w-6 h-6 md:w-8 md:h-8" />
-                </div>
-
-                <h2 className="text-2xl md:text-3xl font-black text-brand-emerald mb-4">تفسير السعدي</h2>
-                <div className="h-1 w-16 md:w-20 bg-emerald-100 rounded-full mx-auto mb-6 md:mb-8" />
-
-                <div className="max-h-[50vh] md:max-h-[60vh] overflow-y-auto px-2 md:px-4 custom-scrollbar">
-                  {/* قسم الآية العلوية */}
-                  <div className="text-center mb-6">
-                    <p
-                      className="!text-2xl md:!text-3xl text-slate-800 leading-relaxed !font-quran font-normal !tracking-normal"
-                      dir="rtl"
-                      style={{ letterSpacing: '0', wordSpacing: 'normal', fontFeatureSettings: '"rlig" 1, "calt" 1' }}
-                    >
-                      {currentAyah.text}
-                    </p>
-                    <p className="text-sm font-bold text-emerald-600 mt-4" dir="rtl">
-                      [{cleanSurahTitle(currentAyah.surah, currentAyah.surahNumber)} • {currentAyah.number}]
-                    </p>
-                  </div>
-
-                  {/* قسم التفسير السفلي - التفسير الميسر */}
-                  <div className="mt-6 p-5 bg-slate-50 rounded-xl border-r-4 border-emerald-500 text-right">
-                    <p className="text-xs font-bold text-slate-500 mb-2">التفسير (الميسر):</p>
-                    <p
-                      className="text-lg md:text-xl text-slate-700 leading-relaxed !font-quran font-normal !tracking-normal"
-                      dir="rtl"
-                      style={{ letterSpacing: '0', wordSpacing: 'normal', fontFeatureSettings: '"rlig" 1, "calt" 1' }}
-                    >
-                      {currentAyah.tafsir}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => setIsTafsirModalOpen(false)}
-                  className="mt-6 md:mt-10 w-full py-4 md:py-5 bg-emerald-600 text-white rounded-xl md:rounded-2xl font-black text-md md:text-lg hover:bg-emerald-700 transition-all shadow-xl shadow-emerald-200"
-                >
-                  حسناً، فهمت
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {isTafsirModalOpen && (
+        <SoloSheet title="التفسير الميسر" icon={<BookOpen className="w-[18px] h-[18px]" />} onClose={() => setIsTafsirModalOpen(false)}>
+          <p className={`!text-xl md:!text-2xl mt-3 ${SOLO_TEXT} ${VERSE}`} style={VERSE_STYLE}>{currentAyah.text}</p>
+          <p className={`text-xs text-center mt-2 ${SOLO_MUTED}`}>{reference}</p>
+          <p className={`mt-4 p-3.5 rounded-2xl border-[0.5px] text-base leading-relaxed bg-[#faf8f2] border-[#e7e0cc] dark:bg-obsidian-850 dark:border-regalGold-500/20 ${SOLO_TEXT}`}>
+            {currentAyah.tafsir}
+          </p>
+        </SoloSheet>
+      )}
     </>
   );
 };

@@ -119,10 +119,9 @@ describe('the room challenge keeps its look (shared pieces, same output)', () =>
     assert.match(out, /bg-slate-800 text-slate-500 opacity-60/);
   });
 
-  // Plus avatarId (preset profile picture), the only new prop.
-  test('ChallengeGamePage passes the same values it computed before', () => {
-    assert.match(CHALLENGE, /<RoomPlayerAvatar\s+key=\{pId\}\s+name=\{p\.name \|\| p\.username\}\s+avatarId=\{p\.avatarId\}\s+isMe=\{isMe\}\s+isWithdrawn=\{isWithdrawn\}\s+hasAns=\{hasAns\}\s+isAnsCorrect=\{isAnsCorrect\}\s+isAway=\{isAway\}\s+\/>/);
-    assert.doesNotMatch(CHALLENGE, /resultHidden/);
+  // Plus avatarId (preset profile picture) and resultHidden during SYNC QUESTION phase (revealed in RoundRevealCard).
+  test('ChallengeGamePage keeps its avatar values and hides results only before reveal', () => {
+    assert.match(CHALLENGE, /<RoomPlayerAvatar\s+key=\{pId\}\s+name=\{p\.name \|\| p\.username\}\s+avatarId=\{p\.avatarId\}\s+isMe=\{isMe\}\s+isWithdrawn=\{isWithdrawn\}\s+hasAns=\{hasAns\}\s+isAnsCorrect=\{isAnsCorrect\}\s+isAway=\{isAway\}\s+resultHidden=\{usesRevealMode && !isSyncRevealPhase\}\s+\/>/);
     assert.match(CHALLENGE, /<RoomBottomBar\s+roomId=\{room\.id\}\s+playerId=\{playerUsername \|\| playerName \|\| undefined\}/);
     assert.doesNotMatch(CHALLENGE, /isSettingsMenuOpen/);
   });

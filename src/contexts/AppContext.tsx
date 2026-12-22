@@ -13,7 +13,9 @@ import { createSerialQueue, isQuestionTimeUp, postWithRetry, startRoomResync, RO
 import { clearPlayerSession, hasPlayerToken, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
 import { NOT_ADMIN, clearStoredAdminSession, fetchPlayerAdminStatus, isPlayerAdminToken, readTokenClaims, type PlayerAdminStatus } from '../lib/adminAccess';
 import { ADMIN_SESSION_ENDED_MESSAGE, installAdminSessionGuard } from '../lib/adminSessionGuard';
+import { NO_SHOWN_QUESTIONS, recordShown, shownSession, type ShownQuestions } from '../lib/questionReports';
 import { fetchBlockedPlayers, isInviteFromBlocked, type BlockedPlayer } from '../lib/playerBlocks';
+import { refuseInviteDuringDnd } from '../lib/inviteDnd';
 import { clearLocalStorageKeepingLoginDevice, loginDeviceField } from '../lib/loginDevice';
 import { loginRetryUntil as retryUntilFromAnswer } from '../lib/loginCountdown';
 import { whatsNewViewKey, type WhatsNewAlbum } from '../components/WhatsNewModal';
@@ -23,10 +25,16 @@ import {
   shouldAcceptIncomingInvite,
   shouldBroadcastPresence,
   shouldSendAdhkarNotifications,
+  shouldSendFriendNotifications,
   shouldSendOccasionsNotifications,
+  shouldSendStreakNotifications,
   type UserPreferences,
 } from '../lib/userPreferences';
-import { syncScheduledIslamicNotifications } from '../services/adhkarNotificationService';
+import {
+  cancelStreakReminderNotification,
+  scheduleStreakReminderNotification,
+  syncScheduledIslamicNotifications,
+} from '../services/adhkarNotificationService';
 import { quranData } from '../services/QuranRepository';
 import { HADITHS, Hadith } from '../services/HadithRepository';
 import {
@@ -93,8 +101,10 @@ export interface ModularRoomSettings {
 import { getPageNumber, juzStartPages, surahStartPages } from '../services/PageRepository';
 import { adhkarData, Dhikr, resolveAdhkarCategoryId } from '../services/AdhkarRepository';
 import { router } from '../services/router';
-import { normalizeArabicText, normalizeSurahName, getSimilarity, convertArabicNumbersToEnglish } from '../utils/arabic';
+import { normalizeArabicText, normalizeSurahName, convertArabicNumbersToEnglish } from '../utils/arabic';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
+import { VoiceRound, type VoiceWordStates } from '../lib/voiceMatcher';
+import { devVoiceLogger } from '../lib/voiceDevLog';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../services/supabase';
 import { joinRoomChannel, sendRoomBroadcast } from '../lib/roomChannel';
@@ -106,13 +116,14 @@ import { islamicCategoriesList } from '../data/islamicCategories';
 import {
   calculateStreakInfo,
   StreakInfo,
-  getTodayLocalDateStr,
+  dailySent, getTodayStreakDay, hasUnsentDaily, timeToNextStreakDay,
   readLocalStreak,
-  saveServerStreak,
+  saveRestoredDays, saveServerStreak,
   applyLocalDailyActivity,
   clearLocalStreak,
 } from '../utils/streakManager';
 import { withStreakColumnsFallback } from '../utils/streakDay';
+import { syncServerTime } from '../lib/serverClock';
 import { LeaderboardUser, compareLeaderboardUsers, calculateHiddenRankingScore } from '../utils/leaderboardRanking';
 import { generateCompletionChallenges, generateSurahChallenges } from '../services/challengeGenerator';
 import { defaultChallenges } from '../data/defaultChallenges';
@@ -136,6 +147,7 @@ import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQ
 import { fetchPlayerAvatarId } from '../lib/playerAvatar';
 import { isRoomId, saveRoomCodeFromLocation, takePendingRoomCode } from '../lib/roomLink';
 import { isValidAvatarId } from '../../api/_lib/avatars';
+import { isRevealPhaseActive } from '../../api/_lib/roundReveal';
 import { achievementStyles } from "../constants/appConstants";
 import {
   getDailyChallengeConfigForDate,
@@ -230,10 +242,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const isPoppingRef = useRef(false);
+  const hideGroupChallengeRef = useRef<boolean>((() => {
+    try {
+      const saved = localStorage.getItem('cached_system_settings');
+      return saved ? Boolean(JSON.parse(saved)?.hideGroupChallenge) : false;
+    } catch {
+      return false;
+    }
+  })());
+  const GROUP_ONLY_VIEWS: ReadonlySet<View> = new Set(['group_menu', 'group_waiting', 'group_game', 'group_create', 'group_join']);
 
   const setView = useCallback((next: View | ((prev: View) => View), pushToHistory = true) => {
     setViewState(prev => {
-      const nextView = typeof next === 'function' ? next(prev) : next;
+      const rawNextView = typeof next === 'function' ? next(prev) : next;
+      const nextView: View = (hideGroupChallengeRef.current && GROUP_ONLY_VIEWS.has(rawNextView))
+        ? 'challenges'
+        : rawNextView;
       if (nextView === prev) return prev;
 
       // The group results screen needs a room. Late realtime events / responses from a room the
@@ -469,28 +493,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     hideSurahChallenge: boolean;
     hideIslamicVideos: boolean;
     hideCity: boolean;
+    hideGroupChallenge: boolean;
   }>(() => {
     try {
       const saved = localStorage.getItem('cached_system_settings');
       if (saved) {
         const parsed = JSON.parse(saved);
         return {
-          hideAudioChallenge: parsed.hideAudioChallenge !== undefined ? !!parsed.hideAudioChallenge : true,
+          hideAudioChallenge: !!parsed.hideAudioChallenge,
           hideCompletionChallenge: !!parsed.hideCompletionChallenge,
           hideSurahChallenge: !!parsed.hideSurahChallenge,
           hideIslamicVideos: !!parsed.hideIslamicVideos,
-          hideCity: !!parsed.hideCity
+          hideCity: !!parsed.hideCity,
+          hideGroupChallenge: !!parsed.hideGroupChallenge
         };
       }
     } catch { }
     return {
-      hideAudioChallenge: true, // Hidden by founder default
+      hideAudioChallenge: false, // Visible until the founder hides it (admin dashboard)
       hideCompletionChallenge: false,
       hideSurahChallenge: false,
       hideIslamicVideos: false,
-      hideCity: false
+      hideCity: false,
+      hideGroupChallenge: false
     };
   });
+  hideGroupChallengeRef.current = Boolean(systemSettings.hideGroupChallenge);
 
   const fetchSettings = useCallback(async () => {
     try {
@@ -502,12 +530,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           hideCompletionChallenge: !!data.hideCompletionChallenge,
           hideSurahChallenge: !!data.hideSurahChallenge,
           hideIslamicVideos: !!data.hideIslamicVideos,
-          hideCity: !!data.hideCity
+          hideCity: !!data.hideCity,
+          hideGroupChallenge: !!data.hideGroupChallenge
         };
+        hideGroupChallengeRef.current = newSettings.hideGroupChallenge;
         setSystemSettings(newSettings);
         try {
           localStorage.setItem('cached_system_settings', JSON.stringify(newSettings));
         } catch { }
+        return newSettings;
       }
     } catch (e) {
       console.warn('Failed to fetch settings (offline fallback active):', e);
@@ -1786,6 +1817,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const handleStartSkillsSession = async (count: number, chosenJuzs?: number[], chosenSurahs?: string[]) => {
+    // The founder may have hidden audio since the app opened: the effect on hideAudioChallenge
+    // then shows the message and goes back to the challenges.
+    if (skillsType === 'audio' && (await fetchSettings())?.hideAudioChallenge) return;
     setQuestionsCount(count);
     setSessionCorrect(0);
     setSessionScore(0);
@@ -1871,6 +1905,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               pool.push({
                 ...c,
                 id: c.id >= 10000 ? c.id : 50000 + c.id,
+                dbId: c.dbId ?? c.id,
                 type: 'SURAH',
                 correctText: JSON.stringify(surahs),
                 verses: c.verses
@@ -1967,6 +2002,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const gen = generateCompletionChallenges(count, { surahs: chosenSurahs });
               const mappedGen = gen.map((g, idx) => ({
                 id: 98000 + idx,
+                sourceKey: g.sourceKey,
                 type: 'COMPLETION',
                 keyword: g.prompt,
                 verseText: g.prompt,
@@ -1999,6 +2035,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               const gen = generateCompletionChallenges(count, { juzs: chosenJuzs });
               const mappedGen = gen.map((g, idx) => ({
                 id: 97000 + idx,
+                sourceKey: g.sourceKey,
                 type: 'COMPLETION',
                 keyword: g.prompt,
                 verseText: g.prompt,
@@ -2043,6 +2080,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const lastSyncedNotifPrefsRef = useRef<string>('');
+
   useEffect(() => {
     const normalized = normalizeUserPreferences(librarySettings);
     receiveInvitesRef.current = shouldAcceptIncomingInvite(normalized);
@@ -2053,13 +2092,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     applyDocumentPreferences(normalized);
 
     const pushDisabled = typeof window !== 'undefined' && localStorage.getItem('quran_notifications_disabled') === 'true';
+    const overallEnabled = !pushDisabled && normalized.notificationsEnabled !== false;
+    const adhkarEnabled = shouldSendAdhkarNotifications(normalized);
+    const occasionsEnabled = shouldSendOccasionsNotifications(normalized);
+    const streakEnabled = shouldSendStreakNotifications(normalized);
+    const friendsEnabled = shouldSendFriendNotifications(normalized);
+    const presenceEnabled = shouldBroadcastPresence(normalized);
+
     void syncScheduledIslamicNotifications({
-      enabled: !pushDisabled && normalized.notificationsEnabled !== false,
-      adhkarEnabled: shouldSendAdhkarNotifications(normalized),
-      occasionsEnabled: shouldSendOccasionsNotifications(normalized),
+      enabled: overallEnabled,
+      adhkarEnabled,
+      occasionsEnabled,
       occasions: upcomingOccasions,
     });
-  }, [librarySettings, upcomingOccasions]);
+
+    if (playerId) {
+      const syncKey = `${String(playerId)}:${overallEnabled}:${adhkarEnabled}:${occasionsEnabled}:${streakEnabled}:${friendsEnabled}:${presenceEnabled}`;
+      if (lastSyncedNotifPrefsRef.current !== syncKey) {
+        lastSyncedNotifPrefsRef.current = syncKey;
+        fetch('/api/notifications?action=sync-preferences', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            playerId,
+            notificationsEnabled: overallEnabled,
+            adhkarNotifications: adhkarEnabled,
+            occasionsNotifications: occasionsEnabled,
+            streakNotifications: streakEnabled,
+            friendNotifications: friendsEnabled,
+            showOnlineStatus: presenceEnabled,
+          }),
+        }).catch(() => {});
+      }
+    }
+  }, [librarySettings, upcomingOccasions, playerId]);
   const [currentPage, setCurrentPage] = useState<number>(() => {
     try {
       const saved = localStorage.getItem('quran_last_read_page');
@@ -2108,6 +2174,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if (view === 'mushaf' && prevViewForMushafRef.current !== 'mushaf') {
       setIsPageModeActive(true);
+    }
+    // The ayah window goes with the Mushaf, and its recitation with it
+    if (view !== 'mushaf' && prevViewForMushafRef.current === 'mushaf') {
+      setSelectedAyah(null);
     }
     prevViewForMushafRef.current = view;
   }, [view]);
@@ -2224,7 +2294,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // room, so a closure would keep the index of the moment it subscribed).
   const currentChallengeIndexRef = useRef(0);
   currentChallengeIndexRef.current = currentChallengeIndex;
-  const [dailyCompleted, setDailyCompleted] = useState(false);
+  const [streakInfo, setStreakInfo] = useState<StreakInfo>(() => {
+    const local = readLocalStreak();
+    return calculateStreakInfo(local.streak, local.lastStreakDay);
+  });
+  /** Today's challenge is done: only from the streak's last day, never kept apart. */
+  const dailyCompleted = Boolean(streakInfo?.doneToday);
+  const dailyExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [timeLeft, setTimeLeft] = useState('');
 
   const completionChallenges = useMemo(() => {
@@ -2241,6 +2317,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const generated = generateCompletionChallenges(50);
       return generated.map((c, idx) => ({
         id: 99000 + idx,
+        sourceKey: c.sourceKey,
         type: 'COMPLETION',
         keyword: c.prompt,
         verseText: c.prompt,
@@ -2263,18 +2340,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [dbCompletionChallenges, allChallenges]);
 
+  // The question of the day changes with the streak day, but not under a player who is answering it.
+  const streakToday = getTodayStreakDay();
+  const [dailyDay, setDailyDay] = useState(streakToday);
+  const answeringDaily = view === 'challenge' && challengeMode === 'daily';
+  useEffect(() => {
+    if (!answeringDaily) setDailyDay(streakToday);
+  }, [answeringDaily, streakToday]);
+
   const dailyChallengeIndex = useMemo(() => {
     const pool = completionChallenges.length > 0 ? completionChallenges : challenges;
     if (pool.length === 0) return 0;
-    const today = new Date();
-    const daysSinceEpoch = Math.floor(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) / 86400000);
-    return Math.abs(daysSinceEpoch) % pool.length;
-  }, [completionChallenges, challenges]);
+    return Math.abs(Date.parse(dailyDay) / 86400000) % pool.length;
+  }, [completionChallenges, challenges, dailyDay]);
 
   const [dailyChallengeOffset, setDailyChallengeOffset] = useState<number>(0);
   const [allTargetVerses, setAllTargetVerses] = useState<Verse[]>([]);
   const [matchedIds, setMatchedIds] = useState<Set<string>>(new Set());
-  const [wordStates, setWordStates] = useState<Record<string, Record<number, 'correct' | 'skipped'>>>({});
+  const [wordStates, setWordStates] = useState<VoiceWordStates>({});
   const [score, setScore] = useState(0);
   const [showScores, setShowScores] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -2284,7 +2367,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const { width, height } = useWindowSize();
 
-  const { isListening, transcript, startListening, stopListening, resetTranscript, hasRecognition } = useSpeechRecognition();
+  const { isListening, speech, speechResets, startListening, stopListening, resetTranscript, hasRecognition } = useSpeechRecognition((reason) => {
+    toast.error(reason === 'denied' ? 'لم يُسمح باستخدام المايك' : 'التعرّف على الصوت غير متاح على هذا الجهاز');
+  });
 
   const currentChallenge = useMemo(() => {
     if (view === 'group_game') {
@@ -2298,6 +2383,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (challenges.length === 0) return null;
     return challenges[currentChallengeIndex];
   }, [view, challenges, room?.challenges, challengeMode, dailyChallengeIndex, dailyChallengeOffset, currentChallengeIndex, completionChallenges]);
+
+  // The questions really displayed in this game, for the report list on the results screens.
+  const [shownQuestions, setShownQuestions] = useState<ShownQuestions>(NO_SHOWN_QUESTIONS);
+  const challengeOpenRef = useRef(false);
+  useEffect(() => {
+    if (view !== 'challenge') {
+      challengeOpenRef.current = false;
+      return;
+    }
+    if (!currentChallenge || (challengeMode === 'daily' && dailyCompleted)) return;
+    const opened = !challengeOpenRef.current;
+    challengeOpenRef.current = true;
+    setShownQuestions(prev => recordShown(prev, shownSession(challengeMode, room?.id), currentChallenge, opened));
+  }, [view, currentChallenge, challengeMode, dailyCompleted, room?.id]);
 
   const KEYWORD = currentChallenge?.verseText || currentChallenge?.text || currentChallenge?.keyword || '';
 
@@ -2328,10 +2427,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [streak, setStreak] = useState(0);
   const [lastPlayedDate, setLastPlayedDate] = useState('');
   const [isStreakModalOpen, setIsStreakModalOpen] = useState(false);
-  const [streakInfo, setStreakInfo] = useState<StreakInfo>(() => {
-    const local = readLocalStreak();
-    return calculateStreakInfo(local.streak, local.lastStreakDay);
-  });
+  const lastStreakSchedKeyRef = useRef<string>('');
+  const sendingDailyRef = useRef(false);
+  const applyStreakRef = useRef<(p: any) => void>(() => {});
+  useEffect(() => {
+    const pushDisabled = typeof window !== 'undefined' && localStorage.getItem('quran_notifications_disabled') === 'true';
+    const enabled = !pushDisabled && shouldSendStreakNotifications(normalizeUserPreferences(librarySettings));
+    const isAtRisk = enabled && streakInfo.status === 'warning' && streakInfo.streak > 0;
+    const key = isAtRisk ? `on:${streakInfo.streak}` : 'off';
+    if (lastStreakSchedKeyRef.current === key) return;
+    lastStreakSchedKeyRef.current = key;
+    if (isAtRisk) {
+      void scheduleStreakReminderNotification({ hour: 22, minute: 0, streakDays: streakInfo.streak });
+    } else {
+      void cancelStreakReminderNotification();
+    }
+  }, [streakInfo.status, streakInfo.streak, librarySettings]);
   const [incompleteChallenge, setIncompleteChallenge] = useState<{ index: number, mode: 'daily' | 'normal', surah: string } | null>(null);
   const [motivationalQuote, setMotivationalQuote] = useState(() => {
     return MOTIVATIONAL_HADITHS[Math.floor(Math.random() * MOTIVATIONAL_HADITHS.length)];
@@ -2368,8 +2479,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (savedPoints) setTotalPoints(parseInt(savedPoints));
 
     // Recomputed every second from what the server sent (streak + lastStreakDay): a missed day
-    // shows 0 at UTC midnight, and the countdown moves. Nothing is written here.
+    // shows 0 at midnight in Makkah, and the countdown moves. Nothing is written here.
     const syncStreak = () => {
+      void syncServerTime();
       const local = readLocalStreak();
       const info = calculateStreakInfo(local.streak, local.lastStreakDay);
       setStreak(info.streak);
@@ -2389,35 +2501,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => clearInterval(interval);
   }, []);
 
-  /** Keeps the streak the server sent (stored value + lastStreakDay) and shows it. */
-  const applyStreakFromServer = useCallback((p: any) => {
-    const saved = saveServerStreak(p);
-    if (!saved) return;
-    const info = calculateStreakInfo(saved.streak, saved.lastStreakDay);
-    setStreak(info.streak);
-    setLastPlayedDate(info.lastPlayedDate);
-    setStreakInfo(info);
-  }, []);
-
-  /**
-   * The daily challenge was solved: the server adds +1 once per calendar day (UTC).
-   * The same rule is applied here at once, then replaced by the server's answer.
-   * No streak number is sent: the server ignores it.
-   */
-  const incrementStreak = useCallback(() => {
-    const today = getTodayLocalDateStr();
-    const next = applyLocalDailyActivity();
-
-    setStreak(next.streak);
-    setLastPlayedDate(next.lastStreakDay);
-    setDailyCompleted(true);
-    setIncompleteChallenge(null);
-    localStorage.removeItem('quran_incomplete_challenge');
-    localStorage.setItem('quran_daily_completed', today);
-    setStreakInfo(calculateStreakInfo(next.streak, next.lastStreakDay));
-
-    if (playerUsername || playerName) {
-      fetch('/api/player-score', {
+  /** Tells the server that today's challenge was done; without a connection it is sent again later. */
+  const sendDaily = useCallback(async () => {
+    if (sendingDailyRef.current || !(playerUsername || playerName)) return;
+    sendingDailyRef.current = true;
+    try {
+      const res = await fetch('/api/player-score', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2425,21 +2514,81 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           name: playerName,
           dailyDone: true
         })
-      })
-      .then(res => (res.ok ? res.json() : null))
-      .then(data => {
-        if (data) applyStreakFromServer(data?.player || data?.user || data);
-      })
-      .catch(err => console.error('Failed to sync streak to backend:', err));
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const player = data?.player || data?.user || data;
+        dailySent(player);
+        applyStreakRef.current(player);
+      } else if (res.status < 500 && res.status !== 429) {
+        dailySent(null); // refused: the next answer of the server decides
+      }
+    } catch (err) {
+      console.error('Failed to sync streak to backend:', err);
+    } finally {
+      sendingDailyRef.current = false;
     }
+  }, [playerUsername, playerName]);
 
+  /** Keeps the streak the server sent (stored value + lastStreakDay) and shows it. */
+  const applyStreakFromServer = useCallback((p: any) => {
+    const saved = saveServerStreak(p);
+    if (hasUnsentDaily()) void sendDaily();
+    if (!saved) return;
+    const info = calculateStreakInfo(saved.streak, saved.lastStreakDay);
+    setStreak(info.streak);
+    setLastPlayedDate(info.lastPlayedDate);
+    setStreakInfo(info);
+  }, [sendDaily]);
+  applyStreakRef.current = applyStreakFromServer;
+
+  /** Buys a broken streak back: the server takes the points and answers with the player. */
+  const handleRestoreStreak = useCallback(async () => {
+    try {
+      const res = await fetch('/api/player-score', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'restore-streak' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(res.status === 401 ? 'سجّل الدخول أولاً لاستعادة السلسلة' : data?.error || 'تعذرت استعادة السلسلة، حاول مرة أخرى');
+        return;
+      }
+      if (typeof data.points === 'number') {
+        setTotalPoints(data.points);
+        localStorage.setItem('quran_total_points', String(data.points));
+      }
+      saveRestoredDays();
+      applyStreakFromServer(data);
+      toast.success('عادت سلسلتك، أكمل تحدي اليوم لتحافظ عليها');
+    } catch {
+      toast.error('تعذر الاتصال، تحقق من الإنترنت وحاول مرة أخرى');
+    }
+  }, [applyStreakFromServer]);
+
+  /**
+   * The daily challenge was solved: the server adds +1 once per calendar day (Makkah).
+   * The same rule is applied here at once, then replaced by the server's answer.
+   * No streak number is sent: the server ignores it.
+   */
+  const incrementStreak = useCallback(() => {
+    const next = applyLocalDailyActivity();
+
+    setStreak(next.streak);
+    setLastPlayedDate(next.lastStreakDay);
+    setIncompleteChallenge(null);
+    localStorage.removeItem('quran_incomplete_challenge');
+    setStreakInfo(calculateStreakInfo(next.streak, next.lastStreakDay));
+
+    void sendDaily();
     return next.streak;
-  }, [playerUsername, playerName, applyStreakFromServer]);
+  }, [sendDaily]);
 
   /**
    * Centralized point awarding function - strictly +1 point per correct answer across all challenges.
    */
-  const addPoint = useCallback((metadata?: { challengeId?: number; roomId?: string; points?: number }) => {
+  const addPoint = useCallback((metadata?: { challengeId?: number; roomId?: string; points?: number; mode?: string }) => {
     let nextVal = 0;
     const pts = metadata?.points ?? 1;
     setTotalPoints(prev => {
@@ -2462,11 +2611,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // In a room only the points are sent: roomId made the server expect a room score update
           // (playerId + score) and answer 400, and a challengeId would add a cup per question.
           // Room scores and cups are handled by /api/1v1.
-          challengeId: metadata?.roomId ? undefined : metadata?.challengeId
+          challengeId: metadata?.roomId ? undefined : metadata?.challengeId,
+          mode: metadata?.mode
         })
       })
       .then(res => res.json())
       .then(data => {
+        if (data?.code === 'AUDIO_CHALLENGE_HIDDEN') {
+          // Hidden by the founder during this session: take the point back and re-read the settings
+          // (a solo session then closes, see the effect on hideAudioChallenge).
+          setTotalPoints(prev => {
+            const back = Math.max(0, prev - pts);
+            try { localStorage.setItem('quran_total_points', String(back)); } catch { }
+            return back;
+          });
+          fetchSettings();
+          return;
+        }
         const p = data?.player || data?.user || data;
         if (p && typeof p.points === 'number') {
           setTotalPoints(p.points);
@@ -2479,7 +2640,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     return nextVal;
-  }, [playerUsername, playerName]);
+  }, [playerUsername, playerName, fetchSettings]);
 
   // A solo win never touches the streak: only the daily challenge does (incrementStreak).
   const updateStatsAfterWin = useCallback(() => {
@@ -2525,11 +2686,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.removeItem('quran_incomplete_challenge');
   }, [streak, lastPlayedDate, totalPoints, score]);
 
+  // Done (here or on another device): an unfinished daily challenge is not offered any more.
+  // A new day while the "done" screen is open: back to the home page.
+  const wasDailyCompleted = useRef(dailyCompleted);
   useEffect(() => {
-    const todayStr = getTodayLocalDateStr();
-    const savedDaily = localStorage.getItem('quran_daily_completed');
-    if (savedDaily === todayStr) {
-      setDailyCompleted(true);
+    if (dailyCompleted) {
       const savedIncomplete = localStorage.getItem('quran_incomplete_challenge');
       if (savedIncomplete) {
         try {
@@ -2540,10 +2701,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         } catch {}
       }
-    } else {
-      setDailyCompleted(false);
+    } else if (wasDailyCompleted.current && answeringDaily) {
+      setChallengeMode('normal');
+      setView('home');
     }
-  }, [view]);
+    wasDailyCompleted.current = dailyCompleted;
+  }, [view, dailyCompleted]);
 
   // Join the room of an invite link (kept at start, see saveRoomCodeFromLocation) once the player
   // is logged in. The code is taken (removed) first, so it is joined once.
@@ -2643,7 +2806,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
 
-      // 2b. Islamic Occasions & Sunan route (/occasions, /occasions?id=..., /occasions?occasion=...)
+      // 2b. Friends modal route (/friends, /friends?tab=requests) and streak reminder route
+      if (path === '/friends' || path?.startsWith('/friends/')) {
+        setIsMushafFullscreen(false);
+        setShowScores(false);
+        setIsFriendsModalOpen(true);
+        return;
+      }
+
+      if (path === '/streak' || params.get('streak') === '1') {
+        setIsMushafFullscreen(false);
+        setShowScores(false);
+        setView('home', false);
+        return;
+      }
+
+      // 2c. Islamic Occasions & Sunan route (/occasions, /occasions?id=..., /occasions?occasion=...)
       const isExplicitOccasions =
         path === '/occasions' ||
         path.startsWith('/occasions/') ||
@@ -2769,6 +2947,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       if (rootSegment === 'room') {
+        if (hideGroupChallengeRef.current) {
+          setIsMushafFullscreen(false);
+          setShowScores(false);
+          setView('challenges', false);
+          return;
+        }
         if (typeof urlOrParams !== 'string') {
           // Read from the address itself (start / back): keep the code and join it once,
           // after login for a visitor.
@@ -2953,7 +3137,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const tasks: Promise<any>[] = [
         fetchAvailableRooms(true),
-        fetchSettings(),
+        // Gives nothing back when the server cannot be reached.
+        fetchSettings().then(settings => { if (!settings) throw new Error('settings not refreshed'); }),
         fetchChallenges(),
         fetchCompletionChallenges()
       ];
@@ -2979,13 +3164,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               if (typeof data.user.cups === 'number') setCups(data.user.cups);
               applyStreakFromServer(data.user);
             }
-          }).catch(() => {})
+          })
         );
       }
 
-      await Promise.allSettled(tasks);
-    } catch (err) {
-      console.warn('PullToRefresh background error:', err);
+      await Promise.all(tasks); // the first failure ends it: PullToRefresh tells the player
     } finally {
       setIsPullRefreshing(false);
       setIsLoadingRooms(false);
@@ -3168,6 +3351,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // byCode: roomId is a join code (from an invite link), not a room id. The server looks a room
   // up by id whenever roomId is sent, so a code is sent alone.
   const handleJoinV1 = async (roomId: string, password?: string, opts?: { byCode?: boolean }) => {
+    if (hideGroupChallengeRef.current || systemSettings.hideGroupChallenge) {
+      toast.error('التحدي الجماعي غير متاح حالياً');
+      return;
+    }
     // Entering a group room: leave daily mode first (a daily challenge left open must not turn
     // room answers into the daily completion, nor make the daily guards clear this room).
     setChallengeMode('normal');
@@ -3251,6 +3438,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const handleCreateV1 = async () => {
+    if (hideGroupChallengeRef.current || systemSettings.hideGroupChallenge) {
+      toast.error('التحدي الجماعي غير متاح حالياً');
+      return;
+    }
     // Entering a group room: leave daily mode first (a daily challenge left open must not turn
     // room answers into the daily completion, nor make the daily guards clear this room).
     setChallengeMode('normal');
@@ -4133,7 +4324,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return;
         }
         const prev = roomRef.current;
-        if (JSON.stringify(prev?.currentAnswers || {}) !== JSON.stringify(data.currentAnswers || {})) {
+        const roundChanged =
+          JSON.stringify(prev?.playersProgress?.__roundState || null) !==
+          JSON.stringify(data?.playersProgress?.__roundState || null);
+        if (roundChanged || JSON.stringify(prev?.currentAnswers || {}) !== JSON.stringify(data.currentAnswers || {})) {
           setRoom(data);
         }
       })
@@ -4165,7 +4359,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // SYNC: I answered and the only players left are away -> ask the server again once the
   // absent-player wait (ABSENT_WAIT_MS) is over; the server decides with its own clock.
   const absentNudgeKey = (() => {
-    if (!room?.id || room.transitionMode === 'ASYNC' || room.status !== 'PLAYING' || !hasAnsweredCurrentQuestion) return '';
+    if (!room?.id || room.transitionMode === 'ASYNC' || room.status !== 'PLAYING' || !hasAnsweredCurrentQuestion || isRevealPhaseActive(room)) return '';
     const answers: any = room.currentAnswers || {};
     const missingAway = Object.entries((room.playersProgress as any) || {})
       .filter(([k, p]: [string, any]) => !k.startsWith('__') && k !== '_firstCorrectUserId' && p && typeof p === 'object' &&
@@ -4181,6 +4375,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const handleRoomTimeout = async () => {
     if (!room?.id) return;
+    if (isRevealPhaseActive(room)) return;
     if (room.transitionMode === 'ASYNC') {
       // In ASYNC mode: player timed out on their individual question
       const totalQ = room.questionCount || challenges.length || 5;
@@ -4484,7 +4679,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               // Effective host: original host OR (host is offline AND I am the first online player)
               const isEffectiveHost = isHost || (hostIsOffline && amIFirstOnline);
 
-              if (isEffectiveHost && !isAdvancingRef.current) {
+              if (isEffectiveHost && !isAdvancingRef.current && !isRevealPhaseActive(data)) {
                 // Active players: online (by presence) + not abandoned/left
                 const activeParticipants = participants.filter((p: any) => {
                   const pProg = data.playersProgress ? data.playersProgress[String(p.id)] : null;
@@ -4733,6 +4928,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Check for active unfinished challenges on Home and Challenges screens
   useEffect(() => {
+    if (systemSettings.hideGroupChallenge) {
+      setActiveRunningRoom(null);
+      setIncomingRoomInvite(null);
+      if (view === 'group_join' || view === 'group_create' || view === 'group_waiting' || view === 'group_game' || view === 'group_menu') {
+        setView('challenges', false);
+      }
+      return;
+    }
     if ((view !== 'home' && view !== 'challenges') || !playerName) return;
 
     const checkActive = async () => {
@@ -4915,11 +5118,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // room update, such as another player's answer, cleared this player's choice.)
           resetQuestionUIStateRef.current(payload.new.currentQuestionIndex, payload.new);
           setRoom((prev: any) => mergeRoomRow(prev, payload.new)); // raw row: keep the room's challenges
+        } else if (
+          payload?.new?.playersProgress?.__roundState &&
+          JSON.stringify(payload.new.playersProgress.__roundState) !== JSON.stringify(roomRef.current?.playersProgress?.__roundState || null)
+        ) {
+          setRoom((prev: any) => mergeRoomRow(prev, payload.new));
         }
       },
       onBroadcast: (event: string, message: any) => {
         const payload = message?.payload;
-        if (event === 'room_completed') {
+        if (event === 'round_reveal' || event === 'reveal_ready') {
+          if (payload?.roundState) {
+            setRoom((prev: any) => {
+              if (!prev || (payload.roomId && String(prev.id) !== String(payload.roomId))) return prev;
+              return {
+                ...prev,
+                ...(payload.currentAnswers ? { currentAnswers: payload.currentAnswers } : {}),
+                playersProgress: {
+                  ...(payload.playersProgress || prev.playersProgress || {}),
+                  __roundState: payload.roundState,
+                },
+                roundState: payload.roundState,
+              };
+            });
+          }
+        } else if (event === 'room_completed') {
           recordDailyGiftRoomMatch?.();
           router.push('/challenge/results');
           setView('group_game');
@@ -4988,6 +5211,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 const hostU = (invite.hostUsername || '').trim().toLowerCase().replace(/^@+/, '');
                 if ((hostN && hostN === myName) || (hostU && hostU === myUser)) return;
                 if (isInviteFromBlocked(invite, blockedPlayersRef.current)) return;
+                if (refuseInviteDuringDnd(invite, playerId || uniquePlayerId || playerUsername || playerName, (...a) => friendsRealtimeService.sendInviteResponse(...a))) return;
                 setIncomingRoomInvite(invite);
               });
 
@@ -5085,6 +5309,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         // Invites from a blocked player are dropped quietly.
         if (isInviteFromBlocked(invite, blockedPlayersRef.current)) return;
+        if (refuseInviteDuringDnd(invite, playerId || uniquePlayerId || playerUsername || playerName, (...a) => friendsRealtimeService.sendInviteResponse(...a))) return;
         setIncomingRoomInvite(invite);
       }
     );
@@ -5100,6 +5325,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Entering a group room: leave daily mode first (a daily challenge left open must not turn
     // room answers into the daily completion, nor make the daily guards clear this room).
     setChallengeMode('normal');
+    if (hideGroupChallengeRef.current) {
+      setToastMessage({
+        id: String(Date.now()),
+        type: 'error',
+        message: 'التحدي الجماعي غير متاح حالياً'
+      });
+      return;
+    }
 
     // If RoomInviteModal already completed the join and passed the room object:
     if (roomOrInvite.status && (roomOrInvite.id || roomOrInvite.room)) {
@@ -5183,6 +5416,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const handleResumeActiveRoom = (targetRoom: any) => {
     if (!targetRoom) return;
+    if (hideGroupChallengeRef.current || systemSettings.hideGroupChallenge) {
+      toast.error('التحدي الجماعي غير متاح حالياً');
+      setActiveRunningRoom(null);
+      return;
+    }
     // Entering a group room: leave daily mode first (a daily challenge left open must not turn
     // room answers into the daily completion, nor make the daily guards clear this room).
     setChallengeMode('normal');
@@ -5455,11 +5693,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const handleResignGroupChallenge = handleWithdraw;
   // Speed & Multiplayer Timer
+  const isRoomRevealActive = isRevealPhaseActive(room);
   useEffect(() => {
     let interval: any;
     const hasRoomTimer = !!(room && (room.timePerQuestion || 0) > 0);
     const isActive = room
-      ? (view === 'challenge' && hasRoomTimer && !isComplete && room.status === 'PLAYING')
+      ? (view === 'challenge' && hasRoomTimer && !isComplete && !isRoomRevealActive && room.status === 'PLAYING')
       : ((view === 'speed_challenge' || (view === 'challenge' && isSpeedMode)) && !isSpeedGameOver && !isComplete && !skillsFeedback);
 
     if (isActive && !isFreezeActive) {
@@ -5470,10 +5709,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               handleRoomTimeout();
             } else if (view === 'speed_challenge') {
               setIsSpeedGameOver(true);
+              stopListening();
             } else {
               handleSpeedTimeout();
             }
-            stopListening();
             return 0;
           }
           return prev - 1;
@@ -5481,7 +5720,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }, 1000);
     }
     return () => clearInterval(interval);
-  }, [view, isSpeedGameOver, isComplete, isSpeedMode, stopListening, skillsFeedback, isFreezeActive, room?.timePerQuestion, room?.id, room?.status, currentChallengeIndex]);
+  }, [view, isSpeedGameOver, isComplete, isSpeedMode, stopListening, skillsFeedback, isFreezeActive, isRoomRevealActive, room?.timePerQuestion, room?.id, room?.status, currentChallengeIndex]);
 
   // Freeze Time local 10-second countdown
   useEffect(() => {
@@ -5873,6 +6112,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem('quran_incomplete_challenge', JSON.stringify(info));
   };
 
+  // Audio hidden while a solo audio session (or its setup) is open: close it calmly. A room in play
+  // goes on, the server just gives its audio questions no points.
+  useEffect(() => {
+    if (!systemSettings.hideAudioChallenge || skillsType !== 'audio' || room?.id) return;
+    if (challengeMode === 'daily' || !['challenge', 'speed_challenge', 'skills_count_selection'].includes(view)) return;
+    stopListening();
+    resetTranscript();
+    setSkillsType(null);
+    toast.info('هذا التحدي غير متاح حالياً');
+    setView('challenges');
+  }, [systemSettings.hideAudioChallenge, skillsType, room?.id, challengeMode, view, stopListening, resetTranscript, setView]);
+
   const handleStartNormal = () => {
     setChallengeMode('normal');
     setView('list'); // Show all challenges to pick from
@@ -5935,6 +6186,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSkillsCorrectAnswer(correctValue);
   }, [currentChallenge?.id || currentChallenge?.keyword]);
 
+  /** The daily "done" screen stays open while the player reports a question: no automatic exit. */
+  const stayOnDailyDone = () => {
+    if (!dailyExitTimerRef.current) return;
+    clearTimeout(dailyExitTimerRef.current);
+    dailyExitTimerRef.current = null;
+    setSkillsFeedback(false);
+  };
+
   const handleSpeedTimeout = () => {
     if (room?.id) {
       handleRoomTimeout();
@@ -5951,6 +6210,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const currentQuestion = currentChallenge;
       if (!currentQuestion) return;
       setSkillsFeedback(true);
+      setSessionWrong(prev => prev + 1);
+      setSessionMistakes(prev => [...prev, audioReview()]);
       setTimeout(() => {
         moveToNextQuestion();
       }, 1000);
@@ -6053,7 +6314,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setScore(prev => prev + 1);
 
           // توحيد منح النقاط: نقطة واحدة فقط (+1) عبر الدالة المركزية
-          addPoint({ challengeId: currentQuestion?.id, roomId: room?.id });
+          addPoint({ challengeId: currentQuestion?.id, roomId: room?.id, mode: 'complete' });
         }
 
         setSessionMistakes(prev => [...prev, {
@@ -6095,7 +6356,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // Requirement 2: Trigger central streak increment immediately upon solving daily question
           incrementStreak();
           setSkillsFeedback(true);
-          setTimeout(() => {
+          dailyExitTimerRef.current = setTimeout(() => {
+            dailyExitTimerRef.current = null;
             setSkillsFeedback(false);
             setChallengeMode('normal');
             setView('home');
@@ -6283,7 +6545,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Update player's active score state immediately
     if (questionScore > 0) {
-      addPoint({ challengeId: currentQuestion?.id, roomId: room?.id, points: questionScore });
+      addPoint({ challengeId: currentQuestion?.id, roomId: room?.id, points: questionScore, mode: 'surah' });
     }
     setSessionScore(prev => prev + questionScore);
     setScore(prev => prev + questionScore);
@@ -6440,7 +6702,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const correctOpt = skillsOptions.find(o => o.isCorrect);
         if (correctOpt) rawCorrect = correctOpt.text;
       }
-      setSessionMistakes(prev => [...prev, {
+      setSessionMistakes(prev => [...prev, !room && isAudioQuestion ? audioReview() : {
         challenge: currentQuestion,
         keyword: currentQuestion.keyword || currentQuestion.verseText || currentQuestion.text || "",
         userAnswer: "تخطي السؤال",
@@ -7014,7 +7276,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCups(0);
     setStreak(0);
     setStreakInfo(null);
-    setDailyCompleted(false);
 
     localStorage.removeItem('quran_player_name');
     localStorage.removeItem('quran_player_username');
@@ -7027,7 +7288,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.removeItem('quran_total_points');
     localStorage.removeItem('quran_cups');
     clearLocalStreak();
-    localStorage.removeItem('quran_daily_completed');
     localStorage.removeItem('quran_daily_mystery_gift');
     localStorage.removeItem('quran_quiz_progress_seerah');
     localStorage.removeItem('quran_quiz_progress_general');
@@ -7128,6 +7388,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         cups: 0,
         totalCups: newCupsCount,
         challengeId: currentChallenge?.id,
+        mode: challengeMode === 'daily' ? 'complete' : (skillsType || undefined),
         roomId: room?.id,
         score: totalPoints,
         seerahCompleted: (getActiveAchievement() === 'seerah'),
@@ -7147,25 +7408,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     syncLeaderboard();
   };
   useEffect(() => {
-    if (challengeMode !== 'daily' || !dailyCompleted) return;
+    if (!dailyCompleted) return;
 
-    const updateTimer = () => {
-      const now = new Date();
-      const tomorrow = new Date(now);
-      tomorrow.setUTCHours(24, 0, 0, 0);
-      const diff = tomorrow.getTime() - now.getTime();
-
-      const h = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-      const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-      const s = Math.floor((diff % (1000 * 60)) / 1000);
-
-      setTimeLeft(`${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`);
-    };
+    const updateTimer = () => setTimeLeft(timeToNextStreakDay());
 
     updateTimer();
     const timer = setInterval(updateTimer, 1000);
     return () => clearInterval(timer);
-  }, [challengeMode, dailyCompleted]);
+  }, [dailyCompleted]);
 
   useEffect(() => {
     const savedScores = localStorage.getItem('quran_game_scores');
@@ -7244,165 +7494,69 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return (KEYWORD || '').split(' ').filter(Boolean).length;
   }, [KEYWORD]);
 
-  const distinguishingWordCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    if (!KEYWORD || !targetVerses || targetVerses.length === 0) return counts;
+  // Audio challenge: the words heard are matched with the cards (src/lib/voiceMatcher.ts).
+  const isAudioQuestion = (view === 'challenge' || view === 'speed_challenge') && skillsType === 'audio' && challengeMode !== 'daily';
+  const voiceRoundRef = useRef<VoiceRound | null>(null);
 
-    const normalizedKeyword = normalizeArabicText(KEYWORD || '');
-
-    targetVerses.forEach(verse => {
-      if (!verse) return;
-      const normalizedVerse = normalizeArabicText(verse.text || '');
-      const uniquePart = normalizedVerse.replace(normalizedKeyword, '').trim();
-      const uniqueWords = (uniquePart || '').split(' ').filter(Boolean);
-
-      if (uniqueWords.length === 0) {
-        if (verse.id) counts[verse.id] = 0;
-        return;
-      }
-
-      let wordsNeeded = 1;
-      while (wordsNeeded < uniqueWords.length) {
-        const prefix = uniqueWords.slice(0, wordsNeeded).join(' ');
-        const isUnique = !targetVerses.some(otherVerse => {
-          if (!otherVerse || otherVerse.id === verse.id) return false;
-          const otherNormalized = normalizeArabicText(otherVerse.text || '');
-          const otherUniquePart = otherNormalized.replace(normalizedKeyword, '').trim();
-          return otherUniquePart.startsWith(prefix);
-        });
-
-        if (isUnique) break;
-        wordsNeeded++;
-      }
-      if (verse.id) {
-        counts[verse.id] = Math.max(wordsNeeded, Math.min(2, uniqueWords.length));
-      }
-    });
-    return counts;
-  }, [targetVerses, KEYWORD]);
-
-  // التحقق من المطابقة كلما تغير النص المسموع
+  // A new set of cards. The microphone stays on; what was heard before belongs to the last question.
   useEffect(() => {
-    if (!transcript || !targetVerses || targetVerses.length === 0) return;
-
-    const normalizedTranscript = normalizeArabicText(transcript || '');
-    const transcriptWords = (normalizedTranscript || '').split(' ').filter(Boolean);
-
-    const candidates: { verse: Verse, score: number, distRatio: number, fullRatio: number }[] = [];
-    const newWordStates = { ...wordStates };
-    let countsChanged = false;
-
-    targetVerses.forEach(verse => {
-      if (!verse || !verse.id || matchedIds.has(verse.id)) return;
-
-      const normalizedVerse = normalizeArabicText(verse.text || '');
-      const normalizedKeyword = normalizeArabicText(KEYWORD || '');
-
-      const uniquePart = normalizedVerse.replace(normalizedKeyword, '').trim();
-      const uniqueWords = (uniquePart || '').split(' ').filter(Boolean);
-
-      if (uniqueWords.length === 0) {
-        if (normalizedTranscript.includes(normalizedKeyword)) {
-          candidates.push({ verse, score: 1000, distRatio: 1, fullRatio: 1 });
-        }
-        return;
-      }
-
-      // Linear Word Tracking Logic
-      const currentVerseStates = { ...(newWordStates[verse.id] || {}) };
-      let lastIndex = -1;
-      const indices = Object.keys(currentVerseStates).map(Number);
-      if (indices.length > 0) {
-        lastIndex = Math.max(...indices);
-      }
-
-      transcriptWords.forEach(tWord => {
-        const normTWord = normalizeArabicText(tWord);
-
-        for (let i = lastIndex + 1; i < uniqueWords.length; i++) {
-          const normVWord = normalizeArabicText(uniqueWords[i]);
-
-          if (normTWord === normVWord || getSimilarity(normTWord, normVWord) > 0.8) {
-            // Found a match at index i
-            // Mark intermediate as skipped - REMOVED for strictness
-            // Mark current as correct
-            if (currentVerseStates[i] !== 'correct') {
-              currentVerseStates[i] = 'correct';
-              countsChanged = true;
-            }
-            lastIndex = i;
-            break;
-          }
-        }
-      });
-
-      if (countsChanged) {
-        newWordStates[verse.id] = currentVerseStates;
-      }
-
-      const correctCount = Object.values(currentVerseStates).filter(s => s === 'correct').length;
-      const skippedCount = Object.values(currentVerseStates).filter(s => s === 'skipped').length;
-      const fullRatio = (correctCount + skippedCount) / uniqueWords.length;
-
-      const transcriptRemaining = transcriptWords.slice(keywordWordCount).join(' ');
-      const targetRemaining = uniqueWords.join(' ');
-      const similarity = getSimilarity(transcriptRemaining, targetRemaining);
-
-      const score = (correctCount * 20) - (skippedCount * 5) + (similarity * 50);
-
-      let requiredFullRatio = 0.9;
-      if (difficulty === 'easy') requiredFullRatio = 0.75;
-      else if (difficulty === 'medium') requiredFullRatio = 0.85;
-
-      // Full Text Match Fallback: If the transcript clearly contains the verse, consider it matched
-      const normalizedTranscriptFull = normalizeArabicText(transcript || '');
-      const normalizedVerseMatch = normalizeArabicText(verse.text || '');
-      const isFullTextMatch = normalizedTranscriptFull.includes(normalizedVerseMatch) ||
-        (getSimilarity(normalizedTranscriptFull, normalizedVerseMatch) > 0.85) ||
-        (normalizedTranscriptFull.includes(normalizeArabicText(KEYWORD || '')) &&
-          uniqueWords.length > 0 &&
-          uniqueWords.filter(w => normalizedTranscriptFull.includes(normalizeArabicText(w))).length / uniqueWords.length >= 0.8);
-
-      if (isFullTextMatch || fullRatio >= requiredFullRatio || similarity > 0.9 || (correctCount + skippedCount >= uniqueWords.length - 1 && uniqueWords.length > 3)) {
-        candidates.push({ verse, score, distRatio: correctCount / uniqueWords.length, fullRatio });
-      }
-    });
-
-    if (countsChanged) {
-      setWordStates(newWordStates);
+    if (!isAudioQuestion || targetVerses.length === 0) {
+      voiceRoundRef.current = null;
+      return;
     }
+    const round = new VoiceRound(KEYWORD, targetVerses, { onRejected: devVoiceLogger(import.meta.env.DEV) });
+    if (speech) round.skipHeard(speech.session, speech.segments);
+    voiceRoundRef.current = round;
+    // `speech` is only read here: a new word must not start the cards again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAudioQuestion, targetVerses, KEYWORD, speechResets]);
 
-    if (candidates.length > 0) {
-      candidates.sort((a, b) => b.score - a.score);
-      const best = candidates[0];
-
-      setMatchedIds(prev => {
-        const newSet = new Set(prev);
-        newSet.add(best.verse.id);
-        return newSet;
-      });
-
-      stopListening();
-      resetTranscript();
-      setTimeout(() => {
-        startListening();
-      }, 400);
-
-      // Room: no points for a question during which the page stayed hidden too long.
-      if (!isAwayThisQuestion()) {
-        addPoint({ challengeId: currentChallenge?.id, roomId: room?.id });
-        setScore(prev => prev + 1);
-      }
+  useEffect(() => {
+    const round = voiceRoundRef.current;
+    if (!speech || !round || hasAnsweredCurrentQuestion || skillsFeedback || isSpeedGameOver) return;
+    const opened = round.hear(speech.session, speech.segments);
+    setWordStates(round.wordStates());
+    if (opened.length === 0) return;
+    setMatchedIds(prev => new Set([...prev, ...opened]));
+    // Room: no points for a question during which the page stayed hidden too long.
+    if (!isAwayThisQuestion()) {
+      opened.forEach(() => addPoint({ challengeId: currentChallenge?.id, roomId: room?.id, mode: 'audio' }));
+      setScore(prev => prev + opened.length);
     }
-  }, [transcript, targetVerses, matchedIds, KEYWORD, difficulty, wordStates, stopListening, resetTranscript, startListening, keywordWordCount, distinguishingWordCounts]);
+    // Runs once per result of the recognizer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [speech]);
+
+  // The microphone restarts by itself, so it is turned off on leaving the audio challenge.
+  useEffect(() => {
+    if (isListening && !isAudioQuestion) stopListening();
+  }, [isListening, isAudioQuestion, stopListening]);
 
   const handlePromptNextChallenge = () => {
     setIsNextChallengeModalOpen(true);
   };
 
+  /** Audio question of the solo challenge, for the review in the results: each verse with its red words. */
+  const audioReview = () => ({
+    type: 'AUDIO',
+    challenge: currentChallenge,
+    keyword: KEYWORD,
+    verses: targetVerses.map((v: any) => ({
+      text: v.text,
+      surah: v.surah,
+      number: v.number,
+      opened: matchedIds.has(v.id),
+      missed: Object.entries(wordStates[v.id] || {}).filter(([, state]) => state === 'missed').map(([i]) => Number(i)),
+    })),
+    isFullyCorrect: matchedIds.size >= targetVerses.length,
+    pointsEarned: matchedIds.size,
+    totalPossible: targetVerses.length,
+  });
+
   const confirmNextChallenge = () => {
     saveScore(KEYWORD, score);
     setSessionCorrect(prev => prev + 1);
+    if (!room && isAudioQuestion) setSessionMistakes(prev => [...prev, audioReview()]);
     setIsNextChallengeModalOpen(false);
 
     if (currentChallengeIndex >= challenges.length - 1) {
@@ -7664,11 +7818,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     speedTotalTimeSpent, setSpeedTotalTimeSpent,
     isSpeedGameOver, setIsSpeedGameOver,
     handleStartSpeedChallenge,
-    dailyCompleted, setDailyCompleted,
+    dailyCompleted,
     dailyStreak: streak, setDailyStreak: setStreak,
     timeLeft, setTimeLeft,
     challengeMode, setChallengeMode,
-    dailyChallengeOffset, setDailyChallengeOffset,
+    dailyChallengeOffset, setDailyChallengeOffset, shownQuestions, stayOnDailyDone,
     handleStartDaily,
     handleStartDailyChallenge,
     incrementStreak,
@@ -7679,10 +7833,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     targetVerses,
     isComplete,
     width, height,
-    transcript, listening: isListening, isListening, speechError: '',
+    listening: isListening, isListening, speechError: '',
     startListening, stopListening, resetTranscript,
     matchedKeywords,
-    keywordWordCount, distinguishingWordCounts,
+    keywordWordCount,
     handlePromptNextChallenge, confirmNextChallenge,
     handleSkip, handleBackToHome, confirmExitToHome,
     saveScore,
@@ -7857,7 +8011,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     streakInfo,
     lastPlayedDate,
     motivationalQuote, setMotivationalQuote,
-    isStreakModalOpen, setIsStreakModalOpen,
+    isStreakModalOpen, setIsStreakModalOpen, handleRestoreStreak,
     userAchievement,
     achievementStyles,
     isElite,

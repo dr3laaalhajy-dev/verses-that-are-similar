@@ -1,7 +1,6 @@
 /**
- * Shared results card (src/components/GroupResultsBoard.tsx): group challenges keep exactly
- * their "اكتمل السباق!" card; "من أنا؟" shows its details with a winner medal only (no cup /
- * bonus, the server does not grant them yet). Plus the "من أنا؟" design guards.
+ * Shared results card (src/components/GroupResultsBoard.tsx): Settings-aligned "النتائج النهائية"
+ * card, shared by group challenges and "من أنا؟" ("من أنا؟" shows winner medal only).
  * Run with:
  *   node --import tsx --experimental-test-module-mocks --test tests/group-results-board.test.ts
  */
@@ -39,7 +38,7 @@ const render = (props: any) =>
 describe('group challenges: the card is unchanged', () => {
   test('6+ players: cup, rank bonus 30/20/10 (saved by the server), accuracy, base points, speed badge', () => {
     const t = render({ mode: 'race', players: racePlayers(6), questionCount: 10, isEligibleForBonus: true, isMe: (p: any) => p.id === 2 });
-    assert.match(t, /اكتمل السباق!/);
+    assert.match(t, /النتائج النهائية/);
     assert.match(t, /\+1 كأس الفوز/);
     assert.match(t, /🥇 \+30 نقطة بونص المركز الأول/);
     assert.match(t, /🥈 \+20 نقطة بونص المركز الثاني/);
@@ -55,6 +54,28 @@ describe('group challenges: the card is unchanged', () => {
     assert.match(t, /لاعب2 \(أنت\)/);
     assert.doesNotMatch(t, /التحديات التي تضم أكثر من 5 لاعبين/);
     assert.match(t, /زر-التحكم/); // play again / home buttons still rendered under the ranking
+    // Bare typographic rank numbers (no surrounding boxes): 1 gold, 2 silver, 3 bronze, 4+ uniform smaller neutral
+    const rawHtml = renderToStaticMarkup(React.createElement(GroupResultsBoard, { mode: 'race', players: racePlayers(6), questionCount: 10, isEligibleForBonus: true, isMe: () => false } as any));
+    assert.match(rawHtml, /data-rank="1"[^>]*text-3xl[^>]*text-amber-500[^>]*>1</);
+    assert.match(rawHtml, /data-rank="2"[^>]*text-xl[^>]*text-slate-400[^>]*>2</);
+    assert.match(rawHtml, /data-rank="3"[^>]*text-base[^>]*text-amber-700[^>]*>3</);
+    assert.match(rawHtml, /data-rank="4"[^>]*text-xs[^>]*>4</);
+    assert.match(rawHtml, /data-rank="5"[^>]*text-xs[^>]*>5</);
+    assert.match(rawHtml, /data-rank="6"[^>]*text-xs[^>]*>6</);
+    assert.doesNotMatch(rawHtml, /data-rank="1"[^>]*bg-gradient-to-br/);
+    assert.doesNotMatch(rawHtml, /data-rank="2"[^>]*rounded-xl/);
+
+    // Rematch UI: no rocket/fire emojis, callout box has "انضم الآن" + "انضم للتحدي الجديد" + capped player names
+    const resultsPage = read('../src/pages/GroupGameResultsPage.tsx');
+    assert.doesNotMatch(resultsPage, /🚀|🔄|🔥/);
+    assert.match(resultsPage, /انضم الآن/);
+    assert.match(resultsPage, /انضم للتحدي الجديد/);
+    assert.match(resultsPage, /مستعد للعب مرة أخرى/);
+    assert.match(resultsPage, /وآخرون مستعدون للعب مرة أخرى/);
+
+    // Waiting room invites limited to host
+    const waitingPage = read('../src/pages/GroupWaitingPage.tsx');
+    assert.match(waitingPage, /\{isCreator && \(\s*<button\s+type="button"\s+data-waiting-action="invite"/);
   });
 
   test('5 players or fewer: cup only, no bonus, the anti-farming notice', () => {
