@@ -40,10 +40,10 @@ describe('the doors', () => {
     player.setPose({ x: east - Math.sin(bearing * RAD) * away, z: -(north - Math.cos(bearing * RAD) * away), yaw: -bearing * RAD, pitch: 0 });
   const depth = () => (player.x - QIBLI.east) * Math.sin(QIBLI.bearing * RAD) + (-player.z - QIBLI.north) * Math.cos(QIBLI.bearing * RAD);
 
-  it('every door has the engine\'s two leaves and starts closed: ten in the Qibli, four in the Dome, eleven gates', () => {
+  it('every door has the engine\'s two leaves and starts closed: ten in the Qibli and four in the Dome', () => {
     const count = (start: string) => scene.doors.filter((d: any) => d.id.startsWith(start)).length;
-    assert.deepEqual([count('qibli'), count('rock'), count('gate'), scene.doors.length], [10, 4, 11, 25]);
-    assert.equal(new Set(scene.doors.map((d: any) => d.id)).size, 25);
+    assert.deepEqual([count('qibli'), count('rock'), count('gate'), scene.doors.length], [10, 4, 0, 14]);
+    assert.equal(new Set(scene.doors.map((d: any) => d.id)).size, 14);
     for (const door of scene.doors) assert.deepEqual([door.wings.length, door.amount, door.target], [2, 0, 0]);
   });
 
@@ -93,33 +93,17 @@ describe('the doors', () => {
     }
   });
 
-  it('Bab al-Rahma has no door to open: nothing to press, and no way through', () => {
-    const rahma = GATES.find((g: any) => g.id === 'rahma');
-    assert.ok(!scene.doors.some((d: any) => /rahma/.test(d.id)));
-    for (const across of [-2.5, 0, 2.5]) {
-      const out = rahma.inward + 180;
-      const east = rahma.point[0] + Math.cos(out * RAD) * across;
-      const north = rahma.point[1] - Math.sin(out * RAD) * across;
-      face(east, north, out, 5);
-      walk(5);
-      assert.equal(player.hint(), null);
-      assert.equal(player.act(), false);
-      assert.ok(insidePolygon(outline, player.x, -player.z));
-    }
-  });
-
-  it('through an open gate the visitor reaches the passage, and still cannot leave the compound', () => {
+  it('no gate of the outer wall opens, Bab al-Rahma included: nothing to press, and no way through', () => {
+    assert.equal(GATES.length, 12);
     for (const { id, point, inward } of GATES) {
-      if (id === 'rahma') continue;
-      face(point[0], point[1], inward + 180, 6);
-      walk(1.5);
-      assert.equal(player.hint()?.id, `gate-${id}`);
-      player.act();
-      wait(1.5);
-      walk(5);
-      const left = Math.hypot(player.x - point[0], -player.z - point[1]);
-      assert.ok(left < 1.6, `${id}: ${left.toFixed(1)} m from the wall`);
-      assert.ok(insidePolygon(outline, player.x, -player.z), id);
+      const out = inward + 180;
+      for (const across of id === 'rahma' ? [-2.5, 2.5] : [0]) {
+        face(point[0] + Math.cos(out * RAD) * across, point[1] - Math.sin(out * RAD) * across, out, 5);
+        walk(4);
+        assert.equal(player.hint(), null, id);
+        assert.equal(player.act(), false, id);
+        assert.ok(insidePolygon(outline, player.x, -player.z), id);
+      }
     }
   });
 
