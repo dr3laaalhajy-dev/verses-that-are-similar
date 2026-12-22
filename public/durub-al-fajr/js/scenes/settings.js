@@ -97,7 +97,7 @@ const AQSA = {
   title: "قبة الصخرة والمسجد الأقصى",
   titleLines: ["قبة الصخرة", "والمسجد الأقصى"], // one under the other where the screen is narrow
   place: "المشهد",
-  sounds: "صوت الخطوات والأبواب",
+  sounds: "الخطوات والأبواب",
   isHeard: (file) => !file.startsWith("loop_water"), // no water here
   halaqat: false,
   bakedLight: false,
@@ -157,6 +157,16 @@ export function sceneFor(search) {
 
 export const SC = sceneFor(typeof location === "undefined" ? "" : location.search);
 
+/** The app shows the city in a frame of its own: the interface is dark when the app is. */
+export function followAppTheme(root = document.documentElement, app = window.parent) {
+  let dark = false;
+  try {
+    dark = app !== window && app.document.documentElement.classList.contains("dark");
+  } catch {} // shown by another site
+  root.classList.toggle("dark", dark);
+}
+if (typeof document !== "undefined" && document.documentElement?.classList) followAppTheme();
+
 /** Play.html is written for the city; the other scenes only change its words. */
 export function applySceneText(scene = SC) {
   if (scene.id === "city") return;
@@ -173,7 +183,7 @@ export function applySceneText(scene = SC) {
   };
   document.querySelector("#city")?.setAttribute("aria-label", scene.title);
   text("#stage", "نُهيّئ المشهد");
-  text("#reset", "العودة إلى نقطة البداية");
+  text("#reset .words", "العودة إلى نقطة البداية");
   text("#portrait-rotate p", "يرجى تدوير الهاتف للوضع الأفقي لمشاهدة المكان");
   text('label[for="amb"]', scene.sounds);
 }

@@ -134,8 +134,8 @@ export function addPlaceCard() {
   const root = document.createElement("div");
   root.id = "place";
   root.hidden = true;
-  root.innerHTML = `<button id="place-button" type="button">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/>')}<span></span><kbd>F</kbd></button>
-<section id="place-card" aria-live="polite" hidden><header><h3></h3><button type="button" aria-label="إغلاق">${svg('<path d="M6 6l12 12M18 6L6 18"/>')}<kbd>F</kbd></button></header><p></p><div></div></section>`;
+  root.innerHTML = `<button id="place-button" type="button"><i class="tile green">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/>')}</i><span></span><kbd>F</kbd></button>
+<section id="place-card" aria-live="polite" hidden><header><i class="tile amber">${svg('<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0113 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>')}</i><h3></h3><button type="button" aria-label="إغلاق">${svg('<path d="M6 6l12 12M18 6L6 18"/>')}<kbd>F</kbd></button></header><p></p><div></div></section>`;
   document.body.append(root);
   const find = (selector) => root.querySelector(selector);
   ui = {

@@ -157,10 +157,10 @@ export function setOverview(on) {
   mouse.down = false;
   globalThis.document?.documentElement.classList.toggle("from-above", on);
   for (const button of buttons) {
-    button.innerHTML = on ? ICON.down : ICON.up;
+    const icon = on ? ICON.down : ICON.up;
+    button.innerHTML = button.dataset.words ? `<span class="tile blue">${icon}</span><span class="words">${on ? LABEL.down : LABEL.up}</span>` : icon;
     button.setAttribute("aria-label", on ? LABEL.down : LABEL.up);
     button.setAttribute("aria-pressed", String(on));
-    if (button.dataset.words) button.append(` ${on ? LABEL.down : LABEL.up}`);
   }
 }
 
@@ -278,7 +278,6 @@ export function addOverviewButtons() {
     button.type = "button";
     button.className = className;
     if (words) button.dataset.words = "1";
-    button.style.cssText = "display:inline-flex;align-items:center;justify-content:center;gap:8px";
     button.addEventListener("click", () => {
       setOverview(!wanted);
       if (words) document.querySelector("#resume")?.click();
@@ -289,7 +288,7 @@ export function addOverviewButtons() {
   const top = document.querySelector("#touch-top");
   add(top, "touch-pill", false);
   if (top && buttons[0]) top.append(buttons[0]);
-  add(document.querySelector("#pause .pause-actions"), "primary", true);
+  add(document.querySelector("#pause .pause-actions"), "row", true);
   const help = document.querySelector("#pause .help .look");
   help?.insertAdjacentHTML("beforebegin", `<span><kbd>V</kbd> ${LABEL.up}</span>`);
   addEventListener("keydown", (e) => {

@@ -11,7 +11,7 @@ import { device, loadCityEngine } from './helpers/city-engine.ts';
 // @ts-expect-error plain browser module, no types
 import * as qibla from '../public/durub-al-fajr/js/scenes/qibla.js';
 // @ts-expect-error plain browser module, no types
-import { sceneFor } from '../public/durub-al-fajr/js/scenes/settings.js';
+import { followAppTheme, sceneFor } from '../public/durub-al-fajr/js/scenes/settings.js';
 
 const read = (file: string) => readFileSync(join(import.meta.dirname, '..', file), 'utf8');
 
@@ -53,6 +53,41 @@ describe('scene settings', () => {
       },
     );
     assert.deepEqual([build, start, ground, dust, warmup], [null, null, null, null, null]);
+  });
+
+  it('the words of the door go into the empty place beside its icon', () => {
+    // The engine writes into the first <span> of the hint: the icon must not be one.
+    const hint = read('public/durub-al-fajr/Play.html').match(/<div id="hint"[^>]*>(.*?)<kbd>/)?.[1] ?? '';
+    assert.match(hint, /<svg/);
+    assert.equal(hint.indexOf('<span'), hint.indexOf('<span></span>'));
+  });
+
+  it('the pause is called the options of the walk, and keeps every control the engine looks for', () => {
+    const html = read('public/durub-al-fajr/Play.html');
+    assert.match(html, /<h2 id="pause-title">خيارات الجولة<\/h2>/);
+    assert.doesNotMatch(html, /استراحة/);
+    for (const id of ['resume', 'quality', 'amb', 'sens', 'reset', 'exit-app', 'btn-pause', 'btn-time', 'btn-interact', 'btn-sprint', 'btn-jump', 'joy-zone', 'joy-knob', 'hint', 'notice', 'btn-halaqah', 'fill', 'stage', 'begin']) {
+      assert.equal(html.split(`id="${id}"`).length, 2, id);
+    }
+  });
+
+  it('the interface is dark only when the app around it is', () => {
+    const root = () => {
+      const names = new Set<string>(['dark']);
+      return { names, classList: { toggle: (name: string, on: boolean) => (on ? names.add(name) : names.delete(name)) } };
+    };
+    const app = (dark: boolean) => ({ document: { documentElement: { classList: { contains: () => dark } } } });
+    const saved = (globalThis as any).window;
+    (globalThis as any).window = {};
+    try {
+      for (const [around, expected] of [[app(true), true], [app(false), false], [{ get document() { throw new Error('another site'); } }, false]] as const) {
+        const page = root();
+        followAppTheme(page, around);
+        assert.equal(page.names.has('dark'), expected);
+      }
+    } finally {
+      (globalThis as any).window = saved;
+    }
   });
 
   it('the long name of the new scene is cut into two lines without losing a word', () => {
