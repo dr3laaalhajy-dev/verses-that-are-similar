@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { HalaqahChallengeResult } from '../components/challenge/HalaqahChallengeModal';
 import type { SheikhState } from '../components/challenge/HalaqahSession';
+import { CityScenePicker } from '../components/city/CityScenePicker';
 import { useApp } from '../contexts/AppContext';
+import { cityScene, type CitySceneId } from '../lib/cityScenes';
 
 type HalaqahModule = typeof import('../components/challenge/HalaqahSession');
 
@@ -11,17 +13,20 @@ export interface CityExplorePageProps {
 
 /**
  * Full-screen single-player 3D city exploration wrapper.
+ * The player first chooses a scene (CityScenePicker); nothing 3D is downloaded before that.
  * Renders /durub-al-fajr/Play.html in an iframe so the parent app can open
  * Halaqah challenge modals transparently over the live 3D mosque scene.
  */
 export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
   const { playerName } = useApp();
+  const [sceneId, setSceneId] = useState<CitySceneId | null>(null);
+  const hasHalaqat = sceneId === 'city';
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const onBackRef = useRef(onBack);
   onBackRef.current = onBack;
   const [activeChallenge, setActiveChallenge] = useState<{ challengeId: string; title?: string } | null>(null);
 
-  // The questions and the sheikh's voice are downloaded only once the city is open.
+  // The questions and the sheikh's voice are downloaded only once Madinat Matin is open.
   const [halaqah, setHalaqah] = useState<HalaqahModule | null>(null);
   const halaqahRef = useRef<HalaqahModule | null>(null);
 
@@ -37,6 +42,7 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
   );
 
   useEffect(() => {
+    if (!hasHalaqat) return;
     let mounted = true;
     const loadHalaqah = (retries: number) => {
       import('../components/challenge/HalaqahSession')
@@ -55,7 +61,7 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
       mounted = false;
       halaqahRef.current?.sheikhVoice.dispose();
     };
-  }, [handleSheikhState]);
+  }, [handleSheikhState, hasHalaqat]);
 
   // Browsers allow sound only from a tap or key press, and the player's presses land inside the city.
   const handleCityLoad = useCallback(() => {
@@ -128,6 +134,10 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
     void halaqahRef.current?.sheikhVoice.play(['end_salam']);
   }, [sendToCity]);
 
+  if (!sceneId) return <CityScenePicker onPick={setSceneId} onBack={onBack} />;
+
+  const scene = cityScene(sceneId);
+
   return (
     <div
       className="fixed inset-0 z-50 w-full h-[100dvh] bg-[#0f151c] overflow-hidden select-none"
@@ -136,8 +146,8 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
       <iframe
         ref={iframeRef}
         onLoad={handleCityLoad}
-        src="/durub-al-fajr/Play.html"
-        title="مدينة متين — استكشاف المدينة ثلاثية الأبعاد"
+        src={scene.src}
+        title={scene.frameTitle}
         className="w-full h-full border-0 block"
         allow="autoplay; fullscreen"
         allowFullScreen

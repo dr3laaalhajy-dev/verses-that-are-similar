@@ -41,6 +41,10 @@ The following sources are [Poly Haven assets licensed under CC0](https://polyhav
 |17|[Gravelly Sand](https://polyhaven.com/a/gravelly_sand)|Dario Barresi|
 |18|[Slumped Mortar Brick](https://polyhaven.com/a/slumped_mortar_brick)|Dimitrios Savva|
 
+## The Dome of the Rock and al-Aqsa scene
+
+The positions and outlines of the buildings, gates, arcades and walls are based on map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/). The models themselves are built for this project in JavaScript.
+
 ## Software and typography
 
 - [Three.js](https://threejs.org/) 0.180.0, [MIT license](LICENSES/three.txt).
