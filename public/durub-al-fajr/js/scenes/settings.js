@@ -34,7 +34,7 @@ const CITY = {
   // Speed by how far the stick is pulled, up to so many times its radius. For one walking speed and a
   // button to run: pace null, reach 1.
   reach: REACH,
-  pace: (push, stick, sprint) => pace(push, stick, sprint, false),
+  pace,
   overview: null, // takes the camera over while the scene is seen from above
 };
 
@@ -120,9 +120,6 @@ const AQSA = {
   warmup: [[AQSA_START.x, 1.65, AQSA_START.z, AQSA_START.yaw]],
   dust: [],
   landmark: (name) => name.startsWith("horizon|"),
-  indoors: () => false, // replaced by the real buildings when the scene is built
-  reach: REACH,
-  pace: (push, stick, sprint, visitor) => pace(push, stick, sprint, AQSA.indoors(visitor.x, visitor.z)),
   ground: () => 0, // replaced by the real heights when the scene is built
   // Leave out what is tied to places in the city: the light fields, the hall and the wet street.
   shader(source) {
@@ -141,7 +138,7 @@ const AQSA = {
   },
   // Downloaded only when this scene is opened.
   async build(kit) {
-    const [{ buildAqsa, groundHeight, indoorsAt, nearestDoors, stepsAndDoors, surfaceAt }, view, places] = await Promise.all([import("./aqsa.js"), import("./overview.js"), import("./places.js")]);
+    const [{ buildAqsa, groundHeight, nearestDoors, stepsAndDoors, surfaceAt }, view, places] = await Promise.all([import("./aqsa.js"), import("./overview.js"), import("./places.js")]);
     AQSA.overview = (camera, player) => {
       const light = view.overview(camera, player);
       places.showPlace(player, Boolean(light));
@@ -151,7 +148,6 @@ const AQSA = {
     places.addPlaceCard();
     AQSA.ground = groundHeight;
     AQSA.surface = surfaceAt;
-    AQSA.indoors = indoorsAt;
     AQSA.litDoors = nearestDoors;
     stepsAndDoors(kit.audio);
     return buildAqsa(kit);

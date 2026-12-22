@@ -30,13 +30,9 @@ export function footsteps(speed) {
   return { stride: 0.5 + 0.387 * t, volume: 0.34 + 0.4 * t };
 }
 
-/**
- * push: see above. stick: moved by the stick, else by the keyboard, where sprint is the Shift key.
- * indoors: under the roof of a mosque nobody goes faster than the ordinary walk.
- */
-export function pace(push, stick, sprint, indoors) {
-  const wanted = stick ? stickSpeed(push) : (sprint ? RUN : WALK) * push;
-  const speed = indoors ? Math.min(wanted, WALK) : wanted;
+/** push: see above. stick: moved by the stick, else by the keyboard, where sprint is the Shift key. */
+export function pace(push, stick, sprint) {
+  const speed = stick ? stickSpeed(push) : (sprint ? RUN : WALK) * push;
   // running, 0 to 1, colours the stick.
-  return { speed, ...footsteps(speed), running: stick && !indoors ? haste(push) : 0 };
+  return { speed, ...footsteps(speed), running: stick ? haste(push) : 0 };
 }

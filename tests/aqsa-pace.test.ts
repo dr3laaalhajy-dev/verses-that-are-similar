@@ -1,4 +1,4 @@
-/** The stick: from its push to a speed, the footsteps that go with it, and no running in the mosques. */
+/** The stick: from its push to a speed, the footsteps that go with it, the same in the open and in the mosques. */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadCityEngine } from './helpers/city-engine.ts';
@@ -58,7 +58,7 @@ describe('the footsteps', () => {
   });
 });
 
-describe('no running in the mosques', () => {
+describe('indoors and outdoors', () => {
   const at = ({ east, north, bearing }: any, turn: number, far: number): [number, number] => [
     east + Math.sin((bearing + turn) * RAD) * far, -(north + Math.cos((bearing + turn) * RAD) * far),
   ];
@@ -70,18 +70,19 @@ describe('no running in the mosques', () => {
     for (const [x, z] of [at(QIBLI, 0, 3), at(QIBLI, 0, -5), at(QIBLI, 90, 40), at(ROCK, 0, 28), at(ROCK, 45, 28), [31.85, -8.8], [7, 94], [25, 40]] as [number, number][]) assert.ok(!indoorsAt(x, z), `${x} ${z}`);
   });
 
-  it('indoors the stick and the Shift key stop at the ordinary walk; slower is still slower', () => {
-    for (const push of pushes) near(pace(push, true, false, true).speed, Math.min(stickSpeed(push), WALK));
-    assert.equal(pace(1, false, true, true).speed, WALK);
-    assert.equal(pace(REACH, true, false, true).running, 0);
-    assert.deepEqual(footsteps(WALK).stride, pace(REACH, true, false, true).stride);
+  it('one runs in the mosques as in the courts', () => {
+    const scene = sceneFor('?scene=aqsa');
+    for (const [x, z] of [at(QIBLI, 0, 40), at(ROCK, 100, 12), [7, 94]] as [number, number][]) {
+      near(scene.pace(REACH, true, false, { x, z }).speed, RUN);
+      near(scene.pace(1, false, true, { x, z }).speed, RUN);
+    }
   });
 
-  it('outdoors the pull beyond the rim says how much of a run it is, and the keyboard is as it was', () => {
-    assert.deepEqual([0.5, 1, 1.75, REACH, 3].map((push) => pace(push, true, false, false).running), [0, 0, 0.5, 1, 1]);
-    assert.equal(pace(1, false, true, false).speed, RUN);
-    assert.equal(pace(1, false, false, false).speed, WALK);
-    assert.equal(pace(1, false, true, false).running, 0);
+  it('the pull beyond the rim says how much of a run it is, and the keyboard is as it was', () => {
+    assert.deepEqual([0.5, 1, 1.75, REACH, 3].map((push) => pace(push, true, false).running), [0, 0, 0.5, 1, 1]);
+    assert.equal(pace(1, false, true).speed, RUN);
+    assert.equal(pace(1, false, false).speed, WALK);
+    assert.equal(pace(1, false, true).running, 0);
   });
 });
 
