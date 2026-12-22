@@ -179,7 +179,9 @@ function longWalls(s, m) {
     for (const [from, to] of wallParts(side)) s.rect(side * (HALF - 0.75), (from + to) / 2, 1.5, to - from, -1, 9);
   }
   panel(s, -HALF, HALF, -0.5, EAVES, DEPTH, m.honey);
-  s.rect(0, DEPTH - 0.6, HALF * 2, 1.8, -1, 9);
+  // From the wall of the mihrab, with its frames and columns, to the outer wall.
+  const near = QIBLA_WALL - 0.2;
+  s.rect(0, (near + DEPTH + 0.3) / 2, HALF * 2, DEPTH + 0.3 - near, -1, 9);
 }
 
 function roofs(s, m) {
@@ -250,6 +252,7 @@ function arcades(s, m) {
       const openings = openingsOf(HALL, NAVE_PITCH, NAVE_BAYS, 0.9);
       archWall(s, { ...shared, from: HALL, to: DOME_FROM, openings, spring: 5.2, rise: 3.2, top: NAVE, front: 0.4, back: -0.4 });
       archWall(s, { ...shared, from: DOME_TO, to: QIBLA_WALL, openings: [{ a: DOME_TO + 1.1, b: QIBLA_WALL - 0.4 }], spring: 5.2, rise: 1.1, top: NAVE, front: 0.4, back: -0.4 });
+      s.rect(DOME_TO + 0.55, 0, 1.1, 0.8, -1, 7);
       const inner = side * 0.42; // z points west, so this is the face towards the nave
       for (const { a, b } of openings) {
         const c = (a + b) / 2;
@@ -298,6 +301,8 @@ function crossing(s, m) {
         }
         s.box(AISLE - 0.05, 3.7, AISLE - 0.05, 1.3, 7.4, 1.3, m.veined);
         s.rect(AISLE - 0.05, AISLE - 0.05, 1.3, 1.3, -1, 7);
+        // The feet of the arch on either side of its opening.
+        for (const side of [-1, 1]) s.rect(side * (5.1 + AISLE) / 2, AISLE, AISLE - 5.1, 0.9, -1, 7);
       });
     }
     const r = 6.2;

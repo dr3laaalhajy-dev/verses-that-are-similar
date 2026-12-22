@@ -142,6 +142,25 @@ describe('the Qibli mosque', () => {
     assert.ok(away(-25) < 54 && away(78) < 54);
   });
 
+  it('nobody walks into the wall of the mihrab, beside the minbar or anywhere along it', () => {
+    const wall = QIBLI.depth - 2.5; // where it is drawn
+    for (let across = -25; across <= 25; across += 1) {
+      for (const turn of [-40, 0, 40]) {
+        const end = walk(place(74.5, across), QIBLI.bearing + turn, 4);
+        assert.ok(end < wall - 0.2, `${across} m from the axis, turned ${turn}: depth ${end.toFixed(2)}`);
+      }
+    }
+  });
+
+  it('the feet of the arches under the dome are solid', () => {
+    for (const side of [-1, 1]) {
+      for (const [depth, bearing] of [[QIBLI.dome, 0], [QIBLI.dome, 180]]) {
+        const end = walk(place(depth, side * 5.6), QIBLI.bearing + bearing, 5);
+        assert.ok(Math.abs(end - QIBLI.dome) < QIBLI.aisle - 0.4, `${side} ${bearing}: ${end.toFixed(2)}`);
+      }
+    }
+  });
+
   it('the long walls cannot be crossed away from the doors', () => {
     for (const side of [-1, 1]) {
       const end = walk(place(40, side * 32), QIBLI.bearing + side * 90, 6);
