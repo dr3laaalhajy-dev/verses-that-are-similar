@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadCityEngine } from './helpers/city-engine.ts';
 // @ts-expect-error plain browser module, no types
-import { DEAD, FULL, HALF, RUN, RUN_ZONE, WALK, footsteps, pace, stickSpeed } from '../public/durub-al-fajr/js/scenes/pace.js';
+import { DEAD, HALF, REACH, RUN, WALK, footsteps, pace, stickSpeed } from '../public/durub-al-fajr/js/scenes/pace.js';
 // @ts-expect-error plain browser module, no types
 import { indoorsAt } from '../public/durub-al-fajr/js/scenes/aqsa.js';
 // @ts-expect-error plain browser module, no types
@@ -13,7 +13,7 @@ import { QIBLI, ROCK, sceneFor } from '../public/durub-al-fajr/js/scenes/setting
 
 const RAD = Math.PI / 180;
 const near = (a: number, b: number, by = 1e-9) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
-const pushes = Array.from({ length: 1001 }, (_, i) => i / 1000);
+const pushes = Array.from({ length: 3001 }, (_, i) => i / 1000);
 
 describe('from the push of the stick to a speed', () => {
   it('nothing inside the dead zone', () => {
@@ -21,18 +21,22 @@ describe('from the push of the stick to a speed', () => {
     near(DEAD, 0.1);
   });
 
-  it('a slow walk for a light push, the ordinary walk half way, a run at the rim', () => {
+  it('a slow walk for a light push, the ordinary walk from half way to the rim', () => {
     assert.ok(stickSpeed(0.3) > 0.5 && stickSpeed(0.3) < WALK * 0.7);
-    near(stickSpeed(HALF), WALK);
-    near(stickSpeed(FULL), RUN);
-    near(stickSpeed(1), RUN);
-    assert.ok(stickSpeed(RUN_ZONE) > WALK * 1.5);
+    for (const push of [HALF, 0.75, 1]) near(stickSpeed(push), WALK);
+  });
+
+  it('beyond the rim, faster with every bit of the pull, up to the speed of the button', () => {
+    const speeds = [1, 1.3, 1.6, 1.9, 2.2, REACH].map(stickSpeed);
+    for (let i = 1; i < speeds.length; i++) near(speeds[i] - speeds[i - 1], (RUN - WALK) / 5);
+    near(stickSpeed(REACH), RUN);
+    near(stickSpeed(3), RUN);
   });
 
   it('is one unbroken curve that never falls', () => {
     for (let i = 1; i < pushes.length; i++) {
       const rise = stickSpeed(pushes[i]) - stickSpeed(pushes[i - 1]);
-      assert.ok(rise >= 0 && rise < 0.035, `at ${pushes[i]}: ${rise}`);
+      assert.ok(rise >= 0 && rise < 0.01, `at ${pushes[i]}: ${rise}`);
     }
   });
 });
@@ -69,15 +73,15 @@ describe('no running in the mosques', () => {
   it('indoors the stick and the Shift key stop at the ordinary walk; slower is still slower', () => {
     for (const push of pushes) near(pace(push, true, false, true).speed, Math.min(stickSpeed(push), WALK));
     assert.equal(pace(1, false, true, true).speed, WALK);
-    assert.equal(pace(1, true, false, true).running, false);
-    assert.deepEqual(footsteps(WALK).stride, pace(1, true, false, true).stride);
+    assert.equal(pace(REACH, true, false, true).running, 0);
+    assert.deepEqual(footsteps(WALK).stride, pace(REACH, true, false, true).stride);
   });
 
-  it('outdoors the rim runs and says so, and the keyboard is as it was', () => {
-    assert.deepEqual([pace(1, true, false, false).running, pace(RUN_ZONE - 0.01, true, false, false).running], [true, false]);
+  it('outdoors the pull beyond the rim says how much of a run it is, and the keyboard is as it was', () => {
+    assert.deepEqual([0.5, 1, 1.75, REACH, 3].map((push) => pace(push, true, false, false).running), [0, 0, 0.5, 1, 1]);
     assert.equal(pace(1, false, true, false).speed, RUN);
     assert.equal(pace(1, false, false, false).speed, WALK);
-    assert.equal(pace(1, false, true, false).running, false);
+    assert.equal(pace(1, false, true, false).running, 0);
   });
 });
 
@@ -103,11 +107,12 @@ describe('in the engine', () => {
     assert.equal(speed(engine, push(0.05, 0.05)).speed, 0);
     near(speed(engine, push(0, 0.5)).speed, WALK, 0.02);
     near(speed(engine, push(-0.3, -0.4)).speed, WALK, 0.02);
-    near(speed(engine, push(0, 1)).speed, RUN, 0.05);
-    near(speed(engine, push(Math.SQRT1_2, Math.SQRT1_2)).speed, RUN, 0.05);
-    const [slow, walk, run] = [0.3, 0.5, 1].map((y) => speed(engine, push(0, y)));
+    near(speed(engine, push(0, 1)).speed, WALK, 0.02);
+    near(speed(engine, push(0, 1.75)).speed, (WALK + RUN) / 2, 0.05);
+    near(speed(engine, push(1.5, 2)).speed, RUN, 0.05);
+    const [slow, walk, run] = [0.3, 0.5, REACH].map((y) => speed(engine, push(0, y)));
     assert.ok(slow.steps > 0 && slow.steps < walk.steps && walk.steps < run.steps);
-    assert.deepEqual([slow.running, walk.running, run.running], [false, false, true]);
+    assert.deepEqual([slow.running, walk.running, run.running], [0, 0, 1]);
     near(speed(engine, keys('KeyW')).speed, WALK, 0.02);
     near(speed(engine, keys('KeyW', 'ShiftLeft')).speed, RUN, 0.05);
   });
@@ -115,9 +120,9 @@ describe('in the engine', () => {
   it('in the city too, where nothing limits it', async () => {
     const engine = await loadCityEngine('');
     near(speed(engine, push(0, 0.5)).speed, WALK, 0.02);
-    near(speed(engine, push(0, 1)).speed, RUN, 0.05);
+    near(speed(engine, push(0, REACH)).speed, RUN, 0.05);
     near(speed(engine, keys('KeyW')).speed, WALK, 0.02);
     near(speed(engine, keys('KeyW', 'ShiftLeft')).speed, RUN, 0.05);
-    assert.equal(sceneFor('').pace(1, true, false).running, true);
+    assert.equal(sceneFor('').pace(REACH, true, false).running, 1);
   });
 });

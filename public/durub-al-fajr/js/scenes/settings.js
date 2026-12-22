@@ -1,7 +1,7 @@
 // What differs between the scenes that share the engine in game.js. The quality tiers, chunk
 // streaming, distance proxies and controls are the engine's own and are the same for every scene.
 import { bearingToDirection, bearingToYaw } from "./qibla.js";
-import { pace } from "./pace.js";
+import { REACH, pace } from "./pace.js";
 
 /** Madinat Matin: exactly the numbers the engine was written with. */
 const CITY = {
@@ -31,7 +31,9 @@ const CITY = {
   landmark: () => false, // meshes drawn at any distance, by name
   shader: (source) => source,
   build: null,
-  // Speed by how far the stick is pushed. null: one walking speed, and a button to run.
+  // Speed by how far the stick is pulled, up to so many times its radius. For one walking speed and a
+  // button to run: pace null, reach 1.
+  reach: REACH,
   pace: (push, stick, sprint) => pace(push, stick, sprint, false),
   overview: null, // takes the camera over while the scene is seen from above
 };
@@ -117,6 +119,7 @@ const AQSA = {
   dust: [],
   landmark: (name) => name.startsWith("horizon|"),
   indoors: () => false, // replaced by the real buildings when the scene is built
+  reach: REACH,
   pace: (push, stick, sprint, visitor) => pace(push, stick, sprint, AQSA.indoors(visitor.x, visitor.z)),
   ground: () => 0, // replaced by the real heights when the scene is built
   // Leave out what is tied to places in the city: the light fields, the hall and the wet street.
