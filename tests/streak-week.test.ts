@@ -1,7 +1,7 @@
 /** The daily "done" screen: the days of the week and the ring. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayPassed, streakLabel, streakWeek } from '../src/lib/streakWeek';
+import { dayPassed, daysLabel, streakLabel, streakWeek } from '../src/lib/streakWeek';
 
 const done = (streak: number, last: string, today: string, restored?: [string, string]) => streakWeek(streak, last, today, restored).map((d) => (d.state === 'done' ? 1 : d.state === 'missed' ? 'x' : d.state === 'restored' ? 'r' : 0)).join('');
 
@@ -36,4 +36,5 @@ test('the ring fills as the next challenge comes', () => {
 
 test('the number of days in words', () => {
   assert.deepEqual([1, 2, 3, 10, 11].map(streakLabel), ['يوم واحد', 'يومان متتاليان', '3 أيام متتالية', '10 أيام متتالية', '11 يوماً متتالياً']);
+  assert.deepEqual([1, 2, 3, 10, 11, 128].map(daysLabel), ['يوم واحد', 'يومان', '3 أيام', '10 أيام', '11 يوماً', '128 يوماً']);
 });

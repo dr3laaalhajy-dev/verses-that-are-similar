@@ -37,3 +37,10 @@ export function streakLabel(n: number): string {
   if (n === 2) return 'يومان متتاليان';
   return n >= 3 && n <= 10 ? `${n} أيام متتالية` : `${n} يوماً متتالياً`;
 }
+
+/** The short count on the home button: "12 يوماً". */
+export function daysLabel(n: number): string {
+  if (n === 1) return 'يوم واحد';
+  if (n === 2) return 'يومان';
+  return n >= 3 && n <= 10 ? `${n} أيام` : `${n} يوماً`;
+}
