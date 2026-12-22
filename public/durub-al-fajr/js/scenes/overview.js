@@ -1,11 +1,12 @@
 // The view from above, moved like a map: slide over the compound, come closer or go back, turn, and
 // look flatter or steeper. The visitor stays where they were; only the camera is lifted.
-//   touch: a finger on the left half of the screen goes the way it is pulled (up: forward), on the
-//   right half it turns; two fingers zoom, and tilt (both up or down); + and - zoom
+//   touch: the walking stick slides (further out: faster), and a finger on the right half of the
+//   screen turns meanwhile; two fingers beside the stick zoom, and tilt (both up or down); + and - zoom
 //   computer: WASD or arrows slide (Shift: faster), the mouse turns and tilts, or slides with its
 //   button down, the wheel (or + and -) zooms
 import { MINARETS } from "./aqsa/minarets.js";
 import { WALLS, insidePolygon } from "./aqsa/plan.js";
+import { DEAD, haste } from "./pace.js";
 import { QIBLI, ROCK } from "./settings.js";
 
 const RAD = Math.PI / 180;
@@ -22,7 +23,7 @@ const ICON = {
 };
 const LABEL = { up: "المنظر العلوي", down: "العودة إلى الأرض", closer: "تقريب", farther: "إبعاد" };
 const HELP = {
-  touch: "يسار الشاشة: للتنقّل · يمينها: للدوران · إصبعان: للتقريب",
+  touch: "العصا: للتنقّل · يمين الشاشة: للدوران · إصبعان: للتقريب",
   mouse: "W A S D للتنقّل · عجلة الفأرة للتقريب · حرّك الفأرة للتدوير",
 };
 
@@ -100,16 +101,15 @@ function drag(dx, dy, camera) {
 }
 const TURN = 0.006; // a finger across half of a phone's screen: about a third of a circle
 
-// Fingers on the screen: where each is, where it was in the last frame, and the half it came down on,
-// which is kept until it is lifted.
+// Fingers on the screen, but for the one on the stick: where each is, where it was in the last frame,
+// and the half it came down on, which is kept until it is lifted.
 const fingers = new Map();
 let eye = null; // the camera, once the view has opened
-export function fingersMoved(camera) {
+export function fingersMoved() {
   const list = [...fingers.values()];
   if (list.length === 1) {
     const [f] = list;
     if (f.turns) turn((f.x - f.px) * TURN, 0);
-    else drag(f.px - f.x, f.py - f.y, camera);
   } else if (list.length > 1) {
     const [a, b] = list;
     const was = [b.px - a.px, b.py - a.py];
@@ -126,20 +126,29 @@ export const finger = {
   move: (id, x, y) => fingers.has(id) && Object.assign(fingers.get(id), { x, y }),
   up(id) {
     if (!fingers.has(id)) return;
-    fingersMoved(eye); // a quick flick may end before the next frame
+    fingersMoved(); // a quick flick may end before the next frame
     fingers.delete(id);
   },
 };
+const FASTER = 2.2; // with Shift, or the stick pulled all the way
 let pressed = 0; // the + or - button being held: -1 closer, 1 farther
 
 function keys(player, dt) {
   const down = (...codes) => (codes.some((code) => player.held.has(code)) ? 1 : 0);
   const right = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft");
   const forward = down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown");
+  const pace = (goal.distance * 0.45 + 10) * dt; // further away: over more ground
   if (right || forward) {
-    const step = (goal.distance * 0.45 + 10) * dt * (player.shiftHeld ? 2.2 : 1) / Math.hypot(right, forward);
+    const step = pace * (player.shiftHeld ? FASTER : 1) / Math.hypot(right, forward);
     slide(right * step, forward * step);
   }
+  // The engine writes the stick's push: 1 at its rim, more when the finger is pulled beyond it.
+  const push = Math.hypot(player.joyX, player.joyY);
+  if (push > DEAD) {
+    const step = pace * (push < 1 ? push : 1 + (FASTER - 1) * haste(push)) / push;
+    slide(player.joyX * step, player.joyY * step);
+  }
+  globalThis.document?.querySelector("#joy-ring")?.style.setProperty("--run", haste(push));
   const back = pressed + down("Minus", "NumpadSubtract") - down("Equal", "NumpadAdd");
   if (back) zoom(Math.exp(back * dt * 1.3));
 }
@@ -197,7 +206,7 @@ export function overview(camera, player) {
   const dt = clamp((now - last) / 1000, [0, 0.1]);
   last = now;
   eye = camera;
-  fingersMoved(camera);
+  fingersMoved();
   keys(player, dt);
   const follow = 1 - Math.exp(-dt * 14);
   for (const key of Object.keys(goal)) shown[key] += (goal[key] - shown[key]) * follow;

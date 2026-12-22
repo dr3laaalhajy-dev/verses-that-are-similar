@@ -12,7 +12,7 @@ const camera = () => ({
   updateProjectionMatrix() { this.updates++; },
   updateMatrixWorld() {},
 });
-const visitor = () => ({ x: 7, z: 94, yaw: 0.17, pitch: 0.1, held: new Set(['KeyW']), joyX: 1, joyY: 1, jumped: true, camera(c: any) { c.position.set(this.x, 1.65, this.z); } });
+const visitor = () => ({ x: 7, z: 94, yaw: 0.17, pitch: 0.1, held: new Set(['KeyW']), joyX: 1, joyY: 1, jumped: true, clear() { this.joyX = this.joyY = 0; }, camera(c: any) { c.position.set(this.x, 1.65, this.z); } });
 
 describe('the view from above', () => {
   let clock = 0;
@@ -76,30 +76,63 @@ describe('the view from above', () => {
     leave();
   });
 
-  it('a finger on the left half goes the way it is pulled, and never turns, wherever it wanders', () => {
+  it('the stick goes the way it is pushed, faster beyond its rim, and does not turn', () => {
     const { cam, player, leave } = above();
     player.held.clear();
     settle(cam, player); // the first frame still had the key of the visitor
-    const [start, yaw] = [target(cam), cam.rotation.y];
-    const moved = () => {
-      const { east, north } = target(cam);
-      const [e, n] = [east - start.east, north - start.north];
+    const yaw = cam.rotation.y;
+    /** How far a short push goes, as the viewer sees it. */
+    const push = (x: number, y: number) => {
+      const start = target(cam);
+      Object.assign(player, { joyX: x, joyY: y });
+      settle(cam, player, 4);
+      Object.assign(player, { joyX: 0, joyY: 0 });
+      settle(cam, player);
+      const [e, n] = [target(cam).east - start.east, target(cam).north - start.north];
       return { forward: -e * Math.sin(yaw) + n * Math.cos(yaw), aside: e * Math.cos(yaw) + n * Math.sin(yaw) };
     };
-    finger.down(1, 200, 260);
-    const pull = (x: number, y: number) => { finger.move(1, x, y); settle(cam, player); return moved(); };
     const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-3, `${a} ${b}`);
-    const up = pull(200, 230);
+    zoom(0.3);
+    settle(cam, player);
+    const up = push(0, 1);
     assert.ok(up.forward > 5, 'up: forward'); near(up.aside, 0);
-    const down = pull(200, 290);
-    assert.ok(down.forward < -5, 'down: back'); near(down.aside, 0);
-    const right = pull(230, 260);
-    assert.ok(right.aside > 5, 'right: to the right'); near(right.forward, 0);
-    const left = pull(170, 260);
-    assert.ok(left.aside < -5, 'left: to the left'); near(left.forward, 0);
-    pull(420, 260); // across to the other half: still goes, still does not turn
-    assert.ok(moved().aside > 5);
-    assert.ok(Math.abs(cam.rotation.y - yaw) < 1e-6);
+    near(push(0, -1).forward, -up.forward);
+    near(push(1, 0).aside, up.forward);
+    near(push(-1, 0).aside, -up.forward);
+    near(push(0, 0.5).forward, up.forward / 2);
+    near(push(0, -2.5).forward, -up.forward * 2.2);
+    near(push(0.05, 0.05).forward, 0);
+    near(cam.rotation.y, yaw);
+    leave();
+  });
+
+  it('the view turns under a finger on the right while the stick goes', () => {
+    const { cam, player, leave } = above();
+    player.held.clear();
+    settle(cam, player);
+    zoom(0.3);
+    settle(cam, player);
+    const [start, yaw] = [target(cam), cam.rotation.y];
+    finger.down(2, 500, 200);
+    Object.assign(player, { joyX: 0, joyY: 1 });
+    finger.move(2, 600, 200);
+    settle(cam, player, 6);
+    assert.ok(cam.rotation.y < yaw - 0.4, 'turned');
+    assert.ok(Math.hypot(target(cam).east - start.east, target(cam).north - start.north) > 5, 'and went');
+    assert.ok(Math.abs(target(cam).distance - start.distance) < 1, 'and did not zoom');
+    finger.up(2);
+    leave();
+  });
+
+  it('a finger on the left half beside the stick moves nothing', () => {
+    const { cam, player, leave } = above();
+    player.held.clear();
+    settle(cam, player);
+    const [start, yaw] = [target(cam), cam.rotation.y];
+    finger.down(1, 200, 100);
+    finger.move(1, 300, 200);
+    settle(cam, player);
+    assert.ok(Math.abs(cam.rotation.y - yaw) < 1e-6 && Math.abs(target(cam).east - start.east) < 1e-3);
     finger.up(1);
     leave();
   });

@@ -10,7 +10,7 @@ export const HALF = 0.5; // the ordinary walk, from here to the rim
 export const REACH = 2.5; // the whole run: a pull of one and a half radii beyond the rim
 
 /** How much of the way from the walk to the run: 0 at the rim, 1 at the end of the reach. */
-const haste = (push) => Math.min(1, Math.max(0, (push - 1) / (REACH - 1)));
+export const haste = (push) => Math.min(1, Math.max(0, (push - 1) / (REACH - 1)));
 
 /** Speed for a push of the stick: one unbroken curve. */
 export function stickSpeed(push) {
