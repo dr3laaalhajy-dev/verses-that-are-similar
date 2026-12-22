@@ -2,10 +2,10 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 
 /**
  * "إخفاء المدينة": the founder hides the 3D city card from the challenges screen.
- * Kept in its own system_settings row (rows 2 to 7 are taken by other features), inside the
+ * Kept in its own system_settings row (rows 2 to 9 are taken by other features), inside the
  * JSON column, so no database change is needed.
  */
-export const CITY_SETTINGS_ROW_ID = 8;
+export const CITY_SETTINGS_ROW_ID = 10;
 
 /** Shown unless the founder hid it; a read problem never hides it. */
 export async function readHideCity(db: any = supabaseAdmin): Promise<boolean> {

@@ -1,7 +1,7 @@
 /** The founder's switch that hides the 3D city. */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CityCard, GroupChallengeCard } from '../src/components/hub/MainCards.tsx';
@@ -57,11 +57,12 @@ describe('hiding the city', () => {
   });
 
   test('its row belongs to no other feature', () => {
-    for (const file of ['adminActivity', 'playerDeviceTokens', 'reportReplies', 'coFounderPermissions', 'whatsNewHandler', 'scheduledDeletion']) {
-      const id = read(`api/_lib/${file}.ts`).match(/ROW_ID = (\d+)/);
-      assert.ok(id, file);
-      assert.notEqual(Number(id[1]), CITY_SETTINGS_ROW_ID, file);
-    }
+    const taken = readdirSync(new URL('../api/_lib/', import.meta.url))
+      .filter((file) => file !== 'cityVisibility.ts')
+      .flatMap((file) => [...read(`api/_lib/${file}`).matchAll(/ROW_ID\s*=\s*(\d+)/g)].map((m) => Number(m[1])));
+    assert.ok(taken.length >= 6);
+    // 8 and 9 belong to the notification settings and the group challenge switch
+    assert.ok(![...taken, 1, 8, 9].includes(CITY_SETTINGS_ROW_ID));
   });
 
   test('only after the founder check, and only when the switch was sent', () => {
