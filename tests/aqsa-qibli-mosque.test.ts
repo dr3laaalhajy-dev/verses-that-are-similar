@@ -5,7 +5,7 @@ import { device, loadCityEngine } from './helpers/city-engine.ts';
 // @ts-expect-error plain browser module, no types
 import { buildAqsa } from '../public/durub-al-fajr/js/scenes/aqsa.js';
 // @ts-expect-error plain browser module, no types
-import { AISLE_COLUMNS, DOME_COLUMNS, NAVE_COLUMNS, NORTH_DOORS, PIERS, SIDE_DOORS } from '../public/durub-al-fajr/js/scenes/aqsa/qibli-mosque.js';
+import { AISLE_COLUMNS, DOME_COLUMNS, MIHRAB, NAVE_COLUMNS, NORTH_DOORS, PIERS, SIDE_DOORS } from '../public/durub-al-fajr/js/scenes/aqsa/qibli-mosque.js';
 // @ts-expect-error plain browser module, no types
 import { QIBLI } from '../public/durub-al-fajr/js/scenes/settings.js';
 
@@ -38,15 +38,19 @@ describe('the Qibli mosque', () => {
   });
   const depthOf = (x: number, z: number) => (x - QIBLI.east) * Math.sin(axis) + (-z - QIBLI.north) * Math.cos(axis);
 
-  function walk(from: { x: number; z: number }, bearing: number, seconds: number) {
+  function walkTo(from: { x: number; z: number }, bearing: number, seconds: number) {
     const player = new engine.Player(scene, null);
     player.floorAt = () => ({ y: 0, type: 'stone' });
     player.setPose({ ...from, yaw: -bearing * RAD, pitch: 0 });
     openAll(player);
     player.held.add('KeyW');
     for (let i = 0; i < seconds * 115; i++) player.step(1 / 115);
-    return depthOf(player.x, player.z);
+    return player;
   }
+  const walk = (...way: Parameters<typeof walkTo>) => {
+    const { x, z } = walkTo(...way);
+    return depthOf(x, z);
+  };
 
   it('stands on its real axis, 170.3 degrees, with six rows of supports making seven aisles', () => {
     assert.equal(QIBLI.bearing, 170.3);
@@ -146,10 +150,41 @@ describe('the Qibli mosque', () => {
     const wall = QIBLI.depth - 2.5; // where it is drawn
     for (let across = -25; across <= 25; across += 1) {
       for (const turn of [-40, 0, 40]) {
-        const end = walk(place(74.5, across), QIBLI.bearing + turn, 4);
-        assert.ok(end < wall - 0.2, `${across} m from the axis, turned ${turn}: depth ${end.toFixed(2)}`);
+        const { x, z } = walkTo(place(74.5, across), QIBLI.bearing + turn, 4);
+        const end = depthOf(x, z);
+        // Only the mihrab lets anyone past the line of the wall; it is tested below.
+        assert.ok(end < wall - 0.2 || Math.abs(acrossOf(x, z)) < MIHRAB.half - 0.2, `${across} m from the axis, turned ${turn}: depth ${end.toFixed(2)}`);
       }
     }
+  });
+
+  it('one can step into the mihrab and out again, but not through its curved wall', () => {
+    const wall = QIBLI.depth - 2.5;
+    const player = new engine.Player(scene, null);
+    player.floorAt = () => ({ y: 0, type: 'stone' });
+    const go = (bearing: number, seconds: number, check = () => {}) => {
+      player.yaw = -bearing * RAD;
+      player.held.add('KeyW');
+      for (let i = 0; i < seconds * 115; i++) { player.step(1 / 115); check(); }
+      player.held.clear();
+    };
+    const inNiche = () => {
+      const [z, x] = [depthOf(player.x, player.z) - wall, acrossOf(player.x, player.z)];
+      assert.ok(z < 0 || (x / MIHRAB.half) ** 2 + (z / MIHRAB.deep) ** 2 < 1, `${x.toFixed(2)} ${z.toFixed(2)}`);
+    };
+    for (let across = -3; across <= 3; across += 0.25) {
+      for (let turn = -75; turn <= 75; turn += 15) {
+        player.setPose({ ...place(wall - 1.5, across), yaw: 0, pitch: 0 });
+        go(QIBLI.bearing + turn, 3, inNiche);
+      }
+    }
+    player.setPose({ ...place(wall - 2, 0), yaw: 0, pitch: 0 });
+    go(QIBLI.bearing, 3, inNiche);
+    assert.ok(depthOf(player.x, player.z) > wall + 0.7, `reached ${(depthOf(player.x, player.z) - wall).toFixed(2)} m into it`);
+    for (let turn = 0; turn < 360; turn += 20) go(QIBLI.bearing + turn, 0.5, inNiche);
+    player.setPose({ ...place(wall + 0.7, 0), yaw: 0, pitch: 0 });
+    go(QIBLI.bearing + 180, 2);
+    assert.ok(depthOf(player.x, player.z) < wall - 2);
   });
 
   it('the feet of the arches under the dome are solid', () => {

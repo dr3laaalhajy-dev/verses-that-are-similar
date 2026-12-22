@@ -54,6 +54,8 @@ export const SIDE_DOORS = [
   { side: "west", x: -1, z: HALL + 6.5 * PITCH },
 ];
 const SIDE_DOOR = { half: 1.2, spring: 2.6, rise: 1.2 };
+/** The niche of the mihrab: half its width, and how far it goes into the wall. */
+export const MIHRAB = { half: 1.3, deep: 1.25 };
 const SOUTH_DOOR = 16.4; // west of the mihrab
 
 /** Columns and piers, [x, z]; also read by the tests. */
@@ -181,7 +183,18 @@ function longWalls(s, m) {
   panel(s, -HALF, HALF, -0.5, EAVES, DEPTH, m.honey);
   // From the wall of the mihrab, with its frames and columns, to the outer wall.
   const near = QIBLA_WALL - 0.2;
-  s.rect(0, (near + DEPTH + 0.3) / 2, HALF * 2, DEPTH + 0.3 - near, -1, 9);
+  const end = DEPTH + 0.3;
+  const { half, deep } = MIHRAB;
+  for (const side of [-1, 1]) s.rect((side * (half + HALF)) / 2, (near + end) / 2, HALF - half, end - near, -1, 9);
+  // The mihrab can be entered: its curved wall in short straight pieces, standing behind what is drawn.
+  const parts = 10;
+  const at = (i) => [Math.sin((i / parts - 0.5) * Math.PI) * half, QIBLA_WALL + Math.cos((i / parts - 0.5) * Math.PI) * deep];
+  for (let i = 0; i < parts; i++) {
+    const [[ax, az], [bx, bz]] = [at(i), at(i + 1)];
+    const [dx, dz] = [bx - ax, bz - az];
+    const length = Math.hypot(dx, dz);
+    s.rect((ax + bx) / 2 - (dz / length) * 0.2, (az + bz) / 2 + (dx / length) * 0.2, length + 0.1, 0.4, -1, 9, Math.atan2(-dz, dx));
+  }
 }
 
 function roofs(s, m) {
@@ -344,19 +357,22 @@ function crossing(s, m) {
 /** Mihrab in the southern wall, on the axis of the building, with the minbar on its western side. */
 function qiblaWall(s, m) {
   const z = QIBLA_WALL;
-  const half = 1.3;
+  const { half, deep } = MIHRAB;
   const spring = 3.7;
   archWall(s, { from: -INSIDE, to: INSIDE, openings: [{ a: -half, b: half }], spring, rise: half, top: CEILING, front: z, back: z + 0.05, material: m.veined });
   panel(s, -AISLE, AISLE, CEILING, NAVE, z, m.mosaic);
+  // The carpet of the hall goes on inside the niche.
+  const rim = Array.from({ length: 13 }, (_, i) => [Math.sin((i / 12 - 0.5) * Math.PI) * half, 0.028, z + Math.cos((i / 12 - 0.5) * Math.PI) * deep]);
+  face(s, rim, m.carpetGround);
   const strips = [m.marble, m.rose];
   for (let i = 0; i < 9; i++) {
     const angle = (t) => ((i + t) / 9 - 0.5) * Math.PI;
-    s.grid(2, 1, (u, v) => ({ p: [Math.sin(angle(u)) * half, v * spring, z + Math.cos(angle(u)) * 1.25], uv: [u, v * 2] }), strips[i % 2]);
+    s.grid(2, 1, (u, v) => ({ p: [Math.sin(angle(u)) * half, v * spring, z + Math.cos(angle(u)) * deep], uv: [u, v * 2] }), strips[i % 2]);
   }
   s.grid(12, 6, (u, v) => {
     const a = (u - 0.5) * Math.PI;
     const b = (v * Math.PI) / 2;
-    return { p: [Math.sin(a) * Math.cos(b) * half, spring + Math.sin(b) * half, z + Math.cos(a) * Math.cos(b) * 1.25] };
+    return { p: [Math.sin(a) * Math.cos(b) * half, spring + Math.sin(b) * half, z + Math.cos(a) * Math.cos(b) * deep] };
   }, m.mosaic);
   voussoirs(s, 0, half, spring, half, 0.42, z - 0.04, m.gilt, m.deepBlue);
   for (const side of [-1, 1]) {
