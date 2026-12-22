@@ -36,7 +36,7 @@ export function CityScenePicker({ onPick, onBack }: { onPick: (id: CitySceneId) 
               <span aria-hidden="true" className="absolute inset-x-0 bottom-0 -z-10 h-64 max-h-[80%] bg-gradient-to-t from-black/85 via-black/55 to-transparent" />
               <span className="text-xl sm:text-2xl [@media(max-height:600px)]:text-lg font-bold leading-snug">{scene.title}</span>
               <span className="mt-1 text-[13px] sm:text-sm leading-relaxed text-white/90 [@media(max-height:600px)]:hidden">{scene.sub}</span>
-              <span className="mt-3 [@media(max-height:600px)]:mt-2 self-start pr-5 pl-4 py-2.5 rounded-full bg-white group-hover:bg-[#d1fae5] text-[#064e3b] text-sm font-bold inline-flex items-center gap-2 transition-colors">
+              <span className="mt-3 [@media(max-height:600px)]:mt-2 self-start pr-5 pl-4 py-2.5 rounded-full bg-[#fefefe] group-hover:bg-[#d1fae5] text-[#064e3b] text-sm font-bold inline-flex items-center gap-2 transition-colors">
                 <span>انطلق</span>
                 <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" aria-hidden="true" />
               </span>

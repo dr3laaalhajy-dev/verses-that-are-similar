@@ -477,8 +477,6 @@ export const AppRouter: React.FC = () => {
           setChallengeMode={app.setChallengeMode}
           setCurrentChallengeIndex={app.setCurrentChallengeIndex}
           dailyCompleted={app.dailyCompleted}
-          handleStartDaily={app.handleStartDaily}
-          timeLeft={app.timeLeft}
           setIsSpeedMode={app.setIsSpeedMode}
           systemSettings={app.systemSettings}
           dailyChallenge={app.currentChallenge || (app.challenges && app.challenges[app.dailyChallengeIndex])}

@@ -1,10 +1,10 @@
-/** The founder's switch that hides the 3D city, and the card that opens it. */
+/** The founder's switch that hides the 3D city. */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { CityEntryCard } from '../src/components/city/CityEntryCard.tsx';
+import { CityCard, GroupChallengeCard } from '../src/components/hub/MainCards.tsx';
 
 process.env.SUPABASE_URL ||= 'http://localhost:1';
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'test';
@@ -70,14 +70,29 @@ describe('hiding the city', () => {
     assert.ok(at > src.indexOf('if (!isFounder)') && src.indexOf('if (!isFounder)') > 0);
   });
 
-  test('the challenges screen leaves the card and its label out', () => {
-    assert.match(read('src/pages/ChallengesHubPage.tsx'), /\{!systemSettings\.hideCity && \(\s*<>\s*<HubGroupLabel>استكشاف ثلاثي الأبعاد<\/HubGroupLabel>\s*<CityEntryCard/);
+  test('the challenges screen leaves its card out', () => {
+    assert.match(read('src/pages/ChallengesHubPage.tsx'), /\{!systemSettings\.hideCity && <CityCard onOpen=\{\(\) => setView\('city'\)\}/);
   });
 });
 
-test('the card is one button with a picture', () => {
-  const html = renderToStaticMarkup(React.createElement(CityEntryCard, { onOpen() {} }));
-  assert.equal(html.match(/<button/g)?.length, 1);
-  assert.match(html, /تجوّل بحرية/);
-  assert.match(html, /\/city\/matin\.webp/);
+test('the daily challenge is opened from the streak and the home page, not from the challenges', () => {
+  assert.ok(!read('src/pages/ChallengesHubPage.tsx').includes('id="daily"'));
+  assert.match(read('src/components/common/GlobalOverlays.tsx'), /app\.handleStartDaily\(\)/);
+  assert.match(read('src/pages/HomePage.tsx'), /onClick=\{handleStartDaily\}/);
+});
+
+test('the group challenge and the city are one button each, with a drawing screen readers skip', () => {
+  for (const [Card, title] of [[GroupChallengeCard, 'التحدي الجماعي'], [CityCard, 'التجوال ثلاثي الأبعاد']] as const) {
+    const html = renderToStaticMarkup(React.createElement(Card, { onOpen() {} }));
+    assert.equal(html.match(/<button/g)?.length, 1);
+    assert.ok(html.includes(title));
+    assert.match(html, /<svg viewBox="0 0 200 110" aria-hidden="true"/);
+  }
+  assert.match(read('src/pages/ChallengesHubPage.tsx'), /<GroupChallengeCard onOpen=\{\(\) => setView\('group_join'\)\}/);
+});
+
+test('white buttons on the pictures stay white in the dark theme, which repaints .bg-white', () => {
+  for (const file of ['src/components/hub/MainCards.tsx', 'src/components/city/CityScenePicker.tsx']) {
+    assert.ok(!/bg-white[\s'"]/.test(read(file)), file);
+  }
 });
