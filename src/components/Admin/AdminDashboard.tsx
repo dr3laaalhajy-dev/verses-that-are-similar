@@ -30,6 +30,7 @@ import ReportsPanel from './ReportsPanel';
 import QuestionReportsPanel, { type AdminQuestionReport } from './QuestionReportsPanel';
 import RatingsPanel from './RatingsPanel';
 import StatsPanel from './StatsPanel';
+import PlayerStreakAdmin from './PlayerStreakAdmin';
 import AdminActivityPanel, { type AdminActivityLogItem } from './AdminActivityPanel';
 import WhatsNewAdminSection from './WhatsNewAdminSection';
 import { appAlert, appConfirm } from '../../lib/appDialog';
@@ -5595,6 +5596,8 @@ export default function AdminDashboard({
                   </button>
                 </div>
               </form>
+
+              <PlayerStreakAdmin key={editingUser.id} token={token} player={editingUser} />
             </motion.div>
           </div>
         )}
