@@ -13,7 +13,7 @@
 // published; no writing. The carpet rows face the Kaaba like all others (carpet.js).
 import { ROCK } from "../settings.js";
 import { prayerRows } from "./carpet.js";
-import { face, facing, panel, turned } from "./shapes.js";
+import { archCurve, archPanel, column, face, facing, panel, star, turned } from "./shapes.js";
 
 export const STEPS = 16;
 export const CAVE = {
@@ -81,9 +81,42 @@ function stairs(s, m) {
     const [from, to] = [NOTCH.from + 1.2, STAIR_HEAD + 0.75];
     s.box(rail, 1.02, (from + to) / 2, 0.08, 0.08, to - from, m.timber);
     s.box(rail, 0.1, (from + to) / 2, 0.08, 0.1, to - from, m.timber);
+    s.box(rail, 0.55, (from + to) / 2, 0.035, 0.8, to - from, m.timber);
     for (let i = 0; i <= 8; i++) s.box(rail, 0.55, from + ((to - from) * i) / 8, 0.07, 1.05, 0.07, m.timber);
   }
   face(s, [[-half, CAVE.ceiling, STAIR_FOOT], [half, CAVE.ceiling, STAIR_FOOT], [half, CAVE.ceiling, NOTCH.from + 0.02], [-half, CAVE.ceiling, NOTCH.from + 0.02]], m.rock);
+}
+
+/** The pointed marble arch over the head of the stairs, on two columns with gilded capitals. */
+function entrance(s, m) {
+  const [z, half, spring, rise, wide, thick] = [STAIR_HEAD + 0.5, 0.88, 2.3, 1.02, 0.34, 0.17];
+  for (const side of [-1, 1]) {
+    column(s, side * 1.05, z, 0, spring, 0.12, m.marble, m.marble);
+    turned(s, side * 1.05, 0, z, [[spring - 0.5, 0.13], [spring - 0.42, 0.16], [spring - 0.2, 0.2], [spring - 0.1, 0.27], [spring, 0.27]], m.gilt, 10);
+  }
+  const [inner, middle, outer] = [0, wide / 2, wide].map((w) => archCurve(0, half + w, spring, rise + w));
+  const at = ([x, y], depth) => [x, y, z + depth];
+  for (let i = 1; i < inner.length; i++) {
+    const strip = (a, p, b, q) => face(s, [at(a[i - 1], p), at(a[i], p), at(b[i], q), at(b[i - 1], q)], m.marble);
+    for (const side of [1, -1]) {
+      strip(inner, side * (thick - 0.06), middle, side * (thick - 0.06));
+      strip(middle, side * thick, outer, side * thick);
+    }
+    strip(inner, -thick, inner, thick);
+    strip(outer, -thick, outer, thick);
+  }
+  // A marble slab closes the arch above the way through; gilded leaves and rosettes, no writing.
+  archPanel(s, 0, half, 2.12, spring, rise, z, m.veined);
+  archPanel(s, 0, half, 2.12, spring, rise, z - 0.05, m.veined);
+  face(s, [[-half, 2.12, z - 0.05], [half, 2.12, z - 0.05], [half, 2.12, z], [-half, 2.12, z]], m.veined);
+  star(s, 0, 2.86, z + 0.012, 0.12, m.gilt);
+  for (const side of [-1, 1]) {
+    star(s, side * 0.55, 2.48, z + 0.012, 0.13, m.gilt);
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = [side * (0.08 + i * 0.08), 2.46 + 0.05 * Math.sin(i * 1.5)];
+      face(s, [[x - 0.05, y, z + 0.012], [x, y - 0.03, z + 0.012], [x + 0.05, y, z + 0.012], [x, y + 0.05, z + 0.012]], m.gilt);
+    }
+  }
 }
 
 function room(s, m) {
@@ -154,6 +187,7 @@ export function buildCave(s, m) {
     obstacles(s);
     s.near("cave", () => {
       stairs(s, m);
+      entrance(s, m);
       s.at(0, -CAVE.depth, CAVE.middle, 0, () => room(s, m));
     });
   });

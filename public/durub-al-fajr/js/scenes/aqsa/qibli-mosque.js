@@ -501,6 +501,7 @@ export function buildQibliMosque(s, m) {
     // The carpet is always there, so that the open doors never show an empty shell.
     face(s, [[-INSIDE, 0.02, HALL], [INSIDE, 0.02, HALL], [INSIDE, 0.02, QIBLA_WALL], [-INSIDE, 0.02, QIBLA_WALL]], m.carpet);
     s.near("qibli-mosque", () => {
+      face(s, [[-INSIDE, 0.028, HALL], [INSIDE, 0.028, HALL], [INSIDE, 0.028, QIBLA_WALL], [-INSIDE, 0.028, QIBLA_WALL]], m.carpetGround);
       room(s, m);
       arcades(s, m);
       crossing(s, m);
@@ -514,12 +515,12 @@ export function buildQibliMosque(s, m) {
   // The hall is 71 m long: measured from near its doors, a phone has it loaded about 30 m before them
   // and still keeps it at the mihrab.
   s.entrances.set("qibli-mosque", [QIBLI.east + Math.sin(axis) * 25, -(QIBLI.north + Math.cos(axis) * 25)]);
-  s.near("always:qibli", () => {
-    s.at(QIBLI.east + Math.sin(axis) * middle, 0, -(QIBLI.north + Math.cos(axis) * middle), 0, () => {
-      const long = (QIBLA_WALL - HALL) / 2 - 0.2;
-      prayerRows(s, m.carpetLine, [[QIBLI.bearing, long], [QIBLI.bearing + 180, long], [QIBLI.bearing + 90, INSIDE - 0.2], [QIBLI.bearing - 90, INSIDE - 0.2]]);
-    });
-  });
+  const long = (QIBLA_WALL - HALL) / 2 - 0.2;
+  const sides = [[QIBLI.bearing, long], [QIBLI.bearing + 180, long], [QIBLI.bearing + 90, INSIDE - 0.2], [QIBLI.bearing - 90, INSIDE - 0.2]];
+  // Lines alone from afar; inside, red niches on a pale ground.
+  for (const [group, niches] of [["always:qibli", null], ["qibli-mosque", m.carpet]]) {
+    s.near(group, () => s.at(QIBLI.east + Math.sin(axis) * middle, 0, -(QIBLI.north + Math.cos(axis) * middle), 0, () => prayerRows(s, m.carpetLine, sides, 0, niches)));
+  }
   s.zones.push({ id: "qibli-mosque", x0: 0, x1: 42, z0: -QIBLI.north + 9, z1: -QIBLI.north + 78, lo: -1, hi: 5, shade: 0.8 });
   neighbours(s, m);
 }
