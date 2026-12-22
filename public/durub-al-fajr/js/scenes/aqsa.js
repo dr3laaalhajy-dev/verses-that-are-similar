@@ -6,6 +6,7 @@ import { buildQibliMosque } from "./aqsa/qibli-mosque.js";
 import { buildGates } from "./aqsa/gates.js";
 import { buildMinarets } from "./aqsa/minarets.js";
 import { buildTrees } from "./aqsa/trees.js";
+import { buildSurroundings } from "./aqsa/surroundings.js";
 import { materials } from "./aqsa/materials.js";
 import { compoundBuilder } from "./aqsa/shapes.js";
 
@@ -23,5 +24,6 @@ export function buildAqsa({ Builder, material, kinds }) {
   buildMinarets(scene, m);
   buildGates(scene, m);
   buildTrees(scene, m);
+  buildSurroundings(scene, m);
   return scene;
 }

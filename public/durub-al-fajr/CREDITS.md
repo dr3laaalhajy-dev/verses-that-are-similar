@@ -43,7 +43,9 @@ The following sources are [Poly Haven assets licensed under CC0](https://polyhav
 
 ## The Dome of the Rock and al-Aqsa scene
 
-The positions and outlines of the buildings, gates, arcades and walls are based on map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/). The models themselves are built for this project in JavaScript.
+The positions and outlines of the buildings, gates, arcades, walls and trees, and of the town around the compound, are based on map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/). The models themselves are built for this project in JavaScript.
+
+The heights of the ground around the compound come from the [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) dataset (Mapzen, hosted by AWS), which draws on [several open sources](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), among them SRTM data courtesy of the U.S. Geological Survey.
 
 ## Software and typography
 

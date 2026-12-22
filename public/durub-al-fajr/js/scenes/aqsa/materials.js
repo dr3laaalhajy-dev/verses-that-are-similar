@@ -37,6 +37,16 @@ export function materials(material, kinds) {
     leavesDark: material(28, 0x6d7d55, 1.1, 0.8, 0, kinds.leaf),
     needles: material(29, 0x5d7a52, [0.8, 0.9], 0.85, 0, kinds.leaf),
     shade: material(0, 0x24361f, 1.6, 0.95),
+    // The town outside the walls: limestone, and flat roofs from limewash to warm ochre and brick.
+    town: [0xcfc0a0, 0xc6b594, 0xd6c9ad, 0xbfae8f, 0xcdb998].map((tint) => material(14, tint, 4.2, 0.9)),
+    roofs: [0xd9d2c2, 0xc9bda4, 0xc7a078, 0xc08a5e, 0xcbb390, 0xb87f58].map((tint) => material(0, tint, 6, 0.95)),
+    tiles: material(0, 0xb4643f, 3, 0.9),
+    townGround: material(0, 0xa89a80, 9, 0.95),
+    hill: material(0, 0xa08a62, 11, 0.95),
+    hillGreen: material(0, 0x7f7654, 11, 0.95),
+    graves: material(0, 0xc9bfa9, 7, 0.95),
+    farLeaves: material(0, 0x5f7044, 3, 0.95),
+    farLeavesDark: material(0, 0x46593a, 3, 0.95),
     rock: material(0, 0x9c9483, 3.4, 0.95),
     glow: material(13, 0xffe2b0, 0.6, 0.35, 0, kinds.glow),
   };

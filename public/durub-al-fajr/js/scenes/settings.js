@@ -99,7 +99,7 @@ const AQSA = {
   walkLimit: 300,
   safeLimit: 298,
   mobileHorizon: 300,
-  cameraFar: 700,
+  cameraFar: 2600,
   shadow: { size: 620, center: [0, 5, 0], distance: 340, far: 700 },
   litWithoutShadows: true,
   entry: AQSA_START,
@@ -110,7 +110,9 @@ const AQSA = {
   ground: () => 0, // replaced by the real heights when the scene is built
   // Leave out what is tied to places in the city: the light fields, the hall and the wet street.
   shader(source) {
-    let s = swap(source, "vec4 probe(vec3 p){", "vec4 probe(vec3 p){\n return indoors(p)?vec4(.78,.7,.92,0.):vec4(.77,.85,.85,0.);");
+    // Clear air: the haze thickens slowly, so that the hills a kilometre away can still be seen.
+    let s = swap(source, "float amount=1.-exp(-max(.0,dist-1.)", "dist=80.*(1.-exp(-dist/270.));\n float amount=1.-exp(-max(.0,dist-1.)");
+    s = swap(s, "vec4 probe(vec3 p){", "vec4 probe(vec3 p){\n return indoors(p)?vec4(.78,.7,.92,0.):vec4(.77,.85,.85,0.);");
     // Phones draw no shadows, so the roof has to be told to stop the sun.
     s = swap(s, "float visibility(", indoorsShader() + "float visibility(");
     s = swap(s, " float bias=.008+.021*(1.-max(0.,dot(N,L)));", " if(uQuality<1&&indoors(P))return 0.;\n float bias=.008+.021*(1.-max(0.,dot(N,L)));");
