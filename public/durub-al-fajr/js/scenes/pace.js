@@ -6,8 +6,8 @@ export const RUN = 7.2;
 /** Pushes from 0 (the middle of the stick) to 1 (its rim). */
 export const DEAD = 0.1; // a mere touch moves nobody
 export const HALF = 0.5; // the ordinary walk
-export const RUN_ZONE = 0.8; // from here the stick shows that this is a run
-const FULL = 0.95; // the whole speed, a little before the rim
+export const RUN_ZONE = 0.7; // from here the stick shows that this is a run
+export const FULL = 0.8; // the whole run, well before the rim: a thumb seldom reaches it
 
 /** Speed for a push of the stick: one unbroken curve, without a jump or a corner at the ordinary walk. */
 export function stickSpeed(push) {

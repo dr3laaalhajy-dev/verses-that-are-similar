@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadCityEngine } from './helpers/city-engine.ts';
 // @ts-expect-error plain browser module, no types
-import { DEAD, HALF, RUN, RUN_ZONE, WALK, footsteps, pace, stickSpeed } from '../public/durub-al-fajr/js/scenes/pace.js';
+import { DEAD, FULL, HALF, RUN, RUN_ZONE, WALK, footsteps, pace, stickSpeed } from '../public/durub-al-fajr/js/scenes/pace.js';
 // @ts-expect-error plain browser module, no types
 import { indoorsAt } from '../public/durub-al-fajr/js/scenes/aqsa.js';
 // @ts-expect-error plain browser module, no types
@@ -24,6 +24,7 @@ describe('from the push of the stick to a speed', () => {
   it('a slow walk for a light push, the ordinary walk half way, a run at the rim', () => {
     assert.ok(stickSpeed(0.3) > 0.5 && stickSpeed(0.3) < WALK * 0.7);
     near(stickSpeed(HALF), WALK);
+    near(stickSpeed(FULL), RUN);
     near(stickSpeed(1), RUN);
     assert.ok(stickSpeed(RUN_ZONE) > WALK * 1.5);
   });
@@ -31,7 +32,7 @@ describe('from the push of the stick to a speed', () => {
   it('is one unbroken curve that never falls', () => {
     for (let i = 1; i < pushes.length; i++) {
       const rise = stickSpeed(pushes[i]) - stickSpeed(pushes[i - 1]);
-      assert.ok(rise >= 0 && rise < 0.025, `at ${pushes[i]}: ${rise}`);
+      assert.ok(rise >= 0 && rise < 0.035, `at ${pushes[i]}: ${rise}`);
     }
   });
 });
@@ -111,12 +112,12 @@ describe('in the engine', () => {
     near(speed(engine, keys('KeyW', 'ShiftLeft')).speed, RUN, 0.05);
   });
 
-  it('the city keeps its stick and its button to run', async () => {
-    assert.equal(sceneFor('').pace, null);
+  it('in the city too, where nothing limits it', async () => {
     const engine = await loadCityEngine('');
-    near(speed(engine, push(0, 1)).speed, WALK, 0.02);
-    near(speed(engine, push(0, 0.5)).speed, WALK / 2, 0.02);
-    near(speed(engine, (p) => Object.assign(p, { joyY: 1, touchSprint: true })).speed, RUN, 0.05);
-    assert.equal(speed(engine, push(0, 1)).running, false);
+    near(speed(engine, push(0, 0.5)).speed, WALK, 0.02);
+    near(speed(engine, push(0, 1)).speed, RUN, 0.05);
+    near(speed(engine, keys('KeyW')).speed, WALK, 0.02);
+    near(speed(engine, keys('KeyW', 'ShiftLeft')).speed, RUN, 0.05);
+    assert.equal(sceneFor('').pace(1, true, false).running, true);
   });
 });

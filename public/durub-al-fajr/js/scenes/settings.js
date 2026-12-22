@@ -31,9 +31,8 @@ const CITY = {
   landmark: () => false, // meshes drawn at any distance, by name
   shader: (source) => source,
   build: null,
-  // null: the stick has one walking speed and a button to run. For speed by how far it is pushed, as in
-  // the other scene: (push, stick, sprint) => pace(push, stick, sprint, false).
-  pace: null,
+  // Speed by how far the stick is pushed. null: one walking speed, and a button to run.
+  pace: (push, stick, sprint) => pace(push, stick, sprint, false),
   overview: null, // takes the camera over while the scene is seen from above
 };
 
