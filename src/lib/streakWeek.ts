@@ -44,3 +44,13 @@ export function daysLabel(n: number): string {
   if (n === 2) return 'يومان';
   return n >= 3 && n <= 10 ? `${n} أيام` : `${n} يوماً`;
 }
+
+/** lit: done today. fading: not yet today. broken / lastChance: can be restored. out: over. */
+export type FlameState = 'lit' | 'fading' | 'broken' | 'lastChance' | 'out';
+
+export function flameState(status: 'active' | 'warning' | 'zero', lostStreak: number, restoreDays: number): FlameState {
+  if (status === 'active') return 'lit';
+  if (status === 'warning') return 'fading';
+  if (lostStreak > 0 && restoreDays > 0) return restoreDays > 1 ? 'broken' : 'lastChance';
+  return 'out';
+}
