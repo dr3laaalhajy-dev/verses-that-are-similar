@@ -138,13 +138,16 @@ const AQSA = {
   },
   // Downloaded only when this scene is opened.
   async build(kit) {
-    const [{ addBirds, buildAqsa, groundHeight, nearestDoors, sceneSounds, surfaceAt }, view, places] = await Promise.all([import("./aqsa.js"), import("./overview.js"), import("./places.js")]);
+    const [{ addBirds, buildAqsa, groundHeight, nearestDoors, sceneSounds, surfaceAt }, view, places, air] = await Promise.all([import("./aqsa.js"), import("./overview.js"), import("./places.js"), import("./flight.js")]);
     AQSA.overview = (camera, player) => {
+      air.flight(camera, player);
       const light = view.overview(camera, player);
       places.showPlace(player, Boolean(light));
       return light;
     };
     view.addOverviewButtons();
+    air.addFlightButtons();
+    AQSA.pace = (push, stick, sprint, visitor) => air.airspeed(push, stick, sprint, visitor) ?? pace(push, stick, sprint);
     places.addPlaceCard();
     AQSA.ground = groundHeight;
     AQSA.surface = surfaceAt;
@@ -155,7 +158,7 @@ const AQSA = {
     const listen = kit.audio.update;
     kit.audio.update = (seconds, visitor, renderer, place) => {
       listen(seconds, visitor, renderer, place);
-      birds.update(seconds, visitor, renderer);
+      birds.update(seconds, visitor, renderer, air.ownBird(seconds));
     };
     return buildAqsa(kit);
   },

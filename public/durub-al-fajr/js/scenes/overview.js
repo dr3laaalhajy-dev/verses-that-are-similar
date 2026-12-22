@@ -35,13 +35,13 @@ const TALL = [
   ...[14, 40, 66].map((depth) => ({ east: QIBLI.east + Math.sin(QIBLI.bearing * RAD) * depth, north: QIBLI.north + Math.cos(QIBLI.bearing * RAD) * depth, radius: 33, top: 42 })),
   ...MINARETS.map(({ at, height }) => ({ east: at[0], north: at[1], radius: 6, top: height + 8 })),
 ];
-const OUTLINE = WALLS.flatMap(({ path }) => path.slice(0, -1));
+export const OUTLINE = WALLS.flatMap(({ path }) => path.slice(0, -1));
 const [OPEN, TOWN, EDGE] = [20, 46, 24]; // over the courtyard, over the town, and the width of a slope between two heights
 const ease = (t) => {
   const u = clamp(t, [0, 1]);
   return u * u * (3 - 2 * u);
 };
-function fromWalls(east, north) {
+export function fromWalls(east, north) {
   let best = Infinity;
   for (let i = 0; i < OUTLINE.length; i++) {
     const [[ax, ay], [bx, by]] = [OUTLINE[i], OUTLINE[(i + 1) % OUTLINE.length]];
@@ -150,6 +150,7 @@ let wanted = false;
 let moved = false; // sent back to the start meanwhile: keep that pose
 const buttons = [];
 
+export const isAbove = () => wanted;
 export function setOverview(on) {
   wanted = on;
   fingers.clear();

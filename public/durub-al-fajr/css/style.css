@@ -192,6 +192,12 @@ kbd { min-width: 30px; padding: 3px 7px; border: 1px solid var(--line); border-r
 #above-help .touch { display: none; }
 @keyframes above-help { 0% { opacity: 0; } 8%, 85% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 
+/* As a pigeon: up and down in place of the jump. */
+#fly-buttons { display: none; }
+.flying #fly-buttons { position: absolute; right: max(18px, var(--safe-right)); bottom: max(20px, var(--safe-bottom)); z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: auto; direction: rtl; }
+#fly-buttons button { width: 72px; touch-action: none; }
+.flying #touch-actions { display: none; }
+
 /* The place one stands beside: a button with its name, and its card on the right. */
 #place-button { position: fixed; bottom: max(22px, var(--safe-bottom)); left: 50%; z-index: 7; display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 7px 8px 7px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); font-size: 15px; font-weight: 600; box-shadow: var(--float); transform: translate(-50%); white-space: nowrap; touch-action: manipulation; }
 #place-button:hover { background: var(--hover); }
@@ -228,8 +234,13 @@ kbd { min-width: 30px; padding: 3px 7px; border: 1px solid var(--line); border-r
   .row { flex: 1; min-height: 46px; max-height: 54px; font-size: 14px; }
   #pause #resume { min-height: 44px; margin-top: 10px; }
 }
-@media (max-height: 340px) and (min-width: 560px) {
+@media (max-height: 420px) and (min-width: 560px) {
   .columns .label { display: none; }
+  .settings .name:first-of-type { margin-top: 0; }
+  .row { min-height: 40px; }
+  #pause #resume { margin-top: 6px; }
+}
+@media (max-height: 340px) and (min-width: 560px) {
   .settings .name { margin-top: 3px; }
 }
 /* Touch screens have no keys, and blurring the scene is too slow for them. */
