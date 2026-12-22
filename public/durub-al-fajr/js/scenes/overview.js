@@ -46,12 +46,14 @@ export function overview(camera, player) {
       camera.near = near;
       camera.updateProjectionMatrix();
       from = null;
+      delete player.hint;
       player.camera(camera);
     }
     return undefined;
   }
   if (!from) {
     from = { yaw: player.yaw, pitch: player.pitch };
+    player.hint = () => null; // no door can be opened from up here
     near = camera.near;
     camera.near = 4; // sharper depth: thin layers a few hundred metres away do not flicker
     camera.updateProjectionMatrix();

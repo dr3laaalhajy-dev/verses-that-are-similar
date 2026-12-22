@@ -28,7 +28,7 @@ describe('the two domes', () => {
   before(async () => {
     engine = await loadCityEngine('?scene=aqsa');
     Object.assign(device, { touch: true, embedded: true, userAgent: 'Android Mobi' });
-    scene = buildAqsa({ Builder: engine.Builder, material: engine.material, tree: engine.tree, kinds: KINDS });
+    scene = buildAqsa({ Builder: engine.Builder, material: engine.material, tree: engine.tree, door: engine.door, kinds: KINDS });
     scene.finish();
     pieces = [...scene.globalBatches, ...[...scene.chunks.values()].flatMap((c: any) => c.byLod.flat())];
   });
@@ -80,11 +80,20 @@ describe('the two domes', () => {
     assert.ok(scene.globalBatches.length > 0);
   });
 
-  it('everything together stays inside the phone budget: 120 draw calls and 700 thousand triangles', () => {
-    const all = pieces.reduce((n, p) => n + triangles(p), 0);
-    const calls = pieces.reduce((n, p) => n + draws(p), 0);
-    assert.ok(all < 700_000, `${all} triangles`);
-    assert.ok(calls < 120, `${calls} meshes`);
+  it('wherever the visitor stands, what a phone has loaded stays inside its budget: 120 draw calls and 700 thousand triangles', () => {
+    // Counted before the camera leaves out what is behind it. 66 m: where a phone lets go of a chunk.
+    const total = (list: any[], of: (p: any) => number) => list.reduce((n, p) => n + of(p), 0);
+    const chunks = [...scene.chunks.values()].map((c: any) => ({ x: c.cx, z: c.cz, calls: total(c.byLod.flat(), draws), tris: total(c.byLod.flat(), triangles) }));
+    const always = [total(scene.globalBatches, draws), total(scene.globalBatches, triangles)];
+    let most = [0, 0];
+    for (let x = -170; x <= 210; x += 5) {
+      for (let z = -260; z <= 260; z += 5) {
+        const near = chunks.filter((c) => Math.hypot(c.x - x, c.z - z) <= 66);
+        most = [Math.max(most[0], always[0] + total(near, (c) => c.calls)), Math.max(most[1], always[1] + total(near, (c) => c.tris))];
+      }
+    }
+    assert.ok(most[0] < 120, `${most[0]} draw calls`);
+    assert.ok(most[1] < 700_000, `${most[1]} triangles`);
   });
 
   for (const [name, turn] of [['southern', 0], ['western', 90], ['northern', 180], ['eastern', 270]] as const) {
@@ -94,6 +103,8 @@ describe('the two domes', () => {
       player.floorAt = () => ({ y: ROCK.floor, type: 'stone' });
       const from = ROCK.apothem + 5;
       player.setPose({ x: ROCK.east + Math.sin(bearing) * from, z: -ROCK.north - Math.cos(bearing) * from, yaw: Math.PI - bearing, pitch: 0 });
+      for (const door of player.doors) door.target = 1;
+      for (let i = 0; i < 115; i++) player.doorsStep(1 / 115);
       player.held.add('KeyW');
       for (let i = 0; i < 115 * 14; i++) player.step(1 / 115);
       const left = Math.hypot(player.x - ROCK.east, player.z + ROCK.north);

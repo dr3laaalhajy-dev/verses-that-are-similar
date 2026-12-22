@@ -14,6 +14,7 @@
 import { ROCK } from "../settings.js";
 import { prayerRows } from "./carpet.js";
 import { CAVE, NOTCH, buildCave, caveCarpet } from "./cave.js";
+import { openable } from "./doors.js";
 import { archPanel, archWall, around, column, face, facing, panel, star, turned, voussoirs } from "./shapes.js";
 
 const { apothem: OUTER, side: SIDE, floor: FLOOR } = ROCK;
@@ -60,7 +61,7 @@ function ring(s, rows, material, sides = 64) {
   }, material);
 }
 
-/** One of the eight sides, drawn at every distance. z points out of the building. */
+/** One of the eight sides, drawn at every distance. z points out of the building. hasDoor: its name, or null. */
 function outerSide(s, m, hasDoor) {
   const z = OUTER;
   const half = SIDE / 2;
@@ -87,8 +88,7 @@ function outerSide(s, m, hasDoor) {
     if (door) {
       for (const x of [a, b]) face(s, [[x, 0, INNER], [x, 0, z], [x, DOOR_HEIGHT, z], [x, DOOR_HEIGHT, INNER]], m.marble);
       face(s, [[a, DOOR_HEIGHT, INNER], [b, DOOR_HEIGHT, INNER], [b, DOOR_HEIGHT, z], [a, DOOR_HEIGHT, z]], m.gilt);
-      // The leaves stand open against the thickness of the wall.
-      for (const x of [a + 0.07, b - 0.07]) s.box(x, DOOR_HEIGHT / 2, z - THICKNESS / 2 - 0.1, 0.08, DOOR_HEIGHT - 0.1, 0.96, m.timber);
+      openable(s, m, `rock-${hasDoor}`, c, back - 0.12, NICHE.half, DOOR_HEIGHT - 0.08);
     }
     from = b;
   }
@@ -375,7 +375,7 @@ export function buildDomeOfTheRock(s, m) {
     crown(s, m);
     for (let k = 0; k < 8; k++) {
       s.at(0, 0, 0, (-k * Math.PI) / 4, () => {
-        outerSide(s, m, k % 2 === 0);
+        outerSide(s, m, ["south", null, "west", null, "north", null, "east", null][k]);
         if (k % 2 === 0) porch(s, m, k === 0);
         obstacles(s, k);
       });

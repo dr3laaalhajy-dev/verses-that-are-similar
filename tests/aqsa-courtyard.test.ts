@@ -16,7 +16,7 @@ describe('the compound', () => {
   before(async () => {
     engine = await loadCityEngine('?scene=aqsa');
     Object.assign(device, { touch: true, embedded: true, userAgent: 'Android Mobi' });
-    scene = buildAqsa({ Builder: engine.Builder, material: engine.material, tree: engine.tree, kinds: { wall: 1, paving: 2, wood: 3, metal: 13, carpet: 11, glow: 14, leaf: 6 } });
+    scene = buildAqsa({ Builder: engine.Builder, material: engine.material, tree: engine.tree, door: engine.door, kinds: { wall: 1, paving: 2, wood: 3, metal: 13, carpet: 11, glow: 14, leaf: 6 } });
   });
 
   /** Walks the engine's own player on a compass bearing and returns where it ends. */

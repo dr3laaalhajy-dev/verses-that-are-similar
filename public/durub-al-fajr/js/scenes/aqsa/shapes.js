@@ -23,6 +23,8 @@ export const compoundBuilder = (Builder) =>
     entrances = new Map();
 
     batch(matrix, point, material) {
+      // The leaf of a door is its own mesh, as in the city.
+      if (this.movable) return super.batch(matrix, point, material);
       const pass = passOf(material.kind);
       const key = this.group.startsWith("always") ? `horizon|${pass}|${this.group}` : `${this.group}|${this.lod}|${pass}`;
       let batch = this.batches.get(key);
@@ -45,6 +47,7 @@ export const compoundBuilder = (Builder) =>
 
     finish(...args) {
       const result = super.finish(...args);
+      this.hangDoors();
       for (const chunk of this.chunks.values()) {
         chunk.lodProxyPayload = null;
         for (const [group, [x, z]] of this.entrances) {
@@ -52,6 +55,28 @@ export const compoundBuilder = (Builder) =>
         }
       }
       return result;
+    }
+
+    /**
+     * A leaf is drawn around its own hinge, so the engine files it at the origin. Here every door is
+     * loaded from where it stands, and left out while it is far away.
+     */
+    hangDoors() {
+      const leaves = [];
+      for (const [key, chunk] of this.chunks) {
+        const own = chunk.byLod[0].filter((piece) => piece.movable);
+        if (!own.length) continue;
+        leaves.push(...own);
+        chunk.byLod[0] = chunk.byLod[0].filter((piece) => !piece.movable);
+        if (!chunk.byLod.flat().length) this.chunks.delete(key);
+      }
+      for (const { id, center, wings } of this.doors) {
+        this.chunks.set(`door|${id}`, {
+          key: `door|${id}`, gx: 0, gz: 0, cx: center.x, cz: center.z,
+          byLod: [leaves.filter((piece) => wings.includes(piece.movable)), [], [], []],
+          mounted: [false, false, false, false], meshesByLod: [null, null, null, null], lodProxyPayload: null, lodProxy: null,
+        });
+      }
     }
   };
 

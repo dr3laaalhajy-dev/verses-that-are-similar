@@ -11,9 +11,11 @@ import { materials } from "./aqsa/materials.js";
 import { compoundBuilder } from "./aqsa/shapes.js";
 
 export { groundHeight } from "./aqsa/plan.js";
+export { nearestDoors } from "./aqsa/doors.js";
 
-export function buildAqsa({ Builder, material, kinds, tree }) {
+export function buildAqsa({ Builder, material, kinds, tree, door }) {
   const scene = new (compoundBuilder(Builder))();
+  scene.door = door;
   const m = materials(material, kinds);
   buildCourtyard(scene, m);
   scene.near("always:rock", () => {

@@ -24,6 +24,7 @@ const CITY = {
   warmup: null,
   dust: null,
   ground: null,
+  litDoors: (doors) => doors, // whose light and shadow the shader follows: 4 doors, 5 leaves at most
   landmark: () => false, // meshes drawn at any distance, by name
   shader: (source) => source,
   build: null,
@@ -126,10 +127,11 @@ const AQSA = {
   },
   // Downloaded only when this scene is opened.
   async build(kit) {
-    const [{ buildAqsa, groundHeight }, view] = await Promise.all([import("./aqsa.js"), import("./overview.js")]);
+    const [{ buildAqsa, groundHeight, nearestDoors }, view] = await Promise.all([import("./aqsa.js"), import("./overview.js")]);
     AQSA.overview = view.overview;
     view.addOverviewButtons();
     AQSA.ground = groundHeight;
+    AQSA.litDoors = nearestDoors;
     return buildAqsa(kit);
   },
 };

@@ -13,6 +13,12 @@ const RAD = Math.PI / 180;
 const KINDS = { wall: 1, paving: 2, wood: 3, metal: 13, carpet: 11, glow: 14, leaf: 6 };
 const CARPET_LINE = 0xd8b978;
 
+/** Leaves every door open, as after a visitor has opened them (opening one is tested in aqsa-doors). */
+function openAll(player: any) {
+  for (const door of player.doors) door.target = 1;
+  for (let i = 0; i < 115; i++) player.doorsStep(1 / 115);
+}
+
 describe('the Qibli mosque', () => {
   let engine: any;
   let scene: any;
@@ -20,7 +26,7 @@ describe('the Qibli mosque', () => {
   before(async () => {
     engine = await loadCityEngine('?scene=aqsa');
     Object.assign(device, { touch: true, embedded: true, userAgent: 'Android Mobi' });
-    scene = buildAqsa({ Builder: engine.Builder, material: engine.material, tree: engine.tree, kinds: KINDS });
+    scene = buildAqsa({ Builder: engine.Builder, material: engine.material, tree: engine.tree, door: engine.door, kinds: KINDS });
     scene.finish();
   });
 
@@ -36,6 +42,7 @@ describe('the Qibli mosque', () => {
     const player = new engine.Player(scene, null);
     player.floorAt = () => ({ y: 0, type: 'stone' });
     player.setPose({ ...from, yaw: -bearing * RAD, pitch: 0 });
+    openAll(player);
     player.held.add('KeyW');
     for (let i = 0; i < seconds * 115; i++) player.step(1 / 115);
     return depthOf(player.x, player.z);
@@ -75,6 +82,7 @@ describe('the Qibli mosque', () => {
     const player = new engine.Player(scene, null);
     player.floorAt = () => ({ y: 0, type: 'stone' });
     player.setPose({ ...place(...(points[0] as [number, number])), yaw: 0, pitch: 0 });
+    openAll(player);
     player.held.add('KeyW');
     const path: number[][] = [];
     for (const point of points.slice(1)) {
