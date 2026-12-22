@@ -24,13 +24,13 @@ describe('around the compound', () => {
   before(async () => {
     engine = await loadCityEngine('?scene=aqsa');
     Object.assign(device, { touch: true, embedded: true, userAgent: 'Android Mobi' });
-    scene = buildAqsa({ Builder: engine.Builder, material: engine.material, kinds: KINDS });
+    scene = buildAqsa({ Builder: engine.Builder, material: engine.material, tree: engine.tree, kinds: KINDS });
     scene.finish();
   });
 
   it('every building, tower and tree of the town stands outside the walls', () => {
     const buildings = readBuildings();
-    assert.equal(buildings.length, 2729);
+    assert.equal(buildings.length, 3127);
     for (const { points, top, foot } of buildings) {
       const [east, north] = middle(points);
       assert.ok(!insidePolygon(outline, east, north), `${east} ${north}`);
