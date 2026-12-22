@@ -26,6 +26,8 @@ const PORCH = 6; // depth of the porch
 const HALL = 7.5; // where the prayer hall begins
 const QIBLA_WALL = DEPTH - 2.5; // leaves room for the mihrab in front of the compound wall
 const INSIDE = HALF - 1.5; // axis to the inner face of the side walls
+/** The carpeted room, for the sound of the steps. */
+export const ROOM = { porch: PORCH, from: HALL, half: INSIDE };
 const EAVES = 11;
 const NAVE_EAVES = 16.4;
 const RIDGE = 19.6;

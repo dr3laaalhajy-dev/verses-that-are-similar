@@ -11,7 +11,7 @@ import { device, loadCityEngine } from './helpers/city-engine.ts';
 // @ts-expect-error plain browser module, no types
 import * as qibla from '../public/durub-al-fajr/js/scenes/qibla.js';
 // @ts-expect-error plain browser module, no types
-import { sceneFor, silentAudio } from '../public/durub-al-fajr/js/scenes/settings.js';
+import { sceneFor } from '../public/durub-al-fajr/js/scenes/settings.js';
 
 const read = (file: string) => readFileSync(join(import.meta.dirname, '..', file), 'utf8');
 
@@ -60,10 +60,9 @@ describe('scene settings', () => {
     assert.equal(sceneFor('?scene=aqsa').litWithoutShadows, true);
   });
 
-  it('the new scene is silent, without people, and downloads its files only when opened', () => {
+  it('the new scene has no people and no baked light, and downloads its files only when opened', () => {
     const aqsa = sceneFor('?scene=aqsa');
-    assert.ok(aqsa.silent && !aqsa.halaqat && !aqsa.bakedLight);
-    assert.equal(silentAudio().ctx, null);
+    assert.ok(!aqsa.halaqat && !aqsa.bakedLight);
     assert.doesNotMatch(read('public/durub-al-fajr/js/scenes/settings.js'), /^import .*aqsa\.js/m);
     assert.doesNotMatch(read('public/durub-al-fajr/Play.html'), /aqsa/);
   });

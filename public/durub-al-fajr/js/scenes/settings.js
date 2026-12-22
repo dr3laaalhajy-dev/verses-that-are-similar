@@ -7,7 +7,9 @@ const CITY = {
   id: "city",
   title: "مدينة متين",
   place: "المدينة",
-  silent: false,
+  sounds: "صوت المدينة", // the name of the volume in the pause menu
+  isHeard: () => true, // which sound files are downloaded
+  surface: () => "stone", // underfoot, where no floor of its own is laid
   halaqat: true,
   bakedLight: true, // probes.bin, transfer.bin and lamps.bin were computed for the city only
   fountain: true,
@@ -94,7 +96,8 @@ const AQSA = {
   id: "aqsa",
   title: "قبة الصخرة والمسجد الأقصى",
   place: "المشهد",
-  silent: true,
+  sounds: "صوت الخطوات والأبواب",
+  isHeard: (file) => !file.startsWith("loop_water"), // no water here
   halaqat: false,
   bakedLight: false,
   fountain: false,
@@ -127,11 +130,13 @@ const AQSA = {
   },
   // Downloaded only when this scene is opened.
   async build(kit) {
-    const [{ buildAqsa, groundHeight, nearestDoors }, view] = await Promise.all([import("./aqsa.js"), import("./overview.js")]);
+    const [{ buildAqsa, groundHeight, nearestDoors, stepsAndDoors, surfaceAt }, view] = await Promise.all([import("./aqsa.js"), import("./overview.js")]);
     AQSA.overview = view.overview;
     view.addOverviewButtons();
     AQSA.ground = groundHeight;
+    AQSA.surface = surfaceAt;
     AQSA.litDoors = nearestDoors;
+    stepsAndDoors(kit.audio);
     return buildAqsa(kit);
   },
 };
@@ -146,12 +151,6 @@ export function sceneFor(search) {
 
 export const SC = sceneFor(typeof location === "undefined" ? "" : location.search);
 
-/** Stands in for the city's sounds in a silent scene: nothing is downloaded or played. */
-export function silentAudio() {
-  const none = () => {};
-  return { ctx: null, timer: 0, start: none, pause: none, levels: none, update: none, prepare: none, foot: none, door: none };
-}
-
 /** Play.html is written for the city; the other scenes only change its words. */
 export function applySceneText(scene = SC) {
   if (scene.id === "city") return;
@@ -165,5 +164,5 @@ export function applySceneText(scene = SC) {
   text("#stage", "نُهيّئ المشهد");
   text("#reset", "العودة إلى نقطة البداية");
   text("#portrait-rotate p", "يرجى تدوير الهاتف للوضع الأفقي لمشاهدة المكان");
-  if (scene.silent) document.querySelector("#amb")?.closest(".row")?.remove();
+  text('label[for="amb"]', scene.sounds);
 }

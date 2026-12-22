@@ -1,0 +1,126 @@
+/** Footsteps and doors: the city's sounds, chosen by what is underfoot, and nothing else. */
+import { before, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { loadCityEngine } from './helpers/city-engine.ts';
+// @ts-expect-error plain browser module, no types
+import { stepsAndDoors, surfaceAt } from '../public/durub-al-fajr/js/scenes/aqsa.js';
+// @ts-expect-error plain browser module, no types
+import { STEP_SOUNDS, stepSound } from '../public/durub-al-fajr/js/scenes/aqsa/surfaces.js';
+// @ts-expect-error plain browser module, no types
+import { CAVE, STAIR_FOOT, STAIR_HEAD, fromCave } from '../public/durub-al-fajr/js/scenes/aqsa/cave.js';
+// @ts-expect-error plain browser module, no types
+import { STAIRS } from '../public/durub-al-fajr/js/scenes/aqsa/plan.js';
+// @ts-expect-error plain browser module, no types
+import { TREES } from '../public/durub-al-fajr/js/scenes/aqsa/trees.js';
+// @ts-expect-error plain browser module, no types
+import { QIBLI, ROCK, sceneFor } from '../public/durub-al-fajr/js/scenes/settings.js';
+
+const RAD = Math.PI / 180;
+const AUDIO = join(import.meta.dirname, '../public/durub-al-fajr/assets/audio');
+const inQibli = (depth: number, across = 0) => {
+  const a = QIBLI.bearing * RAD;
+  return surfaceAt(QIBLI.east + Math.sin(a) * depth - Math.cos(a) * across, -(QIBLI.north + Math.cos(a) * depth + Math.sin(a) * across));
+};
+
+describe('what is underfoot', () => {
+  it('stone in the courtyard and on the platform', () => {
+    assert.equal(surfaceAt(7, 94), 'paving');
+    assert.equal(surfaceAt(25, 40), 'paving');
+  });
+
+  it('carpet in the Qibli mosque, marble in its doorways, paving in its porch', () => {
+    assert.deepEqual([inQibli(3), inQibli(6.7), inQibli(8), inQibli(74), inQibli(40, 24), inQibli(-3)], ['paving', 'marble', 'carpet', 'carpet', 'carpet', 'paving']);
+    assert.equal(inQibli(30, 26.8), 'marble');
+  });
+
+  it('carpet in the Dome of the Rock, marble in its doorways', () => {
+    const at = (turn: number, far: number) => surfaceAt(ROCK.east + Math.sin((ROCK.bearing + turn) * RAD) * far, -(ROCK.north + Math.cos((ROCK.bearing + turn) * RAD) * far));
+    for (const turn of [0, 90, 180, 270]) assert.deepEqual([at(turn, 14), at(turn, 22), at(turn, ROCK.apothem - 0.6), at(turn, ROCK.apothem + 4)], ['carpet', 'carpet', 'marble', 'paving']);
+  });
+
+  it('the stairs down to the cave and its floor', () => {
+    assert.equal(surfaceAt(...(fromCave((STAIR_FOOT + STAIR_HEAD) / 2, 0) as [number, number])), 'stairs');
+    assert.equal(surfaceAt(...(fromCave(CAVE.middle, 0) as [number, number])), 'cave');
+  });
+
+  it('all eight staircases', () => {
+    for (const { at, out, head, foot, id } of STAIRS) {
+      const u = (head + foot) / 2;
+      assert.equal(surfaceAt(at[0] + Math.sin(out * RAD) * u, -(at[1] + Math.cos(out * RAD) * u)), 'stairs', id);
+    }
+  });
+
+  it('earth under the trees of the groves', () => {
+    const planted = TREES.filter((t: any) => !t.mapped);
+    assert.ok(planted.length > 100);
+    for (const { east, north } of planted) assert.equal(surfaceAt(east, -north), 'earth');
+  });
+});
+
+describe('the sound of each surface', () => {
+  it('every surface has a footstep that the city knows', () => {
+    assert.deepEqual(STEP_SOUNDS, { paving: 'stone', marble: 'stone', stairs: 'stone', carpet: 'carpet', cave: 'carpet', wood: 'wood', earth: 'carpet' });
+    for (let x = -150; x <= 200; x += 3) for (let z = -250; z <= 250; z += 3) assert.ok(surfaceAt(x, z) in STEP_SOUNDS);
+  });
+
+  it('an unknown surface sounds like stone', () => {
+    for (const surface of ['glass', '', undefined, 'toString']) assert.equal(stepSound(surface), 'stone');
+  });
+
+  it('only sounds that already ship with the city are asked for, and none of its water', () => {
+    const { isHeard } = sceneFor('?scene=aqsa');
+    const files = readdirSync(AUDIO).map((f) => f.replace('.ogg', ''));
+    assert.equal(files.length, 14, 'no sound file was added');
+    const heard = files.filter(isHeard);
+    assert.equal(heard.length, 12);
+    assert.ok(heard.every((f) => /^(Fantozzi-Stone[LR][123]|footstep_wood_0[1-4]|door_0[34])$/.test(f)));
+    assert.ok(files.every(sceneFor('').isHeard));
+    assert.ok(heard.every((f) => existsSync(join(AUDIO, `${f}.ogg`))));
+  });
+});
+
+describe('the city\'s sound system in the scene', () => {
+  let engine: any;
+  before(async () => { engine = await loadCityEngine('?scene=aqsa'); });
+
+  /** The engine's own class, with its small parts written down instead of played. */
+  function listen() {
+    const audio = new engine.Audio({ amb: 73 });
+    const played: string[] = [];
+    const part = () => ({ gain: { setTargetAtTime() {} } });
+    Object.assign(audio, {
+      ctx: { currentTime: 0, createOscillator: () => ({ frequency: {}, connect() {}, start() {}, stop() {} }), createGain: () => ({ gain: {}, connect() {} }) },
+      paused: false, hallVerb: part(), roomVerb: part(),
+      sound: (file: string) => { played.push(file); return null; },
+      transient: () => played.push('soft'),
+      tone: () => ({ frequency: {} }),
+    });
+    stepsAndDoors(audio);
+    return { audio, played };
+  }
+
+  it('carpet and earth are soft and play no recording; stone, marble, stairs and wood play the city\'s', () => {
+    const { audio, played } = listen();
+    const files = (surface: string) => { played.length = 0; audio.foot(surface, 1); return played.filter((p) => p !== 'soft'); };
+    for (const surface of ['carpet', 'cave', 'earth']) assert.deepEqual(files(surface), [], surface);
+    for (const surface of ['paving', 'marble', 'stairs', 'anything']) assert.match(files(surface).join(), /^Fantozzi-Stone[LR][123]$/, surface);
+    assert.match(files('wood').join(), /^footstep_wood_0[1-4]$/);
+  });
+
+  it('nothing is heard while the visitor stands still: no water, wind, birds or music', () => {
+    const { audio, played } = listen();
+    audio.ambience();
+    audio._startWaterLoops();
+    for (let i = 0; i < 600; i++) audio.update(1, { x: 0, y: 4, z: 40, yaw: 0 }, null, { id: 'street', shade: 0 });
+    assert.deepEqual(played, []);
+  });
+
+  it('the same volume setting and the same default as in the city, and mute stays the city\'s', () => {
+    const code = readFileSync(join(import.meta.dirname, '../public/durub-al-fajr/js/game.js'), 'utf8');
+    assert.match(code, /I0=new Ss\(L0\)/);
+    const { audio } = listen();
+    for (const kept of ['levels', 'pause', 'start', 'door']) assert.ok(!Object.hasOwn(audio, kept), kept);
+  });
+});

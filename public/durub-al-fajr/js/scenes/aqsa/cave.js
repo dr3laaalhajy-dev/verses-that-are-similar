@@ -37,7 +37,7 @@ export const NOTCH = { from: STAIR_FOOT + 0.85, half: CAVE.width / 2 + 0.05 };
 const HEADING = facing(ROCK.bearing) + CAVE.turn;
 const [COS, SIN] = [Math.cos(HEADING), Math.sin(HEADING)];
 /** From the scene's axes to the cave's: along the stairs, and across them. */
-const toCave = (x, z) => {
+export const toCave = (x, z) => {
   const [dx, dz] = [x - ROCK.east, z + ROCK.north];
   return [dx * SIN + dz * COS, dx * COS - dz * SIN];
 };

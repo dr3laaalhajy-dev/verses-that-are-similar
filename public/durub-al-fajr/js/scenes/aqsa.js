@@ -12,6 +12,8 @@ import { compoundBuilder } from "./aqsa/shapes.js";
 
 export { groundHeight } from "./aqsa/plan.js";
 export { nearestDoors } from "./aqsa/doors.js";
+export { stepsAndDoors } from "./aqsa/sounds.js";
+export { surfaceAt } from "./aqsa/surfaces.js";
 
 export function buildAqsa({ Builder, material, kinds, tree, door }) {
   const scene = new (compoundBuilder(Builder))();
