@@ -1,0 +1,83 @@
+/** The founder's switch that hides the 3D city, and the card that opens it. */
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { CityEntryCard } from '../src/components/city/CityEntryCard.tsx';
+
+process.env.SUPABASE_URL ||= 'http://localhost:1';
+process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'test';
+const { CITY_SETTINGS_ROW_ID, readHideCity, writeHideCity } = await import('../api/_lib/cityVisibility.ts');
+
+/** One table of rows by id; `columns` are the JSON columns this database has. */
+function database(columns = ['version_control', 'versionControl']) {
+  const rows = new Map<number, any>();
+  return {
+    rows,
+    from(table: string) {
+      assert.equal(table, 'system_settings');
+      let id = 0;
+      const query: any = {
+        select: () => query,
+        eq: (_: string, value: number) => { id = value; return query; },
+        maybeSingle: async () => ({ data: rows.get(id) ?? null, error: null }),
+        upsert: async (row: any) => {
+          const unknown = Object.keys(row).find((k) => /version/i.test(k) && !columns.includes(k));
+          if (unknown) return { error: { code: 'PGRST204', message: `no column ${unknown}` } };
+          rows.set(row.id, { ...rows.get(row.id), ...row });
+          return { error: null };
+        },
+      };
+      return query;
+    },
+  };
+}
+
+const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+
+describe('hiding the city', () => {
+  test('shown at first, hidden and shown again', async () => {
+    const db = database();
+    assert.equal(await readHideCity(db), false);
+    await writeHideCity(true, db);
+    assert.equal(await readHideCity(db), true);
+    await writeHideCity(false, db);
+    assert.equal(await readHideCity(db), false);
+    assert.deepEqual([...db.rows.keys()], [CITY_SETTINGS_ROW_ID]);
+  });
+
+  test('works with either JSON column alone, and says so when nothing was saved', async () => {
+    for (const column of ['version_control', 'versionControl']) {
+      const db = database([column]);
+      await writeHideCity(true, db);
+      assert.equal(await readHideCity(db), true, column);
+    }
+    await assert.rejects(async () => writeHideCity(true, database([])));
+  });
+
+  test('its row belongs to no other feature', () => {
+    for (const file of ['adminActivity', 'playerDeviceTokens', 'reportReplies', 'coFounderPermissions', 'whatsNewHandler', 'scheduledDeletion']) {
+      const id = read(`api/_lib/${file}.ts`).match(/ROW_ID = (\d+)/);
+      assert.ok(id, file);
+      assert.notEqual(Number(id[1]), CITY_SETTINGS_ROW_ID, file);
+    }
+  });
+
+  test('only after the founder check, and only when the switch was sent', () => {
+    const src = read('api/settings.ts');
+    const at = src.indexOf('if (hideCity !== undefined) await writeHideCity');
+    assert.ok(at > src.indexOf('if (!isFounder)') && src.indexOf('if (!isFounder)') > 0);
+  });
+
+  test('the challenges screen leaves the card and its label out', () => {
+    assert.match(read('src/pages/ChallengesHubPage.tsx'), /\{!systemSettings\.hideCity && \(\s*<>\s*<HubGroupLabel>استكشاف ثلاثي الأبعاد<\/HubGroupLabel>\s*<CityEntryCard/);
+  });
+});
+
+test('the card is one button with a picture', () => {
+  const html = renderToStaticMarkup(React.createElement(CityEntryCard, { onOpen() {} }));
+  assert.equal(html.match(/<button/g)?.length, 1);
+  assert.match(html, /تجوّل بحرية/);
+  assert.match(html, /\/city\/matin\.webp/);
+});

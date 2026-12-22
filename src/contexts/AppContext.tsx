@@ -468,6 +468,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     hideCompletionChallenge: boolean;
     hideSurahChallenge: boolean;
     hideIslamicVideos: boolean;
+    hideCity: boolean;
   }>(() => {
     try {
       const saved = localStorage.getItem('cached_system_settings');
@@ -477,7 +478,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           hideAudioChallenge: parsed.hideAudioChallenge !== undefined ? !!parsed.hideAudioChallenge : true,
           hideCompletionChallenge: !!parsed.hideCompletionChallenge,
           hideSurahChallenge: !!parsed.hideSurahChallenge,
-          hideIslamicVideos: !!parsed.hideIslamicVideos
+          hideIslamicVideos: !!parsed.hideIslamicVideos,
+          hideCity: !!parsed.hideCity
         };
       }
     } catch { }
@@ -485,7 +487,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       hideAudioChallenge: true, // Hidden by founder default
       hideCompletionChallenge: false,
       hideSurahChallenge: false,
-      hideIslamicVideos: false
+      hideIslamicVideos: false,
+      hideCity: false
     };
   });
 
@@ -498,7 +501,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           hideAudioChallenge: !!data.hideAudioChallenge,
           hideCompletionChallenge: !!data.hideCompletionChallenge,
           hideSurahChallenge: !!data.hideSurahChallenge,
-          hideIslamicVideos: !!data.hideIslamicVideos
+          hideIslamicVideos: !!data.hideIslamicVideos,
+          hideCity: !!data.hideCity
         };
         setSystemSettings(newSettings);
         try {

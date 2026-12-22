@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, CalendarCheck, CheckCircle2, Clock, Compass, GraduationCap, Radio, RotateCcw, Target, Timer, Users } from 'lucide-react';
+import { ArrowLeft, CalendarCheck, CheckCircle2, Clock, GraduationCap, Radio, RotateCcw, Target, Timer, Users } from 'lucide-react';
 import { View } from '../types/challenges';
 import { supabase } from '../services/supabase';
 import { useApp } from '../contexts/AppContext';
@@ -9,6 +9,7 @@ import { GuideButton } from '../components/guide/GuideModal';
 import { getSpeedQuestionDuration } from '../utils/challengeHelpers';
 
 import { HubScreen, HubHeader, HubGroupLabel, HubGroup, HubRow, HubBadge } from '../components/hub/HubList';
+import { CityEntryCard } from '../components/city/CityEntryCard';
 
 /** Speed challenge time per question: easy .. hard (the game's own rule). */
 const SPEED_MIN_SECONDS = getSpeedQuestionDuration({ level: 'easy' });
@@ -305,27 +306,12 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
           </div>
         )}
 
-        <HubGroupLabel>استكشاف ثلاثي الأبعاد</HubGroupLabel>
-        <HubGroup>
-          <HubRow
-            id="city-explore"
-            icon={<Compass className="w-5 h-5" />}
-            bg="#d1fae5"
-            color="#065f46"
-            title="الدخول إلى المدينة"
-            badge={<HubBadge tone="amber">ثلاثية الأبعاد · فردي</HubBadge>}
-            sub="تجوّل بحرية في مدينة متين ثلاثية الأبعاد ومعالمها التراثية"
-            trailing={
-              <span className="px-3 py-1.5 rounded-xl bg-[#064e3b] group-hover:bg-[#065f46] text-white text-xs font-medium inline-flex items-center gap-1.5 shrink-0 transition-colors">
-                <span>الدخول إلى المدينة</span>
-                <ArrowLeft className="w-3.5 h-3.5" />
-              </span>
-            }
-            onClick={() => {
-              setView('city');
-            }}
-          />
-        </HubGroup>
+        {!systemSettings.hideCity && (
+          <>
+            <HubGroupLabel>استكشاف ثلاثي الأبعاد</HubGroupLabel>
+            <CityEntryCard onOpen={() => setView('city')} />
+          </>
+        )}
 
         <HubGroupLabel>اليوم</HubGroupLabel>
         <HubGroup>
