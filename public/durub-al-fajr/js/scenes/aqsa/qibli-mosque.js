@@ -347,7 +347,6 @@ function minbar(s, m, x) {
 
 function room(s, m) {
   const flat = (x0, x1, z0, z1, y, material) => face(s, [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], material);
-  flat(-INSIDE, INSIDE, HALL, QIBLA_WALL, 0.02, m.carpet);
   for (const side of [-1, 1]) {
     flat(side * AISLE, side * INSIDE, HALL, QIBLA_WALL, CEILING, m.timber);
     s.at(0, 0, 0, (side * Math.PI) / 2, () => {
@@ -429,6 +428,8 @@ export function buildQibliMosque(s, m) {
     longWalls(s, m);
     roofs(s, m);
     dome(s, m);
+    // The carpet is always there, so that the open doors never show an empty shell.
+    face(s, [[-INSIDE, 0.02, HALL], [INSIDE, 0.02, HALL], [INSIDE, 0.02, QIBLA_WALL], [-INSIDE, 0.02, QIBLA_WALL]], m.carpet);
     s.near("qibli-mosque", () => {
       room(s, m);
       arcades(s, m);
@@ -440,7 +441,10 @@ export function buildQibliMosque(s, m) {
   // Rows in compass axes, from the middle of the hall.
   const middle = (HALL + QIBLA_WALL) / 2;
   const axis = (QIBLI.bearing * Math.PI) / 180;
-  s.near("qibli-mosque", () => {
+  // The hall is 71 m long: measured from near its doors, a phone has it loaded about 30 m before them
+  // and still keeps it at the mihrab.
+  s.entrances.set("qibli-mosque", [QIBLI.east + Math.sin(axis) * 25, -(QIBLI.north + Math.cos(axis) * 25)]);
+  s.near("always:qibli", () => {
     s.at(QIBLI.east + Math.sin(axis) * middle, 0, -(QIBLI.north + Math.cos(axis) * middle), 0, () => {
       const long = (QIBLA_WALL - HALL) / 2 - 0.2;
       prayerRows(s, m.carpetLine, [[QIBLI.bearing, long], [QIBLI.bearing + 180, long], [QIBLI.bearing + 90, INSIDE - 0.2], [QIBLI.bearing - 90, INSIDE - 0.2]]);

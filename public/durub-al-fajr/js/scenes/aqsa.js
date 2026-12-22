@@ -3,6 +3,9 @@ import { buildDomeOfTheChain } from "./aqsa/dome-of-the-chain.js";
 import { buildDomeOfTheRock } from "./aqsa/dome-of-the-rock.js";
 import { buildCourtyard } from "./aqsa/courtyard.js";
 import { buildQibliMosque } from "./aqsa/qibli-mosque.js";
+import { buildGates } from "./aqsa/gates.js";
+import { buildMinarets } from "./aqsa/minarets.js";
+import { buildTrees } from "./aqsa/trees.js";
 import { materials } from "./aqsa/materials.js";
 import { compoundBuilder } from "./aqsa/shapes.js";
 
@@ -12,8 +15,13 @@ export function buildAqsa({ Builder, material, kinds }) {
   const scene = new (compoundBuilder(Builder))();
   const m = materials(material, kinds);
   buildCourtyard(scene, m);
-  buildDomeOfTheRock(scene, m);
-  buildDomeOfTheChain(scene, m);
-  buildQibliMosque(scene, m);
+  scene.near("always:rock", () => {
+    buildDomeOfTheRock(scene, m);
+    buildDomeOfTheChain(scene, m);
+  });
+  scene.near("always:qibli", () => buildQibliMosque(scene, m));
+  buildMinarets(scene, m);
+  buildGates(scene, m);
+  buildTrees(scene, m);
   return scene;
 }

@@ -10,7 +10,7 @@
 // Decision for this scene: six columns stand inside as in reality, but nothing drawn on them may
 // form a hexagon or a six-pointed star. Six arches seen from below would draw a six-pointed shape,
 // so the columns carry one round beam instead; the drum and the ceiling are round too.
-// The mihrab between two southern columns is not built: its direction is still to be decided.
+// The mihrab between two southern columns is left out on purpose: that is the project owner's decision.
 import { PLATFORM_HEIGHT } from "./plan.js";
 import { archPanel, archWall, around, column, facing, star, turned, voussoirs } from "./shapes.js";
 import { finial } from "./dome-of-the-rock.js";

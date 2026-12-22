@@ -10,17 +10,21 @@ const passOf = (kind) => ([8, 9, 17].includes(kind) ? 2 : kind === 6 || kind ===
 /**
  * The engine cuts a scene into 16 m chunks and shows a far chunk as plain boxes. That would turn
  * the domes into blocks, so here each landmark has its own simplified model instead:
- *   - group "always" (outer shells, ground, walls) is one mesh, drawn at every distance;
+ *   - group "always" (ground, walls) is one mesh, drawn at every distance, and so is each group
+ *     "always:name" (the outer shell of a landmark, a quarter of the trees), which is skipped
+ *     while it is out of the camera's view;
  *   - any other group is the close detail of one landmark, streamed in and out as a single chunk
  *     by the engine's own distances for each quality tier.
  */
 export const compoundBuilder = (Builder) =>
   class extends Builder {
     group = "always";
+    /** Where a group of close detail is measured from, [x, z]; without it, from its middle. */
+    entrances = new Map();
 
     batch(matrix, point, material) {
       const pass = passOf(material.kind);
-      const key = this.group === "always" ? `horizon|${pass}` : `${this.group}|${this.lod}|${pass}`;
+      const key = this.group.startsWith("always") ? `horizon|${pass}|${this.group}` : `${this.group}|${this.lod}|${pass}`;
       let batch = this.batches.get(key);
       if (!batch) {
         const kept = this.batches;
@@ -31,7 +35,7 @@ export const compoundBuilder = (Builder) =>
       return batch;
     }
 
-    /** Builds the close detail of one landmark. */
+    /** Builds one group: the close detail of a landmark, or its outer shell ("always:name"). */
     near(group, build) {
       const outer = this.group;
       this.group = group;
@@ -41,7 +45,12 @@ export const compoundBuilder = (Builder) =>
 
     finish(...args) {
       const result = super.finish(...args);
-      for (const chunk of this.chunks.values()) chunk.lodProxyPayload = null;
+      for (const chunk of this.chunks.values()) {
+        chunk.lodProxyPayload = null;
+        for (const [group, [x, z]] of this.entrances) {
+          if (chunk.byLod.flat().some((piece) => piece.name.startsWith(`${group}|`))) Object.assign(chunk, { cx: x, cz: z });
+        }
+      }
       return result;
     }
   };

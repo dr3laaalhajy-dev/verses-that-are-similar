@@ -32,6 +32,11 @@ export function materials(material, kinds) {
     timber: material(9, 0x7a4f30, 1.9, 0.6, 0, kinds.wood),
     carpet: material(11, 0xa52d27, 0.9, 0.95, 0, kinds.carpet),
     carpetLine: material(11, 0xd8b978, 0.9, 0.95, 0, kinds.carpet),
+    bark: material(12, 0x7d6d5a, 1.4, 0.95),
+    leaves: material(28, 0x8a9a6c, 1.1, 0.8, 0, kinds.leaf),
+    leavesDark: material(28, 0x6d7d55, 1.1, 0.8, 0, kinds.leaf),
+    needles: material(29, 0x5d7a52, [0.8, 0.9], 0.85, 0, kinds.leaf),
+    shade: material(0, 0x24361f, 1.6, 0.95),
     rock: material(0, 0x9c9483, 3.4, 0.95),
     glow: material(13, 0xffe2b0, 0.6, 0.35, 0, kinds.glow),
   };

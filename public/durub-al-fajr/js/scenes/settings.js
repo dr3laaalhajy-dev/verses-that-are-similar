@@ -24,6 +24,7 @@ const CITY = {
   warmup: null,
   dust: null,
   ground: null,
+  landmark: () => false, // meshes drawn at any distance, by name
   shader: (source) => source,
   build: null,
 };
@@ -100,6 +101,7 @@ const AQSA = {
   start: AQSA_START,
   warmup: [[AQSA_START.x, 1.65, AQSA_START.z, AQSA_START.yaw]],
   dust: [],
+  landmark: (name) => name.startsWith("horizon|"),
   ground: () => 0, // replaced by the real heights when the scene is built
   // Leave out what is tied to places in the city: the light fields, the hall and the wet street.
   shader(source) {

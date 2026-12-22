@@ -10,7 +10,7 @@ import { AISLE_COLUMNS, DOME_COLUMNS, NAVE_COLUMNS, PIERS } from '../public/duru
 import { QIBLI } from '../public/durub-al-fajr/js/scenes/settings.js';
 
 const RAD = Math.PI / 180;
-const KINDS = { wall: 1, paving: 2, wood: 3, metal: 13, carpet: 11, glow: 14 };
+const KINDS = { wall: 1, paving: 2, wood: 3, metal: 13, carpet: 11, glow: 14, leaf: 6 };
 const CARPET_LINE = 0xd8b978;
 
 describe('the Qibli mosque', () => {
@@ -50,7 +50,7 @@ describe('the Qibli mosque', () => {
 
   it('its carpet rows face the Kaaba at 157.3 degrees, 13 degrees from the building', () => {
     const bearings = new Set<number>();
-    const batches = [...scene.chunks.values()].flatMap((c: any) => c.byLod.flat()).filter((p: any) => p.name.startsWith('qibli-mosque'));
+    const batches = scene.globalBatches.filter((p: any) => p.name.endsWith(':qibli'));
     for (const p of batches) {
       for (let v = 0; v + 3 < p.vc; v++) {
         const t = p.tintByte.subarray(v * 4, v * 4 + 3);
@@ -74,6 +74,12 @@ describe('the Qibli mosque', () => {
       assert.ok(walk(place(-4, across), QIBLI.bearing, 12) > 12);
     });
   }
+
+  it('on a phone the hall is loaded well before the doors and kept up to the mihrab', () => {
+    const chunk = [...scene.chunks.values()].find((c: any) => c.byLod.flat().some((p: any) => p.name.startsWith('qibli-mosque')));
+    const away = (depth: number) => Math.hypot(place(depth).x - chunk.cx, place(depth).z - chunk.cz);
+    assert.ok(away(-25) < 54 && away(78) < 54);
+  });
 
   it('the long walls cannot be crossed', () => {
     for (const side of [-1, 1]) {

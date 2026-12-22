@@ -18,7 +18,7 @@ import { STAR_POINTS } from '../public/durub-al-fajr/js/scenes/aqsa/shapes.js';
 import { ROCK } from '../public/durub-al-fajr/js/scenes/settings.js';
 
 const CARPET_LINE = 0xd8b978;
-const KINDS = { wall: 1, paving: 2, wood: 3, metal: 13, carpet: 11, glow: 14 };
+const KINDS = { wall: 1, paving: 2, wood: 3, metal: 13, carpet: 11, glow: 14, leaf: 6 };
 
 describe('the two domes', () => {
   let engine: any;
@@ -71,7 +71,7 @@ describe('the two domes', () => {
 
   it('the dome rises to about 35 m above the platform', () => {
     let top = 0;
-    for (const p of scene.globalBatches) for (let v = 0; v < p.vc; v++) top = Math.max(top, p.posUvFlex[v * 6 + 1]);
+    for (const p of scene.globalBatches.filter((b: any) => b.name.endsWith(':rock'))) for (let v = 0; v < p.vc; v++) top = Math.max(top, p.posUvFlex[v * 6 + 1]);
     assert.ok(Math.abs(top - ROCK.floor - DOME_TOP) < 0.6, String(top));
   });
 
