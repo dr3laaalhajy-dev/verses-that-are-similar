@@ -35,8 +35,10 @@ export function materials(material, kinds) {
     bark: material(12, 0x7d6d5a, 1.4, 0.95),
     leaves: material(28, 0x8a9a6c, 1.1, 0.8, 0, kinds.leaf),
     leavesDark: material(28, 0x6d7d55, 1.1, 0.8, 0, kinds.leaf),
-    needles: material(29, 0x5d7a52, [0.8, 0.9], 0.85, 0, kinds.leaf),
-    shade: material(0, 0x24361f, 1.6, 0.95),
+    needles: material(29, 0x5d7a52, [0.55, 0.6], 0.85, 0, kinds.leaf),
+    soil: material(0, 0x8f7f5c, 3.2, 0.95),
+    grass: material(0, 0x6f6b4a, 2.8, 0.95),
+    shade: material(0, 0x3a5230, 1.6, 0.95),
     // The town outside the walls: limestone, and flat roofs from limewash to warm ochre and brick.
     town: [0xcfc0a0, 0xc6b594, 0xd6c9ad, 0xbfae8f, 0xcdb998].map((tint) => material(14, tint, 4.2, 0.9)),
     roofs: [0xd9d2c2, 0xc9bda4, 0xc7a078, 0xc08a5e, 0xcbb390, 0xb87f58].map((tint) => material(0, tint, 6, 0.95)),

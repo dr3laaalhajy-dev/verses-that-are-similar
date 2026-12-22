@@ -13,6 +13,8 @@ import { PLATFORM, STAIRS, WALLS, insidePolygon, terrain } from '../public/durub
 // @ts-expect-error plain browser module, no types
 import { TREES } from '../public/durub-al-fajr/js/scenes/aqsa/trees.js';
 // @ts-expect-error plain browser module, no types
+import { GROVES, MAPPED_TREES } from '../public/durub-al-fajr/js/scenes/aqsa/trees-data.js';
+// @ts-expect-error plain browser module, no types
 import { sceneFor } from '../public/durub-al-fajr/js/scenes/settings.js';
 
 const KINDS = { wall: 1, paving: 2, wood: 3, metal: 13, carpet: 11, glow: 14, leaf: 6 };
@@ -54,8 +56,17 @@ describe('around the two mosques', () => {
     }
   });
 
+  it('trees are where the map has them: one by one, or inside a grove whose trees it does not mark', () => {
+    const mapped = TREES.filter((t: any) => t.mapped);
+    assert.deepEqual(mapped.map((t: any) => [t.east, t.north]), MAPPED_TREES.map(([east, north]: number[]) => [east, north]));
+    const bare = GROVES.filter(({ points }: any) => !MAPPED_TREES.some(([east, north]: number[]) => insidePolygon(points, east, north)));
+    for (const { east, north, mapped: known } of TREES) {
+      assert.ok(known || bare.some(({ points }: any) => insidePolygon(points, east, north)), `${east} ${north}`);
+    }
+  });
+
   it('no tree stands on the platform or on a staircase', () => {
-    assert.ok(TREES.length > 200);
+    assert.ok(TREES.length > 150);
     for (const { east, north } of TREES) {
       assert.ok(!insidePolygon(PLATFORM, east, north));
       for (const stair of STAIRS) {
