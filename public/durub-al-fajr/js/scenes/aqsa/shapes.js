@@ -1,0 +1,157 @@
+// Shapes shared by the buildings of the compound, on top of the engine's Builder.
+
+const RAD = Math.PI / 180;
+
+/** Heading that turns a piece's own +z towards a compass bearing. */
+export const facing = (bearing) => Math.PI - bearing * RAD;
+
+const passOf = (kind) => ([8, 9, 17].includes(kind) ? 2 : kind === 6 || kind === 10 ? 1 : 0);
+
+/**
+ * The engine cuts a scene into 16 m chunks and shows a far chunk as plain boxes. That would turn
+ * the domes into blocks, so here each landmark has its own simplified model instead:
+ *   - group "always" (outer shells, ground, walls) is one mesh, drawn at every distance;
+ *   - any other group is the close detail of one landmark, streamed in and out as a single chunk
+ *     by the engine's own distances for each quality tier.
+ */
+export const compoundBuilder = (Builder) =>
+  class extends Builder {
+    group = "always";
+
+    batch(matrix, point, material) {
+      const pass = passOf(material.kind);
+      const key = this.group === "always" ? `horizon|${pass}` : `${this.group}|${this.lod}|${pass}`;
+      let batch = this.batches.get(key);
+      if (!batch) {
+        const kept = this.batches;
+        this.batches = new Map();
+        batch = super.batch(matrix, point, material);
+        this.batches = kept.set(key, batch);
+      }
+      return batch;
+    }
+
+    /** Builds the close detail of one landmark. */
+    near(group, build) {
+      const outer = this.group;
+      this.group = group;
+      build(this);
+      this.group = outer;
+    }
+
+    finish(...args) {
+      const result = super.finish(...args);
+      for (const chunk of this.chunks.values()) chunk.lodProxyPayload = null;
+      return result;
+    }
+  };
+
+const same = (x, y, z) => [x, y, z];
+
+/** A flat piece. Texture runs along x and up y, or along x and z for level pieces. */
+export function face(s, points, material, map = same) {
+  const level = points.every((p) => Math.abs(p[1] - points[0][1]) < 1e-6);
+  const across = points.every((p) => Math.abs(p[0] - points[0][0]) < 1e-6);
+  const uv = points.map(([x, y, z]) => [(across ? z : x) / material.su, (level ? -z : y) / material.sv]);
+  s.poly(points.map((p) => map(...p)), material, null, uv);
+}
+
+/** An upright rectangle facing z. */
+export const panel = (s, x0, x1, y0, y1, z, material, map) =>
+  face(s, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], material, map);
+
+/** Points of a two-centred arch from its left foot to its right foot. rise = half gives a round one. */
+export function archCurve(centre, half, spring, rise, segments = 12) {
+  const radius = (half * half + rise * rise) / (2 * half);
+  const end = Math.acos((radius - half) / radius);
+  const left = [];
+  const steps = segments / 2;
+  for (let i = 0; i <= steps; i++) {
+    const a = (end * i) / steps;
+    left.push([-half + radius - radius * Math.cos(a), spring + radius * Math.sin(a)]);
+  }
+  const right = left.slice(0, -1).reverse().map(([x, y]) => [-x, y]);
+  return [...left, ...right].map(([x, y]) => [x + centre, y]);
+}
+
+/** A filled arch: a window, a niche or a blind arch. */
+export function archPanel(s, centre, half, bottom, spring, rise, z, material, { segments = 12, map } = {}) {
+  const curve = archCurve(centre, half, spring, rise, segments);
+  for (let i = 1; i < curve.length; i++) {
+    const [ax, ay] = curve[i - 1];
+    const [bx, by] = curve[i];
+    face(s, [[ax, bottom, z], [bx, bottom, z], [bx, by, z], [ax, ay, z]], material, map);
+  }
+}
+
+/**
+ * A wall pierced by arches. openings: [{ a, b }] along x. Between two openings less than a metre
+ * apart the wall stands on a column (left to the caller); wider parts go down to the floor.
+ */
+export function archWall(s, { from, to, openings, spring, rise, top, front, back, material, soffit = material, segments = 12, map, floor = 0 }) {
+  const solid = (a, b) => {
+    if (b - a < 0.01) return;
+    const onColumn = b - a < 1;
+    const y = onColumn ? spring : floor;
+    panel(s, a, b, y, top, front, material, map);
+    panel(s, a, b, y, top, back, material, map);
+    if (onColumn) face(s, [[a, y, back], [b, y, back], [b, y, front], [a, y, front]], material, map);
+    else for (const x of [a, b]) face(s, [[x, y, back], [x, y, front], [x, spring, front], [x, spring, back]], material, map);
+  };
+  let at = from;
+  for (const { a, b } of openings) {
+    solid(at, a);
+    const curve = archCurve((a + b) / 2, (b - a) / 2, spring, rise, segments);
+    for (let i = 1; i < curve.length; i++) {
+      const [ax, ay] = curve[i - 1];
+      const [bx, by] = curve[i];
+      for (const z of [front, back]) face(s, [[ax, ay, z], [bx, by, z], [bx, top, z], [ax, top, z]], material, map);
+      face(s, [[ax, ay, back], [bx, by, back], [bx, by, front], [ax, ay, front]], soffit, map);
+    }
+    at = b;
+  }
+  solid(at, to);
+}
+
+/** Alternating dark and light stones around an arch (ablaq). */
+export function voussoirs(s, centre, half, spring, rise, width, z, light, dark, { segments = 12, map } = {}) {
+  const inner = archCurve(centre, half, spring, rise, segments);
+  const outer = archCurve(centre, half + width, spring, rise + width, segments);
+  for (let i = 1; i < inner.length; i++) {
+    const at = ([x, y]) => [x, y, z];
+    face(s, [at(inner[i - 1]), at(inner[i]), at(outer[i]), at(outer[i - 1])], i % 2 ? light : dark, map);
+  }
+}
+
+/** A round shape. profile: [height, radius] pairs from the bottom up. */
+export const turned = (s, x, y, z, profile, material, sides = 24, smooth = false) =>
+  s.lathe(x, y, z, profile, material, sides, 0, Math.PI * 2, smooth);
+
+/** A column with its base and capital. */
+export function column(s, x, z, bottom, height, radius, shaft, trim, sides = 10) {
+  turned(s, x, bottom, z, [[0, radius * 1.45], [0.16, radius * 1.45], [0.3, radius * 1.08]], trim, sides);
+  turned(s, x, bottom, z, [[0.3, radius], [height - 0.55, radius * 0.9]], shaft, sides);
+  turned(s, x, bottom, z, [[height - 0.55, radius * 0.98], [height - 0.3, radius * 1.2], [height - 0.12, radius * 1.55]], trim, sides);
+  s.box(x, bottom + height - 0.06, z, radius * 3.1, 0.12, radius * 3.1, trim);
+}
+
+/** An eight-pointed star: two squares turned by 45 degrees. The only star used in the scene. */
+export const STAR_POINTS = 8;
+const STAR_WAIST = Math.cos(Math.PI / 4) / Math.cos(Math.PI / 8);
+export function star(s, x, y, z, radius, material, map = same) {
+  const corners = Array.from({ length: STAR_POINTS * 2 }, (_, i) => {
+    const a = (i * Math.PI) / STAR_POINTS;
+    const r = i % 2 ? radius * STAR_WAIST : radius;
+    return map(x + r * Math.sin(a), y + r * Math.cos(a), z);
+  });
+  // The engine fans a polygon from its first corner, which would spoil a star: start at the middle.
+  const middle = map(x, y, z);
+  const points = [middle, ...corners, corners[0]];
+  s.poly(points, material, null, points.map((_, i) => [i * 0.03, 0.2]));
+}
+
+/** Bends a wall drawn along x around a circle of this radius; z points outwards. */
+export const around = (radius) => (x, y, z) => {
+  const a = x / radius;
+  return [Math.sin(a) * (radius + z), y, Math.cos(a) * (radius + z)];
+};

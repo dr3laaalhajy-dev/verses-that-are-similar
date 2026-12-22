@@ -1,6 +1,6 @@
 // What differs between the scenes that share the engine in game.js. The quality tiers, chunk
 // streaming, distance proxies and controls are the engine's own and are the same for every scene.
-import { QIBLI_BUILDING_BEARING, bearingToYaw } from "./qibla.js";
+import { bearingToYaw } from "./qibla.js";
 
 /** Madinat Matin: exactly the numbers the engine was written with. */
 const CITY = {
@@ -34,7 +34,8 @@ function swap(source, from, to) {
   return source.replace(from, () => to);
 }
 
-const AQSA_START = { x: 0, z: 40, yaw: bearingToYaw(QIBLI_BUILDING_BEARING), pitch: 0.06 };
+// In the southern courtyard, looking north over the stairs at the Dome of the Rock.
+const AQSA_START = { x: 7, z: 94, yaw: bearingToYaw(-10), pitch: 0.1 };
 
 /** The Dome of the Rock and al-Aqsa. Origin: 31.7780 N, 35.2354 E; metres. */
 const AQSA = {
@@ -54,9 +55,9 @@ const AQSA = {
   litWithoutShadows: true,
   entry: AQSA_START,
   start: AQSA_START,
-  warmup: [[0, 1.65, 40, AQSA_START.yaw]],
+  warmup: [[AQSA_START.x, 1.65, AQSA_START.z, AQSA_START.yaw]],
   dust: [],
-  ground: () => 0,
+  ground: () => 0, // replaced by the real heights when the scene is built
   // Leave out what is tied to places in the city: the light fields, the hall and the wet street.
   shader(source) {
     let s = swap(source, "vec4 probe(vec3 p){", "vec4 probe(vec3 p){\n return vec4(.77,.85,.85,0.);");
@@ -64,7 +65,11 @@ const AQSA = {
     return swap(s, "if(paved&&N.y>.64&&", "if(false&&N.y>.64&&");
   },
   // Downloaded only when this scene is opened.
-  build: async (kit) => (await import("./aqsa.js")).buildAqsa(kit),
+  async build(kit) {
+    const { buildAqsa, groundHeight } = await import("./aqsa.js");
+    AQSA.ground = groundHeight;
+    return buildAqsa(kit);
+  },
 };
 
 const SCENES = { city: CITY, aqsa: AQSA };

@@ -20,12 +20,12 @@ const anything = (): any =>
     apply: () => anything(),
   });
 
-function installPage() {
+function installPage(search: string) {
   const page: Record<string, any> = {
     document: { createElement: anything, querySelector: anything, querySelectorAll: () => [], addEventListener() {} },
     localStorage: { getItem: () => null, setItem() {} },
     sessionStorage: { getItem: (k: string) => (k === 'durub_mobile_safe' && device.safe ? '1' : null), setItem() {}, removeItem() {} },
-    location: { search: '', origin: '', href: 'http://localhost/' },
+    location: { search, origin: '', href: 'http://localhost/' },
     MutationObserver: class { observe() {} },
     window: globalThis,
     self: globalThis,
@@ -45,8 +45,9 @@ function installPage() {
   Object.defineProperty(globalThis, 'devicePixelRatio', { configurable: true, get: () => device.dpr });
 }
 
-export async function loadCityEngine(): Promise<any> {
-  installPage();
+/** search: the page's address, such as '?scene=aqsa'. */
+export async function loadCityEngine(search = ''): Promise<any> {
+  installPage(search);
   const dir = mkdtempSync(join(tmpdir(), 'matin-city-'));
   try {
     cpSync(ENGINE, dir, { recursive: true });
@@ -56,7 +57,7 @@ export async function loadCityEngine(): Promise<any> {
     if (start < 0) throw new Error('The line that starts the page was not found in game.js');
     writeFileSync(
       join(dir, 'game.js'),
-      `${source.slice(0, start)}export { vs as buildCity, m2 as Renderer, Oo as Builder, E as material, go as surfaceShader };`,
+      `${source.slice(0, start)}export { vs as buildCity, m2 as Renderer, Oo as Builder, E as material, go as surfaceShader, ys as Player };`,
     );
     return await import(pathToFileURL(join(dir, 'game.js')).href);
   } finally {

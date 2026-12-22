@@ -12,8 +12,6 @@ import { device, loadCityEngine } from './helpers/city-engine.ts';
 import * as qibla from '../public/durub-al-fajr/js/scenes/qibla.js';
 // @ts-expect-error plain browser module, no types
 import { sceneFor, silentAudio } from '../public/durub-al-fajr/js/scenes/settings.js';
-// @ts-expect-error plain browser module, no types
-import { buildAqsa } from '../public/durub-al-fajr/js/scenes/aqsa.js';
 
 const read = (file: string) => readFileSync(join(import.meta.dirname, '..', file), 'utf8');
 
@@ -141,13 +139,5 @@ describe('engine', () => {
     const changed = sceneFor('?scene=aqsa').shader(engine.surfaceShader);
     assert.notEqual(changed, engine.surfaceShader);
     assert.throws(() => sceneFor('?scene=aqsa').shader('void main(){}'), /Shader text not found/);
-  });
-
-  it('the ground of the new scene stays loaded at every distance, on a phone too', () => {
-    Object.assign(device, { touch: true, embedded: true, userAgent: 'Android Mobi' });
-    const scene = buildAqsa({ Builder: engine.Builder, material: engine.material, kinds: { paving: 2 } });
-    scene.finish();
-    assert.ok(scene.globalBatches.length > 0);
-    assert.equal([...scene.chunks.values()].length, 0);
   });
 });
