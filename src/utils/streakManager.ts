@@ -1,14 +1,14 @@
 /**
  * Daily streak in the app: the server owns it (api/_lib/streakDay.ts, shared via ./streakDay).
  *   - +1 once per calendar day when the daily challenge is done; a missed day breaks it (0).
- *   - Days are counted in UTC (offset 0), not with the device's clock zone.
+ *   - Days are counted in Makkah time (UTC+3), not with the device's clock zone.
  *   - The app keeps the server's stored streak and "lastStreakDay", and computes what to show.
  *   - "Today" is the server's (serverClock), and "today's challenge is done" is only
  *     lastStreakDay === today (doneToday): there is no other flag.
  *
  * Status:
- *   active  = done today, kept until midnight UTC tomorrow.
- *   warning = done yesterday: do today's challenge before midnight UTC.
+ *   active  = done today, kept until midnight (Makkah) tomorrow.
+ *   warning = done yesterday: do today's challenge before midnight (Makkah).
  *   zero    = broken (or never started).
  */
 import {
@@ -18,6 +18,7 @@ import {
   normalizeStreakDay,
   restorableStreak,
   streakDayOf,
+  streakDayStart,
   streakStatus,
 } from './streakDay';
 import { serverNow } from '../lib/serverClock';
@@ -34,7 +35,7 @@ export interface StreakInfo {
   hoursRemaining: number;
   /** Time until the streak is lost (HH:MM:SS). */
   timeLeftFormatted: string;
-  /** The last day (UTC, "YYYY-MM-DD") the daily challenge counted, '' if none. */
+  /** The last day (Makkah, "YYYY-MM-DD") the daily challenge counted, '' if none. */
   lastPlayedDate: string;
   /** Broken: the streak that points can still restore, else 0. */
   lostStreak: number;
@@ -50,9 +51,9 @@ const UNSENT_KEY = 'quran_daily_unsent';
 /** Old keys (36-hour rule, "daily done" flag of the device): no longer used, removed when read. */
 const OLD_KEYS = ['quran_last_played', 'quran_last_played_time', 'quran_daily_completed'];
 
-export const STREAK_DEADLINE_TEXT = 'أكمل تحدي اليوم قبل منتصف الليل بالتوقيت العالمي (UTC)';
+export const STREAK_DEADLINE_TEXT = 'أكمل تحدي اليوم قبل منتصف الليل بتوقيت مكة';
 
-/** Today's streak day (UTC, the server's clock). */
+/** Today's streak day (Makkah, the server's clock). */
 export const getTodayStreakDay = (): string => streakDayOf(serverNow());
 
 /**
@@ -82,7 +83,7 @@ export const calculateStreakInfo = (
   }
 
   const today = streakDayOf(nowMs);
-  const status = streakStatus(stored, lastDay, today);
+  const status = streakStatus(stored, lastDay, today, nowMs);
   if (status === 'zero') {
     return {
       streak: 0,
@@ -92,7 +93,7 @@ export const calculateStreakInfo = (
       hoursRemaining: 0,
       timeLeftFormatted: '00:00:00',
       lastPlayedDate: lastDay,
-      lostStreak: restorableStreak(stored, lastDay, today),
+      lostStreak: restorableStreak(stored, lastDay, today, nowMs),
       message: stored > 0 && lastDay
         ? 'مرّ يوم كامل بلا تحدٍّ فانكسرت السلسلة. أكمل تحدي اليوم لبدء سلسلة جديدة!'
         : 'ابدأ سلسلتك اليوم بإكمال التحدي اليومي!',
@@ -179,7 +180,7 @@ export const saveServerStreak = (p: any): { streak: number; lastStreakDay: strin
 /** The daily challenge was done on this device: the same rule as the server (shown at once), to be sent. */
 export const applyLocalDailyActivity = (): { streak: number; lastStreakDay: string } => {
   const { streak, lastStreakDay } = readLocalStreak();
-  const next = applyDailyActivity(streak, lastStreakDay ?? null, getTodayStreakDay());
+  const next = applyDailyActivity(streak, lastStreakDay ?? null, getTodayStreakDay(), serverNow());
   try {
     localStorage.setItem(STREAK_KEY, String(next.streak));
     localStorage.setItem(STREAK_DAY_KEY, next.lastStreakDay);
@@ -203,9 +204,9 @@ export const saveRestoredDays = (): void => {
   try { localStorage.setItem(RESTORED_DAYS_KEY, `${addDays(last, 1)} ${addDays(getTodayStreakDay(), -1)}`); } catch {}
 };
 
-/** Time until the next daily challenge (UTC midnight), HH:MM:SS. */
+/** Time until the next daily challenge (midnight in Makkah), HH:MM:SS. */
 export const timeToNextStreakDay = (nowMs: number = serverNow()): string =>
-  formatMilliseconds(Date.parse(addDays(streakDayOf(nowMs), 1)) - nowMs);
+  formatMilliseconds(streakDayStart(addDays(streakDayOf(nowMs), 1)) - nowMs);
 
 /** Removes everything the streak keeps on this device (logout / reset). */
 export const clearLocalStreak = (): void => {

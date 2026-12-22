@@ -1,6 +1,6 @@
 /**
  * "التحدي اليومي والسلسلة والهدية": the daily topic of "دليل متين".
- * Numbers come from the rules: api/_lib/streakDay.ts (UTC days, the 30-day badge) and
+ * Numbers come from the rules: api/_lib/streakDay.ts (Makkah days, the 30-day badge) and
  * src/utils/dailyChestChallenge.ts (gift points, lives, tasks).
  */
 import { STREAK_BADGE_DAYS, STREAK_RESTORE_COST } from '../../../api/_lib/streakDay';
@@ -35,7 +35,7 @@ export const DAILY_GUIDE: GuideTopic = {
       title: 'السلسلة (الشعلة)',
       items: [
         'كل يوم تحل فيه التحدي اليومي تزيد سلسلتك يوماً واحداً، مرة واحدة في اليوم.',
-        'اليوم يبدأ وينتهي عند منتصف الليل بالتوقيت العالمي (UTC)، وهو نفس الموعد لكل اللاعبين.',
+        'اليوم يبدأ وينتهي عند منتصف الليل بتوقيت مكة، وهو نفس الموعد لكل اللاعبين.',
         'إذا حللت تحدي الأمس ولم تحل تحدي اليوم بعد، فالشعلة في خطر: حلّه قبل منتصف الليل لتحافظ عليها.',
         'إذا مرّ يوم كامل دون أن تحل التحدي، تنكسر السلسلة وتبدأ من الصفر.',
         `إذا انكسرت السلسلة فمعك يومان لاستعادتها مقابل ${STREAK_RESTORE_COST} نقطة، ثم تكمل من نفس الرقم. إذا حللت التحدي اليومي قبل استعادتها تبدأ من جديد ولا تعود السلسلة القديمة.`,

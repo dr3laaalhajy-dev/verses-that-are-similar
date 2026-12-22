@@ -1,4 +1,4 @@
-/** The daily "done" screen: this week's days (Saturday to Friday, UTC like the streak) and the ring. */
+/** The daily "done" screen: this week's days (Saturday to Friday, Makkah like the streak) and the ring. */
 const DAY_MS = 86_400_000;
 const NAMES = ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'];
 

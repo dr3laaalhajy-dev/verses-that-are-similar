@@ -149,10 +149,11 @@ describe('phase 3 topics: reading, daily', () => {
     assert.match(sql, /r\.cycle := r\.cycle \+ 1;/);
   });
 
-  test('streak: UTC days, badge from the best streak', () => {
-    assert.equal(STREAK_UTC_OFFSET_HOURS, 0);
+  test('streak: Makkah days, badge from the best streak', () => {
+    assert.equal(STREAK_UTC_OFFSET_HOURS, 3);
     const text = topicText(DAILY_GUIDE);
-    assert.ok(text.includes('بالتوقيت العالمي (UTC)'));
+    assert.ok(text.includes('عند منتصف الليل بتوقيت مكة'));
+    assert.ok(!text.includes('العالمي'));
     assert.ok(text.includes(`${STREAK_BADGE_DAYS} يوماً متتالية`));
     assert.match(read('api/_lib/playerStreak.ts'), /export function badgeStreak/);
     assert.match(read('src/content/guide/daily.ts'), /import \{ STREAK_BADGE_DAYS, STREAK_RESTORE_COST \} from '\.\.\/\.\.\/\.\.\/api\/_lib\/streakDay'/);

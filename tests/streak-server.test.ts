@@ -11,7 +11,7 @@
  * Fully offline (in-memory fake DB). Run with:
  *   node --import tsx --experimental-test-module-mocks --test tests/streak-server.test.ts
  */
-import { test, mock, before, beforeEach, afterEach, describe } from 'node:test';
+import { test, mock, before, after, beforeEach, afterEach, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -105,6 +105,11 @@ let friendsHandler: any;
 let meHandler: any;
 let toSafePlayer: (row: any) => any;
 
+// A fixed noon: day(-2) is really over (see STREAK_LAST_UTC_DAY), whatever the hour of the run.
+const NOON = Date.parse('2027-12-21T12:00:00Z');
+before(() => mock.timers.enable({ apis: ['Date'], now: NOON }));
+after(() => mock.timers.reset());
+
 before(async () => {
   const supaUrl = new URL('../api/_lib/supabaseAdmin.ts', import.meta.url).href;
   mock.module(supaUrl, { namedExports: { supabaseAdmin: proxyDb }, defaultExport: proxyDb });
@@ -118,7 +123,7 @@ before(async () => {
 });
 
 const DAY = 24 * 60 * 60 * 1000;
-/** The streak day `n` days from today (UTC). */
+/** The streak day `n` days from today (Makkah). */
 const day = (n: number) => streakDayOf(Date.now() + n * DAY);
 
 const ORIGINAL_FLAG = process.env.REQUIRE_PLAYER_TOKEN;
@@ -471,8 +476,7 @@ describe('16) one day and one "done" for every device', () => {
     } });
     return { ...(await import('../src/utils/streakManager.ts')), ...(await import('../src/lib/serverClock.ts')) };
   };
-  beforeEach(() => mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-21T22:30:00Z') }));
-  afterEach(() => mock.timers.reset());
+  afterEach(() => mock.timers.setTime(NOON));
 
   test('GET ?action=clock: the server time, without reading the database', async () => {
     const res = await call(scoreHandler, 'GET', { action: 'clock' });
@@ -482,10 +486,10 @@ describe('16) one day and one "done" for every device', () => {
   });
 
   test('two devices: done on one, done on the other; both send it: +1 only', async () => {
-    alice({ streak: 5, lastStreakDay: '2026-12-20', bestStreak: 5 });
+    alice({ streak: 5, lastStreakDay: '2027-12-20', bestStreak: 5 });
     await Promise.all([post({ ...who, dailyDone: true }), post({ ...who, dailyDone: true })]);
     await post({ ...who, dailyDone: true });
-    assert.deepEqual([row(1).streak, row(1).lastStreakDay, row(1).bestStreak], [6, '2026-12-21', 6]);
+    assert.deepEqual([row(1).streak, row(1).lastStreakDay, row(1).bestStreak], [6, '2027-12-21', 6]);
 
     const second = await phone();
     store.clear();
@@ -495,18 +499,30 @@ describe('16) one day and one "done" for every device', () => {
     assert.deepEqual([info.doneToday, info.streak], [true, 6]);
   });
 
-  test('midnight UTC, 12 hours, a whole day: the server alone counts', async () => {
-    alice({ streak: 5, lastStreakDay: '2026-12-20', bestStreak: 5 });
-    await post({ ...who, dailyDone: true, day: '2026-12-25', date: '2030-01-01' }); // a day sent by the app is nothing
-    assert.equal(row(1).lastStreakDay, '2026-12-21');
-    mock.timers.setTime(Date.parse('2026-12-22T00:00:00Z'));
+  test('midnight in Makkah, 12 hours, a whole day: the server alone counts', async () => {
+    alice({ streak: 5, lastStreakDay: '2027-12-20', bestStreak: 5 });
+    await post({ ...who, dailyDone: true, day: '2027-12-25', date: '2030-01-01' }); // a day sent by the app is nothing
+    assert.equal(row(1).lastStreakDay, '2027-12-21');
+    mock.timers.setTime(Date.parse('2027-12-21T20:59:59Z'));
+    assert.equal((await post({ ...who, dailyDone: true })).body.streak, 6);
+    mock.timers.setTime(Date.parse('2027-12-21T21:00:00Z'));
     await post({ ...who, dailyDone: true });
-    assert.deepEqual([row(1).streak, row(1).lastStreakDay], [7, '2026-12-22']);
-    mock.timers.setTime(Date.parse('2026-12-22T12:00:00Z'));
+    assert.deepEqual([row(1).streak, row(1).lastStreakDay], [7, '2027-12-22']);
+    mock.timers.setTime(Date.parse('2027-12-22T12:00:00Z'));
     assert.equal((await post({ ...who, dailyDone: true })).body.streak, 7);
-    mock.timers.setTime(Date.parse('2026-12-24T00:00:00Z'));
+    mock.timers.setTime(Date.parse('2027-12-23T21:00:00Z'));
     assert.equal((await call(meHandler, 'GET', { id: '1' })).body.user.streak, 0);
     assert.equal((await post({ ...who, dailyDone: true })).body.streak, 1);
     assert.equal(row(1).bestStreak, 7);
+  });
+
+  test('the change to Makkah days: a player of 1 am in Makkah keeps the streak on the server too', async () => {
+    alice({ streak: 6, lastStreakDay: '2026-12-22', bestStreak: 6 }); // done on the 23rd at 1 am, kept as the 22nd
+    mock.timers.setTime(Date.parse('2026-12-23T22:00:00Z'));
+    const me = (await call(meHandler, 'GET', { id: '1' })).body.user;
+    assert.deepEqual([me.streak, me.lostStreak], [6, undefined]);
+    assert.equal((await post({ ...who, dailyDone: true })).body.streak, 7);
+    assert.equal((await post({ ...who, dailyDone: true })).body.streak, 7);
+    assert.equal(row(1).lastStreakDay, '2026-12-24');
   });
 });

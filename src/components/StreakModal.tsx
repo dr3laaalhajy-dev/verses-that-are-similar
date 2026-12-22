@@ -6,6 +6,7 @@ import { StreakFlame } from './StreakFlame';
 import { StreakInfo, getTodayStreakDay, timeToNextStreakDay } from '../utils/streakManager';
 import { STREAK_RESTORE_COST, restoreDaysLeft } from '../utils/streakDay';
 import { streakLabel } from '../lib/streakWeek';
+import { serverNow } from '../lib/serverClock';
 import { StreakRing, StreakWeek } from './StreakWeek';
 import { GuideButton } from './guide/GuideModal';
 
@@ -59,7 +60,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
 
   const { streak, status, lostStreak, lastPlayedDate } = streakInfo;
 
-  const daysLeft = restoreDaysLeft(lastPlayedDate, getTodayStreakDay());
+  const daysLeft = restoreDaysLeft(lastPlayedDate, getTodayStreakDay(), serverNow());
   const missingPoints = Math.max(0, STREAK_RESTORE_COST - totalPoints);
   const handleRestore = async () => {
     setRestoring(true);

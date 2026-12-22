@@ -904,7 +904,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
               <div>
                 <span className="inline-block text-[10px] bg-[#fef3c7] dark:bg-amber-500/20 text-[#92400e] dark:text-amber-300 font-medium px-2 py-0.5 rounded-lg">
-                  حتى منتصف الليل بالتوقيت العالمي (UTC): متبقي {streakInfo?.timeLeftFormatted}
+                  ينتهي اليوم عند منتصف الليل بتوقيت مكة: متبقي {streakInfo?.timeLeftFormatted}
                 </span>
                 <h4 className="font-bold text-[#1c1917] dark:text-regalGold-100 text-sm sm:text-[15px] mt-1">
                   شعلتك في خطر! لم تُكمل تحدي اليوم بعد
