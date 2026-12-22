@@ -22,7 +22,7 @@ describe('the edges of the screen', () => {
   });
 
   it('tells the city how wide the notch is on each side', () => {
-    assert.equal(FREE_AREA.left, 'env(safe-area-inset-left, 0px)');
+    assert.equal(FREE_AREA.left, 'var(--edge-left, env(safe-area-inset-left, 0px))');
     (globalThis as any).getComputedStyle = () => ({ top: '0px', right: '59px', bottom: '21px', left: 'auto' });
     const set: Record<string, string> = {};
     passEdges({} as any, { documentElement: { style: { setProperty: (k: string, v: string) => { set[k] = v; } } } } as any);

@@ -5,6 +5,7 @@ import { CityScenePicker } from '../components/city/CityScenePicker';
 import { useApp } from '../contexts/AppContext';
 import { cityScene, type CitySceneId } from '../lib/cityScenes';
 import { FREE_AREA, fillScreen, passEdges } from '../lib/screenEdges';
+import { askLandscape, boxStyle, keepFullScreen, leaveLandscape, turnQueries, useSideways } from '../lib/sideways';
 
 type HalaqahModule = typeof import('../components/challenge/HalaqahSession');
 
@@ -21,6 +22,7 @@ export interface CityExplorePageProps {
 export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
   const { playerName } = useApp();
   const [sceneId, setSceneId] = useState<CitySceneId | null>(null);
+  const sideways = useSideways();
   const hasHalaqat = sceneId === 'city';
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const onBackRef = useRef(onBack);
@@ -65,6 +67,14 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
   }, [handleSheikhState, hasHalaqat]);
 
   useEffect(() => fillScreen(), []);
+  // Again when a halaqah opens: its styles may have come after the city's.
+  const inHalaqah = activeChallenge !== null;
+  useEffect(() => (sideways && sceneId ? turnQueries() : undefined), [sideways, sceneId, inHalaqah]);
+  useEffect(() => leaveLandscape, []);
+  const handlePick = useCallback((id: CitySceneId) => {
+    askLandscape();
+    setSceneId(id);
+  }, []);
   const freeAreaRef = useRef<HTMLDivElement | null>(null);
   const sendEdges = useCallback(() => {
     try {
@@ -77,13 +87,14 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
     const observer = new ResizeObserver(sendEdges);
     observer.observe(freeAreaRef.current);
     return () => observer.disconnect();
-  }, [sceneId, sendEdges]);
+  }, [sceneId, sideways, sendEdges]);
 
   // Browsers allow sound only from a tap or key press, and the player's presses land inside the city.
   const handleCityLoad = useCallback(() => {
     sendEdges();
     try {
       const cityDoc = iframeRef.current?.contentDocument;
+      keepFullScreen(cityDoc);
       const unlock = () => halaqahRef.current?.sheikhVoice.unlock();
       for (const name of ['pointerup', 'touchend', 'click', 'keydown']) {
         cityDoc?.addEventListener(name, unlock, { capture: true, passive: true });
@@ -151,13 +162,14 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
     void halaqahRef.current?.sheikhVoice.play(['end_salam']);
   }, [sendToCity]);
 
-  if (!sceneId) return <CityScenePicker onPick={setSceneId} onBack={onBack} />;
+  if (!sceneId) return <CityScenePicker onPick={handlePick} onBack={onBack} />;
 
   const scene = cityScene(sceneId);
 
   return (
     <div
-      className="fixed inset-0 z-50 w-full h-[100dvh] bg-[#0f151c] overflow-hidden select-none"
+      className="fixed z-50 bg-[#0f151c] overflow-hidden select-none"
+      style={boxStyle(sideways)}
       dir="rtl"
     >
       <div ref={freeAreaRef} aria-hidden="true" className="absolute invisible pointer-events-none" style={FREE_AREA} />

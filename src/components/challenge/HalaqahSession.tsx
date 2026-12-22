@@ -101,7 +101,7 @@ export const HalaqahSession: React.FC<HalaqahSessionProps> = ({ playerName, onSh
       {greeting && (
         <div
           data-testid="sheikh-greeting"
-          className="absolute inset-x-0 bottom-0 z-[60] flex items-center justify-center gap-2.5 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+          className="absolute inset-x-0 bottom-0 z-[60] flex items-center justify-center gap-2.5 p-4 pb-[max(1.25rem,var(--edge-bottom,env(safe-area-inset-bottom)))]"
         >
           <button
             type="button"

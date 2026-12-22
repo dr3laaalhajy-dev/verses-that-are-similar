@@ -44,7 +44,7 @@ export const HalaqahFrame: React.FC<HalaqahFrameProps> = ({ testId, title, icon,
     className="fixed inset-0 z-[70] flex items-center justify-center bg-stone-950/50 [@media(min-height:600px)]:p-6"
   >
     <div className="w-full h-full [@media(min-height:600px)]:h-auto [@media(min-height:600px)]:max-h-full [@media(min-height:600px)]:max-w-4xl flex flex-col overflow-hidden [@media(min-height:600px)]:rounded-[22px] [@media(min-height:600px)]:border border-[#e7e0cc] dark:border-obsidian-600 bg-[#faf8f2] dark:bg-obsidian-950 text-[#1c1917] dark:text-zinc-100 text-right shadow-2xl">
-      <header className="shrink-0 flex items-center gap-3 py-1.5 ps-[max(1rem,env(safe-area-inset-right))] pe-[max(0.5rem,env(safe-area-inset-left))] border-b border-[#e7e0cc] dark:border-obsidian-600 bg-white dark:bg-obsidian-900">
+      <header className="shrink-0 flex items-center gap-3 py-1.5 ps-[max(1rem,var(--edge-right,env(safe-area-inset-right)))] pe-[max(0.5rem,var(--edge-left,env(safe-area-inset-left)))] border-b border-[#e7e0cc] dark:border-obsidian-600 bg-white dark:bg-obsidian-900">
         <Tile>{icon}</Tile>
         <h3 className="flex-1 min-w-0 truncate text-base font-bold">{title}</h3>
         {actions}
@@ -59,5 +59,5 @@ export const HalaqahFrame: React.FC<HalaqahFrameProps> = ({ testId, title, icon,
 
 /** Two columns side by side (one under the other on a narrow screen), each scrolling by itself on a phone. */
 export const TWO_COLUMNS =
-  'flex-1 min-h-0 overflow-y-auto grid gap-3 sm:grid-cols-2 sm:[@media(max-height:599px)]:overflow-hidden p-3 [@media(min-height:600px)]:p-5 [@media(min-height:600px)]:gap-5 ps-[max(0.75rem,env(safe-area-inset-right))] pe-[max(0.75rem,env(safe-area-inset-left))] pb-[max(0.75rem,env(safe-area-inset-bottom))]';
+  'flex-1 min-h-0 overflow-y-auto grid gap-3 sm:grid-cols-2 sm:[@media(max-height:599px)]:overflow-hidden p-3 [@media(min-height:600px)]:p-5 [@media(min-height:600px)]:gap-5 ps-[max(0.75rem,var(--edge-right,env(safe-area-inset-right)))] pe-[max(0.75rem,var(--edge-left,env(safe-area-inset-left)))] pb-[max(0.75rem,var(--edge-bottom,env(safe-area-inset-bottom)))]';
 export const COLUMN = 'min-h-0 min-w-0 flex flex-col gap-2.5 p-px sm:[@media(max-height:599px)]:overflow-y-auto';

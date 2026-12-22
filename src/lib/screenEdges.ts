@@ -14,8 +14,9 @@ export function fillScreen(doc: Document = document): () => void {
 }
 
 export const EDGES = ['top', 'right', 'bottom', 'left'] as const;
-/** Style of an unseen element as large as the part of the screen free of the notch and the home bar. */
-export const FREE_AREA = Object.fromEntries(EDGES.map((edge) => [edge, `env(safe-area-inset-${edge}, 0px)`]));
+/** Style of an unseen element as large as the part of the screen free of the notch and the home bar.
+ *  --edge-*: the side of the phone each side of the city is on (sideways.ts). */
+export const FREE_AREA = Object.fromEntries(EDGES.map((edge) => [edge, `var(--edge-${edge}, env(safe-area-inset-${edge}, 0px))`]));
 
 /**
  * Tells the city's own page how wide the notch is on each side, for its buttons to stay clear of it
