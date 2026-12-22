@@ -97,7 +97,7 @@ const AQSA = {
   title: "قبة الصخرة والمسجد الأقصى",
   titleLines: ["قبة الصخرة", "والمسجد الأقصى"], // one under the other where the screen is narrow
   place: "المشهد",
-  sounds: "الخطوات والأبواب",
+  sounds: "صوت الخطوات والأبواب",
   isHeard: (file) => !file.startsWith("loop_water"), // no water here
   halaqat: false,
   bakedLight: false,

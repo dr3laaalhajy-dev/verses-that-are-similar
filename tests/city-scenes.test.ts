@@ -11,6 +11,7 @@ import { device, loadCityEngine } from './helpers/city-engine.ts';
 // @ts-expect-error plain browser module, no types
 import * as qibla from '../public/durub-al-fajr/js/scenes/qibla.js';
 // @ts-expect-error plain browser module, no types
+import { percent } from '../public/durub-al-fajr/js/scenes/options.js';
 import { followAppTheme, sceneFor } from '../public/durub-al-fajr/js/scenes/settings.js';
 
 const read = (file: string) => readFileSync(join(import.meta.dirname, '..', file), 'utf8');
@@ -69,6 +70,13 @@ describe('scene settings', () => {
     for (const id of ['resume', 'quality', 'amb', 'sens', 'reset', 'exit-app', 'btn-pause', 'btn-time', 'btn-interact', 'btn-sprint', 'btn-jump', 'joy-zone', 'joy-knob', 'hint', 'notice', 'btn-halaqah', 'fill', 'stage', 'begin']) {
       assert.equal(html.split(`id="${id}"`).length, 2, id);
     }
+  });
+
+  it('the value beside a slider goes from one of its ends to the other', () => {
+    assert.equal(percent({ value: '70', min: '0', max: '100' }), 70);
+    assert.equal(percent({ value: '50', min: '50', max: '400' }), 0);
+    assert.equal(percent({ value: '225', min: '50', max: '400' }), 50);
+    assert.equal(percent({ value: '400', min: '50', max: '400' }), 100);
   });
 
   it('the interface is dark only when the app around it is', () => {
