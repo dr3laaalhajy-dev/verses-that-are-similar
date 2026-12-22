@@ -12,6 +12,7 @@ import { compoundBuilder } from "./aqsa/shapes.js";
 
 export { groundHeight } from "./aqsa/plan.js";
 export { nearestDoors } from "./aqsa/doors.js";
+export { addBirds } from "./aqsa/birds.js";
 export { sceneSounds } from "./aqsa/sounds.js";
 export { indoorsAt, surfaceAt } from "./aqsa/surfaces.js";
 

@@ -138,7 +138,7 @@ const AQSA = {
   },
   // Downloaded only when this scene is opened.
   async build(kit) {
-    const [{ buildAqsa, groundHeight, nearestDoors, sceneSounds, surfaceAt }, view, places] = await Promise.all([import("./aqsa.js"), import("./overview.js"), import("./places.js")]);
+    const [{ addBirds, buildAqsa, groundHeight, nearestDoors, sceneSounds, surfaceAt }, view, places] = await Promise.all([import("./aqsa.js"), import("./overview.js"), import("./places.js")]);
     AQSA.overview = (camera, player) => {
       const light = view.overview(camera, player);
       places.showPlace(player, Boolean(light));
@@ -150,6 +150,13 @@ const AQSA = {
     AQSA.surface = surfaceAt;
     AQSA.litDoors = nearestDoors;
     sceneSounds(kit.audio);
+    // The engine calls this every frame of the walk.
+    const birds = addBirds();
+    const listen = kit.audio.update;
+    kit.audio.update = (seconds, visitor, renderer, place) => {
+      listen(seconds, visitor, renderer, place);
+      birds.update(seconds, visitor, renderer);
+    };
     return buildAqsa(kit);
   },
 };

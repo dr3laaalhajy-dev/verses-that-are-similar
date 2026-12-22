@@ -475,7 +475,7 @@ function lamps(s, m) {
 }
 
 /** Neighbours closed to the visitor, as plain masses on their mapped outlines: [east, north]. */
-const NEIGHBOURS = [
+export const NEIGHBOURS = [
   // West: the women's mosque. East: the small halls beside the mihrab.
   [[-3, -226.4], [0.25, -245.5], [-38.3, -252.6], [-41.2, -232.9]],
   [[50.6, -211], [54.8, -210.2], [55.9, -216.5], [59.7, -215.9], [60.4, -219.8], [77.9, -222.8], [79.5, -231.7], [54.9, -236.1]],
