@@ -20,7 +20,7 @@ describe('the Qibli mosque', () => {
   before(async () => {
     engine = await loadCityEngine('?scene=aqsa');
     Object.assign(device, { touch: true, embedded: true, userAgent: 'Android Mobi' });
-    scene = buildAqsa({ Builder: engine.Builder, material: engine.material, kinds: KINDS });
+    scene = buildAqsa({ Builder: engine.Builder, material: engine.material, tree: engine.tree, kinds: KINDS });
     scene.finish();
   });
 

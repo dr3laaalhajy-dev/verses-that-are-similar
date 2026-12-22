@@ -11,9 +11,9 @@ import { MINARETS } from '../public/durub-al-fajr/js/scenes/aqsa/minarets.js';
 // @ts-expect-error plain browser module, no types
 import { PLATFORM, STAIRS, WALLS, insidePolygon, terrain } from '../public/durub-al-fajr/js/scenes/aqsa/plan.js';
 // @ts-expect-error plain browser module, no types
-import { TREES } from '../public/durub-al-fajr/js/scenes/aqsa/trees.js';
+import { TREES, isMarked } from '../public/durub-al-fajr/js/scenes/aqsa/trees.js';
 // @ts-expect-error plain browser module, no types
-import { GROVES, MAPPED_TREES } from '../public/durub-al-fajr/js/scenes/aqsa/trees-data.js';
+import { FLOWER_BEDS, GROVES, MAPPED_TREES } from '../public/durub-al-fajr/js/scenes/aqsa/trees-data.js';
 // @ts-expect-error plain browser module, no types
 import { sceneFor } from '../public/durub-al-fajr/js/scenes/settings.js';
 
@@ -25,7 +25,7 @@ describe('around the two mosques', () => {
   before(async () => {
     const engine = await loadCityEngine('?scene=aqsa');
     Object.assign(device, { touch: true, embedded: true, userAgent: 'Android Mobi' });
-    scene = buildAqsa({ Builder: engine.Builder, material: engine.material, kinds: KINDS });
+    scene = buildAqsa({ Builder: engine.Builder, material: engine.material, tree: engine.tree, kinds: KINDS });
     scene.finish();
   });
 
@@ -56,12 +56,12 @@ describe('around the two mosques', () => {
     }
   });
 
-  it('trees are where the map has them: one by one, or inside a grove whose trees it does not mark', () => {
+  it('trees are where the map has them: one by one, or inside a grove or bed it does not mark tree by tree', () => {
     const mapped = TREES.filter((t: any) => t.mapped);
     assert.deepEqual(mapped.map((t: any) => [t.east, t.north]), MAPPED_TREES.map(([east, north]: number[]) => [east, north]));
-    const bare = GROVES.filter(({ points }: any) => !MAPPED_TREES.some(([east, north]: number[]) => insidePolygon(points, east, north)));
+    const bare = [...GROVES.map((g: any) => g.points), ...FLOWER_BEDS].filter((points: any) => !isMarked(points));
     for (const { east, north, mapped: known } of TREES) {
-      assert.ok(known || bare.some(({ points }: any) => insidePolygon(points, east, north)), `${east} ${north}`);
+      assert.ok(known || bare.some((points: any) => insidePolygon(points, east, north)), `${east} ${north}`);
     }
   });
 

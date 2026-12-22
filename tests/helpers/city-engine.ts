@@ -57,7 +57,7 @@ export async function loadCityEngine(search = ''): Promise<any> {
     if (start < 0) throw new Error('The line that starts the page was not found in game.js');
     writeFileSync(
       join(dir, 'game.js'),
-      `${source.slice(0, start)}export { vs as buildCity, m2 as Renderer, Oo as Builder, E as material, go as surfaceShader, ys as Player };`,
+      `${source.slice(0, start)}export { vs as buildCity, m2 as Renderer, Oo as Builder, E as material, go as surfaceShader, ys as Player, ot as tree };`,
     );
     return await import(pathToFileURL(join(dir, 'game.js')).href);
   } finally {

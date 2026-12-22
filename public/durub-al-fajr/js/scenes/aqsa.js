@@ -12,7 +12,7 @@ import { compoundBuilder } from "./aqsa/shapes.js";
 
 export { groundHeight } from "./aqsa/plan.js";
 
-export function buildAqsa({ Builder, material, kinds }) {
+export function buildAqsa({ Builder, material, kinds, tree }) {
   const scene = new (compoundBuilder(Builder))();
   const m = materials(material, kinds);
   buildCourtyard(scene, m);
@@ -23,7 +23,7 @@ export function buildAqsa({ Builder, material, kinds }) {
   scene.near("always:qibli", () => buildQibliMosque(scene, m));
   buildMinarets(scene, m);
   buildGates(scene, m);
-  buildTrees(scene, m);
+  buildTrees(scene, m, tree);
   buildSurroundings(scene, m);
   return scene;
 }

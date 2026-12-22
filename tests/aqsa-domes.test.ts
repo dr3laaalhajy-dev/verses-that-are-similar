@@ -28,7 +28,7 @@ describe('the two domes', () => {
   before(async () => {
     engine = await loadCityEngine('?scene=aqsa');
     Object.assign(device, { touch: true, embedded: true, userAgent: 'Android Mobi' });
-    scene = buildAqsa({ Builder: engine.Builder, material: engine.material, kinds: KINDS });
+    scene = buildAqsa({ Builder: engine.Builder, material: engine.material, tree: engine.tree, kinds: KINDS });
     scene.finish();
     pieces = [...scene.globalBatches, ...[...scene.chunks.values()].flatMap((c: any) => c.byLod.flat())];
   });
