@@ -9,7 +9,7 @@ const HALF_LENGTH = 260;
 
 export function buildAqsa({ Builder, material, kinds }) {
   const scene = new Builder();
-  const stone = material(5, 0xd9cdb4, 2.58, 0.8, 0, kinds.paving);
+  const stone = material(5, 0xa39580, 2.58, 0.8, 0, kinds.paving);
   for (let x = -HALF_WIDTH + TILE_X / 2; x < HALF_WIDTH; x += TILE_X) {
     for (let z = -HALF_LENGTH + TILE_Z / 2; z < HALF_LENGTH; z += TILE_Z) {
       scene.box(x, -0.1, z, TILE_X, 0.2, TILE_Z, stone);

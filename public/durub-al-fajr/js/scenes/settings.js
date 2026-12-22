@@ -16,6 +16,9 @@ const CITY = {
   mobileHorizon: 84, // phones skip far scenery (lod 3) beyond this
   cameraFar: 355,
   shadow: { size: 194, center: [0, 5, 0], distance: 131, far: 285 },
+  // The phone tier draws no shadow maps, and the empty map leaves a dark 2 m strip along x = 0.
+  // True lights that strip like the rest; the city still shows it, as before.
+  litWithoutShadows: false,
   entry: { x: 3.45, z: -15.3, yaw: 0.12, pitch: 0.08 },
   start: null, // null: the engine's own value
   warmup: null,
@@ -48,6 +51,7 @@ const AQSA = {
   mobileHorizon: 300,
   cameraFar: 700,
   shadow: { size: 620, center: [0, 5, 0], distance: 340, far: 700 },
+  litWithoutShadows: true,
   entry: AQSA_START,
   start: AQSA_START,
   warmup: [[0, 1.65, 40, AQSA_START.yaw]],

@@ -57,6 +57,11 @@ describe('scene settings', () => {
     assert.deepEqual([build, start, ground, dust, warmup], [null, null, null, null, null]);
   });
 
+  it('only the new scene lights the strip that the empty phone shadow map leaves dark', () => {
+    assert.equal(sceneFor('').litWithoutShadows, false);
+    assert.equal(sceneFor('?scene=aqsa').litWithoutShadows, true);
+  });
+
   it('the new scene is silent, without people, and downloads its files only when opened', () => {
     const aqsa = sceneFor('?scene=aqsa');
     assert.ok(aqsa.silent && !aqsa.halaqat && !aqsa.bakedLight);
