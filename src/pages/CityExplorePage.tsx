@@ -4,6 +4,7 @@ import type { SheikhState } from '../components/challenge/HalaqahSession';
 import { CityScenePicker } from '../components/city/CityScenePicker';
 import { useApp } from '../contexts/AppContext';
 import { cityScene, type CitySceneId } from '../lib/cityScenes';
+import { FREE_AREA, fillScreen, passEdges } from '../lib/screenEdges';
 
 type HalaqahModule = typeof import('../components/challenge/HalaqahSession');
 
@@ -63,8 +64,24 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
     };
   }, [handleSheikhState, hasHalaqat]);
 
+  useEffect(() => fillScreen(), []);
+  const freeAreaRef = useRef<HTMLDivElement | null>(null);
+  const sendEdges = useCallback(() => {
+    try {
+      if (freeAreaRef.current) passEdges(freeAreaRef.current, iframeRef.current?.contentDocument);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    // Its size changes when the phone is turned.
+    if (!freeAreaRef.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(sendEdges);
+    observer.observe(freeAreaRef.current);
+    return () => observer.disconnect();
+  }, [sceneId, sendEdges]);
+
   // Browsers allow sound only from a tap or key press, and the player's presses land inside the city.
   const handleCityLoad = useCallback(() => {
+    sendEdges();
     try {
       const cityDoc = iframeRef.current?.contentDocument;
       const unlock = () => halaqahRef.current?.sheikhVoice.unlock();
@@ -72,7 +89,7 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
         cityDoc?.addEventListener(name, unlock, { capture: true, passive: true });
       }
     } catch {}
-  }, []);
+  }, [sendEdges]);
 
   const stopCityRuntime = useCallback(() => {
     try {
@@ -143,6 +160,7 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
       className="fixed inset-0 z-50 w-full h-[100dvh] bg-[#0f151c] overflow-hidden select-none"
       dir="rtl"
     >
+      <div ref={freeAreaRef} aria-hidden="true" className="absolute invisible pointer-events-none" style={FREE_AREA} />
       <iframe
         ref={iframeRef}
         onLoad={handleCityLoad}

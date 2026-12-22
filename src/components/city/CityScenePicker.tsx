@@ -11,7 +11,7 @@ import { CITY_SCENES, type CitySceneId } from '../../lib/cityScenes';
 export function CityScenePicker({ onPick, onBack }: { onPick: (id: CitySceneId) => void; onBack: () => void }) {
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-[#faf8f2] dark:bg-[#151518]" dir="rtl">
-      <div className="min-h-full w-full max-w-5xl mx-auto flex flex-col px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] text-right">
+      <div className="min-h-full w-full max-w-5xl mx-auto flex flex-col pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] text-right">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 mb-3 sm:mb-4">
           <HubHeader title="اختر وجهتك" sub="إلى أين تحب أن تذهب اليوم؟" />
           <HubBackButton label="العودة للتحديات" onClick={onBack} />

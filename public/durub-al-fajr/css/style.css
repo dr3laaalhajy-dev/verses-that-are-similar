@@ -40,6 +40,9 @@
   --float: 0 6px 20px rgba(0, 0, 0, .45);
 }
 * { box-sizing: border-box; }
+/* The notch and the home bar of a phone. The app that holds the city in a frame writes them here too
+   (src/lib/screenEdges.ts). The scene goes under them; what is read or pressed does not. */
+:root { --safe-top: env(safe-area-inset-top, 0px); --safe-right: env(safe-area-inset-right, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px); }
 html, body { height: 100%; margin: 0; overflow: hidden; background: var(--page); color: var(--text); }
 #city, .layer, #game { position: fixed; inset: 0; width: 100%; height: 100%; }
 #city { touch-action: none; }
@@ -80,15 +83,15 @@ kbd { min-width: 30px; padding: 3px 7px; border: 1px solid var(--line); border-r
 .brand-title h1 { line-height: 1.35; white-space: nowrap; }
 
 /* Start */
-#start { display: flex; align-items: flex-end; justify-content: flex-start; padding: clamp(20px, 7vh, 90px) clamp(20px, 6vw, 120px); }
+#start { display: flex; align-items: flex-end; justify-content: flex-start; padding: clamp(20px, 7vh, 90px) max(clamp(20px, 6vw, 120px), var(--safe-right)) clamp(20px, 7vh, 90px) max(clamp(20px, 6vw, 120px), var(--safe-left)); }
 #start section { display: flex; flex-direction: column; gap: 14px; min-width: 280px; max-width: 100%; padding: 16px 20px 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); box-shadow: var(--float); }
 #start h1 { font-size: clamp(34px, 3.6vw, 52px); }
 #start .brand-title img { width: 46px; height: 46px; }
-#credit { position: absolute; bottom: max(4px, env(safe-area-inset-bottom, 4px)); left: max(10px, env(safe-area-inset-left, 10px)); padding: 1px 7px; border-radius: 7px; background: rgba(0, 0, 0, .45); color: #fff; font-size: 10px; line-height: 1.5; text-decoration: none; }
+#credit { position: absolute; bottom: max(4px, var(--safe-bottom)); left: max(10px, var(--safe-left)); padding: 1px 7px; border-radius: 7px; background: rgba(0, 0, 0, .45); color: #fff; font-size: 10px; line-height: 1.5; text-decoration: none; }
 
 /* The options of the walk (the pause), after the design the owner chose: what is set on one side, where to go
    on the other, and the way back to the walk below. */
-#pause { --page: #f5f4ef; --green: #0f5a43; --green-2: #14694f; z-index: 8; padding: 16px; overflow: auto; background: rgba(18, 26, 22, .62); backdrop-filter: blur(6px); }
+#pause { --page: #f5f4ef; --green: #0f5a43; --green-2: #14694f; z-index: 8; padding: 16px max(16px, var(--safe-right)) 16px max(16px, var(--safe-left)); overflow: auto; background: rgba(18, 26, 22, .62); backdrop-filter: blur(6px); }
 .dark #pause { --page: #1e2428; --green: #047857; --green-2: #059669; }
 #pause section { width: min(760px, 100%); max-height: 100%; overflow: auto; padding: 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--card); box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
 #pause header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
@@ -127,7 +130,7 @@ kbd { min-width: 30px; padding: 3px 7px; border: 1px solid var(--line); border-r
 /* Touch */
 #touch-controls { position: fixed; inset: 0; z-index: 4; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; direction: ltr; }
 #look-zone { position: absolute; top: 0; right: 0; bottom: 0; left: 42%; pointer-events: auto; touch-action: none; }
-#joy-zone { position: absolute; left: max(18px, env(safe-area-inset-left, 18px)); bottom: max(18px, env(safe-area-inset-bottom, 18px)); display: grid; place-items: center; width: 136px; height: 136px; pointer-events: auto; touch-action: none; }
+#joy-zone { position: absolute; left: max(18px, var(--safe-left)); bottom: max(18px, var(--safe-bottom)); display: grid; place-items: center; width: 136px; height: 136px; pointer-events: auto; touch-action: none; }
 #joy-ring { display: grid; place-items: center; width: 118px; height: 118px; border: 1px solid var(--line); border-radius: 50%; background: color-mix(in srgb, var(--card) 62%, transparent); box-shadow: var(--float); }
 #joy-knob { width: 50px; height: 50px; border: 4px solid var(--card); border-radius: 50%; background: var(--green); box-shadow: 0 3px 10px rgba(0, 0, 0, .3); will-change: transform; }
 /* Speed by how far the stick is pulled: the knob stays inside the ring (31px in
@@ -135,12 +138,12 @@ kbd { min-width: 30px; padding: 3px 7px; border: 1px solid var(--line); border-r
 .analog-stick #btn-sprint { display: none; }
 .analog-stick #joy-ring { --run: 0; --heat: calc(var(--run) * 100%); border: 3px solid color-mix(in srgb, #f59e0b var(--heat), var(--line)); }
 .analog-stick #joy-knob { background: color-mix(in oklch, #ea8a0c var(--heat), var(--green)); }
-#touch-top { position: absolute; top: max(14px, env(safe-area-inset-top, 14px)); left: max(14px, env(safe-area-inset-left, 14px)); z-index: 6; display: flex; align-items: center; gap: 8px; pointer-events: auto; direction: rtl; }
+#touch-top { position: absolute; top: max(14px, var(--safe-top)); left: max(14px, var(--safe-left)); z-index: 6; display: flex; align-items: center; gap: 8px; pointer-events: auto; direction: rtl; }
 .touch-pill, .touch-btn { display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 600; box-shadow: var(--float); touch-action: manipulation; }
 .touch-pill { gap: 7px; min-width: 44px; min-height: 42px; padding: 6px 13px; border-radius: 14px; font-size: 13px; }
 .touch-pill:active, .touch-btn:active { transform: scale(.95); }
 .touch-pill svg, .touch-btn svg { color: var(--accent); }
-#touch-actions { position: absolute; right: max(18px, env(safe-area-inset-right, 18px)); bottom: max(20px, env(safe-area-inset-bottom, 20px)); z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: auto; direction: rtl; }
+#touch-actions { position: absolute; right: max(18px, var(--safe-right)); bottom: max(20px, var(--safe-bottom)); z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: auto; direction: rtl; }
 .touch-action-row { display: flex; align-items: center; gap: 12px; }
 .touch-btn { flex-direction: column; gap: 2px; min-width: 64px; min-height: 64px; padding: 4px 8px; border-radius: 20px; font-size: 12px; line-height: 1.5; }
 .touch-jump { min-width: 72px; min-height: 72px; }
@@ -159,7 +162,7 @@ kbd { min-width: 30px; padding: 3px 7px; border: 1px solid var(--line); border-r
 @keyframes spin-rotate { to { transform: rotate(360deg); } }
 
 /* The halaqah */
-#btn-halaqah { position: fixed; bottom: max(24px, env(safe-area-inset-bottom, 16px)); left: 50%; z-index: 25; display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 20px; border-radius: 16px; background: var(--green); color: var(--on-green); font-size: 15px; font-weight: 600; box-shadow: var(--float); transform: translateX(-50%); white-space: nowrap; touch-action: manipulation; }
+#btn-halaqah { position: fixed; bottom: max(24px, var(--safe-bottom)); left: 50%; z-index: 25; display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 20px; border-radius: 16px; background: var(--green); color: var(--on-green); font-size: 15px; font-weight: 600; box-shadow: var(--float); transform: translateX(-50%); white-space: nowrap; touch-action: manipulation; }
 #btn-halaqah:hover { background: var(--green-2); }
 #btn-halaqah:active { transform: translateX(-50%) scale(.97); }
 #btn-halaqah .halaqah-dot { width: 9px; height: 9px; border-radius: 50%; background: #fde68a; }
@@ -182,7 +185,7 @@ kbd { min-width: 30px; padding: 3px 7px; border: 1px solid var(--line); border-r
 /* The view from above: the whole screen takes the fingers, and walking buttons give way to + and -. */
 #above-zone, #above-zoom, #above-help { display: none; }
 .from-above #above-zone { position: absolute; inset: 0; z-index: 5; display: block; pointer-events: auto; touch-action: none; }
-.from-above #above-zoom { position: absolute; right: max(18px, env(safe-area-inset-right, 18px)); bottom: max(20px, env(safe-area-inset-bottom, 20px)); z-index: 6; display: flex; flex-direction: column; gap: 12px; pointer-events: auto; }
+.from-above #above-zoom { position: absolute; right: max(18px, var(--safe-right)); bottom: max(20px, var(--safe-bottom)); z-index: 6; display: flex; flex-direction: column; gap: 12px; pointer-events: auto; }
 .from-above #above-zoom button { width: 56px; height: 56px; min-width: 56px; min-height: 56px; padding: 0; border-radius: 18px; touch-action: none; }
 .from-above #joy-zone, .from-above #touch-actions { display: none; }
 .from-above #above-help { bottom: 26px; display: flex; padding: 9px 18px; font-size: 14px; animation: above-help 7s forwards; }
@@ -190,9 +193,9 @@ kbd { min-width: 30px; padding: 3px 7px; border: 1px solid var(--line); border-r
 @keyframes above-help { 0% { opacity: 0; } 8%, 85% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 
 /* The place one stands beside: a button with its name, and its card on the right. */
-#place-button { position: fixed; bottom: max(22px, env(safe-area-inset-bottom, 22px)); left: 50%; z-index: 7; display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 7px 8px 7px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); font-size: 15px; font-weight: 600; box-shadow: var(--float); transform: translate(-50%); white-space: nowrap; touch-action: manipulation; }
+#place-button { position: fixed; bottom: max(22px, var(--safe-bottom)); left: 50%; z-index: 7; display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 7px 8px 7px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); font-size: 15px; font-weight: 600; box-shadow: var(--float); transform: translate(-50%); white-space: nowrap; touch-action: manipulation; }
 #place-button:hover { background: var(--hover); }
-#place-card { position: fixed; top: 14px; right: max(14px, env(safe-area-inset-right, 14px)); z-index: 7; width: min(300px, calc(100vw - 28px)); max-height: calc(100% - 28px); padding: 12px 14px 16px; overflow-y: auto; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--text); box-shadow: var(--float); direction: rtl; text-align: right; }
+#place-card { position: fixed; top: 14px; right: max(14px, var(--safe-right)); z-index: 7; width: min(300px, calc(100vw - 28px)); max-height: calc(100% - 28px); padding: 12px 14px 16px; overflow-y: auto; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--text); box-shadow: var(--float); direction: rtl; text-align: right; }
 #place-card header { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--hair); }
 #place-card h3 { flex: 1; font-size: 16px; }
 #place-card header button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; margin-inline-end: -8px; padding: 0 6px; border-radius: 12px; color: var(--soft); }
@@ -202,7 +205,7 @@ kbd { min-width: 30px; padding: 3px 7px; border: 1px solid var(--line); border-r
 #place-card div span { padding: 4px 10px; border-radius: 8px; background: #fef3c7; color: #92400e; font-size: 12px; }
 
 @media (min-width: 900px) {
-  #place-card { top: 24px; right: 24px; width: 360px; padding: 16px 18px 20px; }
+  #place-card { top: 24px; right: max(24px, var(--safe-right)); width: 360px; padding: 16px 18px 20px; }
   #place-card h3 { font-size: 18px; }
   #place-card p { font-size: 16px; }
 }
@@ -212,7 +215,7 @@ kbd { min-width: 30px; padding: 3px 7px; border: 1px solid var(--line); border-r
 }
 /* A phone lying on its side: the same window, tighter, so that nothing has to be scrolled. */
 @media (max-height: 520px) and (min-width: 560px) {
-  #pause { padding: 8px 14px; }
+  #pause { padding-top: 8px; padding-bottom: 8px; }
   #pause section { width: min(680px, 100%); padding: 10px 14px 12px; }
   #pause header { margin-bottom: 8px; }
   .columns { gap: 12px; }
