@@ -1,5 +1,5 @@
 /**
- * POST /api/player-score { action: 'restore-streak' }: buys back a broken streak (two days to do it).
+ * POST /api/player-score { action: 'restore-streak' }: buys back a broken streak (until midnight in Makkah).
  *   - Always with the player's session (requirePlayer): it spends points, so never by name.
  *   - The points and the streak change in one write, only if neither changed since they were read:
  *     two taps, or a point won at the same moment, never cost twice.

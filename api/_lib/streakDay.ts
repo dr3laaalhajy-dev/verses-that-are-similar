@@ -7,7 +7,7 @@
  *   - The daily challenge adds +1 once per day.
  *   - Last activity today or yesterday: the streak stays. A whole calendar day without activity: 0.
  *   - After a break the first activity makes it 1, then +1 each day.
- *   - A broken streak can be bought back for two days, before the next daily challenge
+ *   - A broken streak can be bought back until midnight (Makkah) of the day it broke, before the next daily challenge
  *     (restorableStreak); doing the challenge first starts from 1 and the old streak is gone.
  *   - The shown streak is computed when read (effectiveStreak): no cron, no write needed.
  *
@@ -24,9 +24,9 @@ export const STREAK_UTC_OFFSET_HOURS = 3;
 export const STREAK_LAST_UTC_DAY = '2026-12-31';
 /** The badge "30 days in a row". */
 export const STREAK_BADGE_DAYS = 30;
-/** Points to restore a broken streak, and for how many days (the day it broke is the first). */
+/** Points to restore a broken streak, and for how many days (1: only the day it broke). */
 export const STREAK_RESTORE_COST = 50;
-export const STREAK_RESTORE_DAYS = 2;
+export const STREAK_RESTORE_DAYS = 1;
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;

@@ -421,11 +421,24 @@ describe('15) restoring a broken streak', () => {
     assert.equal(row(1).streak, 7);
   });
 
-  test('the second day is the last one', async () => {
+  test('the second day is too late', async () => {
     alice({ streak: 6, lastStreakDay: day(-3), points: 50 });
-    const res = await restore(await login());
-    assert.equal(res.statusCode, 200);
-    assert.deepEqual([row(1).points, row(1).streak, row(1).lastStreakDay], [0, 6, day(-1)]);
+    assert.equal(toSafePlayer(row(1)).lostStreak, undefined);
+    assert.equal((await restore(await login())).statusCode, 409);
+    assert.deepEqual([row(1).points, row(1).streak, row(1).lastStreakDay], [50, 6, day(-3)]);
+  });
+
+  test('one second before midnight in Makkah: restored; one second after: refused, nothing paid', async () => {
+    // Last done on the 19th, the 20th missed: it can be bought back during the 21st only.
+    for (const [now, code, points] of [['2027-12-21T20:59:59Z', 200, 0], ['2027-12-21T21:00:01Z', 409, 50]] as const) {
+      db = new FakeDb();
+      alice({ streak: 6, lastStreakDay: '2027-12-19', points: 50 });
+      mock.timers.setTime(Date.parse(now));
+      try {
+        assert.equal((await restore(await login())).statusCode, code, now);
+        assert.equal(row(1).points, points);
+      } finally { mock.timers.setTime(NOON); }
+    }
   });
 
   test('the daily challenge first: it starts from 1 and the old streak is gone', async () => {
