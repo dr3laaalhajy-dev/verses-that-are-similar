@@ -27,6 +27,7 @@ const CITY = {
   landmark: () => false, // meshes drawn at any distance, by name
   shader: (source) => source,
   build: null,
+  overview: null, // takes the camera over while the scene is seen from above
 };
 
 /** Replaces one piece of the shader and fails loudly if the engine's text ever changes. */
@@ -125,7 +126,9 @@ const AQSA = {
   },
   // Downloaded only when this scene is opened.
   async build(kit) {
-    const { buildAqsa, groundHeight } = await import("./aqsa.js");
+    const [{ buildAqsa, groundHeight }, view] = await Promise.all([import("./aqsa.js"), import("./overview.js")]);
+    AQSA.overview = view.overview;
+    view.addOverviewButtons();
     AQSA.ground = groundHeight;
     return buildAqsa(kit);
   },
