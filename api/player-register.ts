@@ -17,7 +17,8 @@ import {
   NO_PASSWORD_MESSAGE,
   NEW_PASSWORD_TOO_SHORT_MESSAGE,
   KNOWN_DEFAULT_PASSWORD,
-  PASSWORD_CHANGE_REQUIRED_MESSAGE
+  PASSWORD_CHANGE_REQUIRED_MESSAGE,
+  type PasswordCheck
 } from './_lib/playerSecurity.js';
 import {
   issuePlayerSession,
@@ -108,6 +109,37 @@ async function upgradeStoredPassword(playerId: unknown, plain: string): Promise<
     code = 'exception';
   }
   console.error(`[player-register] password hash upgrade failed (code ${code})`);
+}
+
+/**
+ * Checks an existing account's password outside login (change-password, update-profile,
+ * delete-account) under the login's own counters, so guesses cannot be spread between them.
+ * Returns null when the attempt is locked: the 429 answer has been sent.
+ */
+async function verifyPasswordThrottled(
+  req: VercelRequest,
+  res: VercelResponse,
+  player: any,
+  input: string
+): Promise<PasswordCheck | null> {
+  const attempt = await beginLoginAttempt(supabaseAdmin, {
+    area: 'player',
+    account: loginAccountKey(player.id, player.username),
+    ip: clientIp(req.headers as any),
+    deviceId: cleanLoginDeviceId(req.body?.loginDeviceId)
+  });
+  if (attempt.blocked) {
+    res.setHeader('Retry-After', String(attempt.retryAfterSeconds));
+    res.status(429).json({
+      error: lockedMessage(attempt.retryAfterSeconds),
+      retryAfterSeconds: attempt.retryAfterSeconds
+    });
+    return null;
+  }
+  const check = await verifyPassword(input, player.password);
+  if (check.ok) await recordLoginSuccess(supabaseAdmin, attempt);
+  else if (!check.noPassword) await recordLoginFailure(supabaseAdmin, attempt);
+  return check;
 }
 
 function sessionFields(session: IssuedPlayerSession | null) {
@@ -370,7 +402,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(404).json({ error: 'لم يتم العثور على حساب اللاعب' });
       }
 
-      const check = await verifyPassword(curPass, player.password);
+      const check = await verifyPasswordThrottled(req, res, player, curPass);
+      if (!check) return;
       if (check.noPassword) {
         return res.status(400).json({ error: NO_PASSWORD_MESSAGE });
       }
@@ -435,7 +468,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       if (curPass) {
-        const check = await verifyPassword(curPass, player.password);
+        const check = await verifyPasswordThrottled(req, res, player, curPass);
+        if (!check) return;
         if (check.noPassword) {
           return res.status(400).json({ error: NO_PASSWORD_MESSAGE });
         }
@@ -603,7 +637,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(404).json({ error: 'لم يتم العثور على حساب بهذا الاسم أو اسم المستخدم' });
       }
 
-      const check = await verifyPassword(inputPass, player.password);
+      const check = await verifyPasswordThrottled(req, res, player, inputPass);
+      if (!check) return;
       if (check.noPassword) {
         return res.status(401).json({ error: NO_PASSWORD_MESSAGE });
       }

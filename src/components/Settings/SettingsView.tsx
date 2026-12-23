@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useApp, toast } from '../../contexts/AppContext';
 import { clearPlayerSession, logoutPlayerSession, savePlayerSession } from '../../lib/playerSession';
+import { loginDeviceField } from '../../lib/loginDevice';
 import { clearLocalStorageKeepingLoginDevice } from '../../lib/loginDevice';
 import {
   User,
@@ -473,7 +474,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           username: playerUsername,
           name: playerName,
           currentPassword: currentPassword.trim(),
-          newPassword: newPassword.trim()
+          newPassword: newPassword.trim(),
+          ...loginDeviceField()
         })
       });
 
@@ -529,6 +531,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             action: 'delete-account',
             username: identifier,
             password: deletePasswordInput.trim(),
+            ...loginDeviceField(),
             // This device's push token, so the server removes it by exact match.
             ...(deviceToken ? { deviceToken } : {})
           })

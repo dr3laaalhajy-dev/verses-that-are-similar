@@ -7274,6 +7274,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         action: 'delete-account',
         username: identifier,
         password: password.trim(),
+        ...loginDeviceField(),
         // This device's push token, so the server removes it by exact match.
         ...(deviceToken ? { deviceToken } : {})
       })

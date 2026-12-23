@@ -283,3 +283,60 @@ describe('4) a database failure is 503, not an ended session', () => {
     assert.equal(await readSessionEndCode(answer(401, 'SESSION_INVALID')), 'SESSION_INVALID');
   });
 });
+
+// ---------------------------------------------------------------------------
+describe('5) guessing the password outside login is locked like login', () => {
+  const headers = { 'x-vercel-forwarded-for': '203.0.113.7' };
+  const DEVICE = '11111111-1111-4111-8111-111111111111';
+  const hash = bcrypt.hashSync('good-pass', 4);
+  beforeEach(() => { db.rows('players').push({ id: 1, name: 'Ali', username: 'ali', password: hash }); });
+  const send = async (body: Row) => (await quiet(() => call(register, body, { headers }))).out;
+  const attempts: Record<string, (password: string) => Row> = {
+    'change-password': (p) => ({ action: 'change-password', username: 'ali', currentPassword: p, newPassword: 'brand-new-1' }),
+    'delete-account': (p) => ({ action: 'delete-account', username: 'ali', password: p }),
+    'update-profile': (p) => ({ action: 'update-profile', currentUsername: 'ali', name: 'Ali Two', currentPassword: p }),
+  };
+
+  for (const [action, body] of Object.entries(attempts)) {
+    test(`${action}: 5 wrong passwords, then 429 even with the right one, and nothing changed`, async () => {
+      for (let i = 0; i < 5; i++) assert.ok([400, 401].includes((await send(body('wrong'))).statusCode), `attempt ${i + 1}`);
+      for (const p of ['wrong', 'good-pass']) {
+        const r = await send(body(p));
+        assert.equal(r.statusCode, 429);
+        assert.equal(r.body.error, 'محاولات كثيرة، حاول بعد 10 دقائق');
+        assert.equal(r.headers['Retry-After'], String(r.body.retryAfterSeconds));
+      }
+      assert.deepEqual([db.rows('players')[0].password, db.rows('players')[0].name], [hash, 'Ali']);
+    });
+    test(`${action}: the right password goes through and clears earlier mistakes`, async () => {
+      for (let i = 0; i < 4; i++) await send(body('wrong'));
+      assert.equal((await send(body('good-pass'))).statusCode, 200);
+      assert.equal(db.rows('login_attempts').filter((r) => r.scope === 'device').length, 0);
+    });
+  }
+  test('guesses spread over login and the three actions share one counter', async () => {
+    const bodies = [...Object.values(attempts).map((b) => b('wrong')), { action: 'login', username: 'ali', password: 'wrong' }];
+    for (let i = 0; i < 5; i++) await send(bodies[i % bodies.length]);
+    for (const b of bodies) assert.equal((await send(b)).statusCode, 429);
+  });
+  test('update-profile without a password (current apps) is never counted or locked', async () => {
+    for (let i = 0; i < 7; i++) {
+      assert.equal((await send({ action: 'update-profile', currentUsername: 'ali', name: 'Ali' })).statusCode, 200);
+    }
+    assert.equal(db.rows('login_attempts').length, 0);
+  });
+  test('without the login_attempts table everything works as before', async () => {
+    for (const op of ['select', 'upsert', 'delete']) db.fail[`login_attempts:${op}`] = { code: '42P01', message: 'missing' };
+    for (let i = 0; i < 7; i++) assert.equal((await send(attempts['change-password']('wrong'))).statusCode, 400);
+    assert.equal((await send(attempts['change-password']('good-pass'))).statusCode, 200);
+  });
+  test("someone else's guesses do not hold the owner's usual phone", async () => {
+    await send({ action: 'login', username: 'ali', password: 'good-pass', loginDeviceId: DEVICE });
+    for (let i = 0; i < 25; i++) {
+      const loginDeviceId = `22222222-2222-4222-8222-2222222222${String(i).padStart(2, '0')}`;
+      await send({ ...attempts['change-password']('wrong'), loginDeviceId });
+    }
+    assert.equal((await send({ ...attempts['change-password']('good-pass'), loginDeviceId: DEVICE })).statusCode, 200);
+    assert.match(read('src/components/Settings/SettingsView.tsx'), /newPassword: newPassword\.trim\(\),\s*\.\.\.loginDeviceField\(\)/);
+  });
+});
