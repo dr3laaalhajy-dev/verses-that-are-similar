@@ -106,7 +106,7 @@ let friendsHandler: any;
 let meHandler: any;
 let toSafePlayer: (row: any) => any;
 
-// A fixed noon: day(-2) is really over (see STREAK_LAST_UTC_DAY), whatever the hour of the run.
+// A fixed noon, whatever the hour of the run.
 const NOON = Date.parse('2027-12-21T12:00:00Z');
 before(() => mock.timers.enable({ apis: ['Date'], now: NOON }));
 after(() => mock.timers.reset());
@@ -528,13 +528,13 @@ describe('16) one day and one "done" for every device', () => {
     assert.equal(row(1).bestStreak, 7);
   });
 
-  test('the change to Makkah days: a player of 1 am in Makkah keeps the streak on the server too', async () => {
-    alice({ streak: 6, lastStreakDay: '2026-12-22', bestStreak: 6 }); // done on the 23rd at 1 am, kept as the 22nd
+  test('a day missed is over at midnight in Makkah on the server too: 1 am is no longer the day before', async () => {
+    alice({ streak: 6, lastStreakDay: '2026-12-22', bestStreak: 6 });
     mock.timers.setTime(Date.parse('2026-12-23T22:00:00Z'));
     const me = (await call(meHandler, 'GET', { id: '1' })).body.user;
-    assert.deepEqual([me.streak, me.lostStreak], [6, undefined]);
-    assert.equal((await post({ ...who, dailyDone: true })).body.streak, 7);
-    assert.equal((await post({ ...who, dailyDone: true })).body.streak, 7);
+    assert.deepEqual([me.streak, me.lostStreak], [0, 6]);
+    assert.equal((await post({ ...who, dailyDone: true })).body.streak, 1);
+    assert.equal((await post({ ...who, dailyDone: true })).body.streak, 1);
     assert.equal(row(1).lastStreakDay, '2026-12-24');
   });
 });

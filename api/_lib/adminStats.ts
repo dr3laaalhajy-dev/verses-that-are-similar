@@ -8,7 +8,7 @@
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
-import { addDays, effectiveStreak, streakDayOf } from './streakDay.js';
+import { addDays, streakDayOf } from './streakDay.js';
 import { questionPlace } from './questionReportRules.js';
 import { NOT_ALLOWED, PERMISSION_SECTIONS, can, type PermissionHolder } from './adminPermissions.js';
 
@@ -48,12 +48,9 @@ export const sectionFor = (admin: PermissionHolder) => <T>(item: string, name: s
 export const noStats = (admin: PermissionHolder): boolean =>
   !PERMISSION_SECTIONS.find((x) => x.id === 'stats')!.items.some(([item]) => can(admin, 'stats', item));
 
-/** The oldest last day whose streak is still alive: the rule itself says (see STREAK_LAST_UTC_DAY). */
+/** The oldest last day whose streak is still alive: yesterday (Makkah). */
 export function aliveStreakDay(now: number): string {
-  const today = streakDayOf(now);
-  const yesterday = addDays(today, -1);
-  const before = addDays(yesterday, -1);
-  return effectiveStreak(1, before, today, now) > 0 ? before : yesterday;
+  return addDays(streakDayOf(now), -1);
 }
 
 async function topQuestions(since: string) {

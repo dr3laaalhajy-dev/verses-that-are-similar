@@ -83,7 +83,7 @@ export const calculateStreakInfo = (
   }
 
   const today = streakDayOf(nowMs);
-  const status = streakStatus(stored, lastDay, today, nowMs);
+  const status = streakStatus(stored, lastDay, today);
   if (status === 'zero') {
     return {
       streak: 0,
@@ -93,7 +93,7 @@ export const calculateStreakInfo = (
       hoursRemaining: 0,
       timeLeftFormatted: '00:00:00',
       lastPlayedDate: lastDay,
-      lostStreak: restorableStreak(stored, lastDay, today, nowMs),
+      lostStreak: restorableStreak(stored, lastDay, today),
       message: stored > 0 && lastDay
         ? 'مرّ يوم كامل بلا تحدٍّ فانكسرت السلسلة. أكمل تحدي اليوم لبدء سلسلة جديدة!'
         : 'ابدأ سلسلتك اليوم بإكمال التحدي اليومي!',
@@ -180,7 +180,7 @@ export const saveServerStreak = (p: any): { streak: number; lastStreakDay: strin
 /** The daily challenge was done on this device: the same rule as the server (shown at once), to be sent. */
 export const applyLocalDailyActivity = (): { streak: number; lastStreakDay: string } => {
   const { streak, lastStreakDay } = readLocalStreak();
-  const next = applyDailyActivity(streak, lastStreakDay ?? null, getTodayStreakDay(), serverNow());
+  const next = applyDailyActivity(streak, lastStreakDay ?? null, getTodayStreakDay());
   try {
     localStorage.setItem(STREAK_KEY, String(next.streak));
     localStorage.setItem(STREAK_DAY_KEY, next.lastStreakDay);
