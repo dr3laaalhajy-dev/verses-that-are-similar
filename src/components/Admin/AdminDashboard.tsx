@@ -4067,7 +4067,7 @@ export default function AdminDashboard({
             <RatingsPanel token={token} onNewCount={setRatingsNewCount} />
           ) : null
         ) : activeTab === 'stats' ? (
-          canSeeSystemSection ? <StatsPanel token={token} /> : null
+          canSeeSystemSection ? <StatsPanel token={token} isFounder={isCurrentUserFounder} /> : null
         ) : activeTab === 'activity' ? (
           canSeeActivityLogTab ? (
             <AdminActivityPanel token={token} onNavigateEntry={handleNavigateFromActivity} />

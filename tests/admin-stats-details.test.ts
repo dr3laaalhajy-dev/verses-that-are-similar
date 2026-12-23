@@ -228,10 +228,10 @@ describe('the group challenges', () => {
     assert.equal(third.winner, 'لاعب سري 12');
     assert.equal((await call('stats-rooms', founder(), { all: '1' })).body.total, 6);
   });
-  test('pages of 15', async () => {
+  test('pages of 10', async () => {
     tables.rooms = Array.from({ length: 40 }, (_, i) => room(i + 1, i));
     const { body } = await call('stats-rooms', founder(), { page: '2' });
-    assert.deepEqual([body.total, body.page, body.pages, body.rooms.length, body.rooms[0].name], [40, 2, 3, 10, 'غرفة 31']);
+    assert.deepEqual([body.total, body.page, body.pages, body.rooms.length, body.rooms[0].name], [40, 2, 4, 10, 'غرفة 21']);
   });
   test('one challenge: the saved places, the points, the cup, and who left last', async () => {
     const { body } = await call('stats-room', founder(), { id: uuid(1) });

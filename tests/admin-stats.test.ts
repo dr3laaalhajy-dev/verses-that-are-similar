@@ -9,7 +9,9 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import React from 'react';
 import { signAdminToken } from '../api/_lib/jwt.ts';
-import { StatsView } from '../src/components/Admin/StatsPanel.tsx';
+import { chartTop } from '../src/components/Admin/StatsCharts.tsx';
+import { RoomDetails } from '../src/components/Admin/StatsRooms.tsx';
+import { STATS_TABS, StatsView, howLong } from '../src/components/Admin/StatsPanel.tsx';
 
 type Row = Record<string, any>;
 const NOW = Date.parse('2027-05-20T12:00:00Z');
@@ -182,7 +184,10 @@ describe('no player data', () => {
 });
 
 describe('the tab', () => {
-  const html = async () => renderToStaticMarkup(React.createElement(StatsView, { stats: (await call(founder())).body }));
+  const html = async () => {
+    const stats = (await call(founder())).body;
+    return STATS_TABS.map(([tab]) => renderToStaticMarkup(React.createElement(StatsView, { stats, tab, details: undefined }))).join('');
+  };
   test('shows the numbers, the questions with their source, and a failed section as failed (not 0)', async () => {
     let out = await html();
     for (const t of ['٤٠', 'أطول ستريك', 'سورة البقرة، آية 5', 'هذا السؤال محذوف', 'البلاغات: ٣']) assert.ok(out.includes(t), t);
@@ -191,9 +196,49 @@ describe('the tab', () => {
     out = await html();
     assert.equal(out.split('تعذر التحميل').length - 1, 2);
   });
+  const details: any = {
+    active: { day: 1, week: 2, month: 3, tokenRequired: false }, returning: { registered: 4, returned: 1 },
+    series: { days: ['2027-05-19', '2027-05-20'], newPlayers: [0, 3], roomsCreated: [2, 4], roomsStarted: [1, 4] },
+    streakGroups: { zero: 1, d1: 1, d3: 0, d7: 0, d30: 0 }, rooms: { started: 9, started30: 8, finished30: 4 },
+    modes: [{ mode: 'SURAH', count: 3 }], categories: [], balances: 1234, ratings: { count: 2, average: 4.5, stars: [0, 0, 0, 1, 1] }, admins: 3,
+    activity7: 6, replies: { players: { available: false }, questions: { available: true, total: 4, replied: 2, averageMinutes: 90 } },
+  };
+  const view = async (tab: any, more: any = {}) => renderToStaticMarkup(React.createElement(StatsView, { stats: (await call(founder())).body, details, tab, ...more }));
+  test('the estimates and the balances say what they are, and missing reply columns are "غير متاح"', async () => {
+    const people = await view('players');
+    for (const t of ['أمس (تقريبي)', 'العودة بعد أسبوع (تقريبية)', '٢٥٪', '٤٠٪ من اللاعبين', 'REQUIRE_PLAYER_TOKEN']) assert.ok(people.includes(t), t);
+    assert.ok(!(await view('players', { details: { ...details, active: { ...details.active, tokenRequired: true } } })).includes('REQUIRE_PLAYER_TOKEN'));
+    const reports = await view('reports');
+    assert.equal(reports.split('غير متاح').length - 1, 3);
+    assert.ok(reports.includes('١٫٥ ساعة') && !reports.includes('تعذر التحميل'));
+    const first = await view('overview');
+    for (const t of ['أرصدة حالية', '١٬٢٣٤', 'وليس ما كسبوه']) assert.ok(first.includes(t), t);
+  });
+  test('the activity log and the challenges with their players: the founder only', async () => {
+    assert.ok(!(await view('overview')).includes('عمليات السجل'));
+    assert.ok((await view('overview', { isFounder: true })).includes('عمليات السجل'));
+    assert.ok(!(await view('rooms', { token: 't' })).includes('data-stats-rooms'));
+    assert.ok((await view('rooms', { token: 't', isFounder: true })).includes('data-stats-rooms'));
+  });
+  test('the second answer failed: its numbers say so, the first ones stay', async () => {
+    const out = await view('overview', { details: null });
+    assert.ok(out.includes('تعذر التحميل') && out.includes('كل اللاعبين'));
+  });
+  test('times and the top of the chart', () => {
+    assert.deepEqual([null, 40, 90, 60 * 72].map(howLong), ['لا يوجد', '٤٠ دقيقة', '١٫٥ ساعة', '٣ يوم']);
+    assert.deepEqual([0, 4, 7, 23, 51, 400].map(chartTop), [4, 4, 10, 40, 100, 400]);
+  });
+  test('an opened challenge: places, points, the cup and who left', () => {
+    const player = { username: 'u', host: false, cup: false, left: false, correct: 5 };
+    const out = renderToStaticMarkup(React.createElement(RoomDetails, { room: {
+      id: 'x', name: 'غرفة', createdAt: ago(1), state: 'finished', mode: 'MIXED', category: '', questions: 10, together: true, isPrivate: false, players: 2, winner: 'أحمد',
+      ranking: [{ ...player, id: 1, name: 'أحمد', rank: 1, points: 30, cup: true }, { ...player, id: 2, name: 'سعيد', rank: null, points: 0, left: true }],
+    } }));
+    for (const t of ['أحمد', '٣٠', 'كأس', 'انسحب', '٥ صحيحة من ١٠']) assert.ok(out.includes(t), t);
+  });
   test('its own tab, shown with the reports permission, apart from the users', () => {
     const dash = readFileSync(new URL('../src/components/Admin/AdminDashboard.tsx', import.meta.url), 'utf8');
-    assert.match(dash, /activeTab === 'stats' \? \(\s*canSeeSystemSection \? <StatsPanel token=\{token\} \/> : null/);
+    assert.match(dash, /activeTab === 'stats' \? \(\s*canSeeSystemSection \? <StatsPanel token=\{token\} isFounder=\{isCurrentUserFounder\} \/> : null/);
     assert.match(dash, /activeTab === 'stats'\) && !canSeeSystemSection/);
   });
 });

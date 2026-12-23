@@ -1,11 +1,15 @@
 /**
- * Admin dashboard, "الإحصائيات": totals only, no player's data.
- * Server: api/admin.ts action 'stats' (api/_lib/adminStats.ts). A section that is null could not be read.
+ * Admin dashboard, "الإحصائيات": totals only, no player's data, except the founder's list of group
+ * challenges (StatsRooms.tsx).
+ * Server: api/admin.ts actions 'stats' (first numbers) and 'stats-details' (the rest, which takes longer).
+ * A section that is null could not be read; one still undefined is loading.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, BarChart3, CalendarCheck, FileWarning, Flag, Flame, Loader2, RefreshCw, Swords, Users, type LucideIcon } from 'lucide-react';
+import { Activity, AlertCircle, BarChart3, CalendarCheck, Clock, Coins, FileWarning, Flag, Flame, Layers, Loader2, RefreshCw, ShieldCheck, Star, Swords, Tags, TrendingUp, Undo2, UserPlus, Users } from 'lucide-react';
 import { isQuranQuestion, quranDisplay, staticPlace } from '../../lib/questionReports';
 import { questionKind } from './QuestionReportsPanel';
+import { BLUE, BarRows, CARD, DaysChart, FILL_GOLD, GOLD, GREEN, Headline, INK, MUTED, Note, Numbers, RED, Section, number, percent, type Value } from './StatsCharts';
+import StatsRooms, { MODE_NAMES } from './StatsRooms';
 
 export interface AdminStats {
   players: { total: number; new7: number; new30: number } | null;
@@ -24,68 +28,54 @@ export interface AdminStats {
   }> | null;
 }
 
-const CARD = 'bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20';
-const GREEN = 'bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400';
-const GOLD = 'bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-300';
-const RED = 'bg-[#fee2e2] dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-400';
-const BLUE = 'bg-[#dbeafe] dark:bg-sky-500/15 text-[#1e3a8a] dark:text-sky-300';
-const number = (n: number) => n.toLocaleString('ar-EG');
+type Replies = { available: false } | { available: true; total: number; replied: number; averageMinutes: number | null };
+export interface AdminStatsDetails {
+  active: { day: number; week: number; month: number; tokenRequired: boolean } | null;
+  returning: { registered: number; returned: number } | null;
+  series: { days: string[]; newPlayers: number[]; roomsCreated: number[]; roomsStarted: number[] } | null;
+  streakGroups: { zero: number; d1: number; d3: number; d7: number; d30: number } | null;
+  rooms: { started: number; started30: number; finished30: number } | null;
+  modes: Array<{ mode: string; count: number }> | null;
+  categories: Array<{ name: string; count: number }> | null;
+  balances: number | null;
+  ratings: { count: number; average: number | null; stars: number[] } | null;
+  admins: number | null;
+  /** Sent to the founder only. */
+  activity7?: number | null;
+  replies: { players: Replies | null; questions: Replies | null };
+}
 
-function Section({ icon: Icon, tone, title, children }: { icon: LucideIcon; tone: string; title: string; children: React.ReactNode }) {
+export const STATS_TABS = [['overview', 'نظرة عامة'], ['players', 'اللاعبون'], ['rooms', 'التحديات'], ['reports', 'البلاغات']] as const;
+export type StatsTab = (typeof STATS_TABS)[number][0];
+
+/** A number of a section that may be loading (undefined) or have failed (null). */
+const of = <T,>(section: T | null | undefined, pick: (section: T) => Value): Value => (section ? pick(section) : (section as null | undefined));
+
+/** 95 minutes: "ساعة و35 دقيقة" is too long for a tile, so the nearest whole or half unit. */
+export function howLong(minutes: number | null): string {
+  if (minutes === null) return 'لا يوجد';
+  if (minutes < 60) return `${number(minutes)} دقيقة`;
+  const [n, unit] = minutes < 48 * 60 ? [minutes / 60, 'ساعة'] : [minutes / 1440, 'يوم'];
+  return `${number(Math.round(n * 2) / 2)} ${unit}`;
+}
+
+function ReplyNumbers({ title, replies }: { title: string; replies: Replies | null | undefined }) {
+  const value = (pick: (r: Extract<Replies, { available: true }>) => Value) => of(replies, (r) => (r.available === true ? pick(r) : 'غير متاح'));
   return (
-    <section className={`${CARD} p-3.5 sm:p-4 space-y-3`}>
-      <div className="flex items-center gap-2.5">
-        <span className={`w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0 ${tone}`}>
-          <Icon className="w-4 h-4" />
-        </span>
-        <h4 className="text-sm font-bold text-[#1c1917] dark:text-regalGold-100">{title}</h4>
-      </div>
-      {children}
-    </section>
+    <div className="space-y-2">
+      <p className={`text-xs font-bold ${INK}`}>{title}</p>
+      <Numbers items={[
+        ['البلاغات', value((r) => r.total)],
+        ['رُدّ عليها', value((r) => (r.total ? percent(r.replied, r.total) : 'لا يوجد'))],
+        ['متوسط وقت الرد', value((r) => howLong(r.averageMinutes))],
+      ]} />
+    </div>
   );
 }
 
-/** The numbers of a section; null: this one could not be read. */
-function Numbers({ items }: { items: Array<[label: string, value: number | null | undefined]> }) {
+function TopQuestions({ topQuestions }: Pick<AdminStats, 'topQuestions'>) {
   return (
-    <dl className={`grid gap-2 ${items.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-      {items.map(([label, value]) => (
-        <div key={label} className="flex flex-col-reverse justify-end bg-[#faf8f2] dark:bg-obsidian-850 rounded-xl border-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 px-2 py-2.5 text-center">
-          <dt className="text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75">{label}</dt>
-          <dd className={value == null ? 'text-xs font-bold leading-7 text-[#b91c1c] dark:text-rose-400' : 'text-xl font-bold leading-7 tabular-nums text-[#1c1917] dark:text-regalGold-100'}>
-            {value == null ? 'تعذر التحميل' : number(value)}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-export function StatsView({ stats }: { stats: AdminStats }) {
-  const { players, daily, streaks, rooms, openReports, topQuestions } = stats;
-  return (
-    <div className="space-y-3.5" data-admin-stats>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-        <Section icon={Users} tone={GREEN} title="اللاعبون">
-          <Numbers items={[['الإجمالي', players?.total], ['جدد آخر 7 أيام', players?.new7], ['جدد آخر 30 يوماً', players?.new30]]} />
-        </Section>
-        <Section icon={CalendarCheck} tone={BLUE} title="من حلّوا التحدي اليومي">
-          <Numbers items={[['اليوم', daily?.today], ['أمس', daily?.yesterday]]} />
-        </Section>
-        <Section icon={Flame} tone={RED} title="الستريك">
-          <Numbers items={[['3 أيام فأكثر', streaks?.from3], ['7 أيام فأكثر', streaks?.from7], ['أطول ستريك', streaks?.best]]} />
-        </Section>
-        <Section icon={Swords} tone={GOLD} title="الغرف والتحديات الجماعية، آخر 7 أيام">
-          <Numbers items={[['غرف أُنشئت', rooms?.created7], ['تحديات بدأت فعلاً', rooms?.played7]]} />
-        </Section>
-        <div className="lg:col-span-2">
-          <Section icon={Flag} tone={RED} title="البلاغات غير المراجَعة">
-            <Numbers items={[['عن اللاعبين', openReports.players], ['عن الأسئلة', openReports.questions]]} />
-          </Section>
-        </div>
-      </div>
-
-      <Section icon={FileWarning} tone={GOLD} title="أكثر الأسئلة بلاغات، آخر 30 يوماً">
+    <>
         {topQuestions === null ? (
           <p className="text-xs font-bold text-[#b91c1c] dark:text-rose-400">تعذر التحميل</p>
         ) : topQuestions.length === 0 ? (
@@ -110,21 +100,172 @@ export function StatsView({ stats }: { stats: AdminStats }) {
             })}
           </ol>
         )}
-      </Section>
+    </>
+  );
+}
+
+export function StatsView({ stats, details, tab = 'overview', isFounder = false, token = '' }: {
+  stats: AdminStats;
+  /** undefined: loading; null: could not be read. */
+  details?: AdminStatsDetails | null;
+  tab?: StatsTab;
+  isFounder?: boolean;
+  token?: string;
+}) {
+  const { players, daily, streaks, rooms, openReports, topQuestions } = stats;
+  /** A section of the second answer; when that answer failed, all of them did. */
+  const part = <K extends keyof AdminStatsDetails>(key: K) => (details ? details[key] : (details as null | undefined));
+  const active = part('active');
+  const series = part('series');
+  const roomTotals = part('rooms');
+  const ratings = part('ratings');
+  const streakGroups = part('streakGroups');
+  const modes = part('modes');
+  const categories = part('categories');
+  const replies = part('replies');
+  const ofPlayers = (n: number | undefined) => (n !== undefined && players ? `${percent(n, players.total)} من اللاعبين` : undefined);
+  const chart = (draw: (s: NonNullable<AdminStatsDetails['series']>) => React.ReactNode) =>
+    series ? draw(series) : <BarRows rows={series as null | undefined} empty="" />;
+  const grid = 'grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start';
+
+  const newPlayersChart = (
+    <Section icon={UserPlus} tone={GREEN} title="اللاعبون الجدد كل يوم" note="آخر 30 يوماً" wide={tab === 'players'}>
+      {chart((s) => <DaysChart days={s.days} total={s.newPlayers} names={{ total: 'لاعبون جدد' }} />)}
+    </Section>
+  );
+  const roomsChart = (
+    <Section icon={Swords} tone={GOLD} title="الغرف والتحديات كل يوم" note="آخر 30 يوماً" wide={tab === 'rooms'}>
+      {chart((s) => <DaysChart days={s.days} total={s.roomsCreated} part={s.roomsStarted} names={{ total: 'غرف أُنشئت', part: 'تحديات بدأت', rest: 'غرف لم تبدأ' }} />)}
+    </Section>
+  );
+
+  if (tab === 'players') {
+    return (
+      <div className={grid} data-admin-stats>
+        <Section icon={Users} tone={GREEN} title="اللاعبون">
+          <Numbers items={[['الإجمالي', players?.total ?? null], ['جدد آخر 7 أيام', players?.new7 ?? null], ['جدد آخر 30 يوماً', players?.new30 ?? null]]} />
+        </Section>
+        <Section icon={Activity} tone={BLUE} title="اللاعبون النشطون">
+          <Numbers items={[['آخر يوم', of(active, (a) => a.day)], ['آخر 7 أيام', of(active, (a) => a.week)], ['آخر 30 يوماً', of(active, (a) => a.month)]]} />
+          {active && !active.tokenRequired && <Note>الرقم أقل من الحقيقي حالياً: يُحسب من جلسات الدخول، وتكتمل دقته بعد تفعيل REQUIRE_PLAYER_TOKEN.</Note>}
+        </Section>
+        {newPlayersChart}
+        <Section icon={Undo2} tone={BLUE} title="العودة بعد أسبوع (تقريبية)">
+          <Numbers items={[
+            ['نسبة من عادوا', of(part('returning'), (r) => (r.registered ? percent(r.returned, r.registered) : 'لا يوجد'))],
+            ['سجّلوا في هذه المدة', of(part('returning'), (r) => r.registered)],
+          ]} />
+          <Note>من سجّلوا قبل 8 إلى 37 يوماً، وكان آخر نشاط لهم بعد أسبوع أو أكثر من تسجيلهم.</Note>
+        </Section>
+        <Section icon={CalendarCheck} tone={BLUE} title="من حلّوا التحدي اليومي">
+          <Numbers items={[['اليوم', daily?.today ?? null, ofPlayers(daily?.today)], ['أمس (تقريبي)', daily?.yesterday ?? null, ofPlayers(daily?.yesterday)]]} />
+        </Section>
+        <Section icon={Flame} tone={RED} title="الستريك">
+          <Numbers items={[['3 أيام فأكثر', streaks?.from3 ?? null], ['7 أيام فأكثر', streaks?.from7 ?? null], ['أطول ستريك', streaks?.best ?? null]]} />
+        </Section>
+        <Section icon={BarChart3} tone={GREEN} title="توزيع الستريك" note="كم لاعباً في كل مدة الآن">
+          <BarRows empty="لا يوجد لاعبون بعد" rows={streakGroups && [
+            { label: 'بلا ستريك', count: streakGroups.zero }, { label: 'يوم أو يومان', count: streakGroups.d1 }, { label: '3 إلى 6 أيام', count: streakGroups.d3 },
+            { label: '7 إلى 29 يوماً', count: streakGroups.d7 }, { label: '30 يوماً فأكثر', count: streakGroups.d30 },
+          ]} />
+        </Section>
+      </div>
+    );
+  }
+
+  if (tab === 'rooms') {
+    return (
+      <div className="space-y-3.5" data-admin-stats>
+        <div className={grid}>
+          <Section icon={Swords} tone={GOLD} title="الغرف والتحديات الجماعية، آخر 7 أيام">
+            <Numbers items={[['غرف أُنشئت', rooms?.created7 ?? null], ['تحديات بدأت فعلاً', rooms?.played7 ?? null]]} />
+          </Section>
+          <Section icon={TrendingUp} tone={GREEN} title="تحديات بدأت">
+            <Numbers items={[
+              ['منذ البداية', of(roomTotals, (r) => r.started)],
+              ['آخر 30 يوماً', of(roomTotals, (r) => r.started30)],
+              ['اكتملت منها', of(roomTotals, (r) => (r.started30 ? percent(r.finished30, r.started30) : 'لا يوجد'))],
+            ]} />
+          </Section>
+        </div>
+        {isFounder && token && <StatsRooms token={token} />}
+        <div className={grid}>
+          {roomsChart}
+          <Section icon={Layers} tone={BLUE} title="الأكثر لعباً" note="أنواع التحديات التي بدأت، آخر 30 يوماً">
+            <BarRows empty="لا توجد تحديات في هذه المدة" rows={modes && modes.map((m) => ({ label: MODE_NAMES[m.mode] || m.mode, count: m.count }))} />
+          </Section>
+          <Section icon={Tags} tone={GOLD} title="التصنيفات الأكثر اختياراً" note="للغرف التي فيها تصنيف فقط، آخر 30 يوماً">
+            <BarRows fill={FILL_GOLD} empty="لا توجد غرف بتصنيف في هذه المدة" rows={categories && categories.map((c) => ({ label: c.name, count: c.count }))} />
+          </Section>
+        </div>
+      </div>
+    );
+  }
+
+  if (tab === 'reports') {
+    return (
+      <div className="space-y-3.5" data-admin-stats>
+        <Section icon={Flag} tone={RED} title="البلاغات غير المراجَعة">
+          <Numbers items={[['عن اللاعبين', openReports.players], ['عن الأسئلة', openReports.questions]]} />
+        </Section>
+        <Section icon={Clock} tone={BLUE} title="سرعة الرد على البلاغات" note="بلاغات آخر 30 يوماً">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+            <ReplyNumbers title="بلاغات اللاعبين" replies={replies && replies.players} />
+            <ReplyNumbers title="بلاغات الأسئلة" replies={replies && replies.questions} />
+          </div>
+        </Section>
+        <Section icon={FileWarning} tone={GOLD} title="أكثر الأسئلة بلاغات، آخر 30 يوماً">
+          <TopQuestions topQuestions={topQuestions} />
+        </Section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3.5" data-admin-stats>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+        <Headline icon={Users} tone={GREEN} label="كل اللاعبين" value={players?.total ?? null} below={players ? `${number(players.new7)} جدد آخر أسبوع` : ''} />
+        <Headline icon={Activity} tone={BLUE} label="نشطون آخر يوم" value={of(active, (a) => a.day)} below={active ? `${number(active.week)} آخر أسبوع` : ''} />
+        <Headline icon={CalendarCheck} tone={RED} label="حلّوا التحدي اليومي اليوم" value={daily?.today ?? null} below={ofPlayers(daily?.today)} />
+        <Headline icon={Swords} tone={GOLD} label="تحديات جماعية بدأت" value={of(roomTotals, (r) => r.started)} below={roomTotals ? `${number(roomTotals.started30)} آخر شهر` : ''} />
+      </div>
+      <div className={grid}>
+        {newPlayersChart}
+        {roomsChart}
+        <Section icon={Star} tone={GOLD} title="تقييم التطبيق">
+          <Numbers items={[['المتوسط من 5', of(ratings, (r) => r.average ?? 'لا يوجد')], ['عدد التقييمات', of(ratings, (r) => r.count)]]} />
+          {ratings && ratings.count > 0 && <BarRows fill={FILL_GOLD} empty="" rows={[5, 4, 3, 2, 1].map((n) => ({ label: n === 1 ? 'نجمة واحدة' : n === 2 ? 'نجمتان' : `${number(n)} نجوم`, count: ratings.stars[n - 1] }))} />}
+        </Section>
+        <div className="space-y-3.5">
+          <Section icon={Coins} tone={GREEN} title="أرصدة حالية" note="مجموع النقاط التي يملكها اللاعبون الآن، وليس ما كسبوه أو صرفوه">
+            <p className={`text-2xl font-bold tabular-nums ${INK}`}>{typeof part('balances') === 'number' ? number(part('balances') as number) : <BarRows rows={part('balances') as null | undefined} empty="" />}</p>
+          </Section>
+          <Section icon={ShieldCheck} tone={BLUE} title="الإدارة">
+            <Numbers items={[['المشرفون', part('admins')], ...(isFounder ? [['عمليات السجل آخر 7 أيام', part('activity7') as Value] as [string, Value]] : [])]} />
+          </Section>
+        </div>
+      </div>
     </div>
   );
 }
 
-export default function StatsPanel({ token }: { token: string }) {
+export default function StatsPanel({ token, isFounder = false }: { token: string; isFounder?: boolean }) {
   const [stats, setStats] = useState<AdminStats | null>(null);
+  const [details, setDetails] = useState<AdminStatsDetails | null | undefined>(undefined);
+  const [tab, setTab] = useState<StatsTab>('overview');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const headers = { Authorization: `Bearer ${token}` };
+    // The slower numbers come on their own; the old ones stay on the screen until then.
+    const rest = fetch('/api/admin?action=stats-details', { headers })
+      .then(async (res) => setDetails(res.ok ? await res.json() : null))
+      .catch(() => setDetails(null));
     try {
-      const res = await fetch('/api/admin?action=stats', { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch('/api/admin?action=stats', { headers });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.openReports) throw new Error(data?.message || '');
       setStats(data);
@@ -132,6 +273,7 @@ export default function StatsPanel({ token }: { token: string }) {
       setStats(null);
       setError(/[\u0600-\u06FF]/.test(e?.message) ? e.message : 'تعذر تحميل الإحصائيات');
     } finally {
+      await rest;
       setLoading(false);
     }
   }, [token]);
@@ -168,7 +310,24 @@ export default function StatsPanel({ token }: { token: string }) {
         </div>
       )}
 
-      {stats ? <StatsView stats={stats} /> : loading && (
+      {stats && (
+        <div role="tablist" aria-label="أقسام الإحصائيات" className={`${CARD} p-1 grid grid-cols-4 gap-1`}>
+          {STATS_TABS.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={`min-h-10 rounded-[14px] text-xs sm:text-[13px] font-bold transition-colors cursor-pointer ${tab === id ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white' : `${MUTED} hover:bg-[#faf8f2] dark:hover:bg-obsidian-850`}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {stats ? <StatsView stats={stats} details={details} tab={tab} isFounder={isFounder} token={token} /> : loading && (
         <div className={`${CARD} py-12 flex items-center justify-center text-[#78716c]`}>
           <Loader2 className="w-5 h-5 animate-spin" />
         </div>

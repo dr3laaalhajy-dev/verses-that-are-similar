@@ -10,7 +10,7 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 import { STARTED_ROOM, countOf } from './adminStats.js';
 import { isRoomPlayerOut, isWhoAmIRoom, rankRoomPlayers, roomCorrectCountOf, roomQuestionCount, roomScoreOf } from './roomRanking.js';
 
-export const ROOMS_PAGE = 15;
+export const ROOMS_PAGE = 10;
 const COLUMNS = 'id, name, status, gameMode, categoryFilter, questionCount, transitionMode, isPrivate, player1Id, winnerId, playersProgress, questionStartTime, createdAt';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A room still "PLAYING" this long after it was made was left by its players. */
