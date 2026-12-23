@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { randomUUID } from 'node:crypto'
 import { supabaseAdmin } from './_lib/supabaseAdmin.js'
 import { findPlayerRow, toSafePlayer, selectByAnyEq } from './_lib/playerSecurity.js'
+import { verifyPlayerSession } from './_lib/playerSession.js'
 import { enforcePlayerActor, enforceRoomOwner, getActingPlayer, rejectUnlistedAction, type ActorSpec } from './_lib/playerAuth.js'
 import { ABSENT_WAIT_MS } from './_lib/roomRules.js'
 import { isWhoAmIRoom, rankRoomPlayers, roomQuestionCount, roomRewardQuestionCount, toLeaderboardMap, type RoomLeaderboardRow } from './_lib/roomRanking.js'
@@ -242,10 +243,35 @@ export function freezeRefusal(room: any, playerKey: string, qIndex: number, now:
 
 /**
  * playersProgress holds players (keyed by player id) and room metadata: __lastReaction, __kicked,
- * __rematch (play again) and _firstCorrectUserId. Metadata is never a player.
+ * __invited, __rematch (play again) and _firstCorrectUserId. Metadata is never a player.
  */
 export function isRoomPlayerKey(key: string): boolean {
   return !String(key).startsWith('__') && key !== '_firstCorrectUserId'
+}
+
+/** A host's invite opens a private room for this long: as long as a room waits for players. */
+export const INVITE_TTL_MS = 10 * 60 * 1000
+
+/**
+ * The invites of a room still open at `now`: playersProgress.__invited = { player id: time }.
+ * Written by send-invite only (proven host), removed by a kick. Kept in the room's own row, so an
+ * invite never opens another room.
+ */
+export function openInvites(progress: any, now = Date.now()): Record<string, number> {
+  const stored = progress?.__invited
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {}
+  return Object.fromEntries(Object.entries(stored).filter(([, at]) => {
+    const age = now - Number(at)
+    return age >= 0 && age < INVITE_TTL_MS
+  })) as Record<string, number>
+}
+
+/** The player whose session token came with the request, or null: an id in the body proves nothing. */
+async function provenPlayerId(req: VercelRequest): Promise<string | null> {
+  const acting = getActingPlayer(req)
+  if (acting) return String(acting.id)
+  const check = await verifyPlayerSession(req)
+  return check.ok ? String(check.session.playerId) : null
 }
 
 /** The players of playersProgress (metadata removed). */
@@ -709,7 +735,8 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
   }
 
   async function handleJoin(req: VercelRequest, res: VercelResponse) {
-    const { code, roomId, id, player2Id, playerName, password, isInvite, invitedUserId } = req.body || {}
+    // isInvite / invitedUserId (sent by the app) are the joiner's own claim: never read here.
+    const { code, roomId, id, player2Id, playerName, password } = req.body || {}
     const targetId = String(roomId || id || '').trim()
     const cleanCode = String(code || '').trim()
     if (!targetId && !cleanCode) return res.status(400).json({ message: 'يرجى تحديد الغرفة' })
@@ -759,7 +786,7 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
 
       const isHost = String(player.id) === String(room.player1Id)
 
-      // Build player identifiers once — reused for kick check and invite check
+      // Build player identifiers for the kick check
       let playersProgress = (room.playersProgress as any) || {}
       const myIdentifiers = [
         String(player.id),
@@ -768,29 +795,13 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
         player.uniquePlayerId ? String(player.uniquePlayerId).toUpperCase() : null
       ].filter(Boolean) as string[]
 
-      // 1a. Determine if this player carries a valid direct invite from the room host
-      //     An invite is valid when isInvite=true AND invitedUserId matches one of the player's identifiers.
-      //     A host re-invite acts as an explicit pardon — it overrides any previous kick.
-      const hasValidInvite = Boolean(
-        isInvite && invitedUserId && myIdentifiers.some(ident =>
-          String(invitedUserId).toLowerCase() === ident.toLowerCase() ||
-          String(invitedUserId) === String(player.id)
-        )
-      )
-
-      // 1b. Check if the player has been kicked from this room:
+      // 1. Check if the player has been kicked from this room:
       const kickedList: string[] = Array.isArray(playersProgress.__kicked) ? playersProgress.__kicked : []
       const isKicked = myIdentifiers.some(ident => kickedList.includes(ident))
 
+      // A new invite from the host takes the player off this list when it is sent (send-invite).
       if (isKicked && !isHost) {
-        if (hasValidInvite) {
-          // Host sent a new direct invite → pardon: remove all identifiers from the kicked list
-          playersProgress.__kicked = kickedList.filter(k => !myIdentifiers.includes(k))
-          // Persist the updated kick list immediately so the join can proceed
-          await supabaseAdmin.from('rooms').update({ playersProgress }).eq('id', room.id)
-        } else {
-          return res.status(403).json({ message: 'تم إخراجك من هذه الغرفة من قِبل المنشئ ولا يمكنك الانضمام إليها مجدداً' })
-        }
+        return res.status(403).json({ message: 'تم إخراجك من هذه الغرفة من قِبل المنشئ ولا يمكنك الانضمام إليها مجدداً' })
       }
 
       // 2. Check if the player is friend with the host:
@@ -806,12 +817,14 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
         if (friendship) isFriendWithHost = true
       } catch (_) {}
 
-      // hasValidInvite was computed above in the kick-check block
-      // Private Room Password Verification (Host, Invited players, or Friends bypass password verification)
-      if (room.isPrivate && !isHost && !hasValidInvite && !isFriendWithHost) {
+      // Private room: the host and the host's friends enter freely; anyone else needs the right
+      // password, or an open invite from the host and their own session token.
+      if (room.isPrivate && !isHost && !isFriendWithHost) {
         const enteredPass = password ? String(password).trim() : ''
         const actualPass = room.password ? String(room.password).trim() : ''
-        if (!enteredPass || enteredPass !== actualPass) {
+        const rightPassword = Boolean(enteredPass) && enteredPass === actualPass
+        const invited = !rightPassword && String(player.id) in openInvites(playersProgress)
+        if (!rightPassword && !(invited && await provenPlayerId(req) === String(player.id))) {
           return res.status(403).json({ message: 'غير مصرح لك بالدخول أو الدعوة غير صالحة' })
         }
       }
@@ -2783,6 +2796,8 @@ async function handleKickPlayer(req: VercelRequest, res: VercelResponse) {
       targetPlayer.uniquePlayerId ? String(targetPlayer.uniquePlayerId).toUpperCase() : null
     ].filter(Boolean) as string[]
     playersProgress.__kicked = Array.from(new Set([...kickedList, ...newIdentifiers]))
+    // An invite sent before the kick no longer opens the room.
+    if (playersProgress.__invited) delete playersProgress.__invited[String(targetPlayer.id)]
 
     // 3. Reassign player2Id if the kicked player was occupying that slot
     let newPlayer2Id = room.player2Id
@@ -3084,9 +3099,6 @@ async function handleSendInviteAPI(req: VercelRequest, res: VercelResponse) {
         return res.status(403).json({ message: 'منشئ الغرفة فقط يمكنه دعوة الأصدقاء قبل بدء التحدي.' })
       }
       if (room && receiverPlayer?.id && String(room.player1Id) === String(senderPlayer.id)) {
-        const prog: any = (room.playersProgress as any) || {}
-        const kickedList: string[] = Array.isArray(prog.__kicked) ? prog.__kicked : []
-
         // Build all identifiers for the invited (receiver) player
         const receiverIdentifiers = [
           String(receiverPlayer.id),
@@ -3095,19 +3107,21 @@ async function handleSendInviteAPI(req: VercelRequest, res: VercelResponse) {
           receiverPlayer.uniquePlayerId ? String(receiverPlayer.uniquePlayerId).toUpperCase() : null
         ].filter(Boolean) as string[]
 
-        const wasKicked = receiverIdentifiers.some(ident => kickedList.includes(ident))
-        if (wasKicked) {
-          // Host is re-inviting a previously kicked player → pardon them
+        // Only the host's own session opens the room: senderId is a claim anyone can make. Without
+        // it (an app from before tokens) the invite still goes out, and works by its password.
+        if (await provenPlayerId(req) === String(room.player1Id)) {
           await updatePlayersProgress(room.id, (progress) => {
-            const list: string[] = Array.isArray(progress.__kicked) ? progress.__kicked : []
-            progress.__kicked = list.filter(k => !receiverIdentifiers.includes(k))
+            // Inviting a kicked player again pardons them.
+            if (Array.isArray(progress.__kicked)) {
+              progress.__kicked = progress.__kicked.filter((k: string) => !receiverIdentifiers.includes(k))
+            }
+            progress.__invited = { ...openInvites(progress), [String(receiverPlayer.id)]: Date.now() }
           })
-          console.log(`[Invite] Pardoned kicked player ${receiverPlayer.id} from room ${room.id} via host re-invite`)
         }
       }
     } catch (e) {
-      // Non-fatal: pardon attempt failure should not block the invite
-      console.warn('[Invite] Could not pardon kicked player:', e)
+      // Non-fatal: the invite still goes out and works by its password
+      console.warn('[Invite] Could not record the invite:', e)
     }
   }
 

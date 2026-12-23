@@ -27,9 +27,11 @@ class Query {
   private max = Infinity;
   constructor(private db: FakeDb, private table: string) {}
   select() { return this; }
-  eq(c: string, v: any) { this.filters.push((r) => String(r[c]) === String(v)); return this; }
+  /** A column, or a JSON path such as playersProgress->>__v. */
+  private static value(r: Row, c: string) { return c.split(/->>?/).reduce((v: any, k) => v?.[k], r); }
+  eq(c: string, v: any) { this.filters.push((r) => String(Query.value(r, c)) === String(v)); return this; }
   neq(c: string, v: any) { this.filters.push((r) => String(r[c]) !== String(v)); return this; }
-  is(c: string, v: any) { this.filters.push((r) => (r[c] ?? null) === v); return this; }
+  is(c: string, v: any) { this.filters.push((r) => (Query.value(r, c) ?? null) === v); return this; }
   lt(c: string, v: any) { this.filters.push((r) => String(r[c]) < String(v)); return this; }
   gt(c: string, v: any) { this.filters.push((r) => String(r[c]) > String(v)); return this; }
   lte(c: string, v: any) { this.filters.push((r) => String(r[c]) <= String(v)); return this; }
@@ -67,7 +69,7 @@ class Query {
     const matched = all.filter((r) => this.filters.every((f) => f(r))).slice(0, this.max);
     if (this.op === 'update') matched.forEach((r) => Object.assign(r, this.payload));
     if (this.op === 'delete') this.db.tables[this.table] = all.filter((r) => !matched.includes(r));
-    return { data: matched.map((r) => ({ ...r })), error: null };
+    return { data: structuredClone(matched), error: null };
   }
   async maybeSingle() { const r = this.run(); return { data: r.data?.[0] ?? null, error: r.error }; }
   async single() { const r = this.run(); return r.data?.[0] ? { data: r.data[0], error: null } : { data: null, error: r.error ?? { message: 'no rows' } }; }
@@ -482,5 +484,116 @@ describe('8b) only the owner changes a name or a username (token switch off)', (
   test('a wrong password is refused even with a valid token', async () => {
     assert.equal((await change({ currentPassword: 'nope' }, tokens.ali)).statusCode, 401);
     unchanged();
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe('9) a private room opens with the password or a real invite, never with isInvite', () => {
+  const HOST = 1, GUEST = 2, OTHER = 3;
+  const tokens: Record<number, string> = {};
+  const room = (id = 'r1') => db.rows('rooms').find((r) => r.id === id)!;
+  beforeEach(async () => {
+    for (const [id, username] of [[HOST, 'host'], [GUEST, 'guest'], [OTHER, 'other']] as const) {
+      db.rows('players').push({ id, name: username, username, uniquePlayerId: `MT-${id}`, password: bcrypt.hashSync('some-pass', 4), isBlocked: false });
+      tokens[id] = (await call(register, { action: 'login', username, password: 'some-pass' })).body.playerToken;
+    }
+    const at = new Date().toISOString();
+    for (const id of ['r1', 'r2']) {
+      db.rows('rooms').push({ id, code: `C-${id}`, status: 'WAITING', player1Id: HOST, isPrivate: true, password: 'x7x7', maxPlayers: 999, playersProgress: { [HOST]: { name: 'host', status: 'joined' } }, challengeIds: [], createdAt: at, updatedAt: at });
+    }
+    (await import('../api/_lib/playerSession.ts')).__clearSessionCacheForTests();
+  });
+  const send = async (body: Row, as?: number) =>
+    (await quiet(() => call(duel, body, { headers: as ? { authorization: `Bearer ${tokens[as]}` } : {} }))).out;
+  const invite = (as: number | undefined, receiverId: unknown = GUEST, roomId = 'r1') => send({ action: 'send-invite', senderId: String(HOST), receiverId, roomId }, as);
+  /** What the app sends when an invite is accepted (without the password unless given). */
+  const accept = (as: number | undefined, more: Row = {}, player2Id = 'MT-2') =>
+    send({ action: 'join', roomId: 'r1', id: 'r1', player2Id, playerName: 'guest', isInvite: true, invitedUserId: player2Id, ...more }, as);
+  const inside = (id: number, r = 'r1') => String(id) in room(r).playersProgress;
+
+  test('isInvite alone, no invite and no password: refused, with and without a token', async () => {
+    for (const as of [undefined, GUEST]) assert.equal((await accept(as)).statusCode, 403);
+    assert.ok(!inside(GUEST));
+  });
+  test('a wrong password with isInvite: refused', async () => {
+    assert.equal((await accept(GUEST, { password: 'nope' })).statusCode, 403);
+    assert.ok(!inside(GUEST));
+  });
+  test('the right password: enters, as the invites sent today (old apps too)', async () => {
+    assert.equal((await invite(undefined)).statusCode, 200, 'an old host still sends the invite');
+    assert.equal(room().playersProgress.__invited, undefined, 'but it is not recorded');
+    assert.equal((await accept(undefined, { password: 'x7x7' })).statusCode, 200);
+    assert.ok(inside(GUEST));
+  });
+  test('a real invite: enters without the password, and is never counted as a player', async () => {
+    assert.equal((await invite(HOST)).statusCode, 200);
+    const r = await accept(GUEST);
+    assert.equal(r.statusCode, 200);
+    assert.deepEqual(r.body.participants.map((p: Row) => p.id).sort(), [HOST, GUEST]);
+    assert.ok(inside(GUEST));
+  });
+  test('isInvite is not needed: the recorded invite is what counts', async () => {
+    await invite(HOST);
+    assert.equal((await accept(GUEST, { isInvite: undefined, invitedUserId: undefined })).statusCode, 200);
+  });
+  test('the invite is for that player only, proven by their own token', async () => {
+    await invite(HOST);
+    assert.equal((await accept(OTHER, {}, 'MT-3')).statusCode, 403, 'another player');
+    assert.equal((await accept(OTHER)).statusCode, 403, 'another player using the guest id');
+    assert.equal((await accept(undefined)).statusCode, 403, 'the guest id without a token');
+    assert.ok(!inside(GUEST) && !inside(OTHER));
+  });
+  test('nobody invites themselves in the name of the host', async () => {
+    for (const as of [undefined, GUEST]) {
+      await invite(as);
+      assert.equal(room().playersProgress.__invited, undefined);
+      assert.equal((await accept(GUEST)).statusCode, 403);
+    }
+  });
+  test('another room: the invite does not open it', async () => {
+    await invite(HOST);
+    assert.equal((await accept(GUEST, { roomId: 'r2', id: 'r2' })).statusCode, 403);
+    assert.ok(!inside(GUEST, 'r2'));
+  });
+  test('an expired invite (10 minutes), or a time in the future: refused; the password still works', async () => {
+    const { INVITE_TTL_MS } = await import('../api/1v1.ts');
+    for (const at of [Date.now() - INVITE_TTL_MS, Date.now() + 60_000, 'x']) {
+      room().playersProgress.__invited = { [GUEST]: at };
+      assert.equal((await accept(GUEST)).statusCode, 403);
+    }
+    assert.equal((await accept(GUEST, { password: 'x7x7' })).statusCode, 200);
+  });
+  test('kicked: the old invite and the password no longer work; only a new invite from the host does', async () => {
+    await invite(HOST);
+    await accept(GUEST);
+    assert.equal((await send({ action: 'kick', roomId: 'r1', hostId: String(HOST), targetPlayerId: GUEST }, HOST)).statusCode, 200);
+    assert.deepEqual(room().playersProgress.__invited, {});
+    for (const more of [{}, { password: 'x7x7' }]) assert.equal((await accept(GUEST, more)).statusCode, 403);
+    await invite(GUEST);
+    await invite(undefined);
+    assert.equal((await accept(GUEST, { password: 'x7x7' })).statusCode, 403, 'no self-pardon in the name of the host');
+    await invite(HOST);
+    assert.equal((await accept(GUEST)).statusCode, 200);
+  });
+  test('a public room is unchanged: no invite and no password needed', async () => {
+    room().isPrivate = false;
+    assert.equal((await send({ action: 'join', roomId: 'r1', player2Id: 'MT-2', playerName: 'guest' })).statusCode, 200);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe('SQL 30: MAINTAIN only', () => {
+  const code = (f: string) => read(`supabase/hotfix/${f}`).replace(/--.*$/gm, '');
+  test('one transaction, one privilege, only the browser roles; no table data is touched', () => {
+    for (const f of ['30-revoke-maintain.sql', '30-rollback.sql']) {
+      const sql = code(f);
+      assert.equal(sql.match(/^BEGIN;$/gm)?.length, 1, f);
+      assert.equal(sql.match(/^COMMIT;$/gm)?.length, 1, f);
+      assert.equal(sql.match(/\$do\$/g)?.length, 2, f);
+      assert.doesNotMatch(sql, /\b(DROP|TRUNCATE|DELETE|UPDATE|service_role)\b/, f);
+      for (const m of sql.matchAll(/ALTER DEFAULT PRIVILEGES/g)) assert.match(sql.slice(m.index), /^ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public/, f);
+    }
+    assert.deepEqual([...code('30-revoke-maintain.sql').matchAll(/REVOKE (\w+) ON TABLE\b/g)].map((m) => m[1]), ['MAINTAIN']);
+    assert.deepEqual([...code('30-rollback.sql').matchAll(/GRANT (\w+) ON TABLE /g)].map((m) => m[1]), ['MAINTAIN']);
   });
 });
