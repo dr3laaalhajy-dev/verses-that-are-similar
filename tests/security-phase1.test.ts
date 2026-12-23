@@ -373,3 +373,33 @@ describe('6) an admin password reset signs the player out everywhere', () => {
     assert.match(out.body.message, /أعد المحاولة/);
   });
 });
+
+// ---------------------------------------------------------------------------
+describe('7) answers carry no stack and no device id', () => {
+  test('the public player lookup and the login leave deviceId out', async () => {
+    db.rows('players').push({ id: 1, name: 'Ali', username: 'ali', uniquePlayerId: 'MT-1', deviceId: 'device-secret', password: bcrypt.hashSync('good-pass', 4) });
+    const answers = [
+      await call(register, {}, { method: 'GET', query: { id: '1' } }),
+      await call(register, { action: 'login', username: 'ali', password: 'good-pass' }),
+    ];
+    for (const r of answers) {
+      assert.equal(r.statusCode, 200);
+      assert.equal(r.body.player.username, 'ali');
+      assert.ok(!JSON.stringify(r.body).includes('device'), JSON.stringify(r.body));
+    }
+  });
+  test('a crash while creating a room answers without a stack', async () => {
+    const from = db.from.bind(db);
+    db.from = (t: string) => { if (t === 'rooms') throw new Error('boom'); return from(t); };
+    db.rows('players').push({ id: 1, name: 'Ali', username: 'ali' });
+    const { out } = await quiet(() => call(duel, { action: 'create', player1Name: 'Ali', name: 'x', questionCount: 5 }));
+    assert.equal(out.statusCode, 500);
+    assert.deepEqual(Object.keys(out.body).sort(), ['error', 'message']);
+  });
+  test('no API answer is built with error.stack (it may only go to the server log)', async () => {
+    const { readdirSync } = await import('node:fs');
+    const files = readdirSync(new URL('../api/', import.meta.url), { recursive: true }).map(String).filter((f) => f.endsWith('.ts'));
+    assert.ok(files.length > 10);
+    for (const f of files) assert.doesNotMatch(read(`api/${f}`), /\.json\((?:[^()]|\([^()]*\))*\.stack/, f);
+  });
+});

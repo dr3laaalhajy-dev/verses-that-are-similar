@@ -79,7 +79,6 @@ export const NEW_PASSWORD_TOO_SHORT_MESSAGE =
 export const SAFE_PLAYER_FIELDS = [
   'id',
   'uniquePlayerId',
-  'deviceId',
   'name',
   'username',
   'usernameChangedAt',

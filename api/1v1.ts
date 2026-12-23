@@ -704,7 +704,7 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
       return res.status(201).json(fullRoom)
     } catch (error: any) {
       console.error('Failed to create room:', error)
-      return res.status(500).json({ message: 'Failed to create room', error: error.message, stack: error.stack })
+      return res.status(500).json({ message: 'Failed to create room', error: error.message })
     }
   }
 
