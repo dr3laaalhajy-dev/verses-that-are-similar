@@ -9,6 +9,8 @@ import { sceneSounds, surfaceAt } from '../public/durub-al-fajr/js/scenes/aqsa.j
 // @ts-expect-error plain browser module, no types
 import { besideTrees, gust, headwind } from '../public/durub-al-fajr/js/scenes/aqsa/sounds.js';
 // @ts-expect-error plain browser module, no types
+import { EARTH, stepWave } from '../public/durub-al-fajr/js/scenes/aqsa/steps.js';
+// @ts-expect-error plain browser module, no types
 import { STEP_SOUNDS, stepSound } from '../public/durub-al-fajr/js/scenes/aqsa/surfaces.js';
 // @ts-expect-error plain browser module, no types
 import { CAVE, STAIR_FOOT, STAIR_HEAD, fromCave } from '../public/durub-al-fajr/js/scenes/aqsa/cave.js';
@@ -63,7 +65,7 @@ describe('what is underfoot', () => {
 
 describe('the sound of each surface', () => {
   it('every surface has a footstep that the city knows', () => {
-    assert.deepEqual(STEP_SOUNDS, { paving: 'stone', marble: 'stone', stairs: 'stone', carpet: 'carpet', cave: 'carpet', wood: 'wood', earth: 'carpet' });
+    assert.deepEqual(STEP_SOUNDS, { paving: 'stone', marble: 'stone', stairs: 'stone', carpet: 'carpet', cave: 'carpet', wood: 'wood', earth: 'earth' });
     for (let x = -150; x <= 200; x += 3) for (let z = -250; z <= 250; z += 3) assert.ok(surfaceAt(x, z) in STEP_SOUNDS);
   });
 
@@ -104,12 +106,35 @@ describe('the city\'s sound system in the scene', () => {
     return { audio, played };
   }
 
-  it('carpet and earth are soft and play no recording; stone, marble, stairs and wood play the city\'s', () => {
+  it('carpet is soft and plays no recording; stone, marble, stairs and wood play the city\'s', () => {
     const { audio, played } = listen();
     const files = (surface: string) => { played.length = 0; audio.foot(surface, 1); return played.filter((p) => p !== 'soft'); };
-    for (const surface of ['carpet', 'cave', 'earth']) assert.deepEqual(files(surface), [], surface);
+    for (const surface of ['carpet', 'cave']) assert.deepEqual(files(surface), [], surface);
     for (const surface of ['paving', 'marble', 'stairs', 'anything']) assert.match(files(surface).join(), /^Fantozzi-Stone[LR][123]$/, surface);
     assert.match(files('wood').join(), /^footstep_wood_0[1-4]$/);
+  });
+
+  it('earth has a step of its own: left and right in turn, quiet, without a blow, never twice the same', () => {
+    const { audio, played } = listen();
+    const [sides, starts]: any[][] = [[], []];
+    const node = (more = {}) => ({ connect() {}, ...more });
+    Object.assign(audio.ctx, {
+      sampleRate: 8000,
+      createBuffer: (_: number, length: number) => { const data = new Float32Array(length); return { getChannelData: () => data }; },
+      createBufferSource: () => node({ playbackRate: {}, start() { starts.push(this); } }),
+      createStereoPanner: () => node({ pan: { set value(v: number) { sides.push(Math.sign(v)); } } }),
+    });
+    for (let i = 0; i < 4; i++) audio.foot('earth', 0.74);
+    assert.equal(starts.length, 4);
+    assert.deepEqual(sides.map((s) => s * sides[0]), [1, -1, 1, -1]);
+    assert.deepEqual(played, []);
+    audio.paused = true;
+    audio.foot('earth', 0.74);
+    assert.equal(starts.length, 4, 'silent while paused');
+    const wave: Float32Array = stepWave(44100, EARTH);
+    const most = (from: number, to: number) => wave.slice(from * 44100, to * 44100).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    assert.ok(most(0, 0.5) < 0.12 && most(0, 0.004) < most(0, 0.5) / 5, 'it begins softly');
+    assert.notDeepEqual(stepWave(44100, EARTH), wave);
   });
 
   it('no water, birds or music while the visitor stands still', () => {

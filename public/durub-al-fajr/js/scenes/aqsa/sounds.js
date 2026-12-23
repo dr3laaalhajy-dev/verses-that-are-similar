@@ -4,6 +4,7 @@
 // The air is one soft breeze, made here without any file. Only the low part of the noise is kept: its
 // higher parts, when they run on, sound like water, and when they are broken up, like a paper bag. So the
 // trees have no sound of their own; beside them the same breeze is a little fuller.
+import { EARTH, calmSteps } from "./steps.js";
 import { indoorsAt, stepSound } from "./surfaces.js";
 import { TREES } from "./trees.js";
 
@@ -53,7 +54,13 @@ export function softNoise(ctx) {
 /** rush: how fast the visitor flies, 0 to 1. */
 export function sceneSounds(audio, rush = () => 0) {
   const foot = audio.foot.bind(audio);
-  audio.foot = (surface, volume) => foot(stepSound(surface), volume);
+  const onEarth = calmSteps(audio, EARTH);
+  let side = 1;
+  audio.foot = (surface, volume) => {
+    const step = stepSound(surface);
+    if (step !== "earth") return foot(step, volume);
+    if (audio.ctx && !audio.paused) onEarth(volume, (side = -side));
+  };
   audio._startWaterLoops = () => {};
   let air = null;
   let flight = null;

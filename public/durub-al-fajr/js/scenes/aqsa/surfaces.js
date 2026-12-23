@@ -1,5 +1,5 @@
 // What the visitor walks on, and how it sounds. The sounds are the three footsteps of the city
-// (game.js): stone and wood are its recordings, "carpet" is its soft thud, made without any file.
+// (game.js): stone and wood are its recordings, "carpet" is its soft thud, made without any file. Earth has its own (steps.js).
 import { ROCK, QIBLI } from "../settings.js";
 import { STAIR_FOOT, STAIR_HEAD, caveFloor, toCave } from "./cave.js";
 import { PLATFORM, STAIRS, insidePolygon } from "./plan.js";
@@ -14,7 +14,7 @@ export const STEP_SOUNDS = {
   carpet: "carpet",
   cave: "carpet", // its floor is laid with carpet
   wood: "wood",
-  earth: "carpet", // nearest: the only soft one
+  earth: "earth", // its own, in steps.js
 };
 export const stepSound = (surface) => (Object.hasOwn(STEP_SOUNDS, surface) ? STEP_SOUNDS[surface] : "stone");
 
