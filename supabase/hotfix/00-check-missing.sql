@@ -33,6 +33,7 @@ checks(file, done) AS (
                                              AND (SELECT count(*) = 3 FROM col WHERE t = 'player_notification_prefs' AND c IN ('streak_enabled', 'friends_enabled', 'presence_enabled'))),
   ('21-player-score-reached-at.sql',       EXISTS (SELECT 1 FROM col WHERE t = 'players' AND c = 'scoreUpdatedAt')),
   ('22-question-reports.sql',              EXISTS (SELECT 1 FROM col WHERE t = 'question_reports')),
+  ('29-question-reports-upgrade.sql',      EXISTS (SELECT 1 FROM col WHERE t = 'question_reports' AND c = 'question_answer')),
   ('23-report-replies.sql',                (SELECT count(*) = 2 FROM col WHERE t IN ('player_reports', 'question_reports') AND c = 'reply_seen_at')),
   ('25-report-room.sql',                   (SELECT count(*) = 2 FROM col WHERE t IN ('player_reports', 'question_reports') AND c = 'room_id'))
 )
