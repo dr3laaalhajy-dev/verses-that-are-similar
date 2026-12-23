@@ -1,7 +1,7 @@
 // The view from above, moved like a map: slide over the compound, come closer or go back, turn, and
 // look flatter or steeper. The visitor stays where they were; only the camera is lifted.
 //   touch: the walking stick slides (further out: faster), and a finger on the right half of the
-//   screen turns meanwhile; two fingers beside the stick zoom, and tilt (both up or down); + and - zoom
+//   screen turns and tilts meanwhile; two fingers beside the stick zoom; + and - zoom
 //   computer: WASD or arrows slide (Shift: faster), the mouse turns and tilts, or slides with its
 //   button down, the wheel (or + and -) zooms
 import { MINARETS } from "./aqsa/minarets.js";
@@ -23,7 +23,7 @@ const ICON = {
 };
 const LABEL = { up: "المنظر العلوي", down: "العودة إلى الأرض", closer: "تقريب", farther: "إبعاد" };
 const HELP = {
-  touch: "العصا: للتنقّل · يمين الشاشة: للدوران · إصبعان: للتقريب",
+  touch: "العصا: للتنقّل · يمين الشاشة: للدوران ولفوق وتحت · إصبعان: للتقريب",
   mouse: "W A S D للتنقّل · عجلة الفأرة للتقريب · حرّك الفأرة للتدوير",
 };
 
@@ -100,6 +100,7 @@ function drag(dx, dy, camera) {
   slide(-dx * metres, (dy * metres) / Math.max(0.5, Math.sin(goal.tilt)));
 }
 const TURN = 0.006; // a finger across half of a phone's screen: about a third of a circle
+const TILT = 0.004; // from the flattest view to the steepest: about two thirds of its height
 
 // Fingers on the screen, but for the one on the stick: where each is, where it was in the last frame,
 // and the half it came down on, which is kept until it is lifted.
@@ -109,7 +110,7 @@ export function fingersMoved() {
   const list = [...fingers.values()];
   if (list.length === 1) {
     const [f] = list;
-    if (f.turns) turn((f.x - f.px) * TURN, 0);
+    if (f.turns) turn((f.x - f.px) * TURN, (f.y - f.py) * TILT);
   } else if (list.length > 1) {
     const [a, b] = list;
     const was = [b.px - a.px, b.py - a.py];

@@ -137,7 +137,7 @@ describe('the view from above', () => {
     leave();
   });
 
-  it('a finger on the right half turns only', () => {
+  it('a finger on the right half turns, and looks steeper or flatter', () => {
     const { cam, player, leave } = above();
     player.held.clear();
     settle(cam, player); // the first frame still had the key of the visitor
@@ -146,12 +146,18 @@ describe('the view from above', () => {
     finger.move(1, 600, 320);
     settle(cam, player);
     assert.ok(cam.rotation.y < yaw - 0.4, 'to the right: looks right');
-    finger.move(1, 300, 100);
+    finger.move(1, 300, 200);
     settle(cam, player);
     assert.ok(cam.rotation.y > yaw + 0.4, 'to the left: looks left');
     const end = target(cam);
     for (const key of ['east', 'north', 'distance'] as const) assert.ok(Math.abs(end[key] - start[key]) < 1e-3, key);
-    assert.ok(Math.abs(cam.rotation.x - pitch) < 1e-6);
+    assert.ok(Math.abs(cam.rotation.x - pitch) < 1e-6, 'back at the same height: the same view');
+    finger.move(1, 300, 260);
+    settle(cam, player);
+    assert.ok(cam.rotation.x < pitch - 0.1, 'down: steeper');
+    finger.move(1, 300, 140);
+    settle(cam, player);
+    assert.ok(cam.rotation.x > pitch + 0.1, 'up: flatter');
     finger.up(1);
     leave();
   });
