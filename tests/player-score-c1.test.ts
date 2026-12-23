@@ -10,11 +10,12 @@
  *     these rows have no "lastStreakDay" (08 SQL not run), so the streak never changes here; certificates false -> true only; quranCompleted needs 100 challenges;
  *   - activeFrame: null or the frame of a certificate the player has;
  *   - room scores (roomId) are never written here;
- *   - enforcePlayerActor runs (only matters when REQUIRE_PLAYER_TOKEN is on).
+ *   - enforcePlayerActor runs (only matters when playerTokenMode is enforce).
  * Fully offline (in-memory fake DB). Run with:
  *   node --import tsx --experimental-test-module-mocks --test tests/player-score-c1.test.ts
  */
 import { test, mock, before, beforeEach, afterEach, describe } from 'node:test';
+import { __setPlayerTokenModeForTests as setTokenMode } from '../api/_lib/playerTokenMode.ts';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -105,7 +106,6 @@ before(async () => {
   handler = (await import('../api/player-score.ts')).default;
 });
 
-const ORIGINAL_FLAG = process.env.REQUIRE_PLAYER_TOKEN;
 const CHALLENGE_IDS = [11, 12, 13];
 const BASE = {
   id: 1, name: 'Alice', username: 'alice', uniquePlayerId: 'MT-AAAA', isBlocked: false,
@@ -116,7 +116,7 @@ const BASE = {
 
 beforeEach(() => {
   db = new FakeDb();
-  process.env.REQUIRE_PLAYER_TOKEN = 'false'; // production today
+  setTokenMode('off'); // production today
   db.rows('players').push(
     { ...BASE, completedChallengeIds: [...BASE.completedChallengeIds], ownedCosmetics: [], powerUps: { ...BASE.powerUps } },
     { ...BASE, id: 2, name: 'Bob', username: 'bob', uniquePlayerId: 'MT-BBBB', completedChallengeIds: [] },
@@ -125,8 +125,7 @@ beforeEach(() => {
   db.rows('rooms').push({ id: 'room-1', status: 'PLAYING', playersProgress: { 1: { score: 2 } } });
 });
 afterEach(() => {
-  if (ORIGINAL_FLAG === undefined) delete process.env.REQUIRE_PLAYER_TOKEN;
-  else process.env.REQUIRE_PLAYER_TOKEN = ORIGINAL_FLAG;
+  setTokenMode(null);
 });
 
 async function post(body: any, headers: Record<string, string> = {}) {
@@ -414,7 +413,7 @@ describe('13-15) rooms, blocked, token', () => {
   });
 
   test('15) token on: A\'s token naming B -> 403; A\'s own -> 200', async () => {
-    process.env.REQUIRE_PLAYER_TOKEN = 'true';
+    setTokenMode('enforce');
     const token = (await S.issuePlayerSession(1, { db: proxyDb as any, maxActiveSessions: 5 })).token;
     const auth = { authorization: `Bearer ${token}` };
     const bad = await post({ username: 'bob', name: 'Bob', points: 5 }, auth);
@@ -426,7 +425,7 @@ describe('13-15) rooms, blocked, token', () => {
   });
 
   test('15) token on, no token: 401 and nothing written', async () => {
-    process.env.REQUIRE_PLAYER_TOKEN = 'true';
+    setTokenMode('enforce');
     const res = await post({ ...who, points: 5 });
     assert.equal(res.statusCode, 401);
     assert.equal(alice().points, 100);

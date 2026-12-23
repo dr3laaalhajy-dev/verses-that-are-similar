@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { supabaseAdmin } from './_lib/supabaseAdmin.js'
 import { findPlayerRow, toSafePlayer, selectByAnyEq } from './_lib/playerSecurity.js'
 import { verifyPlayerSession } from './_lib/playerSession.js'
-import { enforcePlayerActor, enforceRoomOwner, getActingPlayer, rejectUnlistedAction, type ActorSpec } from './_lib/playerAuth.js'
+import { enforcePlayerActor, enforceRoomOwner, observeRoomOwner, getActingPlayer, rejectUnlistedAction, type ActorSpec } from './_lib/playerAuth.js'
 import { ABSENT_WAIT_MS } from './_lib/roomRules.js'
 import { isWhoAmIRoom, rankRoomPlayers, roomQuestionCount, roomRewardQuestionCount, toLeaderboardMap, type RoomLeaderboardRow } from './_lib/roomRanking.js'
 import { selectWithStreakColumns } from './_lib/playerStreak.js'
@@ -26,7 +26,7 @@ import {
   usesRoundReveal,
 } from './_lib/roundReveal.js'
 
-// Actions that act on behalf of a player: with REQUIRE_PLAYER_TOKEN on, the acting player comes
+// Actions that act on behalf of a player: with playerTokenMode `enforce`, the acting player comes
 // from the token; these fields (naming the actor, never another player) must match it.
 export const ACTOR_SPECS: Record<string, ActorSpec> = (() => {
   const player: ActorSpec = { fields: { playerId: 'id', playerName: 'name', playerUsername: 'username' } }
@@ -68,7 +68,7 @@ export const ACTOR_SPECS: Record<string, ActorSpec> = (() => {
 const OWNER_ONLY_ACTIONS = new Set(['start', 'update-settings', 'updateSettings', 'update-room'])
 
 // Actions that need no player token. Anything not here and not in ACTOR_SPECS is refused when
-// REQUIRE_PLAYER_TOKEN is on (default deny).
+// playerTokenMode is `enforce` (default deny).
 export const PUBLIC_ACTIONS: ReadonlySet<string> = new Set(['list-rooms', 'available-counts', 'list-challenges'])
 
 const GROUP_HIDDEN_BLOCKED_ACTIONS: ReadonlySet<string> = new Set([
@@ -85,7 +85,7 @@ const GROUP_HIDDEN_BLOCKED_ACTIONS: ReadonlySet<string> = new Set([
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const action = req.method === 'GET' ? req.query.action : req.body.action
 
-  if (rejectUnlistedAction(action, ACTOR_SPECS, PUBLIC_ACTIONS, res)) return
+  if (await rejectUnlistedAction(req, action, ACTOR_SPECS, PUBLIC_ACTIONS, res)) return
 
   const spec = typeof action === 'string' && Object.prototype.hasOwnProperty.call(ACTOR_SPECS, action)
     ? ACTOR_SPECS[action]
@@ -93,8 +93,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (spec) {
     const gate = await enforcePlayerActor(req, res, spec)
     if (!gate) return
-    if (gate.enforced && OWNER_ONLY_ACTIONS.has(action as string)) {
-      if (!(await enforceRoomOwner(req.body?.roomId, gate.actor, res))) return
+    if (OWNER_ONLY_ACTIONS.has(action as string)) {
+      if (gate.enforced === true) {
+        if (!(await enforceRoomOwner(req.body?.roomId, gate.actor, res))) return
+      } else if (gate.observed) {
+        await observeRoomOwner(req, req.body?.roomId, gate.observed)
+      }
     }
   }
 

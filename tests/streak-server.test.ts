@@ -12,6 +12,7 @@
  *   node --import tsx --experimental-test-module-mocks --test tests/streak-server.test.ts
  */
 import { test, mock, before, after, beforeEach, afterEach, describe } from 'node:test';
+import { __setPlayerTokenModeForTests as setTokenMode } from '../api/_lib/playerTokenMode.ts';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -126,7 +127,6 @@ const DAY = 24 * 60 * 60 * 1000;
 /** The streak day `n` days from today (Makkah). */
 const day = (n: number) => streakDayOf(Date.now() + n * DAY);
 
-const ORIGINAL_FLAG = process.env.REQUIRE_PLAYER_TOKEN;
 let passwordHash = '';
 before(async () => { passwordHash = await bcrypt.hash('secret-pass', 4); });
 
@@ -141,11 +141,10 @@ function player(id: number, name: string, extra: Row = {}): Row {
 
 beforeEach(() => {
   db = new FakeDb();
-  process.env.REQUIRE_PLAYER_TOKEN = 'false'; // production today
+  setTokenMode('off'); // production today
 });
 afterEach(() => {
-  if (ORIGINAL_FLAG === undefined) delete process.env.REQUIRE_PLAYER_TOKEN;
-  else process.env.REQUIRE_PLAYER_TOKEN = ORIGINAL_FLAG;
+  setTokenMode(null);
 });
 
 async function call(handler: any, method: string, query: Row = {}, body: any = undefined) {

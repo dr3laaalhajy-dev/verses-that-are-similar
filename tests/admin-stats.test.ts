@@ -206,8 +206,8 @@ describe('the tab', () => {
   const view = async (tab: any, more: any = {}) => renderToStaticMarkup(React.createElement(StatsView, { stats: (await call(founder())).body, details, tab, ...more }));
   test('the estimates and the balances say what they are, and missing reply columns are "غير متاح"', async () => {
     const people = await view('players');
-    for (const t of ['أمس (تقريبي)', 'العودة بعد أسبوع (تقريبية)', '٢٥٪', '٤٠٪ من اللاعبين', 'REQUIRE_PLAYER_TOKEN']) assert.ok(people.includes(t), t);
-    assert.ok(!(await view('players', { details: { ...details, active: { ...details.active, tokenRequired: true } } })).includes('REQUIRE_PLAYER_TOKEN'));
+    for (const t of ['أمس (تقريبي)', 'العودة بعد أسبوع (تقريبية)', '٢٥٪', '٤٠٪ من اللاعبين', 'بعد تفعيل رفض الطلبات بلا توكن']) assert.ok(people.includes(t), t);
+    assert.ok(!(await view('players', { details: { ...details, active: { ...details.active, tokenRequired: true } } })).includes('بعد تفعيل رفض الطلبات بلا توكن'));
     const reports = await view('reports');
     assert.equal(reports.split('غير متاح').length - 1, 3);
     assert.ok(reports.includes('١٫٥ ساعة') && !reports.includes('تعذر التحميل'));

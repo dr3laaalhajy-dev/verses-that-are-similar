@@ -144,17 +144,14 @@ export const RoomInviteModal: React.FC<RoomInviteModalProps> = ({
     }
 
     try {
-      const token = localStorage.getItem('quran_admin_token') || localStorage.getItem('quran_auth_token') || '';
       const pId = currentPlayer?.uniquePlayerId || currentPlayer?.username || currentPlayer?.name || localStorage.getItem('quran_unique_player_id') || localStorage.getItem('quran_player_username') || localStorage.getItem('quran_player_name') || '';
       const pName = currentPlayer?.name || localStorage.getItem('quran_player_name') || 'متسابق جديد';
 
       const res = await fetch('/api/1v1', {
         method: 'POST',
         credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-        },
+        // No Authorization here, not even an admin's: installApiFetch adds the player's own token.
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'join',
           roomId: invite.roomId,

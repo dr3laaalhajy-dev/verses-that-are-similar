@@ -9,7 +9,7 @@
  *   ends the session on this device: local data is cleared and the app returns to /login, where a
  *   message is shown once.
  * - Players from the old app version have no token: nothing is sent. If the server refuses such a
- *   player because REQUIRE_PLAYER_TOKEN is on (401 SESSION_INVALID with tokenRequired) while a
+ *   player because playerTokenMode is `enforce` (401 SESSION_INVALID with tokenRequired) while a
  *   player is signed in on this device, the session ends, so they sign in again and get a token.
  * - The token is never written to the console, never put in a URL, never stored anywhere else.
  */
@@ -316,7 +316,7 @@ export async function readSessionEndCode(res: Response): Promise<SessionEndCode 
   }
 }
 
-/** True for the 401 the server sends when REQUIRE_PLAYER_TOKEN is on and no token was sent. */
+/** True for the 401 the server sends when playerTokenMode is `enforce` and no token was sent. */
 export async function isTokenRequiredRefusal(res: Response): Promise<boolean> {
   if (!res || res.status !== 401) return false;
   try {
@@ -356,6 +356,48 @@ export function apiPathOf(url: string, currentOrigin?: string): string | null {
   return null;
 }
 
+/** Window event after savePlayerIdentity changed something; `detail` is the PlayerIdentity. */
+export const PLAYER_IDENTITY_EVENT = 'matin-player-identity';
+
+export interface PlayerIdentity {
+  id: number;
+  name: string | null;
+  username: string | null;
+  uniquePlayerId: string | null;
+}
+
+/**
+ * Saves the account's names of today over the ones kept on this device (a rename made elsewhere
+ * leaves the old name here, and the server refuses requests that carry it once another player
+ * takes it). Only for the player already signed in here. Returns true if something changed.
+ */
+export function savePlayerIdentity(player: any, storage: StorageLike | null = defaultLocal()): boolean {
+  if (!storage || !player?.id) return false;
+  try {
+    const savedId = storage.getItem('quran_player_id');
+    const savedUnique = storage.getItem('quran_unique_player_id');
+    if (savedId ? savedId !== String(player.id) : savedUnique !== player.uniquePlayerId) return false;
+    let changed = false;
+    for (const [key, value] of [['quran_player_name', player.name], ['quran_player_username', player.username]]) {
+      if (typeof value !== 'string' || !value || storage.getItem(key) === value) continue;
+      storage.setItem(key, value);
+      changed = true;
+    }
+    return changed;
+  } catch {
+    return false;
+  }
+}
+
+/** True for the 403 the server sends when a request names another player than its token's. */
+async function isForbiddenIdentity(res: Response): Promise<boolean> {
+  try {
+    return (await res.clone().json())?.code === 'FORBIDDEN';
+  } catch {
+    return false;
+  }
+}
+
 /** Adds the Bearer token unless the caller already set an Authorization header. */
 export function withPlayerAuthorization(
   init: RequestInit | undefined,
@@ -384,7 +426,8 @@ export interface InstallApiFetchOptions {
  *  - native app: "/api/..." goes to the production server (was in main.tsx before);
  *  - adds the player token to /api/* requests;
  *  - ends the session on 401 SESSION_REPLACED / SESSION_INVALID for requests that carried it,
- *    and on the tokenRequired 401 for a signed-in player who has no token yet.
+ *    and on the tokenRequired 401 for a signed-in player who has no token yet;
+ *  - on 403 FORBIDDEN, refreshes the names kept on this device (checkPlayerSession).
  */
 export function installApiFetch(target: any, options: InstallApiFetchOptions = {}): void {
   if (!target || typeof target.fetch !== 'function' || target.__matinApiFetchInstalled) return;
@@ -405,7 +448,7 @@ export function installApiFetch(target: any, options: InstallApiFetchOptions = {
     const finalUrl = url.startsWith('/api/') && isNative() ? `${NATIVE_API_ORIGIN}${url}` : input;
 
     // A signed-in player without a token (signed in before tokens existed): only when the server
-    // refuses because REQUIRE_PLAYER_TOKEN is on (tokenRequired), end the session so the player
+    // refuses because playerTokenMode is `enforce` (tokenRequired), end the session so the player
     // signs in again. Endpoints that always need a token do not send tokenRequired, so nothing
     // changes while the switch is off. Admin requests (own Authorization header) never do this.
     const callerSetAuth = new Headers(init?.headers ?? undefined).has('authorization');
@@ -414,6 +457,12 @@ export function installApiFetch(target: any, options: InstallApiFetchOptions = {
     const promise: Promise<Response> = originalFetch(finalUrl, authInit);
     if (!attached && !tokenless) return promise;
     return promise.then((res: Response) => {
+      if (res && res.status === 403 && attached) {
+        // Perhaps the name kept here is an old one: ask for the account's names of today.
+        isForbiddenIdentity(res).then((forbidden) => {
+          if (forbidden) void checkPlayerSession({ storage, fetchImpl: (u, i) => target.fetch(u, i) });
+        });
+      }
       if (res && res.status === 401) {
         if (attached) {
           readSessionEndCode(res).then((code) => {
@@ -475,7 +524,13 @@ export async function checkPlayerSession(deps: SessionCheckDeps = {}): Promise<S
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'check-session' }),
     });
-    if (res.ok) return 'ok';
+    if (res.ok) {
+      const player = (await res.json().catch(() => null))?.player;
+      if (savePlayerIdentity(player, storage) && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent<PlayerIdentity>(PLAYER_IDENTITY_EVENT, { detail: player }));
+      }
+      return 'ok';
+    }
     return (await readSessionEndCode(res)) ? 'ended' : 'error';
   } catch {
     return 'error';

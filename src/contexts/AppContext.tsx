@@ -10,7 +10,7 @@ import {
 import { presenceWithGrace } from '../lib/leaveGuard';
 import { NO_WHO_AM_I_QUESTIONS_MESSAGE, capWhoAmICounts, fetchWhoAmICategoryCounts, resolveWhoAmIConfig } from '../lib/whoAmI';
 import { createSerialQueue, isQuestionTimeUp, postWithRetry, startRoomResync, ROOM_SAFETY_POLL_MS } from '../lib/roomSync';
-import { clearPlayerSession, hasPlayerToken, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
+import { PLAYER_IDENTITY_EVENT, type PlayerIdentity, clearPlayerSession, hasPlayerToken, logoutPlayerSession, replacePlayerSession, setSessionEndedStateReset, takeSessionEndedMessage } from '../lib/playerSession';
 import { NOT_ADMIN, clearStoredAdminSession, fetchPlayerAdminStatus, isPlayerAdminToken, readTokenClaims, type PlayerAdminStatus } from '../lib/adminAccess';
 import { ADMIN_SESSION_ENDED_MESSAGE, installAdminSessionGuard } from '../lib/adminSessionGuard';
 import { NO_SHOWN_QUESTIONS, recordShown, shownSession, type ShownQuestions } from '../lib/questionReports';
@@ -1550,6 +1550,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     verifyAdmin();
   }, [adminToken]);
+
+  // The names on this device were old (renamed elsewhere): show and send the ones just saved.
+  useEffect(() => {
+    const onIdentity = (event: Event) => {
+      const player = (event as CustomEvent<PlayerIdentity>).detail;
+      if (player.name) setPlayerName(player.name);
+      if (player.username) setPlayerUsername(player.username);
+    };
+    window.addEventListener(PLAYER_IDENTITY_EVENT, onIdentity);
+    return () => window.removeEventListener(PLAYER_IDENTITY_EVENT, onIdentity);
+  }, []);
 
   const applyLoginSuccessData = (data: any) => {
     const p = data.player;
@@ -5375,17 +5386,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!roomId) return;
 
     try {
-      const token = localStorage.getItem('quran_admin_token') || localStorage.getItem('quran_auth_token') || '';
       const pId = uniquePlayerId || playerUsername || playerName || '';
       const pName = playerName || 'متسابق جديد';
 
       const res = await fetch('/api/1v1', {
         method: 'POST',
         credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-        },
+        // No Authorization here, not even an admin's: installApiFetch adds the player's own token.
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'join',
           roomId: roomId,

@@ -152,13 +152,9 @@ async function check(token: string | null, deps: any = {}) {
 // ---------------------------------------------------------------------------
 // Unit: playerSession.ts
 // ---------------------------------------------------------------------------
-test('defaults: one active session per player; REQUIRE_PLAYER_TOKEN off', () => {
+test('defaults: one active session per player', () => {
   assert.equal(S.MAX_ACTIVE_PLAYER_SESSIONS, 1);
   assert.deepEqual([...S.REVOKE_REASONS], ['replaced', 'logout', 'password_changed', 'account_deleted']);
-  assert.equal(S.isPlayerTokenRequired({}), false);
-  assert.equal(S.isPlayerTokenRequired({ REQUIRE_PLAYER_TOKEN: 'false' }), false);
-  assert.equal(S.isPlayerTokenRequired({ REQUIRE_PLAYER_TOKEN: 'true' }), true);
-  assert.equal(S.isPlayerTokenRequired({ REQUIRE_PLAYER_TOKEN: ' ON ' }), true);
 });
 
 test('issue: 32-byte base64url token; DB stores only its SHA-256 hash', async () => {
@@ -506,7 +502,10 @@ test('check-session: valid token -> 200 { ok: true }', async () => {
   const t = (await call({ action: 'login', username: 'alice', password: 'secret-pass' })).body.playerToken;
   const res = await call({ action: 'check-session' }, { authorization: `Bearer ${t}` });
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body, { ok: true });
+  assert.equal(res.body.ok, true);
+  // The names of today, and nothing else of the account.
+  assert.deepEqual(Object.keys(res.body.player).sort(), ['id', 'name', 'uniquePlayerId', 'username']);
+  assert.equal(res.body.player.username, 'alice');
 });
 
 test('check-session: no Authorization header (old app) -> 200 { ok: true, anonymous: true }', async () => {
@@ -523,7 +522,7 @@ test('check-session: replaced by a login on another device -> 401 SESSION_REPLAC
   assert.equal(r1.statusCode, 401);
   assert.deepEqual(r1.body, { code: 'SESSION_REPLACED' });
   const r2 = await call({ action: 'check-session' }, { authorization: `Bearer ${tablet}` });
-  assert.deepEqual([r2.statusCode, r2.body], [200, { ok: true }]);
+  assert.deepEqual([r2.statusCode, r2.body.ok], [200, true]);
 });
 
 test('check-session: logout / password change / deleted / blocked / unknown / malformed -> 401 SESSION_INVALID only', async () => {

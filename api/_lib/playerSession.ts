@@ -15,8 +15,7 @@ import { isPlayerBlocked } from './playerSecurity.js';
  * - A session of a blocked (or deleted) player is rejected.
  * - Tokens and their hashes are never logged and never placed in error messages.
  *
- * Enforcement switch: REQUIRE_PLAYER_TOKEN (off by default). In this step nothing enforces it;
- * endpoints only issue tokens. See isPlayerTokenRequired().
+ * Whether endpoints ask for a token is decided by playerTokenMode (playerTokenMode.ts).
  */
 
 export const SESSION_TABLE = 'player_sessions';
@@ -139,11 +138,6 @@ function isValidPlayerId(playerId: unknown): playerId is number {
 
 function assertReason(reason: RevokeReason): void {
   if (!REVOKE_REASONS.includes(reason)) throw new Error('[playerSession] invalid revoke reason');
-}
-
-/** REQUIRE_PLAYER_TOKEN=true|1|yes|on turns enforcement on. Default: off. */
-export function isPlayerTokenRequired(env: Record<string, string | undefined> = process.env): boolean {
-  return ['1', 'true', 'yes', 'on'].includes(String(env.REQUIRE_PLAYER_TOKEN ?? '').trim().toLowerCase());
 }
 
 export function hashSessionToken(token: string): string {

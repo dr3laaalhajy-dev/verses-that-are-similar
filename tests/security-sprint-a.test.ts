@@ -9,6 +9,7 @@
  *   node --import tsx --experimental-test-module-mocks --test tests/security-sprint-a.test.ts
  */
 import { test, mock, before, beforeEach, afterEach, describe } from 'node:test';
+import { __setPlayerTokenModeForTests as setTokenMode } from '../api/_lib/playerTokenMode.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -143,10 +144,9 @@ before(async () => {
   duel = await import('../api/1v1.ts');
 });
 
-const ORIGINAL_FLAG = process.env.REQUIRE_PLAYER_TOKEN;
 beforeEach(() => {
   db = new FakeDb();
-  delete process.env.REQUIRE_PLAYER_TOKEN; // production default: off
+  setTokenMode('off'); // production default: off
   db.rows('players').push(
     { id: 1, name: 'Alice', username: 'alice', uniquePlayerId: 'MT-AAAA', isBlocked: false },
     { id: 2, name: 'Bob', username: 'bob', uniquePlayerId: 'MT-BBBB', isBlocked: false },
@@ -157,8 +157,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
-  if (ORIGINAL_FLAG === undefined) delete process.env.REQUIRE_PLAYER_TOKEN;
-  else process.env.REQUIRE_PLAYER_TOKEN = ORIGINAL_FLAG;
+  setTokenMode(null);
 });
 
 const tokenFor = async (id: number) => (await S.issuePlayerSession(id, { db: proxyDb, maxActiveSessions: 5 })).token;
@@ -353,8 +352,8 @@ describe('1v1 update-settings: allow-listed columns, owner only', () => {
     assert.equal(db.rows('rooms')[0].timePerQuestion, 20);
   });
 
-  test('REQUIRE_PLAYER_TOKEN on: a guest -> 403, the host -> 200, no token -> 401', async () => {
-    process.env.REQUIRE_PLAYER_TOKEN = 'true';
+  test('playerTokenMode enforce: a guest -> 403, the host -> 200, no token -> 401', async () => {
+    setTokenMode('enforce');
     assert.equal((await update({ name: 'x' })).statusCode, 401);
     assert.equal((await update({ name: 'guest' }, bearer(await tokenFor(2)))).statusCode, 403);
     assert.equal(db.rows('rooms')[0].name, 'old');
