@@ -16,6 +16,7 @@ import { insertReport, reportRoomId } from './reportRoom.js';
 import { requirePlayer } from './playerSession.js';
 import { isMissingTableError, isReportReplyColumnError, readFallbackReportReplies } from './reportReplies.js';
 import { cutText } from './questionReportRules.js';
+import { isMessageReport } from './chatSafety.js';
 
 export const SAFETY_ACTIONS: ReadonlySet<string> = new Set([
   'report-player',
@@ -145,13 +146,14 @@ async function reportPlayer(me: number, target: number, body: any, res: VercelRe
   const since = new Date(Date.now() - REPORT_REPEAT_WINDOW_MS).toISOString();
   const { data: recent, error: recentErr } = await supabaseAdmin
     .from('player_reports')
-    .select('id')
+    // '*': the chat columns are there only after SQL 37
+    .select('*')
     .eq('reporter_id', me)
     .eq('reported_id', target)
-    .gte('created_at', since)
-    .limit(1);
+    .gte('created_at', since);
   if (recentErr) throw new Error('recent');
-  if (Array.isArray(recent) && recent.length > 0) return res.status(409).json({ error: MSG.repeated });
+  // A report about one message has its own limit (api/_lib/chat.ts)
+  if (Array.isArray(recent) && recent.some((r) => !isMessageReport(r))) return res.status(409).json({ error: MSG.repeated });
 
   const roomId = await reportRoomId(body?.roomId, me, target);
   const { error } = await insertReport('player_reports', { reporter_id: me, reported_id: target, reason, note }, roomId);
@@ -279,6 +281,7 @@ async function myReportsList(me: number, res: VercelResponse) {
       return {
         ...base,
         type: 'player',
+        ...(isMessageReport(r) ? { aboutMessage: true } : {}),
         adminReply: base.adminReply ?? fb?.reply ?? null,
         adminRepliedAt: base.adminRepliedAt ?? fb?.repliedAt ?? null,
         reportNumber: r.report_number != null ? Number(r.report_number) : byPlayer.total - idx,

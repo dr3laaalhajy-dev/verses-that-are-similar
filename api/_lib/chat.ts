@@ -7,6 +7,7 @@
  *   POST chat-read      { conversationId, seq }             I read up to this message
  *   POST chat-delete-for-me       { conversationId, seq }   hides one message, for me only
  *   POST chat-delete-conversation { conversationId }        empties the conversation, for me only
+ *   POST chat-report    { conversationId, seq, reason, note? }   one message of the other, to the admins
  *
  * Refused while the switch (system_settings row 12) is hidden. Always with the player's session
  * (requirePlayer), whatever playerTokenMode says: no field of the request names the acting player.
@@ -18,6 +19,8 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 import { extractBearerToken, requirePlayer } from './playerSession.js';
 import { attachAvatarIds } from './playerAvatar.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
+import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isReportReason } from './playerSafety.js';
+import { saveMessageReport, warnAboutWords } from './chatSafety.js';
 
 export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
   'chat-list',
@@ -26,6 +29,7 @@ export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
   'chat-read',
   'chat-delete-for-me',
   'chat-delete-conversation',
+  'chat-report',
 ]);
 
 /** Rows 1 to 11 of system_settings are taken by other features. */
@@ -49,6 +53,7 @@ export const CHAT_MSG = {
   notAllowed: 'لا يمكن إرسال الرسالة إلى هذا اللاعب',
   rate: 'أرسلت رسائل كثيرة، انتظر قليلاً ثم حاول مرة أخرى',
   failed: 'تعذر تنفيذ الطلب، حاول مرة أخرى',
+  reportRepeated: 'أبلغت عن هذه الرسالة من قبل',
 } as const;
 
 /** Hidden unless the switch says otherwise: a missing row or a failed read hides the chat too. */
@@ -152,6 +157,7 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
     if (action === 'chat-messages') return await readMessages(me, mine, conversationId, input.before, res);
     if (action === 'chat-read') return await markRead(me, conversationId, input.seq, res);
     if (action === 'chat-delete-for-me') return await deleteForMe(me, mine, conversationId, input.seq, res);
+    if (action === 'chat-report') return await reportMessage(me, mine, conversationId, input, res);
     return await deleteConversation(me, conversationId, res);
   } catch (e: any) {
     console.error(`[chat] ${action} failed: ${e?.message}`);
@@ -195,6 +201,20 @@ async function listConversations(me: number, res: VercelResponse) {
   return res.status(200).json({ conversations });
 }
 
+/** Only to show or hide the writing box: chat_send checks the friendship and the block itself. */
+async function areFriends(me: number, other: number): Promise<boolean> {
+  if (!other) return false;
+  const rows = await must<any[]>(
+    supabaseAdmin
+      .from('friendships')
+      .select('id')
+      .eq('status', 'ACCEPTED')
+      .or(`and(user_id.eq.${me},friend_id.eq.${other}),and(user_id.eq.${other},friend_id.eq.${me})`)
+      .limit(1)
+  );
+  return (rows || []).length > 0;
+}
+
 async function readMessages(me: number, mine: any, conversationId: number, beforeValue: unknown, res: VercelResponse) {
   const before = beforeValue === undefined || beforeValue === '' ? null : positive(beforeValue);
   if (before === null && beforeValue !== undefined && beforeValue !== '') return res.status(400).json({ error: CHAT_MSG.badRequest });
@@ -215,8 +235,9 @@ async function readMessages(me: number, mine: any, conversationId: number, befor
   ]);
   const page = (found || []).slice(0, CHAT_PAGE_SIZE);
   const newest = Number(page[0]?.seq) || 0;
-  const [hiders] = await Promise.all([
+  const [hiders, canSend] = await Promise.all([
     readReceiptHiders([me, Number(other?.player_id) || me]),
+    areFriends(me, Number(other?.player_id)),
     newest > Number(mine.delivered_seq) ? advance('delivered_seq', conversationId, me, newest) : null,
   ]);
   const receipts = hiders.size === 0;
@@ -228,6 +249,8 @@ async function readMessages(me: number, mine: any, conversationId: number, befor
     myReadSeq: Number(mine.read_seq) || 0,
     otherDeliveredSeq: Number(other?.delivered_seq) || 0,
     otherReadSeq: receipts ? Number(other?.read_seq) || 0 : null,
+    // false: the friendship ended, or a block ended it (the answer does not say which)
+    canSend,
   });
 }
 
@@ -251,12 +274,16 @@ async function sendMessage(me: number, body: any, res: VercelResponse) {
   );
   switch (result?.status) {
     case 'sent':
-    case 'duplicate':
+    case 'duplicate': {
+      // Never stops the message: it is saved already
+      const warning = await warnAboutWords(me, friendId, text, result.status === 'sent');
       return res.status(200).json({
         conversationId: Number(result.conversation_id),
         message: shownMessage({ ...result, sender_id: me }, me),
         duplicate: result.status === 'duplicate',
+        ...(warning ? { warning } : {}),
       });
+    }
     case 'blocked':
     case 'not_friends':
       return notAllowed();
@@ -279,6 +306,38 @@ async function markRead(me: number, conversationId: number, seqValue: unknown, r
     advance('delivered_seq', conversationId, me, upTo),
   ]);
   return res.status(200).json({ success: true });
+}
+
+/** The message as this player sees it: not cleared, not hidden by them, not older than two months. */
+async function visibleMessage(me: number, mine: any, conversationId: number, seq: number): Promise<any | null> {
+  const message = await must<any>(
+    supabaseAdmin
+      .from('chat_messages')
+      .select('sender_id, body, created_at, hidden_for_sender, hidden_for_recipient')
+      .eq('conversation_id', conversationId)
+      .eq('seq', seq)
+      .gt('seq', Number(mine.cleared_seq) || 0)
+      .gte('created_at', readableSince())
+      .maybeSingle()
+  );
+  if (!message) return null;
+  return (Number(message.sender_id) === me ? message.hidden_for_sender : message.hidden_for_recipient) ? null : message;
+}
+
+/** The text comes from the database: nothing the device sends about the message is read. */
+async function reportMessage(me: number, mine: any, conversationId: number, input: any, res: VercelResponse) {
+  const seq = positive(input?.seq);
+  if (!seq) return res.status(400).json({ error: CHAT_MSG.badRequest });
+  if (!isReportReason(input.reason)) return res.status(400).json({ error: SAFETY_MSG.badReason });
+  const note = cleanReportNote(input.note);
+  if (note && note.length > REPORT_NOTE_MAX) return res.status(400).json({ error: SAFETY_MSG.noteTooLong });
+  const message = await visibleMessage(me, mine, conversationId, seq);
+  if (!message) return res.status(404).json({ error: CHAT_MSG.messageNotFound });
+  if (Number(message.sender_id) === me) return res.status(400).json({ error: SAFETY_MSG.self });
+
+  const saved = await saveMessageReport({ reporter: me, conversationId, seq, reason: input.reason, note, message });
+  if (saved === 'repeated') return res.status(409).json({ error: CHAT_MSG.reportRepeated });
+  return res.status(200).json({ success: true, message: SAFETY_MSG.reported });
 }
 
 async function deleteForMe(me: number, mine: any, conversationId: number, seqValue: unknown, res: VercelResponse) {

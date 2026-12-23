@@ -1,3 +1,4 @@
+import { readWordWarnings, reportedMessage } from './_lib/chatSafety.js';
 import { compareAdminUsersList } from './_lib/ranking.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
@@ -1487,6 +1488,7 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
 // ---------------------------------------------------------------------------
 // Player reports (SQL 13). Any admin adminAuth accepts (FOUNDER, CO_FOUNDER, ADMIN).
 //   GET              newest first (200 at most) and the number of 'new' reports
+//   GET &view=chat-warnings[&playerId]  the warnings of the chat's word filter: counts, or one player's
 //   POST {reportId, status: 'reviewed' | 'dismissed', replyTemplate?}  (never free text)
 // Blocking the reported player is the users action (isBlocked), with its own rules.
 // ---------------------------------------------------------------------------
@@ -1495,6 +1497,19 @@ const REPORT_REVIEW_STATUSES = ['reviewed', 'dismissed'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function handleReports(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
+  // Private messages: only for the roles that have this section in the dashboard, not a plain ADMIN.
+  const seesMessages = currentAdmin.role === 'FOUNDER' || currentAdmin.role === 'CO_FOUNDER';
+  if (req.method === 'GET' && req.query.view === 'chat-warnings') {
+    if (!seesMessages) return res.status(403).json({ message: NOT_ALLOWED });
+    try {
+      const playerId = Number(req.query.playerId);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).json(await readWordWarnings(Number.isSafeInteger(playerId) && playerId > 0 ? playerId : null));
+    } catch {
+      console.error('[admin/reports] chat warnings failed');
+      return res.status(500).json({ message: 'تعذر تحميل تنبيهات المحادثات' });
+    }
+  }
   if (req.method === 'GET') {
     // '*': the reply columns depend on which SQL files ran (19, 23). Only the fields below go out.
     const { data: rows, error } = await supabaseAdmin
@@ -1551,6 +1566,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
           ...(reply ? { adminReply: reply, adminRepliedAt: repliedAt } : {}),
           reporter: who(r.reporter_id, false),
           reported: who(r.reported_id, true),
+          ...(seesMessages ? reportedMessage(r) : {}),
         };
       }),
     });

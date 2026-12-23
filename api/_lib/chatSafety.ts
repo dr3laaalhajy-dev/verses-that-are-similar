@@ -1,0 +1,143 @@
+/**
+ * Keeping the chat safe (SQL: supabase/hotfix/37-chat-safety.sql):
+ * - the report of one message: the server reads the message itself and keeps a copy with the report;
+ * - the warnings of the word filter: who, to whom, when and what kind, never the text;
+ * - what the admins see of both. No route of the admins reads a conversation: only the copy that
+ *   came with a report;
+ * - the daily deletion: messages after two months, copies six months after the review, old warnings.
+ */
+import { supabaseAdmin } from './supabaseAdmin.js';
+import { chatWordKind, type ChatWordKind } from './chatWords.js';
+
+export const REPORT_COPY_MONTHS = 6;
+export const WARNING_KEEP_MONTHS = 6;
+const PURGE_BATCH = 1000;
+const PURGE_TIME_MS = 5000;
+const WARNED_PLAYERS_LIMIT = 100;
+const WARNING_EVENTS_LIMIT = 50;
+
+const code = (error: any) => String(error?.code || 'db').slice(0, 16);
+const monthsBefore = (months: number, now: number) => {
+  const d = new Date(now);
+  d.setUTCMonth(d.getUTCMonth() - months);
+  return d.toISOString();
+};
+
+/**
+ * Warns when the message holds a listed word. It never stops or fails the message, which is already
+ * saved: a warning that could not be recorded is only logged (without the players or the text).
+ */
+export async function warnAboutWords(sender: number, recipient: number, text: string, isNew: boolean): Promise<ChatWordKind | null> {
+  const kind = chatWordKind(text);
+  if (!kind || !isNew) return kind;
+  try {
+    const { error } = await supabaseAdmin.from('chat_word_warnings').insert({ sender_id: sender, recipient_id: recipient, kind });
+    if (error) console.error(`[chatSafety] warning not saved (code ${code(error)})`);
+  } catch {
+    console.error('[chatSafety] warning not saved');
+  }
+  return kind;
+}
+
+/** Saves the report with the copy. 'repeated': this player already reported this message. */
+export async function saveMessageReport(report: {
+  reporter: number; conversationId: number; seq: number; reason: string; note: string | null;
+  message: { sender_id: number; body: string; created_at: string };
+}): Promise<'saved' | 'repeated'> {
+  const { error } = await supabaseAdmin.from('player_reports').insert({
+    reporter_id: report.reporter,
+    reported_id: Number(report.message.sender_id),
+    reason: report.reason,
+    note: report.note,
+    chat_conversation_id: report.conversationId,
+    chat_seq: report.seq,
+    chat_body: report.message.body,
+    chat_sent_at: report.message.created_at,
+  });
+  if (!error) return 'saved';
+  if (error.code === '23505') return 'repeated';
+  throw new Error(code(error));
+}
+
+/** A report about one message, not about the player as a whole. */
+export const isMessageReport = (row: any): boolean => row?.chat_seq != null;
+
+/** What an admin sees of the reported message. body null: the copy was deleted, its time is over. */
+export const reportedMessage = (row: any) =>
+  (isMessageReport(row) ? { message: { body: row.chat_body ?? null, sentAt: row.chat_sent_at ?? null } } : {});
+
+const playerNames = async (ids: number[]) => {
+  const names = new Map<number, any>();
+  if (ids.length === 0) return names;
+  const { data, error } = await supabaseAdmin.from('players').select('id, name, username, isBlocked').in('id', ids);
+  if (error) throw new Error(code(error));
+  for (const p of data || []) names.set(Number(p.id), { id: Number(p.id), name: p.name ?? '', username: p.username ?? '', isBlocked: !!p.isBlocked });
+  return names;
+};
+
+/**
+ * For the dashboard. Without a player: each warned player and how many times. With one: that
+ * player's last warnings. available false: SQL 37 has not run.
+ */
+export async function readWordWarnings(playerId: number | null) {
+  if (playerId) {
+    const { data, error } = await supabaseAdmin
+      .from('chat_word_warnings')
+      .select('recipient_id, kind, created_at')
+      .eq('sender_id', playerId)
+      .order('created_at', { ascending: false })
+      .limit(WARNING_EVENTS_LIMIT);
+    if (error) throw new Error(code(error));
+    const rows: any[] = data || [];
+    const names = await playerNames([...new Set(rows.map((r) => Number(r.recipient_id)).filter((n) => n > 0))]);
+    return { events: rows.map((r) => ({ kind: r.kind, at: r.created_at, recipient: names.get(Number(r.recipient_id)) ?? null })) };
+  }
+  const { data, error } = await supabaseAdmin.rpc('chat_warning_counts', { p_limit: WARNED_PLAYERS_LIMIT });
+  if (['PGRST202', '42883', '42P01'].includes(String(error?.code))) return { available: false, players: [] };
+  if (error) throw new Error(code(error));
+  const rows: any[] = data || [];
+  const names = await playerNames(rows.map((r) => Number(r.sender_id)));
+  return {
+    available: true,
+    players: rows.flatMap((r) => {
+      const player = names.get(Number(r.sender_id));
+      return player ? [{ player, total: Number(r.total), kinds: r.kinds || {}, lastAt: r.last_at }] : [];
+    }),
+  };
+}
+
+/**
+ * The daily deletion. Never throws, and one failed step does not stop the others. Messages go in
+ * batches for a few seconds at most; what is left waits for tomorrow (nobody can read it meanwhile).
+ */
+export async function purgeOldChat(db: any, now = Date.now()): Promise<{ messages: number; failed: string[] }> {
+  let messages = 0;
+  const failed: string[] = [];
+  const step = async (name: string, work: () => Promise<void>) => {
+    try {
+      await work();
+    } catch (e: any) {
+      failed.push(name);
+      console.error(`[chatSafety] ${name} not cleaned (code ${String(e?.message || 'unknown').slice(0, 16)})`);
+    }
+  };
+  const run = async (query: PromiseLike<{ data?: any; error: any }>) => {
+    const { data, error } = await query;
+    if (error) throw new Error(code(error));
+    return data;
+  };
+
+  await step('reports', () => run(
+    db.from('player_reports').update({ chat_body: null }).not('chat_body', 'is', null).lt('reviewed_at', monthsBefore(REPORT_COPY_MONTHS, now))
+  ));
+  await step('warnings', () => run(db.from('chat_word_warnings').delete().lt('created_at', monthsBefore(WARNING_KEEP_MONTHS, now))));
+  await step('messages', async () => {
+    const until = Date.now() + PURGE_TIME_MS;
+    for (;;) {
+      const deleted = Number(await run(db.rpc('chat_purge_old', { p_limit: PURGE_BATCH }))) || 0;
+      messages += deleted;
+      if (deleted < PURGE_BATCH || Date.now() >= until) return;
+    }
+  });
+  return { messages, failed };
+}

@@ -10,6 +10,7 @@
  * With each question, what every player answered (room_answers, SQL 27); in older rooms only right or wrong.
  * A room's code and password are never sent.
  */
+import { isMessageReport } from './chatSafety.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { STARTED_ROOM, countOf, section } from './adminStats.js';
@@ -222,9 +223,10 @@ const report = (r: Row, names: Map<number, Row>) => ({
   exact: Boolean(r.room_id),
 });
 
-/** Reads reports with their room; without it while the column is missing (SQL 25). */
-async function readReports(read: (room: string) => PromiseLike<{ data: any; error: any }>): Promise<Row[]> {
-  let { data, error } = await read(', room_id');
+/** Reads reports with their room; without it while the column is missing (SQL 25, and `more`: SQL 37). */
+async function readReports(read: (room: string) => PromiseLike<{ data: any; error: any }>, more?: string): Promise<Row[]> {
+  let { data, error } = more ? await read(`, room_id, ${more}`) : await read(', room_id');
+  if (more && isNoRoomColumn(error)) ({ data, error } = await read(', room_id'));
   if (isNoRoomColumn(error)) ({ data, error } = await read(''));
   if (error) throw new Error('reports');
   return data || [];
@@ -237,7 +239,7 @@ async function reportsOf(room: Row, questions: Awaited<ReturnType<typeof roomQue
   const [people, about] = await Promise.all([
     ids.length
       ? readReports((roomColumn) => supabaseAdmin.from('player_reports').select(`id, reporter_id, reported_id, reason, note, status, created_at${roomColumn}`)
-          .in('reported_id', ids).gte('created_at', from).order('created_at', { ascending: true }).limit(REPORTS_LIMIT))
+          .in('reported_id', ids).gte('created_at', from).order('created_at', { ascending: true }).limit(REPORTS_LIMIT), 'chat_seq')
       : [],
     questionIds.length
       ? readReports((roomColumn) => supabaseAdmin.from('question_reports').select(`id, reporter_id, question_source, question_id, reason, note, status, created_at${roomColumn}`)
@@ -249,7 +251,8 @@ async function reportsOf(room: Row, questions: Awaited<ReturnType<typeof roomQue
     ? String(r.room_id) === String(room.id)
     : ids.includes(Number(r.reporter_id)) && Date.parse(r.created_at) >= Date.parse(from) && Date.parse(r.created_at) <= Date.parse(to));
   return {
-    players: people.filter(here).map((r) => ({ ...report(r, names), about: String(names.get(Number(r.reported_id))?.name || 'لاعب') })),
+    // A report about a chat message belongs to no room
+    players: people.filter((r) => !isMessageReport(r) && here(r)).map((r) => ({ ...report(r, names), about: String(names.get(Number(r.reported_id))?.name || 'لاعب') })),
     /** In the order of the questions: this room's reports, and how many came from anywhere else. */
     questions: questions.map((q) => {
       const own = about.filter((r) => r.question_source === q.source && String(r.question_id) === q.questionId);
