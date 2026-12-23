@@ -3,7 +3,7 @@ import { ArrowRight, Ban, ChevronDown, Copy, Flag, Info, Loader2, MoreVertical, 
 import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { copyTextToClipboard } from '../../lib/userPreferences';
-import { chatStore, messageStatus, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
+import { chatStore, messageStatus, useChat, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { BlockSheet, ReportMessageSheet, ReportSheet } from '../profile/PlayerSafetySheets';
@@ -35,7 +35,10 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const [sheet, setSheet] = useState<'report' | 'block' | { seq: number; body: string } | null>(null);
   const app = useApp();
   const blockedByMe = isBlockedPlayer({ id: friendId }, app.blockedPlayers || []);
-  const readOnly = blockedByMe || !thread.canSend;
+  /** In the chat only: the friendship stays. A block from the profile comes first. */
+  const chatBlocked = useChat().blockedIds.includes(friendId);
+  const [unblocking, setUnblocking] = useState(false);
+  const readOnly = blockedByMe || chatBlocked || !thread.canSend;
   const [atEnd, setAtEnd] = useState(true);
   /** The last message seen at the end: newer ones of the friend are counted on the button. */
   const [seenSeq, setSeenSeq] = useState(0);
@@ -47,7 +50,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const items = useMemo<Item[]>(() => [
     ...messages.map((m) => ({
       id: String(m.seq), seq: m.seq, mine: m.mine, body: m.body, createdAt: m.createdAt,
-      status: m.mine ? messageStatus(m.seq, otherDeliveredSeq, otherReadSeq) : undefined,
+      status: m.mine ? messageStatus(m.seq, otherDeliveredSeq, otherReadSeq, m.delivered) : undefined,
     })),
     ...outgoing.map((m) => ({ id: m.clientId, seq: null, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error })),
   ], [messages, outgoing, otherDeliveredSeq, otherReadSeq]);
@@ -127,6 +130,21 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     if (error) toast.error(error);
   };
 
+  const blockInChat = async () => {
+    const sure = await appConfirm(`لن تصلك رسائل ${player.name} في الشات، ولن تتمكن من الكتابة حتى تلغي الحظر. ما يُكتب لك أثناء الحظر لن يظهر لك حتى بعد إلغائه. الصداقة تبقى كما هي.`, {
+      title: 'حظر من الشات', tone: 'danger', confirmLabel: 'حظر', cancelLabel: 'إلغاء',
+    });
+    if (!sure) return;
+    const error = await chatStore.setBlocked(friendId, true);
+    if (error) toast.error(error);
+  };
+  const unblockInChat = async () => {
+    setUnblocking(true);
+    const error = await chatStore.setBlocked(friendId, false);
+    setUnblocking(false);
+    if (error) toast.error(error);
+  };
+
   const onBlockChanged = (blocked: boolean) => {
     app.setBlockedPlayers((list: BlockedPlayer[]) => [
       ...list.filter((b) => b.id !== friendId),
@@ -139,10 +157,13 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const menuItems = (item: Item | null): MenuItem[] => {
     const trash = <Trash2 className="w-4 h-4" aria-hidden="true" />;
     const flag = <Flag className="w-4 h-4" aria-hidden="true" />;
+    const ban = <Ban className="w-4 h-4" aria-hidden="true" />;
     if (!item) {
       return [
         { label: 'إبلاغ عن اللاعب', icon: flag, onSelect: () => setSheet('report') },
-        { label: blockedByMe ? 'إلغاء الحظر' : 'حظر اللاعب', icon: <Ban className="w-4 h-4" aria-hidden="true" />, danger: !blockedByMe, onSelect: () => setSheet('block') },
+        blockedByMe ? { label: 'إلغاء الحظر', icon: ban, onSelect: () => setSheet('block') }
+          : chatBlocked ? { label: 'إلغاء الحظر من الشات', icon: ban, onSelect: () => void unblockInChat() }
+            : { label: 'حظر من الشات', icon: ban, danger: true, onSelect: () => void blockInChat() },
         ...(messages.length ? [{ label: 'حذف المحادثة من عندي', icon: trash, danger: true, onSelect: () => void confirmDeleteConversation(player) }] : []),
       ];
     }
@@ -244,9 +265,9 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
       )}
       {readOnly ? (
         <div role="status" data-chat-read-only className="shrink-0 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-center gap-3 bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-xs font-bold text-[#78716c] dark:text-regalGold-300/75">
-          <span>{blockedByMe ? 'حظرت هذا اللاعب. المحادثة للقراءة فقط.' : 'المحادثة للقراءة فقط. المراسلة بين الأصدقاء.'}</span>
-          {blockedByMe && (
-            <button type="button" onClick={() => setSheet('block')} className="min-h-9 px-3 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 cursor-pointer">إلغاء الحظر</button>
+          <span>{blockedByMe ? 'حظرت هذا اللاعب. المحادثة للقراءة فقط.' : chatBlocked ? 'ألغِ الحظر لتتمكن من المراسلة' : 'المحادثة للقراءة فقط. المراسلة بين الأصدقاء.'}</span>
+          {(blockedByMe || chatBlocked) && (
+            <button type="button" disabled={unblocking} onClick={() => (blockedByMe ? setSheet('block') : void unblockInChat())} className="disabled:opacity-50 min-h-9 px-3 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 cursor-pointer">إلغاء الحظر</button>
           )}
         </div>
       ) : (

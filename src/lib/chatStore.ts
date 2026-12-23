@@ -26,7 +26,8 @@ export interface ChatPlayer {
   uniquePlayerId?: string | null;
   avatarId?: string | null;
 }
-export interface ChatMessage { seq: number; mine: boolean; body: string; createdAt: string }
+/** delivered: on my own messages. false stays one tick, wherever the pointers of the conversation are. */
+export interface ChatMessage { seq: number; mine: boolean; body: string; createdAt: string; delivered?: boolean }
 export interface ChatConversation {
   conversationId: number;
   player: ChatPlayer;
@@ -49,7 +50,7 @@ export interface ChatThreadState {
   myReadSeq: number;
   otherDeliveredSeq: number;
   otherReadSeq: number | null;
-  /** false: not friends any more (or a block). The conversation can only be read. */
+  /** false: not friends any more. The conversation can only be read. */
   canSend: boolean;
   /** The last message sent holds a word of the filter: a gentle note, until closed or a clean message. */
   warned: boolean;
@@ -60,6 +61,8 @@ export interface ChatState {
   listStatus: 'loading' | 'ready' | 'error';
   listError?: string;
   conversations: ChatConversation[];
+  /** The friends this player blocked in the chat only. */
+  blockedIds: number[];
   threads: Record<number, ChatThreadState>;
   outbox: Record<number, OutgoingMessage[]>;
   isOpen: boolean;
@@ -68,7 +71,7 @@ export interface ChatState {
 }
 
 const EMPTY: ChatState = {
-  visible: false, online: true, listStatus: 'loading', conversations: [], threads: {}, outbox: {}, isOpen: false, openFriendId: null,
+  visible: false, online: true, listStatus: 'loading', conversations: [], blockedIds: [], threads: {}, outbox: {}, isOpen: false, openFriendId: null,
 };
 
 export const CHAT_TEXT = {
@@ -93,7 +96,8 @@ export function chatErrorText(status: number, body: any): string {
 }
 
 export type MessageStatus = 'sent' | 'delivered' | 'read';
-export function messageStatus(seq: number, deliveredSeq: number, readSeq: number | null): MessageStatus {
+export function messageStatus(seq: number, deliveredSeq: number, readSeq: number | null, delivered?: boolean): MessageStatus {
+  if (delivered === false) return 'sent';
   if (readSeq !== null && seq <= readSeq) return 'read';
   return seq <= deliveredSeq ? 'delivered' : 'sent';
 }
@@ -252,7 +256,7 @@ export function createChatStore(deps: ChatDeps = browser) {
         if (thread) threads[c.player.id] = { ...thread, conversationId: c.conversationId, player: c.player };
       }
       set({
-        visible: true, listStatus: 'ready', listError: undefined, threads,
+        visible: true, listStatus: 'ready', listError: undefined, threads, blockedIds: answer.body.blockedIds || [],
         conversations: conversations.map((c) => ((reported.get(c.conversationId) ?? 0) >= c.lastMessage.seq ? { ...c, unread: 0 } : c)),
       });
       return true;
@@ -349,6 +353,8 @@ export function createChatStore(deps: ChatDeps = browser) {
         if (!answer.ok) {
           const waits = answer.status === 0 && !deps.isOnline();
           patchOutgoing(friendId, next.clientId, waits ? { state: 'waiting', error: undefined } : { state: 'failed', error: answer.error });
+          // Blocked on another device: the list brings the bar
+          if (answer.code === 'CHAT_BLOCKED_BY_ME') void refreshList();
           continue;
         }
         epoch += 1;
@@ -459,6 +465,15 @@ export function createChatStore(deps: ChatDeps = browser) {
     return null;
   }
 
+  /** Stops the chat with this friend, or starts it again. The friendship is not touched. */
+  async function setBlocked(friendId: number, blocked: boolean): Promise<string | null> {
+    const answer = await ask('chat-block', { friendId, blocked });
+    if (!answer.ok) return answer.error;
+    epoch += 1;
+    set({ blockedIds: [...state.blockedIds.filter((id) => id !== friendId), ...(blocked ? [friendId] : [])] });
+    return null;
+  }
+
   const closeWarning = (friendId: number) => setThread(friendId, { warned: false });
 
   /** To the admins: the server takes its own copy of the message. */
@@ -505,7 +520,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
     start, poll, setOnline, openList, openThread, closeThread, close,
-    send, retry, discard, loadOlder, markRead, deleteForMe, deleteConversation, closeWarning, reportMessage, getDraft, setDraft,
+    send, retry, discard, loadOlder, markRead, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft,
   };
 }
 
