@@ -227,8 +227,8 @@ describe('Reports numbering and search', () => {
         },
         canManageUsers: true,
         busy: false,
-        onStatus: () => {},
-        onBlock: () => {},
+        onReviewed: () => {},
+        onAction: () => {},
       })
     );
     assert.match(cardHtml, /data-report-number="12"/);
