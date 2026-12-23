@@ -40,6 +40,17 @@ export function darkEdges(doc: Document = document): () => void {
   };
 }
 
+/** True in the app opened from the home screen, where the phone paints the bar of the clock itself. */
+export const fromHomeScreen = () =>
+  Boolean((navigator as any).standalone || window.matchMedia?.('(display-mode: standalone)').matches);
+
+/**
+ * An iPhone gives that bar the colour of the fixed box at the top of the screen, if it is wide, opaque and
+ * more than ten pixels high. The city lying on its side is not seen as one, and the bar kept the green of
+ * the app: this narrow band under the bar is what the phone finds instead.
+ */
+export const BAND = { position: 'fixed', top: 0, left: 0, right: 0, height: 12, zIndex: 60, background: CITY_BACK, pointerEvents: 'none' } as const;
+
 export const EDGES = ['top', 'right', 'bottom', 'left'] as const;
 /** Style of an unseen element as large as the part of the screen free of the notch and the home bar.
  *  --edge-*: the side of the phone each side of the city is on (sideways.ts). */

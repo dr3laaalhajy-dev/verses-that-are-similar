@@ -4,7 +4,7 @@ import { HalaqahSession, sheikhVoice, type SheikhState } from '../components/cha
 import { CityScenePicker } from '../components/city/CityScenePicker';
 import { useApp } from '../contexts/AppContext';
 import { cityScene, type CitySceneId } from '../lib/cityScenes';
-import { FREE_AREA, darkEdges, fillScreen, passEdges } from '../lib/screenEdges';
+import { BAND, FREE_AREA, darkEdges, fillScreen, fromHomeScreen, passEdges } from '../lib/screenEdges';
 import { askLandscape, boxStyle, keepFullScreen, leaveLandscape, turnQueries, useSideways } from '../lib/sideways';
 
 export interface CityExplorePageProps {
@@ -148,6 +148,8 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
   const scene = cityScene(sceneId);
 
   return (
+    <>
+    {sideways && fromHomeScreen() && <div aria-hidden="true" data-status-band style={BAND} />}
     <div
       className="fixed z-50 bg-[#0f151c] overflow-hidden select-none"
       style={boxStyle(sideways)}
@@ -173,6 +175,7 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
         />
       )}
     </div>
+    </>
   );
 };
 

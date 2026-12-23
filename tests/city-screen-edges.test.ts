@@ -3,7 +3,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CITY_BACK, FREE_AREA, darkEdges, fillScreen, passEdges } from '../src/lib/screenEdges.ts';
+import { BAND, CITY_BACK, FREE_AREA, darkEdges, fillScreen, passEdges } from '../src/lib/screenEdges.ts';
 
 const read = (file: string) => readFileSync(join(import.meta.dirname, '..', file), 'utf8');
 
@@ -43,6 +43,12 @@ describe('the edges of the screen', () => {
     assert.deepEqual([html.css.background, body.css.background], [CITY_BACK, CITY_BACK]);
     leave();
     assert.deepEqual([metas.length, html.css.background, body.css.background], [0, undefined, 'white']);
+  });
+
+  it('the iPhone finds a dark box at the top for the bar of the clock, and no retired tag', () => {
+    assert.ok(BAND.height > 10 && BAND.position === 'fixed' && BAND.top === 0 && BAND.background === CITY_BACK && BAND.pointerEvents === 'none');
+    assert.doesNotMatch(read('index.html'), /<meta name="apple-mobile-web-app-status-bar-style"/);
+    assert.match(read('src/pages/CityExplorePage.tsx'), /sideways && fromHomeScreen\(\) && <div[^>]*style=\{BAND\}/);
   });
 
   it('tells the city how wide the notch is on each side', () => {
