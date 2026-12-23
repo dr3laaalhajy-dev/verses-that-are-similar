@@ -1,6 +1,6 @@
 /**
  * Admin dashboard, "الإحصائيات": totals only, no player's data, except the founder's list of group
- * challenges (StatsRooms.tsx).
+ * challenges (StatsRooms.tsx) and, for who may edit players, the lost streaks (StatsLostStreaks.tsx).
  * Server: api/admin.ts actions 'stats' (first numbers) and 'stats-details' (the rest, which takes longer).
  * A section that is null could not be read; one still undefined is loading.
  */
@@ -9,6 +9,7 @@ import { Activity, AlertCircle, BarChart3, CalendarCheck, Clock, Coins, FileWarn
 import { isQuranQuestion, quranDisplay, staticPlace } from '../../lib/questionReports';
 import { questionKind } from './QuestionReportsPanel';
 import { BLUE, BarRows, CARD, DaysChart, FILL_GOLD, GOLD, GREEN, Headline, INK, MUTED, Note, Numbers, RED, Section, number, percent, type Value } from './StatsCharts';
+import StatsLostStreaks from './StatsLostStreaks';
 import StatsRooms, { MODE_NAMES } from './StatsRooms';
 
 export interface AdminStats {
@@ -104,12 +105,13 @@ function TopQuestions({ topQuestions }: Pick<AdminStats, 'topQuestions'>) {
   );
 }
 
-export function StatsView({ stats, details, tab = 'overview', isFounder = false, token = '' }: {
+export function StatsView({ stats, details, tab = 'overview', isFounder = false, canEditPlayers = false, token = '' }: {
   stats: AdminStats;
   /** undefined: loading; null: could not be read. */
   details?: AdminStatsDetails | null;
   tab?: StatsTab;
   isFounder?: boolean;
+  canEditPlayers?: boolean;
   token?: string;
 }) {
   const { players, daily, streaks, rooms, openReports, topQuestions } = stats;
@@ -144,6 +146,7 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
   if (tab === 'players') {
     return (
       <div className={grid} data-admin-stats>
+        {canEditPlayers && token && <StatsLostStreaks token={token} />}
         <Section icon={Users} tone={GREEN} title="اللاعبون">
           <Numbers items={[['الإجمالي', players?.total ?? null], ['جدد آخر 7 أيام', players?.new7 ?? null], ['جدد آخر 30 يوماً', players?.new30 ?? null]]} />
         </Section>
@@ -251,7 +254,7 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
   );
 }
 
-export default function StatsPanel({ token, isFounder = false }: { token: string; isFounder?: boolean }) {
+export default function StatsPanel({ token, isFounder = false, canEditPlayers = false }: { token: string; isFounder?: boolean; canEditPlayers?: boolean }) {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [details, setDetails] = useState<AdminStatsDetails | null | undefined>(undefined);
   const [tab, setTab] = useState<StatsTab>('overview');
@@ -329,7 +332,7 @@ export default function StatsPanel({ token, isFounder = false }: { token: string
         </div>
       )}
 
-      {stats ? <StatsView stats={stats} details={details} tab={tab} isFounder={isFounder} token={token} /> : loading && (
+      {stats ? <StatsView stats={stats} details={details} tab={tab} isFounder={isFounder} canEditPlayers={canEditPlayers} token={token} /> : loading && (
         <div className={`${CARD} py-12 flex items-center justify-center text-[#78716c]`}>
           <Loader2 className="w-5 h-5 animate-spin" />
         </div>

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Bell, Check, X, Smartphone, CheckCheck, Clock, User, ChevronLeft, ShieldCheck } from 'lucide-react';
 import { supabase } from '../services/supabase';
+import { saveServerStreak } from '../utils/streakManager';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { useApp, toast } from '../contexts/AppContext';
 import { router } from '../services/router';
@@ -64,6 +65,13 @@ const getStoredReadMap = (): ReadTimestampsMap => {
     return {};
   }
 };
+
+/** The streak the admin gave back; AppContext shows the saved one within a second. */
+async function readOwnStreak(playerId: string | null | undefined) {
+  if (!playerId) return;
+  const { data } = await supabase.from('players').select('id, streak, lastStreakDay, bestStreak').eq('id', Number(playerId)).maybeSingle();
+  if (data) saveServerStreak(data);
+}
 
 export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, userId, buttonClassName }) => {
   const app = useApp();
@@ -384,6 +392,10 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
       // Streak reminder route (/?streak=1, /streak)
       if (target.includes('streak=1') || target.includes('/streak')) {
         if (app.setView) app.setView('home');
+        if (target.includes('gift=1')) {
+          void readOwnStreak(item.receiver_id);
+          app.setIsStreakModalOpen?.(true);
+        }
         return;
       }
 

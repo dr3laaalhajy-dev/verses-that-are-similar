@@ -242,7 +242,7 @@ describe('the tab', () => {
   });
   test('its own tab, shown with the reports permission, apart from the users', () => {
     const dash = readFileSync(new URL('../src/components/Admin/AdminDashboard.tsx', import.meta.url), 'utf8');
-    assert.match(dash, /activeTab === 'stats' \? \(\s*canSeeSystemSection \? <StatsPanel token=\{token\} isFounder=\{isCurrentUserFounder\} \/> : null/);
+    assert.match(dash, /activeTab === 'stats' \? \(\s*canSeeSystemSection \? <StatsPanel token=\{token\} isFounder=\{isCurrentUserFounder\} canEditPlayers=\{canManageUsersTab\} \/> : null/);
     assert.match(dash, /activeTab === 'stats'\) && !canSeeSystemSection/);
   });
 });

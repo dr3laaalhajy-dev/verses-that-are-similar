@@ -8,6 +8,7 @@ import {
   shouldSendStreakNotifications,
 } from './userPreferences';
 import { isAdminGrantNotificationText } from './adminInviteMessage';
+import { LOST_STREAKS_TARGET_URL, LOST_STREAKS_TITLE, STREAK_GIFT_TARGET_URL, STREAK_GIFT_TITLE } from '../../api/_lib/streakGift';
 
 export interface NotificationItem {
   id: string;
@@ -76,6 +77,8 @@ export const getNotificationTargetRoute = (item: NotificationItem): string | nul
     return trimmed;
   }
 
+  if (titleText === STREAK_GIFT_TITLE) return STREAK_GIFT_TARGET_URL;
+  if (titleText === LOST_STREAKS_TITLE) return LOST_STREAKS_TARGET_URL;
   if (fullContent.includes('أذكار الصباح') || fullContent.includes('اذكار الصباح') || (fullContent.includes('صباح') && fullContent.includes('أذكار'))) {
     return '/library/adhkar/morning';
   }
@@ -175,7 +178,8 @@ export function isNotificationAllowedByPreferences(
     route.includes('streak=1') ||
     route.includes('/streak') ||
     typeText.includes('streak_reminder');
-  if (isStreak && !shouldSendStreakNotifications(prefs)) return false;
+  // A streak given back by the admin (gift=1) is not a reminder.
+  if (isStreak && !route.includes('gift=1') && !shouldSendStreakNotifications(prefs)) return false;
 
   const isFriend =
     route.includes('/friends') ||
