@@ -340,3 +340,36 @@ describe('5) guessing the password outside login is locked like login', () => {
     assert.match(read('src/components/Settings/SettingsView.tsx'), /newPassword: newPassword\.trim\(\),\s*\.\.\.loginDeviceField\(\)/);
   });
 });
+
+// ---------------------------------------------------------------------------
+describe('6) an admin password reset signs the player out everywhere', () => {
+  let headers: Row;
+  let token: string;
+  beforeEach(async () => {
+    const { signAdminToken } = await import('../api/_lib/jwt.ts');
+    headers = { authorization: `Bearer ${signAdminToken({ adminId: 10, role: 'FOUNDER', tv: 0 }, '1h')}` };
+    db.rows('admins').push({ id: 10, username: 'boss', name: 'Boss', role: 'FOUNDER', isSuperAdmin: true, canManageUsers: true, player_id: 9, activated_at: '2026-01-01', revoked_at: null, token_version: 0, password: 'x' });
+    for (const [id, username] of [[1, 'ali'], [2, 'sara']]) db.rows('players').push({ id, name: username, username, password: bcrypt.hashSync('old-pass', 4), isBlocked: false });
+    token = (await call(register, { action: 'login', username: 'ali', password: 'old-pass' })).body.playerToken;
+    await call(register, { action: 'login', username: 'sara', password: 'old-pass' });
+  });
+  const reset = () => quiet(() => call(admin, { id: 1, subAction: 'reset-password', newPassword: 'reset-pass' }, { query: { action: 'users' }, headers }));
+  const check = () => call(register, { action: 'check-session' }, { headers: { authorization: `Bearer ${token}` } });
+
+  test('the old session ends at once, another player keeps theirs, the new password signs in', async () => {
+    assert.equal((await check()).statusCode, 200);
+    const { out } = await reset();
+    assert.deepEqual([out.statusCode, out.body.sessionsEnded], [200, true]);
+    assert.equal((await check()).statusCode, 401);
+    const byPlayer = (id: number) => db.rows('player_sessions').filter((s) => s.player_id === id && !s.revoked_at).length;
+    assert.deepEqual([byPlayer(1), byPlayer(2)], [0, 1]);
+    assert.equal((await call(register, { action: 'login', username: 'ali', password: 'old-pass' })).statusCode, 401);
+    assert.equal((await call(register, { action: 'login', username: 'ali', password: 'reset-pass' })).statusCode, 200);
+  });
+  test('sessions could not be ended: the admin is told', async () => {
+    db.fail['player_sessions:update'] = { code: '57014', message: 'timeout' };
+    const { out } = await reset();
+    assert.deepEqual([out.statusCode, out.body.sessionsEnded], [200, false]);
+    assert.match(out.body.message, /أعد المحاولة/);
+  });
+});

@@ -26,7 +26,7 @@ import {
   lockedMessage,
   dummyPasswordHash
 } from './_lib/loginThrottle.js';
-import { requirePlayer, verifyPlayerSession, sessionFailureStatus, type SessionFailureCode } from './_lib/playerSession.js';
+import { requirePlayer, verifyPlayerSession, revokeAllPlayerSessions, sessionFailureStatus, type SessionFailureCode } from './_lib/playerSession.js';
 import { sendAdminInviteNotification } from './_lib/adminInviteNotification.js';
 import {
   getCoFounderCanAddAdmins,
@@ -1105,6 +1105,15 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
         console.error('[Admin reset password error]:', resetErr);
         return res.status(500).json({ message: 'فشل إعادة تعيين كلمة المرور' });
       }
+
+      // Whoever was signed in with the old password is signed out on every device.
+      let sessionsEnded = true;
+      try {
+        await revokeAllPlayerSessions(Number(player.id), 'password_changed');
+      } catch (e: any) {
+        sessionsEnded = false;
+        console.error('[admin] revoke after password reset failed:', e?.message ?? 'unknown');
+      }
       await logAdminActivity(supabaseAdmin, {
         actor: currentAdmin,
         action: 'reset_player_password',
@@ -1113,7 +1122,13 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
         targetId: player.id,
         targetName: player.name || player.username,
       });
-      return res.status(200).json({ success: true, message: 'تم إعادة تعيين كلمة المرور بنجاح' });
+      return res.status(200).json({
+        success: true,
+        sessionsEnded,
+        message: sessionsEnded
+          ? 'تم إعادة تعيين كلمة المرور بنجاح'
+          : 'تم إعادة تعيين كلمة المرور، لكن تعذر تسجيل خروج اللاعب من أجهزته. أعد المحاولة.'
+      });
     }
 
     if (subAction === 'toggle-block') {
