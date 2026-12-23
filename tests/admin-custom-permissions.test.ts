@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { can, cleanPermissions } from '../api/_lib/adminPermissions.ts';
+import { formatRemaining } from '../src/components/Admin/AdminPermissionsPanel.tsx';
 import PermissionEditor from '../src/components/Admin/PermissionEditor.tsx';
 import { StatsView } from '../src/components/Admin/StatsPanel.tsx';
 import { test, describe, before, beforeEach, mock } from 'node:test';
@@ -332,6 +333,30 @@ describe('a temporary stop', () => {
     Object.assign(db.rows('admins').find((a) => a.id === 40)!, { activated_at: null, password: null });
     assert.equal((await founder('pause-admin', { adminId: 40, paused: true })).statusCode, 409);
     assert.equal((await callAdmin('POST', 'pause-admin', tok(30, 'CO_FOUNDER'), { adminId: 40, paused: true })).statusCode, 403);
+  });
+});
+
+describe('how long an activation code lives', () => {
+  const post = (action: string, body: Row, id = 10, role = 'FOUNDER') => callAdmin('POST', action, tok(id, role), body);
+  const hours = (r: any) => Math.round((Date.parse(r.body.activationExpiresAt) - Date.now()) / 3600000);
+  test('what the founder chose, 24 hours when nothing is sent, and never more than 30 days', async () => {
+    assert.equal(hours(await post('grant-admin', { username: 'target1', role: 'ADMIN', codeHours: 72 })), 72);
+    assert.equal(hours(await post('grant-admin', { username: 'target2', role: 'ADMIN' })), 24);
+    assert.equal(hours(await post('reactivate-admin', { adminId: 40, codeHours: 1 })), 1);
+    assert.equal(hours(await post('reactivate-admin', { adminId: 40 })), 24);
+    const pin = helper().password;
+    for (const codeHours of [0, -5, 1.5, 721, '24']) {
+      assert.equal((await post('reactivate-admin', { adminId: 20, codeHours })).statusCode, 400, String(codeHours));
+    }
+    assert.equal(helper().password, pin); // refused before anything changed
+  });
+  test('the time left is told in days when it is long', () => {
+    const left = (h: number) => formatRemaining(new Date(h * 3600000).toISOString(), 0);
+    assert.deepEqual([5, 48, 75, 720].map(left), ['ينتهي خلال 5 ساعة', 'ينتهي خلال يومين', 'ينتهي خلال 3 أيام و3 ساعة', 'ينتهي خلال 30 يوماً']);
+  });
+  test('a co-founder who adds admins does not choose it', async () => {
+    give(null, { canManageAdmins: true });
+    assert.equal(hours(await post('grant-admin', { username: 'target1', role: 'ADMIN', codeHours: 700 }, 20, 'CO_FOUNDER')), 24);
   });
 });
 

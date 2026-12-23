@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 
 import PermissionEditor from './PermissionEditor';
-import type { AdminPermissions } from '../../../api/_lib/adminPermissions';
+import { BAD_CODE_HOURS, isCodeHours, type AdminPermissions } from '../../../api/_lib/adminPermissions';
 
 export type GrantRole = 'ADMIN' | 'CO_FOUNDER';
 
@@ -69,8 +69,10 @@ export function formatRemaining(expiresAt: string | undefined, now = Date.now())
   const minutes = totalMinutes % 60;
   if (hours === 0 && minutes === 0) return 'ينتهي خلال أقل من دقيقة';
   const parts: string[] = [];
-  if (hours > 0) parts.push(`${hours} ساعة`);
-  if (minutes > 0) parts.push(`${minutes} دقيقة`);
+  const days = hours >= 48 ? Math.floor(hours / 24) : 0;
+  if (days > 0) parts.push(days === 2 ? 'يومين' : `${days} ${days <= 10 ? 'أيام' : 'يوماً'}`);
+  if (hours - days * 24 > 0) parts.push(`${hours - days * 24} ساعة`);
+  if (minutes > 0 && !days) parts.push(`${minutes} دقيقة`);
   return `ينتهي خلال ${parts.join(' و')}`;
 }
 
@@ -342,7 +344,7 @@ export function ActivationCodeView({ info, copied, onCopy, onClose }: { info: Ac
 
       <div className="flex items-center gap-2 text-xs text-[#78716c] dark:text-regalGold-300/75">
         <Clock className="w-4 h-4 shrink-0" />
-        <span>{formatRemaining(info.expiresAt) || 'صالح لمدة 24 ساعة'}</span>
+        <span>{formatRemaining(info.expiresAt) || 'انتهت مدة الرمز'}</span>
       </div>
 
       <div className="flex items-start gap-2 bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 border-[0.5px] border-[#a7f3d0] dark:border-holyEmerald-500/30 text-[#065f46] dark:text-holyEmerald-300 rounded-xl p-3 text-xs font-medium leading-relaxed">
@@ -431,6 +433,48 @@ function PermissionSwitch({
 // The panel
 // ---------------------------------------------------------------------------
 
+/** What the founder typed for a code's life. */
+export interface CodeLife { amount: string; unit: 'hour' | 'day' }
+const A_DAY: CodeLife = { amount: '24', unit: 'hour' };
+const codeHoursOf = (life: CodeLife): number => Number(life.amount || NaN) * (life.unit === 'day' ? 24 : 1);
+
+export function CodeLifePicker({ value, onChange }: { value: CodeLife; onChange: (value: CodeLife) => void }) {
+  const wrong = !isCodeHours(codeHoursOf(value));
+  return (
+    <div data-code-life className="p-3 bg-[#faf8f2] dark:bg-obsidian-850 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="text-[13px] font-medium text-[#1c1917] dark:text-regalGold-100">مدة رمز التفعيل</span>
+        <div className="flex items-center gap-1.5">
+          <input
+            type="text"
+            inputMode="numeric"
+            aria-label="مدة رمز التفعيل"
+            aria-invalid={wrong}
+            value={value.amount}
+            onChange={(e) => onChange({ ...value, amount: e.target.value.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, '').slice(0, 3) })}
+            className={`w-14 h-10 text-center rounded-xl bg-white dark:bg-obsidian-900 border-[0.5px] outline-none text-sm font-bold text-[#1c1917] dark:text-regalGold-100 ${wrong ? 'border-[#b91c1c]' : 'border-[#e7e0cc] dark:border-regalGold-500/20 focus:border-[#065f46]'}`}
+          />
+          <div role="radiogroup" aria-label="وحدة المدة" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+            {([['hour', 'ساعة'], ['day', 'يوم']] as const).map(([unit, label]) => (
+              <button
+                key={unit}
+                type="button"
+                role="radio"
+                aria-checked={value.unit === unit}
+                onClick={() => onChange({ ...value, unit })}
+                className={`min-h-8 px-3 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${value.unit === unit ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white' : 'text-[#78716c] dark:text-regalGold-300/75'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      {wrong && <p className="mt-1.5 text-[11px] font-medium text-[#b91c1c] dark:text-rose-300">{BAD_CODE_HOURS}</p>}
+    </div>
+  );
+}
+
 type ConfirmKind = 'pause' | 'resume' | 'revoke' | 'reactivate' | 'delete';
 type Confirming = { kind: ConfirmKind; admin: LinkedAdmin } | null;
 
@@ -438,7 +482,7 @@ const CONFIRM: Record<ConfirmKind, { icon: React.ElementType; title: string; tex
   pause: { icon: Pause, title: 'إيقاف مؤقت', text: 'سيتوقف دخوله إلى لوحة الإدارة فوراً، ويبقى رمزه السري وصلاحياته محفوظة. حين تلغي الإيقاف يدخل بالرمز نفسه.', button: 'إيقاف' },
   resume: { icon: Play, title: 'إلغاء الإيقاف', text: 'سيعود دخوله إلى لوحة الإدارة فوراً برمزه السري نفسه وصلاحياته نفسها.', button: 'إلغاء الإيقاف', good: true },
   revoke: { icon: ShieldOff, title: 'سحب الصلاحية', text: 'سيفقد هذا الحساب الدخول إلى لوحة الإدارة فوراً، ويُلغى رمزه السري وأي رمز تفعيل لم يُستعمل، وتبقى بطاقته في القائمة بحالة مسحوب.', button: 'سحب' },
-  reactivate: { icon: RefreshCw, title: 'رمز تفعيل جديد', text: 'سيُلغى أي رمز سابق، ويظهر لك رمز تفعيل جديد صالح لمدة 24 ساعة.', button: 'إنشاء الرمز', good: true },
+  reactivate: { icon: RefreshCw, title: 'رمز تفعيل جديد', text: 'سيُلغى أي رمز سابق، ويظهر لك رمز تفعيل جديد بالمدة التي تحددها.', button: 'إنشاء الرمز', good: true },
   delete: { icon: Trash2, title: 'حذف المشرف', text: 'ستُسحب صلاحية هذا الحساب من لوحة الإدارة فوراً وتُحذف بطاقته نهائياً من قائمة المشرفين والصلاحيات.', button: 'حذف نهائياً' },
 };
 
@@ -464,6 +508,8 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
   const [editManage, setEditManage] = useState(false);
   const [editAddAdmins, setEditAddAdmins] = useState(false);
   const [editPermissions, setEditPermissions] = useState<AdminPermissions>({});
+  const [codeLife, setCodeLife] = useState<CodeLife>(A_DAY);
+  const [newCodeLife, setNewCodeLife] = useState<CodeLife>(A_DAY);
   const [confirming, setConfirming] = useState<Confirming>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -527,12 +573,14 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
         canManageUsers: isFounder && effectiveRole === 'CO_FOUNDER' && manageUsers,
         ...(isFounder && effectiveRole === 'CO_FOUNDER' ? { canAddAdmins: addAdmins } : {}),
         ...(isFounder && permissionsReady ? { permissions } : {}),
+        ...(isFounder ? { codeHours: codeHoursOf(codeLife) } : {}),
       });
       setUsername('');
       setRole('ADMIN');
       setManageUsers(false);
       setAddAdmins(false);
       setPermissions({});
+      setCodeLife(A_DAY);
       showCode({
         title: 'تم منح الصلاحية',
         playerLabel: `@${data.playerUsername || clean} · ${roleLabel(data.role)}`,
@@ -598,7 +646,7 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
         setAdmins((prev) => prev.filter((item) => item.adminId !== admin.adminId));
         setConfirming(null);
       } else {
-        const data = await adminCall(token, 'POST', 'reactivate-admin', { adminId: admin.adminId });
+        const data = await adminCall(token, 'POST', 'reactivate-admin', { adminId: admin.adminId, codeHours: codeHoursOf(newCodeLife) });
         setConfirming(null);
         showCode({
           title: 'رمز تفعيل جديد',
@@ -697,6 +745,7 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
           </div>
         )}
         {isFounder && permissionsReady && <PermissionEditor role={role} manageUsers={manageUsers} value={permissions} onChange={setPermissions} />}
+        {isFounder && <CodeLifePicker value={codeLife} onChange={setCodeLife} />}
 
         {grantError && (
           <div role="alert" className="flex items-start gap-2 bg-[#fee2e2]/70 dark:bg-rose-500/15 border-[0.5px] border-[#fecaca] dark:border-rose-500/30 text-[#b91c1c] dark:text-rose-300 rounded-xl p-3 text-xs font-medium">
@@ -706,7 +755,7 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
 
         <button
           type="submit"
-          disabled={granting || !cleanGrantUsername(username)}
+          disabled={granting || !cleanGrantUsername(username) || !isCodeHours(codeHoursOf(codeLife))}
           className="w-full sm:w-auto sm:min-w-[140px] flex items-center justify-center gap-2 py-2.5 px-6 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 dark:hover:bg-holyEmerald-500 text-white rounded-xl font-bold text-[13px] active:scale-[0.98] transition-colors disabled:opacity-50 cursor-pointer"
         >
           {granting ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
@@ -766,7 +815,7 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
                 onPause={(admin) => { setDialogError(null); setConfirming({ kind: 'pause', admin }); }}
                 onResume={(admin) => { setDialogError(null); setConfirming({ kind: 'resume', admin }); }}
                 onRevoke={(admin) => { setDialogError(null); setConfirming({ kind: 'revoke', admin }); }}
-                onReactivate={(admin) => { setDialogError(null); setConfirming({ kind: 'reactivate', admin }); }}
+                onReactivate={(admin) => { setDialogError(null); setNewCodeLife(A_DAY); setConfirming({ kind: 'reactivate', admin }); }}
                 onDelete={(admin) => { setDialogError(null); setConfirming({ kind: 'delete', admin }); }}
               />
             ))}
@@ -859,6 +908,7 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
               <p className="text-xs sm:text-[13px] text-[#57534e] dark:text-regalGold-200 leading-relaxed">
                 {CONFIRM[confirming.kind].text}
               </p>
+              {confirming.kind === 'reactivate' && <CodeLifePicker value={newCodeLife} onChange={setNewCodeLife} />}
               {dialogError && <p role="alert" className="text-xs font-medium text-[#b91c1c]">{dialogError}</p>}
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -872,7 +922,7 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
                 <button
                   type="button"
                   onClick={runConfirmed}
-                  disabled={busyId !== null}
+                  disabled={busyId !== null || (confirming.kind === 'reactivate' && !isCodeHours(codeHoursOf(newCodeLife)))}
                   className={`py-2.5 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer ${
                     CONFIRM[confirming.kind].good ? 'bg-[#064e3b] hover:bg-[#053e2f]' : 'bg-[#b91c1c] hover:bg-[#991b1b]'
                   }`}

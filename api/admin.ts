@@ -53,7 +53,7 @@ import { handleAdminStatsDetails } from './_lib/adminStatsDetails.js';
 import { handleAdminStatsRoom, handleAdminStatsRooms } from './_lib/adminStatsRooms.js';
 import { handleAdminStreakRestore, handleAdminStreakView } from './_lib/adminStreak.js';
 import { handleLostStreaks } from './_lib/lostStreaks.js';
-import { NOT_ALLOWED, PERMISSIONS_NEED_SQL, can, cleanPermissions, isNoPermissionsColumn, withPermissions, type AdminPermissions } from './_lib/adminPermissions.js';
+import { BAD_CODE_HOURS, DEFAULT_CODE_HOURS, NOT_ALLOWED, PERMISSIONS_NEED_SQL, can, cleanPermissions, isCodeHours, isNoPermissionsColumn, withPermissions, type AdminPermissions } from './_lib/adminPermissions.js';
 
 /** Every action of this endpoint (stage 6). Anything else answers 404. */
 export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
@@ -312,7 +312,7 @@ async function handlePlayerAdminLogin(req: VercelRequest, res: VercelResponse) {
 export const ACTIVATION_FAILED = 'رمز التفعيل غير صحيح أو منتهي';
 export const PIN_MIN_LENGTH = 6;
 export const PIN_TOO_SHORT = 'الرمز يجب ألا يقل عن 6 خانات';
-export const ACTIVATION_TTL_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
 /** Code letters: no 0/O, 1/I/L. */
 export const ACTIVATION_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -460,6 +460,9 @@ async function handleGrantAdmin(
     ? cleanPermissions(req.body?.permissions ?? null, role, role === 'CO_FOUNDER' && canManageUsers === true)
     : cleanPermissions(caller.permissions ?? null, role, false);
   if (permissions === undefined) return res.status(400).json({ message: 'صلاحيات غير صالحة' });
+  // How long the code lives is the founder's choice.
+  const codeHours = caller.role === 'FOUNDER' ? req.body?.codeHours ?? DEFAULT_CODE_HOURS : DEFAULT_CODE_HOURS;
+  if (!isCodeHours(codeHours)) return res.status(400).json({ message: BAD_CODE_HOURS });
   const clean = String(username || '').trim().replace(/^@+/, '');
   if (!clean || !isUsableLookupValue(clean)) return res.status(400).json({ message: 'اسم المستخدم مطلوب' });
 
@@ -491,7 +494,7 @@ async function handleGrantAdmin(
     if (permissions && !ready) return res.status(409).json({ message: PERMISSIONS_NEED_SQL });
 
     const code = newActivationCode();
-    const expiresAt = new Date(Date.now() + ACTIVATION_TTL_MS).toISOString();
+    const expiresAt = new Date(Date.now() + codeHours * HOUR_MS).toISOString();
     const allowAddAdmins = caller.role === 'FOUNDER' && role === 'CO_FOUNDER' && canAddAdmins === true;
     const fields = {
       role,
@@ -644,8 +647,10 @@ async function handlePauseAdmin(req: VercelRequest, res: VercelResponse, founder
   }
 }
 
-/** POST ?action=reactivate-admin { adminId } (founder): a new 24-hour code, PIN cleared. */
+/** POST ?action=reactivate-admin { adminId, codeHours? } (founder): a new code, PIN cleared. */
 async function handleReactivateAdmin(req: VercelRequest, res: VercelResponse, founder: { id: number }) {
+  const codeHours = req.body?.codeHours ?? DEFAULT_CODE_HOURS;
+  if (!isCodeHours(codeHours)) return res.status(400).json({ message: BAD_CODE_HOURS });
   try {
     const target = await findAdminById(Number(req.body?.adminId));
     if (!target) return res.status(404).json({ message: 'المشرف غير موجود' });
@@ -655,7 +660,7 @@ async function handleReactivateAdmin(req: VercelRequest, res: VercelResponse, fo
     if (target.player_id == null) return res.status(400).json({ message: 'المشرف غير مرتبط بحساب لعب' });
 
     const code = newActivationCode();
-    const expiresAt = new Date(Date.now() + ACTIVATION_TTL_MS).toISOString();
+    const expiresAt = new Date(Date.now() + codeHours * HOUR_MS).toISOString();
     const { error } = await supabaseAdmin
       .from('admins')
       .update({

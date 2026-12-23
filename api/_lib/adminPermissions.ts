@@ -31,6 +31,12 @@ export const PERMISSION_SECTIONS: ReadonlyArray<{ id: PermissionSection; title: 
 export type AdminPermissions = Partial<Record<PermissionSection, string[]>>;
 export interface PermissionHolder { role: string; canManageUsers: boolean; permissions?: AdminPermissions | null }
 
+/** How long an activation code lives, in hours: what the founder chooses, up to 30 days. */
+export const DEFAULT_CODE_HOURS = 24;
+export const MAX_CODE_HOURS = 30 * 24;
+export const BAD_CODE_HOURS = 'مدة الرمز من ساعة واحدة إلى 30 يوماً';
+export const isCodeHours = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= MAX_CODE_HOURS;
+
 export const NOT_ALLOWED = 'هذه العملية غير متاحة في صلاحياتك';
 export const PERMISSIONS_NEED_SQL = 'تخصيص الصلاحيات يحتاج تشغيل ملف 28-admin-permissions.sql أولاً';
 
