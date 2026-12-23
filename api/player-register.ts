@@ -505,12 +505,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const trimmedName = String(name || '').trim();
       const cleanNewUsername = stripAt(username);
+      // The settings screen always sends the username, even to change the display name alone: the
+      // player's own one (whatever its case or @) is not a new choice, so it is not refused here.
+      const isNewUsername = cleanNewUsername.toLowerCase() !== stripAt(player.username).toLowerCase();
 
-      if (cleanNewUsername && !isAcceptableNewUsername(cleanNewUsername)) {
+      if (cleanNewUsername && isNewUsername && !isAcceptableNewUsername(cleanNewUsername)) {
         return res.status(400).json({ error: INVALID_CHARS_MESSAGE });
       }
 
-      if (cleanNewUsername && RESERVED_USERNAMES.includes(cleanNewUsername.toLowerCase())) {
+      if (cleanNewUsername && isNewUsername && RESERVED_USERNAMES.includes(cleanNewUsername.toLowerCase())) {
         return res.status(400).json({ error: 'اسم مستخدم غير متاح أو محجوز' });
       }
 

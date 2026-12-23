@@ -488,6 +488,64 @@ describe('8b) only the owner changes a name or a username (token switch off)', (
 });
 
 // ---------------------------------------------------------------------------
+describe('8c) reserved usernames and symbols are refused only as a new choice', () => {
+  const RESERVED = ['alaa', 'علاء', 'founder', 'المؤسس', 'superadmin', 'admin', 'root', 'system'];
+  const RESERVED_MESSAGE = 'اسم مستخدم غير متاح أو محجوز';
+  const SYMBOLS_MESSAGE = 'يحتوي الإدخال على رموز غير مسموحة';
+  const add = (id: number, username: string) =>
+    db.rows('players').push({ id, name: `Player ${id}`, username, password: bcrypt.hashSync('own-pass', 4), isBlocked: false });
+  const player = (id: number) => db.rows('players').find((p) => p.id === id)!;
+  /** What the settings screen sends: the username always goes with the name. */
+  const save = async (current: string, name: string, username: string) =>
+    (await quiet(() => call(register, { action: 'update-profile', currentUsername: current, name, username, currentPassword: 'own-pass' }))).out;
+
+  test('the owner of a reserved username changes the display name', async () => {
+    for (const [i, username] of RESERVED.entries()) {
+      add(i + 1, username);
+      const r = await save(username, `New ${i}`, username);
+      assert.deepEqual([r.statusCode, player(i + 1).name, player(i + 1).username], [200, `New ${i}`, username]);
+      assert.equal(player(i + 1).usernameChangedAt, undefined, 'the 30 days do not start');
+    }
+  });
+  test('an ordinary player choosing a reserved username, in any case or with @: refused, nothing changes', async () => {
+    add(1, 'ali');
+    for (const username of [...RESERVED, 'Alaa', 'ADMIN', '@root', ' @System ']) {
+      const r = await save('ali', 'New', username);
+      assert.deepEqual([r.statusCode, r.body.error], [400, RESERVED_MESSAGE], username);
+    }
+    assert.deepEqual([player(1).name, player(1).username], ['Player 1', 'ali']);
+  });
+  test('the same username in another case: for its owner only', async () => {
+    add(1, 'alaa');
+    add(2, 'ali');
+    assert.equal((await save('ali', 'New', 'ALAA')).body.error, RESERVED_MESSAGE);
+    assert.equal(player(2).username, 'ali');
+    assert.equal((await save('alaa', 'Player 1', '@Alaa')).statusCode, 200);
+    assert.equal(player(1).username, 'Alaa');
+  });
+  test('the owner of one reserved username cannot take another', async () => {
+    add(1, 'alaa');
+    assert.equal((await save('alaa', 'New', 'admin')).body.error, RESERVED_MESSAGE);
+    assert.equal(player(1).username, 'alaa');
+  });
+  test('an old username with a space: its owner changes the display name; nobody chooses a new one', async () => {
+    add(1, 'abu ali');
+    add(2, 'sara');
+    assert.equal((await save('abu ali', 'New', 'abu ali')).statusCode, 200);
+    assert.deepEqual([player(1).name, player(1).username], ['New', 'abu ali']);
+    assert.equal((await save('abu ali', 'New', 'abu omar')).body.error, SYMBOLS_MESSAGE);
+    assert.equal((await save('sara', 'New', 'abu ali')).body.error, SYMBOLS_MESSAGE);
+  });
+  test('a new account still cannot take a reserved username', async () => {
+    for (const username of [...RESERVED, 'Alaa']) {
+      const r = await call(register, { action: 'register', name: 'Someone', username, password: 'long-pass-1' });
+      assert.deepEqual([r.statusCode, r.body.error], [400, RESERVED_MESSAGE], username);
+    }
+    assert.equal(db.rows('players').length, 0);
+  });
+});
+
+// ---------------------------------------------------------------------------
 describe('9) a private room opens with the password or a real invite, never with isInvite', () => {
   const HOST = 1, GUEST = 2, OTHER = 3;
   const tokens: Record<number, string> = {};
