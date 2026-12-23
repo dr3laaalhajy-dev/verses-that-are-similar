@@ -6,8 +6,9 @@
 --
 -- الحظر داخل الشات، مثل واتساب:
 --   chat_members.chat_blocked     هذا اللاعب حظر الطرف الآخر من الشات فقط. الصداقة وغيرها لا تتأثر.
---   chat_messages.silent_blocked  رسالة كتبها محظور: محفوظة عنده فقط، ولا تصل أبداً، حتى بعد إلغاء الحظر.
---   chat_send       من حظر لا يرسل حتى يلغي الحظر، ورسالة المحظور تُحفظ صامتة ويعود له جواب الإرسال العادي.
+--   chat_messages.silent_blocked  رسالة كتبها محظور من الشات: محفوظة عنده فقط، ولا تصل أبداً، حتى بعد إلغاء الحظر.
+--   chat_send       من حظر لا يرسل حتى يلغي الحظر، ورسالة المحظور من الشات تُحفظ صامتة ويعود له
+--                   جواب الإرسال العادي. المحظور من الملف يُرفض كأي غير صديق، بلا إرسال صامت.
 --   chat_set_block  يحظر من الشات أو يلغي الحظر.
 --
 -- كيف لا تصل الرسالة الصامتة: تُحفظ من البداية بعلامة "محذوفة عند المستقبل" (hidden_for_recipient)، وهي
@@ -76,31 +77,24 @@ begin
     return jsonb_build_object('status', 'blocked_by_me');
   end if;
 
-  -- المستقبل حظره من ملفه (والصداقة حُذفت): صامتة، بشرط أن بينهما محادثة من قبل.
-  -- بلا محادثة سابقة يأخذ جواب "ليسا صديقين" كأي غريب، فلا يكشف أحد من حظره بتجربة الإرسال.
-  v_silent := exists (select 1 from public.player_blocks where blocker_id = p_recipient and blocked_id = p_sender)
-    and exists (
-      select 1 from public.chat_conversations
-       where player_low = least(p_sender, p_recipient) and player_high = greatest(p_sender, p_recipient)
-    );
-
-  if not v_silent then
-    if not exists (
-      select 1 from public.friendships
-       where status = 'ACCEPTED'
-         and ((user_id::text = p_sender::text and friend_id::text = p_recipient::text)
-           or (user_id::text = p_recipient::text and friend_id::text = p_sender::text))
-    ) then
-      return jsonb_build_object('status', 'not_friends');
-    end if;
-    -- صديقان، والمستقبل حظره من الشات فقط: صامتة أيضاً
-    v_silent := exists (
-      select 1 from public.chat_members other
-        join public.chat_conversations k on k.id = other.conversation_id
-       where other.player_id = p_recipient and other.chat_blocked
-         and k.player_low = least(p_sender, p_recipient) and k.player_high = greatest(p_sender, p_recipient)
-    );
+  -- ليسا صديقين. ومن حظره المستقبل من ملفه (والحظر يحذف الصداقة) يأخذ الجواب نفسه، كأي غير صديق
+  if exists (select 1 from public.player_blocks where blocker_id = p_recipient and blocked_id = p_sender)
+     or not exists (
+       select 1 from public.friendships
+        where status = 'ACCEPTED'
+          and ((user_id::text = p_sender::text and friend_id::text = p_recipient::text)
+            or (user_id::text = p_recipient::text and friend_id::text = p_sender::text))
+     ) then
+    return jsonb_build_object('status', 'not_friends');
   end if;
+
+  -- صديقان، والمستقبل حظره من الشات فقط: تُحفظ صامتة
+  v_silent := exists (
+    select 1 from public.chat_members other
+      join public.chat_conversations k on k.id = other.conversation_id
+     where other.player_id = p_recipient and other.chat_blocked
+       and k.player_low = least(p_sender, p_recipient) and k.player_high = greatest(p_sender, p_recipient)
+  );
 
   v_now := clock_timestamp();
   if (select count(*) from public.chat_messages
