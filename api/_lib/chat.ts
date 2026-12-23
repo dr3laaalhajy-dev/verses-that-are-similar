@@ -1,0 +1,308 @@
+/**
+ * Chat between friends (SQL: supabase/hotfix/34-chat-tables.sql, 35-chat-functions.sql, 36-chat-switch.sql).
+ * Served by api/friends.ts (no new top-level function):
+ *   GET  chat-list                                          my conversations: last message, unread
+ *   GET  chat-messages  conversationId, before?             one page of messages, oldest first
+ *   POST chat-send      { friendId, clientId, body }        clientId: a uuid made on the device
+ *   POST chat-read      { conversationId, seq }             I read up to this message
+ *   POST chat-delete-for-me       { conversationId, seq }   hides one message, for me only
+ *   POST chat-delete-conversation { conversationId }        empties the conversation, for me only
+ *
+ * Refused while the switch (system_settings row 12) is hidden. Always with the player's session
+ * (requirePlayer), whatever playerTokenMode says: no field of the request names the acting player.
+ * A conversation of others and one that does not exist get the same 404.
+ * Nothing of a message is ever logged.
+ */
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { supabaseAdmin } from './supabaseAdmin.js';
+import { extractBearerToken, requirePlayer } from './playerSession.js';
+import { attachAvatarIds } from './playerAvatar.js';
+import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
+
+export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
+  'chat-list',
+  'chat-messages',
+  'chat-send',
+  'chat-read',
+  'chat-delete-for-me',
+  'chat-delete-conversation',
+]);
+
+/** Rows 1 to 11 of system_settings are taken by other features. */
+export const CHAT_SETTINGS_ROW_ID = 12;
+export const CHAT_PAGE_SIZE = 30;
+export const CHAT_LIST_LIMIT = 100;
+/** The same limit as in SQL 34 and 35. */
+export const CHAT_BODY_MAX = 1000;
+/** Two months: an older message is never read back, whether or not it was deleted yet. */
+export const CHAT_RETENTION_DAYS = 60;
+
+export const CHAT_MSG = {
+  hidden: 'المحادثات غير متاحة حالياً',
+  auth: 'سجّل الدخول من جديد أو حدّث التطبيق لفتح المحادثات',
+  notFound: 'المحادثة غير موجودة',
+  messageNotFound: 'الرسالة غير موجودة',
+  badRequest: 'طلب غير صالح',
+  empty: 'اكتب رسالة أولاً',
+  tooLong: `الرسالة يجب ألا تزيد على ${CHAT_BODY_MAX} حرف`,
+  /** Not friends and blocked: the same answer, which says nothing about a block. */
+  notAllowed: 'لا يمكن إرسال الرسالة إلى هذا اللاعب',
+  rate: 'أرسلت رسائل كثيرة، انتظر قليلاً ثم حاول مرة أخرى',
+  failed: 'تعذر تنفيذ الطلب، حاول مرة أخرى',
+} as const;
+
+/** Hidden unless the switch says otherwise: a missing row or a failed read hides the chat too. */
+export async function readChatVisible(db: any = supabaseAdmin): Promise<boolean> {
+  try {
+    const { data, error } = await db.from('system_settings').select('*').eq('id', CHAT_SETTINGS_ROW_ID).maybeSingle();
+    if (error || !data) return false;
+    return (data.version_control?.chatVisible ?? data.versionControl?.chatVisible) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** The text to save: no control characters (line breaks stay) or broken surrogates, trimmed. */
+export function cleanChatBody(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const text = value.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]|\p{Cs}/gu, '').trim();
+  // Only invisible characters: nothing to read
+  return /[^\s\p{Cf}]/u.test(text) ? text : '';
+}
+
+/** A positive whole number (ids and message numbers), or null. */
+function positive(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+const MAX_PLAYER_ID = 2 ** 31 - 1;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const readableSince = () => new Date(Date.now() - CHAT_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+
+/** The data, or a throw: every database failure ends as "try again", never as an empty answer. */
+async function must<T = any>(query: PromiseLike<{ data: any; error: any }>): Promise<T> {
+  const { data, error } = await query;
+  if (error) throw new Error(String(error.code || 'db'));
+  return data;
+}
+
+/** This player's place in the conversation, or null when they are not in it. */
+async function membership(conversationId: number, me: number): Promise<any | null> {
+  return must(
+    supabaseAdmin.from('chat_members').select('*').eq('conversation_id', conversationId).eq('player_id', me).maybeSingle()
+  );
+}
+
+async function lastSeq(conversationId: number): Promise<number> {
+  const row = await must(
+    supabaseAdmin.from('chat_conversations').select('last_seq').eq('id', conversationId).maybeSingle()
+  );
+  return Number(row?.last_seq) || 0;
+}
+
+/** Moves one of my pointers forward, never back. */
+async function advance(
+  column: 'delivered_seq' | 'read_seq' | 'cleared_seq', conversationId: number, me: number, seq: number
+): Promise<void> {
+  await must(
+    supabaseAdmin
+      .from('chat_members')
+      .update({ [column]: seq })
+      .eq('conversation_id', conversationId)
+      .eq('player_id', me)
+      .lt(column, seq)
+  );
+}
+
+/** The players who hide "read". It works both ways: who hides it does not see it either. */
+async function readReceiptHiders(ids: number[]): Promise<Set<number>> {
+  const rows = await must<any[]>(
+    supabaseAdmin.from('chat_settings').select('player_id').eq('hide_read_receipts', true).in('player_id', ids)
+  );
+  return new Set((rows || []).map((r) => Number(r.player_id)));
+}
+
+const shownMessage = (row: any, me: number) => ({
+  seq: Number(row.seq),
+  mine: Number(row.sender_id) === me,
+  body: row.body,
+  createdAt: row.created_at,
+});
+
+export async function handleChatAction(action: string, req: VercelRequest, res: VercelResponse) {
+  const isRead = action === 'chat-list' || action === 'chat-messages';
+  if (req.method !== (isRead ? 'GET' : 'POST')) return res.status(405).json({ error: 'Method not allowed' });
+  if (!(await readChatVisible())) return res.status(403).json({ code: 'CHAT_HIDDEN', error: CHAT_MSG.hidden });
+  // Without a token: a message only (no tokenRequired), so the app does not sign the player out.
+  if (!extractBearerToken(req)) return res.status(401).json({ code: 'CHAT_AUTH_REQUIRED', error: CHAT_MSG.auth });
+  const session = await requirePlayer(req, res);
+  if (!session) return;
+  const me = session.playerId;
+
+  try {
+    if (action === 'chat-list') return await listConversations(me, res);
+    if (action === 'chat-send') return await sendMessage(me, req.body, res);
+
+    const input: any = isRead ? req.query : req.body;
+    const conversationId = positive(input?.conversationId);
+    const mine = conversationId ? await membership(conversationId, me) : null;
+    if (!conversationId || !mine) return res.status(404).json({ error: CHAT_MSG.notFound });
+
+    if (action === 'chat-messages') return await readMessages(me, mine, conversationId, input.before, res);
+    if (action === 'chat-read') return await markRead(me, conversationId, input.seq, res);
+    if (action === 'chat-delete-for-me') return await deleteForMe(me, mine, conversationId, input.seq, res);
+    return await deleteConversation(me, conversationId, res);
+  } catch (e: any) {
+    console.error(`[chat] ${action} failed: ${e?.message}`);
+    return res.status(503).json({ code: 'CHAT_UNAVAILABLE', error: CHAT_MSG.failed });
+  }
+}
+
+async function listConversations(me: number, res: VercelResponse) {
+  const rows = (await must<any[]>(
+    supabaseAdmin.rpc('chat_list', { p_player: me, p_since: readableSince(), p_limit: CHAT_LIST_LIMIT })
+  )) || [];
+  if (rows.length === 0) return res.status(200).json({ conversations: [] });
+
+  const otherIds = rows.map((r) => Number(r.other_id));
+  const [players, hiders, leaving] = await Promise.all([
+    must<any[]>(supabaseAdmin.from('players').select('id, name, username, uniquePlayerId').in('id', otherIds))
+      .then((found) => attachAvatarIds<any>(supabaseAdmin, found)),
+    readReceiptHiders([me, ...otherIds]),
+    getPendingDeletionPlayerIds(supabaseAdmin),
+    // This device has the last messages now
+    ...rows
+      .filter((r) => Number(r.delivered_seq) < Number(r.seq))
+      .map((r) => advance('delivered_seq', Number(r.conversation_id), me, Number(r.seq))),
+  ] as [Promise<any[]>, Promise<Set<number>>, Promise<Set<number>>]);
+  const byId = new Map(players.map((p) => [Number(p.id), p]));
+
+  const conversations = rows.flatMap((r) => {
+    const other = byId.get(Number(r.other_id));
+    // An account in its three days before deletion is not shown, like in the friends list
+    if (!other || leaving.has(Number(other.id))) return [];
+    const receipts = !hiders.has(me) && !hiders.has(Number(other.id));
+    return [{
+      conversationId: Number(r.conversation_id),
+      player: { id: other.id, name: other.name, username: other.username, uniquePlayerId: other.uniquePlayerId, avatarId: other.avatarId ?? null },
+      lastMessage: shownMessage(r, me),
+      unread: Number(r.unread) || 0,
+      otherDeliveredSeq: Number(r.other_delivered_seq) || 0,
+      otherReadSeq: receipts ? Number(r.other_read_seq) : null,
+    }];
+  });
+  return res.status(200).json({ conversations });
+}
+
+async function readMessages(me: number, mine: any, conversationId: number, beforeValue: unknown, res: VercelResponse) {
+  const before = beforeValue === undefined || beforeValue === '' ? null : positive(beforeValue);
+  if (before === null && beforeValue !== undefined && beforeValue !== '') return res.status(400).json({ error: CHAT_MSG.badRequest });
+
+  let query = supabaseAdmin
+    .from('chat_messages')
+    .select('seq, sender_id, body, created_at')
+    .eq('conversation_id', conversationId)
+    .gt('seq', Number(mine.cleared_seq) || 0)
+    .gte('created_at', readableSince())
+    .or(`and(sender_id.eq.${me},hidden_for_sender.eq.false),and(sender_id.neq.${me},hidden_for_recipient.eq.false)`);
+  if (before) query = query.lt('seq', before);
+  const [found, other] = await Promise.all([
+    must<any[]>(query.order('seq', { ascending: false }).limit(CHAT_PAGE_SIZE + 1)),
+    must<any>(
+      supabaseAdmin.from('chat_members').select('*').eq('conversation_id', conversationId).neq('player_id', me).maybeSingle()
+    ),
+  ]);
+  const page = (found || []).slice(0, CHAT_PAGE_SIZE);
+  const newest = Number(page[0]?.seq) || 0;
+  const [hiders] = await Promise.all([
+    readReceiptHiders([me, Number(other?.player_id) || me]),
+    newest > Number(mine.delivered_seq) ? advance('delivered_seq', conversationId, me, newest) : null,
+  ]);
+  const receipts = hiders.size === 0;
+
+  return res.status(200).json({
+    conversationId,
+    messages: page.reverse().map((row) => shownMessage(row, me)),
+    hasMore: (found || []).length > CHAT_PAGE_SIZE,
+    myReadSeq: Number(mine.read_seq) || 0,
+    otherDeliveredSeq: Number(other?.delivered_seq) || 0,
+    otherReadSeq: receipts ? Number(other?.read_seq) || 0 : null,
+  });
+}
+
+async function sendMessage(me: number, body: any, res: VercelResponse) {
+  const friendId = positive(body?.friendId);
+  const clientId = typeof body?.clientId === 'string' && UUID.test(body.clientId) ? body.clientId.toLowerCase() : null;
+  if (!friendId || friendId > MAX_PLAYER_ID || friendId === me || !clientId) {
+    return res.status(400).json({ error: CHAT_MSG.badRequest });
+  }
+  const text = cleanChatBody(body?.body);
+  if (!text) return res.status(400).json({ error: CHAT_MSG.empty });
+  // Counted like the database: by character, not by UTF-16 unit
+  if ([...text].length > CHAT_BODY_MAX) return res.status(400).json({ error: CHAT_MSG.tooLong });
+
+  const notAllowed = () => res.status(403).json({ code: 'CHAT_NOT_ALLOWED', error: CHAT_MSG.notAllowed });
+  if ((await getPendingDeletionPlayerIds(supabaseAdmin)).has(friendId)) return notAllowed();
+
+  // Friendship, block, rate and repeat are checked there, in one transaction with the saving.
+  const result = await must<any>(
+    supabaseAdmin.rpc('chat_send', { p_sender: me, p_recipient: friendId, p_client_id: clientId, p_body: text })
+  );
+  switch (result?.status) {
+    case 'sent':
+    case 'duplicate':
+      return res.status(200).json({
+        conversationId: Number(result.conversation_id),
+        message: shownMessage({ ...result, sender_id: me }, me),
+        duplicate: result.status === 'duplicate',
+      });
+    case 'blocked':
+    case 'not_friends':
+      return notAllowed();
+    case 'rate_limited':
+      return res.status(429).json({ code: 'CHAT_RATE_LIMIT', error: CHAT_MSG.rate });
+    case 'invalid':
+      return res.status(400).json({ error: CHAT_MSG.badRequest });
+    default:
+      throw new Error('chat_send');
+  }
+}
+
+async function markRead(me: number, conversationId: number, seqValue: unknown, res: VercelResponse) {
+  const seq = positive(seqValue);
+  if (!seq) return res.status(400).json({ error: CHAT_MSG.badRequest });
+  // Never past the last message: later ones would arrive as already read
+  const upTo = Math.min(seq, await lastSeq(conversationId));
+  await Promise.all([
+    advance('read_seq', conversationId, me, upTo),
+    advance('delivered_seq', conversationId, me, upTo),
+  ]);
+  return res.status(200).json({ success: true });
+}
+
+async function deleteForMe(me: number, mine: any, conversationId: number, seqValue: unknown, res: VercelResponse) {
+  const seq = positive(seqValue);
+  if (!seq) return res.status(400).json({ error: CHAT_MSG.badRequest });
+  const message = await must<any>(
+    supabaseAdmin
+      .from('chat_messages')
+      .select('sender_id')
+      .eq('conversation_id', conversationId)
+      .eq('seq', seq)
+      .gt('seq', Number(mine.cleared_seq) || 0)
+      .gte('created_at', readableSince())
+      .maybeSingle()
+  );
+  if (!message) return res.status(404).json({ error: CHAT_MSG.messageNotFound });
+  const column = Number(message.sender_id) === me ? 'hidden_for_sender' : 'hidden_for_recipient';
+  await must(
+    supabaseAdmin.from('chat_messages').update({ [column]: true }).eq('conversation_id', conversationId).eq('seq', seq)
+  );
+  return res.status(200).json({ success: true });
+}
+
+async function deleteConversation(me: number, conversationId: number, res: VercelResponse) {
+  await advance('cleared_seq', conversationId, me, await lastSeq(conversationId));
+  return res.status(200).json({ success: true });
+}
