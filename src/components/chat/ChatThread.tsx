@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ChevronDown, Copy, Loader2, MoreVertical, RotateCw, Trash2 } from 'lucide-react';
-import { toast } from '../../contexts/AppContext';
+import { ArrowRight, Ban, ChevronDown, Copy, Flag, Info, Loader2, MoreVertical, RotateCw, Trash2, X } from 'lucide-react';
+import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { copyTextToClipboard } from '../../lib/userPreferences';
 import { chatStore, messageStatus, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
+import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { PlayerAvatar } from '../common/PlayerAvatar';
+import { BlockSheet, ReportMessageSheet, ReportSheet } from '../profile/PlayerSafetySheets';
 import { ChatMenu, type MenuItem, type MenuPoint } from './ChatMenu';
 import { EmptyChat, RetryButton, confirmDeleteConversation } from './ChatList';
 import { Composer } from './Composer';
@@ -30,6 +32,10 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const { player, messages, hasMore, loadingOlder, otherDeliveredSeq, otherReadSeq } = thread;
   const friendId = player.id;
   const [menu, setMenu] = useState<{ item: Item | null; at: MenuPoint } | null>(null);
+  const [sheet, setSheet] = useState<'report' | 'block' | { seq: number; body: string } | null>(null);
+  const app = useApp();
+  const blockedByMe = isBlockedPlayer({ id: friendId }, app.blockedPlayers || []);
+  const readOnly = blockedByMe || !thread.canSend;
   const [atEnd, setAtEnd] = useState(true);
   /** The last message seen at the end: newer ones of the friend are counted on the button. */
   const [seenSeq, setSeenSeq] = useState(0);
@@ -121,11 +127,28 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     if (error) toast.error(error);
   };
 
+  const onBlockChanged = (blocked: boolean) => {
+    app.setBlockedPlayers((list: BlockedPlayer[]) => [
+      ...list.filter((b) => b.id !== friendId),
+      ...(blocked ? [{ id: friendId, name: player.name, username: player.username || '', uniquePlayerId: player.uniquePlayerId || null }] : []),
+    ]);
+    void app.refreshBlockedPlayers();
+    void chatStore.poll(); // the friendship ended: only reading from now on
+  };
+
   const menuItems = (item: Item | null): MenuItem[] => {
     const trash = <Trash2 className="w-4 h-4" aria-hidden="true" />;
-    if (!item) return [{ label: 'حذف المحادثة من عندي', icon: trash, danger: true, onSelect: () => void confirmDeleteConversation(player) }];
+    const flag = <Flag className="w-4 h-4" aria-hidden="true" />;
+    if (!item) {
+      return [
+        { label: 'إبلاغ عن اللاعب', icon: flag, onSelect: () => setSheet('report') },
+        { label: blockedByMe ? 'إلغاء الحظر' : 'حظر اللاعب', icon: <Ban className="w-4 h-4" aria-hidden="true" />, danger: !blockedByMe, onSelect: () => setSheet('block') },
+        ...(messages.length ? [{ label: 'حذف المحادثة من عندي', icon: trash, danger: true, onSelect: () => void confirmDeleteConversation(player) }] : []),
+      ];
+    }
     const list: MenuItem[] = [{ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(item.body) }];
     if (item.status === 'failed') list.push({ label: 'إعادة المحاولة', icon: <RotateCw className="w-4 h-4" aria-hidden="true" />, onSelect: () => retry(item.id) });
+    if (item.seq !== null && !item.mine) list.push({ label: 'إبلاغ عن الرسالة', icon: flag, onSelect: () => setSheet({ seq: item.seq!, body: item.body }) });
     if (item.seq !== null) list.push({ label: 'حذف لي', icon: trash, danger: true, onSelect: () => void deleteForMe(item.seq!) });
     // Not on the server yet: only this device has it
     else if (item.status !== 'sending') list.push({ label: 'حذف', icon: trash, danger: true, onSelect: () => chatStore.discard(friendId, item.id) });
@@ -147,18 +170,16 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
           <PlayerAvatar avatarId={player.avatarId} name={player.name} />
         </span>
         <h3 className="flex-1 min-w-0 text-sm sm:text-base font-bold truncate text-[#1c1917] dark:text-regalGold-100">{player.name}</h3>
-        {messages.length > 0 && (
-          <button
-            type="button"
-            aria-label="خيارات المحادثة"
-            aria-haspopup="menu"
-            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ item: null, at: { x: r.left + r.width / 2, y: r.bottom } }); }}
-            // On a wide screen the window's own close button is in this corner
-            className="w-10 h-10 ml-10 shrink-0 rounded-full flex items-center justify-center text-[#78716c] dark:text-regalGold-200 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
-          >
-            <MoreVertical className="w-5 h-5" aria-hidden="true" />
-          </button>
-        )}
+        <button
+          type="button"
+          aria-label="خيارات المحادثة"
+          aria-haspopup="menu"
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ item: null, at: { x: r.left + r.width / 2, y: r.bottom } }); }}
+          // On a wide screen the window's own close button is in this corner
+          className="w-10 h-10 ml-10 shrink-0 rounded-full flex items-center justify-center text-[#78716c] dark:text-regalGold-200 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
+        >
+          <MoreVertical className="w-5 h-5" aria-hidden="true" />
+        </button>
       </header>
 
       {thread.status === 'error' ? (
@@ -212,8 +233,34 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
         </div>
       )}
 
-      <Composer friendId={friendId} name={player.name} onSent={() => toEnd()} />
+      {thread.warned && !readOnly && (
+        <div role="status" data-chat-warning className="shrink-0 px-3 py-2 flex items-start gap-2 bg-[#fef3c7] dark:bg-amber-500/15 text-[11px] leading-relaxed font-bold text-[#92400e] dark:text-amber-300">
+          <Info className="w-4 h-4 mt-px shrink-0" aria-hidden="true" />
+          <span className="flex-1">أُرسلت رسالتك، لكن فيها كلمة قد تجرح صديقك. لنحافظ على الكلمة الطيبة.</span>
+          <button type="button" onClick={() => chatStore.closeWarning(friendId)} aria-label="إخفاء التنبيه" className="w-7 h-7 -my-1 shrink-0 rounded-full flex items-center justify-center cursor-pointer">
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      {readOnly ? (
+        <div role="status" data-chat-read-only className="shrink-0 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-center gap-3 bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-xs font-bold text-[#78716c] dark:text-regalGold-300/75">
+          <span>{blockedByMe ? 'حظرت هذا اللاعب. المحادثة للقراءة فقط.' : 'المحادثة للقراءة فقط. المراسلة بين الأصدقاء.'}</span>
+          {blockedByMe && (
+            <button type="button" onClick={() => setSheet('block')} className="min-h-9 px-3 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 cursor-pointer">إلغاء الحظر</button>
+          )}
+        </div>
+      ) : (
+        <Composer friendId={friendId} name={player.name} onSent={() => toEnd()} />
+      )}
       {menu && <ChatMenu at={menu.at} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
+      {sheet === 'report' && <ReportSheet target={player} onClose={() => setSheet(null)} />}
+      {sheet === 'block' && <BlockSheet target={player} isBlocked={blockedByMe} onClose={() => setSheet(null)} onChanged={onBlockChanged} />}
+      {sheet && typeof sheet === 'object' && (
+        <ReportMessageSheet
+          target={player} text={sheet.body} onClose={() => setSheet(null)}
+          submit={(reason, note) => chatStore.reportMessage(friendId, sheet.seq, reason, note)}
+        />
+      )}
     </section>
   );
 };

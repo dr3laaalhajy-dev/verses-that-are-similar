@@ -30,6 +30,8 @@ export interface MyReportItem {
     name: string;
     username: string;
   } | null;
+  /** About one chat message of the player. */
+  aboutMessage?: boolean;
   /** The reported question: a short text, as it was when reported. */
   question?: { source: string; id: string; text: string } | null;
   /** There is a reply this player has not opened yet. */
@@ -166,6 +168,7 @@ export async function fetchMyReports(fetchImpl: typeof fetch = fetch): Promise<M
           ? { source: String(r.question.source || ''), id: String(r.question.id || ''), text: String(r.question.text || '') }
           : null,
         unread: r.unread === true,
+        ...(r.aboutMessage === true ? { aboutMessage: true } : {}),
       }));
   } catch {
     return null;

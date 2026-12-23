@@ -49,6 +49,10 @@ export interface ChatThreadState {
   myReadSeq: number;
   otherDeliveredSeq: number;
   otherReadSeq: number | null;
+  /** false: not friends any more (or a block). The conversation can only be read. */
+  canSend: boolean;
+  /** The last message sent holds a word of the filter: a gentle note, until closed or a clean message. */
+  warned: boolean;
 }
 export interface ChatState {
   visible: boolean;
@@ -304,7 +308,7 @@ export function createChatStore(deps: ChatDeps = browser) {
       setThread(friendId, {
         ...mergeNewestPage(thread.messages, thread.hasMore, page.messages, page.hasMore),
         status: 'ready', error: undefined, myReadSeq: page.myReadSeq,
-        otherDeliveredSeq: page.otherDeliveredSeq, otherReadSeq: page.otherReadSeq,
+        otherDeliveredSeq: page.otherDeliveredSeq, otherReadSeq: page.otherReadSeq, canSend: page.canSend !== false,
       });
       putInList(friendId);
     })().finally(() => { refreshing.delete(friendId); });
@@ -352,7 +356,7 @@ export function createChatStore(deps: ChatDeps = browser) {
         const thread = state.threads[friendId];
         if (thread) {
           setThread(friendId, {
-            conversationId, status: 'ready', error: undefined,
+            conversationId, status: 'ready', error: undefined, warned: Boolean(answer.body.warning),
             messages: [...thread.messages.filter((m) => m.seq !== message.seq), message].sort((a, b) => a.seq - b.seq),
           });
         }
@@ -455,6 +459,14 @@ export function createChatStore(deps: ChatDeps = browser) {
     return null;
   }
 
+  const closeWarning = (friendId: number) => setThread(friendId, { warned: false });
+
+  /** To the admins: the server takes its own copy of the message. */
+  async function reportMessage(friendId: number, seq: number, reason: string, note: string): Promise<{ ok: boolean; message: string }> {
+    const answer = await ask('chat-report', { conversationId: state.threads[friendId]?.conversationId, seq, reason, note });
+    return { ok: answer.ok, message: answer.error };
+  }
+
   // --- opening ------------------------------------------------------------
   function openThread(player: ChatPlayer) {
     const id = Number(player.id);
@@ -462,7 +474,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     const { name, username, uniquePlayerId, avatarId } = player;
     const thread = state.threads[id] ?? {
       player: { id, name, username, uniquePlayerId, avatarId }, conversationId: known?.conversationId ?? null, status: 'loading',
-      messages: [], hasMore: false, loadingOlder: false, myReadSeq: 0, otherDeliveredSeq: 0, otherReadSeq: 0,
+      messages: [], hasMore: false, loadingOlder: false, myReadSeq: 0, otherDeliveredSeq: 0, otherReadSeq: 0, canSend: true, warned: false,
     };
     set({
       isOpen: true, openFriendId: id,
@@ -493,7 +505,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
     start, poll, setOnline, openList, openThread, closeThread, close,
-    send, retry, discard, loadOlder, markRead, deleteForMe, deleteConversation, getDraft, setDraft,
+    send, retry, discard, loadOlder, markRead, deleteForMe, deleteConversation, closeWarning, reportMessage, getDraft, setDraft,
   };
 }
 

@@ -209,7 +209,7 @@ export function MyReportsList({
                   </p>
                 ) : (
                   <div className="text-xs text-[#78716c] dark:text-zinc-400 flex flex-wrap items-center gap-1.5">
-                    <span>بلاغ بحق:</span>
+                    <span>{r.aboutMessage ? 'رسالة من:' : 'بلاغ بحق:'}</span>
                     <span className="font-bold text-[#1c1917] dark:text-zinc-100" dir="ltr">
                       {reportedLabel}
                     </span>
