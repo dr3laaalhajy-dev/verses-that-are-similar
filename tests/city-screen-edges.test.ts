@@ -3,7 +3,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FREE_AREA, fillScreen, passEdges } from '../src/lib/screenEdges.ts';
+import { CITY_BACK, FREE_AREA, darkEdges, fillScreen, passEdges } from '../src/lib/screenEdges.ts';
 
 const read = (file: string) => readFileSync(join(import.meta.dirname, '..', file), 'utf8');
 
@@ -19,6 +19,30 @@ describe('the edges of the screen', () => {
     leave();
     assert.equal(content, before);
     fillScreen({ querySelector: () => null } as any)();
+  });
+
+  it('the bars of the browser are dark while a scene is open, and the page gets its own colours back', () => {
+    const element = () => {
+      const [attributes, css]: any[] = [{}, {}];
+      return {
+        attributes, css,
+        getAttribute: (k: string) => attributes[k] ?? null,
+        setAttribute: (k: string, v: string) => { attributes[k] = v; },
+        style: { getPropertyValue: (k: string) => css[k] ?? '', getPropertyPriority: () => '', setProperty: (k: string, v: string) => { css[k] = v; }, removeProperty: (k: string) => { delete css[k]; } },
+      } as any;
+    };
+    const [html, body] = [element(), element()];
+    body.css.background = 'white';
+    const metas: any[] = [];
+    const doc: any = {
+      documentElement: html, body, querySelector: () => metas[0] ?? null,
+      createElement: () => Object.assign(element(), { remove() { metas.pop(); } }), head: { appendChild: (m: any) => metas.push(m) },
+    };
+    const leave = darkEdges(doc);
+    assert.deepEqual(metas[0].attributes, { name: 'theme-color', content: CITY_BACK });
+    assert.deepEqual([html.css.background, body.css.background], [CITY_BACK, CITY_BACK]);
+    leave();
+    assert.deepEqual([metas.length, html.css.background, body.css.background], [0, undefined, 'white']);
   });
 
   it('tells the city how wide the notch is on each side', () => {

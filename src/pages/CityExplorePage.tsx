@@ -4,7 +4,7 @@ import { HalaqahSession, sheikhVoice, type SheikhState } from '../components/cha
 import { CityScenePicker } from '../components/city/CityScenePicker';
 import { useApp } from '../contexts/AppContext';
 import { cityScene, type CitySceneId } from '../lib/cityScenes';
-import { FREE_AREA, fillScreen, passEdges } from '../lib/screenEdges';
+import { FREE_AREA, darkEdges, fillScreen, passEdges } from '../lib/screenEdges';
 import { askLandscape, boxStyle, keepFullScreen, leaveLandscape, turnQueries, useSideways } from '../lib/sideways';
 
 export interface CityExplorePageProps {
@@ -47,6 +47,7 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
   }, [handleSheikhState, hasHalaqat]);
 
   useEffect(() => fillScreen(), []);
+  useEffect(() => (sceneId ? darkEdges() : undefined), [sceneId]);
   // Again when a halaqah opens: its styles may have come after the city's.
   const inHalaqah = activeChallenge !== null;
   useEffect(() => (sideways && sceneId ? turnQueries() : undefined), [sideways, sceneId, inHalaqah]);
