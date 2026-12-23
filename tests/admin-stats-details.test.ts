@@ -36,6 +36,7 @@ class Query {
   neq(c: string, v: any) { return this.compare(c, String(v), (a, b) => String(a) !== b); }
   gt(c: string, v: any) { return this.compare(c, v, (a, b) => a > b); }
   gte(c: string, v: any) { return this.compare(c, v, (a, b) => a >= b); }
+  lte(c: string, v: any) { return this.compare(c, v, (a, b) => a <= b); }
   lt(c: string, v: any) { return this.compare(c, v, (a, b) => a < b); }
   is(c: string, _null: null) { this.filters.push((r) => r[c] == null); return this; }
   not(c: string, _is: 'is', _null: null) { this.filters.push((r) => r[c] != null); return this; }
@@ -223,7 +224,7 @@ describe('the group challenges', () => {
     const { body } = await call('stats-rooms', founder());
     assert.deepEqual([body.total, body.pages, body.rooms.length], [5, 1, 5]);
     const [first, second, third] = body.rooms;
-    assert.deepEqual([first.name, first.state, first.players, first.winner], ['غرفة 1', 'finished', 3, 'لاعب سري 12']);
+    assert.deepEqual([first.name, first.state, first.players, first.creator, first.winner], ['غرفة 1', 'finished', 3, 'لاعب سري 11', 'لاعب سري 12']);
     assert.deepEqual([second.state, second.winner], ['unfinished', null]); // "playing" for two days
     assert.equal(third.winner, 'لاعب سري 12');
     assert.equal((await call('stats-rooms', founder(), { all: '1' })).body.total, 6);
@@ -243,6 +244,65 @@ describe('the group challenges', () => {
   test('"من أنا؟": its own points decide the order', async () => {
     const { body } = await call('stats-room', founder(), { id: uuid(3) });
     assert.deepEqual(body.ranking.map((p: Row) => [p.id, p.rank, p.points, p.correct]), [[12, 1, 3, 2], [11, 2, 1, 1]]);
+  });
+  describe('what is inside one', () => {
+    const at = (minutes: number) => new Date(NOW - 86400000 + minutes * 60000).toISOString(); // after room 1 was made
+    const history = (...right: boolean[]) => right.map((isCorrect, i) => ({ isCorrect, timestamp: Date.parse(at(i + 1)) }));
+    beforeEach(() => {
+      const [first] = tables.rooms;
+      first.questionCount = 5;
+      first.currentQuestionIndex = 2;
+      first.challengeIds = [
+        { id: 98001, type: 'COMPLETION', sourceKey: 'ayah:2:5', keyword: 'نص أول', correctText: 'جواب', verses: [{ id: 'gen-comp-0', surah: 'البقرة', number: 1 }] },
+        7,
+        { id: 98002, type: 'COMPLETION', keyword: 'نص ثالث', correctText: 'جواب', verses: [{ id: 'gen-comp-1', surah: 'النحل', number: 1 }] },
+        { id: 9, keyword: 'لم يظهر' }, { id: 10, keyword: 'لم يظهر' },
+      ];
+      first.playersProgress[11].roundHistory = history(true, false);
+      first.playersProgress[12].roundHistory = history(true, true);
+      first.playersProgress[13].roundHistory = history(false); // left after one
+      tables.challenges = [{ id: 7, type: 'STANDARD', keyword: 'نص ثانٍ', verses: [{ surah: 'النساء', number: 3 }] }];
+      const said = (reporter_id: number, question_source: string, question_id: string, created_at: string) => ({ reporter_id, question_source, question_id, reason: 'unclear', note: null, status: 'new', created_at });
+      tables.question_reports = [
+        said(11, 'static', 'ayah:2:5', at(30)), said(11, 'static', 'ayah:2:5', at(500)), said(99, 'static', 'ayah:2:5', at(3)),
+        said(12, 'who_am_i_questions', '7', at(5)), said(12, 'challenges', '9', at(5)),
+      ];
+      tables.player_reports = [
+        { reporter_id: 11, reported_id: 12, reason: 'cheating', note: 'ملاحظة', status: 'new', created_at: at(10) },
+        { reporter_id: 11, reported_id: 15, reason: 'other', status: 'new', created_at: at(10) }, // not in the room
+        { reporter_id: 11, reported_id: 12, reason: 'other', status: 'new', created_at: ago(9) },
+      ];
+      tables.reactions = [
+        { room_id: uuid(1), reaction_type: 'royal', emoji: 'x', sender_id: 'secret12', sender_name: 'قديم', created_at: at(2) },
+        { room_id: uuid(2), reaction_type: 'hurry', emoji: 'x', sender_id: 'secret12', sender_name: 'قديم', created_at: at(2) },
+      ];
+    });
+    const open = async (n = 1) => (await call('stats-room', founder(), { id: uuid(n) })).body;
+    test('the questions shown, with how many were right; the ones never reached are not listed', async () => {
+      const { shown } = await open();
+      assert.deepEqual(shown.map((q: Row) => [q.text, q.source, q.questionId, q.place, q.correct, q.answered]), [
+        ['نص أول', 'static', 'ayah:2:5', 'سورة البقرة، آية 1', 2, 2], ['نص ثانٍ', 'challenges', '7', 'سورة النساء، آية 3', 1, 2], ['نص ثالث', null, null, 'سورة النحل', 0, 0],
+      ]);
+    });
+    test('the reports sent by its players around the game, and the others only counted', async () => {
+      const { reports } = await open();
+      assert.deepEqual(reports.players.map((r: Row) => [r.by, r.about, r.reason, r.note]), [['لاعب سري 11', 'لاعب سري 12', 'cheating', 'ملاحظة']]);
+      assert.deepEqual(reports.questions.map((q: Row) => [q.here.length, q.others]), [[1, 2], [0, 0], [0, 0]]);
+    });
+    test('its reactions, with the player\'s name now', async () => {
+      assert.deepEqual((await open()).reactions.map((r: Row) => [r.type, r.name]), [['royal', 'لاعب سري 12']]);
+    });
+    test('"من أنا؟": the rounds that were played', async () => {
+      tables.who_am_i_rounds = [{ id: 'r1', room_id: uuid(3), question_id: 'q1', round_no: 1 }];
+      tables.who_am_i_questions = [{ id: 'q1', category: 'الصحابة', hint_1: 'تلميح', answer: 'اسم' }];
+      tables.who_am_i_answers = [{ room_id: uuid(3), round_id: 'r1', user_id: 'secret12', is_correct: true, points: 2 }, { room_id: uuid(3), round_id: 'r1', user_id: 'secret11', is_correct: false, points: 0 }];
+      assert.deepEqual((await open(3)).shown.map((q: Row) => [q.text, q.answer, q.correct, q.answered]), [['تلميح', 'اسم', 1, 2]]);
+    });
+    test('one of them cannot be read: null, and the players are still there', async () => {
+      failing = { question_reports: '42P01', reactions: '42P01' };
+      const body = await open();
+      assert.deepEqual([body.reports, body.reactions, body.shown.length, body.ranking.length], [null, null, 3, 3]);
+    });
   });
   test('no saved places: the same rule as the results screen', () => {
     const players = roomsLib.roomPlayers(room(7, 1, { playersProgress: { 11: played(2, 2), 12: played(4, 4), 13: played(9, 1, { answersCount: 2, progress: 40 }) } }), new Map(), []);

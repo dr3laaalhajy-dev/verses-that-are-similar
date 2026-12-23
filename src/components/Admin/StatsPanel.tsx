@@ -113,6 +113,8 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
   token?: string;
 }) {
   const { players, daily, streaks, rooms, openReports, topQuestions } = stats;
+  /** One challenge is open: only it is on the page. */
+  const [roomOpen, setRoomOpen] = useState(false);
   /** A section of the second answer; when that answer failed, all of them did. */
   const part = <K extends keyof AdminStatsDetails>(key: K) => (details ? details[key] : (details as null | undefined));
   const active = part('active');
@@ -176,7 +178,7 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
   if (tab === 'rooms') {
     return (
       <div className="space-y-3.5" data-admin-stats>
-        <div className={grid}>
+        {!roomOpen && <div className={grid}>
           <Section icon={Swords} tone={GOLD} title="الغرف والتحديات الجماعية، آخر 7 أيام">
             <Numbers items={[['غرف أُنشئت', rooms?.created7 ?? null], ['تحديات بدأت فعلاً', rooms?.played7 ?? null]]} />
           </Section>
@@ -187,9 +189,9 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
               ['اكتملت منها', of(roomTotals, (r) => (r.started30 ? percent(r.finished30, r.started30) : 'لا يوجد'))],
             ]} />
           </Section>
-        </div>
-        {isFounder && token && <StatsRooms token={token} />}
-        <div className={grid}>
+        </div>}
+        {isFounder && token && <StatsRooms token={token} onOpenChange={setRoomOpen} />}
+        {!roomOpen && <div className={grid}>
           {roomsChart}
           <Section icon={Layers} tone={BLUE} title="الأكثر لعباً" note="أنواع التحديات التي بدأت، آخر 30 يوماً">
             <BarRows empty="لا توجد تحديات في هذه المدة" rows={modes && modes.map((m) => ({ label: MODE_NAMES[m.mode] || m.mode, count: m.count }))} />
@@ -197,7 +199,7 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
           <Section icon={Tags} tone={GOLD} title="التصنيفات الأكثر اختياراً" note="للغرف التي فيها تصنيف فقط، آخر 30 يوماً">
             <BarRows fill={FILL_GOLD} empty="لا توجد غرف بتصنيف في هذه المدة" rows={categories && categories.map((c) => ({ label: c.name, count: c.count }))} />
           </Section>
-        </div>
+        </div>}
       </div>
     );
   }

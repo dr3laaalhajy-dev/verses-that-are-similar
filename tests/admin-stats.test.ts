@@ -231,10 +231,13 @@ describe('the tab', () => {
   test('an opened challenge: places, points, the cup and who left', () => {
     const player = { username: 'u', host: false, cup: false, left: false, correct: 5 };
     const out = renderToStaticMarkup(React.createElement(RoomDetails, { room: {
-      id: 'x', name: 'غرفة', createdAt: ago(1), state: 'finished', mode: 'MIXED', category: '', questions: 10, together: true, isPrivate: false, players: 2, winner: 'أحمد',
+      id: 'x', name: 'غرفة', createdAt: ago(1), state: 'finished', mode: 'MIXED', category: '', questions: 10, together: true, isPrivate: false, players: 2, creator: 'منى', winner: 'أحمد',
+      shown: [{ source: 'static', questionId: 'ayah:2:5', quran: true, text: 'نص', answer: 'جواب', place: '', answered: 2, correct: 1 }],
+      reports: { players: [{ reason: 'cheating', note: null, status: 'new', at: ago(1), by: 'سعيد', about: 'أحمد' }], questions: [{ here: [{ reason: 'unclear', note: 'غامض', status: 'new', at: ago(1), by: 'أحمد' }], others: 3 }] },
+      reactions: [{ type: 'royal', emoji: '', name: 'أحمد', at: ago(1) }],
       ranking: [{ ...player, id: 1, name: 'أحمد', rank: 1, points: 30, cup: true }, { ...player, id: 2, name: 'سعيد', rank: null, points: 0, left: true }],
     } }));
-    for (const t of ['أحمد', '٣٠', 'كأس', 'انسحب', '٥ صحيحة من ١٠']) assert.ok(out.includes(t), t);
+    for (const t of ['أحمد', '٣٠', 'كأس', 'انسحب', '٥ صحيحة من ١٠', 'منى', 'سورة البقرة، آية 5', 'أصاب ١ من ٢', 'غش', 'السؤال غير واضح', 'غامض', 'بلاغات في أوقات أخرى: ٣', 'ما شاء الله تبارك الله', 'لم يصل إليها اللاعبون: ٩']) assert.ok(out.includes(t), t);
   });
   test('its own tab, shown with the reports permission, apart from the users', () => {
     const dash = readFileSync(new URL('../src/components/Admin/AdminDashboard.tsx', import.meta.url), 'utf8');
