@@ -754,10 +754,8 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
         const defaultName = (effectivePlayerName && String(effectivePlayerName).trim()) || 'متسابق جديد'
         const { data: newP } = await supabaseAdmin.from('players').insert({ name: defaultName, password: null }).select().single()
         player = newP
-      } else if (effectivePlayerName && String(effectivePlayerName).trim() && player.name !== String(effectivePlayerName).trim()) {
-        const { data: updatedP } = await supabaseAdmin.from('players').update({ name: String(effectivePlayerName).trim() }).eq('id', player.id).select().single()
-        player = updatedP || player
       }
+      // An existing player joins under the saved name: a name sent here never renames an account.
 
       const isHost = String(player.id) === String(room.player1Id)
 

@@ -403,3 +403,22 @@ describe('7) answers carry no stack and no device id', () => {
     for (const f of files) assert.doesNotMatch(read(`api/${f}`), /\.json\((?:[^()]|\([^()]*\))*\.stack/, f);
   });
 });
+
+// ---------------------------------------------------------------------------
+describe('8a) joining a room never renames an account', () => {
+  const now = () => new Date().toISOString();
+  beforeEach(() => {
+    db.rows('players').push({ id: 1, name: 'Host', username: 'host' }, { id: 2, name: 'Ali', username: 'ali', uniquePlayerId: 'MT-ALI' });
+    db.rows('rooms').push({ id: 'r1', code: 'ABC123', status: 'WAITING', player1Id: 1, isPrivate: false, maxPlayers: 999, playersProgress: {}, challengeIds: [], createdAt: now(), updatedAt: now() });
+  });
+  for (const player2Id of [2, 'MT-ALI', 'ali']) {
+    test(`named by ${player2Id} with another playerName: joins under the saved name`, async () => {
+      const { out } = await quiet(() => call(duel, { action: 'join', code: 'ABC123', player2Id, playerName: 'Hacked' }));
+      assert.equal(out.statusCode, 200);
+      assert.deepEqual(db.rows('players').map((p) => p.name), ['Host', 'Ali']);
+      const joined = db.rows('rooms')[0].playersProgress['2'];
+      assert.equal(joined?.name, 'Ali');
+      assert.ok(!JSON.stringify(out.body).includes('Hacked'));
+    });
+  }
+});
