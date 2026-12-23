@@ -127,12 +127,15 @@ describe('the city\'s sound system in the scene', () => {
     const kept = (list: any[], made: any) => { list.push(made); return made; };
     audio.ctx = {
       currentTime: 0,
+      sampleRate: 1000,
+      createBuffer: (_: number, length: number) => { const data = new Float32Array(length); return { getChannelData: () => data }; },
+      createBufferSource: () => node(),
       createGain: () => kept(gains, node({ gain: param() })),
       createBiquadFilter: () => kept(filters, node({ frequency: param(), Q: param() })),
     };
     audio.noiseSource = () => node();
     audio.ambience();
-    assert.deepEqual(filters.map((f) => f.type), ['lowpass', 'lowpass', 'bandpass', 'lowpass']);
+    assert.deepEqual(filters.map((f) => f.type), ['lowpass', 'lowpass', 'lowpass', 'lowpass', 'bandpass']);
     const loudest = (x: number, z: number) => {
       let most = 0;
       for (let i = 0; i < 1200; i++) {
@@ -140,25 +143,27 @@ describe('the city\'s sound system in the scene', () => {
         audio.update(0.1, { x, y: 1.6, z, yaw: 0 }, null, { id: 'street', shade: 0 });
         most = Math.max(most, gains[0].gain.value);
         assert.ok(filters.every((f) => f.frequency.value <= 520));
-        assert.equal(gains[1].gain.value, 0, 'no rush of air for one who walks');
+        assert.equal(gains[1].gain.value + gains[2].gain.value, 0, 'no rush of air for one who walks');
       }
       return most;
     };
     const tree = TREES.find((t: any) => t.mapped);
     const [open, inside, beside] = [loudest(25, 40), loudest(ROCK.east, -ROCK.north), loudest(tree.east + 3, -tree.north)];
     assert.ok(open > 0.05 && open < 0.1 && inside < 0.01 && beside > open * 1.2 && beside < open * 1.6);
-    assert.equal(gains.length, 2, 'nothing else is heard');
+    assert.equal(gains.length, 3, 'nothing else is heard');
 
     // A pigeon meets the air: louder with speed, silent again when it stops.
     const at = (speed: number) => {
       flying = speed;
       audio.ctx.currentTime += 0.016;
       audio.update(0.016, { x: 25, y: 30, z: 40, yaw: 0 }, null, { id: 'street', shade: 0 });
-      return gains[1].gain.value;
+      return [gains[1].gain.value, gains[2].gain.value];
     };
     const [slow, fast, stopped] = [at(0.4), at(1), at(0)];
-    assert.ok(slow > 0.03 && fast > slow * 2.5 && fast < 0.4 && stopped === 0, `${slow} ${fast} ${stopped}`);
-    assert.ok(headwind(1).pitch > headwind(0.3).pitch, 'and higher');
+    assert.ok(slow[0] > 0.03 && fast[0] > slow[0] * 2 && fast[0] < 0.4, `${slow} ${fast}`);
+    assert.deepEqual(stopped, [0, 0]);
+    assert.ok(slow[1] < slow[0] / 2 && fast[1] > slow[1] * 5, 'the whistle comes in late');
+    assert.ok(headwind(1, 0).pitch > headwind(0.3, 0).pitch, 'and climbs with the speed');
   });
 
   it('the breeze rises and dies down slowly and never stops at once', () => {

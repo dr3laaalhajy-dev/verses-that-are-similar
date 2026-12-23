@@ -16,8 +16,39 @@ export const besideTrees = (x, z) => Math.max(0, 1 - Math.min(...TREES.map((tree
 /** The breeze, 0.2 to 1: it takes several seconds to rise and to die down, never twice in the same way. */
 export const gust = (time) => 0.6 + 0.22 * Math.sin(time * 0.37) + 0.18 * Math.sin(time * 0.23 + 1.3);
 
-/** The air that a flying pigeon meets. speed: 0 to 1. Barely heard when slow, full when fast. */
-export const headwind = (speed) => ({ volume: 0.3 * speed ** 1.6, pitch: 260 + 620 * speed });
+/**
+ * The air that a flying pigeon meets: a soft low breeze and, far away in it, a thin whistle that comes in
+ * late and climbs a little with the speed. speed: 0 to 1. Volumes and pitches (Hz) of the two.
+ */
+export function headwind(speed, time) {
+  const swell = 0.75 + 0.17 * Math.sin(time * 0.9) + 0.08 * Math.sin(time * 2.1 + 1);
+  return {
+    breeze: LOUD * 0.48 * speed * swell,
+    low: 200 + 96 * speed,
+    whistle: LOUD * 0.55 * speed ** 2 * swell,
+    pitch: 340 + 170 * speed + 30 * Math.sin(time * 0.8),
+  };
+}
+const LOUD = 0.6;
+
+/** Eight seconds of noise that is softer the higher it is, as real wind; the city's own is harsh. */
+export function softNoise(ctx) {
+  const length = ctx.sampleRate * 8;
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let [a, b, c] = [0, 0, 0];
+  for (let i = 0; i < length; i++) {
+    const white = Math.random() * 2 - 1;
+    a = 0.99765 * a + white * 0.099;
+    b = 0.963 * b + white * 0.2965;
+    c = 0.57 * c + white * 1.0527;
+    data[i] = (a + b + c + white * 0.1848) * 0.2;
+  }
+  // The end runs into the beginning, so that no click is heard where it starts again.
+  const blend = 4000;
+  for (let i = 0; i < blend; i++) data[length - blend + i] += (data[i] - data[length - blend + i]) * (i / blend);
+  return buffer;
+}
 
 /** rush: how fast the visitor flies, 0 to 1. */
 export function sceneSounds(audio, rush = () => 0) {
@@ -45,22 +76,24 @@ export function sceneSounds(audio, rush = () => 0) {
     filters[1].connect(wind);
     source.start();
     air = { wind, filters };
-    // The same noise a second time, silent until one flies: its band rises with the speed.
-    const gain = ctx.createGain();
-    gain.gain.value = 0;
-    gain.connect(audio.environment);
-    const tones = ["bandpass", "lowpass"].map((type) => {
-      const filter = Object.assign(ctx.createBiquadFilter(), { type });
-      filter.frequency.value = 260;
-      filter.Q.value = 0.4;
-      return filter;
-    });
-    const stream = audio.noiseSource();
-    stream.connect(tones[0]);
-    tones[0].connect(tones[1]);
-    tones[1].connect(gain);
-    stream.start();
-    flight = { gain, tones };
+    // Two more streams, silent until one flies.
+    const noise = softNoise(ctx);
+    const stream = (type, count, q) => {
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      gain.connect(audio.environment);
+      const passes = Array.from({ length: count }, () => {
+        const filter = Object.assign(ctx.createBiquadFilter(), { type });
+        filter.frequency.value = 300;
+        filter.Q.value = q;
+        return filter;
+      });
+      const from = Object.assign(ctx.createBufferSource(), { buffer: noise, loop: true });
+      [from, ...passes, gain].reduce((one, other) => (one.connect(other), other));
+      from.start(0, Math.random() * 5);
+      return { gain: gain.gain, passes };
+    };
+    flight = { breeze: stream("lowpass", 2, 0.4), whistle: stream("bandpass", 1, 9) };
   };
   audio.update = (seconds, visitor, view, place) => {
     if (!audio.ctx || audio.paused) return;
@@ -70,12 +103,11 @@ export function sceneSounds(audio, rush = () => 0) {
     audio.hallVerb.gain.setTargetAtTime(INDOORS.has(place.id) ? 0.461 : 0.024, currentTime, 0.38);
     audio.roomVerb.gain.setTargetAtTime(place.id === "cave" ? 0.375 : 0.115, currentTime, 0.311);
     if (flight) {
-      const { volume, pitch } = headwind(rush());
-      // Small uneven pushes, as air has; it follows the speed within a fraction of a second.
-      const push = 1 + 0.12 * Math.sin(currentTime * 2.3) + 0.08 * Math.sin(currentTime * 5.1 + 1);
-      flight.gain.gain.setTargetAtTime(volume * push, currentTime, 0.18);
-      flight.tones[0].frequency.setTargetAtTime(pitch, currentTime, 0.25);
-      flight.tones[1].frequency.setTargetAtTime(pitch * 1.8, currentTime, 0.25);
+      const now = headwind(rush(), currentTime);
+      flight.breeze.gain.setTargetAtTime(now.breeze, currentTime, 0.4);
+      flight.whistle.gain.setTargetAtTime(now.whistle, currentTime, 0.4);
+      for (const { frequency } of flight.breeze.passes) frequency.setTargetAtTime(now.low, currentTime, 0.4);
+      flight.whistle.passes[0].frequency.setTargetAtTime(now.pitch, currentTime, 0.4);
     }
     if (!air || currentTime < next) return;
     next = currentTime + 0.2;
