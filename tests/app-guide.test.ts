@@ -14,6 +14,7 @@ import { ACCOUNT_GUIDE } from '../src/content/guide/account.ts';
 import { FRIENDS_GUIDE } from '../src/content/guide/friends.ts';
 import { GOOGLE_PLAY_GUIDE } from '../src/content/guide/googlePlay.ts';
 import { AVATAR_COUNT } from '../api/_lib/avatars.ts';
+import { challengesGuide } from '../src/content/guide/challenges.ts';
 import { CITY_GUIDE } from '../src/content/guide/city.ts';
 import { DAILY_GUIDE } from '../src/content/guide/daily.ts';
 import { READING_GUIDE } from '../src/content/guide/reading.ts';
@@ -394,11 +395,19 @@ describe('entry points', () => {
     assert.match(view, /<SettingsSubPage page="certificates"[\s\S]{0,60}? bare>\s*\{\/\*[^*]*\*\/\}\s*<AchievementsMilestoneTracker/);
   });
 
-  test('challenges page: a "دليل" button listing what is on it, without what the founder hid; leaderboard: its topic', () => {
+  test('challenges page: one topic of its own, like the library, without what the founder hid; leaderboard: its topic', () => {
     const hub = read('src/pages/ChallengesHubPage.tsx');
-    const button = hub.match(/<HubHeader[\s\S]{0,300}<GuideButton\s+topicIds=\{\[([\s\S]*?)\]\}\s*\/>\s*<\/HubHeader>/);
-    assert.ok(button);
-    assert.match(button[1], /'solo',\s*\.\.\.\(systemSettings\.hideGroupChallenge \? \[\] : \['group'\]\),\s*\.\.\.\(systemSettings\.hideCity \? \[\] : \['city'\]\)/);
+    assert.ok(hub.includes('<GuideButton topic={challengesGuide({ group: !systemSettings.hideGroupChallenge, city: !systemSettings.hideCity })} />'));
+    const all = challengesGuide({ group: true, city: true });
+    assert.equal(all.title, 'التحديات');
+    const ids = all.sections.map((s) => s.id);
+    assert.equal(new Set(ids).size, ids.length);
+    assert.deepEqual(ids, ['group', ...CITY_GUIDE.sections.map((s) => s.id), ...SOLO_GUIDE.sections.map((s) => s.id)]);
+    const bare = challengesGuide({ group: false, city: false });
+    assert.deepEqual(bare.sections, SOLO_GUIDE.sections);
+    assert.doesNotMatch(bare.subtitle, /الجماعي|التجوال/);
+    assert.ok(!GUIDE_TOPICS.some((topic) => topic.id === all.id), 'the full guide lists its parts');
+    assert.match(read('src/pages/GroupCreatePage.tsx'), /<GroupGuideButton \/>/);
     const board = read('src/pages/LeaderboardPage.tsx');
     assert.match(board, /لوحة المتصدرين[\s\S]{0,400}<GuideButton topicId="points" \/>/);
   });

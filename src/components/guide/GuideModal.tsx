@@ -87,6 +87,8 @@ interface GuideModalProps {
   onClose: () => void;
   /** Open this topic directly; without it the full guide opens on the topics list. */
   topicId?: string;
+  /** Or this one, made for one page and not listed in the full guide. */
+  topic?: GuideTopic;
   /** Full guide only: list just these topics (e.g. the visitor's guide). Default: all. */
   topicIds?: readonly string[];
 }
@@ -145,8 +147,8 @@ const TopicSections: React.FC<{ topic: GuideTopic }> = ({ topic }) => {
   );
 };
 
-export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, topicId, topicIds }) => {
-  const fixedTopic = findGuideTopic(topicId);
+export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, topicId, topic: ownTopic, topicIds }) => {
+  const fixedTopic = ownTopic ?? findGuideTopic(topicId);
   const listedTopics = topicIds ? GUIDE_TOPICS.filter((t) => topicIds.includes(t.id)) : GUIDE_TOPICS;
   // Full guide: the topic chosen from the list (null = the list).
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -279,10 +281,10 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, topicId
   );
 };
 
-/** Small "دليل" button that opens one topic, a list of some (topicIds), or the full guide without either. */
-export const GuideButton: React.FC<{ topicId?: string; topicIds?: readonly string[]; className?: string; text?: string }> = ({ topicId, topicIds, className = '', text = 'دليل' }) => {
+/** Small "دليل" button that opens one topic (or the full guide without one). */
+export const GuideButton: React.FC<{ topicId?: string; topic?: GuideTopic; className?: string; text?: string }> = ({ topicId, topic, className = '', text = 'دليل' }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const label = findGuideTopic(topicId)?.title ?? APP_GUIDE_TITLE;
+  const label = (topic ?? findGuideTopic(topicId))?.title ?? APP_GUIDE_TITLE;
   return (
     <>
       <button
@@ -294,7 +296,7 @@ export const GuideButton: React.FC<{ topicId?: string; topicIds?: readonly strin
         <CircleHelp className="w-4 h-4" />
         <span>{text}</span>
       </button>
-      <GuideModal isOpen={isOpen} onClose={() => setIsOpen(false)} topicId={topicId} topicIds={topicIds} />
+      <GuideModal isOpen={isOpen} onClose={() => setIsOpen(false)} topicId={topicId} topic={topic} />
     </>
   );
 };

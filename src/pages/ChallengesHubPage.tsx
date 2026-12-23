@@ -5,6 +5,7 @@ import { View } from '../types/challenges';
 import { useApp } from '../contexts/AppContext';
 import { router } from '../services/router';
 import { GuideButton } from '../components/guide/GuideModal';
+import { challengesGuide } from '../content/guide/challenges';
 import { getSpeedQuestionDuration } from '../utils/challengeHelpers';
 
 import { HubScreen, HubHeader, HubGroupLabel, HubGroup, HubRow, HubBadge } from '../components/hub/HubList';
@@ -131,13 +132,7 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
           title="التحديات الإسلامية"
           sub="مسابقات قرآنية وثقافية لتثبيت الحفظ والمنافسة الشريفة"
         >
-          <GuideButton
-            topicIds={[
-              'solo',
-              ...(systemSettings.hideGroupChallenge ? [] : ['group']),
-              ...(systemSettings.hideCity ? [] : ['city']),
-            ]}
-          />
+          <GuideButton topic={challengesGuide({ group: !systemSettings.hideGroupChallenge, city: !systemSettings.hideCity })} />
         </HubHeader>
 
         {/* 1. يوجد تحدٍ جماعي قيد التشغيل: العودة للتحدي */}
