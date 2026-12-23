@@ -1,5 +1,6 @@
 /**
- * Chat between friends (SQL: supabase/hotfix/34-chat-tables.sql, 35-chat-functions.sql, 36-chat-switch.sql).
+ * Chat between friends (SQL: supabase/hotfix/34-chat-tables.sql, 35-chat-functions.sql, 36-chat-switch.sql,
+ * 38-chat-block.sql).
  * Served by api/friends.ts (no new top-level function):
  *   GET  chat-list                                          my conversations: last message, unread
  *   GET  chat-messages  conversationId, before?             one page of messages, oldest first
@@ -8,6 +9,10 @@
  *   POST chat-delete-for-me       { conversationId, seq }   hides one message, for me only
  *   POST chat-delete-conversation { conversationId }        empties the conversation, for me only
  *   POST chat-report    { conversationId, seq, reason, note? }   one message of the other, to the admins
+ *   POST chat-block     { friendId, blocked }               stops the chat with a friend; the friendship stays
+ *
+ * Who is blocked, in the chat or from the profile, is never told: their messages are saved for them alone
+ * (silent_blocked) and answered like any other, with one tick for ever. Only who blocked is told to unblock.
  *
  * Refused while the switch (system_settings row 12) is hidden. Always with the player's session
  * (requirePlayer), whatever playerTokenMode says: no field of the request names the acting player.
@@ -30,6 +35,7 @@ export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
   'chat-delete-for-me',
   'chat-delete-conversation',
   'chat-report',
+  'chat-block',
 ]);
 
 /** Rows 1 to 11 of system_settings are taken by other features. */
@@ -49,7 +55,9 @@ export const CHAT_MSG = {
   badRequest: 'طلب غير صالح',
   empty: 'اكتب رسالة أولاً',
   tooLong: `الرسالة يجب ألا تزيد على ${CHAT_BODY_MAX} حرف`,
-  /** Not friends and blocked: the same answer, which says nothing about a block. */
+  /** Only for the player who blocked: it is their own block. */
+  blockedByMe: 'ألغِ الحظر لتتمكن من المراسلة',
+  /** Says nothing about a block. */
   notAllowed: 'لا يمكن إرسال الرسالة إلى هذا اللاعب',
   rate: 'أرسلت رسائل كثيرة، انتظر قليلاً ثم حاول مرة أخرى',
   failed: 'تعذر تنفيذ الطلب، حاول مرة أخرى',
@@ -135,6 +143,12 @@ const shownMessage = (row: any, me: number) => ({
   createdAt: row.created_at,
 });
 
+/** Every message of mine says whether it arrived; a silent one never did, wherever the pointer went since. */
+const withDelivered = (row: any, me: number, otherDeliveredSeq: number) => ({
+  ...shownMessage(row, me),
+  ...(Number(row.sender_id) === me ? { delivered: !row.silent_blocked && Number(row.seq) <= otherDeliveredSeq } : {}),
+});
+
 export async function handleChatAction(action: string, req: VercelRequest, res: VercelResponse) {
   const isRead = action === 'chat-list' || action === 'chat-messages';
   if (req.method !== (isRead ? 'GET' : 'POST')) return res.status(405).json({ error: 'Method not allowed' });
@@ -148,6 +162,7 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
   try {
     if (action === 'chat-list') return await listConversations(me, res);
     if (action === 'chat-send') return await sendMessage(me, req.body, res);
+    if (action === 'chat-block') return await setBlock(me, req.body, res);
 
     const input: any = isRead ? req.query : req.body;
     const conversationId = positive(input?.conversationId);
@@ -165,11 +180,39 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
   }
 }
 
+/** The players this player blocked in the chat. None before SQL 38: the column is not there yet. */
+async function blockedInChat(me: number): Promise<number[]> {
+  const { data, error } = await supabaseAdmin
+    .from('chat_members').select('conversation_id').eq('player_id', me).eq('chat_blocked', true);
+  if (error?.code === '42703') return [];
+  if (error) throw new Error(String(error.code || 'db'));
+  if (!data?.length) return [];
+  const others = await must<any[]>(
+    supabaseAdmin.from('chat_members').select('player_id').in('conversation_id', data.map((r: any) => r.conversation_id)).neq('player_id', me)
+  );
+  return others.map((r) => Number(r.player_id));
+}
+
+async function setBlock(me: number, body: any, res: VercelResponse) {
+  const friendId = positive(body?.friendId);
+  if (!friendId || friendId > MAX_PLAYER_ID || friendId === me || typeof body?.blocked !== 'boolean') {
+    return res.status(400).json({ error: CHAT_MSG.badRequest });
+  }
+  const result = await must<any>(
+    supabaseAdmin.rpc('chat_set_block', { p_player: me, p_other: friendId, p_blocked: body.blocked })
+  );
+  if (result !== 'ok') return res.status(404).json({ error: CHAT_MSG.notFound });
+  return res.status(200).json({ success: true, blocked: body.blocked });
+}
+
 async function listConversations(me: number, res: VercelResponse) {
+  const blockedIds = await blockedInChat(me);
+  // Mine alone, and also of a conversation with nothing to list
+  const blocks = blockedIds.length ? { blockedIds } : {};
   const rows = (await must<any[]>(
     supabaseAdmin.rpc('chat_list', { p_player: me, p_since: readableSince(), p_limit: CHAT_LIST_LIMIT })
   )) || [];
-  if (rows.length === 0) return res.status(200).json({ conversations: [] });
+  if (rows.length === 0) return res.status(200).json({ conversations: [], ...blocks });
 
   const otherIds = rows.map((r) => Number(r.other_id));
   const [players, hiders, leaving] = await Promise.all([
@@ -198,11 +241,14 @@ async function listConversations(me: number, res: VercelResponse) {
       otherReadSeq: receipts ? Number(r.other_read_seq) : null,
     }];
   });
-  return res.status(200).json({ conversations });
+  return res.status(200).json({ conversations, ...blocks });
 }
 
-/** Only to show or hide the writing box: chat_send checks the friendship and the block itself. */
-async function areFriends(me: number, other: number): Promise<boolean> {
+/**
+ * Only to show or hide the writing box: chat_send checks everything itself. Friends; or the other one
+ * blocked me from the profile, which ended the friendship: I go on writing and am not told.
+ */
+async function canWrite(me: number, other: number): Promise<boolean> {
   if (!other) return false;
   const rows = await must<any[]>(
     supabaseAdmin
@@ -212,7 +258,15 @@ async function areFriends(me: number, other: number): Promise<boolean> {
       .or(`and(user_id.eq.${me},friend_id.eq.${other}),and(user_id.eq.${other},friend_id.eq.${me})`)
       .limit(1)
   );
-  return (rows || []).length > 0;
+  if ((rows || []).length > 0) return true;
+  const blocks = await must<any[]>(
+    supabaseAdmin
+      .from('player_blocks')
+      .select('blocker_id')
+      .or(`and(blocker_id.eq.${me},blocked_id.eq.${other}),and(blocker_id.eq.${other},blocked_id.eq.${me})`)
+  );
+  // With a block of mine too: no, as for any block of mine
+  return blocks.length > 0 && blocks.every((b) => Number(b.blocker_id) === other);
 }
 
 async function readMessages(me: number, mine: any, conversationId: number, beforeValue: unknown, res: VercelResponse) {
@@ -221,7 +275,7 @@ async function readMessages(me: number, mine: any, conversationId: number, befor
 
   let query = supabaseAdmin
     .from('chat_messages')
-    .select('seq, sender_id, body, created_at')
+    .select('*') // silent_blocked is there only after SQL 38
     .eq('conversation_id', conversationId)
     .gt('seq', Number(mine.cleared_seq) || 0)
     .gte('created_at', readableSince())
@@ -237,19 +291,20 @@ async function readMessages(me: number, mine: any, conversationId: number, befor
   const newest = Number(page[0]?.seq) || 0;
   const [hiders, canSend] = await Promise.all([
     readReceiptHiders([me, Number(other?.player_id) || me]),
-    areFriends(me, Number(other?.player_id)),
+    canWrite(me, Number(other?.player_id)),
     newest > Number(mine.delivered_seq) ? advance('delivered_seq', conversationId, me, newest) : null,
   ]);
   const receipts = hiders.size === 0;
+  const otherDeliveredSeq = Number(other?.delivered_seq) || 0;
 
   return res.status(200).json({
     conversationId,
-    messages: page.reverse().map((row) => shownMessage(row, me)),
+    messages: page.reverse().map((row) => withDelivered(row, me, otherDeliveredSeq)),
     hasMore: (found || []).length > CHAT_PAGE_SIZE,
     myReadSeq: Number(mine.read_seq) || 0,
-    otherDeliveredSeq: Number(other?.delivered_seq) || 0,
+    otherDeliveredSeq,
     otherReadSeq: receipts ? Number(other?.read_seq) || 0 : null,
-    // false: the friendship ended, or a block ended it (the answer does not say which)
+    // false: the friendship ended
     canSend,
   });
 }
@@ -268,7 +323,8 @@ async function sendMessage(me: number, body: any, res: VercelResponse) {
   const notAllowed = () => res.status(403).json({ code: 'CHAT_NOT_ALLOWED', error: CHAT_MSG.notAllowed });
   if ((await getPendingDeletionPlayerIds(supabaseAdmin)).has(friendId)) return notAllowed();
 
-  // Friendship, block, rate and repeat are checked there, in one transaction with the saving.
+  // Friendship, block, rate and repeat are checked there, in one transaction with the saving. It does not
+  // tell that a message was saved silently, so nothing below can.
   const result = await must<any>(
     supabaseAdmin.rpc('chat_send', { p_sender: me, p_recipient: friendId, p_client_id: clientId, p_body: text })
   );
@@ -279,12 +335,14 @@ async function sendMessage(me: number, body: any, res: VercelResponse) {
       const warning = await warnAboutWords(me, friendId, text, result.status === 'sent');
       return res.status(200).json({
         conversationId: Number(result.conversation_id),
-        message: shownMessage({ ...result, sender_id: me }, me),
+        message: withDelivered({ ...result, sender_id: me }, me, 0),
         duplicate: result.status === 'duplicate',
         ...(warning ? { warning } : {}),
       });
     }
-    case 'blocked':
+    case 'blocked_by_me':
+      return res.status(403).json({ code: 'CHAT_BLOCKED_BY_ME', error: CHAT_MSG.blockedByMe });
+    case 'blocked': // before SQL 38
     case 'not_friends':
       return notAllowed();
     case 'rate_limited':
@@ -346,14 +404,17 @@ async function deleteForMe(me: number, mine: any, conversationId: number, seqVal
   const message = await must<any>(
     supabaseAdmin
       .from('chat_messages')
-      .select('sender_id')
+      .select('*')
       .eq('conversation_id', conversationId)
       .eq('seq', seq)
       .gt('seq', Number(mine.cleared_seq) || 0)
       .gte('created_at', readableSince())
       .maybeSingle()
   );
-  if (!message) return res.status(404).json({ error: CHAT_MSG.messageNotFound });
+  // A silent message of the other: the same answer as one that does not exist
+  if (!message || (message.silent_blocked && Number(message.sender_id) !== me)) {
+    return res.status(404).json({ error: CHAT_MSG.messageNotFound });
+  }
   const column = Number(message.sender_id) === me ? 'hidden_for_sender' : 'hidden_for_recipient';
   await must(
     supabaseAdmin.from('chat_messages').update({ [column]: true }).eq('conversation_id', conversationId).eq('seq', seq)
