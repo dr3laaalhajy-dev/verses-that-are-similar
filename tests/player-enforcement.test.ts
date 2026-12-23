@@ -401,11 +401,61 @@ describe('friends', () => {
     assert.equal(r.statusCode, 200);
   });
 
-  test('switch off: old behaviour (remove-friend by body viewerId, no token)', async () => {
+  // Friendship changes always act as the token's player, whatever the switch says.
+  for (const mode of ['off', 'warn'] as const) {
+    const changes = ['send-request', 'respond-request', 'remove-friend'];
+    const snapshot = () => structuredClone(db.rows('friendships'));
+
+    test(`${mode}: without a token nothing changes, and the app is not told to sign out`, async () => {
+      setTokenMode(mode);
+      const before = snapshot();
+      for (const action of changes) {
+        const r = await fr(cases[action]);
+        assert.deepEqual([r.statusCode, r.body.code, r.body.tokenRequired], [401, 'FRIENDS_AUTH_REQUIRED', undefined], action);
+        assert.match(r.body.error, /سجّل الدخول/);
+      }
+      assert.deepEqual(snapshot(), before);
+    });
+    test(`${mode}: accepting, sending or removing in another player's name: 403, nothing changes`, async () => {
+      setTokenMode(mode);
+      const before = snapshot();
+      for (const action of changes) for (const claim of [1, 'alice', '@alice']) {
+        const body = { ...cases[action].body, [action === 'send-request' ? 'requesterId' : 'viewerId']: claim };
+        const r = await fr({ body }, await tokenFor(2)); // Bob sent request 12 to Alice and "accepts" it as her
+        assert.deepEqual([r.statusCode, r.body.code], [403, 'FORBIDDEN'], `${action} ${claim}`);
+      }
+      const byId = await fr({ body: { action: 'respond-request', friendshipId: 12, response: 'ACCEPT' } }, await tokenFor(2));
+      assert.equal(byId.statusCode, 404, 'the sender cannot accept their own request');
+      assert.deepEqual(snapshot(), before);
+    });
+    test(`${mode}: the usual way works: send, accept, decline, cancel, remove`, async () => {
+      setTokenMode(mode);
+      const accept = await fr(cases['respond-request'], await tokenFor(1));
+      assert.deepEqual([accept.statusCode, db.rows('friendships').find((f) => f.id === 12)?.status], [200, 'ACCEPTED']);
+      assert.equal((await fr(cases['remove-friend'], await tokenFor(1))).statusCode, 200);
+      assert.equal(db.rows('friendships').some((f) => f.id === 11), false);
+      const pending = () => db.rows('friendships').find((f) => String(f.user_id) === '1' && String(f.friend_id) === '3');
+      assert.equal((await fr(cases['send-request'], await tokenFor(1))).body.status, 'PENDING_SENT');
+      assert.equal(pending()?.status, 'PENDING');
+      const decline = { body: { action: 'respond-request', viewerId: 3, requesterId: 1, response: 'DECLINE' } };
+      assert.equal((await fr(decline, await tokenFor(3))).body.status, 'DECLINED');
+      assert.equal(pending(), undefined);
+      await fr(cases['send-request'], await tokenFor(1));
+      assert.equal((await fr(cases['remove-friend'], await tokenFor(1))).statusCode, 200, 'cancelled by its sender');
+      assert.equal(pending(), undefined);
+    });
+    test(`${mode}: an old name kept on the device, or no name: the token's player`, async () => {
+      setTokenMode(mode);
+      for (const viewerId of ['a name nobody has', undefined]) {
+        db.rows('friendships').find((f) => f.id === 12)!.status = 'PENDING';
+        const r = await fr({ body: { ...cases['respond-request'].body, viewerId } }, await tokenFor(1));
+        assert.deepEqual([r.statusCode, db.rows('friendships').find((f) => f.id === 12)?.status], [200, 'ACCEPTED']);
+      }
+    });
+  }
+  test('switch off: the list is still read as before, without a token', async () => {
     switchOff();
-    const r = await fr(cases['remove-friend']);
-    assert.equal(r.statusCode, 200);
-    assert.equal(db.rows('friendships').some((f) => f.id === 11), false);
+    assert.equal((await fr(cases.list)).statusCode, 200);
   });
 
   test('public: search and profile need no token', async () => {

@@ -3,7 +3,8 @@ import { handleCors } from './_lib/cors.js';
 import { getOrGenerateUniquePlayerId } from './_lib/uniquePlayerId.js';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
 import { isUsableLookupValue, escapeLikePattern, searchContains } from './_lib/playerSecurity.js';
-import { enforcePlayerActor, getActingPlayer, rejectUnlistedAction, type ActorSpec } from './_lib/playerAuth.js';
+import { FORBIDDEN_BODY, enforcePlayerActor, getActingPlayer, identifierMatchesPlayer, isEmptyClaim, rejectUnlistedAction, type ActorSpec } from './_lib/playerAuth.js';
+import { extractBearerToken, requirePlayer } from './_lib/playerSession.js';
 import { badgeStreak, selectWithStreakColumns, withShownStreak } from './_lib/playerStreak.js';
 import { attachAvatarIds } from './_lib/playerAvatar.js';
 import { isValidAvatarId } from './_lib/avatars.js';
@@ -31,6 +32,17 @@ export const ACTOR_SPECS: Record<string, ActorSpec> = {
 // Actions that need no player token. Anything not here and not in ACTOR_SPECS is refused when
 // playerTokenMode is `enforce` (default deny).
 export const PUBLIC_ACTIONS: ReadonlySet<string> = new Set(['search', 'profile']);
+
+/**
+ * Friendship changes and the field that names the acting player. Whatever playerTokenMode says, that
+ * player is the token's: an id in the body is only a claim, and could accept a friendship for another.
+ */
+const FRIENDSHIP_CHANGES: Record<string, string> = {
+  'send-request': 'requesterId',
+  'respond-request': 'viewerId',
+  'remove-friend': 'viewerId',
+};
+const FRIENDS_AUTH_MESSAGE = 'سجّل الدخول من جديد أو حدّث التطبيق لإدارة أصدقائك';
 
 // Surah metadata lookup helper for Quran page (1-604)
 const SURAH_PAGES: Array<{ number: number; name: string; startPage: number; endPage: number }> = [
@@ -209,6 +221,31 @@ async function resolvePlayer(identifier?: string | number): Promise<any | null> 
   return null;
 }
 
+/**
+ * Puts the token's player in the body's acting field. False: the refusal was sent. Without a token the
+ * answer is a message only (no tokenRequired): the app does not sign the player out for it.
+ */
+async function actAsTokenPlayer(req: VercelRequest, res: VercelResponse, field: string): Promise<boolean> {
+  if (!extractBearerToken(req)) {
+    res.status(401).json({ code: 'FRIENDS_AUTH_REQUIRED', error: FRIENDS_AUTH_MESSAGE });
+    return false;
+  }
+  const session = await requirePlayer(req, res);
+  if (!session) return false;
+  const claim = req.body?.[field];
+  if (!isEmptyClaim(claim) && String(claim).trim() !== String(session.playerId)) {
+    const me = await resolvePlayer(session.playerId);
+    // A name nobody has today is this player's old one, kept on the device: not a refusal.
+    const claimed = identifierMatchesPlayer(claim, me) ? me : await resolvePlayer(claim);
+    if (claimed && Number(claimed.id) !== session.playerId) {
+      res.status(403).json({ ...FORBIDDEN_BODY, error: FRIENDS_AUTH_MESSAGE });
+      return false;
+    }
+  }
+  req.body = { ...(req.body || {}), [field]: session.playerId };
+  return true;
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (handleCors(req, res)) return;
 
@@ -226,6 +263,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (Object.prototype.hasOwnProperty.call(ACTOR_SPECS, action)) {
     const gate = await enforcePlayerActor(req, res, ACTOR_SPECS[action]);
     if (!gate) return;
+    const field = FRIENDSHIP_CHANGES[action];
+    if (field && !gate.enforced && !(await actAsTokenPlayer(req, res, field))) return;
   }
 
   try {
