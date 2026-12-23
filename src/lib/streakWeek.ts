@@ -38,12 +38,7 @@ export function streakLabel(n: number): string {
   return n >= 3 && n <= 10 ? `${n} أيام متتالية` : `${n} يوماً متتالياً`;
 }
 
-/** The short count on the home button: "12 يوماً". */
-export function daysLabel(n: number): string {
-  if (n === 1) return 'يوم واحد';
-  if (n === 2) return 'يومان';
-  return n >= 3 && n <= 10 ? `${n} أيام` : `${n} يوماً`;
-}
+export { daysLabel } from '../../api/_lib/streakDay';
 
 /** lit: done today. fading: not yet today. broken: can be restored. out: over. */
 export type FlameState = 'lit' | 'fading' | 'broken' | 'out';

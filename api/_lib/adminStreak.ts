@@ -4,12 +4,15 @@
  *   GET  ?streakOf=<player id>                            what the edit window shows
  *   POST { subAction: 'restore-streak', id, streak }      a gift from the admin
  * The gift costs no points and has no time limit, unlike the player's own restore (streakRestore.ts).
+ * The player is told in the app's notifications (streakGift.ts).
  * The number is the admin's choice, above the current streak and never above the best one.
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
 import { badgeStreak, isMissingStreakColumn } from './playerStreak.js';
+import { notifyInApp } from './inAppNotification.js';
+import { STREAK_GIFT_TARGET_URL, streakGiftCopy } from './streakGift.js';
 import { addDays, effectiveStreak, normalizeStreakDay, streakDayOf } from './streakDay.js';
 
 const COLUMNS = 'id, name, username, streak, lastStreakDay, bestStreak';
@@ -89,5 +92,6 @@ export async function handleAdminStreakRestore(req: VercelRequest, res: VercelRe
       username: row.username,
     },
   });
-  return res.status(200).json({ success: true, message: `أصبح ستريك ${label} ${wanted}`, streak: adminStreakView(saved, today) });
+  const told = await notifyInApp(row.id, streakGiftCopy(wanted), STREAK_GIFT_TARGET_URL);
+  return res.status(200).json({ success: true, message: `أصبح ستريك ${label} ${wanted}${told ? '، ووصله تنبيه بالهدية' : ''}`, streak: adminStreakView(saved, today) });
 }

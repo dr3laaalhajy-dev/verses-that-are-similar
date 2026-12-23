@@ -6,6 +6,7 @@ import cronFridayHandler from './_lib/cronFriday.js';
 import cronAdhkarHandler from './_lib/cronAdhkar.js';
 import cronOccasionsHandler from './_lib/cronOccasions.js';
 import cronStreakHandler from './_lib/cronStreak.js';
+import { handleLostStreaksCron } from './_lib/lostStreaks.js';
 import {
   getBroadcastReadSetForPlayer,
   markNotificationIdsReadForPlayer,
@@ -141,6 +142,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     if (job === 'streak' || job === 'cron-streak') {
       return await cronStreakHandler(req, res);
+    }
+    if (job === 'streak-lost') {
+      return await handleLostStreaksCron(req, res);
     }
     if (job === 'cleanup-deleted' || job === 'cron-cleanup-deleted') {
       if (req.method !== 'GET' && req.method !== 'POST') {

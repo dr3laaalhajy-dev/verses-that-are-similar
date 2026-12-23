@@ -52,6 +52,7 @@ import { handleAdminStats } from './_lib/adminStats.js';
 import { handleAdminStatsDetails } from './_lib/adminStatsDetails.js';
 import { handleAdminStatsRoom, handleAdminStatsRooms } from './_lib/adminStatsRooms.js';
 import { handleAdminStreakRestore, handleAdminStreakView } from './_lib/adminStreak.js';
+import { handleLostStreaks } from './_lib/lostStreaks.js';
 
 /** Every action of this endpoint (stage 6). Anything else answers 404. */
 export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
@@ -806,6 +807,7 @@ async function handleChangePin(req: VercelRequest, res: VercelResponse) {
 async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
   if (req.method === 'GET') {
     if (req.query.streakOf) return handleAdminStreakView(req, res);
+    if (req.query.lostStreaks) return handleLostStreaks(res);
     const search = String(req.query.search || '').trim();
     const isMissingScoreCol = (err: any) => {
       if (!err) return false;

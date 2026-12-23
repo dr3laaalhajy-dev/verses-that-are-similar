@@ -25,6 +25,10 @@
       "schedule": "0 19 * * *"
     },
     {
+      "path": "/api/notifications?job=streak-lost",
+      "schedule": "0 5 * * *"
+    },
+    {
       "path": "/api/notifications?job=cleanup-deleted",
       "schedule": "0 2 * * *"
     }

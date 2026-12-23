@@ -154,3 +154,10 @@ export function msUntilStreakLost(streak: unknown, lastDay: unknown, nowMs: numb
 export function bestStreakOf(bestStreak: unknown, streak: unknown): number {
   return Math.max(cleanStreak(bestStreak), cleanStreak(streak));
 }
+
+/** The number of days in words: "12 يوماً". */
+export function daysLabel(n: number): string {
+  if (n === 1) return 'يوم واحد';
+  if (n === 2) return 'يومان';
+  return n >= 3 && n <= 10 ? `${n} أيام` : `${n} يوماً`;
+}
