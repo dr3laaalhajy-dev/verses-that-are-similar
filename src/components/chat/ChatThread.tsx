@@ -1,0 +1,219 @@
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, ChevronDown, Copy, Loader2, MoreVertical, RotateCw, Trash2 } from 'lucide-react';
+import { toast } from '../../contexts/AppContext';
+import { appConfirm } from '../../lib/appDialog';
+import { copyTextToClipboard } from '../../lib/userPreferences';
+import { chatStore, messageStatus, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
+import { PlayerAvatar } from '../common/PlayerAvatar';
+import { ChatMenu, type MenuItem, type MenuPoint } from './ChatMenu';
+import { EmptyChat, RetryButton, confirmDeleteConversation } from './ChatList';
+import { Composer } from './Composer';
+import { MessageBubble, type BubbleStatus } from './MessageBubble';
+import { countLabel, dayKey, dayLabel, timeLabel } from './chatFormat';
+
+/** This close to the end counts as reading it. */
+const NEAR_END = 80;
+const NEAR_TOP = 160;
+const JOIN_MS = 5 * 60_000;
+
+interface Item { id: string; seq: number | null; mine: boolean; body: string; createdAt: string; status?: BubbleStatus; error?: string }
+
+interface Props {
+  thread: ChatThreadState;
+  outgoing: OutgoingMessage[];
+  /** Phone: back to the list. */
+  onBack: () => void;
+}
+
+/** Give it key={friendId}. */
+export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
+  const { player, messages, hasMore, loadingOlder, otherDeliveredSeq, otherReadSeq } = thread;
+  const friendId = player.id;
+  const [menu, setMenu] = useState<{ item: Item | null; at: MenuPoint } | null>(null);
+  const [atEnd, setAtEnd] = useState(true);
+  /** The last message seen at the end: newer ones of the friend are counted on the button. */
+  const [seenSeq, setSeenSeq] = useState(0);
+
+  const scroller = useRef<HTMLDivElement>(null);
+  const atEndRef = useRef(true);
+  const before = useRef<{ first: number; height: number }>({ first: 0, height: 0 });
+
+  const items = useMemo<Item[]>(() => [
+    ...messages.map((m) => ({
+      id: String(m.seq), seq: m.seq, mine: m.mine, body: m.body, createdAt: m.createdAt,
+      status: m.mine ? messageStatus(m.seq, otherDeliveredSeq, otherReadSeq) : undefined,
+    })),
+    ...outgoing.map((m) => ({ id: m.clientId, seq: null, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error })),
+  ], [messages, outgoing, otherDeliveredSeq, otherReadSeq]);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+
+  const lastSeq = messages.length ? messages[messages.length - 1].seq : 0;
+  const newCount = atEnd ? 0 : messages.filter((m) => !m.mine && m.seq > seenSeq).length;
+
+  const toEnd = useCallback((smooth = false) => {
+    const el = scroller.current;
+    if (!el) return;
+    atEndRef.current = true;
+    setAtEnd(true);
+    if (smooth && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    else el.scrollTop = el.scrollHeight;
+  }, []);
+
+  const onScroll = () => {
+    const el = scroller.current!;
+    const end = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END;
+    if (end !== atEndRef.current) { atEndRef.current = end; setAtEnd(end); }
+    if (el.scrollTop < NEAR_TOP) void chatStore.loadOlder(friendId);
+  };
+
+  // Older messages above: what is being read stays where it is. New ones below: followed only from the end.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const first = messages[0]?.seq ?? 0;
+    if (atEndRef.current) el.scrollTop = el.scrollHeight;
+    else if (first < before.current.first) el.scrollTop += el.scrollHeight - before.current.height;
+    before.current = { first, height: el.scrollHeight };
+  }, [items, messages, loadingOlder, hasMore]);
+
+  // The keyboard opened, or the field grew: the end stays in view.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => { if (atEndRef.current) el.scrollTop = el.scrollHeight; });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [thread.status]);
+
+  // A tall screen: the first page may not fill it, and then there is nothing to scroll.
+  useEffect(() => {
+    const el = scroller.current;
+    if (el && hasMore && !loadingOlder && el.scrollHeight <= el.clientHeight) void chatStore.loadOlder(friendId);
+  }, [hasMore, loadingOlder, messages, friendId]);
+
+  useEffect(() => {
+    if (!atEnd) return;
+    setSeenSeq(lastSeq);
+    const read = () => void chatStore.markRead(friendId);
+    read();
+    // Arrived while the app was in the background: read when the player is back
+    document.addEventListener('visibilitychange', read);
+    return () => document.removeEventListener('visibilitychange', read);
+  }, [atEnd, lastSeq, friendId]);
+
+  const openMenu = useCallback((id: string, at: MenuPoint) => {
+    const item = itemsRef.current.find((i) => i.id === id);
+    if (item) setMenu({ item, at });
+  }, []);
+  const retry = useCallback((id: string) => void chatStore.retry(friendId, id), [friendId]);
+
+  const copy = async (text: string) => {
+    if (await copyTextToClipboard(text)) toast.success('نُسخت الرسالة');
+    else toast.error('تعذر نسخ الرسالة');
+  };
+  const deleteForMe = async (seq: number) => {
+    const sure = await appConfirm(`تُحذف الرسالة من عندك فقط، وتبقى عند ${player.name}.`, {
+      title: 'حذف الرسالة', tone: 'danger', confirmLabel: 'حذف لي', cancelLabel: 'إلغاء',
+    });
+    if (!sure) return;
+    const error = await chatStore.deleteForMe(friendId, seq);
+    if (error) toast.error(error);
+  };
+
+  const menuItems = (item: Item | null): MenuItem[] => {
+    const trash = <Trash2 className="w-4 h-4" aria-hidden="true" />;
+    if (!item) return [{ label: 'حذف المحادثة من عندي', icon: trash, danger: true, onSelect: () => void confirmDeleteConversation(player) }];
+    const list: MenuItem[] = [{ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(item.body) }];
+    if (item.status === 'failed') list.push({ label: 'إعادة المحاولة', icon: <RotateCw className="w-4 h-4" aria-hidden="true" />, onSelect: () => retry(item.id) });
+    if (item.seq !== null) list.push({ label: 'حذف لي', icon: trash, danger: true, onSelect: () => void deleteForMe(item.seq!) });
+    // Not on the server yet: only this device has it
+    else if (item.status !== 'sending') list.push({ label: 'حذف', icon: trash, danger: true, onSelect: () => chatStore.discard(friendId, item.id) });
+    return list;
+  };
+
+  return (
+    <section aria-label={`المحادثة مع ${player.name}`} className="flex-1 min-w-0 min-h-0 flex flex-col">
+      <header className="shrink-0 h-[60px] px-3 flex items-center gap-2.5 bg-white dark:bg-obsidian-900 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="رجوع إلى المحادثات"
+          className="md:hidden w-10 h-10 -mr-1 shrink-0 rounded-full flex items-center justify-center text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
+        >
+          <ArrowRight className="w-5 h-5" aria-hidden="true" />
+        </button>
+        <span className="w-10 h-10 shrink-0 rounded-full overflow-hidden bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold text-sm flex items-center justify-center border-[0.5px] border-[#e7e0cc]">
+          <PlayerAvatar avatarId={player.avatarId} name={player.name} />
+        </span>
+        <h3 className="flex-1 min-w-0 text-sm sm:text-base font-bold truncate text-[#1c1917] dark:text-regalGold-100">{player.name}</h3>
+        {messages.length > 0 && (
+          <button
+            type="button"
+            aria-label="خيارات المحادثة"
+            aria-haspopup="menu"
+            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ item: null, at: { x: r.left + r.width / 2, y: r.bottom } }); }}
+            // On a wide screen the window's own close button is in this corner
+            className="w-10 h-10 ml-10 shrink-0 rounded-full flex items-center justify-center text-[#78716c] dark:text-regalGold-200 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
+          >
+            <MoreVertical className="w-5 h-5" aria-hidden="true" />
+          </button>
+        )}
+      </header>
+
+      {thread.status === 'error' ? (
+        <EmptyChat title="تعذر فتح المحادثة" hint={thread.error}><RetryButton onClick={() => chatStore.openThread(player)} /></EmptyChat>
+      ) : thread.status === 'loading' && items.length === 0 ? (
+        <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل الرسائل"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>
+      ) : items.length === 0 ? (
+        <EmptyChat title={`ابدأ محادثتك مع ${player.name}`} hint="تختفي الرسائل بعد شهرين من إرسالها." />
+      ) : (
+        <div className="relative flex-1 min-h-0">
+          <div ref={scroller} onScroll={onScroll} className="custom-scrollbar relative h-full overflow-y-auto [overflow-anchor:none] px-3 sm:px-4 pb-3">
+            {/* The same height with and without the spinner: nothing moves when it goes */}
+            <div className="h-9 flex items-center justify-center">
+              {loadingOlder && <Loader2 role="status" aria-label="جاري تحميل رسائل أقدم" className="w-5 h-5 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" />}
+            </div>
+            <div role="log" aria-label="الرسائل">
+              {items.map((item, i) => {
+                const previous = items[i - 1];
+                const newDay = !previous || dayKey(previous.createdAt) !== dayKey(item.createdAt);
+                const joined = !newDay && previous.mine === item.mine && previous.status !== 'failed'
+                  && Date.parse(item.createdAt) - Date.parse(previous.createdAt) < JOIN_MS;
+                return (
+                  <React.Fragment key={item.id}>
+                    {newDay && (
+                      <div className="mt-4 mb-1 flex justify-center">
+                        <span className="px-3 py-1 rounded-full bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-500/25 text-[10px] font-bold text-[#92400e] dark:text-amber-300">{dayLabel(item.createdAt)}</span>
+                      </div>
+                    )}
+                    <MessageBubble
+                      id={item.id} body={item.body} mine={item.mine} time={timeLabel(item.createdAt)}
+                      status={item.status} error={item.error} joined={joined} onMenu={openMenu} onRetry={retry}
+                    />
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          </div>
+          {!atEnd && (
+            <button
+              type="button"
+              onClick={() => toEnd(true)}
+              aria-label={newCount ? `النزول إلى آخر رسالة، ${newCount} جديدة` : 'النزول إلى آخر رسالة'}
+              className="absolute bottom-3 left-3 w-10 h-10 rounded-full bg-white dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 shadow-md text-[#064e3b] dark:text-holyEmerald-400 flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+            >
+              <ChevronDown className="w-5 h-5" aria-hidden="true" />
+              {newCount > 0 && (
+                <span className="absolute -top-1.5 -right-1 min-w-5 h-5 px-1 rounded-full bg-[#064e3b] dark:bg-holyEmerald-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">{countLabel(newCount)}</span>
+              )}
+            </button>
+          )}
+        </div>
+      )}
+
+      <Composer friendId={friendId} name={player.name} onSent={() => toEnd()} />
+      {menu && <ChatMenu at={menu.at} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
+    </section>
+  );
+};

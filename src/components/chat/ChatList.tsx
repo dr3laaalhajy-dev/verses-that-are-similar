@@ -1,0 +1,117 @@
+import React, { useState } from 'react';
+import { Loader2, MessageCircle, MoreVertical, RotateCw, Trash2 } from 'lucide-react';
+import { toast } from '../../contexts/AppContext';
+import { appConfirm } from '../../lib/appDialog';
+import { chatStore, type ChatConversation, type ChatPlayer, type ChatState } from '../../lib/chatStore';
+import { PlayerAvatar } from '../common/PlayerAvatar';
+import { ChatMenu, useLongPress, type MenuPoint } from './ChatMenu';
+import { countLabel, listTimeLabel } from './chatFormat';
+
+export async function confirmDeleteConversation(player: ChatPlayer): Promise<void> {
+  const sure = await appConfirm(`تُحذف محادثتك مع ${player.name} من عندك فقط، وتبقى عنده كما هي.`, {
+    title: 'حذف المحادثة', tone: 'danger', confirmLabel: 'حذف المحادثة', cancelLabel: 'إلغاء',
+  });
+  if (!sure) return;
+  const error = await chatStore.deleteConversation(player.id);
+  if (error) toast.error(error);
+}
+
+export const EmptyChat: React.FC<{ title: string; hint?: string; children?: React.ReactNode }> = ({ title, hint, children }) => (
+  <div className="flex-1 flex flex-col items-center justify-center px-6 py-10 text-center gap-2">
+    <MessageCircle className="w-10 h-10 text-[#a8a29e] dark:text-regalGold-300/50" aria-hidden="true" />
+    <p className="text-sm font-bold text-[#1c1917] dark:text-regalGold-100">{title}</p>
+    {hint && <p className="text-xs leading-relaxed text-[#78716c] dark:text-regalGold-300/75">{hint}</p>}
+    {children}
+  </div>
+);
+
+export const RetryButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="mt-1 min-h-10 px-4 inline-flex items-center gap-1.5 rounded-[12px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-xs font-bold cursor-pointer"
+  >
+    <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
+    <span>إعادة المحاولة</span>
+  </button>
+);
+
+const Row: React.FC<{ item: ChatConversation; selected: boolean; onMenu: (at: MenuPoint) => void }> = ({ item, selected, onMenu }) => {
+  const press = useLongPress(onMenu);
+  const { player, lastMessage, unread } = item;
+  return (
+    <li className="group relative">
+      <button
+        type="button"
+        {...press}
+        onClick={() => chatStore.openThread(player)}
+        aria-current={selected || undefined}
+        className={`w-full px-3.5 py-3 flex items-center gap-3 text-right cursor-pointer transition-colors ${
+          selected ? 'bg-[#d1fae5]/50 dark:bg-holyEmerald-500/10' : 'hover:bg-[#faf8f2] dark:hover:bg-obsidian-850'
+        }`}
+      >
+        <span className="w-12 h-12 shrink-0 rounded-full overflow-hidden bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold text-base flex items-center justify-center border-[0.5px] border-[#e7e0cc]">
+          <PlayerAvatar avatarId={player.avatarId} name={player.name} />
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="flex items-baseline justify-between gap-2">
+            <span className="font-bold text-sm text-[#1c1917] dark:text-regalGold-100 truncate">{player.name}</span>
+            <span className={`shrink-0 text-[10px] tabular-nums ${unread ? 'font-bold text-[#065f46] dark:text-holyEmerald-400' : 'text-[#78716c] dark:text-regalGold-300/70'}`}>
+              {listTimeLabel(lastMessage.createdAt)}
+            </span>
+          </span>
+          <span className="mt-1 flex items-center justify-between gap-2">
+            <span className={`truncate text-xs ${unread ? 'font-bold text-[#1c1917] dark:text-regalGold-100' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>
+              {lastMessage.mine && 'أنت: '}<bdi>{lastMessage.body}</bdi>
+            </span>
+            {unread > 0 && (
+              <span aria-label={`${unread} غير مقروءة`} className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-[#064e3b] dark:bg-holyEmerald-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                {countLabel(unread)}
+              </span>
+            )}
+          </span>
+        </span>
+        {/* Room for the menu button, with a mouse only */}
+        <span className="w-5 shrink-0 pointer-coarse:hidden" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        aria-label={`خيارات المحادثة مع ${player.name}`}
+        aria-haspopup="menu"
+        onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onMenu({ x: r.left + r.width / 2, y: r.bottom }); }}
+        className="pointer-coarse:sr-only absolute left-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center text-[#78716c] dark:text-regalGold-300/75 hover:bg-[#efeae0] dark:hover:bg-obsidian-800 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+      >
+        <MoreVertical className="w-4 h-4" aria-hidden="true" />
+      </button>
+    </li>
+  );
+};
+
+export const ChatList: React.FC<{ state: ChatState }> = ({ state }) => {
+  const [menu, setMenu] = useState<{ player: ChatPlayer; at: MenuPoint } | null>(null);
+  const { conversations, listStatus } = state;
+
+  if (conversations.length === 0) {
+    if (listStatus === 'loading') {
+      return <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل المحادثات"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>;
+    }
+    if (listStatus === 'error') return <EmptyChat title="تعذر تحميل المحادثات" hint={state.listError}><RetryButton onClick={() => chatStore.openList()} /></EmptyChat>;
+    return <EmptyChat title="لا توجد محادثات بعد" hint="اختر صديقاً من قائمة أصدقائك واضغط زر المراسلة لتبدأ." />;
+  }
+  return (
+    <>
+      <ul className="custom-scrollbar flex-1 min-h-0 overflow-y-auto divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
+        {conversations.map((c) => (
+          <Row key={c.conversationId} item={c} selected={state.openFriendId === c.player.id} onMenu={(at) => setMenu({ player: c.player, at })} />
+        ))}
+      </ul>
+      {menu && (
+        <ChatMenu
+          at={menu.at}
+          onClose={() => setMenu(null)}
+          items={[{ label: 'حذف المحادثة من عندي', icon: <Trash2 className="w-4 h-4" aria-hidden="true" />, danger: true, onSelect: () => void confirmDeleteConversation(menu.player) }]}
+        />
+      )}
+    </>
+  );
+};
