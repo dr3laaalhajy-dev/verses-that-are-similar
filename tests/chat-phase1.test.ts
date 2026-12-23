@@ -110,11 +110,8 @@ class FakeDb {
     const profile = (a: number, b: number) => this.rows('player_blocks').some((x) => x.blocker_id === a && x.blocked_id === b);
     const inChat = (a: number) => !!c && this.rows('chat_members').some((x) => x.conversation_id === c!.id && x.player_id === a && x.chat_blocked);
     if (profile(from, to) || inChat(from)) return { status: 'blocked_by_me' };
-    let silent = profile(to, from) && !!c;
-    if (!silent) {
-      if (!this.friends(from, to)) return { status: 'not_friends' };
-      silent = inChat(to);
-    }
+    if (profile(to, from) || !this.friends(from, to)) return { status: 'not_friends' };
+    const silent = inChat(to);
     const since = (ms: number) => messages.filter((m) => m.sender_id === from && m.created_at > ago(ms)).length;
     if (since(60_000) >= 20 || since(3_600_000) >= 300) return { status: 'rate_limited' };
     c ??= this.newConversation(from, to);
@@ -276,7 +273,7 @@ describe('chat-send', () => {
     assert.equal(db.rows('chat_messages')[0].sender_id, 1);
   });
 
-  test('a stranger, a pending request and a player who blocked me before any conversation: one same answer, nothing saved', async () => {
+  test('a stranger, a pending request and a player who blocked me from the profile: one same answer, nothing saved', async () => {
     const answers = [await send(1, 4), await send(1, 3), await send(3, 1)];
     db.rows('player_blocks').push({ blocker_id: 2, blocked_id: 1 }, { blocker_id: 1, blocked_id: 5 });
     db.rows('friendships').splice(0); // a block from the profile ends it
@@ -459,38 +456,33 @@ describe('blocking', () => {
   /** The times and numbers of two runs differ; nothing else may. */
   const shape = (r: any) => JSON.parse(JSON.stringify({ status: r.status, body: r.body }, (k, v) => (k === 'createdAt' ? 't' : v)));
 
-  for (const [where, doBlock, undo] of [
-    ['in the chat', () => block(1, 2), () => block(1, 2, false)],
-    ['from the profile', async () => blockProfile(1, 2), async () => { db.tables.player_blocks = []; }],
-  ] as const) {
-    test(`${where}: what the blocked player writes never reaches the other, by any route, also after unblocking`, async () => {
-      await send(1, 2, 'قبل'); await send(2, 1, 'رد');
-      await list(1); await chat(1, 'chat-read', { conversationId: 1, seq: 2 });
-      const before = [await list(1), (await messagesOf(1)).body.messages];
-      await doBlock();
-      const sent = await send(2, 1, 'صامتة');
-      assert.deepEqual([sent.status, sent.body.message.body, sent.body.message.delivered], [200, 'صامتة', false]);
-      assert.deepEqual(db.rows('chat_messages').map((m) => [m.silent_blocked, m.hidden_for_recipient]), [[false, false], [false, false], [true, true]]);
+  test('what the player blocked in the chat writes never reaches the other, by any route, also after unblocking', async () => {
+    await send(1, 2, 'قبل'); await send(2, 1, 'رد');
+    await list(1); await chat(1, 'chat-read', { conversationId: 1, seq: 2 });
+    const before = [await list(1), (await messagesOf(1)).body.messages];
+    await block(1, 2);
+    const sent = await send(2, 1, 'صامتة');
+    assert.deepEqual([sent.status, sent.body.message.body, sent.body.message.delivered], [200, 'صامتة', false]);
+    assert.deepEqual(db.rows('chat_messages').map((m) => [m.silent_blocked, m.hidden_for_recipient]), [[false, false], [false, false], [true, true]]);
 
-      const nothing = async () => {
-        const { conversations } = await list(1);
-        assert.deepEqual(conversations.map((c: any) => [c.lastMessage.body, c.unread]), before[0].conversations.map((c: any) => [c.lastMessage.body, c.unread]));
-        assert.deepEqual((await messagesOf(1)).body.messages, before[1]);
-        assert.deepEqual((await messagesOf(1, { before: 4 })).body.messages, before[1]);
-        const missing = await chat(1, 'chat-report', { conversationId: 1, seq: 99, reason: 'other' });
-        for (const [action, input] of [['chat-report', { reason: 'other' }], ['chat-delete-for-me', {}]] as const) {
-          const r = await chat(1, action, { conversationId: 1, seq: 3, ...input });
-          assert.deepEqual([r.status, r.body], [404, missing.body], action);
-        }
-        assert.equal(db.rows('notifications').length, 0);
-      };
-      await nothing();
-      await undo();
-      await nothing();
-      assert.deepEqual([texts(await messagesOf(2)), ticks(await messagesOf(2))], [['قبل', 'رد', 'صامتة'], [true, false]]);
-      assert.equal((await list(2)).conversations[0].lastMessage.body, 'صامتة');
-    });
-  }
+    const nothing = async () => {
+      const { conversations } = await list(1);
+      assert.deepEqual(conversations.map((c: any) => [c.lastMessage.body, c.unread]), before[0].conversations.map((c: any) => [c.lastMessage.body, c.unread]));
+      assert.deepEqual((await messagesOf(1)).body.messages, before[1]);
+      assert.deepEqual((await messagesOf(1, { before: 4 })).body.messages, before[1]);
+      const missing = await chat(1, 'chat-report', { conversationId: 1, seq: 99, reason: 'other' });
+      for (const [action, input] of [['chat-report', { reason: 'other' }], ['chat-delete-for-me', {}]] as const) {
+        const r = await chat(1, action, { conversationId: 1, seq: 3, ...input });
+        assert.deepEqual([r.status, r.body], [404, missing.body], action);
+      }
+      assert.equal(db.rows('notifications').length, 0);
+    };
+    await nothing();
+    await block(1, 2, false);
+    await nothing();
+    assert.deepEqual([texts(await messagesOf(2)), ticks(await messagesOf(2))], [['قبل', 'رد', 'صامتة'], [true, false]]);
+    assert.equal((await list(2)).conversations[0].lastMessage.body, 'صامتة');
+  });
 
   test('one tick for ever, also when later messages arrive and are read', async () => {
     await send(2, 1, 'a');
@@ -542,14 +534,32 @@ describe('blocking', () => {
     assert.equal(db.rows('chat_messages').at(-1)!.silent_blocked, true);
   });
 
-  test('the writing box: friends; blocked from the profile too; not after a plain end of the friendship', async () => {
+  test('blocked from the profile: every answer is the one of a plain end of the friendship, and nothing is saved', async () => {
+    const run = async (end: () => void) => {
+      db.tables = { ...db.tables, chat_conversations: [], chat_members: [], chat_messages: [], player_blocks: [] };
+      db.tables.friendships = [{ id: 1, user_id: '1', friend_id: '2', status: 'ACCEPTED' }];
+      await send(2, 1, 'قبل'); await messagesOf(1);
+      end();
+      const answers = [await send(2, 1, 'بعد'), await messagesOf(2), await chat(2, 'chat-list')];
+      assert.deepEqual([answers[0].body.code, answers[1].body.canSend, db.rows('chat_messages').length], ['CHAT_NOT_ALLOWED', false, 1]);
+      return answers.map(shape);
+    };
+    assert.deepEqual(await run(() => blockProfile(1, 2)), await run(() => { db.tables.friendships = []; }));
+    // Whatever left a friendship beside the block, nothing arrives
+    db.rows('player_blocks').push({ blocker_id: 1, blocked_id: 2 });
+    db.rows('friendships').push({ id: 9, user_id: '1', friend_id: '2', status: 'ACCEPTED' });
+    assert.equal((await send(2, 1)).body.code, 'CHAT_NOT_ALLOWED');
+    assert.equal((await send(1, 2)).body.code, 'CHAT_BLOCKED_BY_ME', 'who blocked is told to unblock');
+  });
+
+  test('the writing box: friends, also blocked in the chat; not after the friendship ended or a block from the profile', async () => {
     const canSend = async (as: number) => (await messagesOf(as)).body.canSend;
     await send(1, 2);
     await block(1, 2); assert.equal(await canSend(2), true);
     db.tables.friendships = []; assert.deepEqual([await canSend(1), await canSend(2)], [false, false]);
     assert.equal((await send(2, 1)).body.code, 'CHAT_NOT_ALLOWED', 'not friends any more: said as to anyone');
     blockProfile(1, 2);
-    assert.deepEqual([await canSend(1), await canSend(2)], [false, true]);
+    assert.deepEqual([await canSend(1), await canSend(2)], [false, false]);
     blockProfile(2, 1);
     assert.deepEqual([await canSend(1), await canSend(2)], [false, false]);
   });
@@ -628,6 +638,8 @@ describe('the SQL files', () => {
     const at = (s: string) => { const i = send.indexOf(s); assert.ok(i > 0, s); return i; };
     assert.ok(at("'duplicate'") < at('blocker_id = p_sender and blocked_id = p_recipient'));
     assert.ok(at("'blocked_by_me'") < at('blocker_id = p_recipient and blocked_id = p_sender'));
+    assert.ok(at('blocker_id = p_recipient and blocked_id = p_sender') < at("'not_friends'"), 'blocked from the profile: not friends');
+    assert.equal(send.match(/v_silent :=/g)!.length, 1, 'silent only for the block of the chat');
     assert.ok(at("'not_friends'") < at('other.player_id = p_recipient and other.chat_blocked'));
     assert.ok(at('other.chat_blocked') < at("'rate_limited'"));
     assert.equal(body(back, 'chat_send'), body(code('35-chat-functions.sql'), 'chat_send'), 'the rollback brings 35 back');
