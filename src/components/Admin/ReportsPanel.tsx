@@ -1,16 +1,17 @@
 /**
  * Admin dashboard, "البلاغات": reports players sent about other players.
  * Server: api/admin.ts action 'reports' (GET list + new count, POST
- * {reportId, status, replyTemplate?}; the reply is one of the fixed templates).
- * Blocking the reported player uses the existing users action (toggle-block), for admins who
- * can manage users; the server checks again.
+ * {reportId, status, replyTemplate}; the reply is one of the fixed templates).
+ * Two buttons close a report, and each sends its own fixed reply in the same request:
+ * "تمت المراجعة" (nothing to do), and "اتخاذ إجراء": blocks the reported player first, with the
+ * existing users action (toggle-block), for admins who can manage users; the server checks again.
  * Loads once when the tab opens and on "تحديث" (no effect depends on the data it sets).
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Ban, Check, Flag, Hash, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 import ChatWarnings from './ChatWarnings';
-import ReportReplyBox, { type ReplyPayload } from './ReportReplyBox';
+import { SavedReply, type ReplyPayload } from './ReportReplyBox';
 
 export interface AdminReportPlayer {
   id: number;
@@ -34,6 +35,10 @@ export interface AdminReport {
   /** The report is about one chat message: the server's copy of it. body null: deleted, 6 months after the review. */
   message?: { body: string | null; sentAt: string | null };
 }
+
+/** What each button sends. The texts: REPLY_TEMPLATES.player of api/_lib/reportReplyRules.ts. */
+export const CLOSE_NO_ACTION: ReplyPayload = { status: 'reviewed', replyTemplate: 'no_action' };
+export const CLOSE_WITH_ACTION: ReplyPayload = { status: 'reviewed', replyTemplate: 'reviewed' };
 
 export const REPORT_REASON_LABELS: Record<string, string> = {
   offensive_name: 'اسم مسيء',
@@ -71,9 +76,8 @@ export function ReportCard({
   canManageUsers,
   canHandle = true,
   busy,
-  onStatus,
-  onBlock,
-  onReply,
+  onReviewed,
+  onAction,
 }: {
   report: AdminReport;
   reportNumber?: number;
@@ -81,13 +85,14 @@ export function ReportCard({
   /** false: the founder lets this admin only read them. */
   canHandle?: boolean;
   busy: boolean;
-  onStatus: (r: AdminReport, status: 'reviewed' | 'dismissed') => void;
-  onBlock: (r: AdminReport) => void;
-  onReply?: (r: AdminReport, reply: ReplyPayload) => void;
+  onReviewed: (r: AdminReport) => void;
+  onAction: (r: AdminReport) => void;
 }) {
   const reporter = report.reporter ? at(report.reporter.username) || report.reporter.name : 'حساب محذوف';
   const reported = report.reported ? at(report.reported.username) || report.reported.name : 'حساب محذوف';
   const displayNumber = reportNumber ?? report.reportNumber;
+  // The action is a block: without that right it is offered only when the player is blocked already.
+  const canAct = !!report.reported && (canManageUsers || !!report.reported.isBlocked);
 
   return (
     <div
@@ -141,57 +146,35 @@ export function ReportCard({
       </div>
       <div className="text-[11px] text-[#a8a29e]">{formatTime(report.createdAt)}</div>
 
-      {canHandle && <div data-report-reply-section className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
-        <ReportReplyBox
-          kind="player"
-          reportId={report.id}
-          savedReply={report.adminReply}
-          repliedAt={report.adminRepliedAt ? formatTime(report.adminRepliedAt) : ''}
-          reportStatus={report.status}
-          busy={busy}
-          onSend={(reply) => onReply?.(report, reply)}
-        />
-      </div>}
+      {report.adminReply && <SavedReply text={report.adminReply} repliedAt={report.adminRepliedAt ? formatTime(report.adminRepliedAt) : ''} />}
 
-      <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
-        {canHandle && report.status === 'new' && (
-          <>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onStatus(report, 'reviewed')}
-              data-report-action="reviewed"
-              className="px-3 py-1.5 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>تمت المراجعة</span>
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onStatus(report, 'dismissed')}
-              data-report-action="dismissed"
-              className="px-3 py-1.5 rounded-xl bg-[#faf8f2] hover:bg-[#f5f5f4] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-              <span>تجاهل</span>
-            </button>
-          </>
-        )}
-        {canManageUsers && report.reported && !report.reported.isBlocked && (
+      {canHandle && report.status === 'new' && (
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
           <button
             type="button"
             disabled={busy}
-            onClick={() => onBlock(report)}
-            data-report-action="block"
-            className="px-3 py-1.5 rounded-xl border-[0.5px] border-[#fecaca] bg-[#fee2e2]/50 text-[#b91c1c] hover:bg-[#fee2e2] dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+            onClick={() => onReviewed(report)}
+            data-report-action="reviewed"
+            className="px-3 py-1.5 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
           >
-            <Ban className="w-3.5 h-3.5" />
-            <span>حظر اللاعب</span>
+            <Check className="w-3.5 h-3.5" />
+            <span>تمت المراجعة</span>
           </button>
-        )}
-        {busy && <Loader2 className="w-4 h-4 animate-spin text-[#78716c]" />}
-      </div>
+          {canAct && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onAction(report)}
+              data-report-action="act"
+              className="px-3 py-1.5 rounded-xl border-[0.5px] border-[#fecaca] bg-[#fee2e2]/50 text-[#b91c1c] hover:bg-[#fee2e2] dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+            >
+              <Ban className="w-3.5 h-3.5" />
+              <span>اتخاذ إجراء</span>
+            </button>
+          )}
+          {busy && <Loader2 className="w-4 h-4 animate-spin text-[#78716c]" />}
+        </div>
+      )}
     </div>
   );
 }
@@ -251,8 +234,8 @@ export default function ReportsPanel({
     return () => window.removeEventListener(ADMIN_FOCUS_EVENT, onFocus);
   }, []);
 
-  /** Changes the status, with a reply or without. */
-  const update = async (r: AdminReport, reply: ReplyPayload) => {
+  /** Closes the report and sends its fixed reply, in one request. */
+  const close = async (r: AdminReport, reply: ReplyPayload, failed = 'تعذر تحديث البلاغ') => {
     setBusyId(r.id);
     setError(null);
     try {
@@ -262,7 +245,7 @@ export default function ReportsPanel({
         body: JSON.stringify({ reportId: r.id, ...reply }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.message || 'تعذر تحديث البلاغ');
+      if (!res.ok) throw new Error(data?.message || failed);
       setReports((prev) => {
         const next = prev.map((x) =>
           x.id === r.id
@@ -278,18 +261,21 @@ export default function ReportsPanel({
         return next;
       });
     } catch (e: any) {
-      setError(e?.message || 'تعذر تحديث البلاغ');
+      setError(failed === 'تعذر تحديث البلاغ' ? e?.message || failed : failed);
     } finally {
       setBusyId(null);
     }
   };
 
-  const setStatus = (r: AdminReport, status: 'reviewed' | 'dismissed') => update(r, { status });
-
-  const block = (r: AdminReport) => {
+  const takeAction = (r: AdminReport) => {
     const target = r.reported;
     if (!target) return;
-    askConfirm('حظر اللاعب', `حظر ${at(target.username) || target.name} ومنعه من تسجيل الدخول؟`, async () => {
+    const name = at(target.username) || target.name;
+    if (target.isBlocked) {
+      askConfirm('اتخاذ إجراء', `${name} محظور من قبل. سيُغلق البلاغ ويصل رد الإدارة لمن أبلغ.`, () => close(r, CLOSE_WITH_ACTION));
+      return;
+    }
+    askConfirm('حظر اللاعب', `حظر ${name} ومنعه من تسجيل الدخول؟ سيُغلق البلاغ ويصل رد الإدارة لمن أبلغ.`, async () => {
       setBusyId(r.id);
       setError(null);
       try {
@@ -300,12 +286,14 @@ export default function ReportsPanel({
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data?.message || 'تعذر حظر اللاعب');
-        setReports((prev) => prev.map((x) => (x.reported?.id === target.id ? { ...x, reported: { ...x.reported!, isBlocked: true } } : x)));
       } catch (e: any) {
+        // Not blocked: the report stays open and nothing is said to the reporter.
         setError(e?.message || 'تعذر حظر اللاعب');
-      } finally {
         setBusyId(null);
+        return;
       }
+      setReports((prev) => prev.map((x) => (x.reported?.id === target.id ? { ...x, reported: { ...x.reported!, isBlocked: true } } : x)));
+      await close(r, CLOSE_WITH_ACTION, 'حُظر اللاعب، لكن تعذر إغلاق البلاغ. اضغط "اتخاذ إجراء" مرة أخرى');
     });
   };
 
@@ -465,9 +453,8 @@ export default function ReportsPanel({
               canManageUsers={canManageUsers}
               canHandle={canHandle}
               busy={busyId === r.id}
-              onStatus={setStatus}
-              onBlock={block}
-              onReply={update}
+              onReviewed={(x) => void close(x, CLOSE_NO_ACTION)}
+              onAction={takeAction}
             />
           ))}
         </div>

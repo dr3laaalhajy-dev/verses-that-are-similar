@@ -123,7 +123,6 @@ export function QuestionReportCard({ report, busy, canHandle = true, onStatus, o
 
       {canHandle && <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
         <ReportReplyBox
-          kind="question"
           reportId={report.id}
           savedReply={report.adminReply}
           repliedAt={report.adminRepliedAt ? formatTime(report.adminRepliedAt) : ''}
