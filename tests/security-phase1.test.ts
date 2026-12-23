@@ -580,3 +580,20 @@ describe('9) a private room opens with the password or a real invite, never with
     assert.equal((await send({ action: 'join', roomId: 'r1', player2Id: 'MT-2', playerName: 'guest' })).statusCode, 200);
   });
 });
+
+// ---------------------------------------------------------------------------
+describe('SQL 30: MAINTAIN only', () => {
+  const code = (f: string) => read(`supabase/hotfix/${f}`).replace(/--.*$/gm, '');
+  test('one transaction, one privilege, only the browser roles; no table data is touched', () => {
+    for (const f of ['30-revoke-maintain.sql', '30-rollback.sql']) {
+      const sql = code(f);
+      assert.equal(sql.match(/^BEGIN;$/gm)?.length, 1, f);
+      assert.equal(sql.match(/^COMMIT;$/gm)?.length, 1, f);
+      assert.equal(sql.match(/\$do\$/g)?.length, 2, f);
+      assert.doesNotMatch(sql, /\b(DROP|TRUNCATE|DELETE|UPDATE|service_role)\b/, f);
+      for (const m of sql.matchAll(/ALTER DEFAULT PRIVILEGES/g)) assert.match(sql.slice(m.index), /^ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public/, f);
+    }
+    assert.deepEqual([...code('30-revoke-maintain.sql').matchAll(/REVOKE (\w+) ON TABLE\b/g)].map((m) => m[1]), ['MAINTAIN']);
+    assert.deepEqual([...code('30-rollback.sql').matchAll(/GRANT (\w+) ON TABLE /g)].map((m) => m[1]), ['MAINTAIN']);
+  });
+});
