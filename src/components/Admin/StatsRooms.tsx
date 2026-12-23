@@ -1,7 +1,7 @@
 /**
  * The group challenges of the "الإحصائيات" tab: a list, and one opened with its players in order, its
  * questions, its reactions and its reports.
- * For the founder only: players are named here (the server refuses anyone else; api/_lib/adminStatsRooms.ts).
+ * For the founder and whom they allow: players are named here (the server refuses anyone else; api/_lib/adminStatsRooms.ts).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Crown, Flag, ListChecks, Lock, Loader2, MessageCircle, Swords, Trophy, Users } from 'lucide-react';
@@ -322,7 +322,7 @@ export default function StatsRooms({ token, onOpenChange }: { token: string; onO
           <span className={`w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0 ${GOLD}`}><Swords className="w-4 h-4" /></span>
           <div>
             <h4 className={`text-sm font-bold ${INK}`}>التحديات الجماعية{list ? ` (${number(list.total)})` : ''}</h4>
-            <p className={`text-[11px] ${MUTED}`}>اضغط على تحدٍّ لترى لاعبيه وأسئلته وتفاعلاته وبلاغاته. للمؤسس فقط</p>
+            <p className={`text-[11px] ${MUTED}`}>اضغط على تحدٍّ لترى لاعبيه وأسئلته وتفاعلاته وبلاغاته</p>
           </div>
         </div>
         <div className="flex rounded-xl p-0.5 bg-[#f3efe4] dark:bg-obsidian-850 text-xs font-bold" role="group" aria-label="أي الغرف تظهر">

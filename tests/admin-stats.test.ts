@@ -218,7 +218,7 @@ describe('the tab', () => {
     assert.ok(!(await view('overview')).includes('عمليات السجل'));
     assert.ok((await view('overview', { isFounder: true })).includes('عمليات السجل'));
     assert.ok(!(await view('rooms', { token: 't' })).includes('data-stats-rooms'));
-    assert.ok((await view('rooms', { token: 't', isFounder: true })).includes('data-stats-rooms'));
+    assert.ok((await view('rooms', { token: 't', seesRoomDetails: true })).includes('data-stats-rooms'));
   });
   test('the second answer failed: its numbers say so, the first ones stay', async () => {
     const out = await view('overview', { details: null });
@@ -242,7 +242,7 @@ describe('the tab', () => {
   });
   test('its own tab, shown with the reports permission, apart from the users', () => {
     const dash = readFileSync(new URL('../src/components/Admin/AdminDashboard.tsx', import.meta.url), 'utf8');
-    assert.match(dash, /activeTab === 'stats' \? \(\s*canSeeSystemSection \? <StatsPanel token=\{token\} isFounder=\{isCurrentUserFounder\} canEditPlayers=\{canManageUsersTab && allows\('users', 'streak'\)\} sees=\{sees\} \/> : null/);
+    assert.match(dash, /activeTab === 'stats' \? \(\s*canSeeSystemSection \? <StatsPanel token=\{token\} isFounder=\{isCurrentUserFounder\} canEditPlayers=\{canManageUsersTab && allows\('users', 'streak'\)\} seesRoomDetails=\{allows\('room_details', 'view'\)\} sees=\{sees\} \/> : null/);
     assert.match(dash, /activeTab === 'stats'\) && !canSeeSystemSection/);
   });
 });

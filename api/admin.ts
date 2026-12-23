@@ -63,7 +63,7 @@ export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
   'grant-admin', 'revoke-admin', 'reactivate-admin', 'set-admin-permissions', 'linked-admins',
   // with an admin token (checked by adminAuth)
   'me', 'users', 'testers', 'reports', 'question-reports', 'ratings', 'activity-log', 'stats', 'stats-details',
-  // founder only, with an admin token
+  // the founder, or a co-founder the founder gave 'room_details', with an admin token
   'stats-rooms', 'stats-room',
 ]);
 
@@ -172,7 +172,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     case 'stats-rooms':
     case 'stats-room':
       // These name the players of a challenge.
-      if (!isFounder) return res.status(403).json({ message: 'تفاصيل التحديات متاحة للمؤسس فقط' });
+      if (!can(currentAdmin, 'room_details', 'view')) return res.status(403).json({ message: NOT_ALLOWED });
       return action === 'stats-room' ? handleAdminStatsRoom(req, res) : handleAdminStatsRooms(req, res);
     case 'activity-log': {
       if (req.method !== 'GET') return res.status(405).json({ message: 'Method not allowed' });

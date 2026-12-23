@@ -3,9 +3,10 @@
  * Pure: the server decides with it, and the dashboard draws with it.
  *   { stats: ['rooms'], users: ['points'] }: only these of the two sections; a section not named: all of it.
  *   null: all of every section the role has, as before SQL 28.
+ *   room_details is the exception: it names players and shows their answers, so only a tick gives it.
  * The role comes first, as before: this only takes away. "إدارة المستخدمين" also needs canManageUsers.
  */
-export type PermissionSection = 'users' | 'stats' | 'reports' | 'question_reports' | 'ratings' | 'notifications' | 'questions';
+export type PermissionSection = 'users' | 'stats' | 'room_details' | 'reports' | 'question_reports' | 'ratings' | 'notifications' | 'questions';
 
 export const PERMISSION_SECTIONS: ReadonlyArray<{ id: PermissionSection; title: string; items: ReadonlyArray<readonly [string, string]> }> = [
   { id: 'users', title: 'إدارة المستخدمين', items: [
@@ -16,6 +17,7 @@ export const PERMISSION_SECTIONS: ReadonlyArray<{ id: PermissionSection; title: 
     ['players', 'اللاعبون والنشاط'], ['streaks', 'الستريك والتحدي اليومي'], ['rooms', 'التحديات الجماعية'], ['reports', 'البلاغات وسرعة الرد'],
     ['ratings', 'تقييم التطبيق'], ['balances', 'أرصدة النقاط'], ['admins', 'عدد المشرفين'],
   ] },
+  { id: 'room_details', title: 'قائمة التحديات وإجابات اللاعبين', items: [['view', 'مشاهدة كل تحدٍّ: أسماء لاعبيه وإجاباتهم']] },
   { id: 'reports', title: 'بلاغات اللاعبين', items: [['view', 'مشاهدة البلاغات'], ['handle', 'المراجعة والرد']] },
   { id: 'question_reports', title: 'بلاغات الأسئلة', items: [['view', 'مشاهدة البلاغات'], ['handle', 'المراجعة والرد']] },
   { id: 'ratings', title: 'التقييم والملاحظات', items: [['view', 'مشاهدة التقييمات'], ['handle', 'تعليمها كمُراجعة']] },
@@ -43,6 +45,10 @@ export function can(admin: PermissionHolder, section: PermissionSection, item: s
   if (admin.role === 'FOUNDER') return true;
   if (section === 'users' && !(admin.role === 'CO_FOUNDER' && admin.canManageUsers)) return false;
   const all = admin.permissions;
+  if (section === 'room_details') {
+    return admin.role === 'CO_FOUNDER' && isPlainObject(all) && Array.isArray(all.room_details) && all.room_details.includes(item)
+      && can(admin, 'stats', 'rooms'); // it is drawn inside that part
+  }
   if (all === null || all === undefined) return true;
   if (!isPlainObject(all)) return false; // not something this file wrote
   const list = (all as AdminPermissions)[section];
@@ -64,6 +70,7 @@ export function cleanPermissions(value: unknown, role: string, canManageUsers: b
     const known = section?.items.map(([item]) => item);
     if (!section || !known || !Array.isArray(list) || !list.every((item) => known.includes(item))) return undefined;
     if (!sectionsOf(role).includes(section) || (section.id === 'users' && !canManageUsers)) continue;
+    if (section.id === 'room_details' && !list.length) continue; // the same as not given
     // Handling needs seeing.
     out[section.id] = known.filter((item) => list.includes(item) && (item !== 'handle' || list.includes('view')));
   }

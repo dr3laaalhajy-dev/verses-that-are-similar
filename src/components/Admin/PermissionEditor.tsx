@@ -83,6 +83,17 @@ export default function PermissionEditor({ role, manageUsers, value, onChange }:
             </div>
           );
         }
+        if (id === 'room_details') {
+          // Only a tick gives it, and it is drawn inside the group challenges of the statistics.
+          if (value.stats && !value.stats.includes('rooms')) return null;
+          return (
+            <div key={id} className={card} data-permission-section={id}>
+              <p className={TITLE}>{title}</p>
+              <p className={SMALL}>داخل الإحصائيات، لمراجعة شكوى لاعب. لا يراها إلا من تضع له علامة صح</p>
+              <Boxes section={id} items={items} chosen={list ?? []} onToggle={() => set(id, list?.length ? undefined : all)} />
+            </div>
+          );
+        }
         return (
           <div key={id} className={card} data-permission-section={id}>
             <div className="flex items-center justify-between gap-2 flex-wrap">

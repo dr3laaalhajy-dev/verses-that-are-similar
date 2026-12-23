@@ -211,6 +211,17 @@ describe('the other sections', () => {
     assert.equal((await asHelper('GET', 'stats')).statusCode, 403);
     assert.equal((await asHelper('GET', 'stats-details')).statusCode, 403);
   });
+  test('the challenges with their players: only a tick opens them, and not without the group challenges', async () => {
+    for (const permissions of [null, { reports: ['view'] }, { room_details: [] }, { room_details: ['view'], stats: ['players'] }]) {
+      give(permissions);
+      for (const action of ['stats-rooms', 'stats-room']) assert.equal((await asHelper('GET', action)).statusCode, 403, JSON.stringify(permissions));
+    }
+    give({ room_details: ['view'] });
+    assert.notEqual((await asHelper('GET', 'stats-rooms')).statusCode, 403);
+    assert.equal((await asHelper('GET', 'stats-room', undefined, { id: 'x' })).statusCode, 400); // read, not refused
+    assert.equal(can({ role: 'ADMIN', canManageUsers: false, permissions: { room_details: ['view'] } }, 'room_details', 'view'), false);
+    assert.equal(cleanPermissions({ room_details: [] }, 'CO_FOUNDER', true), null);
+  });
   test('notifications: not sent and not listed', async () => {
     give({ notifications: [] });
     assert.equal((await use(notifications, { method: 'POST', query: { action: 'send' }, body: { title: 'ع', body: 'ن' } })).statusCode, 403);

@@ -1,5 +1,5 @@
 /**
- * The group challenges of the "الإحصائيات" tab, for the founder only (api/admin.ts checks): here players
+ * The group challenges of the "الإحصائيات" tab, for the founder and whom they allow (api/admin.ts checks): here players
  * are named, unlike in the rest of the tab. Read only.
  *   GET stats-rooms?page=0[&all=1]  the challenges that began (all: every room), newest first
  *   GET stats-room?id=<uuid>        one of them: its players (place, points, right answers, cup), the

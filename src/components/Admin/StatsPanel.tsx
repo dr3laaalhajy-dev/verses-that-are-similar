@@ -109,13 +109,15 @@ function TopQuestions({ topQuestions }: Pick<AdminStats, 'topQuestions'>) {
   );
 }
 
-export function StatsView({ stats, details, tab = 'overview', isFounder = false, canEditPlayers = false, sees = seesAll, token = '' }: {
+export function StatsView({ stats, details, tab = 'overview', isFounder = false, canEditPlayers = false, seesRoomDetails = false, sees = seesAll, token = '' }: {
   stats: AdminStats;
   /** undefined: loading; null: could not be read. */
   details?: AdminStatsDetails | null;
   tab?: StatsTab;
   isFounder?: boolean;
   canEditPlayers?: boolean;
+  /** The list of the challenges with their players. */
+  seesRoomDetails?: boolean;
   sees?: Sees;
   token?: string;
 }) {
@@ -202,7 +204,7 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
             ]} />
           </Section>
         </div>}
-        {isFounder && token && <StatsRooms token={token} onOpenChange={setRoomOpen} />}
+        {seesRoomDetails && token && <StatsRooms token={token} onOpenChange={setRoomOpen} />}
         {!roomOpen && <div className={grid}>
           {roomsChart}
           <Section icon={Layers} tone={BLUE} title="الأكثر لعباً" note="أنواع التحديات التي بدأت، آخر 30 يوماً">
@@ -263,7 +265,7 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
   );
 }
 
-export default function StatsPanel({ token, isFounder = false, canEditPlayers = false, sees = seesAll }: { token: string; isFounder?: boolean; canEditPlayers?: boolean; sees?: Sees }) {
+export default function StatsPanel({ token, isFounder = false, canEditPlayers = false, seesRoomDetails = false, sees = seesAll }: { token: string; isFounder?: boolean; canEditPlayers?: boolean; seesRoomDetails?: boolean; sees?: Sees }) {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [details, setDetails] = useState<AdminStatsDetails | null | undefined>(undefined);
   const [chosenTab, setTab] = useState<StatsTab>('overview');
@@ -349,7 +351,7 @@ export default function StatsPanel({ token, isFounder = false, canEditPlayers = 
         </div>
       )}
 
-      {stats ? <StatsView stats={stats} details={details} tab={tab} isFounder={isFounder} canEditPlayers={canEditPlayers} sees={sees} token={token} /> : loading && (
+      {stats ? <StatsView stats={stats} details={details} tab={tab} isFounder={isFounder} canEditPlayers={canEditPlayers} seesRoomDetails={seesRoomDetails} sees={sees} token={token} /> : loading && (
         <div className={`${CARD} py-12 flex items-center justify-center text-[#78716c]`}>
           <Loader2 className="w-5 h-5 animate-spin" />
         </div>
