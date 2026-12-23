@@ -11,7 +11,7 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 import { addDays, effectiveStreak, streakDayOf } from './streakDay.js';
 import { questionPlace } from './questionReportRules.js';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
 export const TOP_QUESTIONS = 10;
 /** Reports read for the top questions: pages of 1000 (the most PostgREST sends), 5 at most. */
 const PAGE = 1000;
@@ -24,19 +24,27 @@ const MAX_PAGES = 5;
 export const STARTED_ROOM = 'status.in.(PLAYING,FINISHED,completed),questionStartTime.gt.0';
 
 /** How many rows of `table` pass the filters. */
-async function countOf(table: string, filters: (q: any) => any = (q) => q): Promise<number> {
-  const { count, error } = await filters(supabaseAdmin.from(table).select('id', { count: 'exact', head: true }));
+export async function countOf(table: string, filters: (q: any) => any = (q) => q, columns = 'id'): Promise<number> {
+  const { count, error } = await filters(supabaseAdmin.from(table).select(columns, { count: 'exact', head: true }));
   if (error || typeof count !== 'number') throw new Error(table);
   return count;
 }
 
-async function section<T>(name: string, read: () => Promise<T>): Promise<T | null> {
+export async function section<T>(name: string, read: () => Promise<T>): Promise<T | null> {
   try {
     return await read();
   } catch {
     console.error(`[adminStats] ${name} failed`);
     return null;
   }
+}
+
+/** The oldest last day whose streak is still alive: the rule itself says (see STREAK_LAST_UTC_DAY). */
+export function aliveStreakDay(now: number): string {
+  const today = streakDayOf(now);
+  const yesterday = addDays(today, -1);
+  const before = addDays(yesterday, -1);
+  return effectiveStreak(1, before, today, now) > 0 ? before : yesterday;
 }
 
 async function topQuestions(since: string) {
@@ -89,9 +97,7 @@ export async function handleAdminStats(req: VercelRequest, res: VercelResponse) 
   const daysAgo = (n: number) => new Date(now - n * DAY_MS).toISOString();
   const today = streakDayOf(now);
   const yesterday = addDays(today, -1);
-  // The oldest last day whose streak is still alive: the rule itself says (see STREAK_LAST_UTC_DAY).
-  const before = addDays(yesterday, -1);
-  const aliveSince = effectiveStreak(1, before, today, now) > 0 ? before : yesterday;
+  const aliveSince = aliveStreakDay(now);
   const streakOf = (n: number) => countOf('players', (q) => q.gte('streak', n).gte('lastStreakDay', aliveSince));
 
   const [players, daily, streaks, rooms, playerReports, questionReports, reportedQuestions] = await Promise.all([

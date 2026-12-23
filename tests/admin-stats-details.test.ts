@@ -1,0 +1,207 @@
+/**
+ * The new numbers of "الإحصائيات" (api/_lib/adminStatsDetails.ts), through api/admin.ts.
+ * Fully offline (in-memory fake DB). Run with:
+ *   node --import tsx --experimental-test-module-mocks --test tests/admin-stats-details.test.ts
+ */
+import { test, mock, before, after, beforeEach, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { signAdminToken } from '../api/_lib/jwt.ts';
+
+type Row = Record<string, any>;
+const NOW = Date.parse('2027-05-20T12:00:00Z');
+const ago = (days: number) => new Date(NOW - days * 86400000).toISOString();
+
+let tables: Record<string, Row[]> = {};
+let failing: Record<string, string> = {};
+let reads: Array<{ table: string; columns: string; head: boolean }> = [];
+
+class Query {
+  private filters: ((r: Row) => boolean)[] = [];
+  private sorts: Array<[string, boolean]> = [];
+  private columns = '*';
+  private head = false;
+  private from = 0;
+  private to = 999; // PostgREST: 1000 rows at most
+  constructor(private table: string) {}
+  select(c = '*', o?: any) { this.columns = c; this.head = !!o?.head; return this; }
+  private compare(c: string, v: any, ok: (a: any, b: any) => boolean) {
+    // player_sessions.x on a players row: any of the player's sessions
+    const [table, column] = c.includes('.') ? c.split('.') : ['', c];
+    const passes = (r: Row) => r[column] != null && ok(typeof v === 'number' ? r[column] : String(r[column]), v);
+    this.filters.push((r) => (table ? (tables[table] || []).some((s) => s.player_id === r.id && passes(s)) : passes(r)));
+    return this;
+  }
+  eq(c: string, v: any) { return this.compare(c, String(v), (a, b) => String(a) === b); }
+  neq(c: string, v: any) { return this.compare(c, String(v), (a, b) => String(a) !== b); }
+  gt(c: string, v: any) { return this.compare(c, v, (a, b) => a > b); }
+  gte(c: string, v: any) { return this.compare(c, v, (a, b) => a >= b); }
+  lt(c: string, v: any) { return this.compare(c, v, (a, b) => a < b); }
+  is(c: string, _null: null) { this.filters.push((r) => r[c] == null); return this; }
+  not(c: string, _is: 'is', _null: null) { this.filters.push((r) => r[c] != null); return this; }
+  in(c: string, vs: any[]) { this.filters.push((r) => vs.includes(r[c])); return this; }
+  /** Only the two forms used: col.in.(a,b) and col.gt.n */
+  or(text: string) {
+    const parts = [...text.matchAll(/(\w+)\.(?:in\.\(([^)]*)\)|gt\.(\d+))/g)];
+    this.filters.push((r) => parts.some(([, c, list, n]) => (list ? list.split(',').includes(r[c]) : r[c] > Number(n))));
+    return this;
+  }
+  order(c: string, o?: any) { this.sorts.push([c, o?.ascending !== false]); return this; }
+  limit(n: number) { this.to = n - 1; return this; }
+  range(a: number, b: number) { this.from = a; this.to = b; return this; }
+  insert() { throw new Error('read only'); }
+  update() { throw new Error('read only'); }
+  delete() { throw new Error('read only'); }
+  private run(): any {
+    reads.push({ table: this.table, columns: this.columns, head: this.head });
+    if (failing[this.table]) return { data: null, count: null, error: { code: failing[this.table] } };
+    const all = (tables[this.table] ||= []).filter((r) => this.filters.every((f) => f(r)));
+    for (const [c, up] of [...this.sorts].reverse()) all.sort((a, b) => (a[c] < b[c] ? -1 : a[c] > b[c] ? 1 : 0) * (up ? 1 : -1));
+    if (this.head) return { data: null, count: all.length, error: null };
+    const cols = this.columns.split(',').map((c) => c.trim());
+    return { data: all.slice(this.from, this.to + 1).map((r) => (cols[0] === '*' ? r : Object.fromEntries(cols.map((c) => [c, r[c]])))), error: null };
+  }
+  async maybeSingle() { const r = this.run(); return { data: r.data?.[0] ?? null, error: r.error }; }
+  then(ok: any, no: any) { return Promise.resolve(this.run()).then(ok, no); }
+}
+
+let handler: any;
+let lib: any;
+const admin = (id: number, role: string) => signAdminToken({ adminId: id, role, tv: 0 }, '1h');
+const founder = () => admin(1, 'FOUNDER');
+async function call(action: string, token?: string, query: Row = {}, method = 'GET') {
+  const res: any = { statusCode: 200, setHeader() {}, status(c: number) { this.statusCode = c; return this; }, json(b: any) { this.body = b; return this; } };
+  await handler({ method, query: { action, ...query }, headers: token ? { authorization: `Bearer ${token}` } : {}, body: {} }, res);
+  return res;
+}
+
+before(async () => {
+  mock.timers.enable({ apis: ['Date'], now: NOW });
+  const db = { from: (t: string) => new Query(t) };
+  mock.module(new URL('../api/_lib/supabaseAdmin.ts', import.meta.url).href, { namedExports: { supabaseAdmin: db }, defaultExport: db });
+  handler = (await import('../api/admin.ts')).default;
+  lib = await import('../api/_lib/adminStatsDetails.ts');
+});
+after(() => mock.timers.reset());
+
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const played = (score: number, correct: number, extra: Row = {}) => ({ name: 'قديم', score, finalTotalScore: score, correctCount: correct, answersCount: 5, progress: 100, ...extra });
+const room = (n: number, days: number, extra: Row = {}): Row => ({
+  id: uuid(n), code: 'SECRET', password: 'سر', name: `غرفة ${n}`, status: 'completed', gameMode: 'MIXED', categoryFilter: '', questionCount: 5,
+  transitionMode: 'SYNC', isPrivate: false, player1Id: 11, winnerId: null, playersProgress: {}, questionStartTime: 5, createdAt: ago(days), ...extra,
+});
+
+beforeEach(() => {
+  failing = {};
+  const player = (id: number, streak: number, lastStreakDay: string | null, points: number, days: number) =>
+    ({ id, name: `لاعب سري ${id}`, username: `secret${id}`, streak, lastStreakDay, points, createdAt: ago(days) });
+  tables = {
+    admins: [
+      { id: 1, username: 'f', role: 'FOUNDER', player_id: 1, revoked_at: null, token_version: 0 },
+      { id: 2, username: 'a', role: 'CO_FOUNDER', player_id: 2, revoked_at: null, token_version: 0 },
+      { id: 3, username: 'x', role: 'ADMIN', player_id: 3, revoked_at: ago(1), token_version: 0 },
+    ],
+    players: [
+      player(11, 8, '2027-05-20', 100, 0), player(12, 2, '2027-05-20', 50, 2), player(13, 5, '2027-05-19', 0, 10),
+      player(14, 40, '2027-05-18', 7, 20), player(15, 31, '2027-05-20', 3, 90),
+    ],
+    player_sessions: [
+      { player_id: 11, last_used_at: ago(0.1) }, { player_id: 11, last_used_at: ago(0.2) }, // one player
+      { player_id: 12, last_used_at: ago(3) },
+      { player_id: 13, last_used_at: ago(9.9) }, // never came back
+      { player_id: 14, last_used_at: ago(5) },   // came back after two weeks
+    ],
+    rooms: [
+      room(1, 1, {
+        playersProgress: {
+          11: played(4, 4, { rank: 2 }), 12: played(5, 5, { rank: 1, earnedTrophies: 1 }),
+          13: played(0, 0, { isAbandoned: true, answersCount: 1, progress: 20 }), __v: 'x',
+        },
+      }),
+      room(2, 2, { gameMode: 'COMPLETION', categoryFilter: 'العقيدة', status: 'PLAYING', playersProgress: { 11: played(1, 1, { answersCount: 1, progress: 20 }) } }),
+      room(3, 3, { gameMode: 'WHO_AM_I', categoryFilter: 'الصحابة (5) + العقيدة (2)', playersProgress: { 11: played(0, 0, { rank: 1 }), 12: played(0, 0, { rank: 2 }) } }),
+      room(4, 4, { status: 'CANCELLED', questionStartTime: 0 }),
+      room(5, 5, { gameMode: 'NEW_ONE' }),
+      room(6, 60),
+    ],
+    who_am_i_answers: [
+      { room_id: uuid(3), user_id: 'secret12', is_correct: true, points: 2 }, { room_id: uuid(3), user_id: 'secret12', is_correct: true, points: 1 },
+      { room_id: uuid(3), user_id: 'secret11', is_correct: true, points: 1 }, { room_id: uuid(9), user_id: 'secret11', is_correct: true, points: 50 },
+    ],
+    player_reports: [
+      { id: 1, created_at: ago(2), replied_at: new Date(NOW - 2 * 86400000 + 3600000).toISOString() },
+      { id: 2, created_at: ago(3), replied_at: new Date(NOW - 3 * 86400000 + 3 * 3600000).toISOString() },
+      { id: 3, created_at: ago(1), replied_at: null }, { id: 4, created_at: ago(40), replied_at: ago(1) },
+    ],
+    question_reports: [],
+    app_ratings: [{ id: 1, rating: 5 }, { id: 2, rating: 4 }, { id: 3, rating: 4 }],
+    admin_activity_logs: [{ id: 1, created_at: ago(1) }, { id: 2, created_at: ago(8) }],
+  };
+  reads = [];
+});
+
+describe('stats-details: the numbers', () => {
+  test('every section', async () => {
+    const { statusCode, body } = await call('stats-details', founder());
+    assert.equal(statusCode, 200);
+    assert.deepEqual(body.active, { day: 1, week: 3, month: 4, tokenRequired: false });
+    assert.deepEqual(body.returning, { registered: 2, returned: 1 });
+    assert.deepEqual(body.streakGroups, { zero: 1, d1: 1, d3: 1, d7: 1, d30: 1 });
+    assert.deepEqual(body.rooms, { started: 5, started30: 4, finished30: 3 });
+    assert.deepEqual(body.modes, [{ mode: 'COMPLETION', count: 1 }, { mode: 'WHO_AM_I', count: 1 }, { mode: 'MIXED', count: 1 }, { mode: 'OTHER', count: 1 }]);
+    assert.deepEqual(body.categories, [{ name: 'العقيدة', count: 2 }, { name: 'الصحابة', count: 1 }]);
+    assert.equal(body.balances, 160);
+    assert.deepEqual(body.ratings, { count: 3, average: 4.3, stars: [0, 0, 0, 2, 1] });
+    assert.equal(body.admins, 2);
+    assert.equal(body.activity7, 1);
+    assert.deepEqual(body.replies.players, { available: true, total: 3, replied: 2, averageMinutes: 120 });
+    assert.deepEqual(body.replies.questions, { available: true, total: 0, replied: 0, averageMinutes: null });
+  });
+  test('30 days, the oldest first, each room and player on its day', async () => {
+    const { series } = (await call('stats-details', founder())).body;
+    assert.deepEqual([series.days.length, series.days[0], series.days[29]], [30, '2027-04-21', '2027-05-20']);
+    assert.deepEqual([series.newPlayers[29], series.newPlayers[27], series.newPlayers[28]], [1, 1, 0]);
+    assert.deepEqual([series.roomsCreated[25], series.roomsStarted[25]], [1, 0]); // the one cancelled before it began
+    assert.equal(series.roomsStarted.reduce((a: number, b: number) => a + b), 4);
+  });
+  test('the day is the one of Makkah', async () => {
+    tables.players.push({ id: 16, createdAt: '2027-05-19T21:30:00Z' }); // 00:30 on the 20th
+    const { series } = (await call('stats-details', founder())).body;
+    assert.deepEqual([series.newPlayers[28], series.newPlayers[29]], [0, 2]);
+  });
+  test('more than 1000 balances are all added', async () => {
+    tables.players = Array.from({ length: 2300 }, (_, i) => ({ id: i + 1, points: 2, createdAt: ago(90) }));
+    assert.equal((await call('stats-details', founder())).body.balances, 4600);
+  });
+  test('without the reply columns: not available, not an error; a missing table: only its section is null', async () => {
+    failing = { player_reports: '42703', question_reports: '42P01', app_ratings: 'PGRST205' };
+    const { statusCode, body } = await call('stats-details', founder());
+    assert.equal(statusCode, 200);
+    assert.deepEqual(body.replies, { players: { available: false }, questions: null });
+    assert.equal(body.ratings, null);
+    assert.equal(body.balances, 160);
+  });
+  test('categories are read without their numbers', () => {
+    assert.deepEqual(lib.categoriesOf('الصحابة (5) + الأنبياء (3)'), ['الصحابة', 'الأنبياء']);
+    assert.deepEqual(lib.categoriesOf('العقيدة، الفقه'), ['العقيدة', 'الفقه']);
+    assert.deepEqual(lib.categoriesOf(''), []);
+  });
+});
+
+describe('stats-details: who sees what', () => {
+  test('401 without an admin, 405 to write, and the activity log for the founder only', async () => {
+    assert.equal((await call('stats-details')).statusCode, 401);
+    assert.equal((await call('stats-details', admin(3, 'ADMIN'))).statusCode, 401);
+    assert.equal((await call('stats-details', founder(), {}, 'POST')).statusCode, 405);
+    reads = [];
+    const { body } = await call('stats-details', admin(2, 'CO_FOUNDER'));
+    assert.equal('activity7' in body, false);
+    assert.equal(reads.some((r) => r.table === 'admin_activity_logs'), false);
+  });
+  test('no player is named, and the rows read hold nothing about who', async () => {
+    reads = [];
+    const { body } = await call('stats-details', founder());
+    assert.doesNotMatch(JSON.stringify(body), /سري|secret|username|"id"/);
+    const allowed = ['points', 'categoryFilter', 'created_at, replied_at'];
+    for (const r of reads.filter((x) => !x.head && x.table !== 'admins')) assert.ok(allowed.includes(r.columns), r.columns);
+  });
+});
