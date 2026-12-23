@@ -1,5 +1,6 @@
 /**
- * Admin dashboard, "البلاغات": reports players sent about other players.
+ * Admin dashboard, "البلاغات": reports about players, and reports about one
+ * chat message, each in its own section with its number of open ones.
  * Server: api/admin.ts action 'reports' (GET list + new count, POST
  * {reportId, status, replyTemplate}; the reply is one of the fixed templates).
  * Two buttons close a report, and each sends its own fixed reply in the same request:
@@ -8,7 +9,7 @@
  * Loads once when the tab opens and on "تحديث" (no effect depends on the data it sets).
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Ban, Check, Flag, Hash, Loader2, RefreshCw, Search, X } from 'lucide-react';
+import { AlertCircle, Ban, Check, Flag, Hash, Loader2, MessageCircle, RefreshCw, Search, X } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 import ChatWarnings from './ChatWarnings';
 import { SavedReply, type ReplyPayload } from './ReportReplyBox';
@@ -39,6 +40,13 @@ export interface AdminReport {
 /** What each button sends. The texts: REPLY_TEMPLATES.player of api/_lib/reportReplyRules.ts. */
 export const CLOSE_NO_ACTION: ReplyPayload = { status: 'reviewed', replyTemplate: 'no_action' };
 export const CLOSE_WITH_ACTION: ReplyPayload = { status: 'reviewed', replyTemplate: 'reviewed' };
+
+export type ReportSection = 'players' | 'messages';
+export const sectionOf = (r: Pick<AdminReport, 'message'>): ReportSection => (r.message ? 'messages' : 'players');
+const SECTIONS = [
+  { id: 'players', label: 'بلاغات اللاعبين', Icon: Flag },
+  { id: 'messages', label: 'بلاغات الرسائل', Icon: MessageCircle },
+] as const;
 
 export const REPORT_REASON_LABELS: Record<string, string> = {
   offensive_name: 'اسم مسيء',
@@ -199,7 +207,10 @@ export default function ReportsPanel({
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'new' | 'reviewed' | 'dismissed'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'new' | 'closed'>('ALL');
+  const [section, setSection] = useState<ReportSection>('players');
+  /** The report the activity log jumps to: its section opens once the list is here. */
+  const [focusId, setFocusId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -228,11 +239,19 @@ export default function ReportsPanel({
       if (detail?.tab === 'reports') {
         setStatusFilter('ALL');
         setSearchQuery('');
+        setFocusId(detail.targetId);
       }
     };
     window.addEventListener(ADMIN_FOCUS_EVENT, onFocus);
     return () => window.removeEventListener(ADMIN_FOCUS_EVENT, onFocus);
   }, []);
+
+  useEffect(() => {
+    const target = focusId && reports.find((r) => r.id === focusId);
+    if (!target) return;
+    setSection(sectionOf(target));
+    setFocusId(null);
+  }, [focusId, reports]);
 
   /** Closes the report and sends its fixed reply, in one request. */
   const close = async (r: AdminReport, reply: ReplyPayload, failed = 'تعذر تحديث البلاغ') => {
@@ -306,14 +325,17 @@ export default function ReportsPanel({
     [reports]
   );
 
-  const filteredReports = useMemo(() => {
+  const openIn = (id: ReportSection) => reports.filter((r) => r.status === 'new' && sectionOf(r) === id).length;
+
+  /** Of both sections: a search by number says when the report is in the other one. */
+  const matching = useMemo(() => {
     const raw = searchQuery.trim();
     const numericClean = raw.replace(/^#/, '').trim();
     const isNumericSearch = /^\d+$/.test(numericClean);
     const q = raw.toLowerCase();
 
     return numberedReports.filter((r) => {
-      if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
+      if (statusFilter !== 'ALL' && (r.status === 'new') !== (statusFilter === 'new')) return false;
       if (!raw) return true;
       if (isNumericSearch && String(r.reportNumber) === numericClean) return true;
       const hay = [
@@ -333,6 +355,10 @@ export default function ReportsPanel({
       return hay.includes(q);
     });
   }, [numberedReports, searchQuery, statusFilter]);
+  const filteredReports = matching.filter((r) => sectionOf(r) === section);
+  const other = SECTIONS.find((s) => s.id !== section)!;
+  const inOther = matching.length - filteredReports.length;
+  const filtering = !!searchQuery || statusFilter !== 'ALL';
 
   return (
     <div className="space-y-3.5" data-reports-panel>
@@ -344,7 +370,7 @@ export default function ReportsPanel({
             </div>
             <div className="min-w-0">
               <h3 className="text-[15px] sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100 truncate">البلاغات</h3>
-              <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 truncate">بلاغات اللاعبين عن لاعبين آخرين</p>
+              <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 truncate">بلاغات عن لاعبين، وبلاغات عن رسائل المحادثات</p>
             </div>
           </div>
           <button
@@ -356,6 +382,28 @@ export default function ReportsPanel({
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
+        </div>
+
+        <div role="group" aria-label="أقسام البلاغات" className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+          {SECTIONS.map(({ id, label, Icon }) => {
+            const open = openIn(id);
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={section === id}
+                data-reports-section={id}
+                onClick={() => setSection(id)}
+                className={`min-w-0 px-2 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${section === id ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white' : 'text-[#57534e] dark:text-regalGold-200 hover:bg-[#f5f0e1] dark:hover:bg-obsidian-800'}`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{label}</span>
+                {open > 0 && (
+                  <span data-open-count={open} aria-label={`${open} مفتوح`} className="min-w-5 px-1.5 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] text-[10px] leading-none tabular-nums shrink-0">{open}</span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         {/* Search box + status filter */}
@@ -387,8 +435,7 @@ export default function ReportsPanel({
               [
                 { id: 'ALL', label: 'الكل' },
                 { id: 'new', label: 'جديد' },
-                { id: 'reviewed', label: 'تمت المراجعة' },
-                { id: 'dismissed', label: 'تم التجاهل' },
+                { id: 'closed', label: 'تمت المراجعة' },
               ] as const
             ).map((f) => (
               <button
@@ -421,16 +468,21 @@ export default function ReportsPanel({
         <div data-reports-loading className="py-12 flex items-center justify-center text-[#78716c] bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
           <Loader2 className="w-5 h-5 animate-spin" />
         </div>
-      ) : reports.length === 0 && !error ? (
+      ) : filteredReports.length === 0 && !filtering ? (error && reports.length === 0 ? null :
         <div data-reports-empty className="py-12 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] dark:border-regalGold-500/20">
           <Flag className="w-8 h-8 text-[#a8a29e] mx-auto mb-2" />
-          <p className="text-[#57534e] dark:text-regalGold-200 font-bold text-sm">لا توجد بلاغات</p>
+          <p className="text-[#57534e] dark:text-regalGold-200 font-bold text-sm">{section === 'messages' ? 'لا توجد بلاغات عن رسائل' : 'لا توجد بلاغات عن لاعبين'}</p>
         </div>
       ) : filteredReports.length === 0 ? (
         <div className="py-12 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] dark:border-regalGold-500/20 space-y-2.5">
           <Flag className="w-8 h-8 text-[#a8a29e] mx-auto" />
           <p className="text-[#57534e] dark:text-regalGold-200 font-bold text-sm">لا توجد بلاغات مطابقة للبحث</p>
-          {(searchQuery || statusFilter !== 'ALL') && (
+          {inOther > 0 && (
+            <button type="button" data-reports-in-other onClick={() => setSection(other.id)} className="block mx-auto text-xs font-bold text-[#047857] dark:text-holyEmerald-300 underline cursor-pointer">
+              {`في ${other.label}: ${inOther}`}
+            </button>
+          )}
+          {filtering && (
             <button
               type="button"
               onClick={() => {
