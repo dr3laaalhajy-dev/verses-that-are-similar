@@ -5,15 +5,16 @@
 --
 -- السبب: قبل الجدولين يحفظ الخادم هذه البيانات في system_settings (الصفان 8 و 9)، وبمجرد وجود
 -- الجدولين لا يقرأ الصفين. فلو شُغّل 21 وحده لعادت الإشعارات لمن أوقفها، ولظهر متصلاً من أخفى ظهوره.
--- هذا الملف ينشئ الجدولين وينسخ إليهما المحفوظ في المعاملة نفسها.
+-- هذا الملف ينشئ الجدولين وينسخ إليهما المحفوظ في الأمر نفسه.
 --
 -- لا يحذف ولا يعدّل أي صف في system_settings. يتجاهل اللاعبين والإشعارات المحذوفة.
--- كله داخل معاملة واحدة، ويمكن تشغيله مرتين: ما هو موجود في الجدولين لا يُستبدل.
+-- كله أمر واحد (DO): إما ينجح كاملاً أو لا يتغيّر شيء. ويمكن تشغيله مرتين: ما هو موجود في الجدولين لا يُستبدل.
 -- التراجع: حذف الجدولين، فيرجع الخادم إلى الصفين 8 و 9 (وتضيع التغييرات التي حُفظت بعد التشغيل):
 --   DROP TABLE public.notification_reads; DROP TABLE public.player_notification_prefs;
 -- =============================================================================
 
-BEGIN;
+DO $do$
+BEGIN
 
 CREATE TABLE IF NOT EXISTS public.notification_reads (
   notification_id uuid        NOT NULL REFERENCES public.notifications(id) ON DELETE CASCADE,
@@ -50,28 +51,28 @@ REVOKE ALL ON public.player_notification_prefs FROM PUBLIC;
 REVOKE ALL ON public.player_notification_prefs FROM anon, authenticated;
 
 -- نقل المحفوظ. to_jsonb(s) كي لا يتوقف الملف إن غاب أحد العمودين version_control و "versionControl".
-CREATE TEMP TABLE saved_settings ON COMMIT DROP AS
-SELECT s.id,
-       COALESCE(v.a -> k.key, v.b -> k.key) AS list,
-       k.key
-FROM public.system_settings s
-CROSS JOIN LATERAL (SELECT to_jsonb(s) -> 'version_control' AS a, to_jsonb(s) -> 'versionControl' AS b) v
-CROSS JOIN (VALUES (8, 'playerNotificationPrefs'), (9, 'hiddenPresencePlayerIds'), (9, 'notificationReads')) AS k(id, key)
-WHERE s.id = k.id;
-
-DELETE FROM saved_settings WHERE list IS NULL OR jsonb_typeof(list) <> 'array';
 
 -- 1) تفضيلات الإشعارات، ومن أخفى ظهوره متصلاً (قد يكون اللاعب في واحدة منهما فقط)
 WITH prefs AS (
   SELECT DISTINCT ON (e.item ->> 'playerId') e.item ->> 'playerId' AS player, e.item
-  FROM saved_settings s CROSS JOIN LATERAL jsonb_array_elements(s.list) WITH ORDINALITY AS e(item, n)
-  WHERE s.key = 'playerNotificationPrefs'
+  FROM (
+    SELECT CASE WHEN jsonb_typeof(x.list) = 'array' THEN x.list ELSE '[]'::jsonb END AS list
+    FROM public.system_settings s
+    CROSS JOIN LATERAL (SELECT COALESCE(to_jsonb(s) -> 'version_control' -> 'playerNotificationPrefs',
+                                        to_jsonb(s) -> 'versionControl'  -> 'playerNotificationPrefs') AS list) x
+    WHERE s.id = 8
+  ) s CROSS JOIN LATERAL jsonb_array_elements(s.list) WITH ORDINALITY AS e(item, n)
   ORDER BY e.item ->> 'playerId', e.n
 ),
 hidden AS (
   SELECT DISTINCT e.item AS player
-  FROM saved_settings s CROSS JOIN LATERAL jsonb_array_elements_text(s.list) AS e(item)
-  WHERE s.key = 'hiddenPresencePlayerIds'
+  FROM (
+    SELECT CASE WHEN jsonb_typeof(x.list) = 'array' THEN x.list ELSE '[]'::jsonb END AS list
+    FROM public.system_settings s
+    CROSS JOIN LATERAL (SELECT COALESCE(to_jsonb(s) -> 'version_control' -> 'hiddenPresencePlayerIds',
+                                        to_jsonb(s) -> 'versionControl'  -> 'hiddenPresencePlayerIds') AS list) x
+    WHERE s.id = 9
+  ) s CROSS JOIN LATERAL jsonb_array_elements_text(s.list) AS e(item)
 )
 INSERT INTO public.player_notification_prefs
   (player_id, notifications_enabled, adhkar_enabled, occasions_enabled, streak_enabled, friends_enabled, presence_enabled)
@@ -91,16 +92,22 @@ ON CONFLICT (player_id) DO NOTHING;
 -- 2) ما قرأه كل لاعب من الإشعارات العامة
 INSERT INTO public.notification_reads (notification_id, player_id)
 SELECT DISTINCT n.id, p.id
-FROM saved_settings s
+FROM (
+    SELECT CASE WHEN jsonb_typeof(x.list) = 'array' THEN x.list ELSE '[]'::jsonb END AS list
+    FROM public.system_settings s
+    CROSS JOIN LATERAL (SELECT COALESCE(to_jsonb(s) -> 'version_control' -> 'notificationReads',
+                                        to_jsonb(s) -> 'versionControl'  -> 'notificationReads') AS list) x
+    WHERE s.id = 9
+  ) s
 CROSS JOIN LATERAL jsonb_array_elements(s.list) AS e(item)
 CROSS JOIN LATERAL jsonb_array_elements_text(
   CASE WHEN jsonb_typeof(e.item -> 'ids') = 'array' THEN e.item -> 'ids' ELSE '[]'::jsonb END) AS r(notification)
 JOIN public.players       p ON p.id::text = e.item ->> 'playerId'
 JOIN public.notifications n ON n.id::text = lower(r.notification)
-WHERE s.key = 'notificationReads'
 ON CONFLICT (notification_id, player_id) DO NOTHING;
 
-COMMIT;
+END
+$do$;
 
 -- كي يظهر الجدولان للخادم فوراً
 NOTIFY pgrst, 'reload schema';
