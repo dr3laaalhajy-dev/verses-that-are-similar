@@ -23,7 +23,7 @@ const tick = async () => { for (let i = 0; i < 40; i++) await Promise.resolve();
 function setup(over: Record<string, any> = {}) {
   const saved = new Map<string, string>();
   const server = {
-    messages: [] as ReturnType<typeof msg>[], exists: true, myReadSeq: 0, delivered: 0, read: 0 as number | null,
+    messages: [] as ReturnType<typeof msg>[], exists: true, myReadSeq: 0, delivered: 0, read: 0 as number | null, canSend: true,
     calls: [] as { action: string; input: any }[], ids: new Map<string, any>(),
     fail: {} as Record<string, () => Promise<any> | any>,
   };
@@ -38,7 +38,7 @@ function setup(over: Record<string, any> = {}) {
         }] }];
       case 'chat-messages': {
         const all = server.messages.filter((m) => !i.before || m.seq < Number(i.before));
-        return [200, { conversationId: 7, messages: all.slice(-30), hasMore: all.length > 30, myReadSeq: server.myReadSeq, otherDeliveredSeq: server.delivered, otherReadSeq: server.read }];
+        return [200, { conversationId: 7, messages: all.slice(-30), hasMore: all.length > 30, myReadSeq: server.myReadSeq, otherDeliveredSeq: server.delivered, otherReadSeq: server.read, canSend: server.canSend }];
       }
       case 'chat-send': {
         const duplicate = server.ids.has(i.clientId);
@@ -46,10 +46,11 @@ function setup(over: Record<string, any> = {}) {
           const m = msg((last?.seq ?? 0) + 1, true, i.body);
           server.ids.set(i.clientId, m); server.messages.push(m); server.exists = true;
         }
-        return [200, { conversationId: 7, message: server.ids.get(i.clientId), duplicate }];
+        return [200, { conversationId: 7, message: server.ids.get(i.clientId), duplicate, ...(i.body.includes('سيئة') ? { warning: 'insult' } : {}) }];
       }
       case 'chat-read': server.myReadSeq = i.seq; return [200, { success: true }];
       case 'chat-delete-for-me': server.messages = server.messages.filter((m) => m.seq !== i.seq); return [200, { success: true }];
+      case 'chat-report': return [200, { success: true }];
       default: server.messages = []; return [200, { success: true }];
     }
   };
@@ -308,6 +309,38 @@ describe('deleting', () => {
     assert.equal(await store.deleteConversation(2), null);
     const s = store.getState();
     assert.deepEqual([s.conversations, s.openFriendId, s.isOpen, s.threads[2].messages], [[], null, true, []]);
+  });
+});
+
+describe('keeping it safe', () => {
+  test('the note after a listed word: shown until closed or a clean message; the message is sent', async () => {
+    const { store, server, bob } = setup();
+    store.start(1); await tick(); store.openThread(BOB); await tick();
+    await store.send(2, 'كلمة سيئة'); await tick();
+    assert.deepEqual([bob().warned, server.messages.length], [true, 1]);
+    await store.poll(); assert.equal(bob().warned, true);
+    store.closeWarning(2); assert.equal(bob().warned, false);
+    await store.send(2, 'كلمة سيئة'); await store.send(2, 'طيبة');
+    assert.equal(bob().warned, false);
+  });
+
+  test('friendship ended: only reading, and writing again when it is back', async () => {
+    const { store, server, bob } = setup();
+    server.messages = [msg(1)]; server.canSend = false;
+    store.start(1); await tick(); store.openThread(BOB); await tick();
+    assert.deepEqual([bob().canSend, bob().messages.length], [false, 1]);
+    server.canSend = true; await store.poll();
+    assert.equal(bob().canSend, true);
+  });
+
+  test('a report names the message only by its number, and tells what the server said', async () => {
+    const { store, server } = setup();
+    server.messages = [msg(1)];
+    store.start(1); await tick(); store.openThread(BOB); await tick();
+    assert.equal((await store.reportMessage(2, 1, 'other', 'n')).ok, true);
+    assert.deepEqual(server.calls.at(-1)!.input, { action: 'chat-report', conversationId: 7, seq: 1, reason: 'other', note: 'n' });
+    server.fail['chat-report'] = () => [409, { error: 'أبلغت عن هذه الرسالة من قبل' }];
+    assert.deepEqual(await store.reportMessage(2, 1, 'other', ''), { ok: false, message: 'أبلغت عن هذه الرسالة من قبل' });
   });
 });
 

@@ -177,6 +177,7 @@ const messagesOf = (as: number, input: Row = {}) => chat(as, 'chat-messages', { 
 const EVERY: Record<string, Row> = {
   'chat-list': {}, 'chat-messages': { conversationId: 1 }, 'chat-send': { friendId: 2, clientId: randomUUID(), body: 'x' },
   'chat-read': { conversationId: 1, seq: 1 }, 'chat-delete-for-me': { conversationId: 1, seq: 1 }, 'chat-delete-conversation': { conversationId: 1 },
+  'chat-report': { conversationId: 1, seq: 1, reason: 'other' },
 };
 const chatRows = () => structuredClone([db.rows('chat_conversations'), db.rows('chat_members'), db.rows('chat_messages')]);
 
