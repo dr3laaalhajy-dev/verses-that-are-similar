@@ -85,7 +85,7 @@ describe('old server routes: gone (404), with or without an admin token', () => 
     assert.deepEqual([...ADMIN_ACTIONS].sort(), [
       'activate', 'activity-log', 'change-pin', 'grant-admin', 'linked-admins', 'me', 'player-login',
       'question-reports', 'ratings', 'reactivate-admin', 'reports', 'revoke-admin', 'set-admin-permissions', 'stats',
-      'stats-details', 'status', 'testers', 'users',
+      'stats-details', 'stats-room', 'stats-rooms', 'status', 'testers', 'users',
     ]);
   });
   test('no code left for them', () => {

@@ -1,5 +1,6 @@
 /**
- * The new numbers of "الإحصائيات" (api/_lib/adminStatsDetails.ts), through api/admin.ts.
+ * The new numbers of "الإحصائيات" and the founder's list of group challenges
+ * (api/_lib/adminStatsDetails.ts, api/_lib/adminStatsRooms.ts), through api/admin.ts.
  * Fully offline (in-memory fake DB). Run with:
  *   node --import tsx --experimental-test-module-mocks --test tests/admin-stats-details.test.ts
  */
@@ -66,6 +67,7 @@ class Query {
 
 let handler: any;
 let lib: any;
+let roomsLib: any;
 const admin = (id: number, role: string) => signAdminToken({ adminId: id, role, tv: 0 }, '1h');
 const founder = () => admin(1, 'FOUNDER');
 async function call(action: string, token?: string, query: Row = {}, method = 'GET') {
@@ -80,6 +82,7 @@ before(async () => {
   mock.module(new URL('../api/_lib/supabaseAdmin.ts', import.meta.url).href, { namedExports: { supabaseAdmin: db }, defaultExport: db });
   handler = (await import('../api/admin.ts')).default;
   lib = await import('../api/_lib/adminStatsDetails.ts');
+  roomsLib = await import('../api/_lib/adminStatsRooms.ts');
 });
 after(() => mock.timers.reset());
 
@@ -203,5 +206,53 @@ describe('stats-details: who sees what', () => {
     assert.doesNotMatch(JSON.stringify(body), /سري|secret|username|"id"/);
     const allowed = ['points', 'categoryFilter', 'created_at, replied_at'];
     for (const r of reads.filter((x) => !x.head && x.table !== 'admins')) assert.ok(allowed.includes(r.columns), r.columns);
+  });
+});
+
+describe('the group challenges', () => {
+  test('the founder only', async () => {
+    for (const action of ['stats-rooms', 'stats-room']) {
+      assert.equal((await call(action)).statusCode, 401);
+      reads = [];
+      assert.equal((await call(action, admin(2, 'CO_FOUNDER'), { id: uuid(1) })).statusCode, 403);
+      assert.deepEqual(reads.filter((r) => r.table !== 'admins'), []);
+      assert.equal((await call(action, founder(), { id: uuid(1) }, 'POST')).statusCode, 405);
+    }
+  });
+  test('the list: those that began, the newest first; all of them when asked', async () => {
+    const { body } = await call('stats-rooms', founder());
+    assert.deepEqual([body.total, body.pages, body.rooms.length], [5, 1, 5]);
+    const [first, second, third] = body.rooms;
+    assert.deepEqual([first.name, first.state, first.players, first.winner], ['غرفة 1', 'finished', 3, 'لاعب سري 12']);
+    assert.deepEqual([second.state, second.winner], ['unfinished', null]); // "playing" for two days
+    assert.equal(third.winner, 'لاعب سري 12');
+    assert.equal((await call('stats-rooms', founder(), { all: '1' })).body.total, 6);
+  });
+  test('pages of 15', async () => {
+    tables.rooms = Array.from({ length: 40 }, (_, i) => room(i + 1, i));
+    const { body } = await call('stats-rooms', founder(), { page: '2' });
+    assert.deepEqual([body.total, body.page, body.pages, body.rooms.length, body.rooms[0].name], [40, 2, 3, 10, 'غرفة 31']);
+  });
+  test('one challenge: the saved places, the points, the cup, and who left last', async () => {
+    const { body } = await call('stats-room', founder(), { id: uuid(1) });
+    assert.deepEqual(body.ranking.map((p: Row) => [p.id, p.rank, p.points, p.correct, p.cup, p.left, p.host]), [
+      [12, 1, 5, 5, true, false, false], [11, 2, 4, 4, false, false, true], [13, null, 0, 0, false, true, false],
+    ]);
+    assert.doesNotMatch(JSON.stringify(body), /SECRET|سر"|code|password/);
+  });
+  test('"من أنا؟": its own points decide the order', async () => {
+    const { body } = await call('stats-room', founder(), { id: uuid(3) });
+    assert.deepEqual(body.ranking.map((p: Row) => [p.id, p.rank, p.points, p.correct]), [[12, 1, 3, 2], [11, 2, 1, 1]]);
+  });
+  test('no saved places: the same rule as the results screen', () => {
+    const players = roomsLib.roomPlayers(room(7, 1, { playersProgress: { 11: played(2, 2), 12: played(4, 4), 13: played(9, 1, { answersCount: 2, progress: 40 }) } }), new Map(), []);
+    assert.deepEqual(players.map((p: Row) => [p.id, p.rank]), [[12, 1], [11, 2], [13, null]]);
+  });
+  test('a bad id is 400, an unknown one 404, a database error 500', async () => {
+    assert.equal((await call('stats-room', founder(), { id: 'x' })).statusCode, 400);
+    assert.equal((await call('stats-room', founder(), { id: uuid(99) })).statusCode, 404);
+    failing = { rooms: '57014' };
+    assert.equal((await call('stats-room', founder(), { id: uuid(1) })).statusCode, 500);
+    assert.equal((await call('stats-rooms', founder())).statusCode, 500);
   });
 });
