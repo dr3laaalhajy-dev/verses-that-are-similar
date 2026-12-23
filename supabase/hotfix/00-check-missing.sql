@@ -29,7 +29,7 @@ checks(file, done) AS (
   ('18-whats-new-albums.sql',              EXISTS (SELECT 1 FROM col WHERE t = 'app_update_albums')),
   ('19-report-replies.sql',                EXISTS (SELECT 1 FROM col WHERE t = 'player_reports' AND c = 'admin_replied_at')),
   ('20-player-device-tokens.sql',          EXISTS (SELECT 1 FROM col WHERE t = 'player_device_tokens')),
-  ('21-notification-reads-and-prefs.sql',  EXISTS (SELECT 1 FROM col WHERE t = 'notification_reads')
+  ('26-notification-prefs-with-copy.sql',  EXISTS (SELECT 1 FROM col WHERE t = 'notification_reads')
                                              AND (SELECT count(*) = 3 FROM col WHERE t = 'player_notification_prefs' AND c IN ('streak_enabled', 'friends_enabled', 'presence_enabled'))),
   ('21-player-score-reached-at.sql',       EXISTS (SELECT 1 FROM col WHERE t = 'players' AND c = 'scoreUpdatedAt')),
   ('22-question-reports.sql',              EXISTS (SELECT 1 FROM col WHERE t = 'question_reports')),
