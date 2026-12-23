@@ -17,6 +17,12 @@ export const TOP_QUESTIONS = 10;
 const PAGE = 1000;
 const MAX_PAGES = 5;
 
+/**
+ * A room whose challenge began. api/1v1.ts ends a room as 'completed' or 'FINISHED'; one cancelled by
+ * its host after the start is 'CANCELLED', and only its questionStartTime (set by the start) tells.
+ */
+export const STARTED_ROOM = 'status.in.(PLAYING,FINISHED,completed),questionStartTime.gt.0';
+
 /** How many rows of `table` pass the filters. */
 async function countOf(table: string, filters: (q: any) => any = (q) => q): Promise<number> {
   const { count, error } = await filters(supabaseAdmin.from(table).select('id', { count: 'exact', head: true }));
@@ -119,7 +125,7 @@ export async function handleAdminStats(req: VercelRequest, res: VercelResponse) 
       // Every room is a group challenge; the played ones are those the host started.
       const [created7, played7] = await Promise.all([
         countOf('rooms', (q) => q.gte('createdAt', daysAgo(7))),
-        countOf('rooms', (q) => q.gte('createdAt', daysAgo(7)).in('status', ['PLAYING', 'FINISHED'])),
+        countOf('rooms', (q) => q.gte('createdAt', daysAgo(7)).or(STARTED_ROOM)),
       ]);
       return { created7, played7 };
     }),

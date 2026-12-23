@@ -31,6 +31,12 @@ class Query {
   eq(c: string, v: any) { this.filters.push((r) => String(r[c]) === String(v)); return this; }
   gte(c: string, v: any) { this.filters.push((r) => r[c] != null && (typeof v === 'number' ? r[c] >= v : String(r[c]) >= v)); return this; }
   in(c: string, vs: any[]) { this.filters.push((r) => vs.includes(r[c])); return this; }
+  /** Only the two forms used: col.in.(a,b) and col.gt.n */
+  or(text: string) {
+    const parts = [...text.matchAll(/(\w+)\.(?:in\.\(([^)]*)\)|gt\.(\d+))/g)];
+    this.filters.push((r) => parts.some(([, c, list, n]) => (list ? list.split(',').includes(r[c]) : r[c] > Number(n))));
+    return this;
+  }
   order(c: string, o?: any) { this.sorts.push([c, o?.ascending !== false]); return this; }
   limit(n: number) { this.to = n - 1; return this; }
   range(a: number, b: number) { this.from = a; this.to = b; return this; }
@@ -93,6 +99,8 @@ beforeEach(() => {
     rooms: [
       { id: 'a', status: 'FINISHED', createdAt: ago(1) }, { id: 'b', status: 'EXPIRED', createdAt: ago(2) },
       { id: 'c', status: 'PLAYING', createdAt: ago(3) }, { id: 'd', status: 'FINISHED', createdAt: ago(8) },
+      { id: 'e', status: 'completed', createdAt: ago(1) }, { id: 'f', status: 'WAITING', questionStartTime: 0, createdAt: ago(1) },
+      { id: 'g', status: 'CANCELLED', questionStartTime: 0, createdAt: ago(1) }, { id: 'h', status: 'CANCELLED', questionStartTime: NOW, createdAt: ago(1) },
     ],
     player_reports: [{ id: 1, status: 'new' }, { id: 2, status: 'reviewed' }],
     question_reports: [
@@ -125,7 +133,7 @@ describe('the numbers', () => {
     assert.deepEqual(body.players, { total: 5, new7: 2, new30: 3 });
     assert.deepEqual(body.daily, { today: 2, yesterday: 2 });
     assert.deepEqual(body.streaks, { from3: 2, from7: 1, best: 40 });
-    assert.deepEqual(body.rooms, { created7: 3, played7: 2 });
+    assert.deepEqual(body.rooms, { created7: 7, played7: 4 });
     assert.deepEqual(body.openReports, { players: 1, questions: 5 });
     assert.deepEqual(body.topQuestions, [
       { source: 'challenges', questionId: '7', count: 3, text: 'نص 7', type: 'STANDARD', place: 'سورة البقرة، آية 5', deleted: false },
