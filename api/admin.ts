@@ -60,7 +60,7 @@ export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
   // with the player's session
   'status', 'player-login', 'activate', 'change-pin',
   // founder only
-  'grant-admin', 'revoke-admin', 'reactivate-admin', 'set-admin-permissions', 'linked-admins',
+  'grant-admin', 'revoke-admin', 'reactivate-admin', 'pause-admin', 'set-admin-permissions', 'linked-admins',
   // with an admin token (checked by adminAuth)
   'me', 'users', 'testers', 'reports', 'question-reports', 'ratings', 'activity-log', 'stats', 'stats-details',
   // the founder, or a co-founder the founder gave 'room_details', with an admin token
@@ -103,12 +103,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'grant-admin') return handleGrantAdmin(req, res, granter);
     return handleLinkedAdmins(res, granter);
   }
-  if (action === 'revoke-admin' || action === 'reactivate-admin' || action === 'set-admin-permissions') {
+  if (action === 'revoke-admin' || action === 'reactivate-admin' || action === 'pause-admin' || action === 'set-admin-permissions') {
     if (req.method !== 'POST') return res.status(405).json({ message: 'Method not allowed' });
     const founder = await requireFounder(req, res);
     if (!founder) return;
     if (action === 'revoke-admin') return handleRevokeAdmin(req, res, founder);
     if (action === 'reactivate-admin') return handleReactivateAdmin(req, res, founder);
+    if (action === 'pause-admin') return handlePauseAdmin(req, res, founder);
     return handleSetAdminPermissions(req, res, founder);
   }
 
@@ -424,12 +425,18 @@ async function permissionsReady(): Promise<boolean> {
   return !error;
 }
 
+/**
+ * Paused, not revoked: revoked_at closes both the same way (login, tokens, every check), but only
+ * a revoke clears the PIN. So a paused admin comes back with the PIN they have.
+ */
+const isPaused = (row: any): boolean => row.revoked_at != null && row.activated_at != null && !!row.password;
+
 /** The admin row by id, with only what the founder routes need. */
 async function findAdminById(id: number) {
   if (!Number.isInteger(id) || id <= 0) return null;
   const { data, error } = await supabaseAdmin
     .from('admins')
-    .select('id, role, canManageUsers, player_id, revoked_at, token_version')
+    .select('id, role, canManageUsers, player_id, activated_at, revoked_at, password, token_version')
     .eq('id', id)
     .maybeSingle();
   if (error) throw error;
@@ -472,11 +479,12 @@ async function handleGrantAdmin(
 
     const { data: existing, error: existingErr } = await supabaseAdmin
       .from('admins')
-      .select('id, revoked_at, token_version')
+      .select('id, activated_at, revoked_at, password, token_version')
       .eq('player_id', player.id)
       .maybeSingle();
     if (existingErr) throw existingErr;
     if (existing && !existing.revoked_at) return res.status(409).json({ message: 'هذا اللاعب مشرف أصلاً' });
+    if (existing && isPaused(existing)) return res.status(409).json({ message: 'هذا المشرف موقوف مؤقتاً، والمؤسس يلغي الإيقاف من بطاقته' });
 
     // Before anything is written: never an admin with more than what was chosen.
     const ready = await permissionsReady();
@@ -602,6 +610,40 @@ async function handleRevokeAdmin(req: VercelRequest, res: VercelResponse, founde
   }
 }
 
+/** POST ?action=pause-admin { adminId, paused } (founder): closes the dashboard to them, or opens it again with the same PIN. */
+async function handlePauseAdmin(req: VercelRequest, res: VercelResponse, founder: { id: number }) {
+  const paused = req.body?.paused;
+  if (typeof paused !== 'boolean') return res.status(400).json({ message: 'طلب غير صالح' });
+  try {
+    const target = await findAdminById(Number(req.body?.adminId));
+    if (!target) return res.status(404).json({ message: 'المشرف غير موجود' });
+    if (target.role === 'FOUNDER' || Number(target.id) === founder.id) {
+      return res.status(403).json({ message: 'لا يمكن إيقاف المؤسس' });
+    }
+    const already = paused ? isPaused(target) : !target.revoked_at;
+    if (already) return res.status(200).json({ adminId: Number(target.id), paused });
+    if (target.revoked_at && !isPaused(target)) return res.status(409).json({ message: 'صلاحية هذا المشرف مسحوبة' });
+    if (paused && (target.activated_at == null || !target.password)) {
+      return res.status(409).json({ message: 'هذا المشرف لم يفعّل حسابه بعد' });
+    }
+    // A revoke in between clears the PIN, and is not undone here.
+    const change: any = supabaseAdmin
+      .from('admins')
+      .update({ revoked_at: paused ? new Date().toISOString() : null })
+      .eq('id', target.id)
+      .not('password', 'is', null);
+    const { data: updated, error } = await (paused ? change.is('revoked_at', null) : change.not('revoked_at', 'is', null))
+      .select('id')
+      .maybeSingle();
+    if (error) throw error;
+    if (!updated) return res.status(409).json({ message: 'تغيّرت حالة هذا المشرف، حدّث القائمة' });
+    return res.status(200).json({ adminId: Number(target.id), paused });
+  } catch (error: any) {
+    console.error(`[admin] pause failed (code ${String(error?.code || 'exception')})`);
+    return res.status(500).json({ message: paused ? 'فشل الإيقاف المؤقت' : 'فشل إلغاء الإيقاف' });
+  }
+}
+
 /** POST ?action=reactivate-admin { adminId } (founder): a new 24-hour code, PIN cleared. */
 async function handleReactivateAdmin(req: VercelRequest, res: VercelResponse, founder: { id: number }) {
   try {
@@ -693,7 +735,7 @@ async function handleSetAdminPermissions(req: VercelRequest, res: VercelResponse
 /** GET ?action=linked-admins (founder, or delegated co-founder seeing ADMINs only). */
 async function handleLinkedAdmins(res: VercelResponse, caller: { role: 'FOUNDER' | 'CO_FOUNDER' }) {
   try {
-    const { data: rows, error, ready } = await withPermissions<{ data: any; error: any }>('id, role, canManageUsers, player_id, activated_at, revoked_at, activation_code_hash, activation_expires_at', (columns) => {
+    const { data: rows, error, ready } = await withPermissions<{ data: any; error: any }>('id, role, canManageUsers, player_id, activated_at, revoked_at, password, activation_code_hash, activation_expires_at', (columns) => {
       const query = supabaseAdmin
         .from('admins')
         .select(columns)
@@ -728,6 +770,7 @@ async function handleLinkedAdmins(res: VercelResponse, caller: { role: 'FOUNDER'
         playerName: player?.name ?? null,
         activated: r.activated_at != null,
         revoked: r.revoked_at != null,
+        ...(isPaused(r) ? { paused: true } : {}),
         ...(codeLive ? { activationExpiresAt: r.activation_expires_at } : {})
       };
     });

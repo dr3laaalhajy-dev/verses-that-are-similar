@@ -291,6 +291,37 @@ describe('the founder chooses', () => {
   });
 });
 
+describe('a temporary stop', () => {
+  const founder = (action: string, body: Row) => callAdmin('POST', action, tok(10, 'FOUNDER'), body);
+  const card = async () => (await callAdmin('GET', 'linked-admins', tok(10, 'FOUNDER'))).body.admins.find((a: Row) => a.adminId === 20);
+  test('closed at once and opened again with the same PIN, permissions and session', async () => {
+    give({ stats: ['rooms'] });
+    const pin = helper().password;
+    assert.equal((await founder('pause-admin', { adminId: 20, paused: true })).statusCode, 200);
+    assert.equal((await asHelper('GET', 'me')).statusCode, 401);
+    assert.equal((await card()).paused, true);
+    assert.match((await founder('grant-admin', { username: 'helper', role: 'ADMIN' })).body.message, /موقوف مؤقتاً/); // never a new grant over it
+    assert.equal(helper().password, pin);
+    assert.equal((await founder('pause-admin', { adminId: 20, paused: false })).statusCode, 200);
+    assert.equal((await asHelper('GET', 'me')).statusCode, 200);
+    assert.equal(helper().password, pin);
+    assert.deepEqual(helper().permissions, { stats: ['rooms'] });
+    assert.equal((await card()).paused, undefined);
+    assert.doesNotMatch(JSON.stringify(await callAdmin('GET', 'linked-admins', tok(10, 'FOUNDER'))), /password|\$2/);
+  });
+  test('it does not bring back a revoked admin, and is not for the founder, a pending admin or a co-founder', async () => {
+    await founder('pause-admin', { adminId: 20, paused: true });
+    assert.equal((await founder('revoke-admin', { adminId: 20 })).statusCode, 200);
+    assert.equal((await founder('pause-admin', { adminId: 20, paused: false })).statusCode, 409);
+    assert.ok(helper().revoked_at);
+    assert.equal((await founder('pause-admin', { adminId: 10, paused: true })).statusCode, 403);
+    assert.equal((await founder('pause-admin', { adminId: 40 })).statusCode, 400);
+    Object.assign(db.rows('admins').find((a) => a.id === 40)!, { activated_at: null, password: null });
+    assert.equal((await founder('pause-admin', { adminId: 40, paused: true })).statusCode, 409);
+    assert.equal((await callAdmin('POST', 'pause-admin', tok(30, 'CO_FOUNDER'), { adminId: 40, paused: true })).statusCode, 403);
+  });
+});
+
 describe('the screens', () => {
   const editor = (role: 'ADMIN' | 'CO_FOUNDER', value: Row) => renderToStaticMarkup(React.createElement(PermissionEditor, { role, manageUsers: true, value, onChange: () => {} }));
   test('the players\' boxes are all ticked until one is taken; the other sections open only when customised', () => {

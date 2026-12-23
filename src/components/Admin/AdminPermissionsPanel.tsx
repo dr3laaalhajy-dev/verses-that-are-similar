@@ -1,13 +1,13 @@
 /**
  * "الصلاحيات" in the admin dashboard (founder only; the server checks it again on every call).
  * Grants admin rights to a player account, and manages the admins linked to players:
- * edit role, revoke, re-activate. Activation codes are shown once, in an in-app window.
- * Server: api/admin.ts (grant-admin, set-admin-permissions, revoke-admin, reactivate-admin, linked-admins).
+ * edit role, pause, revoke, re-activate. Activation codes are shown once, in an in-app window.
+ * Server: api/admin.ts (grant-admin, set-admin-permissions, pause-admin, revoke-admin, reactivate-admin, linked-admins).
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  AlertCircle, Check, Clock, Copy, Crown, KeyRound, Loader2, Pencil, RefreshCw, Shield,
+  AlertCircle, Check, Clock, Copy, Crown, KeyRound, Loader2, Pause, Pencil, Play, RefreshCw, Shield,
   ShieldCheck, ShieldOff, Trash2, UserPlus, Users, X
 } from 'lucide-react';
 
@@ -27,6 +27,8 @@ export interface LinkedAdmin {
   playerName: string | null;
   activated: boolean;
   revoked: boolean;
+  /** Closed for now (`revoked` is true too), with their PIN kept. */
+  paused?: boolean;
   activationExpiresAt?: string;
 }
 
@@ -50,9 +52,10 @@ export function roleLabel(role: string): string {
   return 'مشرف';
 }
 
-export type AdminStatus = 'revoked' | 'active' | 'pending';
+export type AdminStatus = 'revoked' | 'paused' | 'active' | 'pending';
 
-export function adminStatus(admin: Pick<LinkedAdmin, 'activated' | 'revoked'>): AdminStatus {
+export function adminStatus(admin: Pick<LinkedAdmin, 'activated' | 'revoked' | 'paused'>): AdminStatus {
+  if (admin.paused) return 'paused';
   if (admin.revoked) return 'revoked';
   return admin.activated ? 'active' : 'pending';
 }
@@ -114,6 +117,13 @@ export function StatusBadge({ admin, now }: { admin: LinkedAdmin; now?: number }
       </span>
     );
   }
+  if (status === 'paused') {
+    return (
+      <span data-status="paused" className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-lg font-bold border-[0.5px] bg-[#fef3c7] text-[#92400e] border-[#fde68a] dark:bg-regalGold-500/15 dark:text-regalGold-300 dark:border-regalGold-500/30">
+        <Pause className="w-3 h-3" /> موقوف مؤقتاً
+      </span>
+    );
+  }
   if (status === 'active') {
     return (
       <span data-status="active" className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-lg font-bold border-[0.5px] bg-[#d1fae5] text-[#065f46] border-[#a7f3d0] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-400 dark:border-holyEmerald-500/30">
@@ -136,14 +146,17 @@ interface CardProps {
   now?: number;
   readOnly?: boolean;
   onEdit?: (admin: LinkedAdmin) => void;
+  onPause?: (admin: LinkedAdmin) => void;
+  onResume?: (admin: LinkedAdmin) => void;
   onRevoke?: (admin: LinkedAdmin) => void;
   onReactivate?: (admin: LinkedAdmin) => void;
   onDelete?: (admin: LinkedAdmin) => void;
 }
 
-export function LinkedAdminCard({ admin, busy, now, readOnly = false, onEdit, onRevoke, onReactivate, onDelete }: CardProps) {
+export function LinkedAdminCard({ admin, busy, now, readOnly = false, onEdit, onPause, onResume, onRevoke, onReactivate, onDelete }: CardProps) {
   const isFounder = admin.role === 'FOUNDER';
   const revoked = admin.revoked;
+  const status = adminStatus(admin);
   const Icon = isFounder ? Crown : admin.role === 'CO_FOUNDER' ? Shield : Users;
   const iconStyle = isFounder
     ? 'bg-[#fef3c7] text-[#92400e] dark:bg-regalGold-500/15 dark:text-regalGold-400'
@@ -225,7 +238,29 @@ export function LinkedAdminCard({ admin, busy, now, readOnly = false, onEdit, on
               <Pencil className="w-3.5 h-3.5 text-[#57534e] dark:text-regalGold-300" /> تعديل الصلاحيات
             </button>
           )}
-          {!revoked && (
+          {status === 'active' && (
+            <button
+              type="button"
+              data-action="pause"
+              disabled={busy}
+              onClick={() => onPause?.(admin)}
+              className={`${btn} bg-[#fef3c7]/70 dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-300 hover:bg-[#fef3c7] border-[0.5px] border-[#fde68a] dark:border-regalGold-500/30`}
+            >
+              <Pause className="w-3.5 h-3.5" /> إيقاف مؤقت
+            </button>
+          )}
+          {status === 'paused' && (
+            <button
+              type="button"
+              data-action="resume"
+              disabled={busy}
+              onClick={() => onResume?.(admin)}
+              className={`${btn} bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#d1fae5] border-[0.5px] border-[#a7f3d0] dark:border-holyEmerald-500/30`}
+            >
+              <Play className="w-3.5 h-3.5" /> إلغاء الإيقاف
+            </button>
+          )}
+          {status !== 'revoked' && (
             <button
               type="button"
               data-action="revoke"
@@ -236,15 +271,16 @@ export function LinkedAdminCard({ admin, busy, now, readOnly = false, onEdit, on
               <ShieldOff className="w-3.5 h-3.5" /> سحب الصلاحية
             </button>
           )}
-          <button
+          {/* Not for a working admin; one who has not activated yet may need a new code. */}
+          {(status === 'revoked' || status === 'pending') && <button
             type="button"
             data-action="reactivate"
             disabled={busy}
             onClick={() => onReactivate?.(admin)}
             className={`${btn} bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#d1fae5] border-[0.5px] border-[#a7f3d0] dark:border-holyEmerald-500/30`}
           >
-            <RefreshCw className="w-3.5 h-3.5" /> إعادة التفعيل
-          </button>
+            <RefreshCw className="w-3.5 h-3.5" /> {revoked ? 'إعادة التفعيل' : 'رمز جديد'}
+          </button>}
         </div>
       )}
     </div>
@@ -395,7 +431,16 @@ function PermissionSwitch({
 // The panel
 // ---------------------------------------------------------------------------
 
-type Confirming = { kind: 'revoke' | 'reactivate' | 'delete'; admin: LinkedAdmin } | null;
+type ConfirmKind = 'pause' | 'resume' | 'revoke' | 'reactivate' | 'delete';
+type Confirming = { kind: ConfirmKind; admin: LinkedAdmin } | null;
+
+const CONFIRM: Record<ConfirmKind, { icon: React.ElementType; title: string; text: string; button: string; good?: boolean }> = {
+  pause: { icon: Pause, title: 'إيقاف مؤقت', text: 'سيتوقف دخوله إلى لوحة الإدارة فوراً، ويبقى رمزه السري وصلاحياته محفوظة. حين تلغي الإيقاف يدخل بالرمز نفسه.', button: 'إيقاف' },
+  resume: { icon: Play, title: 'إلغاء الإيقاف', text: 'سيعود دخوله إلى لوحة الإدارة فوراً برمزه السري نفسه وصلاحياته نفسها.', button: 'إلغاء الإيقاف', good: true },
+  revoke: { icon: ShieldOff, title: 'سحب الصلاحية', text: 'سيفقد هذا الحساب الدخول إلى لوحة الإدارة فوراً، ويُلغى رمزه السري وأي رمز تفعيل لم يُستعمل، وتبقى بطاقته في القائمة بحالة مسحوب.', button: 'سحب' },
+  reactivate: { icon: RefreshCw, title: 'رمز تفعيل جديد', text: 'سيُلغى أي رمز سابق، ويظهر لك رمز تفعيل جديد صالح لمدة 24 ساعة.', button: 'إنشاء الرمز', good: true },
+  delete: { icon: Trash2, title: 'حذف المشرف', text: 'ستُسحب صلاحية هذا الحساب من لوحة الإدارة فوراً وتُحذف بطاقته نهائياً من قائمة المشرفين والصلاحيات.', button: 'حذف نهائياً' },
+};
 
 export default function AdminPermissionsPanel({ token, isFounder = true }: { token: string; isFounder?: boolean }) {
   const [admins, setAdmins] = useState<LinkedAdmin[]>([]);
@@ -539,7 +584,11 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
     setBusyId(admin.adminId);
     setDialogError(null);
     try {
-      if (kind === 'revoke') {
+      if (kind === 'pause' || kind === 'resume') {
+        await adminCall(token, 'POST', 'pause-admin', { adminId: admin.adminId, paused: kind === 'pause' });
+        setNotice(kind === 'pause' ? `تم إيقاف ${labelOf(admin)} مؤقتاً` : `عاد دخول ${labelOf(admin)} بالرمز نفسه`);
+        setConfirming(null);
+      } else if (kind === 'revoke') {
         await adminCall(token, 'POST', 'revoke-admin', { adminId: admin.adminId });
         setNotice(`تم سحب صلاحية ${labelOf(admin)}`);
         setConfirming(null);
@@ -714,6 +763,8 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
                 busy={busyId === a.adminId}
                 readOnly={!isFounder}
                 onEdit={openEdit}
+                onPause={(admin) => { setDialogError(null); setConfirming({ kind: 'pause', admin }); }}
+                onResume={(admin) => { setDialogError(null); setConfirming({ kind: 'resume', admin }); }}
                 onRevoke={(admin) => { setDialogError(null); setConfirming({ kind: 'revoke', admin }); }}
                 onReactivate={(admin) => { setDialogError(null); setConfirming({ kind: 'reactivate', admin }); }}
                 onDelete={(admin) => { setDialogError(null); setConfirming({ kind: 'delete', admin }); }}
@@ -795,32 +846,18 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
           <ModalShell label="تأكيد" onClose={busyId ? undefined : () => setConfirming(null)}>
             <div className="space-y-4">
               <div className="flex items-center gap-3 pl-8">
-                <div className={`w-[38px] h-[38px] rounded-[11px] flex items-center justify-center shrink-0 ${confirming.kind === 'reactivate' ? 'bg-[#d1fae5] text-[#065f46]' : 'bg-[#fee2e2] text-[#b91c1c]'}`}>
-                  {confirming.kind === 'delete' ? (
-                    <Trash2 className="w-[18px] h-[18px]" />
-                  ) : confirming.kind === 'revoke' ? (
-                    <ShieldOff className="w-[18px] h-[18px]" />
-                  ) : (
-                    <RefreshCw className="w-[18px] h-[18px]" />
-                  )}
+                <div className={`w-[38px] h-[38px] rounded-[11px] flex items-center justify-center shrink-0 ${CONFIRM[confirming.kind].good ? 'bg-[#d1fae5] text-[#065f46]' : 'bg-[#fee2e2] text-[#b91c1c]'}`}>
+                  {React.createElement(CONFIRM[confirming.kind].icon, { className: 'w-[18px] h-[18px]' })}
                 </div>
                 <div className="min-w-0">
                   <h4 className="font-bold text-[#1c1917] dark:text-regalGold-100 text-[15px]">
-                    {confirming.kind === 'delete'
-                      ? 'حذف المشرف'
-                      : confirming.kind === 'revoke'
-                        ? 'سحب الصلاحية'
-                        : 'إعادة التفعيل'}
+                    {CONFIRM[confirming.kind].title}
                   </h4>
                   <p className="text-[11px] text-[#78716c] truncate">{labelOf(confirming.admin)}</p>
                 </div>
               </div>
               <p className="text-xs sm:text-[13px] text-[#57534e] dark:text-regalGold-200 leading-relaxed">
-                {confirming.kind === 'delete'
-                  ? 'ستُسحب صلاحية هذا الحساب من لوحة الإدارة فوراً وتُحذف بطاقته نهائياً من قائمة المشرفين والصلاحيات.'
-                  : confirming.kind === 'revoke'
-                    ? 'سيفقد هذا الحساب الدخول إلى لوحة الإدارة فوراً، ويُلغى رمزه السري وأي رمز تفعيل لم يُستعمل، وتبقى بطاقته في القائمة بحالة مسحوب.'
-                    : 'سيُلغى الرمز السري الحالي ويخرج من لوحة الإدارة، ويظهر لك رمز تفعيل جديد صالح لمدة 24 ساعة.'}
+                {CONFIRM[confirming.kind].text}
               </p>
               {dialogError && <p role="alert" className="text-xs font-medium text-[#b91c1c]">{dialogError}</p>}
               <div className="grid grid-cols-2 gap-2">
@@ -837,11 +874,11 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
                   onClick={runConfirmed}
                   disabled={busyId !== null}
                   className={`py-2.5 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer ${
-                    confirming.kind === 'reactivate' ? 'bg-[#064e3b] hover:bg-[#053e2f]' : 'bg-[#b91c1c] hover:bg-[#991b1b]'
+                    CONFIRM[confirming.kind].good ? 'bg-[#064e3b] hover:bg-[#053e2f]' : 'bg-[#b91c1c] hover:bg-[#991b1b]'
                   }`}
                 >
                   {busyId !== null && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {confirming.kind === 'delete' ? 'حذف نهائياً' : confirming.kind === 'revoke' ? 'سحب' : 'إعادة التفعيل'}
+                  {CONFIRM[confirming.kind].button}
                 </button>
               </div>
             </div>

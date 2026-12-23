@@ -67,6 +67,14 @@ describe('linked admin card', () => {
     assert.match(revoked, /data-action="reactivate"/);
     assert.match(revoked, /data-action="delete"/);
   });
+  test('a new code is offered after a revoke, not to a working or a paused admin', () => {
+    const card = (over: any) => html(React.createElement(LinkedAdminCard, { admin: linked({ activated: true, ...over }) }));
+    const actions = (h: string) => [...h.matchAll(/data-action="([a-z]+)"/g)].map((m) => m[1]).sort();
+    assert.deepEqual(actions(card({})), ['delete', 'edit', 'pause', 'revoke']);
+    assert.deepEqual(actions(card({ revoked: true, paused: true })), ['delete', 'resume', 'revoke']);
+    assert.deepEqual(actions(card({ revoked: true })), ['delete', 'reactivate']);
+    assert.match(card({ revoked: true, paused: true }), /data-status="paused"/);
+  });
   test('the founder: no buttons, no status', () => {
     const h = html(React.createElement(LinkedAdminCard, { admin: linked({ role: 'FOUNDER', activated: true }) }));
     assert.doesNotMatch(h, /data-action=/);
