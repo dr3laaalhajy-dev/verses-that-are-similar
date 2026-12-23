@@ -1,6 +1,6 @@
 // The visitor becomes a pigeon: it flies over the compound, seen from just behind, and stays within its walls.
-//   touch: the stick flies (further out: faster) towards where one looks, the right half looks around,
-//   and two buttons go up and down
+//   touch: the stick flies (further out: faster) towards where one looks, up and down too; the right half
+//   looks around
 //   computer: WASD, the mouse, Shift: faster, Space: up, C: down, B: become a pigeon and walk again
 // Walls, doors and floors are the engine's own: its step for a visitor is used, with the fall taken out.
 import { groundHeight, insidePolygon } from "./aqsa/plan.js";
@@ -17,19 +17,17 @@ const HOP = 1.5; // on the ground
 const svg = (paths, size = 20) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const BIRD = '<path d="M2.5 9.5C6 7 9.5 8 12 13c2.5-5 6-6 9.5-3.5"/><path d="M10.5 14.5L12 13l1.5 1.5L12 17z"/>';
 const WALKER = '<circle cx="12" cy="5" r="2.2"/><path d="M12 7.5v6M8 10l4-1.5 4 1.5M9 20l3-6.5 3 6.5"/>';
-const LABEL = { fly: "حلّق كحمامة", walk: "العودة إلى المشي", up: "ارتفع", down: "انزل" };
+const LABEL = { fly: "حلّق كحمامة", walk: "العودة إلى المشي" };
 
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
 let wanted = false;
 let bird = null; // the pigeon while it flies
 let kept = false; // sent back to the start meanwhile: keep that pose
-let button = 0; // up (1) or down (-1), held on the screen
 const buttons = [];
 
 export function setFlying(on) {
   if (on) setOverview(false);
   wanted = on;
-  button = 0;
   globalThis.document?.documentElement.classList.toggle("flying", on);
   for (const it of buttons) {
     const icon = svg(on ? WALKER : BIRD);
@@ -60,7 +58,7 @@ function step(dt) {
   const { player } = bird;
   const held = (...codes) => codes.some((code) => player.held.has(code));
   const forward = Number(held("KeyW")) - Number(held("KeyS")) || clamp(player.joyY || 0, -1, 1);
-  const lift = clamp(button + Number(held("Space")) - Number(held("KeyC")), -1, 1);
+  const lift = Number(held("Space")) - Number(held("KeyC"));
   const flat = Math.hypot(player.vx, player.vz);
   // It climbs and dives towards where one looks.
   let climb = lift * 5 + (bird.landed ? 0 : Math.tan(clamp(player.pitch, -1.1, 1.1)) * flat * forward);
@@ -183,6 +181,7 @@ export function flight(camera, player) {
     // The view from above gives the visitor back in this same frame, after this call.
     if (Object.hasOwn(player, "update")) return;
     start(player);
+    if (globalThis.matchMedia?.("(pointer: coarse)").matches) say("انظر أعلى لتصعد، وأسفل لتنزل");
     follow(camera);
   } else if (!wanted && bird) {
     stop(player);
@@ -221,21 +220,6 @@ export function addFlightButtons() {
   add(actions, "row", true);
   const above = actions?.querySelector(".row");
   if (above) above.after(buttons.at(-1));
-  const pad = document.createElement("div");
-  pad.id = "fly-buttons";
-  for (const [name, way, path] of [["up", 1, "M12 19V5M6 11l6-6 6 6"], ["down", -1, "M12 5v14M6 13l6 6 6-6"]]) {
-    const it = document.createElement("button");
-    it.type = "button";
-    it.className = `touch-btn${way > 0 ? " touch-jump" : ""}`;
-    it.innerHTML = `${svg(`<path d="${path}"/>`, 22)}${LABEL[name]}`;
-    it.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      button = way;
-    });
-    for (const end of ["pointerup", "pointercancel", "pointerleave"]) it.addEventListener(end, () => (button = 0));
-    pad.append(it);
-  }
-  document.querySelector("#touch-controls")?.append(pad);
   document.querySelector("#pause .help .look")?.insertAdjacentHTML("beforebegin", `<span><kbd>B</kbd> ${LABEL.fly}</span>`);
   addEventListener("keydown", (e) => {
     if (e.code === "KeyB" && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && document.querySelector("#pause")?.hidden) setFlying(!wanted);

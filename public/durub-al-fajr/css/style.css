@@ -193,11 +193,9 @@ kbd { min-width: 30px; padding: 3px 7px; border: 1px solid var(--line); border-r
 #above-help .touch { display: none; }
 @keyframes above-help { 0% { opacity: 0; } 8%, 85% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 
-/* As a pigeon: up and down in place of the jump. */
-#fly-buttons { display: none; }
-.flying #fly-buttons { position: absolute; right: max(18px, var(--safe-right)); bottom: max(20px, var(--safe-bottom)); z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: auto; direction: rtl; }
-#fly-buttons button { width: 72px; touch-action: none; }
+/* A pigeon does not jump: it climbs towards where one looks. */
 .flying #touch-actions { display: none; }
+.flying #notice { top: max(84px, 7vh); }
 
 /* The place one stands beside: a button with its name, and its card on the right. */
 #place-button { position: fixed; bottom: max(22px, var(--safe-bottom)); left: 50%; z-index: 7; display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 7px 8px 7px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); font-size: 15px; font-weight: 600; box-shadow: var(--float); transform: translate(-50%); white-space: nowrap; touch-action: manipulation; }

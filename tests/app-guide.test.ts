@@ -134,7 +134,7 @@ describe('the 3D walk', () => {
     const app = ['src/components/hub/MainCards.tsx', 'src/components/city/CityScenePicker.tsx', 'src/lib/cityScenes.ts'].map(read).join();
     const city = ['Play.html', 'js/scenes/overview.js', 'js/scenes/flight.js'].map((f) => read(`public/durub-al-fajr/${f}`)).join();
     for (const name of ['التجوال ثلاثي الأبعاد', 'انطلق', 'مدينة متين', 'قبة الصخرة والمسجد الأقصى']) assert.ok(text.includes(name) && app.includes(name), name);
-    for (const name of ['افتح الباب', 'ركض', 'انضم للحلقة', 'الخيارات', 'وقت اليوم', 'منخفضة', 'العودة إلى تطبيق متين', 'المنظر العلوي', 'حلّق كحمامة', 'ارتفع', 'انزل']) {
+    for (const name of ['افتح الباب', 'ركض', 'انضم للحلقة', 'الخيارات', 'وقت اليوم', 'منخفضة', 'العودة إلى تطبيق متين', 'المنظر العلوي', 'حلّق كحمامة']) {
       assert.ok(text.includes(name) && city.includes(name), name);
     }
   });

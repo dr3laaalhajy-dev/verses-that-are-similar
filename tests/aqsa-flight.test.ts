@@ -78,6 +78,18 @@ describe('flying as a pigeon', () => {
     assert.ok(player.y > CEILING - 4);
   });
 
+  it('the stick and the look alone are enough: down to the ground, there it sits, and up again', () => {
+    start(25, 45);
+    fly(2);
+    Object.assign(player, { yaw: 0, pitch: -0.7, joyY: 1 });
+    fly(4);
+    const ground = groundHeight(player.x, player.z);
+    assert.ok(player.y - ground < 0.05, `${player.y} ${ground}`);
+    Object.assign(player, { yaw: Math.PI, pitch: 0.4 });
+    fly(3);
+    assert.ok(player.y > ground + 3, `${player.y}`);
+  });
+
   it('settles on the domes and roofs and cannot get into a building from the side', () => {
     const axis = (depth: number) => [QIBLI.east + Math.sin(QIBLI.bearing * Math.PI / 180) * depth, QIBLI.north + Math.cos(QIBLI.bearing * Math.PI / 180) * depth];
     for (const [east, north] of [[ROCK.east, ROCK.north], [ROCK.east + 18, ROCK.north], axis(30), axis(QIBLI.dome)]) {
