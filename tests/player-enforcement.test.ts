@@ -328,9 +328,12 @@ describe('player-register', () => {
     assert.ok(player(2));
   });
 
-  test('switch off: old behaviour (update-profile without token or password, by username)', async () => {
+  test('switch off: update-profile still needs the token or the password; delete-account as before', async () => {
     switchOff();
-    const r = await reg(cases['update-profile']);
+    const refused = await reg(cases['update-profile']);
+    assert.equal(refused.statusCode, 401);
+    assert.equal(player(1).name, 'Alice');
+    const r = await reg(cases['update-profile'], await tokenFor(1));
     assert.equal(r.statusCode, 200);
     assert.equal(player(1).name, 'Alice 2');
     const d = await reg(cases['delete-account']);

@@ -71,6 +71,9 @@ export const PUBLIC_ACTIONS: ReadonlySet<string> = new Set(['login', 'register',
 
 const RESERVED_USERNAMES = ['alaa', 'علاء', 'founder', 'المؤسس', 'superadmin', 'admin', 'root', 'system'];
 
+/** update-profile without the owner's session or password. */
+const PROFILE_AUTH_MESSAGE = 'سجّل الدخول من جديد أو حدّث التطبيق لتغيير اسمك';
+
 const INVALID_CHARS_MESSAGE = 'يحتوي الإدخال على رموز غير مسموحة';
 
 /** Looks up a player by login identifier: username, legacy "@username", then exact display name. */
@@ -455,10 +458,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ error: 'بيانات الحساب الحالي مطلوبة' });
       }
 
-      // TEMPORARY (backward compatibility): current app versions do not send a password
-      // with update-profile, so it is NOT required here. If a password IS sent it must be
-      // correct; if none is sent the request is allowed as before.
-      // TODO(next phase): update-profile must require a valid player session token.
+      // Whatever REQUIRE_PLAYER_TOKEN says, the caller must prove the account is theirs: the
+      // current password (checked when sent, under the login's lock) or their own session token.
+      // An app from before tokens sends neither and gets PROFILE_AUTH_MESSAGE.
       const curPass = String(currentPassword || password || '').trim();
 
       const player = gate.enforced ? gate.actor.row : await findPlayerByIdentifier(targetUser);
@@ -475,6 +477,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
         if (!check.ok) {
           return res.status(401).json({ error: 'كلمة المرور الحالية غير صحيحة' });
+        }
+      } else if (!gate.enforced) {
+        if (!extractBearerToken(req)) {
+          return res.status(401).json({ code: 'PROFILE_AUTH_REQUIRED', error: PROFILE_AUTH_MESSAGE });
+        }
+        const session = await verifyPlayerSession(req);
+        if (session.ok === false) {
+          return res.status(sessionFailureStatus(session.code)).json({
+            code: session.code,
+            error: session.code === 'SESSION_UNAVAILABLE' ? 'تعذر الاتصال بقاعدة البيانات، حاول بعد قليل' : PROFILE_AUTH_MESSAGE
+          });
+        }
+        if (session.session.playerId !== Number(player.id)) {
+          return res.status(403).json({ code: 'FORBIDDEN', error: PROFILE_AUTH_MESSAGE });
         }
       }
 

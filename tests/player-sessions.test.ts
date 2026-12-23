@@ -490,9 +490,9 @@ test('delete-account: sessions revoked with account_deleted', async () => {
   assert.deepEqual((await check(t1)).body, { code: 'SESSION_INVALID' });
 });
 
-test('old endpoints still work without a token (enforcement off)', async () => {
+test('update-profile works with the password and no token (enforcement off)', async () => {
   seedPlayer(1, 'alice', 'secret-pass');
-  const res = await call({ action: 'update-profile', currentUsername: 'alice', name: 'Alice Renamed' });
+  const res = await call({ action: 'update-profile', currentUsername: 'alice', name: 'Alice Renamed', currentPassword: 'secret-pass' });
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.player.name, 'Alice Renamed');
 });

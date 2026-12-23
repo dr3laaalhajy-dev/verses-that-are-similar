@@ -319,9 +319,9 @@ describe('5) guessing the password outside login is locked like login', () => {
     for (let i = 0; i < 5; i++) await send(bodies[i % bodies.length]);
     for (const b of bodies) assert.equal((await send(b)).statusCode, 429);
   });
-  test('update-profile without a password (current apps) is never counted or locked', async () => {
+  test('update-profile without a password is no guess: never counted or locked', async () => {
     for (let i = 0; i < 7; i++) {
-      assert.equal((await send({ action: 'update-profile', currentUsername: 'ali', name: 'Ali' })).statusCode, 200);
+      assert.equal((await send({ action: 'update-profile', currentUsername: 'ali', name: 'Ali' })).statusCode, 401);
     }
     assert.equal(db.rows('login_attempts').length, 0);
   });
@@ -421,4 +421,66 @@ describe('8a) joining a room never renames an account', () => {
       assert.ok(!JSON.stringify(out.body).includes('Hacked'));
     });
   }
+});
+
+// ---------------------------------------------------------------------------
+describe('8b) only the owner changes a name or a username (token switch off)', () => {
+  const MESSAGE = 'سجّل الدخول من جديد أو حدّث التطبيق لتغيير اسمك';
+  const tokens: Record<string, string> = {};
+  beforeEach(async () => {
+    for (const [id, username] of [[1, 'ali'], [2, 'sara']] as const) {
+      db.rows('players').push({ id, name: username, username, password: bcrypt.hashSync(`${username}-pass`, 4), isBlocked: false });
+      tokens[username] = (await call(register, { action: 'login', username, password: `${username}-pass` })).body.playerToken;
+    }
+    (await import('../api/_lib/playerSession.ts')).__clearSessionCacheForTests();
+  });
+  const ali = () => db.rows('players').find((p) => p.id === 1)!;
+  const change = async (more: Row = {}, token?: string) =>
+    (await quiet(() => call(register, { action: 'update-profile', currentUsername: 'ali', currentName: 'ali', name: 'Ali New', username: 'ali_new', ...more },
+      { headers: token ? { authorization: `Bearer ${token}` } : {} }))).out;
+  const unchanged = () => assert.deepEqual([ali().name, ali().username], ['ali', 'ali']);
+
+  test("the owner's token: name and username change, no password asked", async () => {
+    assert.equal((await change({}, tokens.ali)).statusCode, 200);
+    assert.deepEqual([ali().name, ali().username], ['Ali New', 'ali_new']);
+  });
+  test('the right password, without a token', async () => {
+    assert.equal((await change({ currentPassword: 'ali-pass' })).statusCode, 200);
+    assert.deepEqual([ali().name, ali().username], ['Ali New', 'ali_new']);
+  });
+  test('neither: refused with the message, for the name alone and the username alone too', async () => {
+    for (const more of [{}, { username: undefined }, { name: undefined }]) {
+      const r = await change(more);
+      assert.deepEqual([r.statusCode, r.body], [401, { code: 'PROFILE_AUTH_REQUIRED', error: MESSAGE }]);
+    }
+    unchanged();
+  });
+  test('the refusal does not sign an old app out', async () => {
+    const { readSessionEndCode, isTokenRequiredRefusal } = await import('../src/lib/playerSession.ts');
+    const r = await change();
+    const response = () => new Response(JSON.stringify(r.body), { status: r.statusCode });
+    assert.equal(await readSessionEndCode(response()), null);
+    assert.equal(await isTokenRequiredRefusal(response()), false);
+  });
+  test('wrong passwords: refused, then locked even with the right one', async () => {
+    for (let i = 0; i < 5; i++) assert.equal((await change({ currentPassword: 'nope' })).statusCode, 401);
+    assert.equal((await change({ currentPassword: 'nope' })).statusCode, 429);
+    assert.equal((await change({ currentPassword: 'ali-pass' })).statusCode, 429);
+    unchanged();
+  });
+  test("another player's token: 403; an ended session: 401; a database failure: 503", async () => {
+    const other = await change({}, tokens.sara);
+    assert.deepEqual([other.statusCode, other.body.error], [403, MESSAGE]);
+    db.fail['player_sessions:select'] = { code: '57014', message: 'timeout' };
+    assert.equal((await change({}, tokens.ali)).statusCode, 503);
+    db.fail = {};
+    db.rows('player_sessions').find((s) => s.player_id === 1)!.revoked_at = new Date().toISOString();
+    const ended = await change({}, tokens.ali);
+    assert.deepEqual([ended.statusCode, ended.body.code], [401, 'SESSION_INVALID']);
+    unchanged();
+  });
+  test('a wrong password is refused even with a valid token', async () => {
+    assert.equal((await change({ currentPassword: 'nope' }, tokens.ali)).statusCode, 401);
+    unchanged();
+  });
 });
