@@ -26,6 +26,10 @@ interface Question {
 }
 
 interface WhoAmIAdminProps {
+  /** What the founder allows this admin (the server checks it too). */
+  canAdd?: boolean;
+  canEdit?: boolean;
+  canDelete?: boolean;
   onNotify?: (msg: string, type?: 'success' | 'error') => void;
   /** Opens the edit window of this question when the screen opens (from "بلاغات الأسئلة"). */
   editQuestion?: Pick<Question, 'id' | 'category' | 'hint_1' | 'hint_2' | 'answer'> | null;
@@ -58,7 +62,7 @@ function adminHeaders(): Record<string, string> {
     : { 'Content-Type': 'application/json' };
 }
 
-export default function WhoAmIAdmin({ onNotify, editQuestion, onEditOpened }: WhoAmIAdminProps) {
+export default function WhoAmIAdmin({ onNotify, editQuestion, onEditOpened, canAdd = true, canEdit = true, canDelete = true }: WhoAmIAdminProps) {
   // Tabs: 'questions' | 'categories'
   const [subTab, setSubTab] = useState<'questions' | 'categories'>('questions');
 
@@ -390,7 +394,7 @@ export default function WhoAmIAdmin({ onNotify, editQuestion, onEditOpened }: Wh
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-          {subTab === 'categories' ? (
+          {!canAdd ? null : subTab === 'categories' ? (
             <button
               type="button"
               onClick={() => {
@@ -512,7 +516,7 @@ export default function WhoAmIAdmin({ onNotify, editQuestion, onEditOpened }: Wh
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        <button
+                        {canEdit && <button
                           type="button"
                           onClick={() => {
                             setQuestionForm(formOf(q));
@@ -522,8 +526,8 @@ export default function WhoAmIAdmin({ onNotify, editQuestion, onEditOpened }: Wh
                           title="تعديل السؤال"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
+                        </button>}
+                        {canDelete && <button
                           type="button"
                           onClick={() => {
                             setDeleteConfirm({
@@ -537,7 +541,7 @@ export default function WhoAmIAdmin({ onNotify, editQuestion, onEditOpened }: Wh
                           title="حذف السؤال"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        </button>}
                       </div>
                     </div>
 
@@ -587,7 +591,7 @@ export default function WhoAmIAdmin({ onNotify, editQuestion, onEditOpened }: Wh
                     <HelpCircle className="w-[18px] h-[18px]" />
                   </div>
                   <div className="flex items-center gap-1">
-                    <button
+                    {canEdit && <button
                       type="button"
                       onClick={() => {
                         setCategoryForm({
@@ -602,8 +606,8 @@ export default function WhoAmIAdmin({ onNotify, editQuestion, onEditOpened }: Wh
                       title="تعديل الفئة"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
+                    </button>}
+                    {canDelete && <button
                       type="button"
                       onClick={() => {
                         setDeleteConfirm({
@@ -617,7 +621,7 @@ export default function WhoAmIAdmin({ onNotify, editQuestion, onEditOpened }: Wh
                       title="حذف الفئة"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    </button>}
                   </div>
                 </div>
 

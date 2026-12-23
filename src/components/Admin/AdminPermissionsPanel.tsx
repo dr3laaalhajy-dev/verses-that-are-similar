@@ -11,6 +11,9 @@ import {
   ShieldCheck, ShieldOff, Trash2, UserPlus, Users, X
 } from 'lucide-react';
 
+import PermissionEditor from './PermissionEditor';
+import type { AdminPermissions } from '../../../api/_lib/adminPermissions';
+
 export type GrantRole = 'ADMIN' | 'CO_FOUNDER';
 
 export interface LinkedAdmin {
@@ -18,6 +21,8 @@ export interface LinkedAdmin {
   role: string;
   canManageUsers: boolean;
   canAddAdmins?: boolean;
+  /** What the founder chose for them; missing: all of every section. */
+  permissions?: AdminPermissions;
   playerUsername: string | null;
   playerName: string | null;
   activated: boolean;
@@ -182,6 +187,11 @@ export function LinkedAdminCard({ admin, busy, now, readOnly = false, onEdit, on
             {admin.role === 'CO_FOUNDER' && admin.canAddAdmins && !revoked && (
               <span data-add-admins-badge className="text-[10px] px-2 py-0.5 rounded-lg font-bold border-[0.5px] bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 border-[#a7f3d0] dark:border-holyEmerald-500/30">
                 إدارة المشرفين (مشرفين فقط)
+              </span>
+            )}
+            {admin.permissions && !revoked && (
+              <span data-custom-permissions-badge className="text-[10px] px-2 py-0.5 rounded-lg font-bold border-[0.5px] bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-300 border-[#e7e0cc] dark:border-regalGold-500/30">
+                صلاحيات مخصصة
               </span>
             )}
           </div>
@@ -396,6 +406,9 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
   const [role, setRole] = useState<GrantRole>('ADMIN');
   const [manageUsers, setManageUsers] = useState(false);
   const [addAdmins, setAddAdmins] = useState(false);
+  const [permissions, setPermissions] = useState<AdminPermissions>({});
+  /** SQL 28 has run on the server. */
+  const [permissionsReady, setPermissionsReady] = useState(false);
   const [granting, setGranting] = useState(false);
   const [grantError, setGrantError] = useState<string | null>(null);
 
@@ -405,6 +418,7 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
   const [editRole, setEditRole] = useState<GrantRole>('ADMIN');
   const [editManage, setEditManage] = useState(false);
   const [editAddAdmins, setEditAddAdmins] = useState(false);
+  const [editPermissions, setEditPermissions] = useState<AdminPermissions>({});
   const [confirming, setConfirming] = useState<Confirming>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -416,6 +430,7 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
     try {
       const data = await adminCall(token, 'GET', 'linked-admins');
       setAdmins(Array.isArray(data?.admins) ? data.admins : []);
+      setPermissionsReady(data?.permissionsReady === true);
     } catch (err: any) {
       setListError(err instanceof TypeError ? NETWORK_ERROR : err.message);
     } finally {
@@ -466,11 +481,13 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
         role: effectiveRole,
         canManageUsers: isFounder && effectiveRole === 'CO_FOUNDER' && manageUsers,
         ...(isFounder && effectiveRole === 'CO_FOUNDER' ? { canAddAdmins: addAdmins } : {}),
+        ...(isFounder && permissionsReady ? { permissions } : {}),
       });
       setUsername('');
       setRole('ADMIN');
       setManageUsers(false);
       setAddAdmins(false);
+      setPermissions({});
       showCode({
         title: 'تم منح الصلاحية',
         playerLabel: `@${data.playerUsername || clean} · ${roleLabel(data.role)}`,
@@ -490,6 +507,7 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
     setEditRole(admin.role === 'CO_FOUNDER' ? 'CO_FOUNDER' : 'ADMIN');
     setEditManage(admin.role === 'CO_FOUNDER' && !!admin.canManageUsers);
     setEditAddAdmins(admin.role === 'CO_FOUNDER' && !!admin.canAddAdmins);
+    setEditPermissions(admin.permissions ?? {});
     setEditing(admin);
   };
 
@@ -503,6 +521,7 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
         role: editRole,
         canManageUsers: editRole === 'CO_FOUNDER' && editManage,
         canAddAdmins: editRole === 'CO_FOUNDER' && editAddAdmins,
+        ...(permissionsReady ? { permissions: editPermissions } : {}),
       });
       setNotice(`تم تعديل صلاحيات ${labelOf(editing)}`);
       setEditing(null);
@@ -628,6 +647,7 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
             />
           </div>
         )}
+        {isFounder && permissionsReady && <PermissionEditor role={role} manageUsers={manageUsers} value={permissions} onChange={setPermissions} />}
 
         {grantError && (
           <div role="alert" className="flex items-start gap-2 bg-[#fee2e2]/70 dark:bg-rose-500/15 border-[0.5px] border-[#fecaca] dark:border-rose-500/30 text-[#b91c1c] dark:text-rose-300 rounded-xl p-3 text-xs font-medium">
@@ -745,6 +765,9 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
                   />
                 </div>
               )}
+              {permissionsReady
+                ? <PermissionEditor role={editRole} manageUsers={editManage} value={editPermissions} onChange={setEditPermissions} />
+                : <p className="text-[11px] text-[#92400e] dark:text-regalGold-300">تخصيص كل قسم يظهر هنا بعد تشغيل ملف 28-admin-permissions.sql</p>}
               {dialogError && <p role="alert" className="text-xs font-medium text-[#b91c1c]">{dialogError}</p>}
               <div className="grid grid-cols-2 gap-2">
                 <button

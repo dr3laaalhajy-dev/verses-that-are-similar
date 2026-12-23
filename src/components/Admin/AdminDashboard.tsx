@@ -31,6 +31,7 @@ import QuestionReportsPanel, { type AdminQuestionReport } from './QuestionReport
 import RatingsPanel from './RatingsPanel';
 import StatsPanel from './StatsPanel';
 import PlayerStreakAdmin from './PlayerStreakAdmin';
+import { NOT_ALLOWED, can, questionSection, type AdminPermissions, type PermissionSection } from '../../../api/_lib/adminPermissions';
 import AdminActivityPanel, { type AdminActivityLogItem } from './AdminActivityPanel';
 import WhatsNewAdminSection from './WhatsNewAdminSection';
 import { appAlert, appConfirm } from '../../lib/appDialog';
@@ -785,6 +786,9 @@ export default function AdminDashboard({
     return localStorage.getItem('quran_admin_can_add_admins') === 'true';
   });
 
+  /** What the founder chose for this admin; null: all their role has. The server checks it on every call. */
+  const [activePermissions, setActivePermissions] = useState<AdminPermissions | null>(null);
+
   useEffect(() => {
     if (typeof canManageUsers === 'boolean') {
       setActiveCanManageUsers(canManageUsers);
@@ -803,6 +807,14 @@ export default function AdminDashboard({
   const canManageWhatsNewTab = isCurrentUserFounder;
   const canSeeActivityLogTab = isCurrentUserFounder;
   const canSeeSystemSection = isCurrentUserFounder || isCurrentUserCoFounder;
+  const allows = (section: PermissionSection, item: string) =>
+    can({ role: adminRole || 'ADMIN', canManageUsers: canManageUsersTab, permissions: activePermissions }, section, item);
+  const sees = (item: string) => allows('stats', item);
+  const canSeeStatsTab = canSeeSystemSection && ['players', 'streaks', 'rooms', 'reports', 'ratings', 'balances', 'admins'].some(sees);
+  const canSeeReportsTab = canSeeSystemSection && allows('reports', 'view');
+  const canSeeQuestionReportsTab = canSeeSystemSection && allows('question_reports', 'view');
+  const canSeeRatingsTab = canSeeSystemSection && allows('ratings', 'view');
+  const canSeeNotificationsTab = canSeeSystemSection && allows('notifications', 'send');
 
   // Founder-only controls (challenge visibility): the FOUNDER role, not a name or an id.
   const isFounderAlaa = isCurrentUserFounder;
@@ -845,7 +857,7 @@ export default function AdminDashboard({
     } finally {
       setTestersLoading(false);
     }
-  }, [token, canSeeSystemSection]);
+  }, [token, canSeeSystemSection, canSeeReportsTab, canSeeQuestionReportsTab, canSeeRatingsTab]);
 
   useEffect(() => {
     if (canManageTestersTab && token) {
@@ -1068,6 +1080,32 @@ export default function AdminDashboard({
     }
   }, [activeTab, canSeeAdminsTab, canManageUsersTab, canManageTestersTab, canManageAppUpdateTab, canManageWhatsNewTab, canSeeActivityLogTab, canSeeSystemSection]);
 
+  /** The section the founder left for this admin, and that is not hidden from everyone. */
+  const tabAllowed = (tab: string): boolean => {
+    switch (tab) {
+      case 'STANDARD': return allows('questions', tab) && (isFounderAlaa || !localSettings.hideAudioChallenge);
+      case 'COMPLETION': return allows('questions', tab) && (isFounderAlaa || !localSettings.hideCompletionChallenge);
+      case 'SURAH': return allows('questions', tab) && (isFounderAlaa || !localSettings.hideSurahChallenge);
+      case 'videos': return allows('questions', tab) && (isFounderAlaa || !localSettings.hideIslamicVideos);
+      case 'who_am_i': return allows('questions', tab);
+      case 'stats': return canSeeStatsTab;
+      case 'reports': return canSeeReportsTab;
+      case 'question_reports': return canSeeQuestionReportsTab;
+      case 'ratings': return canSeeRatingsTab;
+      case 'notifications': return canSeeNotificationsTab;
+      default: return true; // the others have their own check above
+    }
+  };
+  const seesAnyQuestions = ['STANDARD', 'COMPLETION', 'SURAH', 'videos', 'who_am_i'].some(tabAllowed);
+  const activeTabAllowed = tabAllowed(activeTab);
+  useEffect(() => {
+    if (activeTabAllowed) return;
+    const first = (['STANDARD', 'COMPLETION', 'SURAH', 'videos', 'who_am_i', 'stats', 'reports', 'question_reports', 'ratings', 'notifications'] as const).find(tabAllowed);
+    if (first) setActiveTab(first);
+    else if (canManageUsersTab) setActiveTab('users');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTabAllowed, activePermissions, localSettings, canManageUsersTab]);
+
   // Synchronize activeTab if current tab is hidden and user is not viewing it intentionally
   useEffect(() => {
     if (!isFounderAlaa && activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers') {
@@ -1274,6 +1312,8 @@ export default function AdminDashboard({
         const serverCanAddAdmins = Boolean(data.canAddAdmins);
         localStorage.setItem('quran_admin_can_add_admins', String(serverCanAddAdmins));
         setActiveCanAddAdmins(serverCanAddAdmins);
+        const permissions: AdminPermissions | null = data.permissions ?? null;
+        setActivePermissions((prev) => (JSON.stringify(prev) === JSON.stringify(permissions) ? prev : permissions));
         setActiveCanManageUsers(prev => {
           if (prev !== serverCanManage) {
             localStorage.setItem('quran_admin_can_manage_users', String(serverCanManage));
@@ -1333,15 +1373,15 @@ export default function AdminDashboard({
   useEffect(() => {
     if (!token || !canSeeSystemSection) return;
     let alive = true;
-    fetch('/api/admin?action=reports', { headers: { Authorization: `Bearer ${token}` } })
+    if (canSeeReportsTab) fetch('/api/admin?action=reports', { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (alive && d) setReportsNewCount(Number(d.newCount) || 0); })
       .catch(() => {});
-    fetch('/api/admin?action=question-reports&status=new', { headers: { Authorization: `Bearer ${token}` } })
+    if (canSeeQuestionReportsTab) fetch('/api/admin?action=question-reports&status=new', { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (alive && d) setQuestionReportsNewCount(Number(d.newCount) || 0); })
       .catch(() => {});
-    fetch('/api/admin?action=ratings', { headers: { Authorization: `Bearer ${token}` } })
+    if (canSeeRatingsTab) fetch('/api/admin?action=ratings', { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (alive && d) setRatingsNewCount(Number(d.newCount) || 0); })
       .catch(() => {});
@@ -1695,6 +1735,13 @@ export default function AdminDashboard({
     }
   };
 
+  /** "إدارة المستخدمين": the button stays, and what is not allowed is refused here and by the server. */
+  const denied = (item: string): boolean => {
+    if (allows('users', item)) return false;
+    showAlert('غير مسموح', `${NOT_ALLOWED}. اطلبها من المؤسس.`);
+    return true;
+  };
+
   const handleDelete = async (id: number) => {
     showConfirm('تأكيد الحذف', 'هل أنت متأكد من الحذف؟', async () => {
       setIsDeletingChallenge(id);
@@ -1744,6 +1791,7 @@ export default function AdminDashboard({
   };
 
   const handleToggleBlockUser = async (user: PlayerUser) => {
+    if (denied('block')) return;
     const nextStatus = !user.isBlocked;
     const actionText = nextStatus ? 'حظر هذا المستخدم ومنعه من تسجيل الدخول' : 'إلغاء حظر المستخدم والسماح له بالدخول';
     showConfirm(
@@ -1778,6 +1826,7 @@ export default function AdminDashboard({
   };
 
   const handleDeleteUser = (user: PlayerUser) => {
+    if (denied('delete')) return;
     showConfirm(
       'حذف حساب المستخدم',
       `هل أنت متأكد تماماً من حذف حساب اللاعب (${user.name} - @${user.username})؟ سيتم حذف جميع نقاطه وغرفه نهائياً ولا يمكن التراجع عن هذا الإجراء!`,
@@ -1818,10 +1867,10 @@ export default function AdminDashboard({
         body: JSON.stringify({
           subAction: 'update-info',
           id: Number(editingUser.id),
-          name: editUserName.trim(),
-          username: editUserUsername.replace(/^@+/, '').trim(),
-          points: parsedPoints,
-          cups: parsedCups
+          ...(allows('users', 'name') ? { name: editUserName.trim() } : {}),
+          ...(allows('users', 'username') ? { username: editUserUsername.replace(/^@+/, '').trim() } : {}),
+          ...(allows('users', 'points') ? { points: parsedPoints } : {}),
+          ...(allows('users', 'cups') ? { cups: parsedCups } : {})
         })
       });
       const data = await res.json();
@@ -1994,6 +2043,10 @@ export default function AdminDashboard({
   const openReportedQuestion = (report: AdminQuestionReport) => {
     const q = report.question;
     if (!q) return;
+    if (!allows('questions', 'edit') || !allows('questions', report.source === 'who_am_i_questions' ? 'who_am_i' : questionSection(q.type))) {
+      showAlert('غير مسموح', `${NOT_ALLOWED}. اطلبها من المؤسس.`);
+      return;
+    }
     if (report.source === 'who_am_i_questions') {
       setWhoAmIEdit(q);
       setActiveTab('who_am_i');
@@ -2205,13 +2258,13 @@ export default function AdminDashboard({
         {/* Navigation Sections (Settings Grouped List Style) */}
         <div className="flex-1 overflow-y-auto p-3 space-y-4">
           {/* Section 1: Challenges & Questions */}
-          <div>
+          {seesAnyQuestions && <div>
             <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 px-1.5 mb-1.5 block">
               أقسام الأسئلة والتحديات
             </span>
             <div className="bg-white dark:bg-obsidian-900 rounded-[14px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
               {/* المتشابهات */}
-              {(!localSettings.hideAudioChallenge || (isFounderAlaa && activeTab === 'STANDARD')) && (
+              {allows('questions', 'STANDARD') && (!localSettings.hideAudioChallenge || (isFounderAlaa && activeTab === 'STANDARD')) && (
                 <button
                   type="button"
                   onClick={() => {
@@ -2240,7 +2293,7 @@ export default function AdminDashboard({
               )}
 
               {/* تكملة الآية */}
-              {(!localSettings.hideCompletionChallenge || (isFounderAlaa && activeTab === 'COMPLETION')) && (
+              {allows('questions', 'COMPLETION') && (!localSettings.hideCompletionChallenge || (isFounderAlaa && activeTab === 'COMPLETION')) && (
                 <button
                   type="button"
                   onClick={() => {
@@ -2269,7 +2322,7 @@ export default function AdminDashboard({
               )}
 
               {/* اسم السورة */}
-              {(!localSettings.hideSurahChallenge || (isFounderAlaa && activeTab === 'SURAH')) && (
+              {allows('questions', 'SURAH') && (!localSettings.hideSurahChallenge || (isFounderAlaa && activeTab === 'SURAH')) && (
                 <button
                   type="button"
                   onClick={() => {
@@ -2298,7 +2351,7 @@ export default function AdminDashboard({
               )}
 
               {/* المكتبة المرئية الإسلامية */}
-              {(!localSettings.hideIslamicVideos || (isFounderAlaa && activeTab === 'videos')) && (
+              {allows('questions', 'videos') && (!localSettings.hideIslamicVideos || (isFounderAlaa && activeTab === 'videos')) && (
                 <button
                   type="button"
                   onClick={() => {
@@ -2327,7 +2380,7 @@ export default function AdminDashboard({
               )}
 
               {/* تحدي من أنا؟ */}
-              <button
+              {allows('questions', 'who_am_i') && <button
                 type="button"
                 onClick={() => {
                   resetForm();
@@ -2353,9 +2406,9 @@ export default function AdminDashboard({
                 }`}>
                   جديد
                 </span>
-              </button>
+              </button>}
             </div>
-          </div>
+          </div>}
 
           {/* Section 2: Management & System (Founder and Co-Founder only; ADMIN sees challenges only) */}
           {canSeeSystemSection && (
@@ -2365,7 +2418,7 @@ export default function AdminDashboard({
             </span>
             <div className="bg-white dark:bg-obsidian-900 rounded-[14px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
               {/* الإحصائيات: أرقام مجمّعة فقط، بنفس صلاحية البلاغات */}
-              <button
+              {canSeeStatsTab && <button
                 type="button"
                 data-admin-tab="stats"
                 onClick={() => {
@@ -2387,7 +2440,7 @@ export default function AdminDashboard({
                   </span>
                   <span>الإحصائيات</span>
                 </div>
-              </button>
+              </button>}
 
               {/* إدارة المستخدمين */}
               {canManageUsersTab && (
@@ -2450,7 +2503,7 @@ export default function AdminDashboard({
               )}
 
               {/* بلاغات اللاعبين: لكل مشرف */}
-              <button
+              {canSeeReportsTab && <button
                 type="button"
                 data-admin-tab="reports"
                 onClick={() => {
@@ -2477,10 +2530,10 @@ export default function AdminDashboard({
                     {reportsNewCount}
                   </span>
                 )}
-              </button>
+              </button>}
 
               {/* بلاغات اللاعبين عن أخطاء الأسئلة: بنفس صلاحية البلاغات */}
-              <button
+              {canSeeQuestionReportsTab && <button
                 type="button"
                 data-admin-tab="question_reports"
                 onClick={() => {
@@ -2507,10 +2560,10 @@ export default function AdminDashboard({
                     {questionReportsNewCount}
                   </span>
                 )}
-              </button>
+              </button>}
 
               {/* تقييمات التطبيق وملاحظات اللاعبين: لكل مشرف */}
-              <button
+              {canSeeRatingsTab && <button
                 type="button"
                 data-admin-tab="ratings"
                 onClick={() => {
@@ -2537,7 +2590,7 @@ export default function AdminDashboard({
                     {ratingsNewCount}
                   </span>
                 )}
-              </button>
+              </button>}
 
               {/* طلبات تجربة Google Play */}
               {canManageTestersTab && (
@@ -2637,7 +2690,7 @@ export default function AdminDashboard({
               )}
 
               {/* نظام إرسال التنبيهات والإشعارات */}
-              {(isCurrentUserFounder || isCurrentUserCoFounder) && (
+              {canSeeNotificationsTab && (
                 <button
                   type="button"
                   onClick={() => {
@@ -2659,11 +2712,11 @@ export default function AdminDashboard({
                     </span>
                     <span>إرسال التنبيهات</span>
                   </div>
-                  <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-bold ${
+                  {isCurrentUserFounder && <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-bold ${
                     activeTab === 'notifications' ? 'bg-white/20 text-white' : 'bg-[#fef3c7] text-[#92400e]'
                   }`}>
-                    للمؤسسين
-                  </span>
+                    للمؤسس
+                  </span>}
                 </button>
               )}
 
@@ -2722,7 +2775,7 @@ export default function AdminDashboard({
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 min-h-screen p-3 sm:p-4 lg:p-6 overflow-x-hidden">
         {/* Top Action Bar in Main Area (when viewing Questions tabs) */}
-        {activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'reports' && activeTab !== 'question_reports' && activeTab !== 'ratings' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'whats_new' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && activeTab !== 'activity' && activeTab !== 'stats' && (
+        {activeTabAllowed && activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'reports' && activeTab !== 'question_reports' && activeTab !== 'ratings' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'whats_new' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && activeTab !== 'activity' && activeTab !== 'stats' && (
           <div className="max-w-5xl mx-auto mb-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-[36px] h-[36px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
@@ -2738,7 +2791,7 @@ export default function AdminDashboard({
               </div>
             </div>
 
-            <button
+            {allows('questions', 'add') && <button
               type="button"
               onClick={() => {
                 setType(activeTab as any);
@@ -2750,12 +2803,17 @@ export default function AdminDashboard({
               <span>
                 إضافة {activeTab === 'STANDARD' ? 'متشابهات' : activeTab === 'COMPLETION' ? 'تكملة' : 'سورة'}
               </span>
-            </button>
+            </button>}
           </div>
         )}
 
         <main className="max-w-5xl mx-auto">
-        {activeTab === 'users' ? (
+        {!activeTabAllowed ? (
+          <div className="py-14 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] dark:border-regalGold-500/20 p-6">
+            <Shield className="w-9 h-9 text-[#a8a29e] mx-auto mb-2" />
+            <p className="text-[#1c1917] dark:text-regalGold-100 font-bold text-sm">هذا القسم غير متاح في صلاحياتك</p>
+          </div>
+        ) : activeTab === 'users' ? (
           canManageUsersTab ? (
             <div className="space-y-3.5">
               {/* Top Banner / Header */}
@@ -3007,6 +3065,7 @@ export default function AdminDashboard({
                                   <button
                                     type="button"
                                     onClick={() => {
+                                      if (denied('password')) return;
                                       setResetPasswordUser(user);
                                       setNewUserPassword('');
                                       setShowPasswordText(false);
@@ -3165,6 +3224,7 @@ export default function AdminDashboard({
                           <button
                             type="button"
                             onClick={() => {
+                              if (denied('password')) return;
                               setResetPasswordUser(user);
                               setNewUserPassword('');
                               setShowPasswordText(false);
@@ -4059,18 +4119,18 @@ export default function AdminDashboard({
           )
         ) : activeTab === 'reports' ? (
           canSeeSystemSection ? (
-            <ReportsPanel token={token} canManageUsers={canManageUsersTab} askConfirm={showConfirm} onNewCount={setReportsNewCount} />
+            <ReportsPanel canHandle={allows('reports', 'handle')} token={token} canManageUsers={canManageUsersTab} askConfirm={showConfirm} onNewCount={setReportsNewCount} />
           ) : null
         ) : activeTab === 'question_reports' ? (
           canSeeSystemSection ? (
-            <QuestionReportsPanel token={token} onOpenQuestion={openReportedQuestion} onNewCount={setQuestionReportsNewCount} />
+            <QuestionReportsPanel canHandle={allows('question_reports', 'handle')} token={token} onOpenQuestion={openReportedQuestion} onNewCount={setQuestionReportsNewCount} />
           ) : null
         ) : activeTab === 'ratings' ? (
           canSeeSystemSection ? (
-            <RatingsPanel token={token} onNewCount={setRatingsNewCount} />
+            <RatingsPanel canHandle={allows('ratings', 'handle')} token={token} onNewCount={setRatingsNewCount} />
           ) : null
         ) : activeTab === 'stats' ? (
-          canSeeSystemSection ? <StatsPanel token={token} isFounder={isCurrentUserFounder} canEditPlayers={canManageUsersTab} /> : null
+          canSeeSystemSection ? <StatsPanel token={token} isFounder={isCurrentUserFounder} canEditPlayers={canManageUsersTab && allows('users', 'streak')} sees={sees} /> : null
         ) : activeTab === 'activity' ? (
           canSeeActivityLogTab ? (
             <AdminActivityPanel token={token} onNavigateEntry={handleNavigateFromActivity} />
@@ -4620,7 +4680,7 @@ export default function AdminDashboard({
                 </div>
               </div>
             ) : activeTab === 'who_am_i' ? (
-              <WhoAmIAdmin editQuestion={whoAmIEdit} onEditOpened={() => setWhoAmIEdit(null)} />
+              <WhoAmIAdmin canAdd={allows('questions', 'add')} canEdit={allows('questions', 'edit')} canDelete={allows('questions', 'delete')} editQuestion={whoAmIEdit} onEditOpened={() => setWhoAmIEdit(null)} />
             ) : (
               <>
             <AnimatePresence>
@@ -5355,7 +5415,7 @@ export default function AdminDashboard({
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        <button
+                        {allows('questions', 'edit') && <button
                           type="button"
                           onClick={() => startEdit(c)}
                           disabled={isDeletingChallenge !== null}
@@ -5363,8 +5423,8 @@ export default function AdminDashboard({
                           title="تعديل"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
+                        </button>}
+                        {allows('questions', 'delete') && <button
                           type="button"
                           onClick={() => handleDelete(c.id)}
                           disabled={isDeletingChallenge !== null}
@@ -5372,7 +5432,7 @@ export default function AdminDashboard({
                           title="حذف"
                         >
                           {isDeletingChallenge === c.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                        </button>
+                        </button>}
                       </div>
                     </div>
 
@@ -5544,12 +5604,16 @@ export default function AdminDashboard({
                 </button>
               </div>
 
-              <form onSubmit={handleSaveEditUser} className="space-y-3.5">
+              <form onSubmit={handleSaveEditUser} className="space-y-3.5 [&_input:disabled]:opacity-50 [&_input:disabled]:cursor-not-allowed">
+                {['name', 'username', 'points', 'cups'].some((item) => !allows('users', item)) && (
+                  <p className="text-[11px] font-bold text-[#92400e] dark:text-regalGold-300">الخانات الباهتة غير متاحة في صلاحياتك</p>
+                )}
                 <div className="space-y-1">
                   <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">الاسم الكامل / المستعار</label>
                   <input
                     type="text"
                     value={editUserName}
+                      disabled={!allows('users', 'name')}
                     onChange={(e) => setEditUserName(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[12px] font-bold text-sm text-[#1c1917] dark:text-regalGold-100 outline-none focus:border-[#065f46] focus:bg-white transition-colors"
                     required
@@ -5562,6 +5626,7 @@ export default function AdminDashboard({
                     <input
                       type="text"
                       value={editUserUsername}
+                      disabled={!allows('users', 'username')}
                       onChange={(e) => setEditUserUsername(e.target.value)}
                       dir="ltr"
                       className="w-full px-3.5 py-2.5 pl-8 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[12px] font-bold font-mono text-sm text-[#1c1917] dark:text-regalGold-100 outline-none focus:border-[#065f46] focus:bg-white transition-colors text-left"
@@ -5581,6 +5646,7 @@ export default function AdminDashboard({
                       type="number"
                       min="0"
                       value={editUserPoints}
+                      disabled={!allows('users', 'points')}
                       onChange={(e) => setEditUserPoints(Number(e.target.value))}
                       onFocus={(e) => {
                         e.target.select();
@@ -5607,6 +5673,7 @@ export default function AdminDashboard({
                       type="number"
                       min="0"
                       value={editUserCups}
+                      disabled={!allows('users', 'cups')}
                       onChange={(e) => setEditUserCups(Number(e.target.value))}
                       onFocus={(e) => {
                         e.target.select();
@@ -5643,7 +5710,7 @@ export default function AdminDashboard({
                 </div>
               </form>
 
-              <PlayerStreakAdmin key={editingUser.id} token={token} player={editingUser} />
+              <PlayerStreakAdmin key={editingUser.id} token={token} player={editingUser} allowed={allows('users', 'streak')} />
             </motion.div>
           </div>
         )}

@@ -18,7 +18,7 @@ interface StreakView {
 const showDay = (day: string | null) =>
   day ? new Date(`${day}T00:00:00Z`).toLocaleDateString('ar-EG', { timeZone: 'UTC', dateStyle: 'medium' }) : 'لا يوجد';
 
-export default function PlayerStreakAdmin({ token, player }: { token: string; player: { id: number; name: string } }) {
+export default function PlayerStreakAdmin({ token, player, allowed = true }: { token: string; player: { id: number; name: string }; allowed?: boolean }) {
   const [view, setView] = useState<StreakView | null>(null);
   const [wanted, setWanted] = useState('');
   const [asking, setAsking] = useState(false);
@@ -88,7 +88,10 @@ export default function PlayerStreakAdmin({ token, player }: { token: string; pl
         </dl>
       ) : !message && <Loader2 className="w-4 h-4 animate-spin text-[#78716c] mx-auto" />}
 
-      {view?.canRestore && (
+      {view?.canRestore && !allowed && (
+        <p className="text-[11px] font-bold text-[#92400e] dark:text-regalGold-300">استعادة الستريك غير متاحة في صلاحياتك</p>
+      )}
+      {view?.canRestore && allowed && (
         <div className="space-y-1.5">
           <label htmlFor="restore-streak-value" className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">
             الرقم بعد الاستعادة (من {view.streak + 1} إلى {view.bestStreak})

@@ -3,6 +3,7 @@ import { handleCors } from '../_lib/cors.js';
 import { broadcastNotification, resolveFullUrl } from '../_lib/broadcastNotification.js';
 import { supabaseAdmin } from '../_lib/supabaseAdmin.js';
 import { authenticateAdminRequest } from './adminAuth.js';
+import { NOT_ALLOWED, can } from './adminPermissions.js';
 import { logAdminActivity, formatActorPhrase } from './adminActivity.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -32,6 +33,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         error: 'صلاحيات غير كافية',
         details: 'إرسال التنبيهات الشاملة مقتصر على المؤسس ومساعد المؤسس فقط.'
       });
+    }
+
+    if (!can(currentAdmin, 'notifications', 'send')) {
+      return res.status(403).json({ error: 'صلاحيات غير كافية', details: NOT_ALLOWED });
     }
 
     // 3. Extract and validate notification payload

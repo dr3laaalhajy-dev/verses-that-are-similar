@@ -53,6 +53,7 @@ import { handleAdminStatsDetails } from './_lib/adminStatsDetails.js';
 import { handleAdminStatsRoom, handleAdminStatsRooms } from './_lib/adminStatsRooms.js';
 import { handleAdminStreakRestore, handleAdminStreakView } from './_lib/adminStreak.js';
 import { handleLostStreaks } from './_lib/lostStreaks.js';
+import { NOT_ALLOWED, PERMISSIONS_NEED_SQL, can, cleanPermissions, isNoPermissionsColumn, withPermissions, type AdminPermissions } from './_lib/adminPermissions.js';
 
 /** Every action of this endpoint (stage 6). Anything else answers 404. */
 export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
@@ -132,6 +133,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(403).json({ message: 'ليس لديك صلاحية لإدارة المستخدمين' });
   }
 
+  // What the founder took from this admin (adminPermissions.ts).
+  const reading = req.method === 'GET' ? 'view' : 'handle';
+  if ((action === 'reports' && !can(currentAdmin, 'reports', reading))
+    || (action === 'question-reports' && !can(currentAdmin, 'question_reports', reading))
+    || (action === 'ratings' && !can(currentAdmin, 'ratings', reading))) {
+    return res.status(403).json({ message: NOT_ALLOWED });
+  }
+
   switch (action) {
     case 'me': {
       const canAddAdmins = isFounder || (currentAdmin.role === 'CO_FOUNDER' && await getCoFounderCanAddAdmins(currentAdmin.id));
@@ -142,7 +151,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         role: currentAdmin.role || 'ADMIN',
         isSuperAdmin: currentAdmin.isSuperAdmin,
         canManageUsers: !!canManageUsers,
-        canAddAdmins: !!canAddAdmins
+        canAddAdmins: !!canAddAdmins,
+        permissions: isFounder ? null : currentAdmin.permissions
       });
     }
     case 'users':
@@ -156,9 +166,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     case 'ratings':
       return handleRatings(req, res, currentAdmin);
     case 'stats':
-      return handleAdminStats(req, res);
+      return handleAdminStats(req, res, currentAdmin);
     case 'stats-details':
-      return handleAdminStatsDetails(req, res, isFounder);
+      return handleAdminStatsDetails(req, res, currentAdmin);
     case 'stats-rooms':
     case 'stats-room':
       // These name the players of a challenge.
@@ -378,7 +388,7 @@ async function requireFounder(req: VercelRequest, res: VercelResponse): Promise<
 async function requireAdminGranter(
   req: VercelRequest,
   res: VercelResponse
-): Promise<{ id: number; player_id: number | null; role: 'FOUNDER' | 'CO_FOUNDER'; name?: string; username?: string } | null> {
+): Promise<{ id: number; player_id: number | null; role: 'FOUNDER' | 'CO_FOUNDER'; name?: string; username?: string; permissions?: AdminPermissions | null } | null> {
   const auth = await authenticateAdminRequest(req);
   if (!auth.ok) {
     res.status(401).json({ message: 'Unauthorized' });
@@ -400,10 +410,18 @@ async function requireAdminGranter(
       role: 'CO_FOUNDER',
       name: auth.admin.name,
       username: auth.admin.username,
+      permissions: auth.admin.permissions,
     };
   }
   res.status(403).json({ message: 'هذا الإجراء للمؤسس فقط' });
   return null;
+}
+
+/** SQL 28 has run, so permissions can be saved. */
+async function permissionsReady(): Promise<boolean> {
+  const { error } = await supabaseAdmin.from('admins').select('id, permissions').limit(1);
+  if (error && !isNoPermissionsColumn(error)) throw error;
+  return !error;
 }
 
 /** The admin row by id, with only what the founder routes need. */
@@ -422,7 +440,7 @@ async function findAdminById(id: number) {
 async function handleGrantAdmin(
   req: VercelRequest,
   res: VercelResponse,
-  caller: { id: number; player_id: number | null; role: 'FOUNDER' | 'CO_FOUNDER'; name?: string; username?: string }
+  caller: { id: number; player_id: number | null; role: 'FOUNDER' | 'CO_FOUNDER'; name?: string; username?: string; permissions?: AdminPermissions | null }
 ) {
   const { username, role, canManageUsers, canAddAdmins } = req.body || {};
   if (role === 'FOUNDER') return res.status(403).json({ message: 'لا يمكن منح دور المؤسس' });
@@ -430,6 +448,11 @@ async function handleGrantAdmin(
   if (caller.role !== 'FOUNDER' && role !== 'ADMIN') {
     return res.status(403).json({ message: 'يمكنك إضافة مشرفين فقط ولا يمكنك إضافة مساعد مؤسس' });
   }
+  // An admin added by a co-founder gets no more of the questions than the co-founder has.
+  const permissions = caller.role === 'FOUNDER'
+    ? cleanPermissions(req.body?.permissions ?? null, role, role === 'CO_FOUNDER' && canManageUsers === true)
+    : cleanPermissions(caller.permissions ?? null, role, false);
+  if (permissions === undefined) return res.status(400).json({ message: 'صلاحيات غير صالحة' });
   const clean = String(username || '').trim().replace(/^@+/, '');
   if (!clean || !isUsableLookupValue(clean)) return res.status(400).json({ message: 'اسم المستخدم مطلوب' });
 
@@ -455,6 +478,10 @@ async function handleGrantAdmin(
     if (existingErr) throw existingErr;
     if (existing && !existing.revoked_at) return res.status(409).json({ message: 'هذا اللاعب مشرف أصلاً' });
 
+    // Before anything is written: never an admin with more than what was chosen.
+    const ready = await permissionsReady();
+    if (permissions && !ready) return res.status(409).json({ message: PERMISSIONS_NEED_SQL });
+
     const code = newActivationCode();
     const expiresAt = new Date(Date.now() + ACTIVATION_TTL_MS).toISOString();
     const allowAddAdmins = caller.role === 'FOUNDER' && role === 'CO_FOUNDER' && canAddAdmins === true;
@@ -466,7 +493,8 @@ async function handleGrantAdmin(
       activated_at: null,
       revoked_at: null,
       activation_code_hash: hashActivationCode(code),
-      activation_expires_at: expiresAt
+      activation_expires_at: expiresAt,
+      ...(ready ? { permissions } : {})
     };
 
     let adminId: number;
@@ -521,7 +549,7 @@ async function handleGrantAdmin(
       targetType: 'admin',
       targetId: adminId,
       targetName: player.name || player.username,
-      details: { grantedRole: role, canManageUsers: fields.canManageUsers, canAddAdmins: allowAddAdmins },
+      details: { grantedRole: role, canManageUsers: fields.canManageUsers, canAddAdmins: allowAddAdmins, ...(permissions ? { permissions } : {}) },
     });
 
     return res.status(201).json({
@@ -629,9 +657,15 @@ async function handleSetAdminPermissions(req: VercelRequest, res: VercelResponse
 
     const manage = role === 'CO_FOUNDER' && canManageUsers === true;
     const addAdmins = role === 'CO_FOUNDER' && canAddAdmins === true;
+    // Not sent (an older app): what is saved stays.
+    const sent = req.body?.permissions !== undefined;
+    const permissions = sent ? cleanPermissions(req.body.permissions, role, manage) : null;
+    if (permissions === undefined) return res.status(400).json({ message: 'صلاحيات غير صالحة' });
+    const ready = sent && await permissionsReady();
+    if (permissions && !ready) return res.status(409).json({ message: PERMISSIONS_NEED_SQL });
     const { data: updated, error } = await supabaseAdmin
       .from('admins')
-      .update({ role, canManageUsers: manage, token_version: (Number(target.token_version) || 0) + 1 })
+      .update({ role, canManageUsers: manage, ...(ready ? { permissions } : {}), token_version: (Number(target.token_version) || 0) + 1 })
       .eq('id', target.id)
       .is('revoked_at', null)
       .select('id')
@@ -648,6 +682,7 @@ async function handleSetAdminPermissions(req: VercelRequest, res: VercelResponse
       role,
       canManageUsers: manage,
       ...(canAddAdmins !== undefined ? { canAddAdmins: addAdmins } : {}),
+      ...(ready ? { permissions } : {}),
     });
   } catch (error: any) {
     console.error(`[admin] set-permissions failed (code ${String(error?.code || 'exception')})`);
@@ -658,15 +693,14 @@ async function handleSetAdminPermissions(req: VercelRequest, res: VercelResponse
 /** GET ?action=linked-admins (founder, or delegated co-founder seeing ADMINs only). */
 async function handleLinkedAdmins(res: VercelResponse, caller: { role: 'FOUNDER' | 'CO_FOUNDER' }) {
   try {
-    let query = supabaseAdmin
-      .from('admins')
-      .select('id, role, canManageUsers, player_id, activated_at, revoked_at, activation_code_hash, activation_expires_at')
-      .not('player_id', 'is', null)
-      .order('id', { ascending: true });
-    if (caller.role !== 'FOUNDER') {
-      query = query.eq('role', 'ADMIN');
-    }
-    const { data: rows, error } = await query;
+    const { data: rows, error, ready } = await withPermissions<{ data: any; error: any }>('id, role, canManageUsers, player_id, activated_at, revoked_at, activation_code_hash, activation_expires_at', (columns) => {
+      const query = supabaseAdmin
+        .from('admins')
+        .select(columns)
+        .not('player_id', 'is', null)
+        .order('id', { ascending: true });
+      return caller.role === 'FOUNDER' ? query : query.eq('role', 'ADMIN');
+    });
     if (error) throw error;
     const coFounderIds = (rows || [])
       .filter((r: any) => r.role === 'CO_FOUNDER')
@@ -689,6 +723,7 @@ async function handleLinkedAdmins(res: VercelResponse, caller: { role: 'FOUNDER'
         role: r.role || 'ADMIN',
         canManageUsers: r.role === 'FOUNDER' || !!r.canManageUsers,
         ...(canAddAdmins ? { canAddAdmins: true } : {}),
+        ...(caller.role === 'FOUNDER' && r.permissions ? { permissions: r.permissions } : {}),
         playerUsername: player?.username ?? null,
         playerName: player?.name ?? null,
         activated: r.activated_at != null,
@@ -696,7 +731,7 @@ async function handleLinkedAdmins(res: VercelResponse, caller: { role: 'FOUNDER'
         ...(codeLive ? { activationExpiresAt: r.activation_expires_at } : {})
       };
     });
-    return res.status(200).json({ admins });
+    return res.status(200).json({ admins, ...(caller.role === 'FOUNDER' ? { permissionsReady: ready } : {}) });
   } catch (error: any) {
     console.error(`[admin] linked-admins failed (code ${String(error?.code || 'exception')})`);
     return res.status(500).json({ message: 'فشل جلب المشرفين' });
@@ -807,7 +842,9 @@ async function handleChangePin(req: VercelRequest, res: VercelResponse) {
 async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
   if (req.method === 'GET') {
     if (req.query.streakOf) return handleAdminStreakView(req, res);
-    if (req.query.lostStreaks) return handleLostStreaks(res);
+    if (req.query.lostStreaks) {
+      return can(currentAdmin, 'users', 'streak') ? handleLostStreaks(res) : res.status(403).json({ message: NOT_ALLOWED });
+    }
     const search = String(req.query.search || '').trim();
     const isMissingScoreCol = (err: any) => {
       if (!err) return false;
@@ -860,6 +897,8 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
   if (req.method === 'POST') {
     const { subAction, id, name, username, points, cups, newPassword, isBlocked } = req.body || {};
     if (!id) return res.status(400).json({ message: 'معرف المستخدم مطلوب' });
+    const needs = { 'restore-streak': 'streak', 'reset-password': 'password', 'toggle-block': 'block' }[String(subAction)];
+    if (needs && !can(currentAdmin, 'users', needs)) return res.status(403).json({ message: NOT_ALLOWED });
     if (subAction === 'restore-streak') return handleAdminStreakRestore(req, res, currentAdmin);
 
     const { data: player, error: fetchErr } = await supabaseAdmin
@@ -891,6 +930,18 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
       const parsedCups = (cups !== undefined && cups !== null && !isNaN(Number(cups)))
         ? Math.max(0, parseInt(String(cups), 10))
         : undefined;
+
+      // Only what really changes needs the permission: an app may send every field.
+      const changed: Array<[string, string, boolean]> = [
+        ['name', 'الاسم', !!cleanN && cleanN !== String(player.name ?? '')],
+        ['username', 'اسم المستخدم', !!cleanU && cleanU !== String(player.username ?? '').replace(/^@+/, '')],
+        ['points', 'النقاط', parsedPoints !== undefined && parsedPoints !== Number(player.points ?? 0)],
+        ['cups', 'الكؤوس', parsedCups !== undefined && parsedCups !== Number(player.cups ?? 0)],
+      ];
+      const refused = changed.filter(([item, , changes]) => changes && !can(currentAdmin, 'users', item));
+      if (refused.length) {
+        return res.status(403).json({ message: `غير متاح في صلاحياتك: تعديل ${refused.map(([, label]) => label).join(' و')}` });
+      }
 
       const updateData: any = {};
       if (cleanN) updateData.name = cleanN;
@@ -1046,6 +1097,7 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
   }
 
   if (req.method === 'DELETE') {
+    if (!can(currentAdmin, 'users', 'delete')) return res.status(403).json({ message: NOT_ALLOWED });
     const id = Number(req.query.id);
     if (!id) return res.status(400).json({ message: 'معرف المستخدم مطلوب' });
 

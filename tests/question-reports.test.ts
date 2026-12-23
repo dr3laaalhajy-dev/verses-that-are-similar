@@ -550,7 +550,7 @@ describe('the screens', () => {
     const dash = read('src/components/Admin/AdminDashboard.tsx');
     assert.match(dash, /activeTab === 'question_reports' \? \(\s*canSeeSystemSection \?/);
     assert.match(dash, /const openReportedQuestion[\s\S]{0,900}startEdit\(q\)/);
-    assert.match(dash, /<WhoAmIAdmin editQuestion=\{whoAmIEdit\}/);
+    assert.match(dash, /<WhoAmIAdmin [^\n]*editQuestion=\{whoAmIEdit\}/);
     assert.equal(resolveActivityNavigationTarget({ targetType: 'question_report', targetId: 'r1' })?.tab, 'question_reports');
   });
 

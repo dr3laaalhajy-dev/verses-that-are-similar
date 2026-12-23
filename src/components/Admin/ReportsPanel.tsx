@@ -66,6 +66,7 @@ export function ReportCard({
   report,
   reportNumber,
   canManageUsers,
+  canHandle = true,
   busy,
   onStatus,
   onBlock,
@@ -74,6 +75,8 @@ export function ReportCard({
   report: AdminReport;
   reportNumber?: number;
   canManageUsers: boolean;
+  /** false: the founder lets this admin only read them. */
+  canHandle?: boolean;
   busy: boolean;
   onStatus: (r: AdminReport, status: 'reviewed' | 'dismissed') => void;
   onBlock: (r: AdminReport) => void;
@@ -124,7 +127,7 @@ export function ReportCard({
       </div>
       <div className="text-[11px] text-[#a8a29e]">{formatTime(report.createdAt)}</div>
 
-      <div data-report-reply-section className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+      {canHandle && <div data-report-reply-section className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
         <ReportReplyBox
           kind="player"
           reportId={report.id}
@@ -134,10 +137,10 @@ export function ReportCard({
           busy={busy}
           onSend={(reply) => onReply?.(report, reply)}
         />
-      </div>
+      </div>}
 
       <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
-        {report.status === 'new' && (
+        {canHandle && report.status === 'new' && (
           <>
             <button
               type="button"
@@ -182,11 +185,14 @@ export function ReportCard({
 export default function ReportsPanel({
   token,
   canManageUsers,
+  canHandle = true,
   askConfirm,
   onNewCount,
 }: {
   token: string;
   canManageUsers: boolean;
+  /** false: the founder lets this admin only read them. */
+  canHandle?: boolean;
   /** The dashboard's own confirmation dialog (never the browser's confirm). */
   askConfirm: (title: string, message: string, onYes: () => void) => void;
   onNewCount?: (n: number) => void;
@@ -441,6 +447,7 @@ export default function ReportsPanel({
               report={r}
               reportNumber={r.reportNumber}
               canManageUsers={canManageUsers}
+              canHandle={canHandle}
               busy={busyId === r.id}
               onStatus={setStatus}
               onBlock={block}

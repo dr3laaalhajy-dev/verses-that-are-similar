@@ -1,0 +1,81 @@
+/**
+ * What the founder lets one admin see and do, section by section (admins.permissions, SQL 28).
+ * Pure: the server decides with it, and the dashboard draws with it.
+ *   { stats: ['rooms'], users: ['points'] }: only these of the two sections; a section not named: all of it.
+ *   null: all of every section the role has, as before SQL 28.
+ * The role comes first, as before: this only takes away. "إدارة المستخدمين" also needs canManageUsers.
+ */
+export type PermissionSection = 'users' | 'stats' | 'reports' | 'question_reports' | 'ratings' | 'notifications' | 'questions';
+
+export const PERMISSION_SECTIONS: ReadonlyArray<{ id: PermissionSection; title: string; items: ReadonlyArray<readonly [string, string]> }> = [
+  { id: 'users', title: 'إدارة المستخدمين', items: [
+    ['points', 'تعديل النقاط'], ['cups', 'تعديل الكؤوس'], ['name', 'تغيير الاسم'], ['username', 'تغيير اسم المستخدم'],
+    ['streak', 'استعادة الستريك'], ['password', 'تغيير كلمة المرور'], ['block', 'الحظر وإلغاؤه'], ['delete', 'حذف الحساب'],
+  ] },
+  { id: 'stats', title: 'الإحصائيات', items: [
+    ['players', 'اللاعبون والنشاط'], ['streaks', 'الستريك والتحدي اليومي'], ['rooms', 'التحديات الجماعية'], ['reports', 'البلاغات وسرعة الرد'],
+    ['ratings', 'تقييم التطبيق'], ['balances', 'أرصدة النقاط'], ['admins', 'عدد المشرفين'],
+  ] },
+  { id: 'reports', title: 'بلاغات اللاعبين', items: [['view', 'مشاهدة البلاغات'], ['handle', 'المراجعة والرد']] },
+  { id: 'question_reports', title: 'بلاغات الأسئلة', items: [['view', 'مشاهدة البلاغات'], ['handle', 'المراجعة والرد']] },
+  { id: 'ratings', title: 'التقييم والملاحظات', items: [['view', 'مشاهدة التقييمات'], ['handle', 'تعليمها كمُراجعة']] },
+  { id: 'notifications', title: 'إرسال التنبيهات', items: [['send', 'إرسال التنبيهات وإدارة ما أرسله']] },
+  { id: 'questions', title: 'الأسئلة والتحديات', items: [
+    ['STANDARD', 'قسم المتشابهات'], ['COMPLETION', 'قسم تكملة الآية'], ['SURAH', 'قسم اسم السورة'], ['videos', 'المكتبة المرئية'], ['who_am_i', 'تحدي من أنا؟'],
+    ['add', 'إضافة الأسئلة'], ['edit', 'تعديل الأسئلة'], ['delete', 'حذف الأسئلة'],
+  ] },
+];
+
+export type AdminPermissions = Partial<Record<PermissionSection, string[]>>;
+export interface PermissionHolder { role: string; canManageUsers: boolean; permissions?: AdminPermissions | null }
+
+export const NOT_ALLOWED = 'هذه العملية غير متاحة في صلاحياتك';
+export const PERMISSIONS_NEED_SQL = 'تخصيص الصلاحيات يحتاج تشغيل ملف 28-admin-permissions.sql أولاً';
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** The sections a role has: a plain ADMIN only works on the questions. */
+export function sectionsOf(role: string) {
+  return PERMISSION_SECTIONS.filter((s) => role === 'CO_FOUNDER' || s.id === 'questions');
+}
+
+export function can(admin: PermissionHolder, section: PermissionSection, item: string): boolean {
+  if (admin.role === 'FOUNDER') return true;
+  if (section === 'users' && !(admin.role === 'CO_FOUNDER' && admin.canManageUsers)) return false;
+  const all = admin.permissions;
+  if (all === null || all === undefined) return true;
+  if (!isPlainObject(all)) return false; // not something this file wrote
+  const list = (all as AdminPermissions)[section];
+  return list === undefined || (Array.isArray(list) && list.includes(item));
+}
+
+/** The section of a question by its type in the challenges table. */
+export function questionSection(type: unknown): 'STANDARD' | 'COMPLETION' | 'SURAH' {
+  return type === 'COMPLETION' || type === 'SURAH' ? type : 'STANDARD';
+}
+
+/** What is saved for this role; null: everything. undefined: not a valid choice. */
+export function cleanPermissions(value: unknown, role: string, canManageUsers: boolean): AdminPermissions | null | undefined {
+  if (value === null) return null;
+  if (!isPlainObject(value)) return undefined;
+  const out: AdminPermissions = {};
+  for (const [id, list] of Object.entries(value)) {
+    const section = PERMISSION_SECTIONS.find((s) => s.id === id);
+    const known = section?.items.map(([item]) => item);
+    if (!section || !known || !Array.isArray(list) || !list.every((item) => known.includes(item))) return undefined;
+    if (!sectionsOf(role).includes(section) || (section.id === 'users' && !canManageUsers)) continue;
+    // Handling needs seeing.
+    out[section.id] = known.filter((item) => list.includes(item) && (item !== 'handle' || list.includes('view')));
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** The permissions column does not exist (SQL 28 has not run). */
+export const isNoPermissionsColumn = (error: any): boolean => ['42703', 'PGRST204'].includes(String(error?.code || ''));
+
+/** Reads admins with their permissions; before SQL 28 without them (nobody can have any yet). */
+export async function withPermissions<T extends { error: any }>(columns: string, read: (columns: string) => PromiseLike<T>): Promise<T & { ready: boolean }> {
+  const full = await read(`${columns}, permissions`);
+  if (!isNoPermissionsColumn(full.error)) return { ...full, ready: true };
+  return { ...(await read(columns)), ready: false };
+}

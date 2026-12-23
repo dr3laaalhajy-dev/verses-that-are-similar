@@ -12,6 +12,10 @@ import { BLUE, BarRows, CARD, DaysChart, FILL_GOLD, GOLD, GREEN, Headline, INK, 
 import StatsLostStreaks from './StatsLostStreaks';
 import StatsRooms, { MODE_NAMES } from './StatsRooms';
 
+/** May this admin see this part of the statistics? (the 'stats' items of api/_lib/adminPermissions.ts) */
+type Sees = (item: 'players' | 'streaks' | 'rooms' | 'reports' | 'ratings' | 'balances' | 'admins') => boolean;
+const seesAll: Sees = () => true;
+
 export interface AdminStats {
   players: { total: number; new7: number; new30: number } | null;
   daily: { today: number; yesterday: number } | null;
@@ -105,13 +109,14 @@ function TopQuestions({ topQuestions }: Pick<AdminStats, 'topQuestions'>) {
   );
 }
 
-export function StatsView({ stats, details, tab = 'overview', isFounder = false, canEditPlayers = false, token = '' }: {
+export function StatsView({ stats, details, tab = 'overview', isFounder = false, canEditPlayers = false, sees = seesAll, token = '' }: {
   stats: AdminStats;
   /** undefined: loading; null: could not be read. */
   details?: AdminStatsDetails | null;
   tab?: StatsTab;
   isFounder?: boolean;
   canEditPlayers?: boolean;
+  sees?: Sees;
   token?: string;
 }) {
   const { players, daily, streaks, rooms, openReports, topQuestions } = stats;
@@ -147,6 +152,7 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
     return (
       <div className={grid} data-admin-stats>
         {canEditPlayers && token && <StatsLostStreaks token={token} />}
+        {sees('players') && <>
         <Section icon={Users} tone={GREEN} title="اللاعبون">
           <Numbers items={[['الإجمالي', players?.total ?? null], ['جدد آخر 7 أيام', players?.new7 ?? null], ['جدد آخر 30 يوماً', players?.new30 ?? null]]} />
         </Section>
@@ -162,6 +168,8 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
           ]} />
           <Note>من سجّلوا قبل 8 إلى 37 يوماً، وكان آخر نشاط لهم بعد أسبوع أو أكثر من تسجيلهم.</Note>
         </Section>
+        </>}
+        {sees('streaks') && <>
         <Section icon={CalendarCheck} tone={BLUE} title="من حلّوا التحدي اليومي">
           <Numbers items={[['اليوم', daily?.today ?? null, ofPlayers(daily?.today)], ['أمس (تقريبي)', daily?.yesterday ?? null, ofPlayers(daily?.yesterday)]]} />
         </Section>
@@ -174,6 +182,7 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
             { label: '7 إلى 29 يوماً', count: streakGroups.d7 }, { label: '30 يوماً فأكثر', count: streakGroups.d30 },
           ]} />
         </Section>
+        </>}
       </div>
     );
   }
@@ -229,35 +238,43 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
   return (
     <div className="space-y-3.5" data-admin-stats>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-        <Headline icon={Users} tone={GREEN} label="كل اللاعبين" value={players?.total ?? null} below={players ? `${number(players.new7)} جدد آخر أسبوع` : ''} />
-        <Headline icon={Activity} tone={BLUE} label="نشطون آخر يوم" value={of(active, (a) => a.day)} below={active ? `${number(active.week)} آخر أسبوع` : ''} />
-        <Headline icon={CalendarCheck} tone={RED} label="حلّوا التحدي اليومي اليوم" value={daily?.today ?? null} below={ofPlayers(daily?.today)} />
-        <Headline icon={Swords} tone={GOLD} label="تحديات جماعية بدأت" value={of(roomTotals, (r) => r.started)} below={roomTotals ? `${number(roomTotals.started30)} آخر شهر` : ''} />
+        {sees('players') && <Headline icon={Users} tone={GREEN} label="كل اللاعبين" value={players?.total ?? null} below={players ? `${number(players.new7)} جدد آخر أسبوع` : ''} />}
+        {sees('players') && <Headline icon={Activity} tone={BLUE} label="نشطون آخر يوم" value={of(active, (a) => a.day)} below={active ? `${number(active.week)} آخر أسبوع` : ''} />}
+        {sees('streaks') && <Headline icon={CalendarCheck} tone={RED} label="حلّوا التحدي اليومي اليوم" value={daily?.today ?? null} below={ofPlayers(daily?.today)} />}
+        {sees('rooms') && <Headline icon={Swords} tone={GOLD} label="تحديات جماعية بدأت" value={of(roomTotals, (r) => r.started)} below={roomTotals ? `${number(roomTotals.started30)} آخر شهر` : ''} />}
       </div>
       <div className={grid}>
-        {newPlayersChart}
-        {roomsChart}
-        <Section icon={Star} tone={GOLD} title="تقييم التطبيق">
+        {sees('players') && newPlayersChart}
+        {sees('rooms') && roomsChart}
+        {sees('ratings') && <Section icon={Star} tone={GOLD} title="تقييم التطبيق">
           <Numbers items={[['المتوسط من 5', of(ratings, (r) => r.average ?? 'لا يوجد')], ['عدد التقييمات', of(ratings, (r) => r.count)]]} />
           {ratings && ratings.count > 0 && <BarRows fill={FILL_GOLD} empty="" rows={[5, 4, 3, 2, 1].map((n) => ({ label: n === 1 ? 'نجمة واحدة' : n === 2 ? 'نجمتان' : `${number(n)} نجوم`, count: ratings.stars[n - 1] }))} />}
-        </Section>
+        </Section>}
         <div className="space-y-3.5">
-          <Section icon={Coins} tone={GREEN} title="أرصدة حالية" note="مجموع النقاط التي يملكها اللاعبون الآن، وليس ما كسبوه أو صرفوه">
+          {sees('balances') && <Section icon={Coins} tone={GREEN} title="أرصدة حالية" note="مجموع النقاط التي يملكها اللاعبون الآن، وليس ما كسبوه أو صرفوه">
             <p className={`text-2xl font-bold tabular-nums ${INK}`}>{typeof part('balances') === 'number' ? number(part('balances') as number) : <BarRows rows={part('balances') as null | undefined} empty="" />}</p>
-          </Section>
-          <Section icon={ShieldCheck} tone={BLUE} title="الإدارة">
+          </Section>}
+          {sees('admins') && <Section icon={ShieldCheck} tone={BLUE} title="الإدارة">
             <Numbers items={[['المشرفون', part('admins')], ...(isFounder ? [['عمليات السجل آخر 7 أيام', part('activity7') as Value] as [string, Value]] : [])]} />
-          </Section>
+          </Section>}
         </div>
       </div>
     </div>
   );
 }
 
-export default function StatsPanel({ token, isFounder = false, canEditPlayers = false }: { token: string; isFounder?: boolean; canEditPlayers?: boolean }) {
+export default function StatsPanel({ token, isFounder = false, canEditPlayers = false, sees = seesAll }: { token: string; isFounder?: boolean; canEditPlayers?: boolean; sees?: Sees }) {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [details, setDetails] = useState<AdminStatsDetails | null | undefined>(undefined);
-  const [tab, setTab] = useState<StatsTab>('overview');
+  const [chosenTab, setTab] = useState<StatsTab>('overview');
+  const tabSeen: Record<StatsTab, boolean> = {
+    overview: (['players', 'streaks', 'rooms', 'ratings', 'balances', 'admins'] as const).some(sees),
+    players: sees('players') || sees('streaks') || canEditPlayers,
+    rooms: sees('rooms'),
+    reports: sees('reports'),
+  };
+  const tabs = STATS_TABS.filter(([id]) => tabSeen[id]);
+  const tab = tabSeen[chosenTab] ? chosenTab : tabs[0]?.[0] ?? 'overview';
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -316,8 +333,8 @@ export default function StatsPanel({ token, isFounder = false, canEditPlayers = 
       )}
 
       {stats && (
-        <div role="tablist" aria-label="أقسام الإحصائيات" className={`${CARD} p-1 grid grid-cols-4 gap-1`}>
-          {STATS_TABS.map(([id, label]) => (
+        <div role="tablist" aria-label="أقسام الإحصائيات" className={`${CARD} p-1 grid gap-1`} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+          {tabs.map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -332,7 +349,7 @@ export default function StatsPanel({ token, isFounder = false, canEditPlayers = 
         </div>
       )}
 
-      {stats ? <StatsView stats={stats} details={details} tab={tab} isFounder={isFounder} canEditPlayers={canEditPlayers} token={token} /> : loading && (
+      {stats ? <StatsView stats={stats} details={details} tab={tab} isFounder={isFounder} canEditPlayers={canEditPlayers} sees={sees} token={token} /> : loading && (
         <div className={`${CARD} py-12 flex items-center justify-center text-[#78716c]`}>
           <Loader2 className="w-5 h-5 animate-spin" />
         </div>

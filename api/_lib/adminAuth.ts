@@ -15,6 +15,7 @@
 import type { VercelRequest } from '@vercel/node';
 import { verifyAdminToken } from './jwt.js';
 import { supabaseAdmin } from './supabaseAdmin.js';
+import { withPermissions, type AdminPermissions } from './adminPermissions.js';
 
 export interface CurrentAdmin {
   id: number;
@@ -25,6 +26,8 @@ export interface CurrentAdmin {
   /** Effective: FOUNDER always; CO_FOUNDER when the row allows it; never anyone else. */
   canManageUsers: boolean;
   player_id: number | null;
+  /** What the founder chose for this admin (adminPermissions.ts); null: all the role has. */
+  permissions: AdminPermissions | null;
 }
 
 export type AdminRejectReason = 'missing' | 'invalid' | 'not-found' | 'revoked' | 'stale' | 'unavailable';
@@ -67,6 +70,7 @@ export function judgeAdminRow(decoded: any, row: any): AdminAuthResult {
       isSuperAdmin: !!row.isSuperAdmin,
       canManageUsers: role === 'FOUNDER' || (role === 'CO_FOUNDER' && row.canManageUsers === true),
       player_id: linked ? Number(row.player_id) : null,
+      permissions: row.permissions ?? null,
     },
   };
 }
@@ -83,7 +87,7 @@ export async function authenticateAdminToken(token: string | null | undefined, d
   const adminId = Number(decoded?.adminId);
   if (!Number.isInteger(adminId) || adminId <= 0) return { ok: false, reason: 'invalid' };
   try {
-    const { data, error } = await db.from('admins').select(ADMIN_AUTH_COLUMNS).eq('id', adminId).maybeSingle();
+    const { data, error } = await withPermissions<{ data: any; error: any }>(ADMIN_AUTH_COLUMNS, (columns) => db.from('admins').select(columns).eq('id', adminId).maybeSingle());
     if (error) {
       console.warn(`[adminAuth] admin read failed (code ${String(error.code || 'unknown')})`);
       return { ok: false, reason: 'unavailable' };

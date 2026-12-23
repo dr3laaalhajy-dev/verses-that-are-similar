@@ -1,7 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { AUDIO_HIDDEN, isAudioType } from './_lib/audioChallengeVisibility.js'
 import { supabaseAdmin } from './_lib/supabaseAdmin.js'
-import { authenticateAdminRequest } from './_lib/adminAuth.js'
+import { authenticateAdminRequest, type CurrentAdmin } from './_lib/adminAuth.js'
+import { NOT_ALLOWED, can, questionSection } from './_lib/adminPermissions.js'
 import { logAdminActivity, formatActorPhrase, challengeTypeArabic } from './_lib/adminActivity.js'
 
 const normalizeSurahField = (raw: unknown): string | null => {
@@ -51,6 +52,10 @@ const mapChallenges = (challenges: any[]) =>
     };
   });
 
+/** May this admin make this change to a question of this type? `row` is null when it could not be read. */
+const mayChange = (admin: CurrentAdmin, change: 'add' | 'edit' | 'delete', row: { type?: unknown } | null): boolean =>
+  can(admin, 'questions', change) && (row ? can(admin, 'questions', questionSection(row.type)) : !admin.permissions?.questions);
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // If id is provided in query or path (rewritten as ?id=...), handle single challenge
   const id = req.query.id as string | undefined;
@@ -71,6 +76,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .select('id, keyword, type, category, surah')
           .eq('id', Number(id))
           .maybeSingle();
+        if (!mayChange(auth.admin, 'edit', beforeRow) || (type !== undefined && !mayChange(auth.admin, 'edit', { type }))) {
+          return res.status(403).json({ message: NOT_ALLOWED })
+        }
 
         const updateData: any = {};
         if (keyword !== undefined) updateData.keyword = keyword;
@@ -133,6 +141,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .select('id, keyword, type, category, surah')
           .eq('id', Number(id))
           .maybeSingle();
+        if (!mayChange(auth.admin, 'delete', beforeRow)) return res.status(403).json({ message: NOT_ALLOWED })
 
         const { error } = await supabaseAdmin
           .from('challenges')
@@ -255,6 +264,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const { keyword, verses, category, level, type, audioUrl, options, correctText, surah: bodySurah, juz: bodyJuz } = req.body
+
+    if (!mayChange(auth.admin, 'add', { type })) return res.status(403).json({ message: NOT_ALLOWED })
 
     // Use explicit surah and juz when supplied, falling back to verses[0]
     const { surah, juz } = resolveSurahAndJuz(bodySurah, bodyJuz, verses);

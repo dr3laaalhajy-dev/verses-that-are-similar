@@ -554,7 +554,7 @@ describe('the screens', () => {
   test('dashboard: the reports tab for every admin, with the new count; cards and actions', async () => {
     const dash = read('src/components/Admin/AdminDashboard.tsx');
     assert.match(dash, /data-admin-tab="reports"/);
-    assert.match(dash, /<ReportsPanel token=\{token\} canManageUsers=\{canManageUsersTab\} askConfirm=\{showConfirm\} onNewCount=\{setReportsNewCount\} \/>/);
+    assert.match(dash, /<ReportsPanel canHandle=\{allows\('reports', 'handle'\)\} token=\{token\} canManageUsers=\{canManageUsersTab\} askConfirm=\{showConfirm\} onNewCount=\{setReportsNewCount\} \/>/);
     const { ReportCard } = await import('../src/components/Admin/ReportsPanel.tsx');
     const report = {
       id: 'r1', reason: 'offensive_name', note: 'note text', status: 'new' as const, createdAt: '2026-12-10T10:00:00Z', reviewedAt: null,

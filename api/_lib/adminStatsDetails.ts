@@ -9,7 +9,8 @@
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
-import { DAY_MS, STARTED_ROOM, aliveStreakDay, countOf, section } from './adminStats.js';
+import { DAY_MS, STARTED_ROOM, aliveStreakDay, countOf, section, noStats, sectionFor } from './adminStats.js';
+import { NOT_ALLOWED, can, type PermissionHolder } from './adminPermissions.js';
 import { isPlayerTokenRequired } from './playerSession.js';
 import { addDays, streakDayOf, streakDayStart } from './streakDay.js';
 
@@ -82,8 +83,13 @@ async function replySpeed(table: 'player_reports' | 'question_reports', since: s
   };
 }
 
-export async function handleAdminStatsDetails(req: VercelRequest, res: VercelResponse, isFounder: boolean) {
+export async function handleAdminStatsDetails(req: VercelRequest, res: VercelResponse, admin: PermissionHolder) {
   if (req.method !== 'GET') return res.status(405).json({ message: 'Method not allowed' });
+  if (noStats(admin)) return res.status(403).json({ message: NOT_ALLOWED });
+  const isFounder = admin.role === 'FOUNDER';
+  const part = sectionFor(admin);
+  const seesPlayers = can(admin, 'stats', 'players');
+  const seesRooms = can(admin, 'stats', 'rooms');
 
   const now = Date.now();
   const today = streakDayOf(now);
@@ -98,11 +104,11 @@ export async function handleAdminStatsDetails(req: VercelRequest, res: VercelRes
   const backDays = Array.from({ length: SERIES_DAYS }, (_, i) => SERIES_DAYS - 1 - i); // the oldest first
 
   const [active, returning, series, streakGroups, playerReplies, questionReplies, rooms, modes, categories, balances, ratings, admins, activity7] = await Promise.all([
-    section('active players', async () => {
+    part('players', 'active players', async () => {
       const [day, week, last30] = await Promise.all([1, 7, 30].map((n) => activeSince(since(n))));
       return { day, week, month: last30, tokenRequired: isPlayerTokenRequired() };
     }),
-    section('returning players', async () => {
+    part('players', 'returning players', async () => {
       const cohort = backDays.map((d) => d + RETURN_AFTER_DAYS + 1);
       const [registered, returned] = await Promise.all([
         countOf('players', (q) => q.gte('createdAt', midnight(cohort[0])).lt('createdAt', midnight(RETURN_AFTER_DAYS))),
@@ -110,11 +116,12 @@ export async function handleAdminStatsDetails(req: VercelRequest, res: VercelRes
       ]);
       return { registered, returned: returned.reduce((a, b) => a + b, 0) };
     }),
-    section('days', async () => {
+    !seesPlayers && !seesRooms ? undefined : section('days', async () => {
+      const none = async () => 0;
       const counts = await inTurns([
-        ...backDays.map((back) => () => countOf('players', inDay(back))),
-        ...backDays.map((back) => () => countOf('rooms', inDay(back))),
-        ...backDays.map((back) => () => countOf('rooms', (q) => inDay(back)(q).or(STARTED_ROOM))),
+        ...backDays.map((back) => seesPlayers ? () => countOf('players', inDay(back)) : none),
+        ...backDays.map((back) => seesRooms ? () => countOf('rooms', inDay(back)) : none),
+        ...backDays.map((back) => seesRooms ? () => countOf('rooms', (q) => inDay(back)(q).or(STARTED_ROOM)) : none),
       ]);
       return {
         days: backDays.map((back) => addDays(today, -back)),
@@ -123,7 +130,7 @@ export async function handleAdminStatsDetails(req: VercelRequest, res: VercelRes
         roomsStarted: counts.slice(2 * SERIES_DAYS),
       };
     }),
-    section('streak groups', async () => {
+    part('streaks', 'streak groups', async () => {
       const alive = aliveStreakDay(now);
       const between = (from: number, below?: number) => countOf('players', (q) => {
         const some = q.gte('lastStreakDay', alive).gte('streak', from);
@@ -132,9 +139,9 @@ export async function handleAdminStatsDetails(req: VercelRequest, res: VercelRes
       const [total, d1, d3, d7, d30] = await Promise.all([countOf('players'), between(1, 3), between(3, 7), between(7, 30), between(30)]);
       return { zero: Math.max(0, total - d1 - d3 - d7 - d30), d1, d3, d7, d30 };
     }),
-    section('player replies', () => replySpeed('player_reports', month)),
-    section('question replies', () => replySpeed('question_reports', month)),
-    section('rooms total', async () => {
+    part('reports', 'player replies', () => replySpeed('player_reports', month)),
+    part('reports', 'question replies', () => replySpeed('question_reports', month)),
+    part('rooms', 'rooms total', async () => {
       const [started, started30, finished30] = await Promise.all([
         countOf('rooms', (q) => q.or(STARTED_ROOM)),
         countOf('rooms', (q) => q.gte('createdAt', month).or(STARTED_ROOM)),
@@ -142,32 +149,32 @@ export async function handleAdminStatsDetails(req: VercelRequest, res: VercelRes
       ]);
       return { started, started30, finished30 };
     }),
-    section('modes', async () => {
+    part('rooms', 'modes', async () => {
       const of = (filters: (q: any) => any) => countOf('rooms', (q) => filters(q.gte('createdAt', month).or(STARTED_ROOM)));
       const [all, ...counts] = await Promise.all([of((q) => q), ...ROOM_MODES.map((mode) => of((q) => q.eq('gameMode', mode)))]);
       const list = ROOM_MODES.map((mode, i) => ({ mode, count: counts[i] }));
       list.push({ mode: 'OTHER', count: Math.max(0, all - counts.reduce((a, b) => a + b, 0)) });
       return list.filter((m) => m.count > 0).sort((a, b) => b.count - a.count);
     }),
-    section('categories', async () => {
+    part('rooms', 'categories', async () => {
       const values = await column('rooms', 'categoryFilter', (q) => q.gte('createdAt', month).or(STARTED_ROOM).neq('categoryFilter', ''));
       if (!values) throw new Error('too many');
       const counts = new Map<string, number>();
       for (const value of values) for (const name of categoriesOf(value)) counts.set(name, (counts.get(name) || 0) + 1);
       return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, TOP_CATEGORIES);
     }),
-    section('balances', async () => {
+    part('balances', 'balances', async () => {
       const points = await column('players', 'points', (q) => q.gt('points', 0));
       if (!points) throw new Error('too many');
       return points.reduce((sum: number, n) => sum + (Number(n) || 0), 0);
     }),
-    section('ratings', async () => {
+    part('ratings', 'ratings', async () => {
       const stars = await Promise.all([1, 2, 3, 4, 5].map((n) => countOf('app_ratings', (q) => q.eq('rating', n))));
       const count = stars.reduce((a, b) => a + b, 0);
       const sum = stars.reduce((a, b, i) => a + b * (i + 1), 0);
       return { count, average: count ? Math.round((sum / count) * 10) / 10 : null, stars };
     }),
-    section('admins', () => countOf('admins', (q) => q.is('revoked_at', null))),
+    part('admins', 'admins', () => countOf('admins', (q) => q.is('revoked_at', null))),
     isFounder ? section('activity log', () => countOf('admin_activity_logs', (q) => q.gte('created_at', since(7)))) : undefined,
   ]);
 
@@ -176,7 +183,8 @@ export async function handleAdminStatsDetails(req: VercelRequest, res: VercelRes
     replies: { players: playerReplies, questions: questionReplies },
     ...(isFounder ? { activity7 } : {}),
   };
-  if ([active, series, streakGroups, rooms, modes, balances, ratings, admins].every((s) => s === null)) {
+  const asked = [active, series, streakGroups, rooms, modes, balances, ratings, admins].filter((s) => s !== undefined);
+  if (asked.length && asked.every((s) => s === null)) {
     return res.status(500).json({ message: 'تعذر تحميل الإحصائيات' });
   }
   res.setHeader('Cache-Control', 'no-store');

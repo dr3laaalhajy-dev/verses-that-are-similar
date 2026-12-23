@@ -15,6 +15,7 @@ import { savePlayerNotificationPrefs, savePlayerPresencePref } from './_lib/noti
 import { purgeExpiredPendingDeletions } from './_lib/scheduledDeletion.js';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
 import { authenticateAdminRequest } from './_lib/adminAuth.js';
+import { NOT_ALLOWED, can } from './_lib/adminPermissions.js';
 import { fetchAdminActivityLogs } from './_lib/adminActivity.js';
 import {
   extractSentNotificationIds,
@@ -90,6 +91,10 @@ async function guardNotification(req: VercelRequest, res: VercelResponse, id: st
   const adminAuth = await authenticateAdminRequest(req);
   if (adminAuth.ok) {
     if (adminAuth.admin.role === 'FOUNDER') return true;
+    if (!can(adminAuth.admin, 'notifications', 'send')) {
+      res.status(403).json({ error: 'صلاحيات غير كافية', message: NOT_ALLOWED });
+      return false;
+    }
     const { data: row } = await supabase
       .from('notifications')
       .select('*')
@@ -331,6 +336,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const currentAdmin = adminAuth.admin;
       if (currentAdmin.role !== 'FOUNDER' && currentAdmin.role !== 'CO_FOUNDER') {
         return res.status(403).json({ error: 'صلاحيات غير كافية', message: 'سجل التنبيهات متاح للمؤسس ومساعد المؤسس فقط' });
+      }
+      if (!can(currentAdmin, 'notifications', 'send')) {
+        return res.status(403).json({ error: 'صلاحيات غير كافية', message: NOT_ALLOWED });
       }
       try {
         const limit = Math.min(100, Math.max(1, parseInt((req.query.limit as string) || '50', 10)));

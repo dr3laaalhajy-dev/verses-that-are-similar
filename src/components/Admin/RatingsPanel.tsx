@@ -157,10 +157,13 @@ export function RatingsSummaryCard({
 export function RatingCard({
   item,
   busy,
+  canHandle = true,
   onMarkReviewed,
 }: {
   item: AdminAppRating;
   busy: boolean;
+  /** false: the founder lets this admin only read them. */
+  canHandle?: boolean;
   onMarkReviewed: (r: AdminAppRating) => void;
 }) {
   const playerName = item.player?.name?.trim() || 'حساب محذوف';
@@ -223,7 +226,7 @@ export function RatingCard({
         <span className="text-[11px] text-[#a8a29e]">{formatTime(item.updatedAt || item.createdAt)}</span>
       </div>
 
-      {item.status === 'new' && (
+      {canHandle && item.status === 'new' && (
         <div className="flex items-center gap-2 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
           <button
             type="button"
@@ -243,9 +246,11 @@ export function RatingCard({
 
 export default function RatingsPanel({
   token,
+  canHandle = true,
   onNewCount,
 }: {
   token: string;
+  canHandle?: boolean;
   onNewCount?: (n: number) => void;
 }) {
   const [ratings, setRatings] = useState<AdminAppRating[]>([]);
@@ -468,7 +473,7 @@ export default function RatingsPanel({
           ) : (
             <div className="space-y-2.5">
               {visibleRatings.map((r) => (
-                <RatingCard key={r.id} item={r} busy={busyId === r.id} onMarkReviewed={markReviewed} />
+                <RatingCard key={r.id} item={r} busy={busyId === r.id} canHandle={canHandle} onMarkReviewed={markReviewed} />
               ))}
             </div>
           )}

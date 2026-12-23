@@ -10,6 +10,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { addDays, effectiveStreak, streakDayOf } from './streakDay.js';
 import { questionPlace } from './questionReportRules.js';
+import { NOT_ALLOWED, PERMISSION_SECTIONS, can, type PermissionHolder } from './adminPermissions.js';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const TOP_QUESTIONS = 10;
@@ -38,6 +39,14 @@ export async function section<T>(name: string, read: () => Promise<T>): Promise<
     return null;
   }
 }
+
+/** Reads a section only for who may see it; undefined: hidden, so it is not sent. */
+export const sectionFor = (admin: PermissionHolder) => <T>(item: string, name: string, read: () => Promise<T>): Promise<T | null | undefined> =>
+  can(admin, 'stats', item) ? section(name, read) : Promise.resolve(undefined);
+
+/** Every item of the statistics is hidden from this admin. */
+export const noStats = (admin: PermissionHolder): boolean =>
+  !PERMISSION_SECTIONS.find((x) => x.id === 'stats')!.items.some(([item]) => can(admin, 'stats', item));
 
 /** The oldest last day whose streak is still alive: the rule itself says (see STREAK_LAST_UTC_DAY). */
 export function aliveStreakDay(now: number): string {
@@ -90,8 +99,10 @@ async function topQuestions(since: string) {
   }));
 }
 
-export async function handleAdminStats(req: VercelRequest, res: VercelResponse) {
+export async function handleAdminStats(req: VercelRequest, res: VercelResponse, admin: PermissionHolder) {
   if (req.method !== 'GET') return res.status(405).json({ message: 'Method not allowed' });
+  if (noStats(admin)) return res.status(403).json({ message: NOT_ALLOWED });
+  const part = sectionFor(admin);
 
   const now = Date.now();
   const daysAgo = (n: number) => new Date(now - n * DAY_MS).toISOString();
@@ -101,7 +112,7 @@ export async function handleAdminStats(req: VercelRequest, res: VercelResponse) 
   const streakOf = (n: number) => countOf('players', (q) => q.gte('streak', n).gte('lastStreakDay', aliveSince));
 
   const [players, daily, streaks, rooms, playerReports, questionReports, reportedQuestions] = await Promise.all([
-    section('players', async () => {
+    part('players', 'players', async () => {
       const [total, new7, new30] = await Promise.all([
         countOf('players'),
         countOf('players', (q) => q.gte('createdAt', daysAgo(7))),
@@ -109,7 +120,7 @@ export async function handleAdminStats(req: VercelRequest, res: VercelResponse) 
       ]);
       return { total, new7, new30 };
     }),
-    section('daily', async () => {
+    part('streaks', 'daily', async () => {
       // Only the last day is kept: whoever did today's challenge with a streak of 2 or more did yesterday's too.
       const [doneToday, lastYesterday, bothDays] = await Promise.all([
         countOf('players', (q) => q.gte('lastStreakDay', today)),
@@ -118,7 +129,7 @@ export async function handleAdminStats(req: VercelRequest, res: VercelResponse) 
       ]);
       return { today: doneToday, yesterday: lastYesterday + bothDays };
     }),
-    section('streaks', async () => {
+    part('streaks', 'streaks', async () => {
       const [from3, from7, best] = await Promise.all([
         streakOf(3),
         streakOf(7),
@@ -127,7 +138,7 @@ export async function handleAdminStats(req: VercelRequest, res: VercelResponse) 
       if (best.error) throw new Error('best');
       return { from3, from7, best: Number((best.data as any)?.bestStreak) || 0 };
     }),
-    section('rooms', async () => {
+    part('rooms', 'rooms', async () => {
       // Every room is a group challenge; the played ones are those the host started.
       const [created7, played7] = await Promise.all([
         countOf('rooms', (q) => q.gte('createdAt', daysAgo(7))),
@@ -135,13 +146,14 @@ export async function handleAdminStats(req: VercelRequest, res: VercelResponse) 
       ]);
       return { created7, played7 };
     }),
-    section('player reports', () => countOf('player_reports', (q) => q.eq('status', 'new'))),
-    section('question reports', () => countOf('question_reports', (q) => q.eq('status', 'new'))),
-    section('top questions', () => topQuestions(daysAgo(30))),
+    part('reports', 'player reports', () => countOf('player_reports', (q) => q.eq('status', 'new'))),
+    part('reports', 'question reports', () => countOf('question_reports', (q) => q.eq('status', 'new'))),
+    part('reports', 'top questions', () => topQuestions(daysAgo(30))),
   ]);
 
   const stats = { players, daily, streaks, rooms, openReports: { players: playerReports, questions: questionReports }, topQuestions: reportedQuestions };
-  if ([players, daily, streaks, rooms, playerReports, questionReports, reportedQuestions].every((s) => s === null)) {
+  const asked = [players, daily, streaks, rooms, playerReports, questionReports, reportedQuestions].filter((s) => s !== undefined);
+  if (asked.length && asked.every((s) => s === null)) {
     return res.status(500).json({ message: 'تعذر تحميل الإحصائيات' });
   }
   res.setHeader('Cache-Control', 'no-store');

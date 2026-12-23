@@ -64,9 +64,11 @@ function formatTime(iso: string): string {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export function QuestionReportCard({ report, busy, onStatus, onReply, onOpenQuestion }: {
+export function QuestionReportCard({ report, busy, canHandle = true, onStatus, onReply, onOpenQuestion }: {
   report: AdminQuestionReport;
   busy: boolean;
+  /** false: the founder lets this admin only read them. */
+  canHandle?: boolean;
   onStatus: (r: AdminQuestionReport, status: 'reviewed' | 'dismissed') => void;
   onReply?: (r: AdminQuestionReport, reply: ReplyPayload) => void;
   onOpenQuestion: (r: AdminQuestionReport) => void;
@@ -119,7 +121,7 @@ export function QuestionReportCard({ report, busy, onStatus, onReply, onOpenQues
         <p><span className="font-bold">المبلّغ:</span> {report.reporter ? report.reporter.name || report.reporter.username : 'حساب محذوف'}</p>
       </div>
 
-      <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+      {canHandle && <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
         <ReportReplyBox
           kind="question"
           reportId={report.id}
@@ -129,9 +131,9 @@ export function QuestionReportCard({ report, busy, onStatus, onReply, onOpenQues
           busy={busy}
           onSend={(reply) => onReply?.(report, reply)}
         />
-      </div>
+      </div>}
 
-      {report.status === 'new' && (
+      {canHandle && report.status === 'new' && (
         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
           <button
             type="button"
@@ -158,8 +160,9 @@ export function QuestionReportCard({ report, busy, onStatus, onReply, onOpenQues
   );
 }
 
-export default function QuestionReportsPanel({ token, onOpenQuestion, onNewCount }: {
+export default function QuestionReportsPanel({ token, canHandle = true, onOpenQuestion, onNewCount }: {
   token: string;
+  canHandle?: boolean;
   onOpenQuestion: (r: AdminQuestionReport) => void;
   onNewCount?: (n: number) => void;
 }) {
@@ -303,7 +306,7 @@ export default function QuestionReportsPanel({ token, onOpenQuestion, onNewCount
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {reports.map((r) => (
-            <QuestionReportCard key={r.id} report={r} busy={busyId === r.id} onStatus={setStatus} onReply={update} onOpenQuestion={onOpenQuestion} />
+            <QuestionReportCard key={r.id} report={r} busy={busyId === r.id} canHandle={canHandle} onStatus={setStatus} onReply={update} onOpenQuestion={onOpenQuestion} />
           ))}
         </div>
       )}

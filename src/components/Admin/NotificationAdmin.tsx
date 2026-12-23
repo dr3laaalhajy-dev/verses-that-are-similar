@@ -924,10 +924,12 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                 <h2 className="text-[15px] sm:text-base font-bold text-[#1c1917] dark:text-regalGold-100">
                   إرسال التنبيهات الشاملة
                 </h2>
-                <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-300 inline-flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3" />
-                  <span>خاص بالمؤسسين</span>
-                </span>
+                {isFounder && (
+                  <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-300 inline-flex items-center gap-1">
+                    <ShieldCheck className="w-3 h-3" />
+                    <span>خاص بالمؤسس</span>
+                  </span>
+                )}
               </div>
               <p className="text-xs text-[#78716c] dark:text-regalGold-300/75 mt-0.5 truncate">
                 بث التنبيهات المباشرة عبر Realtime وإشعارات الهواتف (FCM)

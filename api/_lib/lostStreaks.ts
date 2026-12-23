@@ -7,6 +7,7 @@
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
+import { can, withPermissions } from './adminPermissions.js';
 import { notifyInApp } from './inAppNotification.js';
 import { LOST_STREAKS_TARGET_URL, LOST_STREAKS_TITLE } from './streakGift.js';
 import { addDays, daysLabel, normalizeStreakDay, streakDayOf, streakDayStart } from './streakDay.js';
@@ -98,7 +99,7 @@ export async function handleLostStreaksCron(req: VercelRequest, res: VercelRespo
     if (!lost.length) return res.status(200).json({ success: true, lost: 0, sentCount: 0 });
 
     const [{ data: admins, error }, { data: sent, error: sentError }] = await Promise.all([
-      supabaseAdmin.from('admins').select('player_id, role, canManageUsers').is('revoked_at', null),
+      withPermissions<{ data: any; error: any }>('player_id, role, canManageUsers', (columns) => supabaseAdmin.from('admins').select(columns).is('revoked_at', null)),
       supabaseAdmin.from('notifications').select('receiver_id').eq('title', LOST_STREAKS_TITLE).gte('created_at', new Date(streakDayStart(today)).toISOString()),
     ]);
     if (error || sentError) throw new Error('admins');
@@ -106,7 +107,7 @@ export async function handleLostStreaksCron(req: VercelRequest, res: VercelRespo
     const copy = lostStreaksCopy(lost.map((p: any) => Math.floor(Number(p.streak))));
     let sentCount = 0;
     for (const a of admins || []) {
-      const may = a.role === 'FOUNDER' || (a.role === 'CO_FOUNDER' && a.canManageUsers === true);
+      const may = can({ ...a, canManageUsers: a.canManageUsers === true }, 'users', 'streak');
       if (!may || !a.player_id || told.has(String(a.player_id))) continue;
       if (await notifyInApp(Number(a.player_id), copy, LOST_STREAKS_TARGET_URL)) sentCount++;
     }

@@ -411,7 +411,7 @@ describe('client helper, SettingsView, RatingsPanel, and AdminDashboard UI', () 
     assert.match(dash, /data-admin-tab="ratings"/);
     assert.match(dash, /data-ratings-badge/);
     assert.match(dash, /action=ratings/);
-    assert.match(dash, /<RatingsPanel token=\{token\} onNewCount=\{setRatingsNewCount\} \/>/);
+    assert.match(dash, /<RatingsPanel canHandle=\{allows\('ratings', 'handle'\)\} token=\{token\} onNewCount=\{setRatingsNewCount\} \/>/);
     assert.match(dash, /التقييم والملاحظات/);
   });
 

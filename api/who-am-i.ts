@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin as supabase } from './_lib/supabaseAdmin.js';
 import { authenticateAdminRequest } from './_lib/adminAuth.js';
+import { NOT_ALLOWED, can } from './_lib/adminPermissions.js';
 import { logAdminActivity, formatActorPhrase } from './_lib/adminActivity.js';
 
 /** Question-bank changes: admin only (Bearer admin token). Reading and get-mixed-questions stay public. */
@@ -130,6 +131,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const adminActor = ADMIN_ACTIONS.has(action) ? await getAdminActor(req) : null;
       if (ADMIN_ACTIONS.has(action) && !adminActor) {
         return res.status(401).json({ error: 'غير مصرح: يجب تسجيل الدخول كمشرف لتعديل بنك الأسئلة' });
+      }
+      // add-, update- or delete-, of a question or a category.
+      const change = action?.startsWith('add-') ? 'add' : action?.startsWith('delete-') ? 'delete' : 'edit';
+      if (adminActor && !(can(adminActor, 'questions', 'who_am_i') && can(adminActor, 'questions', change))) {
+        return res.status(403).json({ error: NOT_ALLOWED });
       }
 
       // 1. Add Category
