@@ -9,6 +9,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Ban, Check, Flag, Hash, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
+import ChatWarnings from './ChatWarnings';
 import ReportReplyBox, { type ReplyPayload } from './ReportReplyBox';
 
 export interface AdminReportPlayer {
@@ -30,6 +31,8 @@ export interface AdminReport {
   adminRepliedAt?: string | null;
   reporter: AdminReportPlayer | null;
   reported: AdminReportPlayer | null;
+  /** The report is about one chat message: the server's copy of it. body null: deleted, 6 months after the review. */
+  message?: { body: string | null; sentAt: string | null };
 }
 
 export const REPORT_REASON_LABELS: Record<string, string> = {
@@ -112,6 +115,17 @@ export function ReportCard({
           {REPORT_STATUS_LABELS[report.status] || report.status}
         </span>
       </div>
+      {report.message && (
+        <div data-reported-message className="rounded-xl p-2.5 border-r-2 border-[#b91c1c] bg-[#fee2e2]/40 dark:bg-rose-500/10 text-xs">
+          <div className="mb-1 flex flex-wrap justify-between gap-1 text-[10px] font-bold text-[#78716c] dark:text-regalGold-300/75">
+            <span>الرسالة المبلَّغ عنها</span>
+            {report.message.sentAt && <span>{formatTime(report.message.sentAt)}</span>}
+          </div>
+          {report.message.body === null
+            ? <p className="text-[#78716c] dark:text-regalGold-300/75">حُذفت نسخة الرسالة بعد انتهاء مدة حفظها</p>
+            : <p dir="auto" className="text-[#1c1917] dark:text-regalGold-100 whitespace-pre-wrap break-words">{report.message.body}</p>}
+        </div>
+      )}
       {report.note && (
         <p className="text-xs text-[#57534e] dark:text-regalGold-200 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 rounded-xl p-2.5 break-words">
           {report.note}
@@ -405,6 +419,8 @@ export default function ReportsPanel({
           </div>
         </div>
       </div>
+
+      <ChatWarnings token={token} />
 
       {error && (
         <div data-reports-error className="p-3 rounded-xl bg-[#fee2e2]/70 border-[0.5px] border-[#fecaca] text-[#b91c1c] text-xs font-medium flex items-center gap-2">
