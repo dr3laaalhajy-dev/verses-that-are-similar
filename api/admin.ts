@@ -1133,6 +1133,15 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
     }
 
     if (subAction === 'toggle-block') {
+      // Never the founder's player account, by anyone, nor the admin's own: both would be locked out. Unblocking is always open.
+      if (isBlocked) {
+        if (currentAdmin.player_id != null && Number(currentAdmin.player_id) === Number(player.id)) {
+          return res.status(403).json({ message: 'لا يمكنك حظر حسابك' });
+        }
+        const { data: founders, error: foundersErr } = await supabaseAdmin.from('admins').select('id').eq('role', 'FOUNDER').eq('player_id', player.id).limit(1);
+        if (foundersErr) return res.status(500).json({ message: 'فشل تغيير حالة الحظر' });
+        if (founders?.length) return res.status(403).json({ message: 'لا يمكن حظر حساب المؤسس' });
+      }
       const { data: updated, error: blockErr } = await supabaseAdmin
         .from('players')
         .update({ isBlocked: Boolean(isBlocked), updatedAt: new Date().toISOString() })
