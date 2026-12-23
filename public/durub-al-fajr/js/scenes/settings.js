@@ -22,6 +22,7 @@ const CITY = {
   // The phone tier draws no shadow maps, and the empty map leaves a dark 2 m strip along x = 0.
   // True lights that strip like the rest; the city still shows it, as before.
   litWithoutShadows: false,
+  thin: true, // phones draw what is far with fewer triangles (thin.js)
   entry: { x: 3.45, z: -15.3, yaw: 0.12, pitch: 0.08 },
   start: null, // null: the engine's own value
   warmup: null,
@@ -115,6 +116,7 @@ const AQSA = {
   cameraFar: 2600,
   shadow: { size: 620, center: [0, 5, 0], distance: 340, far: 700 },
   litWithoutShadows: true,
+  thin: false, // its shapes were made for phones
   entry: AQSA_START,
   start: AQSA_START,
   warmup: [[AQSA_START.x, 1.65, AQSA_START.z, AQSA_START.yaw]],
