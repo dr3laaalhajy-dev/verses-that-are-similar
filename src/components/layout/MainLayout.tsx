@@ -18,6 +18,7 @@ import { REFRESH_PAGES } from '../../lib/pullToRefresh';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { showRoomExitButtons } from '../../lib/roomExitButtons';
 import { WelcomeGate } from '../auth/WelcomeGate';
+import { unreadTotal, useChat } from '../../lib/chatStore';
 
 export interface MainLayoutProps {
   children: React.ReactNode;
@@ -28,6 +29,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
 
   // State to hold the count of pending incoming friend requests
   const [pendingFriendRequestsCount, setPendingFriendRequestsCount] = useState<number>(() => app.pendingFriendRequestsCount || 0);
+
+  // On the friends icon: requests and unread messages together
+  const friendsBadge = pendingFriendRequestsCount + unreadTotal(useChat());
 
   // Sync state when updated via AppContext (e.g. from FriendsModal accept/reject actions)
   useEffect(() => {
@@ -225,9 +229,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                   <Users className="w-4 h-4 text-brand-gold dark:text-regalGold-400" aria-hidden="true" />
                   <span className="hidden sm:inline">الأصدقاء</span>
 
-                  {pendingFriendRequestsCount > 0 && (
+                  {friendsBadge > 0 && (
                     <span className="absolute -top-1 -left-1 flex items-center justify-center min-w-[17px] h-[17px] px-1 text-[10px] font-bold text-white bg-red-600 rounded-full border-[1.5px] border-[#064e3b] dark:border-obsidian-950 tabular-nums">
-                      {pendingFriendRequestsCount > 9 ? '+9' : pendingFriendRequestsCount}
+                      {friendsBadge > 9 ? '+9' : friendsBadge}
                     </span>
                   )}
                 </button>
