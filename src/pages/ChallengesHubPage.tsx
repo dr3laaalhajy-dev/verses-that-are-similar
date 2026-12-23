@@ -131,7 +131,13 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
           title="التحديات الإسلامية"
           sub="مسابقات قرآنية وثقافية لتثبيت الحفظ والمنافسة الشريفة"
         >
-          <GuideButton topicId="solo" />
+          <GuideButton
+            topicIds={[
+              'solo',
+              ...(systemSettings.hideGroupChallenge ? [] : ['group']),
+              ...(systemSettings.hideCity ? [] : ['city']),
+            ]}
+          />
         </HubHeader>
 
         {/* 1. يوجد تحدٍ جماعي قيد التشغيل: العودة للتحدي */}

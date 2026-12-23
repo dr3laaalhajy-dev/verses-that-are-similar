@@ -279,8 +279,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, topicId
   );
 };
 
-/** Small "دليل" button that opens one topic (or the full guide without topicId). */
-export const GuideButton: React.FC<{ topicId?: string; className?: string; text?: string }> = ({ topicId, className = '', text = 'دليل' }) => {
+/** Small "دليل" button that opens one topic, a list of some (topicIds), or the full guide without either. */
+export const GuideButton: React.FC<{ topicId?: string; topicIds?: readonly string[]; className?: string; text?: string }> = ({ topicId, topicIds, className = '', text = 'دليل' }) => {
   const [isOpen, setIsOpen] = useState(false);
   const label = findGuideTopic(topicId)?.title ?? APP_GUIDE_TITLE;
   return (
@@ -294,7 +294,7 @@ export const GuideButton: React.FC<{ topicId?: string; className?: string; text?
         <CircleHelp className="w-4 h-4" />
         <span>{text}</span>
       </button>
-      <GuideModal isOpen={isOpen} onClose={() => setIsOpen(false)} topicId={topicId} />
+      <GuideModal isOpen={isOpen} onClose={() => setIsOpen(false)} topicId={topicId} topicIds={topicIds} />
     </>
   );
 };

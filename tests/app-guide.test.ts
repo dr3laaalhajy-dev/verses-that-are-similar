@@ -369,7 +369,7 @@ describe('entry points', () => {
   });
 
   test('every topic has a page button or is reached from the full guide', () => {
-    // achievements: no chip on its page; the settings row «دليل متين» opens the full guide, which lists it; city too.
+    // achievements: no chip on its page; the settings row «دليل متين» opens the full guide, which lists it. solo and city: the challenges page (below).
     assert.ok(GUIDE_TOPICS.some((t) => t.id === 'achievements'));
     assert.match(read('src/components/Settings/SettingsView.tsx'), /<GuideModal isOpen=\{isGuideOpen\} onClose=\{\(\) => setIsGuideOpen\(false\)\} \/>/);
     const files = ['src/pages/HomePage.tsx', 'src/pages/ChallengesHubPage.tsx', 'src/pages/LeaderboardPage.tsx',
@@ -377,7 +377,7 @@ describe('entry points', () => {
       'src/components/Settings/SettingsView.tsx', 'src/components/GroupGuideModal.tsx'];
     const all = files.map(read).join('\n');
     const withButton = new Set([...all.matchAll(/topicId="([a-z-]+)"/g)].map((m) => m[1]));
-    for (const id of ['reading', 'library', 'daily', 'solo', 'group', 'points']) {
+    for (const id of ['reading', 'library', 'daily', 'group', 'points']) {
       assert.ok(withButton.has(id), id);
     }
   });
@@ -388,9 +388,11 @@ describe('entry points', () => {
     assert.match(view, /<SettingsSubPage page="certificates"[\s\S]{0,60}? bare>\s*\{\/\*[^*]*\*\/\}\s*<AchievementsMilestoneTracker/);
   });
 
-  test('challenges page and leaderboard: a "دليل" button for their topic', () => {
+  test('challenges page: a "دليل" button listing what is on it, without what the founder hid; leaderboard: its topic', () => {
     const hub = read('src/pages/ChallengesHubPage.tsx');
-    assert.match(hub, /<HubHeader[\s\S]{0,300}<GuideButton topicId="solo" \/>\s*<\/HubHeader>/);
+    const button = hub.match(/<HubHeader[\s\S]{0,300}<GuideButton\s+topicIds=\{\[([\s\S]*?)\]\}\s*\/>\s*<\/HubHeader>/);
+    assert.ok(button);
+    assert.match(button[1], /'solo',\s*\.\.\.\(systemSettings\.hideGroupChallenge \? \[\] : \['group'\]\),\s*\.\.\.\(systemSettings\.hideCity \? \[\] : \['city'\]\)/);
     const board = read('src/pages/LeaderboardPage.tsx');
     assert.match(board, /لوحة المتصدرين[\s\S]{0,400}<GuideButton topicId="points" \/>/);
   });
