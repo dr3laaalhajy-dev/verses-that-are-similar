@@ -1,8 +1,13 @@
 /** The daily "done" screen: the days of the week and the ring. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { LeaderboardPage } from '../src/pages/LeaderboardPage';
+import { getTodayStreakDay } from '../src/utils/streakManager';
 import { calculateStreakInfo } from '../src/utils/streakManager';
-import { dayPassed, daysLabel, flameState, streakLabel, streakWeek } from '../src/lib/streakWeek';
+import { dayPassed, daysLabel, flameState, playerFlame, streakLabel, streakWeek } from '../src/lib/streakWeek';
 
 const done = (streak: number, last: string, today: string, restored?: [string, string]) => streakWeek(streak, last, today, restored).map((d) => (d.state === 'done' ? 1 : d.state === 'missed' ? 'x' : d.state === 'restored' ? 'r' : 0)).join('');
 
@@ -48,4 +53,25 @@ test('the flame of the home button, day after day without a challenge', () => {
   assert.deepEqual(['22', '21', '20', '19', '18'].map((d) => at(5, `2026-12-${d}`)), ['lit', 'fading', 'broken', 'out', 'out']);
   assert.equal(at(0, null), 'out');
   assert.equal(at(0, '2026-12-20'), 'out', 'nothing left to restore');
+});
+
+test('the flame of each player of the leaderboard', () => {
+  const at = (streak: number, day: any) => { const f = playerFlame(streak, day, '2026-12-22'); return [f.days, f.state]; };
+  assert.deepEqual(at(7, '2026-12-22'), [7, 'lit']);
+  assert.deepEqual(at(7, '2026-12-21'), [7, 'fading']);
+  assert.deepEqual(at(7, '2026-12-20'), [0, 'out'], 'a list kept since yesterday');
+  assert.deepEqual(at(0, null), [0, 'out']);
+  assert.deepEqual([at(7, undefined), at(0, undefined)], [[7, 'fading'], [0, 'out']], 'an old list, without the day');
+
+  const today = getTodayStreakDay();
+  const player = (name: string, streak: number, lastStreakDay: string | null) => ({ name, streakCount: streak, lastStreakDay, totalPoints: 1, trophiesCount: 0 });
+  const html = renderToStaticMarkup(React.createElement(LeaderboardPage as any, {
+    syncLeaderboard() {}, isSyncing: false, totalUsersCount: 4, playerName: null, userLeaderboardRank: null, streak: 0, userAchievement: 'none', achievementStyles: {},
+    leaderboard: [player('a', 5, today), player('b', 0, null), player('c', 0, '2020-01-01'), player('d', 3, today)],
+  }));
+  assert.deepEqual([...html.matchAll(/data-leader-flame="(\w+)"/g)].map((m) => m[1]), ['lit', 'out', 'out', 'lit']);
+});
+
+test('the streak button is on the home screen only, not over the leaderboard', () => {
+  assert.match(readFileSync(new URL('../src/components/common/GlobalOverlays.tsx', import.meta.url), 'utf8'), /app\.view === 'home' && !app\.showScores && app\.streakInfo && \(\s*<StreakBadge/);
 });

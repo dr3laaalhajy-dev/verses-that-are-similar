@@ -82,7 +82,7 @@ export const GlobalOverlays: React.FC = () => {
       )}
 
       {/* 2. Floating Streak Flame Badge on Home */}
-      {app.view === 'home' && app.streakInfo && (
+      {app.view === 'home' && !app.showScores && app.streakInfo && (
         <StreakBadge info={app.streakInfo} onClick={() => app.setIsStreakModalOpen(true)} />
       )}
 
