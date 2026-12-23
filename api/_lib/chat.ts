@@ -11,8 +11,9 @@
  *   POST chat-report    { conversationId, seq, reason, note? }   one message of the other, to the admins
  *   POST chat-block     { friendId, blocked }               stops the chat with a friend; the friendship stays
  *
- * Who is blocked, in the chat or from the profile, is never told: their messages are saved for them alone
- * (silent_blocked) and answered like any other, with one tick for ever. Only who blocked is told to unblock.
+ * Who is blocked is never told. In the chat: their messages are saved for them alone (silent_blocked) and
+ * answered like any other, with one tick for ever. From the profile, which ends the friendship: they are
+ * answered like anyone who is not a friend. Only who blocked is told to unblock.
  *
  * Refused while the switch (system_settings row 12) is hidden. Always with the player's session
  * (requirePlayer), whatever playerTokenMode says: no field of the request names the acting player.
@@ -244,11 +245,8 @@ async function listConversations(me: number, res: VercelResponse) {
   return res.status(200).json({ conversations, ...blocks });
 }
 
-/**
- * Only to show or hide the writing box: chat_send checks everything itself. Friends; or the other one
- * blocked me from the profile, which ended the friendship: I go on writing and am not told.
- */
-async function canWrite(me: number, other: number): Promise<boolean> {
+/** Only to show or hide the writing box: chat_send checks the friendship and the block itself. */
+async function areFriends(me: number, other: number): Promise<boolean> {
   if (!other) return false;
   const rows = await must<any[]>(
     supabaseAdmin
@@ -258,15 +256,7 @@ async function canWrite(me: number, other: number): Promise<boolean> {
       .or(`and(user_id.eq.${me},friend_id.eq.${other}),and(user_id.eq.${other},friend_id.eq.${me})`)
       .limit(1)
   );
-  if ((rows || []).length > 0) return true;
-  const blocks = await must<any[]>(
-    supabaseAdmin
-      .from('player_blocks')
-      .select('blocker_id')
-      .or(`and(blocker_id.eq.${me},blocked_id.eq.${other}),and(blocker_id.eq.${other},blocked_id.eq.${me})`)
-  );
-  // With a block of mine too: no, as for any block of mine
-  return blocks.length > 0 && blocks.every((b) => Number(b.blocker_id) === other);
+  return (rows || []).length > 0;
 }
 
 async function readMessages(me: number, mine: any, conversationId: number, beforeValue: unknown, res: VercelResponse) {
@@ -291,7 +281,7 @@ async function readMessages(me: number, mine: any, conversationId: number, befor
   const newest = Number(page[0]?.seq) || 0;
   const [hiders, canSend] = await Promise.all([
     readReceiptHiders([me, Number(other?.player_id) || me]),
-    canWrite(me, Number(other?.player_id)),
+    areFriends(me, Number(other?.player_id)),
     newest > Number(mine.delivered_seq) ? advance('delivered_seq', conversationId, me, newest) : null,
   ]);
   const receipts = hiders.size === 0;
@@ -304,7 +294,7 @@ async function readMessages(me: number, mine: any, conversationId: number, befor
     myReadSeq: Number(mine.read_seq) || 0,
     otherDeliveredSeq,
     otherReadSeq: receipts ? Number(other?.read_seq) || 0 : null,
-    // false: the friendship ended
+    // false: the friendship ended, or a block from the profile ended it (the answer does not say which)
     canSend,
   });
 }

@@ -50,7 +50,7 @@ export interface ChatThreadState {
   myReadSeq: number;
   otherDeliveredSeq: number;
   otherReadSeq: number | null;
-  /** false: not friends any more. The conversation can only be read. */
+  /** false: not friends any more (or a block from the profile, which ends it). The conversation can only be read. */
   canSend: boolean;
   /** The last message sent holds a word of the filter: a gentle note, until closed or a clean message. */
   warned: boolean;
