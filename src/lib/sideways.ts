@@ -8,6 +8,7 @@ import type { CSSProperties } from 'react';
 
 const isPhone = () =>
   Boolean(window.matchMedia?.('(pointer: coarse)').matches) || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+export const isIPhone = () => /iPhone|iPod/i.test(navigator.userAgent);
 const mustTurn = () => isPhone() && window.innerHeight > window.innerWidth;
 
 /** True while the city must be laid on its side: a phone or tablet whose screen stands upright. */
@@ -31,6 +32,24 @@ export function useSideways(): boolean {
     };
   }, []);
   return sideways;
+}
+
+let turnAsked = false;
+
+/**
+ * True while an iPhone player is to be asked to turn the phone (TurnPhone.tsx). Asked until the phone was
+ * turned once or the player chose to go on without it; not again before the app is opened anew.
+ */
+export function useAskToTurn(sideways: boolean, open: boolean): [boolean, () => void] {
+  const [asked, setAsked] = useState(turnAsked);
+  const done = () => {
+    turnAsked = true;
+    setAsked(true);
+  };
+  useEffect(() => {
+    if (open && !sideways) done();
+  }, [open, sideways]);
+  return [open && sideways && !asked && isIPhone(), done];
 }
 
 /** Asks for the full screen, then for it to lie sideways. Only from a tap; whatever is refused is left. */

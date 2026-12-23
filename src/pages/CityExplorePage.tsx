@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { HalaqahChallengeResult } from '../components/challenge/HalaqahChallengeModal';
 import { HalaqahSession, sheikhVoice, type SheikhState } from '../components/challenge/HalaqahSession';
 import { CityScenePicker } from '../components/city/CityScenePicker';
+import { TurnPhone } from '../components/city/TurnPhone';
 import { useApp } from '../contexts/AppContext';
 import { cityScene, type CitySceneId } from '../lib/cityScenes';
 import { BAND, FREE_AREA, darkEdges, fillScreen, fromHomeScreen, passEdges } from '../lib/screenEdges';
-import { askLandscape, boxStyle, keepFullScreen, leaveLandscape, turnQueries, useSideways } from '../lib/sideways';
+import { askLandscape, boxStyle, keepFullScreen, leaveLandscape, turnQueries, useAskToTurn, useSideways } from '../lib/sideways';
 
 export interface CityExplorePageProps {
   onBack: () => void;
@@ -21,6 +22,7 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
   const { playerName } = useApp();
   const [sceneId, setSceneId] = useState<CitySceneId | null>(null);
   const sideways = useSideways();
+  const [askToTurn, skipTurn] = useAskToTurn(sideways, sceneId !== null);
   const hasHalaqat = sceneId === 'city';
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const onBackRef = useRef(onBack);
@@ -150,6 +152,7 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
   return (
     <>
     {sideways && fromHomeScreen() && <div aria-hidden="true" data-status-band style={BAND} />}
+    {askToTurn && <TurnPhone onSkip={skipTurn} />}
     <div
       className="fixed z-50 bg-[#0f151c] overflow-hidden select-none"
       style={boxStyle(sideways)}

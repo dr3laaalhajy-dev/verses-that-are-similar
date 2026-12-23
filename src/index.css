@@ -857,3 +857,13 @@ html.dark .gamified-game-theme input,
 }
 
 
+
+/* The phone that shows how to turn (TurnPhone.tsx). */
+@keyframes turn-phone {
+  0%, 25% { transform: rotate(0); }
+  60%, 100% { transform: rotate(-90deg); }
+}
+.turn-phone { animation: turn-phone 2.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .turn-phone { animation: none; transform: rotate(-90deg); }
+}

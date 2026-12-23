@@ -1,7 +1,10 @@
 /** The city opens sideways by itself: Android turns the screen, an iPhone gets the city laid on its side. */
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { askLandscape, boxStyle, keepFullScreen, turnQueries, turnQuery } from '../src/lib/sideways.ts';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { TurnPhone } from '../src/components/city/TurnPhone.tsx';
+import { askLandscape, boxStyle, isIPhone, keepFullScreen, turnQueries, turnQuery, useAskToTurn } from '../src/lib/sideways.ts';
 
 describe('the city sideways', () => {
   const saved = ['window', 'document', 'screen', 'navigator'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const);
@@ -44,6 +47,18 @@ describe('the city sideways', () => {
     askLandscape();
     page({ window: { matchMedia: () => ({ matches: false }) }, navigator: { userAgent: 'Macintosh' }, document: { documentElement: { requestFullscreen: () => assert.fail('a computer is left alone') } }, screen: {} });
     askLandscape();
+  });
+
+  it('an iPhone held upright is asked to turn, with a way to go on; other phones and a turned one are not', () => {
+    const Ask = (p: { sideways: boolean; open: boolean }) => createElement('i', null, String(useAskToTurn(p.sideways, p.open)[0]));
+    const asked = (sideways: boolean, open = true) => renderToStaticMarkup(createElement(Ask, { sideways, open })) === '<i>true</i>';
+    page({ navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)' } });
+    assert.deepEqual([isIPhone(), asked(true), asked(false), asked(true, false)], [true, true, false, false]);
+    page({ navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 15)' } });
+    assert.equal(asked(true), false);
+    const html = renderToStaticMarkup(createElement(TurnPhone, { onSkip() {} }));
+    assert.match(html, /لُفّ هاتفك/);
+    assert.match(html, /<button[^>]*>المتابعة بدون لفّ<\/button>/);
   });
 
   it('the city does not take the full screen from under the halaqah', () => {
