@@ -5375,17 +5375,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!roomId) return;
 
     try {
-      const token = localStorage.getItem('quran_admin_token') || localStorage.getItem('quran_auth_token') || '';
       const pId = uniquePlayerId || playerUsername || playerName || '';
       const pName = playerName || 'متسابق جديد';
 
       const res = await fetch('/api/1v1', {
         method: 'POST',
         credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-        },
+        // No Authorization here, not even an admin's: installApiFetch adds the player's own token.
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'join',
           roomId: roomId,
