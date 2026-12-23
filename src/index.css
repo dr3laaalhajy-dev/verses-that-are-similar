@@ -96,6 +96,24 @@
     overscroll-behavior: contain;
   }
 
+  /* On a phone a long press presses: it does not mark the words or the drawing under the finger. What is
+     meant to be copied says so itself (select-text, select-all). With a mouse all is as before. */
+  @media (pointer: coarse) {
+    body {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    input, textarea, [contenteditable='true'] {
+      -webkit-user-select: text;
+      user-select: text;
+    }
+    /* A certificate or a shared picture is saved by a long press. */
+    img {
+      -webkit-touch-callout: default;
+    }
+  }
+
   html[data-font-size='small'] {
     font-size: 14.5px;
   }

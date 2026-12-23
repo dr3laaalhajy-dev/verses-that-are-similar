@@ -141,7 +141,7 @@ const BookReader: React.FC<BookReaderProps> = ({ onBack, darkMode = false }) => 
               }`} />
 
               {/* Book Content Paragraphs - Continuous Text Filling Lines to Borders */}
-              <div className="w-full text-right space-y-5 md:space-y-7 relative z-10" dir="rtl">
+              <div className="select-text w-full text-right space-y-5 md:space-y-7 relative z-10" dir="rtl">
                 {selectedChapter.content
                   .split(/\n\s*\n/)
                   .filter(paragraph => paragraph.trim().length > 0)

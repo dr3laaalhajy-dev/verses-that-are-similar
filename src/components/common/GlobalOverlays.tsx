@@ -414,7 +414,7 @@ export const GlobalOverlays: React.FC = () => {
                   <div className="h-0.5 w-16 bg-[#e7e0cc] dark:bg-regalGold-500/30 rounded-full mx-auto" />
                 </div>
 
-                <div className="space-y-4">
+                <div className="space-y-4 select-text">
                   <div
                     className={`p-4 md:p-6 rounded-[18px] border-[0.5px] transition-colors ${
                       app.librarySettings.darkMode
