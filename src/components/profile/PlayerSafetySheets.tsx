@@ -64,7 +64,12 @@ function Done({ text, onClose }: { text: string; onClose: () => void }) {
 }
 
 /** The reasons, note and send button: in the profile's sheet and in "إبلاغ" on the results screens. */
-export function ReportPlayerForm({ target, onClose }: { target: SafetyTarget; onClose: () => void }) {
+export function ReportPlayerForm({ target, roomId, onClose }: {
+  target: SafetyTarget;
+  /** The finished room it is sent from. */
+  roomId?: string;
+  onClose: () => void;
+}) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
@@ -75,7 +80,7 @@ export function ReportPlayerForm({ target, onClose }: { target: SafetyTarget; on
     if (!reason || sending) return;
     setSending(true);
     setError(null);
-    const r = await reportPlayer(target.id, reason, note);
+    const r = await reportPlayer(target.id, reason, note, fetch, roomId);
     setSending(false);
     if (r.ok) setDone(true);
     else setError(r.message);

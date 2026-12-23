@@ -49,6 +49,8 @@ import {
 import { isReplyRequest, parseReply } from './_lib/reportReplyRules.js';
 import { handleAdminQuestionReports } from './_lib/questionReports.js';
 import { handleAdminStats } from './_lib/adminStats.js';
+import { handleAdminStatsDetails } from './_lib/adminStatsDetails.js';
+import { handleAdminStatsRoom, handleAdminStatsRooms } from './_lib/adminStatsRooms.js';
 import { handleAdminStreakRestore, handleAdminStreakView } from './_lib/adminStreak.js';
 
 /** Every action of this endpoint (stage 6). Anything else answers 404. */
@@ -58,7 +60,9 @@ export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
   // founder only
   'grant-admin', 'revoke-admin', 'reactivate-admin', 'set-admin-permissions', 'linked-admins',
   // with an admin token (checked by adminAuth)
-  'me', 'users', 'testers', 'reports', 'question-reports', 'ratings', 'activity-log', 'stats',
+  'me', 'users', 'testers', 'reports', 'question-reports', 'ratings', 'activity-log', 'stats', 'stats-details',
+  // founder only, with an admin token
+  'stats-rooms', 'stats-room',
 ]);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -152,6 +156,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return handleRatings(req, res, currentAdmin);
     case 'stats':
       return handleAdminStats(req, res);
+    case 'stats-details':
+      return handleAdminStatsDetails(req, res, isFounder);
+    case 'stats-rooms':
+    case 'stats-room':
+      // These name the players of a challenge.
+      if (!isFounder) return res.status(403).json({ message: 'تفاصيل التحديات متاحة للمؤسس فقط' });
+      return action === 'stats-room' ? handleAdminStatsRoom(req, res) : handleAdminStatsRooms(req, res);
     case 'activity-log': {
       if (req.method !== 'GET') return res.status(405).json({ message: 'Method not allowed' });
       if (!isFounder) {

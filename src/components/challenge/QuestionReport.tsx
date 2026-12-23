@@ -28,7 +28,7 @@ const FIELD =
 const PRIMARY =
   'w-full py-3 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 
-export function QuestionReportForm({ questions, onClose }: { questions: ReportableQuestion[]; onClose: () => void }) {
+export function QuestionReportForm({ questions, roomId, onClose }: { questions: ReportableQuestion[]; roomId?: string; onClose: () => void }) {
   const [selected, setSelected] = useState(questions.length === 1 ? '0' : '');
   const [reason, setReason] = useState<QuestionReportReason | null>(null);
   const [note, setNote] = useState('');
@@ -43,7 +43,7 @@ export function QuestionReportForm({ questions, onClose }: { questions: Reportab
     if (!question || !reason || sending) return;
     setSending(true);
     setError(null);
-    const r = await reportQuestion(question, reason, note);
+    const r = await reportQuestion(question, reason, note, fetch, roomId);
     setSending(false);
     if (!r.ok) return setError(r.message);
     setSent((prev) => [...prev, question.questionId]);
@@ -150,9 +150,10 @@ const ROW =
   'w-full flex items-center gap-3 p-3 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 text-right text-sm font-bold text-[#1c1917] dark:text-regalGold-100 cursor-pointer active:scale-[0.99] transition-transform';
 
 /** The sheet's content: "لاعب" or "سؤال" (asked only when both are possible), then its form. */
-export function ReportSteps({ questions, players, onClose }: {
+export function ReportSteps({ questions, players, roomId, onClose }: {
   questions: ReportableQuestion[];
   players: SafetyTarget[];
+  roomId?: string;
   onClose: () => void;
 }) {
   const first: Step = !players.length ? 'question' : !questions.length ? 'players' : 'choose';
@@ -213,16 +214,18 @@ export function ReportSteps({ questions, players, onClose }: {
           ))}
         </div>
       )}
-      {player && <ReportPlayerForm key={player.id} target={player} onClose={onClose} />}
-      {step === 'question' && <QuestionReportForm questions={questions} onClose={onClose} />}
+      {player && <ReportPlayerForm key={player.id} target={player} roomId={roomId} onClose={onClose} />}
+      {step === 'question' && <QuestionReportForm questions={questions} roomId={roomId} onClose={onClose} />}
     </>
   );
 }
 
-export function QuestionReportButton({ questions, players = [], className = '', onOpen }: {
+export function QuestionReportButton({ questions, players = [], roomId, className = '', onOpen }: {
   questions: ReportableQuestion[];
   /** The other players of the room; none in solo and daily. */
   players?: SafetyTarget[];
+  /** The room just played; none in solo and daily. */
+  roomId?: string;
   className?: string;
   onOpen?: () => void;
 }) {
@@ -250,7 +253,7 @@ export function QuestionReportButton({ questions, players = [], className = '', 
             aria-label="إبلاغ"
             className="w-full max-w-md bg-white dark:bg-obsidian-900 rounded-t-[20px] sm:rounded-[20px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl max-h-[88dvh] overflow-y-auto text-right"
           >
-            <ReportSteps questions={questions} players={players} onClose={() => setOpen(false)} />
+            <ReportSteps questions={questions} players={players} roomId={roomId} onClose={() => setOpen(false)} />
           </motion.div>
         </div>,
         document.body

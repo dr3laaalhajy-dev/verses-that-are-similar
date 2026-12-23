@@ -678,7 +678,7 @@ export default function WhoAmIGame({
           players={scores.map((p) => ({ ...p, correctCount: p.correct }))}
           questionCount={playedRounds || totalForUi}
           isMe={(p: any) => String(p.id) === String(currentUser.id)}
-          headerAction={<QuestionReportButton questions={reportableWhoAmI(rounds, shownQuestionsRef.current)} players={reportPlayers} />}
+          headerAction={<QuestionReportButton questions={reportableWhoAmI(rounds, shownQuestionsRef.current)} players={reportPlayers} roomId={roomId} />}
         >
           {onExit && (
             <div className="flex flex-col items-center gap-3 w-full max-w-md mx-auto">

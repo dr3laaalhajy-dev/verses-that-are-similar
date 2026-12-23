@@ -92,3 +92,34 @@ export function questionPlace(q: any): string {
   const ayah = verses.length === 1 ? Number(verses[0].number ?? verses[0].verseNumber) : 0;
   return ayah > 0 ? `${shown}، آية ${ayah}` : shown;
 }
+
+/** Source and permanent id of a question of the game; null when it has none. */
+export function identifyQuestion(q: any): { source: 'challenges' | 'static'; questionId: string } | null {
+  if (!q || typeof q !== 'object') return null;
+  const isSurah = String(q.type || '').toUpperCase() === 'SURAH';
+  let key = typeof q.sourceKey === 'string' ? q.sourceKey : '';
+  // The same ayah can be asked in both ways, and those are two questions.
+  if (key.startsWith('ayah:') && isSurah) key += ':surah';
+  // The app's offline list (defaultChallenges.ts); its ids are not ids of the table.
+  if (!key && String(q.type || '').toUpperCase() === 'KEYWORD') key = `default:${q.id}`;
+  if (key) {
+    const questionId = cleanQuestionId('static', key);
+    return questionId && { source: 'static', questionId };
+  }
+  if (String(q.verses?.[0]?.id ?? '').startsWith('gen-')) return null;
+  // A surah question made from a mutashabihat row has a temporary id; dbId is the row's own.
+  const questionId = cleanQuestionId('challenges', q.dbId ?? q.id);
+  return questionId && { source: 'challenges', questionId };
+}
+
+/** The correct answer as text: a surah question keeps its surahs as a JSON list. */
+export function answerText(q: any): string {
+  const raw = String(q.correctText ?? '').trim();
+  if (!raw.startsWith('[')) return raw;
+  try {
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? list.join('، ') : raw;
+  } catch {
+    return raw;
+  }
+}

@@ -9,9 +9,10 @@
 import { ALL_QURAN_SURAHS } from '../services/JuzRepository';
 import { NETWORK_ERROR } from './playerBlocks';
 import {
-  cleanQuestionId,
+  answerText,
   cleanQuestionNote,
   cutText,
+  identifyQuestion,
   questionPlace,
   type QuestionReportReason,
   type QuestionSource,
@@ -67,42 +68,11 @@ export function isQuranQuestion(source: string, questionId: string): boolean {
  */
 export const quranDisplay = (text: string): string => text.replace(/\u065E/g, '\u064C');
 
-/** Source and permanent id of a question of the game; null when it has none. */
-function identify(q: any): { source: 'challenges' | 'static'; questionId: string } | null {
-  if (!q || typeof q !== 'object') return null;
-  const isSurah = String(q.type || '').toUpperCase() === 'SURAH';
-  let key = typeof q.sourceKey === 'string' ? q.sourceKey : '';
-  // The same ayah can be asked in both ways, and those are two questions.
-  if (key.startsWith('ayah:') && isSurah) key += ':surah';
-  // The app's offline list (defaultChallenges.ts); its ids are not ids of the table.
-  if (!key && String(q.type || '').toUpperCase() === 'KEYWORD') key = `default:${q.id}`;
-  if (key) {
-    const questionId = cleanQuestionId('static', key);
-    return questionId && { source: 'static', questionId };
-  }
-  if (String(q.verses?.[0]?.id ?? '').startsWith('gen-')) return null;
-  // A surah question made from a mutashabihat row has a temporary id; dbId is the row's own.
-  const questionId = cleanQuestionId('challenges', q.dbId ?? q.id);
-  return questionId && { source: 'challenges', questionId };
-}
-
-/** The correct answer as text: a surah question keeps its surahs as a JSON list. */
-function answerText(q: any): string {
-  const raw = String(q.correctText ?? '').trim();
-  if (!raw.startsWith('[')) return raw;
-  try {
-    const list = JSON.parse(raw);
-    return Array.isArray(list) ? list.join('، ') : raw;
-  } catch {
-    return raw;
-  }
-}
-
 /** The questions of a game that can be reported, once each, in the order played. */
 export function reportableChallenges(played: ReadonlyArray<any> | null | undefined): ReportableQuestion[] {
   const out = new Map<string, ReportableQuestion>();
   for (const q of played || []) {
-    const found = identify(q);
+    const found = identifyQuestion(q);
     if (!found || out.has(`${found.source} ${found.questionId}`)) continue;
     const isStatic = found.source === 'static';
     out.set(`${found.source} ${found.questionId}`, {
@@ -176,7 +146,9 @@ export async function reportQuestion(
   q: Pick<ReportableQuestion, 'source' | 'questionId'> & Partial<ReportableQuestion>,
   reason: QuestionReportReason,
   note: string,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  /** The room it was played in. */
+  roomId?: string
 ): Promise<{ ok: boolean; message: string }> {
   try {
     const res = await fetchImpl('/api/friends?action=report-question', {
@@ -189,6 +161,7 @@ export async function reportQuestion(
         reason,
         note: cleanQuestionNote(note),
         ...(q.source === 'static' ? { questionText: q.text, answer: q.answer } : {}),
+        ...(roomId ? { roomId } : {}),
       }),
     });
     const data = await res.json().catch(() => ({}));
