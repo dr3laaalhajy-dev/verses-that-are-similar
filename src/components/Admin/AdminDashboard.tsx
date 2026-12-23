@@ -7,7 +7,7 @@ import {
   Crown, Lock, KeyRound, Copy, Check, User, Menu, LogOut, UserX, UserCheck,
   Trophy, Star, RefreshCw, Eye, EyeOff, ShieldCheck, CheckCircle2, XCircle,
   Smartphone, Mail, ExternalLink, Clock, CheckCircle, Video, Play, Rocket,
-  HelpCircle, Bell, Lightbulb, AlertTriangle, Mic, PenLine, Flag, Activity, FileWarning, BarChart3
+  HelpCircle, Bell, Lightbulb, AlertTriangle, Building2, Mic, PenLine, Flag, Activity, FileWarning, BarChart3
 } from 'lucide-react';
 import { searchGroupedAyahsByStart, searchGroupedAyahs, findAyahsMatchingPrefix, GroupedAyah } from '../../services/QuranRepository';
 import { ALL_QURAN_SURAHS, getJuzsForSurah, formatJuzsDescription, JUZ_NAMES_AR } from '../../services/JuzRepository';
@@ -93,6 +93,7 @@ interface AdminDashboardProps {
     hideCompletionChallenge: boolean;
     hideSurahChallenge: boolean;
     hideIslamicVideos?: boolean;
+    hideCity?: boolean;
     hideGroupChallenge?: boolean;
   };
   onSettingsUpdated?: () => void;
@@ -987,6 +988,7 @@ export default function AdminDashboard({
     hideCompletionChallenge: systemSettings?.hideCompletionChallenge ?? false,
     hideSurahChallenge: systemSettings?.hideSurahChallenge ?? false,
     hideIslamicVideos: systemSettings?.hideIslamicVideos ?? false,
+    hideCity: systemSettings?.hideCity ?? false,
     hideGroupChallenge: systemSettings?.hideGroupChallenge ?? false,
   });
   const [isUpdatingSettings, setIsUpdatingSettings] = useState(false);
@@ -1035,6 +1037,7 @@ export default function AdminDashboard({
         hideCompletionChallenge: !!systemSettings.hideCompletionChallenge,
         hideSurahChallenge: !!systemSettings.hideSurahChallenge,
         hideIslamicVideos: !!systemSettings.hideIslamicVideos,
+        hideCity: !!systemSettings.hideCity,
         hideGroupChallenge: !!systemSettings.hideGroupChallenge,
       });
     }
@@ -1084,7 +1087,7 @@ export default function AdminDashboard({
     }
   }, [localSettings, isFounderAlaa, activeTab, canSeeAdminsTab, canManageUsersTab, canManageTestersTab]);
 
-  const handleToggleSetting = async (key: 'hideAudioChallenge' | 'hideCompletionChallenge' | 'hideSurahChallenge' | 'hideIslamicVideos' | 'hideGroupChallenge', nextVal: boolean) => {
+  const handleToggleSetting = async (key: 'hideAudioChallenge' | 'hideCompletionChallenge' | 'hideSurahChallenge' | 'hideIslamicVideos' | 'hideGroupChallenge' | 'hideCity', nextVal: boolean) => {
     setIsUpdatingSettings(true);
     const updated = { ...localSettings, [key]: nextVal };
     setLocalSettings(updated);
@@ -4126,6 +4129,9 @@ export default function AdminDashboard({
                       <span className={`px-2 py-0.5 rounded-md ${localSettings.hideGroupChallenge ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'}`}>
                         الجماعي: {localSettings.hideGroupChallenge ? 'مخفي' : 'ظاهر'}
                       </span>
+                      <span className={`px-2 py-0.5 rounded-md ${localSettings.hideCity ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#d1fae5] text-[#065f46]'}`}>
+                        المدينة: {localSettings.hideCity ? 'مخفية' : 'ظاهرة'}
+                      </span>
                     </div>
 
                     <div className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100 text-xs font-bold">
@@ -4161,8 +4167,8 @@ export default function AdminDashboard({
                         )}
                       </div>
 
-                      {/* Compact 5-column Toggles Grid */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                      {/* Compact Toggles Grid */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                         {/* Audio / Similar Challenge Toggle */}
                         <div className={`p-3 rounded-[14px] border-[0.5px] flex flex-col justify-between gap-2 ${
                           localSettings.hideAudioChallenge
@@ -4410,6 +4416,46 @@ export default function AdminDashboard({
                             <Users className="w-3 h-3 text-[#065f46]" />
                             <span>إدارة «من أنا؟»</span>
                           </button>
+                        </div>
+
+                        {/* 3D City Toggle */}
+                        <div className={`p-3 rounded-[14px] border-[0.5px] flex flex-col justify-between gap-2 ${
+                          localSettings.hideCity
+                            ? 'bg-[#fee2e2]/40 border-[#fecaca] text-[#b91c1c]'
+                            : 'bg-white dark:bg-obsidian-900 border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100'
+                        }`}>
+                          <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                              <span className="text-xs font-bold flex items-center gap-1.5">
+                                <Building2 className="w-3.5 h-3.5" /> المدينة ثلاثية الأبعاد
+                              </span>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={!localSettings.hideCity}
+                                aria-label="ظهور المدينة ثلاثية الأبعاد في التحديات"
+                                disabled={isUpdatingSettings}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleToggleSetting('hideCity', !localSettings.hideCity);
+                                }}
+                                className={`w-10 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${
+                                  localSettings.hideCity ? 'bg-[#b91c1c]' : 'bg-[#064e3b]'
+                                }`}
+                              >
+                                <div className={`w-4 h-4 rounded-full bg-white transition-transform ${
+                                  localSettings.hideCity ? '-translate-x-5' : 'translate-x-0'
+                                }`} />
+                              </button>
+                            </div>
+                            <div className="text-[11px]">
+                              {localSettings.hideCity ? (
+                                <span className="text-[#b91c1c] inline-flex items-center gap-1"><XCircle className="w-3 h-3 shrink-0" /> مخفية من التحديات</span>
+                              ) : (
+                                <span className="text-[#065f46] inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3 shrink-0" /> متاحة وظاهرة</span>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </div>
 

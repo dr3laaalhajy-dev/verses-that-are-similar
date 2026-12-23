@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, CalendarCheck, CheckCircle2, Clock, GraduationCap, Radio, RotateCcw, Target, Timer, Users } from 'lucide-react';
+import { ArrowLeft, GraduationCap, Radio, RotateCcw, Target, Timer } from 'lucide-react';
 import { View } from '../types/challenges';
 import { useApp } from '../contexts/AppContext';
 import { router } from '../services/router';
@@ -8,6 +8,7 @@ import { GuideButton } from '../components/guide/GuideModal';
 import { getSpeedQuestionDuration } from '../utils/challengeHelpers';
 
 import { HubScreen, HubHeader, HubGroupLabel, HubGroup, HubRow, HubBadge } from '../components/hub/HubList';
+import { CityCard, GroupChallengeCard } from '../components/hub/MainCards';
 
 /** Speed challenge time per question: easy .. hard (the game's own rule). */
 const SPEED_MIN_SECONDS = getSpeedQuestionDuration({ level: 'easy' });
@@ -19,8 +20,6 @@ export interface ChallengesHubPageProps {
   setChallengeMode: (mode: any) => void;
   setCurrentChallengeIndex: (index: number) => void;
   dailyCompleted: boolean;
-  handleStartDaily: () => void;
-  timeLeft: string;
   setIsSpeedMode: (isSpeed: boolean) => void;
   systemSettings: {
     hideAudioChallenge?: boolean;
@@ -38,8 +37,6 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
   setChallengeMode,
   setCurrentChallengeIndex,
   dailyCompleted,
-  handleStartDaily,
-  timeLeft,
   setIsSpeedMode,
   systemSettings,
   userId,
@@ -195,53 +192,11 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
           </div>
         )}
 
-        <HubGroupLabel>اليوم</HubGroupLabel>
-        <HubGroup>
-          <HubRow
-            id="daily"
-            icon={dailyCompleted ? <CheckCircle2 className="w-5 h-5" /> : <CalendarCheck className="w-5 h-5" />}
-            bg="#d1fae5"
-            color="#065f46"
-            title="التحدي اليومي"
-            badge={dailyCompleted ? <HubBadge>تم اليوم</HubBadge> : <HubBadge tone="stone">كل 24 ساعة</HubBadge>}
-            sub={
-              dailyCompleted ? (
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="w-3 h-3" />
-                  <span>الموعد القادم:</span>
-                  <span className="tabular-nums font-medium text-[#065f46] dark:text-holyEmerald-300">{timeLeft || 'غداً'}</span>
-                </span>
-              ) : (
-                'إكمال الآية اليومية لتثبيت حفظ الورد ومضاعفة نقاطك'
-              )
-            }
-            disabled={dailyCompleted}
-            onClick={handleStartDaily}
-          />
-        </HubGroup>
-
-        {!systemSettings?.hideGroupChallenge && (
-          <>
-            <HubGroupLabel>مع الآخرين</HubGroupLabel>
-            <HubGroup>
-              <HubRow
-                id="group"
-                icon={<Users className="w-5 h-5" />}
-                bg="#fef3c7"
-                color="#b45309"
-                title="التحدي الجماعي"
-                badge={
-                  <HubBadge>
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#10b981] animate-pulse" />
-                    مباشر
-                  </HubBadge>
-                }
-                sub="سباق مباشر في غرف خاصة وعامة في المتشابهات والمعلومات الإسلامية"
-                onClick={() => setView('group_join')}
-              />
-            </HubGroup>
-          </>
-        )}
+        {/* The two main things of the app (the founder may hide either) */}
+        <div className="mt-4 space-y-3">
+          {!systemSettings.hideGroupChallenge && <GroupChallengeCard onOpen={() => setView('group_join')} />}
+          {!systemSettings.hideCity && <CityCard onOpen={() => setView('city')} />}
+        </div>
 
         <HubGroupLabel>تدرّب وحدك</HubGroupLabel>
         <HubGroup>

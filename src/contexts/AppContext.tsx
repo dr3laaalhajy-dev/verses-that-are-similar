@@ -227,8 +227,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useState(() => saveRoomCodeFromLocation());
   const [view, setViewState] = useState<View>(() => {
     try {
+      if (typeof window !== 'undefined') {
+        const seg = (window.location.pathname || '').replace(/^\/+|\/+$/g, '').split('/')[0] || '';
+        if (seg !== 'city' && VALID_VIEWS.includes(seg as View)) {
+          return seg as View;
+        }
+      }
       const saved = sessionStorage.getItem('current_app_view');
-      if (saved && VALID_VIEWS.includes(saved as View)) {
+      if (saved && saved !== 'city' && VALID_VIEWS.includes(saved as View)) {
         return saved as View;
       }
     } catch (e) { }
@@ -486,6 +492,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     hideCompletionChallenge: boolean;
     hideSurahChallenge: boolean;
     hideIslamicVideos: boolean;
+    hideCity: boolean;
     hideGroupChallenge: boolean;
   }>(() => {
     try {
@@ -497,6 +504,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           hideCompletionChallenge: !!parsed.hideCompletionChallenge,
           hideSurahChallenge: !!parsed.hideSurahChallenge,
           hideIslamicVideos: !!parsed.hideIslamicVideos,
+          hideCity: !!parsed.hideCity,
           hideGroupChallenge: !!parsed.hideGroupChallenge
         };
       }
@@ -506,6 +514,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       hideCompletionChallenge: false,
       hideSurahChallenge: false,
       hideIslamicVideos: false,
+      hideCity: false,
       hideGroupChallenge: false
     };
   });
@@ -521,6 +530,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           hideCompletionChallenge: !!data.hideCompletionChallenge,
           hideSurahChallenge: !!data.hideSurahChallenge,
           hideIslamicVideos: !!data.hideIslamicVideos,
+          hideCity: !!data.hideCity,
           hideGroupChallenge: !!data.hideGroupChallenge
         };
         hideGroupChallengeRef.current = newSettings.hideGroupChallenge;

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="application-name" content="madinat-matin" />
+    <title>مدينة متين</title>
+    <link rel="icon" type="image/webp" href="assets/images/matin-logo.webp" />
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/amiri-400.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/noto-sans-arabic-400.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/noto-sans-arabic-600.woff2" crossorigin />
+    <link rel="modulepreload" href="js/three.js" />
+    <link rel="modulepreload" href="js/loader.js" />
+    <link rel="modulepreload" href="js/game.js" />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <canvas id="city" aria-label="مدينة متين"></canvas>
+    <div id="loading" class="layer">
+      <div class="brand-title">
+        <img alt="شعار متين" src="assets/images/matin-logo.webp" width="56" height="56" />
+        <h1>مدينة متين</h1>
+      </div>
+      <div class="track"><div id="fill"></div></div>
+      <div id="stage">نُهيّئ المدينة</div>
+      <div id="loading-actions">
+        <button id="loading-retry" type="button" hidden>إعادة المحاولة</button>
+        <a id="loading-exit" href="/challenges" hidden>العودة إلى تطبيق متين</a>
+      </div>
+    </div>
+    <main id="start" class="layer" hidden>
+      <section>
+        <div class="brand-title">
+          <img alt="شعار متين" src="assets/images/matin-logo.webp" />
+          <h1>مدينة متين</h1>
+        </div>
+        <button id="begin" class="primary">ابدأ التجوّل</button>
+      </section>
+    </main>
+    <div id="game" hidden>
+      <div id="notice"></div>
+      <div id="hint" hidden><i class="tile green"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4a1 1 0 011-1h12a1 1 0 011 1v17M3 21h18M14.5 12v.1"/></svg></i><span></span><kbd>E</kbd></div>
+    </div>
+    <button id="btn-halaqah" type="button" hidden>
+      <span class="halaqah-dot"></span>
+      <span id="btn-halaqah-text">انضم للحلقة</span>
+      <kbd id="btn-halaqah-key">E</kbd>
+    </button>
+    <div id="sheikh-bubble" role="status" hidden></div>
+    <div id="halaqah-fallback" class="layer" hidden>
+      <div class="halaqah-fallback-card">
+        <h3 id="halaqah-fallback-title">تحدي الحلقة</h3>
+        <p>تم الانضمام للحلقة بنجاح. افتح المدينة من داخل تطبيق متين لعرض شاشة التحدي الكاملة فوق الحلقة.</p>
+        <button id="halaqah-fallback-done" type="button" class="primary">إنهاء والعودة للحلقة</button>
+      </div>
+    </div>
+    <div id="touch-controls" hidden aria-label="أزرار التحكم باللمس">
+      <div id="look-zone" aria-hidden="true"></div>
+      <div id="joy-zone" aria-label="عصا الحركة">
+        <div id="joy-ring"><div id="joy-knob"></div></div>
+      </div>
+      <div id="touch-top">
+        <button id="btn-pause" type="button" class="touch-pill" aria-label="خيارات الجولة"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>الخيارات</button>
+        <button id="btn-time" type="button" class="touch-pill" aria-label="تغيير وقت اليوم"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>وقت اليوم</button>
+      </div>
+      <div id="touch-actions">
+        <button id="btn-interact" type="button" class="touch-btn touch-interact" hidden>افتح الباب</button>
+        <div class="touch-action-row">
+          <button id="btn-sprint" type="button" class="touch-btn touch-sprint" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6l6 6-6 6M13 6l6 6-6 6"/></svg>ركض</button>
+          <button id="btn-jump" type="button" class="touch-btn touch-jump"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>قفز</button>
+        </div>
+      </div>
+    </div>
+    <div id="pause" class="layer" hidden>
+      <section aria-labelledby="pause-title">
+        <header>
+          <span class="tile green"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></span>
+          <h2 id="pause-title">خيارات الجولة</h2>
+          <button id="close-options" type="button" aria-label="إغلاق"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        </header>
+        <div class="columns">
+          <div class="settings">
+            <div class="label">الصورة والصوت</div>
+            <div class="name" id="quality-name"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg><span>جودة الصورة</span></div>
+            <select id="quality" hidden>
+              <option value="low">منخفضة</option>
+              <option value="high" selected>متوسطة</option>
+              <option value="ultra">عالية</option>
+            </select>
+            <div class="segments" role="radiogroup" aria-labelledby="quality-name">
+              <button type="button" role="radio" aria-checked="false" data-quality="low">منخفضة</button>
+              <button type="button" role="radio" aria-checked="true" data-quality="high">متوسطة</button>
+              <button type="button" role="radio" aria-checked="false" data-quality="ultra">عالية</button>
+            </div>
+            <div class="name"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4zM15.5 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></svg><label for="amb">صوت المدينة</label><output for="amb"></output></div>
+            <input id="amb" type="range" min="0" max="100" />
+            <div class="name"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg><label for="sens">سرعة الالتفات</label><output for="sens"></output></div>
+            <input id="sens" type="range" min="50" max="400" step="10" />
+          </div>
+          <div class="pause-actions">
+            <div class="label">الجولة</div>
+            <button id="reset" class="row" type="button"><span class="tile orange"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 112.3 6.3"/><path d="M4 5v6h6"/></svg></span><span class="words">العودة إلى مدخل المدينة</span></button>
+            <button id="exit-app" class="row danger" type="button"><span class="tile red"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg></span><span class="words">العودة إلى تطبيق متين</span></button>
+          </div>
+        </div>
+        <div class="keys">
+          <div class="label">مفاتيح الكمبيوتر</div>
+          <div class="group help">
+            <span><kbd>W A S D</kbd> المشي</span><span><kbd>Shift</kbd> الركض</span>
+            <span><kbd>Space</kbd> القفز</span><span><kbd>E</kbd> الأبواب</span>
+            <span><kbd>T</kbd> وقت اليوم</span><span><kbd>H</kbd> الواجهة</span>
+            <span class="look"><kbd>Esc</kbd> توقّف · حرّك الفأرة للنظر حولك</span>
+          </div>
+        </div>
+        <button id="resume" class="primary" type="button"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>متابعة التجوّل</button>
+      </section>
+    </div>
+    <div id="portrait-rotate" class="layer" hidden>
+      <div class="rotate-card">
+        <div class="rotate-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 112.3 6.3"/><path d="M4 5v6h6"/></svg></div>
+        <h2>الوضع الأفقي مطلوب</h2>
+        <p>يرجى تدوير الهاتف للوضع الأفقي للاستمتاع بالمدينة</p>
+        <a id="portrait-exit" href="/challenges">العودة إلى تطبيق متين</a>
+      </div>
+    </div>
+    <script type="module" src="js/scenes/options.js"></script>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>

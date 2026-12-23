@@ -543,7 +543,7 @@ describe('the screens', () => {
     assert.doesNotMatch(card({ source: 'who_am_i_questions', questionId: WHO_ID, question: {} }), /quran-text/);
     const form = renderToStaticMarkup(React.createElement(QuestionReportForm, { questions: [{ source: 'static', questionId: 'ayah:16:60', text: 'ٱلسَّوۡءِۖ', place: '' }], onClose: () => {} }));
     assert.match(form, /data-question-report-text="true" dir="rtl" class="quran-text [^"]*">ٱلسَّوۡءِۖ</);
-    assert.match(read('src/components/challenge/CompleteChallengeUI.tsx'), /leading-loose quran-text/);
+    assert.match(read('src/components/challenge/CompleteChallengeUI.tsx'), /leading-loose[^`]*quran-text/);
   });
 
   test('the dashboard tab: same rule as the reports tab, and the link opens the existing edit screens', () => {

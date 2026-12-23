@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { AppProvider, useApp } from './contexts/AppContext';
 import { AppRouter } from './routes/AppRouter';
 import { MainLayout } from './components/layout/MainLayout';
@@ -8,6 +8,7 @@ import { canUseSavedAdminToken } from './lib/adminAccess';
 import { useRouter } from './services/router';
 import { scrollPageToTop, watchWindows } from './lib/pageLock';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { CityExplorePage } from './pages/CityExplorePage';
 
 function AppContent() {
   const app = useApp();
@@ -117,6 +118,12 @@ function AppContent() {
     app.setView(app.playerId ? 'settings' : 'home');
   });
 
+  // Every hook stays above the first return: leaving or entering the dashboard must not change
+  // how many hooks run (it crashed the page).
+  const handleBackFromCity = useCallback(() => {
+    app.setView('challenges');
+  }, [app.setView]);
+
   if (app.view === 'admin') {
     if (!adminAllowed) return null;
     return (
@@ -146,6 +153,10 @@ function AppContent() {
         )}
       </div>
     );
+  }
+
+  if (app.view === 'city') {
+    return <CityExplorePage onBack={handleBackFromCity} />;
   }
 
   return (

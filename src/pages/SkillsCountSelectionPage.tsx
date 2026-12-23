@@ -4,6 +4,7 @@ import { ArrowLeft, AlertTriangle } from 'lucide-react';
 import { HubScreen, HubHeader, HubGroupLabel, HubGroup, HubRow, HubBackButton } from '../components/hub/HubList';
 import { View } from '../types/challenges';
 import { ScopeSelector, JuzSurahSelector } from '../components/challenge/ScopeSelector';
+import { QuestionCountPicker } from '../components/challenge/QuestionCountPicker';
 import { useApp } from '../contexts/AppContext';
 import { validateSurahChallengeScope } from '../services/JuzRepository';
 
@@ -79,30 +80,7 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
 
           {/* 1. عدد الأسئلة */}
           <HubGroupLabel>عدد الأسئلة</HubGroupLabel>
-          <HubGroup>
-            <div className="p-2 grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="عدد الأسئلة">
-              {[5, 10, 15, 20].map((num) => {
-                const on = selectedSkillCount === num;
-                return (
-                  <button
-                    key={num}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    onClick={() => setSelectedSkillCount(num)}
-                    className={`py-2.5 rounded-xl text-center transition-colors cursor-pointer ${
-                      on
-                        ? 'bg-[#064e3b] text-white'
-                        : 'bg-[#faf8f2] dark:bg-obsidian-850 text-[#1c1917] dark:text-regalGold-100 hover:bg-[#f5f5f4] dark:hover:bg-obsidian-800'
-                    }`}
-                  >
-                    <span className="text-lg font-bold block leading-tight">{num}</span>
-                    <span className={`text-[11px] ${on ? 'text-white/80' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>أسئلة</span>
-                  </button>
-                );
-              })}
-            </div>
-          </HubGroup>
+          <QuestionCountPicker value={selectedSkillCount} onChange={setSelectedSkillCount} />
 
           {/* 2. نطاق التحدي (الأجزاء أو السور) */}
           <HubGroupLabel>نطاق الأسئلة</HubGroupLabel>

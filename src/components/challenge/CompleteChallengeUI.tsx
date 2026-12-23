@@ -29,7 +29,12 @@ export interface CompleteChallengeUIProps {
   isLastQuestion?: boolean;
   onEndRoom?: () => void;
   isEndingRoom?: boolean;
+  /** For a phone held sideways: options side by side, four in a row, or two when they are long. */
+  wide?: boolean;
 }
+
+/** Letters in the longest option that still fit a quarter of a sideways phone in two lines. */
+const ONE_ROW_LETTERS = 28;
 
 export const CompleteChallengeUI: React.FC<CompleteChallengeUIProps> = ({
   verseText,
@@ -55,8 +60,10 @@ export const CompleteChallengeUI: React.FC<CompleteChallengeUIProps> = ({
   isHost,
   isLastQuestion,
   onEndRoom,
-  isEndingRoom
+  isEndingRoom,
+  wide = false
 }) => {
+  const oneRow = wide && options.every((o: any) => String(o?.text || '').replace(/\p{M}/gu, '').length <= ONE_ROW_LETTERS);
   const handleFinishDailyAction = () => {
     if (saveScore && KEYWORD) saveScore(KEYWORD, score);
     if (updateStatsAfterWin) updateStatsAfterWin();
@@ -64,7 +71,7 @@ export const CompleteChallengeUI: React.FC<CompleteChallengeUIProps> = ({
   };
 
   return (
-    <div className="flex flex-col items-center gap-2 md:gap-4 w-full max-w-xl md:max-w-3xl lg:max-w-4xl mx-auto">
+    <div className={`flex flex-col items-center gap-2 md:gap-4 w-full mx-auto ${wide ? '' : 'max-w-xl md:max-w-3xl lg:max-w-4xl'}`}>
       {/* زر إنهاء التحدي اليومي في الأعلى عند إتمام التحدي بنجاح */}
       <AnimatePresence>
         {isComplete && challengeMode === 'daily' && (
@@ -86,13 +93,13 @@ export const CompleteChallengeUI: React.FC<CompleteChallengeUIProps> = ({
         )}
       </AnimatePresence>
 
-      <div className="glass gamified-card bg-white/95 backdrop-blur-sm shadow-2xl p-4 md:p-8 lg:p-10 rounded-3xl w-full text-center border border-white/80 relative overflow-hidden">
+      <div className={`glass gamified-card bg-white/95 backdrop-blur-sm shadow-2xl ${wide ? 'p-3 [@media(min-height:600px)]:p-7' : 'p-4 md:p-8 lg:p-10'} rounded-3xl w-full text-center border border-white/80 relative overflow-hidden`}>
         <div className="absolute top-0 inset-x-0 h-1 bg-linear-to-r from-transparent via-brand-emerald/30 to-transparent" />
-        <div className="text-xl sm:text-2xl md:text-3xl lg:text-4xl font-bold text-brand-emerald leading-loose quran-text mb-3.5 md:mb-7 px-2 md:px-4">
+        <div className={`${wide ? 'text-lg leading-relaxed mb-2 [@media(min-height:600px)]:text-3xl [@media(min-height:600px)]:leading-loose [@media(min-height:600px)]:mb-6' : 'text-xl sm:text-2xl md:text-3xl lg:text-4xl leading-loose mb-3.5 md:mb-7'} font-bold text-brand-emerald quran-text px-2 md:px-4`}>
           {renderQuranText(verseText)}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 md:gap-4 w-full">
+        <div className={`grid w-full ${wide ? `gap-2 grid-cols-2 ${oneRow ? 'sm:grid-cols-4' : ''}` : 'grid-cols-1 sm:grid-cols-2 gap-2.5 md:gap-4'}`}>
           {options.map((opt: any, idx: number) => {
             const isEliminated = Array.isArray(eliminatedIndices) && eliminatedIndices.includes(idx);
             if (isEliminated) {
@@ -126,7 +133,7 @@ export const CompleteChallengeUI: React.FC<CompleteChallengeUIProps> = ({
                 key={idx}
                 disabled={feedback}
                 onClick={() => onOptionSelect(opt)}
-                className={`p-3.5 sm:p-4 md:py-5 md:px-6 rounded-xl md:rounded-2xl border-2 transition-all text-lg sm:text-xl md:text-xl lg:text-2xl font-bold quran-text active:scale-98 relative shadow-xs min-h-[62px] sm:min-h-[68px] md:min-h-[75px] flex items-center justify-center text-center gap-2 ${btnClass}`}
+                className={`${wide ? 'p-2 min-h-[48px] text-base [@media(min-height:600px)]:p-4 [@media(min-height:600px)]:text-xl' : 'p-3.5 sm:p-4 md:py-5 md:px-6 text-lg sm:text-xl md:text-xl lg:text-2xl min-h-[62px] sm:min-h-[68px] md:min-h-[75px]'} rounded-xl md:rounded-2xl border-2 transition-all font-bold quran-text active:scale-98 relative shadow-xs flex items-center justify-center text-center gap-2 ${btnClass}`}
               >
                 {feedback && isOptionCorrect && (
                   <CheckCircle className="w-5 h-5 text-white shrink-0 animate-bounce" />
@@ -183,7 +190,7 @@ export const CompleteChallengeUI: React.FC<CompleteChallengeUIProps> = ({
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             onClick={onConfirm}
-            className="w-full mt-3.5 md:mt-6 py-3 md:py-3.5 bg-brand-emerald text-white rounded-xl md:rounded-2xl font-black text-base sm:text-lg md:text-lg shadow-md shadow-brand-emerald/20 hover:shadow-brand-emerald/40 transition-all flex items-center justify-center gap-2"
+            className={`w-full ${wide ? 'mt-2 py-2' : 'mt-3.5 md:mt-6 py-3 md:py-3.5'} bg-brand-emerald text-white rounded-xl md:rounded-2xl font-black text-base sm:text-lg md:text-lg shadow-md shadow-brand-emerald/20 hover:shadow-brand-emerald/40 transition-all flex items-center justify-center gap-2`}
           >
             <CheckCircle2 className="w-4 h-4 md:w-5 md:h-5" />
             <span>تأكيد الإجابة</span>

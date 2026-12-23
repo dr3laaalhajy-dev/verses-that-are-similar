@@ -22,6 +22,7 @@ import { AdhkarPage } from '../pages/AdhkarPage';
 import { HadithPage } from '../pages/HadithPage';
 import { ChallengeGamePage } from '../pages/ChallengeGamePage';
 import { DailyChestChallengePage } from '../pages/DailyChestChallengePage';
+import { CityExplorePage } from '../pages/CityExplorePage';
 
 import SettingsView from '../components/Settings/SettingsView';
 import SkillsMenu from '../components/SkillsMenu';
@@ -492,8 +493,6 @@ export const AppRouter: React.FC = () => {
           setChallengeMode={app.setChallengeMode}
           setCurrentChallengeIndex={app.setCurrentChallengeIndex}
           dailyCompleted={app.dailyCompleted}
-          handleStartDaily={app.handleStartDaily}
-          timeLeft={app.timeLeft}
           setIsSpeedMode={app.setIsSpeedMode}
           systemSettings={app.systemSettings}
           userId={app.playerId || app.uniquePlayerId || app.playerUsername || app.playerName}
@@ -656,6 +655,8 @@ export const AppRouter: React.FC = () => {
         >
           <DailyChestChallengePage />
         </motion.div>
+      ) : app.view === 'city' ? (
+        <CityExplorePage onBack={goToChallenges} />
       ) : app.challengeMode !== 'daily' && Boolean(app.room?.id) && app.systemSettings.hideGroupChallenge ? (
         <div className="text-center py-24 px-4 max-w-md mx-auto">
           <p className="text-slate-500 font-bold mb-4">هذا القسم غير متاح حالياً.</p>

@@ -6,6 +6,7 @@ import versionControlHandler from './_lib/versionControlHandler.js'
 import wirdHandler from './_lib/wirdHandler.js'
 import appRatingHandler from './_lib/appRatingHandler.js'
 import whatsNewHandler from './_lib/whatsNewHandler.js'
+import { readHideCity, writeHideCity } from './_lib/cityVisibility.js'
 import { readHideGroupChallenge, writeHideGroupChallenge } from './_lib/groupChallengeVisibility.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -34,11 +35,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Public GET: Anyone (players / visitors) can fetch system settings
   if (req.method === 'GET') {
     try {
-      const { data: setting } = await supabaseAdmin
-        .from('system_settings')
-        .select('*')
-        .eq('id', 1)
-        .maybeSingle()
+      const [{ data: setting }, hideCity] = await Promise.all([
+        supabaseAdmin
+          .from('system_settings')
+          .select('*')
+          .eq('id', 1)
+          .maybeSingle(),
+        readHideCity()
+      ])
 
       const hideGroupChallenge = await readHideGroupChallenge(supabaseAdmin, setting)
 
@@ -47,6 +51,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         hideCompletionChallenge: setting?.hideCompletionChallenge ?? setting?.hide_completion_challenge ?? false,
         hideSurahChallenge: setting?.hideSurahChallenge ?? setting?.hide_surah_challenge ?? false,
         hideIslamicVideos: setting?.hideIslamicVideos ?? setting?.hide_islamic_videos ?? false,
+        hideCity,
         hideGroupChallenge,
         updatedAt: setting?.updatedAt ?? setting?.updated_at ?? null
       })
@@ -57,6 +62,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         hideCompletionChallenge: false,
         hideSurahChallenge: false,
         hideIslamicVideos: false,
+        hideCity: false,
         hideGroupChallenge: false
       })
     }
@@ -81,6 +87,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       hideCompletionChallenge,
       hideSurahChallenge,
       hideIslamicVideos,
+      hideCity,
       hideGroupChallenge
     } = req.body || {}
 
@@ -104,6 +111,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         throw error;
       }
 
+      if (hideCity !== undefined) await writeHideCity(Boolean(hideCity));
       const finalHideGroupChallenge = hideGroupChallenge !== undefined
         ? await writeHideGroupChallenge(Boolean(hideGroupChallenge), supabaseAdmin)
         : await readHideGroupChallenge(supabaseAdmin, updated);

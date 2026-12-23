@@ -176,6 +176,7 @@ describe('a co-founder never gets founder powers', () => {
       assert.equal((await call(admin, method, { action }, coFounderClaimingFounder(), { adminId: 3 })).statusCode, 403, action);
     }
     assert.equal((await call(settings, 'POST', {}, coFounderClaimingFounder(), { hideAudioChallenge: true })).statusCode, 403);
+    assert.equal((await call(settings, 'POST', {}, coFounderClaimingFounder(), { hideCity: true })).statusCode, 403);
   });
 });
 

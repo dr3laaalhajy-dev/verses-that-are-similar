@@ -99,7 +99,7 @@ describe('windows over the gate', () => {
     assert.ok(!VISITOR_GUIDE_TOPIC_IDS.includes('friends'));
     assert.ok(!VISITOR_GUIDE_TOPIC_IDS.includes('account'));
     assert.ok(VISITOR_GUIDE_TOPIC_IDS.includes('google-play'));
-    assert.equal(VISITOR_GUIDE_TOPIC_IDS.length, 10);
+    assert.equal(VISITOR_GUIDE_TOPIC_IDS.length, 11);
     assert.match(GATE, /topicIds=\{VISITOR_GUIDE_TOPIC_IDS\}/);
     const modal = read('src/components/guide/GuideModal.tsx');
     assert.match(modal, /const listedTopics = topicIds \? GUIDE_TOPICS\.filter\(\(t\) => topicIds\.includes\(t\.id\)\) : GUIDE_TOPICS;/);

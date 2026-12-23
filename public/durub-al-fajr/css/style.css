@@ -1,0 +1,253 @@
+@font-face{font-family:Amiri;font-style:normal;font-display:swap;font-weight:400;src:url(../assets/fonts/amiri-400.woff2) format("woff2"),url(../assets/fonts/amiri-400.woff) format("woff")}
+@font-face{font-family:Noto Sans Arabic;font-style:normal;font-display:swap;font-weight:400;src:url(../assets/fonts/noto-sans-arabic-400.woff2) format("woff2"),url(../assets/fonts/noto-sans-arabic-400.woff) format("woff")}
+@font-face{font-family:Noto Sans Arabic;font-style:normal;font-display:swap;font-weight:600;src:url(../assets/fonts/noto-sans-arabic-600.woff2) format("woff2"),url(../assets/fonts/noto-sans-arabic-600.woff) format("woff")}
+
+/* The look of the app's settings screen (src/components/Settings/SettingsMenu.tsx): cream page, white
+   groups with a hairline border, coloured icon tiles, deep green buttons; and its dark version. */
+:root {
+  color-scheme: light;
+  font-family: Noto Sans Arabic, Tahoma, sans-serif;
+  font-size: 16px;
+  --page: #faf8f2;
+  --card: #fff;
+  --hover: #faf8f2;
+  --line: #e7e0cc;
+  --hair: #efeae0;
+  --text: #1c1917;
+  --soft: #78716c;
+  --faint: #a8a29e;
+  --green: #064e3b;
+  --green-2: #065f46;
+  --on-green: #fff;
+  --accent: #065f46;
+  --danger: #b91c1c;
+  --float: 0 6px 20px rgba(28, 25, 23, .22);
+}
+:root.dark {
+  color-scheme: dark;
+  --page: #151518;
+  --card: #181d21;
+  --hover: #242b30;
+  --line: #3d4750;
+  --hair: #2e363d;
+  --text: #f4f4f5;
+  --soft: #a1a1aa;
+  --faint: #71717a;
+  --green: #047857;
+  --green-2: #059669;
+  --accent: #34d399;
+  --danger: #f87171;
+  --float: 0 6px 20px rgba(0, 0, 0, .45);
+}
+* { box-sizing: border-box; }
+/* The notch and the home bar of a phone. The app that holds the city in a frame writes them here too
+   (src/lib/screenEdges.ts). The scene goes under them; what is read or pressed does not. */
+:root { --safe-top: env(safe-area-inset-top, 0px); --safe-right: env(safe-area-inset-right, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px); }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--page); color: var(--text); }
+#city, .layer, #game { position: fixed; inset: 0; width: 100%; height: 100%; }
+#city { touch-action: none; }
+[hidden] { display: none !important; }
+.layer { display: grid; place-items: center; user-select: none; isolation: isolate; }
+button, select { cursor: pointer; color: inherit; background: none; border: 0; font: inherit; transition: background .2s, color .2s, transform .2s; }
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg { flex: none; }
+h1, h2, h3 { margin: 0; font-weight: 600; line-height: 1.5; }
+h1 { font-family: Amiri, Arabic Typesetting, serif; font-weight: 400; color: var(--accent); }
+
+/* Shared pieces */
+.tile { flex: none; display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; }
+.tile.green { background: #d1fae5; color: #065f46; }
+.tile.blue { background: #dbeafe; color: #1e3a8a; }
+.tile.amber { background: #fef3c7; color: #92400e; }
+.tile.orange { background: #ffedd5; color: #9a3412; }
+.tile.red { background: #fee2e2; color: #b91c1c; }
+.primary { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; padding: 8px 18px; border-radius: 14px; background: var(--green); color: var(--on-green); font-size: 15px; font-weight: 600; }
+.primary:hover { background: var(--green-2); }
+.primary:active { transform: scale(.98); }
+.group { border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.label { color: var(--soft); font-size: 12px; line-height: 1.5; }
+input { direction: ltr; accent-color: var(--green); cursor: pointer; }
+kbd { min-width: 30px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--soft); font: 600 12px/1.3 Segoe UI, sans-serif; text-align: center; direction: ltr; unicode-bidi: isolate; }
+
+/* Loading */
+#loading { z-index: 30; display: flex; flex-direction: column; justify-content: center; gap: 12px; background: var(--page); pointer-events: auto; }
+#loading h1 { font-size: clamp(52px, 6vw, 78px); }
+#stage { max-width: 640px; margin: 6px 24px; color: var(--soft); font-size: 14px; line-height: 2; text-align: center; }
+#loading-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+#loading-retry, #loading-exit, #portrait-exit { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 8px; padding: 9px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; pointer-events: auto; }
+#loading-retry { border-color: transparent; background: var(--green); color: var(--on-green); }
+.track { width: 218px; height: 6px; overflow: hidden; border-radius: 99px; background: var(--line); }
+#fill { width: 2%; height: 100%; border-radius: 99px; background: var(--green-2); transition: width .32s ease; }
+.brand-title { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.brand-title img { width: clamp(42px, 4.5vw, 66px); height: clamp(42px, 4.5vw, 66px); object-fit: contain; }
+.brand-title h1 { line-height: 1.35; white-space: nowrap; }
+
+/* Start */
+#start { display: flex; align-items: flex-end; justify-content: flex-start; padding: clamp(20px, 7vh, 90px) max(clamp(20px, 6vw, 120px), var(--safe-right)) clamp(20px, 7vh, 90px) max(clamp(20px, 6vw, 120px), var(--safe-left)); }
+#start section { display: flex; flex-direction: column; gap: 14px; min-width: 280px; max-width: 100%; padding: 16px 20px 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); box-shadow: var(--float); }
+#start h1 { font-size: clamp(34px, 3.6vw, 52px); }
+#start .brand-title img { width: 46px; height: 46px; }
+#credit { position: absolute; bottom: max(4px, var(--safe-bottom)); left: max(10px, var(--safe-left)); padding: 1px 7px; border-radius: 7px; background: rgba(0, 0, 0, .45); color: #fff; font-size: 10px; line-height: 1.5; text-decoration: none; }
+
+/* The options of the walk (the pause), after the design the owner chose: what is set on one side, where to go
+   on the other, and the way back to the walk below. */
+#pause { --page: #f5f4ef; --green: #0f5a43; --green-2: #14694f; z-index: 8; padding: 16px max(16px, var(--safe-right)) 16px max(16px, var(--safe-left)); overflow: auto; background: rgba(18, 26, 22, .62); backdrop-filter: blur(6px); }
+.dark #pause { --page: #1e2428; --green: #047857; --green-2: #059669; }
+#pause section { width: min(760px, 100%); max-height: 100%; overflow: auto; padding: 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--card); box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
+#pause header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+#pause h2 { flex: 1; font-size: 17px; }
+#close-options { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 50%; }
+#close-options:hover, #pause .row:hover { background: var(--hover); }
+.columns { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; }
+.settings { padding: 14px 16px; border-radius: 14px; background: var(--page); }
+.settings .name { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 15px; line-height: 1.5; }
+.settings .name svg { color: var(--accent); }
+.settings .name label { flex: 1; }
+.settings output { color: var(--soft); font-size: 12px; direction: ltr; }
+.settings input { display: block; width: 100%; height: 24px; margin: 4px 0 0; }
+.segments { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 8px; padding: 3px; border-radius: 11px; background: var(--card); }
+.segments button { min-height: 36px; padding: 0; border-radius: 9px; font-size: 14px; }
+.segments button:hover { background: var(--hover); }
+.segments button[aria-checked="true"] { background: var(--green); color: var(--on-green); }
+.pause-actions { display: flex; flex-direction: column; gap: 10px; }
+/* The view from above puts its button in first. */
+.pause-actions .label { order: -1; }
+.row { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 14px; font-size: 15px; line-height: 1.5; text-align: right; }
+.row.danger { border-color: color-mix(in srgb, var(--danger) 45%, transparent); color: var(--danger); }
+.keys .label { margin: 14px 2px 6px; }
+.help { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px 12px; padding: 12px 14px; font-size: 13px; }
+.help span { display: flex; align-items: center; gap: 8px; }
+.help .look { grid-column: 1 / -1; color: var(--soft); }
+#pause #resume { margin-top: 14px; }
+
+/* On the scene: the door on a computer, and short messages */
+#game { pointer-events: none; user-select: none; }
+#hint, #notice, #above-help { position: absolute; left: 50%; transform: translate(-50%); display: flex; align-items: center; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); box-shadow: var(--float); white-space: nowrap; }
+#notice { top: 7vh; padding: 9px 20px; font-size: 15px; font-weight: 600; opacity: 0; transition: opacity .32s; }
+#hint { bottom: 96px; gap: 10px; padding: 8px 12px 8px 14px; font-size: 15px; font-weight: 600; }
+#hint .tile { width: 32px; height: 32px; }
+
+/* Touch */
+#touch-controls { position: fixed; inset: 0; z-index: 4; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; direction: ltr; }
+#look-zone { position: absolute; top: 0; right: 0; bottom: 0; left: 42%; pointer-events: auto; touch-action: none; }
+#joy-zone { position: absolute; left: max(18px, var(--safe-left)); bottom: max(18px, var(--safe-bottom)); display: grid; place-items: center; width: 136px; height: 136px; pointer-events: auto; touch-action: none; }
+#joy-ring { display: grid; place-items: center; width: 118px; height: 118px; border: 1px solid var(--line); border-radius: 50%; background: color-mix(in srgb, var(--card) 62%, transparent); box-shadow: var(--float); }
+#joy-knob { width: 50px; height: 50px; border: 4px solid var(--card); border-radius: 50%; background: var(--green); box-shadow: 0 3px 10px rgba(0, 0, 0, .3); will-change: transform; }
+/* Speed by how far the stick is pulled: the knob stays inside the ring (31px in
+   game.js), and both turn to amber as the finger goes beyond it. */
+.analog-stick #btn-sprint { display: none; }
+.analog-stick #joy-ring { --run: 0; --heat: calc(var(--run) * 100%); border: 3px solid color-mix(in srgb, #f59e0b var(--heat), var(--line)); }
+.analog-stick #joy-knob { background: color-mix(in oklch, #ea8a0c var(--heat), var(--green)); }
+#touch-top { position: absolute; top: max(14px, var(--safe-top)); left: max(14px, var(--safe-left)); z-index: 6; display: flex; align-items: center; gap: 8px; pointer-events: auto; direction: rtl; }
+.touch-pill, .touch-btn { display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 600; box-shadow: var(--float); touch-action: manipulation; }
+.touch-pill { gap: 7px; min-width: 44px; min-height: 42px; padding: 6px 13px; border-radius: 14px; font-size: 13px; }
+.touch-pill:active, .touch-btn:active { transform: scale(.95); }
+.touch-pill svg, .touch-btn svg { color: var(--accent); }
+#touch-actions { position: absolute; right: max(18px, var(--safe-right)); bottom: max(20px, var(--safe-bottom)); z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: auto; direction: rtl; }
+.touch-action-row { display: flex; align-items: center; gap: 12px; }
+.touch-btn { flex-direction: column; gap: 2px; min-width: 64px; min-height: 64px; padding: 4px 8px; border-radius: 20px; font-size: 12px; line-height: 1.5; }
+.touch-jump { min-width: 72px; min-height: 72px; }
+.touch-jump, .touch-sprint.active, .touch-interact { border-color: transparent; background: var(--green); color: var(--on-green); }
+.touch-jump svg, .touch-sprint.active svg { color: inherit; }
+.touch-interact { flex-direction: row; gap: 8px; min-width: 0; min-height: 46px; padding: 6px 16px; border-radius: 14px; font-size: 14px; }
+/* The engine writes the words of this button itself, so its icon is drawn here. */
+.touch-interact::before { content: ""; width: 18px; height: 18px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='18' height='18' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'%3E%3Cpath d='M5 21V4a1 1 0 011-1h12a1 1 0 011 1v17M3 21h18M14.5 12v.1'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='18' height='18' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'%3E%3Cpath d='M5 21V4a1 1 0 011-1h12a1 1 0 011 1v17M3 21h18M14.5 12v.1'/%3E%3C/svg%3E") center / contain no-repeat; }
+
+/* Turn the phone */
+#portrait-rotate { z-index: 20; padding: 24px; background: var(--page); text-align: center; }
+.rotate-card { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 320px; }
+.rotate-icon { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 20px; background: #d1fae5; color: #065f46; animation: spin-rotate 3.2s linear infinite; }
+.rotate-card h2 { font-size: 20px; }
+.rotate-card p { margin: 0; color: var(--soft); font-size: 14px; line-height: 1.7; }
+@keyframes spin-rotate { to { transform: rotate(360deg); } }
+
+/* The halaqah */
+#btn-halaqah { position: fixed; bottom: max(24px, var(--safe-bottom)); left: 50%; z-index: 25; display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 20px; border-radius: 16px; background: var(--green); color: var(--on-green); font-size: 15px; font-weight: 600; box-shadow: var(--float); transform: translateX(-50%); white-space: nowrap; touch-action: manipulation; }
+#btn-halaqah:hover { background: var(--green-2); }
+#btn-halaqah:active { transform: translateX(-50%) scale(.97); }
+#btn-halaqah .halaqah-dot { width: 9px; height: 9px; border-radius: 50%; background: #fde68a; }
+#sheikh-bubble { position: fixed; z-index: 24; max-width: min(78vw, 460px); padding: 9px 20px; overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--accent); font-family: Amiri, serif; font-size: clamp(19px, 2.4vw, 27px); font-weight: 700; line-height: 1.5; text-align: center; text-overflow: ellipsis; white-space: nowrap; box-shadow: var(--float); transform: translate(-50%, -100%); pointer-events: none; }
+#halaqah-fallback { z-index: 30; padding: 20px; background: rgba(28, 25, 23, .45); }
+.halaqah-fallback-card { width: min(420px, 92vw); padding: 22px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); text-align: center; box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
+.halaqah-fallback-card h3 { margin-bottom: 8px; font-size: 18px; }
+.halaqah-fallback-card p { margin: 0 0 18px; color: var(--soft); font-size: 14px; line-height: 1.7; }
+
+/* A scene whose name is longer than the city's: smaller, and in two lines on a narrow screen. */
+.long-title .brand-title h1 { text-align: center; white-space: normal; }
+.long-title #loading h1 { font-size: min(clamp(52px, 6vw, 78px), 8vw); }
+.long-title .brand-title h1 span { display: inline-block; white-space: nowrap; }
+@media (max-width: 600px) {
+  .long-title #loading .brand-title { flex-direction: column; gap: 4px; }
+  .long-title #loading h1 { font-size: min(50px, 13vw); }
+  .long-title .brand-title h1 span { display: block; }
+}
+
+/* The view from above: the screen takes the fingers under the stick, and walking buttons give way to + and -. */
+#above-zone, #above-zoom, #above-help { display: none; }
+.from-above #above-zone { position: absolute; inset: 0; z-index: 5; display: block; pointer-events: auto; touch-action: none; }
+.from-above #above-zoom { position: absolute; right: max(18px, var(--safe-right)); bottom: max(20px, var(--safe-bottom)); z-index: 6; display: flex; flex-direction: column; gap: 12px; pointer-events: auto; }
+.from-above #above-zoom button { width: 56px; height: 56px; min-width: 56px; min-height: 56px; padding: 0; border-radius: 18px; touch-action: none; }
+.from-above #joy-zone { z-index: 6; }
+.from-above #touch-actions { display: none; }
+.from-above #above-help { bottom: 26px; display: flex; padding: 9px 18px; font-size: 14px; animation: above-help 7s forwards; }
+#above-help .touch { display: none; }
+@keyframes above-help { 0% { opacity: 0; } 8%, 85% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+
+/* As a pigeon: up and down in place of the jump. */
+#fly-buttons { display: none; }
+.flying #fly-buttons { position: absolute; right: max(18px, var(--safe-right)); bottom: max(20px, var(--safe-bottom)); z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: auto; direction: rtl; }
+#fly-buttons button { width: 72px; touch-action: none; }
+.flying #touch-actions { display: none; }
+
+/* The place one stands beside: a button with its name, and its card on the right. */
+#place-button { position: fixed; bottom: max(22px, var(--safe-bottom)); left: 50%; z-index: 7; display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 7px 8px 7px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); font-size: 15px; font-weight: 600; box-shadow: var(--float); transform: translate(-50%); white-space: nowrap; touch-action: manipulation; }
+#place-button:hover { background: var(--hover); }
+#place-card { position: fixed; top: 14px; right: max(14px, var(--safe-right)); z-index: 7; width: min(300px, calc(100vw - 28px)); max-height: calc(100% - 28px); padding: 12px 14px 16px; overflow-y: auto; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--text); box-shadow: var(--float); direction: rtl; text-align: right; }
+#place-card header { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--hair); }
+#place-card h3 { flex: 1; font-size: 16px; }
+#place-card header button { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; margin-inline-end: -8px; padding: 0 6px; border-radius: 12px; color: var(--soft); }
+#place-card header button:hover { background: var(--hover); }
+#place-card p { margin: 10px 0 0; font-size: 14px; line-height: 1.9; }
+#place-card div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#place-card div span { padding: 4px 10px; border-radius: 8px; background: #fef3c7; color: #92400e; font-size: 12px; }
+
+@media (min-width: 900px) {
+  #place-card { top: 24px; right: max(24px, var(--safe-right)); width: 360px; padding: 16px 18px 20px; }
+  #place-card h3 { font-size: 18px; }
+  #place-card p { font-size: 16px; }
+}
+@media (max-width: 559px) {
+  .columns { grid-template-columns: 1fr; }
+  .help { grid-template-columns: 1fr 1fr; }
+}
+/* A phone lying on its side: the same window, tighter, so that nothing has to be scrolled. */
+@media (max-height: 520px) and (min-width: 560px) {
+  #pause { padding-top: 8px; padding-bottom: 8px; }
+  #pause section { width: min(680px, 100%); padding: 10px 14px 12px; }
+  #pause header { margin-bottom: 8px; }
+  .columns { gap: 12px; }
+  .settings { padding: 8px 14px; }
+  .settings .name { margin-top: 6px; font-size: 14px; }
+  .settings input { height: 20px; margin-top: 2px; }
+  .segments { margin-top: 4px; }
+  .segments button { min-height: 32px; font-size: 13px; }
+  .pause-actions { gap: 7px; }
+  .row { flex: 1; min-height: 46px; max-height: 54px; font-size: 14px; }
+  #pause #resume { min-height: 44px; margin-top: 10px; }
+}
+@media (max-height: 420px) and (min-width: 560px) {
+  .columns .label { display: none; }
+  .settings .name:first-of-type { margin-top: 0; }
+  .row { min-height: 40px; }
+  #pause #resume { margin-top: 6px; }
+}
+@media (max-height: 340px) and (min-width: 560px) {
+  .settings .name { margin-top: 3px; }
+}
+/* Touch screens have no keys, and blurring the scene is too slow for them. */
+@media (pointer: coarse), (hover: none) {
+  .keys, #place kbd { display: none; }
+  #pause { backdrop-filter: none; }
+  #above-help .touch { display: inline; }
+  #above-help .mouse { display: none; }
+}
