@@ -19,5 +19,8 @@ coverage/
 # Local backup folder (never commit)
 _old_neon_backup/
 
+# Kept in Supabase Storage (api/_lib/gameSound.ts); its terms do not allow it here
+stone_steps.wav
+
 # Python venv for scripts/mushaf-regions
 .venv-mushaf/

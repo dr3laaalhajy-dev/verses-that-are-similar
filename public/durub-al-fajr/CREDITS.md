@@ -10,7 +10,8 @@ The district, buildings, interiors, doors, street furniture, fountain, foliage, 
 The following locally bundled environmental recordings were released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The license is identified on each original asset page.
 
 - [100 CC0 SFX 2 by rubberduck](https://opengameart.org/content/100-cc0-sfx-2) supplies the two water loops, door sounds 03 and 04 and wooden footsteps 01–04. The Ogg files in `public/audio` omit the original `sfx100v2_` prefix.
-- [Fantozzi’s footsteps, grass, sand and stone](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) by Fantozzi, shared by qubodup, supplies `Fantozzi-StoneL1` through `L3` and `Fantozzi-StoneR1` through `R3`.
+
+`stone_steps.wav` holds eight steps cut from [Footsteps on Stone](https://jochi.bandcamp.com/track/footsteps-on-stone) by Jochi, made softer. It is not CC0: it remains the author's, is free to use in projects and may not be redistributed on its own, so it is not in this repository.
 
 ## Surface maps and sky
 

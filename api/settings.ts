@@ -6,6 +6,7 @@ import versionControlHandler from './_lib/versionControlHandler.js'
 import wirdHandler from './_lib/wirdHandler.js'
 import appRatingHandler from './_lib/appRatingHandler.js'
 import whatsNewHandler from './_lib/whatsNewHandler.js'
+import gameSoundHandler from './_lib/gameSound.js'
 import { readHideCity, writeHideCity } from './_lib/cityVisibility.js'
 import { readHideGroupChallenge, writeHideGroupChallenge } from './_lib/groupChallengeVisibility.js'
 
@@ -30,6 +31,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (target === 'whats-new') {
     return whatsNewHandler(req, res);
+  }
+
+  if (target === 'sound') {
+    return gameSoundHandler(req, res);
   }
 
   // Public GET: Anyone (players / visitors) can fetch system settings

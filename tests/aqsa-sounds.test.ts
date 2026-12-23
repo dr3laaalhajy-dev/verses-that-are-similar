@@ -1,13 +1,15 @@
 /** Footsteps by what is underfoot, doors, and one soft breeze. */
 import { before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadCityEngine } from './helpers/city-engine.ts';
 // @ts-expect-error plain browser module, no types
 import { sceneSounds, surfaceAt } from '../public/durub-al-fajr/js/scenes/aqsa.js';
 // @ts-expect-error plain browser module, no types
 import { besideTrees, gust, headwind } from '../public/durub-al-fajr/js/scenes/aqsa/sounds.js';
+// @ts-expect-error plain browser module, no types
+import { SECONDS } from '../public/durub-al-fajr/js/scenes/stone.js';
 // @ts-expect-error plain browser module, no types
 import { EARTH, stepWave } from '../public/durub-al-fajr/js/scenes/aqsa/steps.js';
 // @ts-expect-error plain browser module, no types
@@ -75,13 +77,12 @@ describe('the sound of each surface', () => {
 
   it('only sounds that already ship with the city are asked for, and none of its water', () => {
     const { isHeard } = sceneFor('?scene=aqsa');
-    const files = readdirSync(AUDIO).map((f) => f.replace('.ogg', ''));
-    assert.equal(files.length, 14, 'no sound file was added');
+    const files = readdirSync(AUDIO).map((f) => f.replace(/\.(ogg|wav)$/, ''));
+    assert.equal(files.length, 8, 'no sound file was added');
     const heard = files.filter(isHeard);
-    assert.equal(heard.length, 12);
-    assert.ok(heard.every((f) => /^(Fantozzi-Stone[LR][123]|footstep_wood_0[1-4]|door_0[34])$/.test(f)));
+    assert.equal(heard.length, 6);
+    assert.ok(heard.every((f) => /^(footstep_wood_0[1-4]|door_0[34])$/.test(f)));
     assert.ok(files.every(sceneFor('').isHeard));
-    assert.ok(heard.every((f) => existsSync(join(AUDIO, `${f}.ogg`))));
   });
 });
 
@@ -106,12 +107,31 @@ describe('the city\'s sound system in the scene', () => {
     return { audio, played };
   }
 
-  it('carpet is soft and plays no recording; stone, marble, stairs and wood play the city\'s', () => {
+  it('carpet is soft and plays no recording; wood plays the city\'s', () => {
     const { audio, played } = listen();
     const files = (surface: string) => { played.length = 0; audio.foot(surface, 1); return played.filter((p) => p !== 'soft'); };
     for (const surface of ['carpet', 'cave']) assert.deepEqual(files(surface), [], surface);
-    for (const surface of ['paving', 'marble', 'stairs', 'anything']) assert.match(files(surface).join(), /^Fantozzi-Stone[LR][123]$/, surface);
     assert.match(files('wood').join(), /^footstep_wood_0[1-4]$/);
+  });
+
+  it('stone, marble and stairs play one whole real step out of the file, never the same twice in a row', () => {
+    const { audio, played } = listen();
+    const starts: any[] = [];
+    const node = (more = {}) => ({ connect() {}, ...more });
+    audio.samples = { stone_steps: {} };
+    Object.assign(audio.ctx, {
+      createBufferSource: () => node({ playbackRate: {}, start: (...when: number[]) => starts.push(when) }),
+      createStereoPanner: () => node({ pan: {} }),
+    });
+    for (let i = 0; i < 90; i++) audio.foot(['paving', 'marble', 'stairs', 'anything'][i % 4], 0.74);
+    assert.equal(starts.length, 90);
+    const steps = starts.map(([, from, length]) => { assert.equal(length, SECONDS); return Math.round(from / SECONDS); });
+    assert.deepEqual([...new Set(steps)].sort(), [0, 1, 2, 3, 4, 5, 6, 7]);
+    assert.ok(steps.every((n, i) => n !== steps[i - 1]));
+    assert.deepEqual(played, [], 'and nothing on top of it');
+    audio.samples = {};
+    audio.foot('paving', 1); // not downloaded yet: silent
+    assert.equal(starts.length, 90);
   });
 
   it('earth has a step of its own: left and right in turn, quiet, without a blow, never twice the same', () => {
