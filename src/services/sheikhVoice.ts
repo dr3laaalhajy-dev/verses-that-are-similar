@@ -99,8 +99,9 @@ async function playClip(clip: SheikhClip, isCurrent: () => boolean): Promise<boo
     }
     const bytes = await Promise.race([load(clip), wait(LOAD_WAIT_MS)]);
     if (!bytes || !isCurrent()) return false;
-    const buffer = await audio.decodeAudioData(bytes.slice(0));
-    if (!isCurrent() || muted) return false;
+    // An iPhone may never answer this when its sound was taken by a call or another app.
+    const buffer = await Promise.race([audio.decodeAudioData(bytes.slice(0)), wait(LOAD_WAIT_MS)]);
+    if (!buffer || !isCurrent() || muted) return false;
     await new Promise<void>((resolve) => {
       const source = audio.createBufferSource();
       source.buffer = buffer;

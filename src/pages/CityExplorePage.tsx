@@ -1,13 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { HalaqahChallengeResult } from '../components/challenge/HalaqahChallengeModal';
-import type { SheikhState } from '../components/challenge/HalaqahSession';
+import { HalaqahSession, sheikhVoice, type SheikhState } from '../components/challenge/HalaqahSession';
 import { CityScenePicker } from '../components/city/CityScenePicker';
 import { useApp } from '../contexts/AppContext';
 import { cityScene, type CitySceneId } from '../lib/cityScenes';
 import { FREE_AREA, fillScreen, passEdges } from '../lib/screenEdges';
 import { askLandscape, boxStyle, keepFullScreen, leaveLandscape, turnQueries, useSideways } from '../lib/sideways';
-
-type HalaqahModule = typeof import('../components/challenge/HalaqahSession');
 
 export interface CityExplorePageProps {
   onBack: () => void;
@@ -29,10 +27,6 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
   onBackRef.current = onBack;
   const [activeChallenge, setActiveChallenge] = useState<{ challengeId: string; title?: string } | null>(null);
 
-  // The questions and the sheikh's voice are downloaded only once Madinat Matin is open.
-  const [halaqah, setHalaqah] = useState<HalaqahModule | null>(null);
-  const halaqahRef = useRef<HalaqahModule | null>(null);
-
   const sendToCity = useCallback((message: Record<string, unknown>) => {
     try {
       iframeRef.current?.contentWindow?.postMessage(message, window.location.origin);
@@ -44,26 +38,12 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
     [sendToCity]
   );
 
+  // The halaqah comes with the app and not from the network when it opens: after an update of the site a
+  // page that was already open could no longer find it, and the city waited for it without an end.
   useEffect(() => {
     if (!hasHalaqat) return;
-    let mounted = true;
-    const loadHalaqah = (retries: number) => {
-      import('../components/challenge/HalaqahSession')
-        .then((mod) => {
-          if (!mounted) return;
-          halaqahRef.current = mod;
-          mod.sheikhVoice.onSpeaking((speaking) => handleSheikhState({ speaking }));
-          setHalaqah(mod);
-        })
-        .catch(() => {
-          if (mounted && retries > 0) setTimeout(() => mounted && loadHalaqah(retries - 1), 3000);
-        });
-    };
-    loadHalaqah(5);
-    return () => {
-      mounted = false;
-      halaqahRef.current?.sheikhVoice.dispose();
-    };
+    sheikhVoice.onSpeaking((speaking) => handleSheikhState({ speaking }));
+    return () => sheikhVoice.dispose();
   }, [handleSheikhState, hasHalaqat]);
 
   useEffect(() => fillScreen(), []);
@@ -95,7 +75,7 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
     try {
       const cityDoc = iframeRef.current?.contentDocument;
       keepFullScreen(cityDoc);
-      const unlock = () => halaqahRef.current?.sheikhVoice.unlock();
+      const unlock = () => sheikhVoice.unlock();
       for (const name of ['pointerup', 'touchend', 'click', 'keydown']) {
         cityDoc?.addEventListener(name, unlock, { capture: true, passive: true });
       }
@@ -129,12 +109,12 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
     const handleMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (event.data?.type === 'DURUB_EXIT') {
-        halaqahRef.current?.sheikhVoice.stop();
+        sheikhVoice.stop();
         setActiveChallenge(null);
         stopCityRuntime();
         onBackRef.current();
       } else if (event.data?.type === 'HALAQAH_JOIN') {
-        halaqahRef.current?.sheikhVoice.preloadStart();
+        sheikhVoice.preloadStart();
       } else if (event.data?.type === 'OPEN_CHALLENGE') {
         const challengeId = String(event.data?.challengeId || 'complete');
         setActiveChallenge({
@@ -159,7 +139,7 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
     setActiveChallenge(null);
     sendToCity({ type: 'CHALLENGE_COMPLETED', result });
     // His spoken salam goes with the salam gesture the city starts now.
-    void halaqahRef.current?.sheikhVoice.play(['end_salam']);
+    void sheikhVoice.play(['end_salam']);
   }, [sendToCity]);
 
   if (!sceneId) return <CityScenePicker onPick={handlePick} onBack={onBack} />;
@@ -182,8 +162,8 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
         allow="autoplay; fullscreen"
         allowFullScreen
       />
-      {activeChallenge && halaqah && (
-        <halaqah.HalaqahSession
+      {activeChallenge && (
+        <HalaqahSession
           challengeId={activeChallenge.challengeId}
           title={activeChallenge.title}
           playerName={playerName}
