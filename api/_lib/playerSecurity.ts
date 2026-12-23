@@ -27,6 +27,12 @@ export function hashPassword(plain: string): Promise<string> {
   return bcrypt.hash(plain, BCRYPT_COST);
 }
 
+/** The old players.password column default: known to everyone, so it is not accepted as a password. */
+export const KNOWN_DEFAULT_PASSWORD = '1234';
+
+export const PASSWORD_CHANGE_REQUIRED_MESSAGE =
+  'كلمة المرور الحالية معروفة وغير آمنة. اختر كلمة مرور جديدة للمتابعة، من موقع متين أو من آخر إصدار للتطبيق.';
+
 export type PasswordCheck = {
   ok: boolean;
   /** true when the account has no password at all (must contact support). */

@@ -15,7 +15,9 @@ import {
   isPlayerBlocked,
   MIN_NEW_PASSWORD_LENGTH,
   NO_PASSWORD_MESSAGE,
-  NEW_PASSWORD_TOO_SHORT_MESSAGE
+  NEW_PASSWORD_TOO_SHORT_MESSAGE,
+  KNOWN_DEFAULT_PASSWORD,
+  PASSWORD_CHANGE_REQUIRED_MESSAGE
 } from './_lib/playerSecurity.js';
 import {
   issuePlayerSession,
@@ -266,6 +268,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       await recordLoginSuccess(supabaseAdmin, attempt);
 
+      // The known default password: no session until a new one is chosen. The app sends the same
+      // login again with newPassword; an app without that form shows the message.
+      let passwordReplaced = false;
+      if (inputPass === KNOWN_DEFAULT_PASSWORD) {
+        const chosen = String(newPassword || '').trim();
+        if (!chosen) {
+          return res.status(403).json({ code: 'PASSWORD_CHANGE_REQUIRED', error: PASSWORD_CHANGE_REQUIRED_MESSAGE });
+        }
+        if (chosen.length < MIN_NEW_PASSWORD_LENGTH) {
+          return res.status(400).json({ error: NEW_PASSWORD_TOO_SHORT_MESSAGE });
+        }
+        const { error: saveErr } = await supabaseAdmin
+          .from('players')
+          .update({ password: await hashPassword(chosen), updatedAt: new Date().toISOString() })
+          .eq('id', player.id);
+        if (saveErr) throw new Error('new password not saved');
+        passwordReplaced = true;
+        try {
+          await revokeAllPlayerSessions(Number(player.id), 'password_changed');
+        } catch (e: any) {
+          console.error('[player-register] revoke after required password change failed:', e?.message ?? 'unknown');
+        }
+      }
+
       const pending = await getPendingDeletion(supabaseAdmin, player);
       let accountRestored = false;
       if (pending) {
@@ -292,7 +318,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       // Progressive upgrade: legacy plaintext password matched -> re-save as bcrypt hash
-      if (check.needsUpgrade) await upgradeStoredPassword(player.id, inputPass);
+      if (check.needsUpgrade && !passwordReplaced) await upgradeStoredPassword(player.id, inputPass);
 
       if (!player.uniquePlayerId) {
         try {

@@ -176,3 +176,69 @@ describe('2) saving a plaintext password as a hash at login', () => {
     assert.ok(!logs.includes(PLAIN) && !logs.includes('$2'), 'no password and no hash in the logs');
   });
 });
+
+// ---------------------------------------------------------------------------
+describe('3) the known password 1234 needs a new one before going on', () => {
+  const login = (body: Row = {}) => quiet(() => call(register, { action: 'login', username: 'old', password: '1234', ...body }));
+  const active = () => db.rows('player_sessions').filter((s) => !s.revoked_at);
+
+  for (const [kind, stored] of [['plaintext', '1234'], ['already hashed', bcrypt.hashSync('1234', 4)]]) {
+    test(`${kind}: refused without a session, then accepted with a new password`, async () => {
+      db.rows('players').push({ id: 1, name: 'Old', username: 'old', password: stored });
+      const first = (await login()).out;
+      assert.equal(first.statusCode, 403);
+      assert.equal(first.body.code, 'PASSWORD_CHANGE_REQUIRED');
+      assert.ok(first.body.error, 'an old app shows this text');
+      assert.equal(first.body.playerToken, undefined);
+      assert.equal(first.body.player, undefined);
+      assert.equal(db.rows('player_sessions').length, 0);
+      assert.equal(db.rows('players')[0].password, stored, 'nothing saved yet');
+
+      db.rows('player_sessions').push({ id: 's-old', player_id: 1, revoked_at: null, created_at: '2020-01-01', expires_at: '2999-01-01' });
+      const second = (await login({ newPassword: 'fresh-pass' })).out;
+      assert.equal(second.statusCode, 200);
+      assert.match(second.body.playerToken, /^[A-Za-z0-9_-]{43}$/);
+      assert.ok(await bcrypt.compare('fresh-pass', db.rows('players')[0].password), 'the new one is stored, not 1234');
+      assert.deepEqual(active().length, 1, 'only the new session is left');
+      assert.equal((await login()).out.statusCode, 401, '1234 no longer works');
+    });
+  }
+
+  test('too short, or 1234 again: refused and nothing changes', async () => {
+    db.rows('players').push({ id: 1, name: 'Old', username: 'old', password: '1234' });
+    for (const newPassword of ['1234', '12345']) assert.equal((await login({ newPassword })).out.statusCode, 400);
+    assert.equal(db.rows('players')[0].password, '1234');
+  });
+  test('the new password could not be saved: no session, no password in the logs', async () => {
+    db.rows('players').push({ id: 1, name: 'Old', username: 'old', password: '1234' });
+    db.fail['players:update'] = { code: 'X', message: 'fresh-pass' };
+    const { out, logs } = await login({ newPassword: 'fresh-pass' });
+    assert.equal(out.statusCode, 500);
+    assert.equal(db.rows('player_sessions').length, 0);
+    assert.ok(!logs.includes('fresh-pass'));
+  });
+  test('newPassword never changes an ordinary account, and a wrong password never reaches this step', async () => {
+    const hash = bcrypt.hashSync('good-pass', 4);
+    db.rows('players').push({ id: 1, name: 'Old', username: 'old', password: hash });
+    assert.equal((await login({ password: 'good-pass', newPassword: 'other-pass' })).out.statusCode, 200);
+    assert.equal(db.rows('players')[0].password, hash);
+    assert.equal((await login({ newPassword: 'other-pass' })).out.statusCode, 401);
+    assert.equal(db.rows('players')[0].password, hash);
+  });
+  test('the form: checks before sending, and is wired to the login gate', async () => {
+    const { newPasswordError, NewPasswordDialog, NEW_PASSWORD_MIN_LENGTH } = await import('../src/components/auth/NewPasswordDialog.tsx');
+    const { MIN_NEW_PASSWORD_LENGTH } = await import('../api/_lib/playerSecurity.ts');
+    assert.equal(NEW_PASSWORD_MIN_LENGTH, MIN_NEW_PASSWORD_LENGTH);
+    assert.ok(newPasswordError('12345', '12345'));
+    assert.ok(newPasswordError('123456', '123457'));
+    assert.equal(newPasswordError('123456', '123456'), null);
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const html = renderToStaticMarkup(createElement(NewPasswordDialog, { isSending: false, error: 'خطأ', onSubmit() {}, onCancel() {} }));
+    assert.match(html, /role="dialog"/);
+    assert.match(html, /role="alert"[^>]*>خطأ/);
+    assert.equal(html.match(/autoComplete="new-password"/gi)?.length, 2);
+    assert.doesNotMatch(html, /\p{Extended_Pictographic}/u);
+    assert.match(read('src/components/auth/WelcomeGate.tsx'), /onSubmit=\{app\.submitRequiredPassword\}/);
+  });
+});
