@@ -20,6 +20,8 @@ const SIZE: Record<FlameState, string> = { lit: 'w-[33px] h-[33px]', fading: 'w-
 /**
  * The streak button of the home screen: a white card that floats over the page (a close shadow and
  * a far, soft one). On phones it is as big as a button of the bottom bar.
+ * The same gap (--gap) to the side of the screen and to the bottom bar, whose height is 57px and its
+ * own bottom padding (MainLayout.tsx).
  */
 export function StreakBadge({ info, onClick }: { info: StreakInfo; onClick: () => void }) {
   const state = flameState(info.status, info.lostStreak);
@@ -34,7 +36,7 @@ export function StreakBadge({ info, onClick }: { info: StreakInfo; onClick: () =
       data-streak-badge={state}
       onClick={onClick}
       aria-label={`${number > 0 ? `${streakLabel(number)}، ` : ''}${state === 'lit' ? 'أنجزت تحدي اليوم' : long}`}
-      className="fixed bottom-20 right-4 sm:bottom-24 sm:right-6 md:bottom-28 md:right-8 z-40 flex flex-col items-center justify-center gap-1 min-w-[70px] h-[64px] px-2 rounded-2xl sm:flex-row sm:h-auto sm:gap-2.5 sm:pl-4 sm:pr-3 sm:py-2.5 bg-white dark:bg-obsidian-900 shadow-[0_2px_6px_rgba(0,0,0,0.12),0_14px_32px_-4px_rgba(0,0,0,0.38)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.12),0_16px_36px_-2px_rgba(0,0,0,0.9)] sm:text-right cursor-pointer active:scale-[0.96] transition-transform"
+      className="fixed [--gap:8px] sm:[--gap:12px] lg:[--gap:20px] right-[var(--gap)] bottom-[calc(57px+max(6px,env(safe-area-inset-bottom,0px))+var(--gap))] z-40 flex flex-col items-center justify-center gap-1 min-w-[70px] h-[64px] px-2 rounded-2xl sm:flex-row sm:h-auto sm:gap-2.5 sm:pl-4 sm:pr-3 sm:py-2.5 bg-white dark:bg-obsidian-900 shadow-[0_2px_6px_rgba(0,0,0,0.12),0_14px_32px_-4px_rgba(0,0,0,0.38)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.12),0_16px_36px_-2px_rgba(0,0,0,0.9)] sm:text-right cursor-pointer active:scale-[0.96] transition-transform"
     >
       <span className="h-[33px] sm:w-[33px] flex items-end sm:items-center justify-center shrink-0">
         <StateFlame state={state} className={SIZE[state]} />
