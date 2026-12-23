@@ -153,3 +153,26 @@ describe('1) no new account gets the known default password', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+describe('2) saving a plaintext password as a hash at login', () => {
+  const PLAIN = 'old-plain-pass';
+  beforeEach(() => { db.rows('players').push({ id: 1, name: 'Old', username: 'old', password: PLAIN }); });
+  const login = () => quiet(() => call(register, { action: 'login', username: 'old', password: PLAIN }));
+
+  test('the login works and the password becomes bcrypt; the next login still works', async () => {
+    assert.equal((await login()).out.statusCode, 200);
+    assert.match(db.rows('players')[0].password, /^\$2[aby]\$10\$/);
+    assert.ok(await bcrypt.compare(PLAIN, db.rows('players')[0].password));
+    assert.equal((await login()).out.statusCode, 200);
+  });
+
+  test('a refused save is logged with its code only, and does not stop the login', async () => {
+    db.fail['players:update'] = { code: '23514', message: `row (1, old, ${PLAIN})`, details: PLAIN };
+    const { out, logs } = await login();
+    assert.equal(out.statusCode, 200);
+    assert.equal(db.rows('players')[0].password, PLAIN);
+    assert.match(logs, /password hash upgrade failed \(code 23514\)/);
+    assert.ok(!logs.includes(PLAIN) && !logs.includes('$2'), 'no password and no hash in the logs');
+  });
+});

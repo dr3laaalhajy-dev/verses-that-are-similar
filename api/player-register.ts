@@ -88,6 +88,25 @@ async function tryIssueSession(playerId: unknown): Promise<IssuedPlayerSession |
   }
 }
 
+/**
+ * Saves a matched plaintext password as a bcrypt hash. Never blocks the login: a failure is
+ * logged (error code only: a DB message can echo the row) and tried again at the next login.
+ */
+async function upgradeStoredPassword(playerId: unknown, plain: string): Promise<void> {
+  let code: string;
+  try {
+    const { error } = await supabaseAdmin
+      .from('players')
+      .update({ password: await hashPassword(plain) })
+      .eq('id', playerId as any);
+    if (!error) return;
+    code = String(error.code ?? '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) || 'unknown';
+  } catch {
+    code = 'exception';
+  }
+  console.error(`[player-register] password hash upgrade failed (code ${code})`);
+}
+
 function sessionFields(session: IssuedPlayerSession | null) {
   return session ? { playerToken: session.token, playerTokenExpiresAt: session.expiresAt } : {};
 }
@@ -273,14 +292,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       // Progressive upgrade: legacy plaintext password matched -> re-save as bcrypt hash
-      if (check.needsUpgrade) {
-        try {
-          const hashed = await hashPassword(inputPass);
-          await supabaseAdmin.from('players').update({ password: hashed }).eq('id', player.id);
-        } catch (migrateErr) {
-          console.error('Password hash upgrade error:', migrateErr);
-        }
-      }
+      if (check.needsUpgrade) await upgradeStoredPassword(player.id, inputPass);
 
       if (!player.uniquePlayerId) {
         try {
