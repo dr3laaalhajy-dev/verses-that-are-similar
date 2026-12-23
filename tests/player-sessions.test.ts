@@ -346,7 +346,7 @@ test('no leaks: DB errors that echo the hash never reach error messages, logs or
     assert.ok(!e.message.includes(hash) && !e.message.includes(token), `leak in: ${e.message}`);
     assert.match(e.message, /code 23505/);
   }
-  assert.deepEqual(result.r.body, { code: 'SESSION_INVALID' });
+  assert.deepEqual([result.r.status, result.r.body], [503, { code: 'SESSION_UNAVAILABLE' }]);
   assert.ok(!logs.includes(hash) && !logs.includes(token), 'leak in logs');
 });
 
@@ -564,13 +564,13 @@ test('check-session: expired token -> 401 SESSION_INVALID', async () => {
   assert.deepEqual([r.statusCode, r.body], [401, { code: 'SESSION_INVALID' }]);
 });
 
-test('check-session: DB failure -> 401 SESSION_INVALID without leaking details', async () => {
+test('check-session: DB failure -> 503 (never signs the player out) without leaking details', async () => {
   seedPlayer(1, 'alice', 'secret-pass');
   const t = (await call({ action: 'login', username: 'alice', password: 'secret-pass' })).body.playerToken;
   sharedDb.failTable = 'player_sessions';
   sharedDb.failError = { code: '42P01', message: 'relation "player_sessions" does not exist' };
   const { result: r, logs } = await captureLogs(() => call({ action: 'check-session' }, { authorization: `Bearer ${t}` }));
-  assert.deepEqual([r.statusCode, r.body], [401, { code: 'SESSION_INVALID' }]);
+  assert.deepEqual([r.statusCode, r.body], [503, { code: 'SESSION_UNAVAILABLE' }]);
   assert.ok(!logs.includes(t));
 });
 

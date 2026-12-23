@@ -242,3 +242,44 @@ describe('3) the known password 1234 needs a new one before going on', () => {
     assert.match(read('src/components/auth/WelcomeGate.tsx'), /onSubmit=\{app\.submitRequiredPassword\}/);
   });
 });
+
+// ---------------------------------------------------------------------------
+describe('4) a database failure is 503, not an ended session', () => {
+  let token: string;
+  beforeEach(async () => {
+    db.rows('players').push({ id: 1, name: 'Ali', username: 'ali', password: bcrypt.hashSync('good-pass', 4), isBlocked: false });
+    token = (await call(register, { action: 'login', username: 'ali', password: 'good-pass' })).body.playerToken;
+    (await import('../api/_lib/playerSession.ts')).__clearSessionCacheForTests();
+  });
+  const headers = () => ({ authorization: `Bearer ${token}` });
+  const checkSession = () => quiet(() => call(register, { action: 'check-session' }, { headers: headers() }));
+
+  for (const table of ['player_sessions', 'players']) {
+    test(`${table} fails: 503 for check-session, requirePlayer and the admin login; works again after`, async () => {
+      db.fail[`${table}:select`] = { code: '57014', message: 'timeout' };
+      const answers = [
+        (await checkSession()).out,
+        (await quiet(() => call(admin, {}, { method: 'GET', query: { action: 'status' }, headers: headers() }))).out,
+        (await quiet(() => call(admin, { pin: '123456' }, { query: { action: 'player-login' }, headers: headers() }))).out,
+      ];
+      for (const r of answers) {
+        assert.equal(r.statusCode, 503);
+        assert.equal(r.body.code, 'SESSION_UNAVAILABLE');
+      }
+      db.fail = {};
+      assert.equal((await checkSession()).out.statusCode, 200, 'the session was not lost');
+    });
+  }
+  test('a really ended session is still 401', async () => {
+    db.rows('player_sessions')[0].revoked_at = new Date().toISOString();
+    const { out } = await checkSession();
+    assert.deepEqual([out.statusCode, out.body], [401, { code: 'SESSION_INVALID' }]);
+  });
+  test('the app signs out on 401 only', async () => {
+    const { readSessionEndCode } = await import('../src/lib/playerSession.ts');
+    const answer = (status: number, code: string) => new Response(JSON.stringify({ code }), { status });
+    assert.equal(await readSessionEndCode(answer(503, 'SESSION_UNAVAILABLE')), null);
+    assert.equal(await readSessionEndCode(answer(503, 'SESSION_INVALID')), null);
+    assert.equal(await readSessionEndCode(answer(401, 'SESSION_INVALID')), 'SESSION_INVALID');
+  });
+});

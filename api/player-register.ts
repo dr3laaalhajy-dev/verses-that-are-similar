@@ -23,6 +23,7 @@ import {
   issuePlayerSession,
   authenticatePlayer,
   verifyPlayerSession,
+  sessionFailureStatus,
   revokeAllPlayerSessions,
   revokeSessionByToken,
   extractBearerToken,
@@ -212,7 +213,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       const check = await verifyPlayerSession(req);
       if (check.ok === false) {
-        return res.status(401).json({ code: check.code });
+        return res.status(sessionFailureStatus(check.code)).json({ code: check.code });
       }
       return res.status(200).json({ ok: true });
     }
