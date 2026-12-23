@@ -55,7 +55,7 @@ import {
   LOGIN_FAILED_MESSAGE
 } from './_lib/loginThrottle.js';
 
-// POST actions that act for a player (REQUIRE_PLAYER_TOKEN on): the account is the token's
+// POST actions that act for a player (playerTokenMode `enforce`): the account is the token's
 // player and these fields (the CURRENT identity) must match it. For update-profile,
 // username/name are the new values, so only currentUsername/currentName are checked.
 export const ACTOR_SPECS: Record<string, ActorSpec> = {
@@ -66,7 +66,7 @@ export const ACTOR_SPECS: Record<string, ActorSpec> = {
 };
 
 // POST actions that need no player token (GET is always public). A request without an action
-// is a registration (old app). Anything else is refused when REQUIRE_PLAYER_TOKEN is on.
+// is a registration (old app). Anything else is refused when playerTokenMode is `enforce`.
 export const PUBLIC_ACTIONS: ReadonlySet<string> = new Set(['login', 'register', 'logout', 'check-session']);
 
 const RESERVED_USERNAMES = ['alaa', 'علاء', 'founder', 'المؤسس', 'superadmin', 'admin', 'root', 'system'];
@@ -217,7 +217,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     deviceToken
   } = req.body || {};
 
-  if (rejectUnlistedAction(action === undefined || action === null || action === '' ? 'register' : action, ACTOR_SPECS, PUBLIC_ACTIONS, res)) return;
+  if (await rejectUnlistedAction(req, action === undefined || action === null || action === '' ? 'register' : action, ACTOR_SPECS, PUBLIC_ACTIONS, res)) return;
 
   try {
     // ==========================================
@@ -250,7 +250,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (check.ok === false) {
         return res.status(sessionFailureStatus(check.code)).json({ code: check.code });
       }
-      return res.status(200).json({ ok: true });
+      // The account's names today: a device that still holds the ones from before a rename saves them.
+      const { data: me } = await supabaseAdmin
+        .from('players')
+        .select('id, name, username, uniquePlayerId')
+        .eq('id', check.session.playerId)
+        .maybeSingle();
+      return res.status(200).json({
+        ok: true,
+        ...(me ? { player: { id: me.id, name: me.name, username: me.username, uniquePlayerId: me.uniquePlayerId } } : {})
+      });
     }
 
     // ==========================================
@@ -379,7 +388,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // 2. CHANGE PASSWORD MODE (تغيير كلمة المرور)
     // ==========================================
     if (action === 'change-password') {
-      // REQUIRE_PLAYER_TOKEN on: the account is the token's player; these fields must match it.
+      // playerTokenMode `enforce`: the account is the token's player; these fields must match it.
       const gate = await enforcePlayerActor(req, res, ACTOR_SPECS['change-password']);
       if (!gate) return;
 
@@ -447,7 +456,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // 3. UPDATE PROFILE MODE (تغيير الاسم واسم المستخدم)
     // ==========================================
     if (action === 'update-profile') {
-      // REQUIRE_PLAYER_TOKEN on: the account is the token's player. Only the CURRENT identity
+      // playerTokenMode `enforce`: the account is the token's player. Only the CURRENT identity
       // fields are checked; username/name here are the new values.
       const gate = await enforcePlayerActor(req, res, ACTOR_SPECS['update-profile']);
       if (!gate) return;
@@ -458,7 +467,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ error: 'بيانات الحساب الحالي مطلوبة' });
       }
 
-      // Whatever REQUIRE_PLAYER_TOKEN says, the caller must prove the account is theirs: the
+      // Whatever playerTokenMode says, the caller must prove the account is theirs: the
       // current password (checked when sent, under the login's lock) or their own session token.
       // An app from before tokens sends neither and gets PROFILE_AUTH_MESSAGE.
       const curPass = String(currentPassword || password || '').trim();
@@ -602,7 +611,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!player) {
           return res.status(404).json({ error: 'لم يتم العثور على حساب اللاعب' });
         }
-        // Even with REQUIRE_PLAYER_TOKEN off: a request that carries a valid player token may only
+        // Even with playerTokenMode not `enforce`: a request that carries a valid player token may only
         // change its own picture.
         if (req.headers?.authorization) {
           const check = await verifyPlayerSession(req);
@@ -632,7 +641,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // 4. DELETE ACCOUNT MODE (حذف الحساب والبيانات)
     // ==========================================
     if (action === 'delete-account') {
-      // REQUIRE_PLAYER_TOKEN on: the account is the token's player; these fields must match it.
+      // playerTokenMode `enforce`: the account is the token's player; these fields must match it.
       const gate = await enforcePlayerActor(req, res, ACTOR_SPECS['delete-account']);
       if (!gate) return;
 

@@ -6,6 +6,7 @@
  *   node --import tsx --experimental-test-module-mocks --test tests/avatar-endpoint.test.ts
  */
 import { test, mock, before, beforeEach, afterEach, describe } from 'node:test';
+import { __setPlayerTokenModeForTests as setTokenMode } from '../api/_lib/playerTokenMode.ts';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
 
@@ -138,7 +139,6 @@ before(async () => {
   scoreHandler = (await import('../api/player-score.ts')).default;
 });
 
-const ORIGINAL_FLAG = process.env.REQUIRE_PLAYER_TOKEN;
 beforeEach(() => {
   db = new FakeDb();
   db.rows('players').push(
@@ -148,10 +148,9 @@ beforeEach(() => {
   PA.__resetAvatarLogForTests();
 });
 afterEach(() => {
-  if (ORIGINAL_FLAG === undefined) delete process.env.REQUIRE_PLAYER_TOKEN;
-  else process.env.REQUIRE_PLAYER_TOKEN = ORIGINAL_FLAG;
+  setTokenMode(null);
 });
-const flag = (on: boolean) => { process.env.REQUIRE_PLAYER_TOKEN = on ? 'true' : 'false'; };
+const flag = (on: boolean) => { setTokenMode(on ? 'enforce' : 'off'); };
 const tokenFor = async (id: number) => (await S.issuePlayerSession(id, { db: proxyDb, maxActiveSessions: 5 })).token;
 const auth = (t: string) => ({ authorization: `Bearer ${t}` });
 const row = (id: number) => db.rows('players').find((r) => r.id === id)!;

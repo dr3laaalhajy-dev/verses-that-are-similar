@@ -26,6 +26,7 @@ import {
   bindPlayerDeviceToken,
   unbindPlayerDeviceTokens,
 } from './_lib/playerDeviceTokens.js';
+import { purgeTokenWarnings } from './_lib/playerTokenWarnings.js';
 import { requirePlayer } from './_lib/playerSession.js';
 import { identifierMatchesPlayer, isEmptyClaim } from './_lib/playerAuth.js';
 const supabase = supabaseAdmin;
@@ -163,6 +164,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(401).json({ success: false, message: 'غير مصرح: مفتاح CRON_SECRET غير صحيح أو مفقود' });
       }
       const result = await purgeExpiredPendingDeletions(supabaseAdmin);
+      await purgeTokenWarnings(supabaseAdmin);
       return res.status(200).json({ success: true, ...result });
     }
 

@@ -322,7 +322,7 @@ describe('the block is enforced on the server', () => {
   test('friends.ts sends the four actions to playerSafety before its old gate', () => {
     const src = read('api/friends.ts');
     const routed = src.indexOf('if (SAFETY_ACTIONS.has(action)) return handleSafetyAction(action, req, res);');
-    assert.ok(routed > 0 && routed < src.indexOf('if (rejectUnlistedAction('));
+    assert.ok(routed > 0 && routed < src.indexOf('if (await rejectUnlistedAction('));
     assert.deepEqual([...safety.SAFETY_ACTIONS].sort(), ['block-player', 'blocked-list', 'mark-reports-seen', 'my-reports', 'report-player', 'unblock-player']);
   });
 });

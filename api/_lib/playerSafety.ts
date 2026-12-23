@@ -7,7 +7,7 @@
  *   GET  blocked-list
  *   GET  my-reports         the session player's own reports (players and questions) and the replies
  *   POST mark-reports-seen  the replies to those reports were read
- * Always with the player's session (requirePlayer), whatever REQUIRE_PLAYER_TOKEN says: the
+ * Always with the player's session (requirePlayer), whatever playerTokenMode says: the
  * acting player is the session's player, never a field of the body.
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';

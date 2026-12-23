@@ -38,7 +38,7 @@ export const MAX_GIFT_POINTS = 50;
 export const QURAN_COMPLETED_MIN = 100;
 const GIFT_SOURCES = new Set(['mystery_gift', 'daily_gift']);
 
-/** With REQUIRE_PLAYER_TOKEN on, these identity fields must name the token's player. */
+/** With playerTokenMode `enforce`, these identity fields must name the token's player. */
 export const SCORE_ACTOR_SPEC: ActorSpec = {
   fields: { playerId: 'id', username: 'username', name: 'name' },
 };
@@ -239,7 +239,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (req.body?.action === RESTORE_STREAK_ACTION) return handleStreakRestore(req, res);
 
-  // No effect while REQUIRE_PLAYER_TOKEN is off; when on, the identity fields must name the token's player.
+  // No effect while playerTokenMode is not `enforce`; when on, the identity fields must name the token's player.
   const gate = await enforcePlayerActor(req, res, SCORE_ACTOR_SPEC);
   if (!gate) return;
 

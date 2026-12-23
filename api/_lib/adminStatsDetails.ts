@@ -11,7 +11,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { DAY_MS, STARTED_ROOM, aliveStreakDay, countOf, section, noStats, sectionFor } from './adminStats.js';
 import { NOT_ALLOWED, can, type PermissionHolder } from './adminPermissions.js';
-import { isPlayerTokenRequired } from './playerSession.js';
+import { loadPlayerTokenMode, readPlayerTokenMode } from './playerTokenMode.js';
+import { countTokenWarnings } from './playerTokenWarnings.js';
 import { addDays, streakDayOf, streakDayStart } from './streakDay.js';
 
 /** Days in the charts, and the window of the other figures. */
@@ -103,10 +104,10 @@ export async function handleAdminStatsDetails(req: VercelRequest, res: VercelRes
     countOf('players', (q) => filters(q).gte('player_sessions.last_used_at', day), 'id, player_sessions!inner(id)');
   const backDays = Array.from({ length: SERIES_DAYS }, (_, i) => SERIES_DAYS - 1 - i); // the oldest first
 
-  const [active, returning, series, streakGroups, playerReplies, questionReplies, rooms, modes, categories, balances, ratings, admins, activity7] = await Promise.all([
+  const [active, returning, series, streakGroups, playerReplies, questionReplies, rooms, modes, categories, balances, ratings, admins, activity7, tokens] = await Promise.all([
     part('players', 'active players', async () => {
       const [day, week, last30] = await Promise.all([1, 7, 30].map((n) => activeSince(since(n))));
-      return { day, week, month: last30, tokenRequired: isPlayerTokenRequired() };
+      return { day, week, month: last30, tokenRequired: (await readPlayerTokenMode(supabaseAdmin)) === 'enforce' };
     }),
     part('players', 'returning players', async () => {
       const cohort = backDays.map((d) => d + RETURN_AFTER_DAYS + 1);
@@ -176,12 +177,16 @@ export async function handleAdminStatsDetails(req: VercelRequest, res: VercelRes
     }),
     part('admins', 'admins', () => countOf('admins', (q) => q.is('revoked_at', null))),
     isFounder ? section('activity log', () => countOf('admin_activity_logs', (q) => q.gte('created_at', since(7)))) : undefined,
+    isFounder ? section('player tokens', async () => {
+      const [mode, warnings] = await Promise.all([loadPlayerTokenMode(supabaseAdmin), countTokenWarnings(supabaseAdmin, now)]);
+      return { mode, warnings };
+    }) : undefined,
   ]);
 
   const details = {
     active, returning, series, streakGroups, rooms, modes, categories, balances, ratings, admins,
     replies: { players: playerReplies, questions: questionReplies },
-    ...(isFounder ? { activity7 } : {}),
+    ...(isFounder ? { activity7, tokens } : {}),
   };
   const asked = [active, series, streakGroups, rooms, modes, balances, ratings, admins].filter((s) => s !== undefined);
   if (asked.length && asked.every((s) => s === null)) {

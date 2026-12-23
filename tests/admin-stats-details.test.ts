@@ -208,8 +208,9 @@ describe('stats-details: who sees what', () => {
     reads = [];
     const { body } = await call('stats-details', founder());
     assert.doesNotMatch(JSON.stringify(body), /سري|secret|username|"id"/);
-    const allowed = ['points', 'categoryFilter', 'created_at, replied_at'];
-    for (const r of reads.filter((x) => !x.head && x.table !== 'admins')) assert.ok(allowed.includes(r.columns), r.columns);
+    // The last one: a keyed hash, counted on the server and never sent.
+    const allowed = ['points', 'categoryFilter', 'created_at, replied_at', 'day, result, platform, player_key'];
+    for (const r of reads.filter((x) => !x.head && !['admins', 'system_settings'].includes(x.table))) assert.ok(allowed.includes(r.columns), r.columns);
   });
 });
 

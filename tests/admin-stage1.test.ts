@@ -4,6 +4,7 @@
  *   node --import tsx --experimental-test-module-mocks --test tests/admin-stage1.test.ts
  */
 import { test, mock, before, beforeEach, describe } from 'node:test';
+import { __setPlayerTokenModeForTests as setTokenMode } from '../api/_lib/playerTokenMode.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -180,10 +181,9 @@ describe('GET ?action=status', () => {
     assert.deepEqual(logs, ['[admin] player link unavailable (code 42703)']);
   });
 
-  for (const setting of ['true', '']) {
-    test(`REQUIRE_PLAYER_TOKEN ${setting ? 'on' : 'off'}: no token, a bad token, or a playerId in the request is 401`, async () => {
-      const saved = process.env.REQUIRE_PLAYER_TOKEN;
-      process.env.REQUIRE_PLAYER_TOKEN = setting;
+  for (const setting of ['enforce', 'warn', 'off'] as const) {
+    test(`playerTokenMode ${setting}: no token, a bad token, or a playerId in the request is 401`, async () => {
+      setTokenMode(setting);
       try {
         const asks: Row[] = [
           { query: { action: 'status' }, headers: headers(null) },
@@ -201,8 +201,7 @@ describe('GET ?action=status', () => {
         // The valid token still works under the same setting.
         assert.deepEqual((await status()).body, { admin: true, role: 'FOUNDER', activated: true });
       } finally {
-        if (saved === undefined) delete process.env.REQUIRE_PLAYER_TOKEN;
-        else process.env.REQUIRE_PLAYER_TOKEN = saved;
+        setTokenMode(null);
       }
     });
   }

@@ -10,6 +10,7 @@
  *  - MyReportsList UI (empty state, pending state, admin reply card) + zero emojis
  */
 import { test, mock, before, beforeEach, describe } from 'node:test';
+import { __setPlayerTokenModeForTests as setTokenMode } from '../api/_lib/playerTokenMode.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import React from 'react';
@@ -111,7 +112,7 @@ let jwtLib: any;
 let sessionLib: any;
 
 before(async () => {
-  process.env.REQUIRE_PLAYER_TOKEN = 'true';
+  setTokenMode('enforce');
   const supaUrl = new URL('../api/_lib/supabaseAdmin.ts', import.meta.url).href;
   await mock.module(supaUrl, { namedExports: { supabaseAdmin: proxyDb }, defaultExport: proxyDb });
   jwtLib = await import('../api/_lib/jwt.ts');

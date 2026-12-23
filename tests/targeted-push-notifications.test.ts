@@ -6,6 +6,7 @@
  * global broadcasts ("للجميع") still worked.
  */
 import { describe, it, before, beforeEach, mock } from 'node:test';
+import { __setPlayerTokenModeForTests as setTokenMode } from '../api/_lib/playerTokenMode.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { signAdminToken } from '../api/_lib/jwt.ts';
@@ -135,7 +136,7 @@ let notificationsHandler: any;
 let sessionLib: typeof import('../api/_lib/playerSession.ts');
 
 before(async () => {
-  process.env.REQUIRE_PLAYER_TOKEN = 'true';
+  setTokenMode('enforce');
   await mock.module(new URL('../api/_lib/supabaseAdmin.ts', import.meta.url).href, {
     namedExports: { supabaseAdmin: proxyDb },
     defaultExport: proxyDb,

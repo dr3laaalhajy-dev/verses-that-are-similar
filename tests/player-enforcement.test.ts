@@ -1,5 +1,5 @@
 /**
- * REQUIRE_PLAYER_TOKEN enforcement on player endpoints:
+ * playerTokenMode `enforce` on player endpoints:
  *   api/player-register.ts (change-password, update-profile, delete-account)
  *   api/friends.ts (send-request, respond-request, remove-friend, list)
  *   api/1v1.ts (every action that acts for a player; start / update-settings owner only)
@@ -9,6 +9,7 @@
  *   node --import tsx --experimental-test-module-mocks --test tests/player-enforcement.test.ts
  */
 import { test, mock, before, beforeEach, afterEach, describe } from 'node:test';
+import { __setPlayerTokenModeForTests as setTokenMode } from '../api/_lib/playerTokenMode.ts';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
 
@@ -134,16 +135,14 @@ before(async () => {
   duelHandler = (await import('../api/1v1.ts')).default;
 });
 
-const ORIGINAL_FLAG = process.env.REQUIRE_PLAYER_TOKEN;
 beforeEach(() => {
   db = new FakeDb();
-  process.env.REQUIRE_PLAYER_TOKEN = 'true';
+  setTokenMode('enforce');
 });
 afterEach(() => {
-  if (ORIGINAL_FLAG === undefined) delete process.env.REQUIRE_PLAYER_TOKEN;
-  else process.env.REQUIRE_PLAYER_TOKEN = ORIGINAL_FLAG;
+  setTokenMode(null);
 });
-const switchOff = () => { process.env.REQUIRE_PLAYER_TOKEN = 'false'; };
+const switchOff = () => { setTokenMode('off'); };
 
 const PASS = 'secret-pass';
 const HASH = bcrypt.hashSync(PASS, 4);
@@ -580,11 +579,14 @@ describe('1v1', () => {
     assert.equal(db.rows('players').find((p) => p.id === 2).name, 'Bob', 'not renamed to "bob"');
   });
 
-  test('join: a claimed name that is not the token player -> 403 (no rename, no new player)', async () => {
+  test('join: the name of another player -> 403; a name nobody has (from before a rename) joins as the token player (no rename, no new player)', async () => {
     const t = await tokenFor(2);
     const before = JSON.stringify(db.tables.players);
-    const r = await duel(POST('join', { code: 'ABC123', player2Id: 2, playerName: 'Someone Else' }), t);
+    const r = await duel(POST('join', { code: 'ABC123', player2Id: 2, playerName: 'Carol' }), t);
     assert.deepEqual([r.statusCode, r.body], [403, { code: 'FORBIDDEN' }]);
+    const old = await duel(POST('join', { code: 'ABC123', player2Id: 2, playerName: 'Someone Else' }), t);
+    assert.equal(old.statusCode, 200);
+    assert.ok(!JSON.stringify(old.body).includes('Someone Else'));
     assert.equal(JSON.stringify(db.tables.players), before);
   });
 

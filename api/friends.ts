@@ -17,7 +17,7 @@ import {
 } from './_lib/friendNotifications.js';
 import { getHiddenPresencePlayerIds } from './_lib/notificationPrefs.js';
 
-// Actions that act on behalf of a player (REQUIRE_PLAYER_TOKEN on): the acting player comes from
+// Actions that act on behalf of a player (playerTokenMode `enforce`): the acting player comes from
 // the token and these fields (naming the actor, never the other player) must match it.
 export const ACTOR_SPECS: Record<string, ActorSpec> = {
   'send-request': { fields: { requesterId: 'id' } },
@@ -29,7 +29,7 @@ export const ACTOR_SPECS: Record<string, ActorSpec> = {
 };
 
 // Actions that need no player token. Anything not here and not in ACTOR_SPECS is refused when
-// REQUIRE_PLAYER_TOKEN is on (default deny).
+// playerTokenMode is `enforce` (default deny).
 export const PUBLIC_ACTIONS: ReadonlySet<string> = new Set(['search', 'profile']);
 
 // Surah metadata lookup helper for Quran page (1-604)
@@ -221,7 +221,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Report a mistake in a question (api/_lib/questionReports.ts): same rule.
   if (QUESTION_REPORT_ACTIONS.has(action)) return handleQuestionReport(req, res);
 
-  if (rejectUnlistedAction(action, ACTOR_SPECS, PUBLIC_ACTIONS, res)) return;
+  if (await rejectUnlistedAction(req, action, ACTOR_SPECS, PUBLIC_ACTIONS, res)) return;
 
   if (Object.prototype.hasOwnProperty.call(ACTOR_SPECS, action)) {
     const gate = await enforcePlayerActor(req, res, ACTOR_SPECS[action]);
