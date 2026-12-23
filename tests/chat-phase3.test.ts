@@ -210,13 +210,14 @@ describe('reporting a message', () => {
 });
 
 describe('blocking from the conversation', () => {
-  test('the friendship ends, both can still read, neither can write', async () => {
+  test('from the profile: the friendship ends, both can still read; the blocked one is not told', async () => {
     const page = (as: number) => call(friends, 'GET', { action: 'chat-messages', conversationId: '7' }, undefined, token[as]);
     assert.equal((await page(1)).body.canSend, true);
     assert.equal((await act(1, 'block-player', { playerId: 2 })).status, 200);
     assert.deepEqual([rows('friendships').length, rows('chat_messages').length], [0, 3]);
     const [mine, theirs] = [await page(1), await page(2)];
-    for (const r of [mine, theirs]) assert.deepEqual([r.status, r.body.messages.length, r.body.canSend], [200, 3, false]);
+    assert.deepEqual([mine.status, mine.body.messages.length, mine.body.canSend], [200, 3, false]);
+    assert.deepEqual([theirs.status, theirs.body.messages.length, theirs.body.canSend], [200, 3, true]);
     assert.ok(!/block|حظر/i.test(JSON.stringify(theirs.body)), 'the other is not told why');
   });
 });

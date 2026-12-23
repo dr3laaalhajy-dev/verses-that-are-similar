@@ -23,7 +23,7 @@ const tick = async () => { for (let i = 0; i < 40; i++) await Promise.resolve();
 function setup(over: Record<string, any> = {}) {
   const saved = new Map<string, string>();
   const server = {
-    messages: [] as ReturnType<typeof msg>[], exists: true, myReadSeq: 0, delivered: 0, read: 0 as number | null, canSend: true,
+    messages: [] as ReturnType<typeof msg>[], exists: true, myReadSeq: 0, delivered: 0, read: 0 as number | null, canSend: true, blocked: false,
     calls: [] as { action: string; input: any }[], ids: new Map<string, any>(),
     fail: {} as Record<string, () => Promise<any> | any>,
   };
@@ -35,7 +35,7 @@ function setup(over: Record<string, any> = {}) {
         return [200, { conversations: !server.exists || !last ? [] : [{
           conversationId: 7, player: BOB, lastMessage: last, unread: server.messages.filter((m) => !m.mine && m.seq > server.myReadSeq).length,
           otherDeliveredSeq: server.delivered, otherReadSeq: server.read,
-        }] }];
+        }], ...(server.blocked ? { blockedIds: [2] } : {}) }];
       case 'chat-messages': {
         const all = server.messages.filter((m) => !i.before || m.seq < Number(i.before));
         return [200, { conversationId: 7, messages: all.slice(-30), hasMore: all.length > 30, myReadSeq: server.myReadSeq, otherDeliveredSeq: server.delivered, otherReadSeq: server.read, canSend: server.canSend }];
@@ -50,6 +50,7 @@ function setup(over: Record<string, any> = {}) {
       }
       case 'chat-read': server.myReadSeq = i.seq; return [200, { success: true }];
       case 'chat-delete-for-me': server.messages = server.messages.filter((m) => m.seq !== i.seq); return [200, { success: true }];
+      case 'chat-block': server.blocked = i.blocked; return [200, { success: true, blocked: i.blocked }];
       case 'chat-report': return [200, { success: true }];
       default: server.messages = []; return [200, { success: true }];
     }
@@ -313,6 +314,30 @@ describe('deleting', () => {
 });
 
 describe('keeping it safe', () => {
+  test('blocked in the chat: known from the list, from a refusal, and at once from the button', async () => {
+    const { store, server, out } = setup();
+    server.messages = [msg(1)];
+    store.start(1); await tick(); store.openThread(BOB); await tick();
+    assert.equal(await store.setBlocked(2, true), null);
+    assert.deepEqual([store.getState().blockedIds, server.calls.at(-1)!.input], [[2], { action: 'chat-block', friendId: 2, blocked: true }]);
+    await store.setBlocked(2, false); assert.deepEqual(store.getState().blockedIds, []);
+    server.fail['chat-block'] = () => [503, { error: 'تعذر' }];
+    assert.equal(await store.setBlocked(2, true), 'تعذر');
+    assert.deepEqual(store.getState().blockedIds, []);
+    server.blocked = true; // on another device
+    server.fail['chat-send'] = () => [403, { code: 'CHAT_BLOCKED_BY_ME', error: 'ألغِ الحظر لتتمكن من المراسلة' }];
+    await store.send(2, 'x'); await tick();
+    assert.deepEqual([out()[0].state, out()[0].error, store.getState().blockedIds], ['failed', 'ألغِ الحظر لتتمكن من المراسلة', [2]]);
+  });
+
+  test('a message that never arrived stays at one tick, whatever arrived after it', () => {
+    assert.deepEqual([false, true, undefined].map((d) => messageStatus(3, 9, 9, d)), ['sent', 'read', 'read']);
+    const screen = read('src/components/chat/ChatThread.tsx');
+    assert.match(screen, /messageStatus\(m\.seq, otherDeliveredSeq, otherReadSeq, m\.delivered\)/);
+    for (const t of ['حظر من الشات', 'ألغِ الحظر لتتمكن من المراسلة']) assert.ok(screen.includes(t), t);
+    assert.ok(!screen.includes("'حظر اللاعب'"), 'the block of the profile stays in the profile');
+  });
+
   test('the note after a listed word: shown until closed or a clean message; the message is sent', async () => {
     const { store, server, bob } = setup();
     store.start(1); await tick(); store.openThread(BOB); await tick();
