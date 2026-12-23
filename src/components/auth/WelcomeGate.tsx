@@ -7,6 +7,7 @@ import {
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { useApp } from '../../contexts/AppContext';
+import { NewPasswordDialog } from './NewPasswordDialog';
 import { GuideModal } from '../guide/GuideModal';
 import { APP_GUIDE_TITLE, VISITOR_GUIDE_TOPIC_IDS } from '../../content/guide';
 import { peekPendingRoomCode } from '../../lib/roomLink';
@@ -538,6 +539,15 @@ export const WelcomeGate: React.FC = () => {
       onClose={() => setIsGuideOpen(false)}
       topicIds={VISITOR_GUIDE_TOPIC_IDS}
     />
+
+    {app.requiredPasswordChange && (
+      <NewPasswordDialog
+        error={app.requiredPasswordChange.error}
+        isSending={isSending}
+        onSubmit={app.submitRequiredPassword}
+        onCancel={app.cancelRequiredPassword}
+      />
+    )}
 
     {app.pendingDeletionRestore && (
       <div

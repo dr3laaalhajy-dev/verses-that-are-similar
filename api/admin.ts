@@ -26,7 +26,7 @@ import {
   lockedMessage,
   dummyPasswordHash
 } from './_lib/loginThrottle.js';
-import { requirePlayer, verifyPlayerSession } from './_lib/playerSession.js';
+import { requirePlayer, verifyPlayerSession, revokeAllPlayerSessions, sessionFailureStatus, type SessionFailureCode } from './_lib/playerSession.js';
 import { sendAdminInviteNotification } from './_lib/adminInviteNotification.js';
 import {
   getCoFounderCanAddAdmins,
@@ -242,12 +242,19 @@ async function handleAdminStatus(req: VercelRequest, res: VercelResponse) {
   });
 }
 
+/** The player's session was refused (401), or could not be checked because the database failed (503). */
+function playerSessionRefused(res: VercelResponse, code: SessionFailureCode) {
+  const status = sessionFailureStatus(code);
+  return res.status(status).json({
+    code,
+    message: status === 503 ? 'تعذر الاتصال بقاعدة البيانات، حاول بعد قليل' : PLAYER_ADMIN_NEEDS_UPDATE
+  });
+}
+
 /** POST ?action=player-login { pin, loginDeviceId }: the PIN of the admin linked to this player. */
 async function handlePlayerAdminLogin(req: VercelRequest, res: VercelResponse) {
   const check = await verifyPlayerSession(req);
-  if (check.ok === false) {
-    return res.status(401).json({ code: check.code, message: PLAYER_ADMIN_NEEDS_UPDATE });
-  }
+  if (check.ok === false) return playerSessionRefused(res, check.code);
   const playerId = check.session.playerId;
 
   const pin = typeof req.body?.pin === 'string' ? req.body.pin : '';
@@ -789,7 +796,7 @@ async function handleLinkedAdmins(res: VercelResponse, caller: { role: 'FOUNDER'
 /** POST ?action=activate { code, pin, loginDeviceId }: the linked player sets the PIN once. */
 async function handleActivateAdmin(req: VercelRequest, res: VercelResponse) {
   const check = await verifyPlayerSession(req);
-  if (check.ok === false) return res.status(401).json({ code: check.code, message: PLAYER_ADMIN_NEEDS_UPDATE });
+  if (check.ok === false) return playerSessionRefused(res, check.code);
   const playerId = check.session.playerId;
 
   const code = normalizeActivationCode(req.body?.code);
@@ -845,7 +852,7 @@ async function handleActivateAdmin(req: VercelRequest, res: VercelResponse) {
 /** POST ?action=change-pin { currentPin, newPin, loginDeviceId }: an active linked admin. */
 async function handleChangePin(req: VercelRequest, res: VercelResponse) {
   const check = await verifyPlayerSession(req);
-  if (check.ok === false) return res.status(401).json({ code: check.code, message: PLAYER_ADMIN_NEEDS_UPDATE });
+  if (check.ok === false) return playerSessionRefused(res, check.code);
   const playerId = check.session.playerId;
 
   const currentPin = typeof req.body?.currentPin === 'string' ? req.body.currentPin : '';
@@ -1098,6 +1105,15 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
         console.error('[Admin reset password error]:', resetErr);
         return res.status(500).json({ message: 'فشل إعادة تعيين كلمة المرور' });
       }
+
+      // Whoever was signed in with the old password is signed out on every device.
+      let sessionsEnded = true;
+      try {
+        await revokeAllPlayerSessions(Number(player.id), 'password_changed');
+      } catch (e: any) {
+        sessionsEnded = false;
+        console.error('[admin] revoke after password reset failed:', e?.message ?? 'unknown');
+      }
       await logAdminActivity(supabaseAdmin, {
         actor: currentAdmin,
         action: 'reset_player_password',
@@ -1106,7 +1122,13 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
         targetId: player.id,
         targetName: player.name || player.username,
       });
-      return res.status(200).json({ success: true, message: 'تم إعادة تعيين كلمة المرور بنجاح' });
+      return res.status(200).json({
+        success: true,
+        sessionsEnded,
+        message: sessionsEnded
+          ? 'تم إعادة تعيين كلمة المرور بنجاح'
+          : 'تم إعادة تعيين كلمة المرور، لكن تعذر تسجيل خروج اللاعب من أجهزته. أعد المحاولة.'
+      });
     }
 
     if (subAction === 'toggle-block') {

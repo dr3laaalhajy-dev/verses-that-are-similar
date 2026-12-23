@@ -15,12 +15,16 @@ import {
   isPlayerBlocked,
   MIN_NEW_PASSWORD_LENGTH,
   NO_PASSWORD_MESSAGE,
-  NEW_PASSWORD_TOO_SHORT_MESSAGE
+  NEW_PASSWORD_TOO_SHORT_MESSAGE,
+  KNOWN_DEFAULT_PASSWORD,
+  PASSWORD_CHANGE_REQUIRED_MESSAGE,
+  type PasswordCheck
 } from './_lib/playerSecurity.js';
 import {
   issuePlayerSession,
   authenticatePlayer,
   verifyPlayerSession,
+  sessionFailureStatus,
   revokeAllPlayerSessions,
   revokeSessionByToken,
   extractBearerToken,
@@ -67,6 +71,9 @@ export const PUBLIC_ACTIONS: ReadonlySet<string> = new Set(['login', 'register',
 
 const RESERVED_USERNAMES = ['alaa', 'علاء', 'founder', 'المؤسس', 'superadmin', 'admin', 'root', 'system'];
 
+/** update-profile without the owner's session or password. */
+const PROFILE_AUTH_MESSAGE = 'سجّل الدخول من جديد أو حدّث التطبيق لتغيير اسمك';
+
 const INVALID_CHARS_MESSAGE = 'يحتوي الإدخال على رموز غير مسموحة';
 
 /** Looks up a player by login identifier: username, legacy "@username", then exact display name. */
@@ -86,6 +93,56 @@ async function tryIssueSession(playerId: unknown): Promise<IssuedPlayerSession |
     console.error('[player-register] session not issued:', e?.message ?? 'unknown');
     return null;
   }
+}
+
+/**
+ * Saves a matched plaintext password as a bcrypt hash. Never blocks the login: a failure is
+ * logged (error code only: a DB message can echo the row) and tried again at the next login.
+ */
+async function upgradeStoredPassword(playerId: unknown, plain: string): Promise<void> {
+  let code: string;
+  try {
+    const { error } = await supabaseAdmin
+      .from('players')
+      .update({ password: await hashPassword(plain) })
+      .eq('id', playerId as any);
+    if (!error) return;
+    code = String(error.code ?? '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) || 'unknown';
+  } catch {
+    code = 'exception';
+  }
+  console.error(`[player-register] password hash upgrade failed (code ${code})`);
+}
+
+/**
+ * Checks an existing account's password outside login (change-password, update-profile,
+ * delete-account) under the login's own counters, so guesses cannot be spread between them.
+ * Returns null when the attempt is locked: the 429 answer has been sent.
+ */
+async function verifyPasswordThrottled(
+  req: VercelRequest,
+  res: VercelResponse,
+  player: any,
+  input: string
+): Promise<PasswordCheck | null> {
+  const attempt = await beginLoginAttempt(supabaseAdmin, {
+    area: 'player',
+    account: loginAccountKey(player.id, player.username),
+    ip: clientIp(req.headers as any),
+    deviceId: cleanLoginDeviceId(req.body?.loginDeviceId)
+  });
+  if (attempt.blocked) {
+    res.setHeader('Retry-After', String(attempt.retryAfterSeconds));
+    res.status(429).json({
+      error: lockedMessage(attempt.retryAfterSeconds),
+      retryAfterSeconds: attempt.retryAfterSeconds
+    });
+    return null;
+  }
+  const check = await verifyPassword(input, player.password);
+  if (check.ok) await recordLoginSuccess(supabaseAdmin, attempt);
+  else if (!check.noPassword) await recordLoginFailure(supabaseAdmin, attempt);
+  return check;
 }
 
 function sessionFields(session: IssuedPlayerSession | null) {
@@ -191,7 +248,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       const check = await verifyPlayerSession(req);
       if (check.ok === false) {
-        return res.status(401).json({ code: check.code });
+        return res.status(sessionFailureStatus(check.code)).json({ code: check.code });
       }
       return res.status(200).json({ ok: true });
     }
@@ -247,6 +304,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       await recordLoginSuccess(supabaseAdmin, attempt);
 
+      // The known default password: no session until a new one is chosen. The app sends the same
+      // login again with newPassword; an app without that form shows the message.
+      let passwordReplaced = false;
+      if (inputPass === KNOWN_DEFAULT_PASSWORD) {
+        const chosen = String(newPassword || '').trim();
+        if (!chosen) {
+          return res.status(403).json({ code: 'PASSWORD_CHANGE_REQUIRED', error: PASSWORD_CHANGE_REQUIRED_MESSAGE });
+        }
+        if (chosen.length < MIN_NEW_PASSWORD_LENGTH) {
+          return res.status(400).json({ error: NEW_PASSWORD_TOO_SHORT_MESSAGE });
+        }
+        const { error: saveErr } = await supabaseAdmin
+          .from('players')
+          .update({ password: await hashPassword(chosen), updatedAt: new Date().toISOString() })
+          .eq('id', player.id);
+        if (saveErr) throw new Error('new password not saved');
+        passwordReplaced = true;
+        try {
+          await revokeAllPlayerSessions(Number(player.id), 'password_changed');
+        } catch (e: any) {
+          console.error('[player-register] revoke after required password change failed:', e?.message ?? 'unknown');
+        }
+      }
+
       const pending = await getPendingDeletion(supabaseAdmin, player);
       let accountRestored = false;
       if (pending) {
@@ -273,14 +354,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       // Progressive upgrade: legacy plaintext password matched -> re-save as bcrypt hash
-      if (check.needsUpgrade) {
-        try {
-          const hashed = await hashPassword(inputPass);
-          await supabaseAdmin.from('players').update({ password: hashed }).eq('id', player.id);
-        } catch (migrateErr) {
-          console.error('Password hash upgrade error:', migrateErr);
-        }
-      }
+      if (check.needsUpgrade && !passwordReplaced) await upgradeStoredPassword(player.id, inputPass);
 
       if (!player.uniquePlayerId) {
         try {
@@ -331,7 +405,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(404).json({ error: 'لم يتم العثور على حساب اللاعب' });
       }
 
-      const check = await verifyPassword(curPass, player.password);
+      const check = await verifyPasswordThrottled(req, res, player, curPass);
+      if (!check) return;
       if (check.noPassword) {
         return res.status(400).json({ error: NO_PASSWORD_MESSAGE });
       }
@@ -383,10 +458,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ error: 'بيانات الحساب الحالي مطلوبة' });
       }
 
-      // TEMPORARY (backward compatibility): current app versions do not send a password
-      // with update-profile, so it is NOT required here. If a password IS sent it must be
-      // correct; if none is sent the request is allowed as before.
-      // TODO(next phase): update-profile must require a valid player session token.
+      // Whatever REQUIRE_PLAYER_TOKEN says, the caller must prove the account is theirs: the
+      // current password (checked when sent, under the login's lock) or their own session token.
+      // An app from before tokens sends neither and gets PROFILE_AUTH_MESSAGE.
       const curPass = String(currentPassword || password || '').trim();
 
       const player = gate.enforced ? gate.actor.row : await findPlayerByIdentifier(targetUser);
@@ -396,12 +470,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       if (curPass) {
-        const check = await verifyPassword(curPass, player.password);
+        const check = await verifyPasswordThrottled(req, res, player, curPass);
+        if (!check) return;
         if (check.noPassword) {
           return res.status(400).json({ error: NO_PASSWORD_MESSAGE });
         }
         if (!check.ok) {
           return res.status(401).json({ error: 'كلمة المرور الحالية غير صحيحة' });
+        }
+      } else if (!gate.enforced) {
+        if (!extractBearerToken(req)) {
+          return res.status(401).json({ code: 'PROFILE_AUTH_REQUIRED', error: PROFILE_AUTH_MESSAGE });
+        }
+        const session = await verifyPlayerSession(req);
+        if (session.ok === false) {
+          return res.status(sessionFailureStatus(session.code)).json({
+            code: session.code,
+            error: session.code === 'SESSION_UNAVAILABLE' ? 'تعذر الاتصال بقاعدة البيانات، حاول بعد قليل' : PROFILE_AUTH_MESSAGE
+          });
+        }
+        if (session.session.playerId !== Number(player.id)) {
+          return res.status(403).json({ code: 'FORBIDDEN', error: PROFILE_AUTH_MESSAGE });
         }
       }
 
@@ -564,7 +653,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(404).json({ error: 'لم يتم العثور على حساب بهذا الاسم أو اسم المستخدم' });
       }
 
-      const check = await verifyPassword(inputPass, player.password);
+      const check = await verifyPasswordThrottled(req, res, player, inputPass);
+      if (!check) return;
       if (check.noPassword) {
         return res.status(401).json({ error: NO_PASSWORD_MESSAGE });
       }

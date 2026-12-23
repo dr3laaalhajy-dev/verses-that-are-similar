@@ -300,7 +300,7 @@ test('register still rejects control characters, wildcard-only names and unsafe 
 
 test('update-profile accepts a new display name with _ and \'', async () => {
   seedPlayers([{ id: 1, name: 'Ali', username: 'ali', password: 'oldpass' }]);
-  const res = await call(registerHandler, 'POST', { body: { action: 'update-profile', currentUsername: 'ali', name: "O'Brien_1", username: 'ali' } });
+  const res = await call(registerHandler, 'POST', { body: { action: 'update-profile', currentUsername: 'ali', name: "O'Brien_1", username: 'ali', currentPassword: 'oldpass' } });
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   assert.equal(tables.players[0].name, "O'Brien_1");
 });
@@ -328,7 +328,7 @@ test('change-password requires current password and stores bcrypt hash', async (
   assert.ok(await bcrypt.compare('newpass1', tables.players[0].password));
 });
 
-test('update-profile: password optional for old clients, but verified when sent', async () => {
+test('update-profile: the password is verified, and required without a session', async () => {
   seedPlayers([{ id: 1, name: 'Ali', username: 'ali', password: 'oldpass' }]);
   const wrong = await call(registerHandler, 'POST', { body: { action: 'update-profile', currentUsername: 'ali', name: 'Ali2', currentPassword: 'bad' } });
   assert.equal(wrong.statusCode, 401);
@@ -337,11 +337,11 @@ test('update-profile: password optional for old clients, but verified when sent'
   assert.equal(ok.statusCode, 200);
   assertNoPassword(ok.body);
   assert.equal(tables.players[0].name, 'Ali2');
-  // Legacy client payload (no password) keeps working, as in the current app
+  // An old app's payload (no password, no token) is refused
   const legacy = await call(registerHandler, 'POST', { body: { action: 'update-profile', currentUsername: 'ali', currentName: 'Ali2', name: 'Ali3', username: 'ali' } });
-  assert.equal(legacy.statusCode, 200);
+  assert.equal(legacy.statusCode, 401);
   assertNoPassword(legacy.body);
-  assert.equal(tables.players[0].name, 'Ali3');
+  assert.equal(tables.players[0].name, 'Ali2');
 });
 
 test('delete-account requires correct password', async () => {

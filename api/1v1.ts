@@ -548,7 +548,7 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
       if (!acting && !player1 && player1Name) {
         const { data: newP } = await supabaseAdmin
           .from('players')
-          .insert({ name: player1Name })
+          .insert({ name: player1Name, password: null }) // null: never the column's default password
           .select()
           .single();
         player1 = newP;
@@ -704,7 +704,7 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
       return res.status(201).json(fullRoom)
     } catch (error: any) {
       console.error('Failed to create room:', error)
-      return res.status(500).json({ message: 'Failed to create room', error: error.message, stack: error.stack })
+      return res.status(500).json({ message: 'Failed to create room', error: error.message })
     }
   }
 
@@ -752,12 +752,10 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
         // The token's player: no new player, no rename.
       } else if (!player) {
         const defaultName = (effectivePlayerName && String(effectivePlayerName).trim()) || 'متسابق جديد'
-        const { data: newP } = await supabaseAdmin.from('players').insert({ name: defaultName }).select().single()
+        const { data: newP } = await supabaseAdmin.from('players').insert({ name: defaultName, password: null }).select().single()
         player = newP
-      } else if (effectivePlayerName && String(effectivePlayerName).trim() && player.name !== String(effectivePlayerName).trim()) {
-        const { data: updatedP } = await supabaseAdmin.from('players').update({ name: String(effectivePlayerName).trim() }).eq('id', player.id).select().single()
-        player = updatedP || player
       }
+      // An existing player joins under the saved name: a name sent here never renames an account.
 
       const isHost = String(player.id) === String(room.player1Id)
 
@@ -3137,7 +3135,7 @@ async function handleRematch(req: VercelRequest, res: VercelResponse) {
     if (!player && playerName) {
       const { data: newP } = await supabaseAdmin
         .from('players')
-        .insert({ name: playerName })
+        .insert({ name: playerName, password: null })
         .select()
         .single();
       player = newP;

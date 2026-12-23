@@ -36,8 +36,16 @@ const SESSION_CACHE_MAX_ENTRIES = 5000;
 export const REVOKE_REASONS = ['replaced', 'logout', 'password_changed', 'account_deleted'] as const;
 export type RevokeReason = (typeof REVOKE_REASONS)[number];
 
-/** The only two failure codes a client ever sees. */
-export type SessionFailureCode = 'SESSION_REPLACED' | 'SESSION_INVALID';
+/**
+ * The only failure codes a client ever sees. SESSION_UNAVAILABLE (503): the database did not
+ * answer, so nothing is known about the session and the app must not sign the player out.
+ */
+export type SessionFailureCode = 'SESSION_REPLACED' | 'SESSION_INVALID' | 'SESSION_UNAVAILABLE';
+
+/** HTTP status of a failed check: 503 for a database failure, 401 for a session that ended. */
+export function sessionFailureStatus(code: SessionFailureCode): 401 | 503 {
+  return code === 'SESSION_UNAVAILABLE' ? 503 : 401;
+}
 
 const TOKEN_BYTES = 32;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -237,13 +245,15 @@ export async function enforceSessionLimit(
  * not blocked. Slides the expiry on success. Failure codes:
  *   SESSION_REPLACED  the session was revoked because the player logged in elsewhere
  *   SESSION_INVALID   anything else (missing, malformed, unknown, expired, logged out,
- *                     password changed, account deleted, player blocked, lookup error)
+ *                     password changed, account deleted, player blocked)
+ *   SESSION_UNAVAILABLE  the lookup itself failed (database error)
  */
 export async function verifyPlayerSession(
   req: Pick<VercelRequest, 'headers'>,
   deps?: SessionDeps
 ): Promise<SessionCheck> {
   const invalid: SessionCheck = { ok: false, code: 'SESSION_INVALID' };
+  const unavailable: SessionCheck = { ok: false, code: 'SESSION_UNAVAILABLE' };
   const token = extractBearerToken(req);
   if (!token) return invalid;
   const { db, now } = resolve(deps);
@@ -265,12 +275,12 @@ export async function verifyPlayerSession(
       .maybeSingle();
     if (error) {
       console.error(`[playerSession] lookup failed (code ${safeCode(error)})`);
-      return invalid;
+      return unavailable;
     }
     row = data;
   } catch {
     console.error('[playerSession] lookup failed (code exception)');
-    return invalid;
+    return unavailable;
   }
 
   if (!row) return invalid;
@@ -292,12 +302,12 @@ export async function verifyPlayerSession(
       .maybeSingle();
     if (error) {
       console.error(`[playerSession] player check failed (code ${safeCode(error)})`);
-      return invalid;
+      return unavailable;
     }
     if (!player || isPlayerBlocked(player)) return invalid;
   } catch {
     console.error('[playerSession] player check failed (code exception)');
-    return invalid;
+    return unavailable;
   }
 
   const lastUsedMs = Date.parse(row.last_used_at);
@@ -340,7 +350,8 @@ export async function authenticatePlayer(
 
 /**
  * For endpoints that require a player: returns the session context, or sends 401 with only
- * { code: 'SESSION_REPLACED' | 'SESSION_INVALID' } and returns null.
+ * { code: 'SESSION_REPLACED' | 'SESSION_INVALID' } (503 SESSION_UNAVAILABLE on a database
+ * failure) and returns null.
  */
 export async function requirePlayer(
   req: Pick<VercelRequest, 'headers'>,
@@ -349,7 +360,7 @@ export async function requirePlayer(
 ): Promise<PlayerSessionContext | null> {
   const check = await verifyPlayerSession(req, deps);
   if (check.ok === false) {
-    res.status(401).json({ code: check.code });
+    res.status(sessionFailureStatus(check.code)).json({ code: check.code });
     return null;
   }
   return check.session;

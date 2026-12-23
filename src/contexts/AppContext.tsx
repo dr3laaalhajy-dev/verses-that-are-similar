@@ -1100,6 +1100,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     password: string;
     scheduledDeleteAt?: string;
   } | null>(null);
+  // The server refused the known default password: the login waits for a new one.
+  const [requiredPasswordChange, setRequiredPasswordChange] = useState<{
+    username: string;
+    password: string;
+    error?: string;
+  } | null>(null);
   const [hasAgreedToPrivacy, setHasAgreedToPrivacy] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [privacyModalInitialTab, setPrivacyModalInitialTab] = useState<'privacy' | 'terms'>('privacy');
@@ -1682,6 +1688,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPendingDeletionRestore(null);
   };
 
+  /** The same login again, with the new password the server asked for. */
+  const submitRequiredPassword = async (newPassword: string) => {
+    if (!requiredPasswordChange) return;
+    const { username, password } = requiredPasswordChange;
+    const fail = (error: string) => setRequiredPasswordChange({ username, password, error });
+    setIsRegistering(true);
+    try {
+      const res = await fetch('/api/player-register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'login', username, password, newPassword, ...loginDeviceField() })
+      });
+      const data: any = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const retryUntil = retryUntilFromAnswer(res.status, data);
+        if (retryUntil) {
+          setRequiredPasswordChange(null);
+          setLoginRetryUntil(retryUntil);
+        } else {
+          fail(data.error || data.message || 'تعذر حفظ كلمة المرور الجديدة');
+        }
+        return;
+      }
+      setRequiredPasswordChange(null);
+      setPasswordInput('');
+      if (data.requiresRestoreConfirmation) {
+        setPendingDeletionRestore({
+          message: data.message || 'لقد قمت بحذف حسابك نهائياً، هل تريد التراجع عن هذا القرار؟',
+          username,
+          password: newPassword,
+          scheduledDeleteAt: data.scheduledDeleteAt
+        });
+        return;
+      }
+      applyLoginSuccessData(data);
+    } catch {
+      fail('تعذر الاتصال بالخادم');
+    } finally {
+      setIsRegistering(false);
+    }
+  };
+
+  const cancelRequiredPassword = () => setRequiredPasswordChange(null);
+
   const handlePlayerAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!hasAgreedToPrivacy) {
@@ -1789,6 +1839,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const retryUntil = retryUntilFromAnswer(res.status, data);
           if (retryUntil) {
             setLoginRetryUntil(retryUntil);
+            return;
+          }
+          if (data.code === 'PASSWORD_CHANGE_REQUIRED') {
+            setRequiredPasswordChange({ username: cleanIdentifier, password: cleanPassword });
             return;
           }
           setRegistrationError(data.error || data.message || 'بيانات الدخول غير صحيحة');
@@ -7220,6 +7274,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         action: 'delete-account',
         username: identifier,
         password: password.trim(),
+        ...loginDeviceField(),
         // This device's push token, so the server removes it by exact match.
         ...(deviceToken ? { deviceToken } : {})
       })
@@ -8016,6 +8071,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isAuthSubmitting: isRegistering, setIsAuthSubmitting: setIsRegistering,
     registrationError, setRegistrationError,
     loginRetryUntil, setLoginRetryUntil,
+    requiredPasswordChange, submitRequiredPassword, cancelRequiredPassword,
     pendingDeletionRestore,
     confirmRestoreAccount,
     cancelRestoreAccount,
