@@ -146,7 +146,9 @@ export async function reportQuestion(
   q: Pick<ReportableQuestion, 'source' | 'questionId'> & Partial<ReportableQuestion>,
   reason: QuestionReportReason,
   note: string,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  /** The room it was played in. */
+  roomId?: string
 ): Promise<{ ok: boolean; message: string }> {
   try {
     const res = await fetchImpl('/api/friends?action=report-question', {
@@ -159,6 +161,7 @@ export async function reportQuestion(
         reason,
         note: cleanQuestionNote(note),
         ...(q.source === 'static' ? { questionText: q.text, answer: q.answer } : {}),
+        ...(roomId ? { roomId } : {}),
       }),
     });
     const data = await res.json().catch(() => ({}));

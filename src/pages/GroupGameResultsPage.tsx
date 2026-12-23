@@ -379,6 +379,7 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
                 <QuestionReportButton
                   questions={reportableShown(app.shownQuestions, shownSession('normal', room?.id))}
                   players={otherPlayers}
+                  roomId={room?.id}
                 />
                 <GroupGuideButton />
               </div>

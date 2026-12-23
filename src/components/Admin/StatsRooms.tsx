@@ -35,7 +35,7 @@ export interface StatsRoomPlayer {
   cup: boolean;
   left: boolean;
 }
-interface RoomReport { reason: string; note: string | null; status: string; at: string; by: string }
+interface RoomReport { reason: string; note: string | null; status: string; at: string; by: string; exact: boolean }
 export interface StatsRoomDetails extends StatsRoom {
   ranking: StatsRoomPlayer[];
   /** These three are null when they could not be read. */
@@ -66,7 +66,7 @@ function ReportLine({ report, reasons, about }: { report: RoomReport; reasons: R
     <div className="rounded-xl bg-[#fee2e2]/60 dark:bg-rose-500/10 px-3 py-2" data-stats-room-report>
       <p className={`text-xs leading-relaxed ${INK}`}>
         <b>{report.by}</b> {about ? <>أبلغ عن <b>{about}</b></> : 'أبلغ عن السؤال'}: {reasons[report.reason] || report.reason}
-        <span className={MUTED}> ({REPORT_STATUS_LABELS[report.status] || report.status})</span>
+        <span className={MUTED}> ({REPORT_STATUS_LABELS[report.status] || report.status}{report.exact ? '' : '، تقريبي'})</span>
       </p>
       {report.note && <p className={`text-xs mt-0.5 break-words ${MUTED}`}>{report.note}</p>}
     </div>
@@ -76,6 +76,7 @@ function ReportLine({ report, reasons, about }: { report: RoomReport; reasons: R
 function RoomReports({ room }: { room: StatsRoomDetails }) {
   const { reports, shown: questions } = room;
   const onQuestions = reports ? reports.questions.flatMap((q, i) => q.here.map((report) => ({ report, i }))) : [];
+  const guessed = reports !== null && [...reports.players, ...onQuestions.map((q) => q.report)].some((r) => !r.exact);
   const count = reports ? reports.players.length + onQuestions.length : 0;
   return (
     <Section icon={Flag} tone={RED} title={`البلاغات من هذه الغرفة${reports ? ` (${number(count)})` : ''}`}>
@@ -85,7 +86,7 @@ function RoomReports({ room }: { room: StatsRoomDetails }) {
           {onQuestions.map(({ report, i }, n) => <ReportLine key={`q${n}`} report={report} reasons={QUESTION_REPORT_REASON_LABELS} about={`السؤال ${number(i + 1)}${questions?.[i]?.place ? ` (${placeOf(questions[i])})` : ''}`} />)}
         </div>
       )}
-      <Note>تقريبي: بلاغات لاعبي الغرفة أثناء اللعب أو خلال 3 ساعات بعده، لأن البلاغ لا يحفظ رقم الغرفة.</Note>
+      {guessed && <Note>«تقريبي»: بلاغ بلا رقم غرفة، من لاعب في هذه الغرفة أثناء اللعب أو خلال 3 ساعات بعده.</Note>}
     </Section>
   );
 }

@@ -1,6 +1,6 @@
 /**
  * "بلّغ عن خطأ في السؤال" (SQL: supabase/hotfix/22-question-reports.sql).
- *   POST /api/friends?action=report-question { source, questionId, reason, note?, questionText?, answer? }
+ *   POST /api/friends?action=report-question { source, questionId, reason, note?, questionText?, answer?, roomId? }
  *     questionText and answer are read only for source 'static' (questions in the app's code)
  *     always with the player's session (requirePlayer): the reporter is the session's player
  *   /api/admin?action=question-reports, behind authenticateAdminRequest (api/admin.ts)
@@ -12,6 +12,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { requirePlayer } from './playerSession.js';
 import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
+import { insertReport, reportRoomId } from './reportRoom.js';
 import { replyPatch } from './reportReplies.js';
 import { isReplyRequest, parseReply } from './reportReplyRules.js';
 import {
@@ -98,7 +99,8 @@ export async function handleQuestionReport(req: VercelRequest, res: VercelRespon
     }
     if (mine.length >= QUESTION_REPORTS_PER_DAY) return res.status(429).json({ error: MSG.tooMany });
 
-    const { error } = await supabaseAdmin.from('question_reports').insert({
+    const roomId = await reportRoomId(req.body?.roomId, me);
+    const { error } = await insertReport('question_reports', {
       reporter_id: me,
       question_id: questionId,
       question_source: source,
@@ -106,7 +108,7 @@ export async function handleQuestionReport(req: VercelRequest, res: VercelRespon
       question_answer: answer,
       reason,
       note,
-    });
+    }, roomId);
     if (error) throw new Error('insert');
     return res.status(200).json({ success: true, message: MSG.reported });
   } catch {

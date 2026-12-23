@@ -101,9 +101,9 @@ async function post(action: string, body: object, fetchImpl: typeof fetch): Prom
   }
 }
 
-export function reportPlayer(playerId: number, reason: ReportReason, note: string, fetchImpl: typeof fetch = fetch) {
+export function reportPlayer(playerId: number, reason: ReportReason, note: string, fetchImpl: typeof fetch = fetch, roomId?: string) {
   const clean = note.replace(/\s+/g, ' ').trim().slice(0, REPORT_NOTE_MAX);
-  return post('report-player', { playerId, reason, note: clean }, fetchImpl);
+  return post('report-player', { playerId, reason, note: clean, ...(roomId ? { roomId } : {}) }, fetchImpl);
 }
 
 export function blockPlayer(playerId: number, fetchImpl: typeof fetch = fetch) {

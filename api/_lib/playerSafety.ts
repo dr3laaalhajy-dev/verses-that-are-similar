@@ -1,7 +1,7 @@
 /**
  * Reporting and blocking players (SQL: supabase/hotfix/13-reports-blocks.sql).
  * Served by api/friends.ts (no new top-level function):
- *   POST report-player  { playerId | uniquePlayerId, reason, note? }
+ *   POST report-player  { playerId | uniquePlayerId, reason, note?, roomId? }
  *   POST block-player   { playerId | uniquePlayerId }
  *   POST unblock-player { playerId | uniquePlayerId }
  *   GET  blocked-list
@@ -12,6 +12,7 @@
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
+import { insertReport, reportRoomId } from './reportRoom.js';
 import { requirePlayer } from './playerSession.js';
 import { isMissingTableError, isReportReplyColumnError, readFallbackReportReplies } from './reportReplies.js';
 import { cutText } from './questionReportRules.js';
@@ -152,9 +153,8 @@ async function reportPlayer(me: number, target: number, body: any, res: VercelRe
   if (recentErr) throw new Error('recent');
   if (Array.isArray(recent) && recent.length > 0) return res.status(409).json({ error: MSG.repeated });
 
-  const { error } = await supabaseAdmin
-    .from('player_reports')
-    .insert({ reporter_id: me, reported_id: target, reason, note });
+  const roomId = await reportRoomId(body?.roomId, me, target);
+  const { error } = await insertReport('player_reports', { reporter_id: me, reported_id: target, reason, note }, roomId);
   if (error) throw new Error('insert');
   // Nothing of the report comes back: only the thanks.
   return res.status(200).json({ success: true, message: MSG.reported });

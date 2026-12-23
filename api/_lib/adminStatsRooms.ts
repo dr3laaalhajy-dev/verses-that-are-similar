@@ -4,14 +4,16 @@
  *   GET stats-rooms?page=0[&all=1]  the challenges that began (all: every room), newest first
  *   GET stats-room?id=<uuid>        one of them: its players (place, points, right answers, cup), the
  *                                   questions they were shown, the reactions sent, and the reports
- * A report does not say which room it came from. One counts as this room's when its sender played here
- * and sent it between the room's creation and REPORT_WINDOW_MS after the last answer (reportsOf).
+ * A report sent from a room's results keeps the room (reportRoom.ts). One without it (an older one)
+ * counts as this room's when its sender played here and sent it between the room's creation and
+ * REPORT_WINDOW_MS after the last answer.
  * A room's code and password, and what each player answered, are never sent.
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { STARTED_ROOM, countOf, section } from './adminStats.js';
 import { isRoomPlayerOut, isWhoAmIRoom, rankRoomPlayers, roomCorrectCountOf, roomQuestionCount, roomScoreOf } from './roomRanking.js';
+import { isNoRoomColumn } from './reportRoom.js';
 import { QUESTION_TEXT_MAX, answerText, cleanLine, identifyQuestion, questionPlace, type QuestionSource } from './questionReportRules.js';
 
 export const ROOMS_PAGE = 10;
@@ -171,7 +173,17 @@ const report = (r: Row, names: Map<number, Row>) => ({
   status: String(r.status || ''),
   at: r.created_at,
   by: String(names.get(Number(r.reporter_id))?.name || 'لاعب'),
+  /** false: placed in this room by its sender and time only. */
+  exact: Boolean(r.room_id),
 });
+
+/** Reads reports with their room; without it while the column is missing (SQL 25). */
+async function readReports(read: (room: string) => PromiseLike<{ data: any; error: any }>): Promise<Row[]> {
+  let { data, error } = await read(', room_id');
+  if (isNoRoomColumn(error)) ({ data, error } = await read(''));
+  if (error) throw new Error('reports');
+  return data || [];
+}
 
 async function reportsOf(room: Row, questions: Awaited<ReturnType<typeof roomQuestions>>, names: Map<number, Row>) {
   const ids = playerIds(room);
@@ -179,22 +191,24 @@ async function reportsOf(room: Row, questions: Awaited<ReturnType<typeof roomQue
   const questionIds = [...new Set(questions.map((q) => q.questionId).filter((id): id is string => id !== null))];
   const [people, about] = await Promise.all([
     ids.length
-      ? supabaseAdmin.from('player_reports').select('reporter_id, reported_id, reason, note, status, created_at')
-          .in('reporter_id', ids).in('reported_id', ids).gte('created_at', from).lte('created_at', to).order('created_at', { ascending: true }).limit(REPORTS_LIMIT)
-      : { data: [], error: null },
+      ? readReports((roomColumn) => supabaseAdmin.from('player_reports').select(`reporter_id, reported_id, reason, note, status, created_at${roomColumn}`)
+          .in('reported_id', ids).gte('created_at', from).order('created_at', { ascending: true }).limit(REPORTS_LIMIT))
+      : [],
     questionIds.length
-      ? supabaseAdmin.from('question_reports').select('reporter_id, question_source, question_id, reason, note, status, created_at')
-          .in('question_id', questionIds).order('created_at', { ascending: false }).limit(REPORTS_LIMIT)
-      : { data: [], error: null },
+      ? readReports((roomColumn) => supabaseAdmin.from('question_reports').select(`reporter_id, question_source, question_id, reason, note, status, created_at${roomColumn}`)
+          .in('question_id', questionIds).order('created_at', { ascending: false }).limit(REPORTS_LIMIT))
+      : [],
   ]);
-  if (people.error || about.error) throw new Error('reports');
-  const here = (r: Row) => ids.includes(Number(r.reporter_id)) && Date.parse(r.created_at) >= Date.parse(from) && Date.parse(r.created_at) <= Date.parse(to);
+  /** Its saved room says; a report without one goes by its sender and its time. */
+  const here = (r: Row) => (r.room_id
+    ? String(r.room_id) === String(room.id)
+    : ids.includes(Number(r.reporter_id)) && Date.parse(r.created_at) >= Date.parse(from) && Date.parse(r.created_at) <= Date.parse(to));
   return {
-    players: (people.data || []).map((r: Row) => ({ ...report(r, names), about: String(names.get(Number(r.reported_id))?.name || 'لاعب') })),
+    players: people.filter(here).map((r) => ({ ...report(r, names), about: String(names.get(Number(r.reported_id))?.name || 'لاعب') })),
     /** In the order of the questions: this room's reports, and how many came from anywhere else. */
     questions: questions.map((q) => {
-      const own = (about.data || []).filter((r: Row) => r.question_source === q.source && String(r.question_id) === q.questionId);
-      return { here: own.filter(here).map((r: Row) => report(r, names)), others: own.filter((r: Row) => !here(r)).length };
+      const own = about.filter((r) => r.question_source === q.source && String(r.question_id) === q.questionId);
+      return { here: own.filter(here).map((r) => report(r, names)), others: own.filter((r) => !here(r)).length };
     }),
   };
 }

@@ -14,6 +14,7 @@ const ago = (days: number) => new Date(NOW - days * 86400000).toISOString();
 
 let tables: Record<string, Row[]> = {};
 let failing: Record<string, string> = {};
+let noRoomColumn = false;
 let reads: Array<{ table: string; columns: string; head: boolean }> = [];
 
 class Query {
@@ -56,11 +57,12 @@ class Query {
   private run(): any {
     reads.push({ table: this.table, columns: this.columns, head: this.head });
     if (failing[this.table]) return { data: null, count: null, error: { code: failing[this.table] } };
+    if (noRoomColumn && this.table.endsWith('_reports') && this.columns.includes('room_id')) return { data: null, count: null, error: { code: '42703' } };
     const all = (tables[this.table] ||= []).filter((r) => this.filters.every((f) => f(r)));
     for (const [c, up] of [...this.sorts].reverse()) all.sort((a, b) => (a[c] < b[c] ? -1 : a[c] > b[c] ? 1 : 0) * (up ? 1 : -1));
     if (this.head) return { data: null, count: all.length, error: null };
     const cols = this.columns.split(',').map((c) => c.trim());
-    return { data: all.slice(this.from, this.to + 1).map((r) => (cols[0] === '*' ? r : Object.fromEntries(cols.map((c) => [c, r[c]])))), error: null };
+    return { data: all.slice(this.from, this.to + 1).map((r) => (cols[0] === '*' ? r : Object.fromEntries(cols.map((c) => [c, r[c] ?? null])))), error: null };
   }
   async maybeSingle() { const r = this.run(); return { data: r.data?.[0] ?? null, error: r.error }; }
   then(ok: any, no: any) { return Promise.resolve(this.run()).then(ok, no); }
@@ -96,6 +98,7 @@ const room = (n: number, days: number, extra: Row = {}): Row => ({
 
 beforeEach(() => {
   failing = {};
+  noRoomColumn = false;
   const player = (id: number, streak: number, lastStreakDay: string | null, points: number, days: number) =>
     ({ id, name: `لاعب سري ${id}`, username: `secret${id}`, streak, lastStreakDay, points, createdAt: ago(days) });
   tables = {
@@ -288,6 +291,19 @@ describe('the group challenges', () => {
       const { reports } = await open();
       assert.deepEqual(reports.players.map((r: Row) => [r.by, r.about, r.reason, r.note]), [['لاعب سري 11', 'لاعب سري 12', 'cheating', 'ملاحظة']]);
       assert.deepEqual(reports.questions.map((q: Row) => [q.here.length, q.others]), [[1, 2], [0, 0], [0, 0]]);
+    });
+    test('a saved room decides, whatever the time and the sender; before SQL 25 the reports are still read', async () => {
+      tables.question_reports[0].room_id = uuid(2);           // sent in time, but from another room
+      tables.question_reports[1].room_id = uuid(1);           // sent late, from this one
+      tables.question_reports[1].reporter_id = null;          // its sender deleted the account
+      tables.player_reports[0].room_id = uuid(2);
+      const { reports } = await open();
+      assert.deepEqual(reports.players, []);
+      assert.deepEqual([reports.questions[0].here.map((r: Row) => [r.by, r.exact]), reports.questions[0].others], [[['لاعب', true]], 2]);
+      noRoomColumn = true;
+      const before = (await open()).reports;
+      assert.equal(before.questions[0].here.length + before.players.length, 2);
+      assert.equal(before.players[0].exact, false);
     });
     test('its reactions, with the player\'s name now', async () => {
       assert.deepEqual((await open()).reactions.map((r: Row) => [r.type, r.name]), [['royal', 'لاعب سري 12']]);
