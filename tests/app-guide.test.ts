@@ -132,11 +132,17 @@ describe('the 3D walk', () => {
 
   test('the buttons it names are the real ones', () => {
     const app = ['src/components/hub/MainCards.tsx', 'src/components/city/CityScenePicker.tsx', 'src/lib/cityScenes.ts'].map(read).join();
-    const city = ['Play.html', 'js/scenes/overview.js', 'js/scenes/flight.js'].map((f) => read(`public/durub-al-fajr/${f}`)).join();
+    const city = ['Play.html', 'js/scenes/settings.js', 'js/scenes/overview.js', 'js/scenes/flight.js'].map((f) => read(`public/durub-al-fajr/${f}`)).join();
     for (const name of ['التجوال ثلاثي الأبعاد', 'انطلق', 'مدينة متين', 'قبة الصخرة والمسجد الأقصى']) assert.ok(text.includes(name) && app.includes(name), name);
-    for (const name of ['افتح الباب', 'ركض', 'انضم للحلقة', 'الخيارات', 'وقت اليوم', 'منخفضة', 'العودة إلى تطبيق متين', 'المنظر العلوي', 'حلّق كحمامة']) {
+    for (const name of ['افتح الباب', 'قفز', 'انضم للحلقة', 'الخيارات', 'وقت اليوم', 'منخفضة', 'متوسطة', 'عالية', 'صوت المدينة', 'أصوات المشهد', 'سرعة الالتفات', 'العودة إلى مدخل المدينة', 'العودة إلى نقطة البداية', 'العودة إلى تطبيق متين', 'المنظر العلوي', 'العودة إلى الأرض', 'حلّق كحمامة', 'العودة إلى المشي']) {
       assert.ok(text.includes(name) && city.includes(name), name);
     }
+  });
+
+  test('the stick sets the speed in both scenes: no button to run', () => {
+    assert.ok(!text.includes('«ركض»'));
+    assert.match(read('public/durub-al-fajr/css/style.css'), /\.analog-stick #btn-sprint \{ display: none; \}/);
+    assert.match(read('public/durub-al-fajr/js/scenes/settings.js'), /reach: REACH,\n  pace,/);
   });
 
   test('question times, counts and points of the halaqah', () => {
