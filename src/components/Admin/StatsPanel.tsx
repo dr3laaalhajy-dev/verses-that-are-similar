@@ -5,7 +5,7 @@
  * A section that is null could not be read; one still undefined is loading.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, AlertCircle, BarChart3, CalendarCheck, Clock, Coins, FileWarning, Flag, Flame, Layers, Loader2, RefreshCw, ShieldCheck, Star, Swords, Tags, TrendingUp, Undo2, UserPlus, Users } from 'lucide-react';
+import { Activity, AlertCircle, BarChart3, CalendarCheck, Clock, Coins, FileWarning, Flag, Flame, KeyRound, Layers, Loader2, RefreshCw, ShieldCheck, Star, Swords, Tags, TrendingUp, Undo2, UserPlus, Users } from 'lucide-react';
 import { isQuranQuestion, quranDisplay, staticPlace } from '../../lib/questionReports';
 import { questionKind } from './QuestionReportsPanel';
 import { BLUE, BarRows, CARD, DaysChart, FILL_GOLD, GOLD, GREEN, Headline, INK, MUTED, Note, Numbers, RED, Section, number, percent, type Value } from './StatsCharts';
@@ -33,6 +33,7 @@ export interface AdminStats {
   }> | null;
 }
 
+type TokenCounts = Record<'no_token' | 'invalid_token' | 'identity_mismatch' | 'unlisted_action', number>;
 type Replies = { available: false } | { available: true; total: number; replied: number; averageMinutes: number | null };
 export interface AdminStatsDetails {
   active: { day: number; week: number; month: number; tokenRequired: boolean } | null;
@@ -47,6 +48,11 @@ export interface AdminStatsDetails {
   admins: number | null;
   /** Sent to the founder only. */
   activity7?: number | null;
+  /** Sent to the founder only. */
+  tokens?: {
+    mode: 'off' | 'warn' | 'enforce' | null;
+    warnings: { available: false } | { available: true; today: TokenCounts; week: TokenCounts; app: TokenCounts; unknown: boolean };
+  } | null;
   replies: { players: Replies | null; questions: Replies | null };
 }
 
@@ -109,6 +115,33 @@ function TopQuestions({ topQuestions }: Pick<AdminStats, 'topQuestions'>) {
   );
 }
 
+const TOKEN_MODES = { off: 'مغلق (off)', warn: 'مراقبة فقط (warn)', enforce: 'رفض (enforce)' };
+const TOKEN_RESULTS: Array<[keyof TokenCounts, string]> = [
+  ['no_token', 'بلا توكن'], ['invalid_token', 'توكن غير صالح'], ['identity_mismatch', 'هوية مخالفة'], ['unlisted_action', 'إجراء غير مدرج'],
+];
+
+/** Founder only: the playerTokenMode switch, and the different players its `warn` mode would refuse. */
+function PlayerTokens({ tokens }: { tokens: AdminStatsDetails['tokens'] }) {
+  const counted = (pick: (w: Extract<NonNullable<typeof tokens>['warnings'], { available: true }>) => number) =>
+    of(tokens, (t) => (t.warnings.available === true ? pick(t.warnings) : 'غير متاح'));
+  const warnings = tokens?.warnings.available === true ? tokens.warnings : null;
+  return (
+    <Section icon={KeyRound} tone={RED} title="لاعبون بلا توكن صالح" note="لاعبون مختلفون كان وضع الرفض سيمنعهم. يُحسبون في وضع المراقبة فقط" wide>
+      <Numbers items={[['وضع المفتاح الآن', of(tokens, (t) => (t.mode ? TOKEN_MODES[t.mode] : 'غير متاح'))]]} />
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+        {(['today', 'week'] as const).map((when) => (
+          <div key={when} className="space-y-2">
+            <p className={`text-xs font-bold ${INK}`}>{when === 'today' ? 'اليوم' : 'آخر 7 أيام'}</p>
+            <Numbers items={TOKEN_RESULTS.map(([key, label]) => [label, counted((w) => w[when][key])] as [string, Value])} />
+          </div>
+        ))}
+      </div>
+      {warnings && <Note>منهم من التطبيق المثبّت بلا توكن آخر 7 أيام: {number(warnings.app.no_token)}.</Note>}
+      {warnings?.unknown && <Note>وصلت أيضاً طلبات لا تحمل اسم لاعب معروف، وهي غير محسوبة هنا.</Note>}
+    </Section>
+  );
+}
+
 export function StatsView({ stats, details, tab = 'overview', isFounder = false, canEditPlayers = false, seesRoomDetails = false, sees = seesAll, token = '', onGo }: {
   stats: AdminStats;
   /** undefined: loading; null: could not be read. */
@@ -154,6 +187,7 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
   if (tab === 'players') {
     return (
       <div className={grid} data-admin-stats>
+        {isFounder && <PlayerTokens tokens={part('tokens')} />}
         {canEditPlayers && token && <StatsLostStreaks token={token} />}
         {sees('players') && <>
         <Section icon={Users} tone={GREEN} title="اللاعبون">
@@ -161,7 +195,7 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
         </Section>
         <Section icon={Activity} tone={BLUE} title="اللاعبون النشطون">
           <Numbers items={[['آخر يوم', of(active, (a) => a.day)], ['آخر 7 أيام', of(active, (a) => a.week)], ['آخر 30 يوماً', of(active, (a) => a.month)]]} />
-          {active && !active.tokenRequired && <Note>الرقم أقل من الحقيقي حالياً: يُحسب من جلسات الدخول، وتكتمل دقته بعد تفعيل REQUIRE_PLAYER_TOKEN.</Note>}
+          {active && !active.tokenRequired && <Note>الرقم أقل من الحقيقي حالياً: يُحسب من جلسات الدخول، وتكتمل دقته بعد تفعيل رفض الطلبات بلا توكن.</Note>}
         </Section>
         {newPlayersChart}
         <Section icon={Undo2} tone={BLUE} title="العودة بعد أسبوع (تقريبية)">
