@@ -152,7 +152,7 @@ const AQSA = {
     AQSA.ground = groundHeight;
     AQSA.surface = surfaceAt;
     AQSA.litDoors = nearestDoors;
-    sceneSounds(kit.audio);
+    sceneSounds(kit.audio, air.rush);
     // The engine calls this every frame of the walk.
     const birds = addBirds();
     const listen = kit.audio.update;

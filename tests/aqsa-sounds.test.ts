@@ -7,7 +7,7 @@ import { loadCityEngine } from './helpers/city-engine.ts';
 // @ts-expect-error plain browser module, no types
 import { sceneSounds, surfaceAt } from '../public/durub-al-fajr/js/scenes/aqsa.js';
 // @ts-expect-error plain browser module, no types
-import { besideTrees, gust } from '../public/durub-al-fajr/js/scenes/aqsa/sounds.js';
+import { besideTrees, gust, headwind } from '../public/durub-al-fajr/js/scenes/aqsa/sounds.js';
 // @ts-expect-error plain browser module, no types
 import { STEP_SOUNDS, stepSound } from '../public/durub-al-fajr/js/scenes/aqsa/surfaces.js';
 // @ts-expect-error plain browser module, no types
@@ -85,6 +85,7 @@ describe('the sound of each surface', () => {
 
 describe('the city\'s sound system in the scene', () => {
   let engine: any;
+  let flying = 0; // how fast the visitor flies
   before(async () => { engine = await loadCityEngine('?scene=aqsa'); });
 
   /** The engine's own class, with its small parts written down instead of played. */
@@ -99,7 +100,7 @@ describe('the city\'s sound system in the scene', () => {
       transient: () => played.push('soft'),
       tone: () => ({ frequency: {} }),
     });
-    sceneSounds(audio);
+    sceneSounds(audio, () => flying);
     return { audio, played };
   }
 
@@ -131,7 +132,7 @@ describe('the city\'s sound system in the scene', () => {
     };
     audio.noiseSource = () => node();
     audio.ambience();
-    assert.deepEqual(filters.map((f) => f.type), ['lowpass', 'lowpass']);
+    assert.deepEqual(filters.map((f) => f.type), ['lowpass', 'lowpass', 'bandpass', 'lowpass']);
     const loudest = (x: number, z: number) => {
       let most = 0;
       for (let i = 0; i < 1200; i++) {
@@ -139,13 +140,25 @@ describe('the city\'s sound system in the scene', () => {
         audio.update(0.1, { x, y: 1.6, z, yaw: 0 }, null, { id: 'street', shade: 0 });
         most = Math.max(most, gains[0].gain.value);
         assert.ok(filters.every((f) => f.frequency.value <= 520));
+        assert.equal(gains[1].gain.value, 0, 'no rush of air for one who walks');
       }
       return most;
     };
     const tree = TREES.find((t: any) => t.mapped);
     const [open, inside, beside] = [loudest(25, 40), loudest(ROCK.east, -ROCK.north), loudest(tree.east + 3, -tree.north)];
     assert.ok(open > 0.05 && open < 0.1 && inside < 0.01 && beside > open * 1.2 && beside < open * 1.6);
-    assert.equal(gains.length, 1, 'nothing else is heard');
+    assert.equal(gains.length, 2, 'nothing else is heard');
+
+    // A pigeon meets the air: louder with speed, silent again when it stops.
+    const at = (speed: number) => {
+      flying = speed;
+      audio.ctx.currentTime += 0.016;
+      audio.update(0.016, { x: 25, y: 30, z: 40, yaw: 0 }, null, { id: 'street', shade: 0 });
+      return gains[1].gain.value;
+    };
+    const [slow, fast, stopped] = [at(0.4), at(1), at(0)];
+    assert.ok(slow > 0.03 && fast > slow * 2.5 && fast < 0.4 && stopped === 0, `${slow} ${fast} ${stopped}`);
+    assert.ok(headwind(1).pitch > headwind(0.3).pitch, 'and higher');
   });
 
   it('the breeze rises and dies down slowly and never stops at once', () => {

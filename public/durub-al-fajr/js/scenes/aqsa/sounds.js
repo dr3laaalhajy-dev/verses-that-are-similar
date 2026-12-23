@@ -16,11 +16,16 @@ export const besideTrees = (x, z) => Math.max(0, 1 - Math.min(...TREES.map((tree
 /** The breeze, 0.2 to 1: it takes several seconds to rise and to die down, never twice in the same way. */
 export const gust = (time) => 0.6 + 0.22 * Math.sin(time * 0.37) + 0.18 * Math.sin(time * 0.23 + 1.3);
 
-export function sceneSounds(audio) {
+/** The air that a flying pigeon meets. speed: 0 to 1. Barely heard when slow, full when fast. */
+export const headwind = (speed) => ({ volume: 0.3 * speed ** 1.6, pitch: 260 + 620 * speed });
+
+/** rush: how fast the visitor flies, 0 to 1. */
+export function sceneSounds(audio, rush = () => 0) {
   const foot = audio.foot.bind(audio);
   audio.foot = (surface, volume) => foot(stepSound(surface), volume);
   audio._startWaterLoops = () => {};
   let air = null;
+  let flight = null;
   let next = 0;
   audio.ambience = () => {
     const { ctx } = audio;
@@ -40,6 +45,22 @@ export function sceneSounds(audio) {
     filters[1].connect(wind);
     source.start();
     air = { wind, filters };
+    // The same noise a second time, silent until one flies: its band rises with the speed.
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.connect(audio.environment);
+    const tones = ["bandpass", "lowpass"].map((type) => {
+      const filter = Object.assign(ctx.createBiquadFilter(), { type });
+      filter.frequency.value = 260;
+      filter.Q.value = 0.4;
+      return filter;
+    });
+    const stream = audio.noiseSource();
+    stream.connect(tones[0]);
+    tones[0].connect(tones[1]);
+    tones[1].connect(gain);
+    stream.start();
+    flight = { gain, tones };
   };
   audio.update = (seconds, visitor, view, place) => {
     if (!audio.ctx || audio.paused) return;
@@ -48,6 +69,14 @@ export function sceneSounds(audio) {
     const { currentTime } = audio.ctx;
     audio.hallVerb.gain.setTargetAtTime(INDOORS.has(place.id) ? 0.461 : 0.024, currentTime, 0.38);
     audio.roomVerb.gain.setTargetAtTime(place.id === "cave" ? 0.375 : 0.115, currentTime, 0.311);
+    if (flight) {
+      const { volume, pitch } = headwind(rush());
+      // Small uneven pushes, as air has; it follows the speed within a fraction of a second.
+      const push = 1 + 0.12 * Math.sin(currentTime * 2.3) + 0.08 * Math.sin(currentTime * 5.1 + 1);
+      flight.gain.gain.setTargetAtTime(volume * push, currentTime, 0.18);
+      flight.tones[0].frequency.setTargetAtTime(pitch, currentTime, 0.25);
+      flight.tones[1].frequency.setTargetAtTime(pitch * 1.8, currentTime, 0.25);
+    }
     if (!air || currentTime < next) return;
     next = currentTime + 0.2;
     // Under a roof only a trace of it is left.

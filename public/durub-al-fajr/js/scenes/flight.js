@@ -189,6 +189,12 @@ export function flight(camera, player) {
     player.camera(camera);
   }
 }
+/** How fast the pigeon goes through the air, 0 to 1; 0 on the ground and for one who walks. */
+export function rush() {
+  if (!bird || bird.landed) return 0;
+  const { vx, vz } = bird.player;
+  return clamp(Math.hypot(vx, vz, bird.climb) / FAST, 0, 1);
+}
 /** Moves the pigeon the visitor has become; returns it to be drawn, or null. */
 export function ownBird(dt) {
   if (!bird) return null;
