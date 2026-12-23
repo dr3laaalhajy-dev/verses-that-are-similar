@@ -12,7 +12,7 @@ import { supabase } from '../../services/supabase';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { fetchPlayerAvatarId } from '../../lib/playerAvatar';
 import { badgeStreak, withShownStreak, withStreakColumnsFallback } from '../../utils/streakDay';
-import { useApp } from '../../contexts/AppContext';
+import { useApp, toast } from '../../contexts/AppContext';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { BlockSheet, ReportSheet } from './PlayerSafetySheets';
 import { appConfirm } from '../../lib/appDialog';
@@ -301,6 +301,8 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           friendshipStatus: data.status || 'PENDING_SENT'
         }));
         if (onFriendshipStatusChange) onFriendshipStatusChange();
+      } else {
+        toast.error(data?.error || 'تعذر تنفيذ الطلب');
       }
     } catch (e) {
       console.error('Error sending friend request:', e);
@@ -331,6 +333,8 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           friendshipStatus: data.status || (response === 'ACCEPT' ? 'ACCEPTED' : 'NONE')
         }));
         if (onFriendshipStatusChange) onFriendshipStatusChange();
+      } else {
+        toast.error(data?.error || 'تعذر تنفيذ الطلب');
       }
     } catch (e) {
       console.error('Error responding to friend request:', e);
@@ -366,6 +370,9 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           friendshipStatus: 'NONE'
         }));
         if (onFriendshipStatusChange) onFriendshipStatusChange();
+      } else {
+        const data = await res.json().catch(() => null);
+        toast.error(data?.error || 'تعذر تنفيذ الطلب');
       }
     } catch (e) {
       console.error('Error removing friend:', e);
