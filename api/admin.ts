@@ -1144,6 +1144,11 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
     const id = Number(req.query.id);
     if (!id) return res.status(400).json({ message: 'معرف المستخدم مطلوب' });
 
+    // The founder's own player account: nobody deletes it from here. When this cannot be read, nothing is deleted.
+    const { data: founders, error: foundersErr } = await supabaseAdmin.from('admins').select('id').eq('role', 'FOUNDER').eq('player_id', id).limit(1);
+    if (foundersErr) return res.status(500).json({ message: 'فشل حذف حساب المستخدم' });
+    if (founders?.length) return res.status(403).json({ message: 'لا يمكن حذف حساب المؤسس' });
+
     const { data: targetBeforeDelete } = await supabaseAdmin
       .from('players')
       .select('id, name, username, points, cups')

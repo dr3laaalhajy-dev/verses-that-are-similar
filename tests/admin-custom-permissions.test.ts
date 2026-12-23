@@ -180,6 +180,19 @@ describe('the players: only what is ticked', () => {
     give({ users: ['block'] });
     assert.equal((await asHelper('POST', 'users', { id: 5, subAction: 'toggle-block', isBlocked: true })).statusCode, 200);
   });
+  test('nobody deletes the founder\'s player account, and nothing of it is touched', async () => {
+    give(null);
+    db.rows('challenge_progress').push({ user_id: 1 });
+    for (const [id, role] of [[20, 'CO_FOUNDER'], [10, 'FOUNDER']] as const) {
+      const r = await callAdmin('DELETE', 'users', tok(id, role), undefined, { id: '1' });
+      assert.equal(r.statusCode, 403);
+      assert.match(r.body.message, /المؤسس/);
+    }
+    assert.ok(db.rows('players').some((p) => p.id === 1));
+    assert.equal(db.rows('challenge_progress').length, 1);
+    assert.equal((await asHelper('DELETE', 'users', undefined, { id: '6' })).statusCode, 200); // another player: as before
+    assert.ok(!db.rows('players').some((p) => p.id === 6));
+  });
   test('without the section itself nothing opens, whatever is ticked', async () => {
     give({ users: ['points'] }, { canManageUsers: false });
     assert.equal((await asHelper('GET', 'users')).statusCode, 403);
