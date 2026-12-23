@@ -156,8 +156,6 @@ export const AppRouter: React.FC = () => {
           setV1RoomName={app.setV1RoomName}
           v1IsPrivate={app.v1IsPrivate}
           setV1IsPrivate={app.setV1IsPrivate}
-          showPasswordText={app.showPasswordText}
-          setShowPasswordText={app.setShowPasswordText}
           v1RoomPassword={app.v1RoomPassword}
           setV1RoomPassword={app.setV1RoomPassword}
           v1GameModes={app.v1GameModes}

@@ -1255,7 +1255,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [availableRooms, setAvailableRooms] = useState<any[]>([]);
   const [isLoadingRooms, setIsLoadingRooms] = useState<boolean>(false);
   const [isPullRefreshing, setIsPullRefreshing] = useState<boolean>(false);
-  const [showPasswordText, setShowPasswordText] = useState<boolean>(false);
   const [privateRoomModal, setPrivateRoomModal] = useState<{ isOpen: boolean; room: any | null; password: string; error?: string }>({
     isOpen: false,
     room: null,
@@ -7886,7 +7885,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isJoiningRoom, setIsJoiningRoom,
     v1RoomName, setV1RoomName,
     v1IsPrivate, setV1IsPrivate,
-    showPasswordText, setShowPasswordText,
     v1RoomPassword, setV1RoomPassword,
     v1GameModes, setV1GameModes,
     roomScopeMode, setRoomScopeMode,

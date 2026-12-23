@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Confetti from 'react-confetti';
+import { RoomPasswordInput } from '../room/RoomPassword';
 import {
   X, Quote, AlertCircle, Lock, Loader2, BookOpen, RefreshCw, Smartphone, Share2, Check, Code2, Lightbulb, Heart, Clock, ChevronLeft, Trophy
 } from 'lucide-react';
@@ -670,8 +671,7 @@ export const GlobalOverlays: React.FC = () => {
                 <label className="block text-xs font-bold text-[#1c1917] dark:text-zinc-200">
                   أدخل كلمة المرور للانضمام
                 </label>
-                <input
-                  type="password"
+                <RoomPasswordInput
                   autoFocus
                   value={app.privateRoomModal.password}
                   onChange={(e) => app.setPrivateRoomModal((prev: any) => ({ ...prev, password: e.target.value, error: undefined }))}
@@ -681,7 +681,7 @@ export const GlobalOverlays: React.FC = () => {
                     }
                   }}
                   placeholder="كلمة مرور الغرفة"
-                  className="w-full px-4 py-3 rounded-xl border border-[#e7e0cc] dark:border-zinc-700 bg-[#faf8f2] dark:bg-zinc-900 focus:bg-white dark:focus:bg-zinc-900 focus:border-[#064e3b] dark:focus:border-emerald-500 focus:outline-none text-[#1c1917] dark:text-zinc-100 font-bold text-sm text-center transition-colors"
+                  className="w-full py-3 rounded-xl border border-[#e7e0cc] dark:border-zinc-700 bg-[#faf8f2] dark:bg-zinc-900 focus:bg-white dark:focus:bg-zinc-900 focus:border-[#064e3b] dark:focus:border-emerald-500 focus:outline-none text-[#1c1917] dark:text-zinc-100 font-bold text-sm text-center transition-colors"
                 />
                 {app.privateRoomModal.error && (
                   <motion.div

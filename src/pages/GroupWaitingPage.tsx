@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Users, Lock, Globe, Loader2, Trash2, ArrowRight, LogOut,
   UserPlus, ChevronDown, ChevronUp, Check, Swords, Sparkles, Clock, X, UserX,
-  Info, Settings, BookOpen, Layers, Zap, Hash, KeyRound, Copy, Crown, Play
+  Info, Settings, BookOpen, Layers, Zap, Hash, Crown, Play
 } from 'lucide-react';
 import { HubHeader, HubBadge } from '../components/hub/HubList';
 import { View } from '../types/challenges';
@@ -18,6 +18,7 @@ import { useApp, toast } from '../contexts/AppContext';
 import { withoutBlocked } from '../lib/playerBlocks';
 import { INVITE_DND_SECONDS, dndRemaining, rememberDnd } from '../lib/inviteDnd';
 import { shouldBroadcastPresence } from '../lib/userPreferences';
+import { RoomPasswordChip } from '../components/room/RoomPassword';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
 import { appConfirm } from '../lib/appDialog';
 
@@ -755,19 +756,13 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
             </span>
           </div>
           {room?.isPrivate && room?.password && (
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard.writeText(room.password);
-                console.log('SUCCESS: تم نسخ كلمة المرور');
+            <RoomPasswordChip
+              password={room.password}
+              onCopy={() => {
+                navigator.clipboard.writeText(room.password)
+                  .then(() => toast.success('تم نسخ كلمة المرور'), () => toast.error('تعذر النسخ'));
               }}
-              title="نسخ كلمة المرور"
-              className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#fef3c7] text-[#92400e] text-xs shrink-0 cursor-pointer active:scale-95 transition-all"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              <span className="font-mono font-medium" dir="ltr">{room.password}</span>
-              <Copy className="w-3 h-3" />
-            </button>
+            />
           )}
         </div>
 
@@ -1202,8 +1197,6 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
                   setV1RoomName={app.setV1RoomName}
                   v1IsPrivate={app.v1IsPrivate}
                   setV1IsPrivate={app.setV1IsPrivate}
-                  showPasswordText={app.showPasswordText}
-                  setShowPasswordText={app.setShowPasswordText}
                   v1RoomPassword={app.v1RoomPassword}
                   setV1RoomPassword={app.setV1RoomPassword}
                   v1GameModes={app.v1GameModes}

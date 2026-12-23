@@ -27,8 +27,6 @@ export interface GroupCreatePageProps {
   setV1RoomName: (name: string) => void;
   v1IsPrivate: boolean;
   setV1IsPrivate: (isPrivate: boolean) => void;
-  showPasswordText: boolean;
-  setShowPasswordText: (show: boolean) => void;
   v1RoomPassword: string;
   setV1RoomPassword: (pwd: string) => void;
   v1GameModes: ('audio' | 'complete' | 'surah' | 'islamic' | 'who_am_i')[];
@@ -182,8 +180,6 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
   setV1RoomName,
   v1IsPrivate,
   setV1IsPrivate,
-  showPasswordText,
-  setShowPasswordText,
   v1RoomPassword,
   setV1RoomPassword,
   v1GameModes,
@@ -227,6 +223,8 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
   const { allChallenges, roomSettings: contextRoomSettings, setRoomSettings: contextSetRoomSettings } = useApp();
 
   // 1. هيكل البيانات المستقل (Modular Room Settings)
+  /** Covered again every time this opens. */
+  const [showPasswordText, setShowPasswordText] = useState(false);
   const [roomSettings, setLocalRoomSettings] = useState<ModularRoomSettings>(() => {
     const existing = initialData?.roomSettings || initialData?.room_settings || initialData?.surahFilters?.roomSettings;
     if (existing) {
