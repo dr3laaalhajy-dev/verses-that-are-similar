@@ -212,6 +212,7 @@ function reportWindow(room: Row): [string, string] {
 }
 
 const report = (r: Row, names: Map<number, Row>) => ({
+  id: String(r.id || ''),
   reason: String(r.reason || ''),
   note: r.note ? String(r.note) : null,
   status: String(r.status || ''),
@@ -235,11 +236,11 @@ async function reportsOf(room: Row, questions: Awaited<ReturnType<typeof roomQue
   const questionIds = [...new Set(questions.map((q) => q.questionId).filter((id): id is string => id !== null))];
   const [people, about] = await Promise.all([
     ids.length
-      ? readReports((roomColumn) => supabaseAdmin.from('player_reports').select(`reporter_id, reported_id, reason, note, status, created_at${roomColumn}`)
+      ? readReports((roomColumn) => supabaseAdmin.from('player_reports').select(`id, reporter_id, reported_id, reason, note, status, created_at${roomColumn}`)
           .in('reported_id', ids).gte('created_at', from).order('created_at', { ascending: true }).limit(REPORTS_LIMIT))
       : [],
     questionIds.length
-      ? readReports((roomColumn) => supabaseAdmin.from('question_reports').select(`reporter_id, question_source, question_id, reason, note, status, created_at${roomColumn}`)
+      ? readReports((roomColumn) => supabaseAdmin.from('question_reports').select(`id, reporter_id, question_source, question_id, reason, note, status, created_at${roomColumn}`)
           .in('question_id', questionIds).order('created_at', { ascending: false }).limit(REPORTS_LIMIT))
       : [],
   ]);

@@ -10,7 +10,7 @@ import { isQuranQuestion, quranDisplay, staticPlace } from '../../lib/questionRe
 import { questionKind } from './QuestionReportsPanel';
 import { BLUE, BarRows, CARD, DaysChart, FILL_GOLD, GOLD, GREEN, Headline, INK, MUTED, Note, Numbers, RED, Section, number, percent, type Value } from './StatsCharts';
 import StatsLostStreaks from './StatsLostStreaks';
-import StatsRooms, { MODE_NAMES } from './StatsRooms';
+import StatsRooms, { MODE_NAMES, type OpenFromRoom } from './StatsRooms';
 
 /** May this admin see this part of the statistics? (the 'stats' items of api/_lib/adminPermissions.ts) */
 type Sees = (item: 'players' | 'streaks' | 'rooms' | 'reports' | 'ratings' | 'balances' | 'admins') => boolean;
@@ -109,7 +109,7 @@ function TopQuestions({ topQuestions }: Pick<AdminStats, 'topQuestions'>) {
   );
 }
 
-export function StatsView({ stats, details, tab = 'overview', isFounder = false, canEditPlayers = false, seesRoomDetails = false, sees = seesAll, token = '' }: {
+export function StatsView({ stats, details, tab = 'overview', isFounder = false, canEditPlayers = false, seesRoomDetails = false, sees = seesAll, token = '', onGo }: {
   stats: AdminStats;
   /** undefined: loading; null: could not be read. */
   details?: AdminStatsDetails | null;
@@ -120,6 +120,7 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
   seesRoomDetails?: boolean;
   sees?: Sees;
   token?: string;
+  onGo?: OpenFromRoom;
 }) {
   const { players, daily, streaks, rooms, openReports, topQuestions } = stats;
   /** One challenge is open: only it is on the page. */
@@ -204,7 +205,7 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
             ]} />
           </Section>
         </div>}
-        {seesRoomDetails && token && <StatsRooms token={token} onOpenChange={setRoomOpen} />}
+        {seesRoomDetails && token && <StatsRooms token={token} onOpenChange={setRoomOpen} onGo={onGo} />}
         {!roomOpen && <div className={grid}>
           {roomsChart}
           <Section icon={Layers} tone={BLUE} title="الأكثر لعباً" note="أنواع التحديات التي بدأت، آخر 30 يوماً">
@@ -265,7 +266,7 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
   );
 }
 
-export default function StatsPanel({ token, isFounder = false, canEditPlayers = false, seesRoomDetails = false, sees = seesAll }: { token: string; isFounder?: boolean; canEditPlayers?: boolean; seesRoomDetails?: boolean; sees?: Sees }) {
+export default function StatsPanel({ token, isFounder = false, canEditPlayers = false, seesRoomDetails = false, sees = seesAll, onGo }: { token: string; isFounder?: boolean; canEditPlayers?: boolean; seesRoomDetails?: boolean; sees?: Sees; onGo?: OpenFromRoom }) {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [details, setDetails] = useState<AdminStatsDetails | null | undefined>(undefined);
   const [chosenTab, setTab] = useState<StatsTab>('overview');
@@ -351,7 +352,7 @@ export default function StatsPanel({ token, isFounder = false, canEditPlayers = 
         </div>
       )}
 
-      {stats ? <StatsView stats={stats} details={details} tab={tab} isFounder={isFounder} canEditPlayers={canEditPlayers} seesRoomDetails={seesRoomDetails} sees={sees} token={token} /> : loading && (
+      {stats ? <StatsView stats={stats} details={details} tab={tab} isFounder={isFounder} canEditPlayers={canEditPlayers} seesRoomDetails={seesRoomDetails} sees={sees} token={token} onGo={onGo} /> : loading && (
         <div className={`${CARD} py-12 flex items-center justify-center text-[#78716c]`}>
           <Loader2 className="w-5 h-5 animate-spin" />
         </div>

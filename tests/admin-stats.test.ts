@@ -240,9 +240,24 @@ describe('the tab', () => {
     assert.ok(out.includes('(جديد)') && out.includes('(جديد، تقريبي)'));
     for (const t of ['أحمد', '٣٠', 'كأس', 'انسحب', '٥ صحيحة من ١٠', 'منى', 'سورة البقرة، آية 5', 'أصاب ١ من ٢', 'غش', 'السؤال غير واضح', 'غامض', 'بلاغات في أوقات أخرى: ٣', 'ما شاء الله تبارك الله', 'لم يصل إليها اللاعبون: ٩']) assert.ok(out.includes(t), t);
   });
+  test('an opened challenge leads to each report and to the card of each question that has one', () => {
+    const report = { note: null, status: 'new', at: ago(1), by: 'سعيد', exact: true };
+    const question = { quran: false, text: 'نص', answer: '', place: '', answered: 0, correct: 0 };
+    const room: any = {
+      id: 'x', name: 'غرفة', createdAt: ago(1), state: 'finished', mode: 'MIXED', category: '', questions: 3, together: true, isPrivate: false, players: 0, creator: null, winner: null, ranking: [], reactions: [],
+      shown: [{ ...question, source: 'challenges', questionId: '5' }, { ...question, source: 'who_am_i_questions', questionId: 'u' }, { ...question, source: 'static', questionId: 'ayah:2:5' }],
+      reports: { players: [{ ...report, id: 'p1', reason: 'cheating', about: 'أحمد' }], questions: [{ here: [{ ...report, id: 'q1', reason: 'unclear' }], others: 0 }, { here: [], others: 0 }, { here: [], others: 0 }] },
+    };
+    const out = renderToStaticMarkup(React.createElement(RoomDetails, { room, onGo: () => {} }));
+    assert.equal(out.split('title="فتح البلاغ"').length - 1, 2);
+    assert.equal(out.split('data-stats-room-question-open').length - 1, 2);
+    assert.ok(out.includes('(من كود التطبيق، بلا بطاقة)'));
+    const plain = renderToStaticMarkup(React.createElement(RoomDetails, { room }));
+    assert.ok(!plain.includes('فتح البلاغ') && !plain.includes('data-stats-room-question-open'));
+  });
   test('its own tab, shown with the reports permission, apart from the users', () => {
     const dash = readFileSync(new URL('../src/components/Admin/AdminDashboard.tsx', import.meta.url), 'utf8');
-    assert.match(dash, /activeTab === 'stats' \? \(\s*canSeeSystemSection \? <StatsPanel token=\{token\} isFounder=\{isCurrentUserFounder\} canEditPlayers=\{canManageUsersTab && allows\('users', 'streak'\)\} seesRoomDetails=\{allows\('room_details', 'view'\)\} sees=\{sees\} \/> : null/);
+    assert.match(dash, /activeTab === 'stats' \? \(\s*canSeeSystemSection \? <StatsPanel token=\{token\} isFounder=\{isCurrentUserFounder\} canEditPlayers=\{canManageUsersTab && allows\('users', 'streak'\)\} seesRoomDetails=\{allows\('room_details', 'view'\)\} sees=\{sees\} onGo=\{openFromRoom\} \/> : null/);
     assert.match(dash, /activeTab === 'stats'\) && !canSeeSystemSection/);
   });
 });

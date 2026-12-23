@@ -37,7 +37,9 @@ export interface StatsRoomPlayer {
 }
 /** One player's answer to a question. text: null when nothing was chosen, missing when it was not kept. */
 export interface StatsGivenAnswer { name: string; text?: string | null; correct: boolean; away?: boolean; late?: boolean; accepted?: boolean }
-interface RoomReport { reason: string; note: string | null; status: string; at: string; by: string; exact: boolean }
+/** Leaves the statistics for one report or one question, in its own section. */
+export type OpenFromRoom = (kind: 'report' | 'question_report' | 'challenge' | 'who_am_i_question', id: string) => void;
+interface RoomReport { id?: string; reason: string; note: string | null; status: string; at: string; by: string; exact: boolean }
 export interface StatsRoomDetails extends StatsRoom {
   ranking: StatsRoomPlayer[];
   /** These three are null when they could not be read. */
@@ -63,19 +65,28 @@ const chip = 'text-[11px] px-2 py-0.5 rounded-lg font-bold whitespace-nowrap shr
 
 const Failed = () => <p className="text-xs font-bold text-[#b91c1c] dark:text-rose-400">تعذر التحميل</p>;
 
-function ReportLine({ report, reasons, about }: { report: RoomReport; reasons: Record<string, string>; about?: string }) {
-  return (
-    <div className="rounded-xl bg-[#fee2e2]/60 dark:bg-rose-500/10 px-3 py-2" data-stats-room-report>
+function ReportLine({ report, reasons, about, onOpen }: { report: RoomReport; reasons: Record<string, string>; about?: string; onOpen?: () => void }) {
+  const box = 'rounded-xl bg-[#fee2e2]/60 dark:bg-rose-500/10 px-3 py-2';
+  const inside = (
+    <>
       <p className={`text-xs leading-relaxed ${INK}`}>
         <b>{report.by}</b> {about ? <>أبلغ عن <b>{about}</b></> : 'أبلغ عن السؤال'}: {reasons[report.reason] || report.reason}
         <span className={MUTED}> ({REPORT_STATUS_LABELS[report.status] || report.status}{report.exact ? '' : '، تقريبي'})</span>
       </p>
       {report.note && <p className={`text-xs mt-0.5 break-words ${MUTED}`}>{report.note}</p>}
-    </div>
+    </>
+  );
+  if (!onOpen) return <div className={box} data-stats-room-report>{inside}</div>;
+  return (
+    <button type="button" onClick={onOpen} title="فتح البلاغ" className={`${box} w-full min-h-11 text-right flex items-center gap-2 cursor-pointer hover:bg-[#fee2e2]`} data-stats-room-report>
+      <span className="min-w-0 flex-1">{inside}</span>
+      <ChevronLeft className="w-4 h-4 shrink-0 text-[#b91c1c] dark:text-rose-400" aria-hidden="true" />
+    </button>
   );
 }
 
-function RoomReports({ room }: { room: StatsRoomDetails }) {
+function RoomReports({ room, onGo }: { room: StatsRoomDetails; onGo?: OpenFromRoom }) {
+  const open = (kind: 'report' | 'question_report', id?: string) => (onGo && id ? () => onGo(kind, id) : undefined);
   const { reports, shown: questions } = room;
   const onQuestions = reports ? reports.questions.flatMap((q, i) => q.here.map((report) => ({ report, i }))) : [];
   const guessed = reports !== null && [...reports.players, ...onQuestions.map((q) => q.report)].some((r) => !r.exact);
@@ -84,8 +95,8 @@ function RoomReports({ room }: { room: StatsRoomDetails }) {
     <Section icon={Flag} tone={RED} title={`البلاغات من هذه الغرفة${reports ? ` (${number(count)})` : ''}`}>
       {!reports ? <Failed /> : count === 0 ? <Note>لا توجد بلاغات من لاعبي هذه الغرفة</Note> : (
         <div className="space-y-2">
-          {reports.players.map((r, i) => <ReportLine key={`p${i}`} report={r} reasons={REPORT_REASON_LABELS} about={r.about} />)}
-          {onQuestions.map(({ report, i }, n) => <ReportLine key={`q${n}`} report={report} reasons={QUESTION_REPORT_REASON_LABELS} about={`السؤال ${number(i + 1)}${questions?.[i]?.place ? ` (${placeOf(questions[i])})` : ''}`} />)}
+          {reports.players.map((r, i) => <ReportLine key={`p${i}`} report={r} reasons={REPORT_REASON_LABELS} about={r.about} onOpen={open('report', r.id)} />)}
+          {onQuestions.map(({ report, i }, n) => <ReportLine key={`q${n}`} report={report} reasons={QUESTION_REPORT_REASON_LABELS} about={`السؤال ${number(i + 1)}${questions?.[i]?.place ? ` (${placeOf(questions[i])})` : ''}`} onOpen={open('question_report', report.id)} />)}
         </div>
       )}
       {guessed && <Note>«تقريبي»: بلاغ بلا رقم غرفة، من لاعب في هذه الغرفة أثناء اللعب أو خلال 3 ساعات بعده.</Note>}
@@ -117,7 +128,10 @@ export function GivenAnswers({ answers, quran }: { answers: StatsGivenAnswer[]; 
   );
 }
 
-function RoomQuestions({ room }: { room: StatsRoomDetails }) {
+/** Where a question has a card; null for one from the app's own code. */
+const cardOf = (source: string | null) => (source === 'challenges' ? 'challenge' : source === 'who_am_i_questions' ? 'who_am_i_question' : null);
+
+function RoomQuestions({ room, onGo }: { room: StatsRoomDetails; onGo?: OpenFromRoom }) {
   const [openAnswers, setOpenAnswers] = useState<number | null>(null);
   const { shown: questions, reports } = room;
   const missed = questions ? Math.max(0, room.questions - questions.length) : 0;
@@ -127,14 +141,24 @@ function RoomQuestions({ room }: { room: StatsRoomDetails }) {
         <ol className="divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
           {questions.map((q, i) => {
             const found = reports?.questions[i];
+            const card = cardOf(q.source);
+            const id = q.questionId;
+            const text = q.text ? (q.quran ? quranDisplay(q.text) : q.text) : 'نص السؤال غير محفوظ';
+            const textClass = `${q.quran ? 'quran-text text-lg leading-loose' : 'text-sm leading-relaxed'} font-bold break-words`;
             return (
               <li key={i} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0" data-stats-room-question>
                 <span className="w-6 h-6 mt-0.5 rounded-lg flex items-center justify-center shrink-0 text-[11px] font-bold tabular-nums bg-[#f3efe4] dark:bg-obsidian-850 text-[#57534e] dark:text-regalGold-200">{number(i + 1)}</span>
                 <div className="min-w-0 flex-1">
-                  <p dir="rtl" className={`${q.quran ? 'quran-text text-lg leading-loose' : 'text-sm leading-relaxed'} font-bold break-words ${INK}`}>{q.text ? (q.quran ? quranDisplay(q.text) : q.text) : 'نص السؤال غير محفوظ'}</p>
+                  {onGo && card && id ? (
+                    <button type="button" onClick={() => onGo(card, id)} title="فتح بطاقة السؤال" className="w-full min-h-9 text-right flex items-center gap-2 cursor-pointer text-[#065f46] dark:text-holyEmerald-400 hover:underline" data-stats-room-question-open>
+                      <span dir="rtl" className={`min-w-0 flex-1 ${textClass}`}>{text}</span>
+                      <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    </button>
+                  ) : <p dir="rtl" className={`${textClass} ${INK}`}>{text}</p>}
                   {q.answer && <p className={`text-xs mt-0.5 leading-loose break-words ${MUTED}`}>الجواب: <span dir="rtl" className={`font-bold ${INK} ${q.quran ? 'quran-text text-base' : ''}`}>{q.quran ? quranDisplay(q.answer) : q.answer}</span></p>}
                   <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                     {placeOf(q) && <span className={`text-[11px] ${MUTED}`}>{placeOf(q)}</span>}
+                    {q.source === 'static' && <span className={`text-[11px] ${MUTED}`}>(من كود التطبيق، بلا بطاقة)</span>}
                     {q.given && q.given.length > 0 ? (
                       <button type="button" aria-expanded={openAnswers === i} onClick={() => setOpenAnswers(openAnswers === i ? null : i)} className={`${chip} ${GREEN} min-h-8 flex items-center gap-1 cursor-pointer`} data-stats-room-answers>
                         {q.answered > 0 ? `أصاب ${number(q.correct)} من ${number(q.answered)}` : 'الإجابات'}
@@ -173,7 +197,7 @@ function RoomReactions({ reactions }: Pick<StatsRoomDetails, 'reactions'>) {
   );
 }
 
-export function RoomDetails({ room }: { room: StatsRoomDetails }) {
+export function RoomDetails({ room, onGo }: { room: StatsRoomDetails; onGo?: OpenFromRoom }) {
   const [state, tone] = STATES[room.state];
   const facts: Array<[string, string]> = [
     ...(room.creator ? [['أنشأها', room.creator] as [string, string]] : []),
@@ -229,8 +253,8 @@ export function RoomDetails({ room }: { room: StatsRoomDetails }) {
           </ol>
         )}
       </div>
-      <RoomReports room={room} />
-      <RoomQuestions room={room} />
+      <RoomReports room={room} onGo={onGo} />
+      <RoomQuestions room={room} onGo={onGo} />
       <RoomReactions reactions={room.reactions} />
     </div>
   );
@@ -262,7 +286,7 @@ export function RoomRow({ room, onOpen }: { room: StatsRoom; onOpen: () => void 
 
 const pageButton = 'w-9 h-9 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 flex items-center justify-center disabled:opacity-40 cursor-pointer disabled:cursor-default';
 
-export default function StatsRooms({ token, onOpenChange }: { token: string; onOpenChange: (open: boolean) => void }) {
+export default function StatsRooms({ token, onOpenChange, onGo }: { token: string; onOpenChange: (open: boolean) => void; onGo?: OpenFromRoom }) {
   const [page, setPage] = useState(0);
   const [all, setAll] = useState(false);
   const [list, setList] = useState<{ total: number; page: number; pages: number; rooms: StatsRoom[] } | null>(null);
@@ -311,7 +335,7 @@ export default function StatsRooms({ token, onOpenChange }: { token: string; onO
         <button type="button" onClick={() => show(null)} className={`flex items-center gap-1.5 text-[13px] font-bold min-h-9 cursor-pointer ${INK}`}>
           <ArrowRight className="w-4 h-4" />كل التحديات
         </button>
-        <RoomDetails room={open} />
+        <RoomDetails room={open} onGo={onGo} />
       </div>
     );
   }

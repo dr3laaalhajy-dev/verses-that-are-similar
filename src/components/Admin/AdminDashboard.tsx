@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Plus, Edit2, Trash2, Save, X, BookOpen,
@@ -30,6 +30,7 @@ import ReportsPanel from './ReportsPanel';
 import QuestionReportsPanel, { type AdminQuestionReport } from './QuestionReportsPanel';
 import RatingsPanel from './RatingsPanel';
 import StatsPanel from './StatsPanel';
+import type { OpenFromRoom } from './StatsRooms';
 import PlayerStreakAdmin from './PlayerStreakAdmin';
 import { NOT_ALLOWED, can, questionSection, type AdminPermissions, type PermissionSection } from '../../../api/_lib/adminPermissions';
 import AdminActivityPanel, { type AdminActivityLogItem } from './AdminActivityPanel';
@@ -38,6 +39,7 @@ import { appAlert, appConfirm } from '../../lib/appDialog';
 import {
   dispatchAdminFocusTarget,
   resolveActivityNavigationTarget,
+  type ActivityNavInput,
   scrollAndGlowAdminTarget,
 } from '../../lib/adminActivityNavigation';
 import { supabase } from '../../services/supabase';
@@ -773,6 +775,12 @@ export default function AdminDashboard({
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  /** The form is above the list: each press of an edit button brings it into view, the same question again too. */
+  const formRef = useRef<HTMLDivElement>(null);
+  const [editPresses, setEditPresses] = useState(0);
+  useEffect(() => {
+    if (editPresses) formRef.current?.scrollIntoView({ block: 'start' });
+  }, [editPresses]);
   const [loading, setLoading] = useState(true);
   const [isSavingChallenge, setIsSavingChallenge] = useState(false);
   const [isDeletingChallenge, setIsDeletingChallenge] = useState(null as number | null);
@@ -2037,6 +2045,7 @@ export default function AdminDashboard({
       number: v.number || v.verseNumber
     })) : []);
     setIsAdding(true);
+    setEditPresses((n) => n + 1);
   };
 
   /** Opens the edit screen of a reported question, with the same limits as its own tab. */
@@ -2086,7 +2095,23 @@ export default function AdminDashboard({
     };
   }, []);
 
-  const handleNavigateFromActivity = (entry: AdminActivityLogItem) => {
+  /** From an opened challenge of the statistics: to the report, or to the question's own card. */
+  const openFromRoom: OpenFromRoom = (kind, id) => {
+    const challenge = kind === 'challenge' ? challenges.find((c) => String(c.id) === id) : null;
+    if (kind === 'challenge' && !challenge) {
+      showAlert('تنبيه', loading ? 'الأسئلة قيد التحميل، حاول بعد لحظات' : 'هذا السؤال محذوف، فلا بطاقة له');
+      return;
+    }
+    const entry: ActivityNavInput = { targetType: kind, targetId: id, details: challenge ? { type: questionSection(challenge.type) } : null };
+    const target = resolveActivityNavigationTarget(entry);
+    if (target && !tabAllowed(target.tab)) {
+      showAlert('غير مسموح', `${NOT_ALLOWED}. اطلبها من المؤسس.`);
+      return;
+    }
+    handleNavigateFromActivity(entry);
+  };
+
+  const handleNavigateFromActivity = (entry: ActivityNavInput) => {
     const target = resolveActivityNavigationTarget(entry);
     if (!target) return;
 
@@ -2116,7 +2141,7 @@ export default function AdminDashboard({
     if (target.highlightSelector) {
       highlightCleanupRef.current = scrollAndGlowAdminTarget(target.highlightSelector, {
         durationMs: 2800,
-        maxWaitMs: 3200,
+        maxWaitMs: 8000, // the section loads its list first
       });
     }
   };
@@ -4130,7 +4155,7 @@ export default function AdminDashboard({
             <RatingsPanel canHandle={allows('ratings', 'handle')} token={token} onNewCount={setRatingsNewCount} />
           ) : null
         ) : activeTab === 'stats' ? (
-          canSeeSystemSection ? <StatsPanel token={token} isFounder={isCurrentUserFounder} canEditPlayers={canManageUsersTab && allows('users', 'streak')} seesRoomDetails={allows('room_details', 'view')} sees={sees} /> : null
+          canSeeSystemSection ? <StatsPanel token={token} isFounder={isCurrentUserFounder} canEditPlayers={canManageUsersTab && allows('users', 'streak')} seesRoomDetails={allows('room_details', 'view')} sees={sees} onGo={openFromRoom} /> : null
         ) : activeTab === 'activity' ? (
           canSeeActivityLogTab ? (
             <AdminActivityPanel token={token} onNavigateEntry={handleNavigateFromActivity} />
@@ -4686,10 +4711,12 @@ export default function AdminDashboard({
             <AnimatePresence>
               {isAdding && (
                 <motion.div
+                  ref={formRef}
+                  data-question-form
                   initial={{ opacity: 0, y: -12 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -12 }}
-                  className="bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 shadow-sm mb-6 overflow-hidden"
+                  className="scroll-mt-20 bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 shadow-sm mb-6 overflow-hidden"
                 >
                   <div className="px-4 sm:px-6 py-4 border-b border-[#efeae0] dark:border-regalGold-500/15 bg-[#faf8f2] dark:bg-obsidian-850 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">

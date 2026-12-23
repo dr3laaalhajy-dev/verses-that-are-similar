@@ -308,6 +308,8 @@ describe('the group challenges', () => {
     test('the reports sent by its players around the game, and the others only counted', async () => {
       const { reports } = await open();
       assert.deepEqual(reports.players.map((r: Row) => [r.by, r.about, r.reason, r.note]), [['لاعب سري 11', 'لاعب سري 12', 'cheating', 'ملاحظة']]);
+      // Its id, for the button that opens it in the reports section.
+      assert.equal(reports.players[0].id, String(tables.player_reports[0].id ?? ''));
       assert.deepEqual(reports.questions.map((q: Row) => [q.here.length, q.others]), [[1, 2], [0, 0], [0, 0]]);
     });
     test('a saved room decides, whatever the time and the sender; before SQL 25 the reports are still read', async () => {
