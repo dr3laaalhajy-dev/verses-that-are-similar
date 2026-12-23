@@ -15,9 +15,8 @@ function AppContent() {
   const router = useRouter();
 
   // Every page starts at its top. The window is what scrolls, so it would keep the place of the page
-  // before. `showScores` is the leaderboard, a page without a view of its own. Not on the first
-  // page: a reload keeps its place.
-  const page = app.showScores ? 'scores' : app.view;
+  // before. Not on the first page: a reload keeps its place.
+  const page = app.view;
   const shownPage = useRef(page);
   useLayoutEffect(() => {
     if (shownPage.current === page) return;

@@ -152,7 +152,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
               animate={{ x: 0, opacity: 1 }}
               onClick={() => {
                 app.setView('home');
-                app.setShowScores(false);
                 app.setShowSettings(false);
               }}
               className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 cursor-pointer group"
@@ -239,7 +238,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                   type="button"
                   onClick={() => {
                     app.setView('settings');
-                    app.setShowScores(false);
                   }}
                   className="flex items-center gap-2 pr-1.5 sm:pr-2 pl-1 border-r-[0.5px] border-white/20 dark:border-regalGold-500/20 mr-0.5 shrink-0 cursor-pointer group text-right"
                   title="ملفي الشخصي"
@@ -327,7 +325,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
       )}
 
       {/* Daily Ayah Section (Below Header) - Only visible on Home Page */}
-      {app.view === 'home' && !app.showScores && shouldShowDailyAyah(app.librarySettings) && <DailyAyah />}
+      {app.view === 'home' && shouldShowDailyAyah(app.librarySettings) && <DailyAyah />}
 
       {/* Login / register gate for a visitor (not shown in the admin screen) */}
       <WelcomeGate />
@@ -339,9 +337,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         </main>
       ) : (
         <PullToRefresh
-          enabled={REFRESH_PAGES.has(app.showScores ? 'scores' : app.view)}
-          keepState={app.view === 'settings' && !app.showScores}
-          onRefresh={() => Promise.all([app.handlePullToRefresh(), app.showScores && app.syncLeaderboard()])}
+          enabled={REFRESH_PAGES.has(app.view)}
+          keepState={app.view === 'settings'}
+          onRefresh={() => Promise.all([app.handlePullToRefresh(), app.view === 'scores' && app.syncLeaderboard()])}
         >
           <main className={`w-full ${isImmersive
             ? 'h-[100dvh] max-h-[100dvh] overflow-hidden p-0 m-0'
@@ -373,7 +371,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                   document.activeElement.blur();
                 }
                 router.refresh();
-                app.setShowScores(false);
                 app.setView('home');
               }}
               onClick={(e) => {
@@ -381,11 +378,10 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 e.stopPropagation();
                 router.refresh();
                 router.replace('/');
-                app.setShowScores(false);
                 app.setView('home');
               }}
               className={`flex flex-col items-center gap-0.5 py-1.5 px-2.5 sm:px-3.5 rounded-[12px] transition-colors cursor-pointer ${
-                app.view === 'home' && !app.showScores
+                app.view === 'home'
                   ? 'text-brand-gold dark:text-regalGold-300 bg-white/15 dark:bg-regalGold-500/15 border-[0.5px] border-white/20 dark:border-regalGold-500/30'
                   : 'text-white/70 dark:text-regalGold-200/60 hover:text-white dark:hover:text-regalGold-200 hover:bg-white/8 dark:hover:bg-regalGold-500/10 border-[0.5px] border-transparent'
               }`}
@@ -405,7 +401,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                   document.activeElement.blur();
                 }
                 router.refresh();
-                app.setShowScores(false);
                 app.setView('challenges');
               }}
               onClick={(e) => {
@@ -413,11 +408,10 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 e.stopPropagation();
                 router.refresh();
                 router.replace('/challenges');
-                app.setShowScores(false);
                 app.setView('challenges');
               }}
               className={`flex flex-col items-center gap-0.5 py-1.5 px-2.5 sm:px-3.5 rounded-[12px] transition-colors cursor-pointer ${
-                app.view === 'challenges' && !app.showScores
+                app.view === 'challenges'
                   ? 'text-brand-gold dark:text-regalGold-300 bg-white/15 dark:bg-regalGold-500/15 border-[0.5px] border-white/20 dark:border-regalGold-500/30'
                   : 'text-white/70 dark:text-regalGold-200/60 hover:text-white dark:hover:text-regalGold-200 hover:bg-white/8 dark:hover:bg-regalGold-500/10 border-[0.5px] border-transparent'
               }`}
@@ -437,19 +431,17 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                   document.activeElement.blur();
                 }
                 router.refresh();
-                app.setShowScores(true);
-                app.setView('home');
+                app.setView('scores');
               }}
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
                 router.refresh();
                 router.replace('/scores');
-                app.setShowScores(true);
-                app.setView('home');
+                app.setView('scores');
               }}
               className={`flex flex-col items-center gap-0.5 py-1.5 px-2.5 sm:px-3.5 rounded-[12px] transition-colors cursor-pointer ${
-                app.showScores
+                app.view === 'scores'
                   ? 'text-brand-gold dark:text-regalGold-300 bg-white/15 dark:bg-regalGold-500/15 border-[0.5px] border-white/20 dark:border-regalGold-500/30 font-bold'
                   : 'text-white/70 dark:text-regalGold-200/60 hover:text-white dark:hover:text-regalGold-200 hover:bg-white/8 dark:hover:bg-regalGold-500/10 border-[0.5px] border-transparent'
               }`}
@@ -469,7 +461,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                   document.activeElement.blur();
                 }
                 router.refresh();
-                app.setShowScores(false);
                 app.setView('library');
               }}
               onClick={(e) => {
@@ -477,11 +468,10 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 e.stopPropagation();
                 router.refresh();
                 router.replace('/library');
-                app.setShowScores(false);
                 app.setView('library');
               }}
               className={`flex flex-col items-center gap-0.5 py-1.5 px-2.5 sm:px-3.5 rounded-[12px] transition-colors cursor-pointer ${
-                !app.showScores && (app.view === 'library' || app.view === 'mushaf' || app.view === 'adhkar' || app.view === 'hadith' || app.view === 'book' || app.view === 'encyclopedia' || app.view === 'islamic_videos')
+                (app.view === 'library' || app.view === 'mushaf' || app.view === 'adhkar' || app.view === 'hadith' || app.view === 'book' || app.view === 'encyclopedia' || app.view === 'islamic_videos')
                   ? 'text-brand-gold dark:text-regalGold-300 bg-white/15 dark:bg-regalGold-500/15 border-[0.5px] border-white/20 dark:border-regalGold-500/30'
                   : 'text-white/70 dark:text-regalGold-200/60 hover:text-white dark:hover:text-regalGold-200 hover:bg-white/8 dark:hover:bg-regalGold-500/10 border-[0.5px] border-transparent'
               }`}
@@ -501,7 +491,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                   document.activeElement.blur();
                 }
                 router.refresh();
-                app.setShowScores(false);
                 app.setView('settings');
               }}
               onClick={(e) => {
@@ -509,11 +498,10 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 e.stopPropagation();
                 router.refresh();
                 router.replace('/settings');
-                app.setShowScores(false);
                 app.setView('settings');
               }}
               className={`flex flex-col items-center gap-0.5 py-1.5 px-2.5 sm:px-3.5 rounded-[12px] transition-colors cursor-pointer ${
-                app.view === 'settings' && !app.showScores
+                app.view === 'settings'
                   ? 'text-brand-gold dark:text-regalGold-300 bg-white/15 dark:bg-regalGold-500/15 border-[0.5px] border-white/20 dark:border-regalGold-500/30'
                   : 'text-white/70 dark:text-regalGold-200/60 hover:text-white dark:hover:text-regalGold-200 hover:bg-white/8 dark:hover:bg-regalGold-500/10 border-[0.5px] border-transparent'
               }`}

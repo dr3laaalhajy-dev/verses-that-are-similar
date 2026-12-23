@@ -440,7 +440,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
       const cleanPath = target.replace(/^\//, '').split('?')[0].split('#')[0];
 
       if (cleanPath === 'leaderboard' || cleanPath === 'scores') {
-        if (app.setShowScores) app.setShowScores(true);
+        if (app.setView) app.setView('scores');
         router.push(target);
         return;
       }
@@ -719,7 +719,6 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
     try {
       await app.refreshPlayerAdminStatus?.();
       setSelectedAdminInvite(null);
-      app.setShowScores?.(false);
       app.setView?.('settings');
       router.push('/settings?page=admin');
       if (typeof window !== 'undefined') {

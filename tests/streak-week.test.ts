@@ -73,5 +73,5 @@ test('the flame of each player of the leaderboard', () => {
 });
 
 test('the streak button is on the home screen only, not over the leaderboard', () => {
-  assert.match(readFileSync(new URL('../src/components/common/GlobalOverlays.tsx', import.meta.url), 'utf8'), /app\.view === 'home' && !app\.showScores && app\.streakInfo && \(\s*<StreakBadge/);
+  assert.match(readFileSync(new URL('../src/components/common/GlobalOverlays.tsx', import.meta.url), 'utf8'), /app\.view === 'home' && app\.streakInfo && \(\s*<StreakBadge/);
 });

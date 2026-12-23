@@ -125,7 +125,7 @@ export const AppRouter: React.FC = () => {
 
   return (
     <AnimatePresence mode="wait">
-      {app.showScores ? (
+      {app.view === 'scores' ? (
         <LeaderboardPage
           syncLeaderboard={app.syncLeaderboard}
           isSyncing={app.isSyncing}

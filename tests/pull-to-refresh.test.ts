@@ -108,7 +108,7 @@ describe('where', () => {
   test('the main pages, and no challenge, room, mushaf or admin screen', () => {
     assert.deepEqual([...REFRESH_PAGES].sort(), ['challenges', 'home', 'library', 'scores', 'settings']);
     for (const v of REFRESH_PAGES) assert.ok(v === 'scores' || (VALID_VIEWS as string[]).includes(v), v);
-    assert.match(read('src/components/layout/MainLayout.tsx'), /enabled=\{REFRESH_PAGES\.has\(app\.showScores \? 'scores' : app\.view\)\}/);
+    assert.match(read('src/components/layout/MainLayout.tsx'), /enabled=\{REFRESH_PAGES\.has\(app\.view\)\}/);
   });
 
   test('the page is hidden while refreshing, then built again; settings keep what is typed', () => {
@@ -116,7 +116,7 @@ describe('where', () => {
     assert.match(src, /if \(!latest\.current\.keepState\) setVersion/);
     assert.match(src, /<div key=\{version\} className="content-container animate-fade-in">\{children\}<\/div>/);
     assert.match(read('src/index.css'), /html\[data-refreshing\] :is\(main, \[data-refresh-hides\]\) \{\s*opacity: 0;/);
-    assert.match(read('src/components/layout/MainLayout.tsx'), /keepState=\{app\.view === 'settings' && !app\.showScores\}/);
+    assert.match(read('src/components/layout/MainLayout.tsx'), /keepState=\{app\.view === 'settings'\}/);
     assert.doesNotMatch(src, /location\.reload/);
   });
 

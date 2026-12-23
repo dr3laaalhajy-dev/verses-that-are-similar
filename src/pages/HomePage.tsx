@@ -520,7 +520,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         <button
           type="button"
           onClick={() => {
-            app.setShowScores(true);
+            app.setView('scores');
           }}
           className="w-full bg-white dark:bg-obsidian-900 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-3 sm:p-3.5 grid grid-cols-3 divide-x divide-x-reverse divide-[#efeae0] dark:divide-regalGold-500/15 text-right transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
           title="انقر لفتح لوحة المتصدرين وقائمة الشرف"

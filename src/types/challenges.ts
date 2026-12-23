@@ -32,6 +32,7 @@ export type View =
   | 'settings'
   | 'library'
   | 'challenges'
+  | 'scores' // the leaderboard
   | 'islamic_videos'
   | 'daily_chest_challenge'
   | 'city';
@@ -61,6 +62,7 @@ export const VALID_VIEWS: View[] = [
   'settings',
   'library',
   'challenges',
+  'scores',
   'islamic_videos',
   'daily_chest_challenge',
   'city'

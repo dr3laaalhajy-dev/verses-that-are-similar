@@ -27,7 +27,7 @@ test('the first page and the same page again do not move', () => {
 });
 
 test('the leaderboard counts as a page', () => {
-  assert.match(app, /const page = app\.showScores \? 'scores' : app\.view;/);
+  assert.match(app, /const page = app\.view;/);
 });
 
 test('it runs for the admin screen too (before the early returns)', () => {

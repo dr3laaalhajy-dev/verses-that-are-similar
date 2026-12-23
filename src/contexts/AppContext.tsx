@@ -2359,7 +2359,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [matchedIds, setMatchedIds] = useState<Set<string>>(new Set());
   const [wordStates, setWordStates] = useState<VoiceWordStates>({});
   const [score, setScore] = useState(0);
-  const [showScores, setShowScores] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [bestScores, setBestScores] = useState<Record<string, number>>({});
   const [selectedOption, setSelectedOption] = useState<any>(null);
@@ -2744,7 +2743,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       // 0. Login / Auth route
       if (path === '/login' || path === '/auth') {
-        setShowScores(false);
         setIsMushafFullscreen(false);
         setView('home', false);
         return;
@@ -2767,7 +2765,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setCurrentPage(pageNum);
         }
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setIsPageModeActive(true);
         setView('mushaf', false);
         return;
@@ -2801,7 +2798,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setSelectedAdhkarCategoryId(null);
         }
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setView('adhkar', false);
         return;
       }
@@ -2809,14 +2805,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // 2b. Friends modal route (/friends, /friends?tab=requests) and streak reminder route
       if (path === '/friends' || path?.startsWith('/friends/')) {
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setIsFriendsModalOpen(true);
         return;
       }
 
       if (path === '/streak' || params.get('streak') === '1') {
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setView('home', false);
         return;
       }
@@ -2833,7 +2827,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : '';
         const targetId = params.get('id') || params.get('occasion') || subId || null;
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setSelectedOccasionId(targetId);
         setIsOccasionsModalOpen(true);
         return;
@@ -2842,7 +2835,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // 3. Hadith route (/hadith, /library/hadith)
       if (path === '/hadith' || path.startsWith('/hadith/') || path === '/library/hadith' || path.startsWith('/library/hadith/')) {
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setSelectedHadith(null);
         setView('hadith', false);
         return;
@@ -2851,7 +2843,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // 4. Book route (/book, /library/book)
       if (path === '/book' || path.startsWith('/book/') || path === '/library/book' || path.startsWith('/library/book/')) {
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setView('book', false);
         return;
       }
@@ -2859,7 +2850,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // 5. Encyclopedia route (/encyclopedia, /library/encyclopedia)
       if (path === '/encyclopedia' || path.startsWith('/encyclopedia/') || path === '/library/encyclopedia' || path.startsWith('/library/encyclopedia/')) {
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setView('encyclopedia', false);
         return;
       }
@@ -2867,7 +2857,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // 6. Islamic Videos route (/islamic_videos, /library/islamic_videos, /library/videos)
       if (path === '/islamic_videos' || path.startsWith('/islamic_videos/') || path === '/library/islamic_videos' || path.startsWith('/library/islamic_videos/') || path === '/library/videos') {
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setView('islamic_videos', false);
         return;
       }
@@ -2879,7 +2868,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           sessionStorage.setItem('current_app_view', 'home');
           setSelectedAdhkarCategoryId(null);
           setIsMushafFullscreen(false);
-          setShowScores(false);
           setView('home', false);
           return;
         }
@@ -2887,7 +2875,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const savedView = sessionStorage.getItem('current_app_view');
         setSelectedAdhkarCategoryId(null);
         setIsMushafFullscreen(false);
-        setShowScores(false);
         if (savedView && VALID_VIEWS.includes(savedView as View) && savedView !== 'home') {
           setView(savedView as View, false);
         } else {
@@ -2907,41 +2894,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (cleanPath === 'challenge/results' || cleanPath.startsWith('challenge/results')) {
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setView('group_game', false);
         return;
       }
 
       if (rootSegment === 'leaderboard' || rootSegment === 'scores') {
         setIsMushafFullscreen(false);
-        setShowScores(true);
+        setView('scores', false);
         return;
       }
 
       if (rootSegment === 'challenges') {
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setView('challenges', false);
         return;
       }
 
       if (rootSegment === 'library') {
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setView('library', false);
         return;
       }
 
       if (rootSegment === 'settings') {
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setView('settings', false);
         return;
       }
 
       if (rootSegment === 'daily-chest-challenge' || rootSegment === 'chest-challenge') {
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setView('daily_chest_challenge', false);
         return;
       }
@@ -2949,7 +2931,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (rootSegment === 'room') {
         if (hideGroupChallengeRef.current) {
           setIsMushafFullscreen(false);
-          setShowScores(false);
           setView('challenges', false);
           return;
         }
@@ -2958,14 +2939,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // after login for a visitor.
           saveRoomCodeFromLocation();
           setIsMushafFullscreen(false);
-          setShowScores(false);
           joinPendingRoom();
           return;
         }
         const targetRoomId = (cleanPath || '').split('/')[1] || params.get('roomId') || params.get('room') || params.get('code');
         if (targetRoomId) {
           setIsMushafFullscreen(false);
-          setShowScores(false);
           handleJoinV1(targetRoomId);
         }
         return;
@@ -2973,14 +2952,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (rootSegment === 'admin') {
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setView('admin', false);
         return;
       }
 
       if (VALID_VIEWS.includes(rootSegment as View)) {
         setIsMushafFullscreen(false);
-        setShowScores(false);
         setView(rootSegment as View, false);
       }
     };
@@ -6038,7 +6015,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Effect to lock body scroll when modal is open
   useEffect(() => {
-    if (selectedHadith || isSettingsOpen || showScores) {
+    if (selectedHadith || isSettingsOpen) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = 'unset';
@@ -6046,7 +6023,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => {
       document.body.style.overflow = 'unset';
     };
-  }, [selectedHadith, isSettingsOpen, showScores]);
+  }, [selectedHadith, isSettingsOpen]);
 
   const [showTafsirModal, setShowTafsirModal] = useState(false);
   const [tafsirData, setTafsirData] = useState('جاري تحميل التفسير من الخادم...');
@@ -6670,7 +6647,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     setView('home');
-    setShowScores(false);
     resetTranscript();
     stopListening();
     if (allChallenges.length > 0) {
@@ -6680,7 +6656,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const confirmExitToHome = () => {
     setView('home');
-    setShowScores(false);
     resetTranscript();
     stopListening();
     setIncompleteChallenge(null);
@@ -7312,7 +7287,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Sync leaderboard immediately when opened or when window gains focus (Zero periodic polling on server)
   useEffect(() => {
-    if (showScores) {
+    if (view === 'scores') {
       syncLeaderboard();
       const onFocus = () => syncLeaderboard();
       const onVisibility = () => {
@@ -7325,7 +7300,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         document.removeEventListener('visibilitychange', onVisibility);
       };
     }
-  }, [showScores, syncLeaderboard]);
+  }, [view, syncLeaderboard]);
 
   // Realtime Leaderboard updates: listen for admin score adjustments and update leaderboard instantly without full page refresh
   useEffect(() => {
@@ -7796,7 +7771,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     avatarId, savePlayerAvatar,
     // Navigation & Views
     view, setView,
-    showScores, setShowScores,
     showSettings, setShowSettings,
 
     // Challenges & Quiz
