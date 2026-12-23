@@ -11,7 +11,7 @@ import { sendRoomAnswer } from '../src/lib/roomUi.ts';
 
 type Row = Record<string, any>;
 const clone = (x: any) => JSON.parse(JSON.stringify(x));
-class Db { tables: Record<string, Row[]> = {}; rows(t: string) { return (this.tables[t] ||= []); } from(t: string) { return new Q(this, t); } }
+class Db { noTable = ''; tables: Record<string, Row[]> = {}; rows(t: string) { return (this.tables[t] ||= []); } from(t: string) { return new Q(this, t); } }
 class Q {
   f: ((r: Row) => boolean)[] = []; op = 'select'; p: any;
   constructor(private db: Db, private t: string) {}
@@ -22,7 +22,14 @@ class Q {
   in(c: string, vs: any[]) { const s = (vs || []).map(String); this.f.push((r) => s.includes(String(r[c]))); return this; }
   match() { return this; } ilike() { return this; } limit() { return this; } order() { return this; } or() { return this; } neq() { return this; }
   update(p: any) { this.op = 'update'; this.p = p; return this; }
-  async run() { const m = this.db.rows(this.t).filter((r) => this.f.every((f) => f(r))); if (this.op === 'update') m.forEach((r) => Object.assign(r, clone(this.p))); return { data: clone(m), error: null }; }
+  insert(p: any) { this.op = 'insert'; this.p = p; return this; }
+  async run() {
+    if (this.op === 'insert') {
+      if (this.db.noTable === this.t) return { data: null, error: { code: 'PGRST205' } };
+      this.db.rows(this.t).push(clone(this.p));
+      return { data: null, error: null };
+    }
+    const m = this.db.rows(this.t).filter((r) => this.f.every((f) => f(r))); if (this.op === 'update') m.forEach((r) => Object.assign(r, clone(this.p))); return { data: clone(m), error: null }; }
   async maybeSingle() { const r = await this.run(); return { data: r.data[0] ?? null, error: null }; }
   async single() { return this.maybeSingle(); }
   then(a: any, b: any) { return this.run().then(a, b); }
@@ -135,5 +142,46 @@ describe('409 and 503: the app re-syncs quietly; no verdict is applied', () => {
       resync: () => { throw new Error('no resync expected'); },
     });
     assert.deepEqual(serverAnswerVerdict(got, 'P1', 'p1', 0), { isCorrect: true, pointsEarned: 1 });
+  });
+});
+
+describe('what was answered is kept for the founder (room_answers)', () => {
+  const kept = () => db.rows('room_answers').map((a) => [a.player_id, a.question_index, a.answer_text, a.was_correct, a.points, a.away, a.late]);
+
+  test('the words chosen or typed, and the verdict; a skip has no words; an old app that sends no answer keeps nothing', async () => {
+    seed('ASYNC', 1, [ISLAMIC, SURAH, VERSE, ISLAMIC]);
+    await call(body(1, 0, choiceAnswer({ text: 'عمر بن الخطاب' })));
+    await call(body(1, 1, surahAnswer(['سورة البقره', ''], 'النساء')));
+    await call(body(1, 2, null));
+    const { answer: _none, ...old } = body(1, 3, null);
+    await call({ ...old, isCorrect: true });
+    assert.deepEqual(kept(), [
+      [1, 0, 'عمر بن الخطاب', false, 0, false, false], [1, 1, 'سورة البقره، النساء', true, 1, false, false], [1, 2, null, false, 0, false, false],
+    ]);
+  });
+
+  test('right but away: no points, and it says why; an answer sent twice is kept once', async () => {
+    seed('SYNC', 2, [ISLAMIC, VERSE]);
+    const away = { ...body(1, 0, choiceAnswer({ text: 'أبو بكر الصديق' })), awayFlag: true };
+    await call(away);
+    await call(away);
+    assert.deepEqual(kept(), [[1, 0, 'أبو بكر الصديق', true, 0, true, false]]);
+  });
+
+  test('after the time is over: refused as before, and kept as late', async () => {
+    seed('SYNC', 2, [ISLAMIC, VERSE]);
+    Object.assign(room(), { timePerQuestion: 10, questionStartTime: Date.now() - 60_000 });
+    const r = await call(body(1, 0, choiceAnswer({ text: 'أبو بكر الصديق' })));
+    assert.deepEqual([r.statusCode, r.body.reason], [409, 'TIME_UP']);
+    assert.deepEqual(kept(), [[1, 0, 'أبو بكر الصديق', true, 0, false, true]]);
+  });
+
+  test('no player is sent another\'s words, and without the table the answer still counts', async () => {
+    seed('ASYNC', 2, [ISLAMIC]);
+    db.noTable = 'room_answers';
+    const r = await call(body(1, 0, choiceAnswer({ text: 'أبو بكر الصديق' })));
+    assert.equal(r.statusCode, 200);
+    assert.equal(room().playersProgress['1'].score, 1);
+    assert.doesNotMatch(JSON.stringify([r.body.currentAnswers, r.body.playersProgress, room().currentAnswers]), /أبو بكر|answer_text/);
   });
 });

@@ -287,6 +287,24 @@ describe('the group challenges', () => {
         ['نص أول', 'static', 'ayah:2:5', 'سورة البقرة، آية 1', 2, 2], ['نص ثانٍ', 'challenges', '7', 'سورة النساء، آية 3', 1, 2], ['نص ثالث', null, null, 'سورة النحل', 0, 0],
       ]);
     });
+    test('what each player answered: their words when kept, else right or wrong only', async () => {
+      const kept = (question_index: number, player_id: number, answer_text: string | null, more: Row = {}) => ({ room_id: uuid(1), question_index, player_id, answer_text, was_correct: false, away: false, late: false, ...more });
+      tables.room_answers = [kept(0, 12, 'جواب', { was_correct: true }), kept(1, 11, 'خيار', { was_correct: true, away: true }), kept(1, 12, null), { ...kept(0, 11, 'غرفة أخرى'), room_id: uuid(2) }];
+      const { shown } = await open();
+      assert.deepEqual(shown[0].given, [
+        { name: 'لاعب سري 12', text: 'جواب', correct: true, away: false, late: false },
+        { name: 'لاعب سري 11', correct: true, away: false },
+      ]);
+      assert.deepEqual(shown[1].given.map((g: Row) => [g.text, g.correct, g.away]), [[null, false, false], ['خيار', true, true]]);
+      assert.deepEqual(shown[2].given, []);
+    });
+    test('before SQL 27 the questions are still shown; each on their own time: the room keeps the verdicts', async () => {
+      failing = { room_answers: '42P01' };
+      Object.assign(tables.rooms[0], { transitionMode: 'ASYNC', currentAnswers: { 0: { 11: { isCorrect: true }, 12: { isCorrect: false, away: true, wasCorrect: true } } } });
+      for (const id of [11, 12, 13]) delete tables.rooms[0].playersProgress[id].roundHistory;
+      const { shown } = await open();
+      assert.deepEqual([shown[0].correct, shown[0].answered, shown[0].given.map((g: Row) => [g.name, g.correct, g.away])], [1, 2, [['لاعب سري 12', true, true], ['لاعب سري 11', true, false]]]);
+    });
     test('the reports sent by its players around the game, and the others only counted', async () => {
       const { reports } = await open();
       assert.deepEqual(reports.players.map((r: Row) => [r.by, r.about, r.reason, r.note]), [['لاعب سري 11', 'لاعب سري 12', 'cheating', 'ملاحظة']]);
@@ -311,8 +329,10 @@ describe('the group challenges', () => {
     test('"من أنا؟": the rounds that were played', async () => {
       tables.who_am_i_rounds = [{ id: 'r1', room_id: uuid(3), question_id: 'q1', round_no: 1 }];
       tables.who_am_i_questions = [{ id: 'q1', category: 'الصحابة', hint_1: 'تلميح', answer: 'اسم' }];
-      tables.who_am_i_answers = [{ room_id: uuid(3), round_id: 'r1', user_id: 'secret12', is_correct: true, points: 2 }, { room_id: uuid(3), round_id: 'r1', user_id: 'secret11', is_correct: false, points: 0 }];
-      assert.deepEqual((await open(3)).shown.map((q: Row) => [q.text, q.answer, q.correct, q.answered]), [['تلميح', 'اسم', 1, 2]]);
+      tables.who_am_i_answers = [{ room_id: uuid(3), round_id: 'r1', user_id: 'secret12', is_correct: true, points: 2, answer_text: 'اسمه', overridden: true }, { room_id: uuid(3), round_id: 'r1', user_id: 'secret11', is_correct: false, points: 0, answer_text: 'غيره' }];
+      const { shown } = await open(3);
+      assert.deepEqual(shown.map((q: Row) => [q.text, q.answer, q.correct, q.answered]), [['تلميح', 'اسم', 1, 2]]);
+      assert.deepEqual(shown[0].given.map((g: Row) => [g.name, g.text, g.correct, g.accepted]), [['لاعب سري 12', 'اسمه', true, true], ['لاعب سري 11', 'غيره', false, false]]);
     });
     test('one of them cannot be read: null, and the players are still there', async () => {
       failing = { question_reports: '42P01', reactions: '42P01' };

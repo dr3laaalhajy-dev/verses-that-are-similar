@@ -4,7 +4,7 @@
  * For the founder only: players are named here (the server refuses anyone else; api/_lib/adminStatsRooms.ts).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, Crown, Flag, ListChecks, Lock, Loader2, MessageCircle, Swords, Trophy, Users } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Crown, Flag, ListChecks, Lock, Loader2, MessageCircle, Swords, Trophy, Users } from 'lucide-react';
 import { QUESTION_REPORT_REASON_LABELS, quranDisplay, staticPlace } from '../../lib/questionReports';
 import { REPORT_REASON_LABELS, REPORT_STATUS_LABELS } from './ReportsPanel';
 import { CARD, GOLD, GREEN, INK, MUTED, Note, RED, BLUE, Section, number } from './StatsCharts';
@@ -35,12 +35,14 @@ export interface StatsRoomPlayer {
   cup: boolean;
   left: boolean;
 }
+/** One player's answer to a question. text: null when nothing was chosen, missing when it was not kept. */
+export interface StatsGivenAnswer { name: string; text?: string | null; correct: boolean; away?: boolean; late?: boolean; accepted?: boolean }
 interface RoomReport { reason: string; note: string | null; status: string; at: string; by: string; exact: boolean }
 export interface StatsRoomDetails extends StatsRoom {
   ranking: StatsRoomPlayer[];
   /** These three are null when they could not be read. */
   /** The questions the players were shown. */
-  shown: Array<{ source: string | null; questionId: string | null; quran: boolean; text: string; answer: string; place: string; answered: number; correct: number }> | null;
+  shown: Array<{ source: string | null; questionId: string | null; quran: boolean; text: string; answer: string; place: string; answered: number; correct: number; given?: StatsGivenAnswer[] }> | null;
   reports: { players: Array<RoomReport & { about: string }>; questions: Array<{ here: RoomReport[]; others: number }> } | null;
   reactions: Array<{ type: string; emoji: string; name: string; at: string }> | null;
 }
@@ -93,7 +95,30 @@ function RoomReports({ room }: { room: StatsRoomDetails }) {
 
 const placeOf = (q: NonNullable<StatsRoomDetails['shown']>[number]) => (q.source === 'static' && q.questionId && staticPlace(q.questionId)) || q.place;
 
+/** What each player answered, and why a right answer may have given nothing. */
+export function GivenAnswers({ answers, quran }: { answers: StatsGivenAnswer[]; quran: boolean }) {
+  return (
+    <ul className="mt-2 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 px-3 divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
+      {answers.map((a, i) => (
+        <li key={i} className="py-2.5" data-stats-room-answer>
+          <p className="flex items-center justify-between gap-2">
+            <b className={`text-xs truncate ${INK}`}>{a.name}</b>
+            {a.text !== null && <span className={`${chip} ${a.correct ? GREEN : RED}`}>{a.correct ? 'إجابة صحيحة' : 'إجابة خاطئة'}</span>}
+          </p>
+          <p dir="rtl" className={`text-xs mt-0.5 leading-loose break-words ${a.text ? `font-bold select-text ${INK} ${quran ? 'quran-text text-base' : ''}` : MUTED}`}>
+            {a.text ? (quran ? quranDisplay(a.text) : a.text) : a.text === null ? 'لم يختر إجابة' : 'نص الإجابة غير محفوظ'}
+          </p>
+          {a.late && <p className="text-[11px] font-bold text-[#b45309] dark:text-amber-300">وصلت بعد انتهاء السؤال، فلم تُحسب</p>}
+          {a.away && !a.late && <p className="text-[11px] font-bold text-[#b45309] dark:text-amber-300">كان خارج الشاشة أثناء السؤال، فلم تُحسب</p>}
+          {a.accepted && <p className={`text-[11px] ${MUTED}`}>قبلها المضيف يدوياً</p>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function RoomQuestions({ room }: { room: StatsRoomDetails }) {
+  const [openAnswers, setOpenAnswers] = useState<number | null>(null);
   const { shown: questions, reports } = room;
   const missed = questions ? Math.max(0, room.questions - questions.length) : 0;
   return (
@@ -110,10 +135,16 @@ function RoomQuestions({ room }: { room: StatsRoomDetails }) {
                   {q.answer && <p className={`text-xs mt-0.5 leading-loose break-words ${MUTED}`}>الجواب: <span dir="rtl" className={`font-bold ${INK} ${q.quran ? 'quran-text text-base' : ''}`}>{q.quran ? quranDisplay(q.answer) : q.answer}</span></p>}
                   <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                     {placeOf(q) && <span className={`text-[11px] ${MUTED}`}>{placeOf(q)}</span>}
-                    {q.answered > 0 && <span className={`${chip} ${GREEN}`}>أصاب {number(q.correct)} من {number(q.answered)}</span>}
+                    {q.given && q.given.length > 0 ? (
+                      <button type="button" aria-expanded={openAnswers === i} onClick={() => setOpenAnswers(openAnswers === i ? null : i)} className={`${chip} ${GREEN} min-h-8 flex items-center gap-1 cursor-pointer`} data-stats-room-answers>
+                        {q.answered > 0 ? `أصاب ${number(q.correct)} من ${number(q.answered)}` : 'الإجابات'}
+                        <ChevronDown className={`w-3.5 h-3.5 transition-transform ${openAnswers === i ? 'rotate-180' : ''}`} aria-hidden="true" />
+                      </button>
+                    ) : q.answered > 0 && <span className={`${chip} ${GREEN}`}>أصاب {number(q.correct)} من {number(q.answered)}</span>}
                     {found && found.here.length > 0 && <span className={`${chip} ${RED} flex items-center gap-1`}><Flag className="w-3 h-3" />بلاغ من الغرفة: {number(found.here.length)}</span>}
                     {found && found.others > 0 && <span className={`${chip} ${GOLD} flex items-center gap-1`}><Flag className="w-3 h-3" />بلاغات في أوقات أخرى: {number(found.others)}</span>}
                   </div>
+                  {openAnswers === i && q.given && <GivenAnswers answers={q.given} quran={q.quran} />}
                 </div>
               </li>
             );

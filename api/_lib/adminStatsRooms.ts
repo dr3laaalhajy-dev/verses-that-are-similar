@@ -7,7 +7,8 @@
  * A report sent from a room's results keeps the room (reportRoom.ts). One without it (an older one)
  * counts as this room's when its sender played here and sent it between the room's creation and
  * REPORT_WINDOW_MS after the last answer.
- * A room's code and password, and what each player answered, are never sent.
+ * With each question, what every player answered (room_answers, SQL 27); in older rooms only right or wrong.
+ * A room's code and password are never sent.
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
@@ -85,7 +86,7 @@ async function readWith(rooms: Row[]) {
   const who = rooms.filter(isWhoAmIRoom).map((r) => String(r.id));
   const [rows, answers] = await Promise.all([
     ids.length ? supabaseAdmin.from('players').select('id, name, username').in('id', ids) : { data: [], error: null },
-    who.length ? supabaseAdmin.from('who_am_i_answers').select('room_id, round_id, user_id, is_correct, points').in('room_id', who) : { data: [], error: null },
+    who.length ? supabaseAdmin.from('who_am_i_answers').select('room_id, round_id, user_id, is_correct, points, answer_text, overridden').in('room_id', who) : { data: [], error: null },
   ]);
   if (rows.error || answers.error) throw new Error('players');
   return { players: new Map((rows.data || []).map((p: Row) => [Number(p.id), p])), answers: (answers.data || []) as Row[] };
@@ -110,8 +111,30 @@ const summary = (room: Row, players: ReturnType<typeof roomPlayers>, rows: Map<n
   };
 };
 
-/** What the players were shown, in order, with how many of them were right. */
-export async function roomQuestions(room: Row, answers: Row[]) {
+/** One player's answer to one question. */
+export interface GivenAnswer {
+  name: string;
+  /** Their own words; null: nothing chosen; undefined: not kept (an older room). */
+  text?: string | null;
+  correct: boolean;
+  away?: boolean;
+  late?: boolean;
+  /** "من أنا؟": the host accepted it. */
+  accepted?: boolean;
+}
+
+const ANSWERS_LIMIT = 1000;
+
+/** The kept answers of a room; none before SQL 27. */
+async function keptAnswers(room: Row): Promise<Row[]> {
+  const { data, error } = await supabaseAdmin.from('room_answers').select('question_index, player_id, answer_text, was_correct, away, late')
+    .eq('room_id', String(room.id)).order('question_index', { ascending: true }).order('player_id', { ascending: true }).limit(ANSWERS_LIMIT);
+  if (error && !['42P01', 'PGRST205'].includes(String(error.code || ''))) throw new Error('answers');
+  return data || [];
+}
+
+/** What the players were shown, in order, with how many of them were right and what each one answered. */
+export async function roomQuestions(room: Row, answers: Row[], players: ReturnType<typeof roomPlayers> = []) {
   const saved: any[] = Array.isArray(room.challengeIds) ? room.challengeIds : [];
   if (isWhoAmIRoom(room)) {
     const { data: rounds, error } = await supabaseAdmin.from('who_am_i_rounds').select('id, question_id, round_no').eq('room_id', String(room.id)).order('round_no', { ascending: true });
@@ -127,17 +150,36 @@ export async function roomQuestions(room: Row, answers: Row[]) {
         source: 'who_am_i_questions' as QuestionSource | null, questionId: String(r.question_id) as string | null, quran: false,
         text: cleanLine(q?.hint_1, QUESTION_TEXT_MAX) || '', answer: cleanLine(q?.answer, QUESTION_TEXT_MAX) || '', place: String(q?.category || ''),
         answered: given.length, correct: given.filter((a) => a.is_correct).length,
+        given: players.flatMap((p): GivenAnswer[] => {
+          const own = given.find((a) => same(a.user_id, p.username) || same(a.user_id, p.name) || String(a.user_id) === String(p.id));
+          return own ? [{ name: p.name, text: cleanLine(own.answer_text, QUESTION_TEXT_MAX) || null, correct: Boolean(own.is_correct), accepted: Boolean(own.overridden && own.is_correct) }] : [];
+        }),
       };
     });
   }
   if (!(Number(room.questionStartTime) > 0)) return [];
-  const histories = Object.entries(room.playersProgress || {})
+  const together = room.transitionMode !== 'ASYNC';
+  const byPlayer = new Map(Object.entries(room.playersProgress || {})
     .filter(([key]) => /^\d+$/.test(key))
-    .map(([, p]: [string, any]) => (Array.isArray(p?.roundHistory) ? (p.roundHistory as Row[]) : []));
+    .map(([key, p]: [string, any]) => [Number(key), Array.isArray(p?.roundHistory) ? (p.roundHistory as Row[]) : []]));
+  const histories = [...byPlayer.values()];
+  const kept = await keptAnswers(room);
   const longest = Math.max(0, ...histories.map((h) => h.length));
   // Together, whoever has fewer rounds joined late or left: their first round is not the first question.
   const whole = histories.filter((h) => h.length > 0 && (room.transitionMode === 'ASYNC' || h.length === longest));
   const shown = saved.slice(0, Math.max(longest, Number(room.currentQuestionIndex) || 0) + 1);
+  /** What is known of this player's answer to question i. */
+  const answerOf = (p: { id: number; name: string }, i: number): GivenAnswer[] => {
+    const own = kept.find((a) => Number(a.question_index) === i && Number(a.player_id) === p.id);
+    if (own) return [{ name: p.name, text: own.answer_text ?? null, correct: Boolean(own.was_correct), away: Boolean(own.away), late: Boolean(own.late) }];
+    const history = byPlayer.get(p.id) || [];
+    // Everyone on their own: the room itself keeps right or wrong.
+    const verdict = together ? (history.length === longest ? history[i] : undefined) : room.currentAnswers?.[String(i)]?.[String(p.id)];
+    if (!verdict) return [];
+    // Whoever did not answer in time was given a wrong answer without points of its own.
+    const none = together && !verdict.isCorrect && verdict.basePoints === undefined;
+    return [{ name: p.name, ...(none ? { text: null } : {}), correct: Boolean(verdict.wasCorrect ?? verdict.isCorrect), away: Boolean(verdict.away) }];
+  };
   const bare = shown.filter((q) => typeof q !== 'object').map(Number).filter((id) => id > 0);
   const { data, error } = bare.length ? await supabaseAdmin.from('challenges').select('id, keyword, type, verses, surah, category, correctText').in('id', bare) : { data: [], error: null };
   if (error) throw new Error('questions');
@@ -145,7 +187,8 @@ export async function roomQuestions(room: Row, answers: Row[]) {
   return shown.map((entry, i) => {
     const q: any = entry && typeof entry === 'object' ? entry : byId.get(Number(entry)) || { id: entry };
     const found = identifyQuestion(q);
-    const given = whole.map((h) => h[i]).filter(Boolean);
+    const given = players.flatMap((p) => answerOf(p, i));
+    const counted = together ? whole.map((h) => h[i]).filter(Boolean) : given.map((g) => ({ isCorrect: g.correct && !g.away }));
     return {
       source: (found?.source ?? null) as QuestionSource | null,
       questionId: found?.questionId ?? null,
@@ -154,8 +197,9 @@ export async function roomQuestions(room: Row, answers: Row[]) {
       answer: cleanLine(answerText(q), QUESTION_TEXT_MAX) || '',
       // Without a key, a generated question has no real ayah number.
       place: found ? questionPlace(q) : questionPlace(q).replace(/، آية \d+$/, ''),
-      answered: given.length,
-      correct: given.filter((r) => r.isCorrect).length,
+      answered: counted.length,
+      correct: counted.filter((r) => r.isCorrect).length,
+      given,
     };
   });
 }
@@ -255,13 +299,13 @@ export async function handleAdminStatsRoom(req: VercelRequest, res: VercelRespon
   const id = String(req.query.id || '');
   if (!UUID.test(id)) return res.status(400).json({ message: 'رقم التحدي غير صحيح' });
   try {
-    const { data: room, error } = await supabaseAdmin.from('rooms').select(`${COLUMNS}, challengeIds`).eq('id', id).maybeSingle();
+    const { data: room, error } = await supabaseAdmin.from('rooms').select(`${COLUMNS}, challengeIds, currentAnswers`).eq('id', id).maybeSingle();
     if (error) throw new Error('room');
     if (!room) return res.status(404).json({ message: 'هذا التحدي غير موجود' });
     const { players, answers } = await readWith([room]);
     const list = roomPlayers(room, players, answers);
     // Each of these three may fail alone (null): the players are still shown.
-    const questions = await section('room questions', () => roomQuestions(room, answers));
+    const questions = await section('room questions', () => roomQuestions(room, answers, list));
     const [reports, reactions] = await Promise.all([
       section('room reports', () => reportsOf(room, questions || [], players)),
       section('room reactions', () => reactionsOf(room, players)),

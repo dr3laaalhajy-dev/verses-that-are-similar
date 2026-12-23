@@ -9,6 +9,7 @@ import { selectWithStreakColumns } from './_lib/playerStreak.js'
 import { attachAvatarIds } from './_lib/playerAvatar.js'
 import { isValidAvatarId } from './_lib/avatars.js'
 import { scoreAnswer, answerFormatLogLine, roomAudioCap } from './_lib/answerJudge.js'
+import { keepAnswer } from './_lib/roomAnswers.js'
 import { isBlockedBetween, MSG as BLOCK_MSG } from './_lib/playerSafety.js'
 import { readHideGroupChallenge } from './_lib/groupChallengeVisibility.js'
 import { AUDIO_HIDDEN, includesAudio, isAudioType, readHideAudioChallenge } from './_lib/audioChallengeVisibility.js'
@@ -1755,6 +1756,9 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
     const formatLine = answerFormatLogLine(scored.format, scored.kind) // once every 50 answers
     if (formatLine) console.info(formatLine)
     const away = req.body?.awayFlag === true
+    // For the founder's review only; it is written beside the rest and never fails the answer.
+    const keep = (late: boolean) => keepAnswer(req.body, { roomId: String(room.id), questionIndex: qIndex, playerId: player.id, wasCorrect: scored.wasCorrect, points: scored.pointsEarned, away, late })
+    let kept: Promise<void> | null = null
     const clientTs = Number(timestamp)
     const makeRecord = (now: number) => ({
       playerId: player.id,
@@ -1844,6 +1848,7 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
 
       if (!saved) return res.status(503).json({ message: 'Room busy, try again' })
       if (outcome === 'order') return refuse('OUT_OF_ORDER')
+      if (outcome === 'ok') kept = keep(false)
       if (outcome === 'ok' && finishedNow) {
         await applyRoomTrophies(null, saved.room, saved.progress, leaderboard)
       }
@@ -1877,12 +1882,14 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
       }, () => ({ currentAnswers: nextAnswers }))
 
       if (!saved) return res.status(503).json({ message: 'Room busy, try again' })
+      if ((outcome === 'in_reveal' || outcome === 'timeup') && qIndex === (saved.room.currentQuestionIndex ?? 0) && saved.progress[pIdStr]) await keep(true)
       // A late answer is refused explicitly so the app re-syncs to the room's real question.
       if (outcome === 'in_reveal') return refuse('STALE_QUESTION', 'IN_REVEAL')
       if (outcome === 'stale') return refuse('STALE_QUESTION')
       if (outcome === 'timeup') return refuse('STALE_QUESTION', 'TIME_UP')
 
       if (outcome === 'ok') {
+        kept = keep(false)
         const currentAnswers = nextAnswers
         const playersProgress = saved.progress
         const hideVerdicts = usesRoundReveal(saved.room)
@@ -1938,7 +1945,7 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
       }
     }
 
-    const fullRoom = await getFullRoom(roomId as string, player.id)
+    const [fullRoom] = await Promise.all([getFullRoom(roomId as string, player.id), kept])
     return res.status(200).json(fullRoom)
   } catch (error: any) {
     console.error('Error in handleSubmitAnswer:', error)
