@@ -1,4 +1,8 @@
 /** The daily "done" screen: this week's days (Saturday to Friday, Makkah like the streak) and the ring. */
+import { effectiveStreak, normalizeStreakDay } from '../../api/_lib/streakDay';
+
+export { daysLabel } from '../../api/_lib/streakDay';
+
 const DAY_MS = 86_400_000;
 const NAMES = ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'];
 
@@ -38,8 +42,6 @@ export function streakLabel(n: number): string {
   return n >= 3 && n <= 10 ? `${n} أيام متتالية` : `${n} يوماً متتالياً`;
 }
 
-export { daysLabel } from '../../api/_lib/streakDay';
-
 /** lit: done today. fading: not yet today. broken: can be restored. out: over. */
 export type FlameState = 'lit' | 'fading' | 'broken' | 'out';
 
@@ -47,4 +49,12 @@ export function flameState(status: 'active' | 'warning' | 'zero', lostStreak: nu
   if (status === 'active') return 'lit';
   if (status === 'warning') return 'fading';
   return lostStreak > 0 ? 'broken' : 'out';
+}
+
+/** A player of the leaderboard, on `today`: the list may have been kept since yesterday. */
+export function playerFlame(streak: unknown, lastStreakDay: unknown, today: string): { days: number; state: FlameState } {
+  // Without the day (an old list) the number is shown, and nothing is said about today.
+  if (lastStreakDay === undefined) return { days: Math.max(0, Math.floor(Number(streak) || 0)), state: Number(streak) > 0 ? 'fading' : 'out' };
+  const days = effectiveStreak(streak, lastStreakDay, today);
+  return { days, state: days === 0 ? 'out' : (normalizeStreakDay(lastStreakDay) ?? '') >= today ? 'lit' : 'fading' };
 }

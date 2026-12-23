@@ -1,7 +1,9 @@
 import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Trophy, Users, Star, Crown } from 'lucide-react';
-import { StreakFlame } from '../components/StreakFlame';
+import { StateFlame, StreakFlame } from '../components/StreakFlame';
+import { playerFlame, type FlameState } from '../lib/streakWeek';
+import { getTodayStreakDay } from '../utils/streakManager';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
 import { GuideButton } from '../components/guide/GuideModal';
 
@@ -25,6 +27,8 @@ const toArabicIndic = (num: number | string): string => {
   const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
   return String(num).replace(/\d/g, (d) => digits[Number(d)] ?? d);
 };
+
+const FLAME_WORDS: Record<FlameState, string> = { lit: 'حلّ تحدي اليوم', fading: 'لم يحلّ تحدي اليوم بعد', broken: 'انقطعت', out: 'بلا ستريك' };
 
 const getPlayerAchievement = (p: any) => {
   if (p?.activeFrame === 'seerah' || p?.activeFrame === 'general') return p.activeFrame;
@@ -51,6 +55,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
     syncLeaderboard();
   }, [syncLeaderboard]);
 
+  const today = getTodayStreakDay();
   const topTen = leaderboard.slice(0, 10);
   const topThree = topTen.slice(0, 3);
   const restPlayers = topTen.slice(3);
@@ -138,7 +143,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
     );
   };
 
-  const renderMetricPills = (points: number, trophies: number, playerStreak: number, compact = false) => (
+  const renderMetricPills = (points: number, trophies: number, flame: { days: number; state: FlameState }, compact = false) => (
     <div className={`flex items-center gap-1 sm:gap-1.5 shrink-0 ${compact ? 'justify-center' : ''}`}>
       <span
         title="النقاط الإجمالية"
@@ -157,11 +162,17 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
       </span>
 
       <span
-        title="عدد الشعلات / أيام حل التحدي اليومي المتتالية"
-        className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-[7px] sm:rounded-[9px] bg-[#ffedd5] dark:bg-orange-500/15 border-[0.5px] border-[#fed7aa] dark:border-orange-500/25 text-[#9a3412] dark:text-orange-300"
+        title={`أيام حل التحدي اليومي المتتالية، ${FLAME_WORDS[flame.state]}`}
+        data-leader-flame={flame.state}
+        className={`inline-flex items-center gap-0.5 sm:gap-1 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-[7px] sm:rounded-[9px] border-[0.5px] ${
+          flame.state === 'lit'
+            ? 'bg-[#ffedd5] dark:bg-orange-500/15 border-[#fed7aa] dark:border-orange-500/25 text-[#9a3412] dark:text-orange-300'
+            : 'bg-[#faf8f2] dark:bg-obsidian-850 border-[#e7e0cc] dark:border-regalGold-500/20 text-[#78716c] dark:text-regalGold-300/75'
+        }`}
       >
-        <StreakFlame className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-current shrink-0" aria-hidden="true" />
-        <span className="font-bold text-[10px] sm:text-xs tabular-nums">{playerStreak}</span>
+        <StateFlame state={flame.state} className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+        <span className="font-bold text-[10px] sm:text-xs tabular-nums">{flame.days}</span>
+        <span className="sr-only">{FLAME_WORDS[flame.state]}</span>
       </span>
     </div>
   );
@@ -310,7 +321,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
                 );
                 const playerTotalPoints = player.totalPoints ?? player.points ?? 0;
                 const playerTrophies = player.trophiesCount ?? player.cups ?? 0;
-                const playerStreak = player.streakCount ?? player.streak ?? (isCurrentPlayer ? streak : 0);
+                const flame = playerFlame(player.streakCount ?? player.streak ?? (isCurrentPlayer ? streak : 0), player.lastStreakDay, today);
                 const { style, isPlayerElite, customColor } = getPlayerTextMeta(player, isCurrentPlayer);
 
                 // RTL grid placement on sm+ (iPad / Desktop): Col 1 = Right (#2), Col 2 = Center (#1 larger), Col 3 = Left (#3)
@@ -383,7 +394,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
 
                     {/* Metrics */}
                     <div className="sm:pt-2 sm:mt-auto sm:w-full sm:border-t-[0.5px] sm:border-[#efeae0] sm:dark:border-regalGold-500/15 flex justify-end sm:justify-center shrink-0">
-                      {renderMetricPills(playerTotalPoints, playerTrophies, playerStreak, true)}
+                      {renderMetricPills(playerTotalPoints, playerTrophies, flame, true)}
                     </div>
                   </motion.button>
                 );
@@ -407,7 +418,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
                   );
                   const playerTotalPoints = player.totalPoints ?? player.points ?? 0;
                   const playerTrophies = player.trophiesCount ?? player.cups ?? 0;
-                  const playerStreak = player.streakCount ?? player.streak ?? (isCurrentPlayer ? streak : 0);
+                  const flame = playerFlame(player.streakCount ?? player.streak ?? (isCurrentPlayer ? streak : 0), player.lastStreakDay, today);
                   const { style, isPlayerElite, customColor } = getPlayerTextMeta(player, isCurrentPlayer);
 
                   return (
@@ -452,7 +463,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
                         </div>
                       </div>
 
-                      {renderMetricPills(playerTotalPoints, playerTrophies, playerStreak)}
+                      {renderMetricPills(playerTotalPoints, playerTrophies, flame)}
                     </motion.button>
                   );
                 })}
