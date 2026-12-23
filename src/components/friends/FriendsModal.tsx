@@ -246,6 +246,9 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
         if (response === 'ACCEPT') {
           fetchFriendsData();
         }
+      } else {
+        const data = await res.json().catch(() => null);
+        toast.error(data?.error || 'تعذر تنفيذ الطلب');
       }
     } catch (e) {
       console.error('Error responding to friend request:', e);

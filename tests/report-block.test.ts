@@ -274,14 +274,14 @@ describe('the block is enforced on the server', () => {
   test('friend request: refused both ways with a plain message, nothing written', async () => {
     db.rows('player_blocks').push({ blocker_id: 2, blocked_id: 1 });
     for (const [from, to] of [[1, 2], [2, 1]]) {
-      const r = await call(friendsHandler, { body: { action: 'send-request', requesterId: from, targetId: to } });
+      const r = await call(friendsHandler, { body: { action: 'send-request', requesterId: from, targetId: to }, token: await tokenFor(from) });
       assert.deepEqual([r.statusCode, r.body], [403, { error: REFUSAL }]);
       assert.ok(!JSON.stringify(r.body).includes('حظر'));
     }
     assert.equal(db.rows('friendships').length, 0);
     assert.equal(db.rows('notifications').length, 0);
     // Not blocked: works as before.
-    const ok = await call(friendsHandler, { body: { action: 'send-request', requesterId: 1, targetId: 3 } });
+    const ok = await call(friendsHandler, { body: { action: 'send-request', requesterId: 1, targetId: 3 }, token: await tokenFor(1) });
     assert.equal(ok.statusCode, 200);
   });
 
@@ -298,7 +298,7 @@ describe('the block is enforced on the server', () => {
 
   test('before SQL 13 (no table): requests go on as before', async () => {
     db.failing.add('player_blocks');
-    const r = await call(friendsHandler, { body: { action: 'send-request', requesterId: 1, targetId: 2 } });
+    const r = await call(friendsHandler, { body: { action: 'send-request', requesterId: 1, targetId: 2 }, token: await tokenFor(1) });
     assert.equal(r.statusCode, 200);
     assert.equal(await safety.isBlockedBetween(1, 2), false);
   });
