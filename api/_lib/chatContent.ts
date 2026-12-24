@@ -1,0 +1,64 @@
+/**
+ * What a message between friends is: a text, a verse, and whether it was forwarded. One copy, for the
+ * server (chat.ts) and the app (src/lib/chatAyah.ts).
+ *
+ * The kind is kept inside the encrypted text, so the database needs no column for it and cannot tell a
+ * verse from a word:
+ *
+ *   <text>                      an ordinary message, as always
+ *   \u0001m1;f\u0001<text>      forwarded
+ *   \u0001m1;a=2:255\u0001      a verse: only the two numbers, never its words
+ *   \u0001m1;f;a=2:255\u0001    a forwarded verse
+ *
+ * A player cannot write one of these: cleanChatBody takes the control characters out of every text.
+ * The answers of the server never hold this form. They hold `body`, always words to read, and beside it
+ * `ayah` and `forwarded`: an older app does not know these two and shows the words.
+ */
+import { ALL_QURAN_SURAHS } from './quranScope.js';
+
+export interface AyahRef { surah: number; ayah: number }
+export interface ChatContent { text: string; ayah?: AyahRef; forwarded?: boolean }
+
+/** Friends in one chat-forward. */
+export const CHAT_FORWARD_MAX = 5;
+
+/** How many verses each surah has, 1 to 114. */
+export const SURAH_AYAHS: readonly number[] = [
+  7, 286, 200, 176, 120, 165, 206, 75, 129, 109, 123, 111, 43, 52, 99, 128, 111, 110, 98, 135, 112, 78, 118, 64, 77, 227, 93, 88, 69,
+  60, 34, 30, 73, 54, 45, 83, 182, 88, 75, 85, 54, 53, 89, 59, 37, 35, 38, 29, 18, 45, 60, 49, 62, 55, 78, 96, 29, 22, 24, 13, 14, 11,
+  11, 18, 12, 12, 30, 52, 52, 44, 28, 28, 20, 56, 40, 31, 50, 40, 46, 42, 29, 19, 36, 25, 22, 17, 19, 26, 30, 20, 15, 21, 11, 8, 8, 19,
+  5, 8, 8, 11, 11, 8, 3, 9, 5, 4, 7, 3, 6, 3, 5, 4, 5, 6,
+];
+
+const isVerse = (surah: unknown, ayah: unknown): boolean =>
+  Number.isInteger(surah) && Number.isInteger(ayah) && (ayah as number) >= 1 && (ayah as number) <= (SURAH_AYAHS[(surah as number) - 1] ?? 0);
+
+/** A verse that exists, or null. Numbers only: "2" is refused. */
+export function readAyahRef(value: unknown): AyahRef | null {
+  const { surah, ayah } = (value ?? {}) as Partial<AyahRef>;
+  return isVerse(surah, ayah) ? { surah: surah!, ayah: ayah! } : null;
+}
+
+export const surahName = (surah: number): string => ALL_QURAN_SURAHS[surah - 1]?.name ?? '';
+/** The verse in words: for an older app, the list, the search, and a report. */
+export const ayahLabel = ({ surah, ayah }: AyahRef): string => `آية سورة ${surahName(surah)} رقم ${ayah}`;
+
+const MARK = '\u0001';
+const FORM = /^\u0001m1(;f)?(?:;a=([1-9]\d{0,2}):([1-9]\d{0,2}))?\u0001([\s\S]*)$/;
+
+/** What is encrypted and saved. */
+export function packContent({ text, ayah, forwarded }: ChatContent): string {
+  if (!ayah && !forwarded) return text;
+  return `${MARK}m1${forwarded ? ';f' : ''}${ayah ? `;a=${ayah.surah}:${ayah.ayah}` : ''}${MARK}${ayah ? '' : text}`;
+}
+
+/** The opened text of a message. null: it has the mark but not the form (never written by this version). */
+export function readContent(opened: string): ChatContent | null {
+  if (!opened.startsWith(MARK)) return { text: opened };
+  const [, forwarded, surah, ayah, text] = FORM.exec(opened) ?? [];
+  if (text === undefined || (!forwarded && !surah)) return null;
+  const flag = forwarded ? { forwarded: true } : {};
+  if (!surah) return text ? { text, ...flag } : null;
+  const ref = readAyahRef({ surah: Number(surah), ayah: Number(ayah) });
+  return ref && !text ? { text: ayahLabel(ref), ayah: ref, ...flag } : null;
+}

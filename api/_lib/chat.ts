@@ -7,6 +7,9 @@
  *   GET  chat-messages  conversationId, before?, until?, open?   one page of messages, oldest first; until: back to
  *                                                           this number; open: it is in front of the player now
  *   POST chat-send      { friendId, clientId, body, replyTo? }   clientId: a uuid made on the device
+ *                       { friendId, clientId, ayah: { surah, ayah }, replyTo? }   a verse, by its numbers only
+ *   POST chat-forward   { conversationId, seq, to: [{ friendId, clientId }] }   a copy of a message I can see, to 1 to 5
+ *                                                           friends. Each one is sent like any message of mine
  *   POST chat-read      { conversationId, seq }             I read up to this message
  *   POST chat-delete-for-me       { conversationId, seq | seqs }   hides one message or several, for me only
  *   POST chat-delete-for-all      { conversationId, seq }   my message, for both, within an hour: its text is
@@ -26,6 +29,7 @@
  * Refused while the switch (system_settings row 12) is hidden. Always with the player's session
  * (requirePlayer), whatever playerTokenMode says: no field of the request names the acting player.
  * A conversation of others and one that does not exist get the same 404.
+ * A verse and a forwarded message are told inside the encrypted text (chatContent.ts): no column for them.
  * Nothing of a message is ever logged. Texts are encrypted before they are saved and opened only here, for
  * a member (chatCrypto.ts); without the key every route is refused.
  */
@@ -36,7 +40,8 @@ import { attachAvatarIds } from './playerAvatar.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isReportReason } from './playerSafety.js';
 import { deletedText, keepDeletedText, saveMessageReport, warnAboutWords } from './chatSafety.js';
-import { chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
+import { UNREADABLE_TEXT, chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
+import { CHAT_FORWARD_MAX, ayahLabel, packContent, readAyahRef, readContent, type ChatContent } from './chatContent.js';
 import { getHiddenPresencePlayerIds } from './notificationPrefs.js';
 import { channelName, notifyNewMessage, signalChange } from './chatLive.js';
 import { CHAT_SETTINGS_ROW_ID } from './chatSwitches.js';
@@ -46,6 +51,7 @@ export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
   'chat-list',
   'chat-messages',
   'chat-send',
+  'chat-forward',
   'chat-read',
   'chat-delete-for-me',
   'chat-delete-for-all',
@@ -188,11 +194,18 @@ async function readReceiptHiders(ids: number[]): Promise<Set<number>> {
   return new Set((rows || []).map((r) => Number(r.player_id)));
 }
 
+/** An opened text in words. */
+const wordsOf = (opened: string): string => readContent(opened)?.text ?? UNREADABLE_TEXT;
+const shownContent = (opened: string) => {
+  const content = readContent(opened);
+  return { body: content?.text ?? UNREADABLE_TEXT, ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.forwarded ? { forwarded: true } : {}) };
+};
+
 const shownMessage = (row: any, me: number) => ({
   seq: Number(row.seq),
   mine: Number(row.sender_id) === me,
   createdAt: row.created_at,
-  ...(row.body === DELETED_BODY ? { body: '', deleted: true } : { body: row.body }),
+  ...(row.body === DELETED_BODY ? { body: '', deleted: true } : shownContent(row.body)),
 });
 
 /** Before SQL 40 the columns are not there: no reactions. hideTheirs: I blocked them in the chat. */
@@ -218,7 +231,7 @@ async function quotesFor(rows: any[], me: number, mine: any, conversationId: num
     const text = !row || row.body === DELETED_BODY ? null : openChat(row.body, Number(row.sender_id));
     return [seq, text === null
       ? { seq, mine: row ? Number(row.sender_id) === me : false, body: '', missing: true }
-      : { seq, mine: Number(row.sender_id) === me, body: [...text].slice(0, QUOTE_LENGTH).join('') }];
+      : { seq, mine: Number(row.sender_id) === me, body: [...wordsOf(text)].slice(0, QUOTE_LENGTH).join('') }];
   }));
 }
 const withQuote = (row: any, quotes: Map<number, any>) => {
@@ -257,6 +270,7 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
     if (!conversationId || !mine) return res.status(404).json({ error: CHAT_MSG.notFound });
 
     if (action === 'chat-messages') return await readMessages(me, mine, conversationId, input, res);
+    if (action === 'chat-forward') return await forwardMessage(me, mine, conversationId, input, res);
     if (action === 'chat-read') return await markRead(me, conversationId, input.seq, res);
     if (action === 'chat-delete-for-me') return await deleteForMe(me, mine, conversationId, input, res);
     if (action === 'chat-delete-for-all') return await deleteForAll(me, mine, conversationId, input.seq, res);
@@ -416,54 +430,104 @@ async function readMessages(me: number, mine: any, conversationId: number, input
   });
 }
 
-async function sendMessage(me: number, body: any, res: VercelResponse) {
-  const friendId = positive(body?.friendId);
-  const clientId = typeof body?.clientId === 'string' && UUID.test(body.clientId) ? body.clientId.toLowerCase() : null;
-  if (!friendId || friendId > MAX_PLAYER_ID || friendId === me || !clientId) {
-    return res.status(400).json({ error: CHAT_MSG.badRequest });
-  }
-  const text = cleanChatBody(body?.body);
-  if (!text) return res.status(400).json({ error: CHAT_MSG.empty });
-  // By character, not by UTF-16 unit
-  if ([...text].length > CHAT_BODY_MAX) return res.status(400).json({ error: CHAT_MSG.tooLong });
+interface Answer { status: number; body: any }
 
-  const notAllowed = () => res.status(403).json({ code: 'CHAT_NOT_ALLOWED', error: CHAT_MSG.notAllowed });
-  if ((await getPendingDeletionPlayerIds(supabaseAdmin)).has(friendId)) return notAllowed();
+/** The friend and the number made on the device, or null. */
+function readTarget(me: number, value: any): { friendId: number; clientId: string } | null {
+  const friendId = positive(value?.friendId);
+  const clientId = typeof value?.clientId === 'string' && UUID.test(value.clientId) ? value.clientId.toLowerCase() : null;
+  return friendId && friendId <= MAX_PLAYER_ID && friendId !== me && clientId ? { friendId, clientId } : null;
+}
+
+async function sendMessage(me: number, body: any, res: VercelResponse) {
+  const target = readTarget(me, body);
+  if (!target) return res.status(400).json({ error: CHAT_MSG.badRequest });
+  let content: ChatContent;
+  if (body.ayah !== undefined) {
+    const ayah = readAyahRef(body.ayah);
+    // A verse has no words beside it
+    if (!ayah || (body.body ?? '') !== '') return res.status(400).json({ error: CHAT_MSG.badRequest });
+    content = { text: ayahLabel(ayah), ayah };
+  } else {
+    content = { text: cleanChatBody(body.body) };
+    if (!content.text) return res.status(400).json({ error: CHAT_MSG.empty });
+    // By character, not by UTF-16 unit
+    if ([...content.text].length > CHAT_BODY_MAX) return res.status(400).json({ error: CHAT_MSG.tooLong });
+  }
+  const answer = await deliver(me, target, content, body.replyTo);
+  return res.status(answer.status).json(answer.body);
+}
+
+/** The only way a message is sent: friendship, block, rate, encryption, filter, signal and notification. */
+async function deliver(me: number, { friendId, clientId }: { friendId: number; clientId: string }, content: ChatContent, replyTo?: unknown): Promise<Answer> {
+  const notAllowed = { status: 403, body: { code: 'CHAT_NOT_ALLOWED', error: CHAT_MSG.notAllowed } };
+  if ((await getPendingDeletionPlayerIds(supabaseAdmin)).has(friendId)) return notAllowed;
 
   // Friendship, block, rate and repeat are checked there, in one transaction with the saving. It does not
   // tell that a message was saved silently, so nothing below can.
   const result = await must<any>(
-    supabaseAdmin.rpc('chat_send', { p_sender: me, p_recipient: friendId, p_client_id: clientId, p_body: sealChat(text, me) })
+    supabaseAdmin.rpc('chat_send', { p_sender: me, p_recipient: friendId, p_client_id: clientId, p_body: sealChat(packContent(content), me) })
   );
   switch (result?.status) {
     case 'sent':
     case 'duplicate': {
       // Never stops the message: it is saved already
       const conversationId = Number(result.conversation_id);
-      const quote = await saveReply(me, conversationId, Number(result.seq), body?.replyTo);
+      const quote = await saveReply(me, conversationId, Number(result.seq), replyTo);
       const [warning] = await Promise.all([
-        warnAboutWords(me, friendId, text, result.status === 'sent'),
+        warnAboutWords(me, friendId, content.text, result.status === 'sent'),
         result.status === 'sent' ? tellFriend(me, friendId, conversationId) : null,
       ]);
-      return res.status(200).json({
-        conversationId,
-        message: { ...withDelivered(openRows([{ ...result, sender_id: me }])[0], me, 0), ...quote },
-        duplicate: result.status === 'duplicate',
-        ...(warning ? { warning } : {}),
-      });
+      return {
+        status: 200,
+        body: {
+          conversationId,
+          message: { ...withDelivered(openRows([{ ...result, sender_id: me }])[0], me, 0), ...quote },
+          duplicate: result.status === 'duplicate',
+          ...(warning ? { warning } : {}),
+        },
+      };
     }
     case 'blocked_by_me':
-      return res.status(403).json({ code: 'CHAT_BLOCKED_BY_ME', error: CHAT_MSG.blockedByMe });
+      return { status: 403, body: { code: 'CHAT_BLOCKED_BY_ME', error: CHAT_MSG.blockedByMe } };
     case 'blocked': // before SQL 38
     case 'not_friends':
-      return notAllowed();
+      return notAllowed;
     case 'rate_limited':
-      return res.status(429).json({ code: 'CHAT_RATE_LIMIT', error: CHAT_MSG.rate });
+      return { status: 429, body: { code: 'CHAT_RATE_LIMIT', error: CHAT_MSG.rate } };
     case 'invalid':
-      return res.status(400).json({ error: CHAT_MSG.badRequest });
+      return { status: 400, body: { error: CHAT_MSG.badRequest } };
     default:
       throw new Error('chat_send');
   }
+}
+
+/**
+ * The text comes from the database, never from the device. Only a message this player can see: a member,
+ * and not deleted, hidden, cleared, silent or old. One friend refused does not stop the others:
+ * each has its own answer, the one chat-send would give.
+ */
+async function forwardMessage(me: number, mine: any, conversationId: number, input: any, res: VercelResponse) {
+  const seq = positive(input?.seq);
+  const asked: unknown[] = Array.isArray(input?.to) ? input.to : [];
+  const targets = asked.length <= CHAT_FORWARD_MAX ? asked.flatMap((t) => readTarget(me, t) ?? []) : [];
+  const distinct = (key: 'friendId' | 'clientId') => new Set(targets.map((t) => t[key])).size === asked.length;
+  if (!seq || targets.length === 0 || !distinct('friendId') || !distinct('clientId')) return res.status(400).json({ error: CHAT_MSG.badRequest });
+
+  const message = await visibleMessage(me, mine, conversationId, seq);
+  if (!message) return res.status(404).json({ error: CHAT_MSG.messageNotFound });
+  const opened = openChat(message.body, Number(message.sender_id));
+  const content = opened === null ? null : readContent(opened);
+  if (!content) throw new Error('the forwarded message did not open');
+
+  const results = await Promise.all(targets.map(async (target) => {
+    const answer = await deliver(me, target, { ...content, forwarded: true }).catch((e: any): Answer => {
+      console.error(`[chat] chat-forward failed for one friend: ${e?.message}`);
+      return { status: 503, body: { code: 'CHAT_UNAVAILABLE', error: CHAT_MSG.failed } };
+    });
+    return { friendId: target.friendId, ok: answer.status === 200, ...answer.body };
+  }));
+  return res.status(200).json({ results });
 }
 
 /**
@@ -565,7 +629,7 @@ async function searchMessages(me: number, mine: any, conversationId: number, val
       if (results.length >= CHAT_SEARCH_RESULTS) break;
       if (row.body === DELETED_BODY || !canSee(row, me, mine)) continue;
       const text = openChat(row.body, Number(row.sender_id));
-      if (text !== null && plain(text).includes(wanted)) results.push(shownMessage({ ...row, body: text }, me));
+      if (text !== null && plain(wordsOf(text)).includes(wanted)) results.push(shownMessage({ ...row, body: text }, me));
     }
     looked += rows.length;
     more = rows.length === RANGE_MAX;
@@ -626,7 +690,7 @@ async function reportMessage(me: number, mine: any, conversationId: number, inpu
 
   const text = openChat(stored, Number(message.sender_id));
   if (text === null) throw new Error('the reported message did not open');
-  const saved = await saveMessageReport({ reporter: me, conversationId, seq, reason: input.reason, note, message: { ...message, body: text } });
+  const saved = await saveMessageReport({ reporter: me, conversationId, seq, reason: input.reason, note, message: { ...message, body: wordsOf(text) } });
   if (saved === 'repeated') return res.status(409).json({ error: CHAT_MSG.reportRepeated });
   return res.status(200).json({ success: true, message: SAFETY_MSG.reported });
 }
