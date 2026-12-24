@@ -374,10 +374,10 @@ export const DailyChestChallengePage: React.FC = () => {
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-bold mt-1">
                   أجبت على {toArabicIndic(target)} أسئلة بنجاح في {categoryTitle}
-                  {attemptsCount > 1 ? ` (المحاولة ${toArabicIndic(attemptsCount)})` : ' (من المحاولة الأولى 🌟)'}
+                  {attemptsCount > 1 ? ` (المحاولة ${toArabicIndic(attemptsCount)})` : ' (من المحاولة الأولى)'}
                 </p>
                 <div className="mt-3 inline-block px-4 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 font-black text-sm">
-                  مكافأتك المستحقة: +{toArabicIndic(rewardPoints)} نقطة 🌟
+                  مكافأتك المستحقة: +{toArabicIndic(rewardPoints)} نقطة
                 </div>
               </div>
 
@@ -431,7 +431,7 @@ export const DailyChestChallengePage: React.FC = () => {
                   className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black text-sm shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
-                  <span>حاول مرة أخرى 🔄</span>
+                  <span>حاول مرة أخرى</span>
                 </button>
 
                 <button

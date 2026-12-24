@@ -34,7 +34,7 @@ import {
 } from '../lib/whoAmI';
 import { router } from '../services/router';
 import { motion } from 'framer-motion';
-import { Users } from 'lucide-react';
+import { Users, Zap, Coins } from 'lucide-react';
 import { RoomSettingsMenu, RoomPlayerAvatar, RoomBottomBar } from './room/RoomGameChrome';
 import GroupResultsBoard from './GroupResultsBoard';
 import { QuestionReportButton } from './challenge/QuestionReport';
@@ -664,7 +664,7 @@ export default function WhoAmIGame({
   const isRoomHost = hasNumericIds ? leader.isHost : isLeader;
   const substituteNotice = isSubstitute && (
     <div className="w-full rounded-xl border border-amber-300 bg-amber-100 px-3 py-1.5 text-center text-xs font-black text-amber-900">
-      👑 أنت تدير التحدي حالياً لأن القائد غير متصل
+      أنت تدير التحدي حالياً لأن القائد غير متصل
     </div>
   );
 
@@ -674,7 +674,7 @@ export default function WhoAmIGame({
       <div className="w-full" dir="rtl" data-testid="who-am-i-results">
         <GroupResultsBoard
           mode="who_am_i"
-          title="🏆 النتيجة النهائية"
+          title="النتيجة النهائية"
           players={scores.map((p) => ({ ...p, correctCount: p.correct }))}
           questionCount={playedRounds || totalForUi}
           isMe={(p: any) => String(p.id) === String(currentUser.id)}
@@ -722,7 +722,7 @@ export default function WhoAmIGame({
             phase === 1 ? 'bg-white/10 border-white/20 text-white' : 'bg-amber-500/20 border-amber-300/60 text-amber-200'
           }`}
         >
-          ⚡ {remaining}ث
+          <Zap className="w-3 h-3 inline-block align-middle" aria-hidden="true" /> {remaining}ث
         </span>
       )}
 
@@ -732,7 +732,7 @@ export default function WhoAmIGame({
           <span className="tabular-nums" data-testid="who-am-i-answered">{answeredCount}/{players.length || 1}</span>
         </div>
         <div className="flex items-center gap-1 bg-amber-500/15 border border-amber-400/30 px-2 py-0.5 rounded-full text-xs font-black text-amber-300">
-          <span>🪙</span>
+          <Coins className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span className="tabular-nums">{myScore}</span>
         </div>
       </div>
@@ -769,7 +769,7 @@ export default function WhoAmIGame({
       <WhoAmIScreen topBar={topBar} bottomBar={bottomBar}>
         {substituteNotice}
         <div className={CARD}>
-          <h2 className="text-center text-lg sm:text-xl font-black text-brand-emerald">🕵️ تحدي "من أنا؟"</h2>
+          <h2 className="text-center text-lg sm:text-xl font-black text-brand-emerald">تحدي "من أنا؟"</h2>
           <p className="mt-1 text-sm font-bold text-slate-500 text-center">
             {category ? `الفئات المحددة: ${category}` : 'تحدي التلميحات المتدرجة'}
           </p>

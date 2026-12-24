@@ -1,12 +1,40 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MessageCircle } from 'lucide-react';
+import { MessageCircle, Hourglass, Leaf, BookOpen, Heart, Moon, Sparkles, type LucideIcon } from 'lucide-react';
 import { supabase } from '../services/supabase';
 import { useApp } from '../contexts/AppContext';
 import { isBlockedPlayer, type BlockedPlayer } from '../lib/playerBlocks';
 
 export type ReactionType = 'hurry' | 'forgive' | 'knowledge' | 'royal' | 'crescent' | 'spirit';
+
+/**
+ * The sign saved and sent with a reaction (the "emoji" column): other devices, older versions included,
+ * read it, so it stays as it was. It is never shown: the screen shows REACTION_ICONS.
+ */
+const SIGN: Record<ReactionType, string> = {
+  hurry: '\u23F3',
+  forgive: '\u{1F342}',
+  knowledge: '\u{1F4D6}',
+  royal: '\u{1F90D}',
+  crescent: '\u{1F319}',
+  spirit: '\u{1F4AB}',
+};
+
+const REACTION_ICONS: Record<ReactionType, LucideIcon> = {
+  hurry: Hourglass,
+  forgive: Leaf,
+  knowledge: BookOpen,
+  royal: Heart,
+  crescent: Moon,
+  spirit: Sparkles,
+};
+
+/** The icon of a reaction, in the size of the text around it. */
+const ReactionIcon: React.FC<{ type: ReactionType; className?: string }> = ({ type, className = '' }) => {
+  const Icon = REACTION_ICONS[type];
+  return <Icon className={`w-[1em] h-[1em] ${className}`} aria-hidden="true" />;
+};
 
 export interface FloatingReactionInstance {
   id: string;
@@ -37,7 +65,7 @@ export const REACTION_ACTIONS: ReactionActionDef[] = [
     title: 'أسرع بارك الله فيك',
     textLine1: 'أسرع',
     textLine2: 'بارك الله فيك',
-    icon: '⏳',
+    icon: SIGN.hurry,
     color: '#ef4444',
     badgeBg: 'bg-red-500/10 text-red-300 border-red-500/40 hover:bg-red-500/20'
   },
@@ -48,7 +76,7 @@ export const REACTION_ACTIONS: ReactionActionDef[] = [
     title: 'سامحك الله',
     textLine1: 'سامحك',
     textLine2: 'الله',
-    icon: '🍂',
+    icon: SIGN.forgive,
     color: '#94a3b8',
     badgeBg: 'bg-slate-500/15 text-slate-300 border-slate-500/40 hover:bg-slate-500/25'
   },
@@ -59,7 +87,7 @@ export const REACTION_ACTIONS: ReactionActionDef[] = [
     title: 'زادك الله علماً',
     textLine1: 'زادك الله',
     textLine2: 'علماً',
-    icon: '📖',
+    icon: SIGN.knowledge,
     color: '#38bdf8',
     badgeBg: 'bg-sky-500/10 text-sky-300 border-sky-400/40 hover:bg-sky-500/20'
   },
@@ -70,7 +98,7 @@ export const REACTION_ACTIONS: ReactionActionDef[] = [
     title: 'ما شاء الله تبارك الله',
     textLine1: 'ما شاء الله',
     textLine2: 'تبارك الله',
-    icon: '🤍',
+    icon: SIGN.royal,
     color: '#D4AF37',
     badgeBg: 'bg-amber-500/10 text-amber-300 border-amber-400/40 hover:bg-amber-500/20'
   },
@@ -81,7 +109,7 @@ export const REACTION_ACTIONS: ReactionActionDef[] = [
     title: 'أحسن الله إليك',
     textLine1: 'أحسن الله',
     textLine2: 'إليك',
-    icon: '🌙',
+    icon: SIGN.crescent,
     color: '#10b981',
     badgeBg: 'bg-emerald-500/10 text-emerald-300 border-emerald-400/40 hover:bg-emerald-500/20'
   },
@@ -92,7 +120,7 @@ export const REACTION_ACTIONS: ReactionActionDef[] = [
     title: 'جزاك الله خيراً',
     textLine1: 'جزاك الله',
     textLine2: 'خيراً',
-    icon: '💫',
+    icon: SIGN.spirit,
     color: '#06b6d4',
     badgeBg: 'bg-cyan-500/10 text-cyan-300 border-cyan-400/40 hover:bg-cyan-500/20'
   }
@@ -101,48 +129,48 @@ export const REACTION_ACTIONS: ReactionActionDef[] = [
 export function getReactionDetails(rawTypeOrEmoji?: string, customLine1?: string, customLine2?: string) {
   const val = String(rawTypeOrEmoji || '').trim().toLowerCase();
 
-  if (val === 'hurry' || val === '⏳' || val.includes('أسرع') || val.includes('اسرع')) {
+  if (val === 'hurry' || val === SIGN.hurry || val.includes('أسرع') || val.includes('اسرع')) {
     return {
       type: 'hurry' as ReactionType,
       textLine1: customLine1 || 'أسرع',
       textLine2: customLine2 || 'بارك الله فيك',
-      icon: '⏳',
+      icon: SIGN.hurry,
       color: '#ef4444'
     };
   }
-  if (val === 'forgive' || val === '🍂' || val.includes('سامحك')) {
+  if (val === 'forgive' || val === SIGN.forgive || val.includes('سامحك')) {
     return {
       type: 'forgive' as ReactionType,
       textLine1: customLine1 || 'سامحك',
       textLine2: customLine2 || 'الله',
-      icon: '🍂',
+      icon: SIGN.forgive,
       color: '#94a3b8'
     };
   }
-  if (val === 'knowledge' || val === '📖' || val.includes('زادك') || val.includes('علم')) {
+  if (val === 'knowledge' || val === SIGN.knowledge || val.includes('زادك') || val.includes('علم')) {
     return {
       type: 'knowledge' as ReactionType,
       textLine1: customLine1 || 'زادك الله',
       textLine2: customLine2 || 'علماً',
-      icon: '📖',
+      icon: SIGN.knowledge,
       color: '#38bdf8'
     };
   }
-  if (val === 'crescent' || val === '🌙' || val.includes('أحسن') || val.includes('احسن')) {
+  if (val === 'crescent' || val === SIGN.crescent || val.includes('أحسن') || val.includes('احسن')) {
     return {
       type: 'crescent' as ReactionType,
       textLine1: customLine1 || 'أحسن الله',
       textLine2: customLine2 || 'إليك',
-      icon: '🌙',
+      icon: SIGN.crescent,
       color: '#10b981'
     };
   }
-  if (val === 'spirit' || val === '💫' || val.includes('جزاك')) {
+  if (val === 'spirit' || val === SIGN.spirit || val.includes('جزاك')) {
     return {
       type: 'spirit' as ReactionType,
       textLine1: customLine1 || 'جزاك الله',
       textLine2: customLine2 || 'خيراً',
-      icon: '💫',
+      icon: SIGN.spirit,
       color: '#06b6d4'
     };
   }
@@ -151,7 +179,7 @@ export function getReactionDetails(rawTypeOrEmoji?: string, customLine1?: string
     type: 'royal' as ReactionType,
     textLine1: customLine1 || 'ما شاء الله',
     textLine2: customLine2 || 'تبارك الله',
-    icon: '🤍',
+    icon: SIGN.royal,
     color: '#D4AF37'
   };
 }
@@ -233,7 +261,7 @@ export const LiveReactionsOverlay: React.FC<LiveReactionsOverlayProps> = ({
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'reactions', filter: `room_id=eq.${roomId}` },
         (payload) => {
-          console.log("🔵 تم استقبال تفاعل جديد من السيرفر:", payload);
+          console.log("تم استقبال تفاعل جديد من السيرفر:", payload);
           try {
             const newRecord = payload.new as any;
             if (!newRecord) return;
@@ -252,17 +280,17 @@ export const LiveReactionsOverlay: React.FC<LiveReactionsOverlayProps> = ({
               icon: newRecord.emoji || details.icon
             });
           } catch (err) {
-            console.error("🔴 خطأ أثناء معالجة التفاعل الوارد:", err);
+            console.error("خطأ أثناء معالجة التفاعل الوارد:", err);
           }
         }
       )
       .subscribe((status, err) => {
-        console.log("📡 حالة اتصال Supabase Realtime:", status);
-        if (err) console.error("🔴 خطأ في الاتصال بالقناة:", err);
+        console.log("حالة اتصال Supabase Realtime:", status);
+        if (err) console.error("خطأ في الاتصال بالقناة:", err);
       });
 
     return () => {
-      console.log(`🔌 إلغاء الاشتراك من القناة room_${roomId}`);
+      console.log(`إلغاء الاشتراك من القناة room_${roomId}`);
       try {
         supabase.removeChannel(channel);
       } catch (_) {}
@@ -335,7 +363,7 @@ export const LiveReactionsOverlay: React.FC<LiveReactionsOverlayProps> = ({
     // إرسال التفاعل (Insert) إلى جدول reactions في Supabase
     if (roomId) {
       try {
-        console.log(`[Supabase Live Reactions] 🚀 إرسال التفاعل إلى جدول reactions للغرفة ${roomId}:`, {
+        console.log(`[Supabase Live Reactions] إرسال التفاعل إلى جدول reactions للغرفة ${roomId}:`, {
           reaction_type: action.type,
           emoji: action.icon,
           sender_name: mySenderName
@@ -350,12 +378,12 @@ export const LiveReactionsOverlay: React.FC<LiveReactionsOverlayProps> = ({
         }]).select();
 
         if (error) {
-          console.error("🔴 خطأ في الإرسال إلى Supabase:", error);
+          console.error("خطأ في الإرسال إلى Supabase:", error);
         } else {
-          console.log("🟢 تم الإرسال بنجاح:", data);
+          console.log("تم الإرسال بنجاح:", data);
         }
       } catch (err: any) {
-        console.error('[Supabase Live Reactions] ❌ استثناء أثناء إدخال التفاعل:', err);
+        console.error('[Supabase Live Reactions] استثناء أثناء إدخال التفاعل:', err);
       }
     } else {
       console.warn('[Supabase Live Reactions] لم يتم الإرسال: roomId مفقود!');
@@ -428,7 +456,7 @@ export const LiveReactionsOverlay: React.FC<LiveReactionsOverlayProps> = ({
                     className="absolute text-4xl sm:text-5xl pointer-events-none select-none"
                     style={{ filter: 'drop-shadow(0 0 16px #ef4444)' }}
                   >
-                    ⏳
+                    <ReactionIcon type="hurry" className="text-red-500" />
                   </motion.div>
                   <div
                     className="text-center font-bold text-xl sm:text-2xl leading-tight z-10 select-none whitespace-nowrap mt-8"
@@ -460,7 +488,7 @@ export const LiveReactionsOverlay: React.FC<LiveReactionsOverlayProps> = ({
                     transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
                     className="absolute text-3xl sm:text-4xl pointer-events-none select-none"
                   >
-                    🍂
+                    <ReactionIcon type="forgive" className="text-amber-600" />
                   </motion.div>
                   <div
                     className="text-center font-bold text-xl sm:text-2xl leading-tight z-10 select-none whitespace-nowrap"
@@ -492,7 +520,7 @@ export const LiveReactionsOverlay: React.FC<LiveReactionsOverlayProps> = ({
                     className="absolute text-4xl sm:text-5xl pointer-events-none select-none z-0"
                     style={{ filter: 'drop-shadow(0 0 25px #38bdf8)' }}
                   >
-                    📖
+                    <ReactionIcon type="knowledge" className="text-sky-400" />
                   </motion.div>
                   <div
                     className="text-center font-bold text-xl sm:text-2xl leading-tight z-10 select-none whitespace-nowrap"
@@ -633,9 +661,9 @@ export const LiveReactionsOverlay: React.FC<LiveReactionsOverlayProps> = ({
                   } z-50 p-2.5 rounded-2xl bg-slate-900/95 dark:bg-slate-950/95 backdrop-blur-xl border border-white/20 shadow-2xl flex flex-col gap-1 w-52 sm:w-56 max-w-[90vw] overflow-hidden`}
                 >
                   <div className="flex items-center justify-between pb-1 mb-1 border-b border-white/10 px-2 text-[11px] font-black text-slate-300">
-                    <span>التفاعلات السريعة 💬</span>
+                    <span>التفاعلات السريعة</span>
                     {cooldownSeconds > 0 && (
-                      <span className="text-amber-400 font-mono text-[10px]">⏳ {cooldownSeconds}ث</span>
+                      <span className="text-amber-400 font-mono text-[10px] flex items-center gap-1"><ReactionIcon type="hurry" /> {cooldownSeconds}ث</span>
                     )}
                   </div>
                   <div className="flex flex-col gap-1">
@@ -654,7 +682,7 @@ export const LiveReactionsOverlay: React.FC<LiveReactionsOverlayProps> = ({
                             : 'hover:bg-white/10 text-white active:scale-95 cursor-pointer'
                         }`}
                       >
-                        <span className="text-sm shrink-0">{action.icon}</span>
+                        <span className="text-sm shrink-0"><ReactionIcon type={action.type} /></span>
                         <span className="truncate" style={{ fontFamily: "'Aref Ruqaa', 'Amiri', serif" }}>
                           {action.title}
                         </span>
@@ -693,7 +721,7 @@ export const LiveReactionsOverlay: React.FC<LiveReactionsOverlayProps> = ({
           {/* 10-Second Cooldown Indicator Pill */}
           {cooldownSeconds > 0 && (
             <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-400/40 text-xs font-black animate-pulse select-none">
-              <span>⏳</span>
+              <ReactionIcon type="hurry" />
               <span>متاح بعد {cooldownSeconds}ث</span>
             </div>
           )}
@@ -714,7 +742,7 @@ export const LiveReactionsOverlay: React.FC<LiveReactionsOverlayProps> = ({
                 }`}
                 title={cooldownSeconds > 0 ? `يرجى الانتظار ${cooldownSeconds} ثوانٍ` : action.title}
               >
-                <span>{action.icon}</span>
+                <ReactionIcon type={action.type} />
                 <span className="whitespace-nowrap" style={{ fontFamily: "'Aref Ruqaa', 'Amiri', serif" }}>
                   {action.title}
                 </span>

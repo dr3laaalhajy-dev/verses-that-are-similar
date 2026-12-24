@@ -1731,7 +1731,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setPasswordInput('');
       if (data.requiresRestoreConfirmation) {
         setPendingDeletionRestore({
-          message: data.message || 'لقد قمت بحذف حسابك نهائياً، هل تريد التراجع عن هذا القرار؟',
+          message: data.message || 'طلبت حذف حسابك، وهو مجدول للحذف بعد مهلة 3 أيام من طلبك. يمكنك استعادته الآن، فهل تريد ذلك؟',
           username,
           password: newPassword,
           scheduledDeleteAt: data.scheduledDeleteAt
@@ -1867,7 +1867,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         if (data.requiresRestoreConfirmation) {
           setPendingDeletionRestore({
-            message: data.message || 'لقد قمت بحذف حسابك نهائياً، هل تريد التراجع عن هذا القرار؟',
+            message: data.message || 'طلبت حذف حسابك، وهو مجدول للحذف بعد مهلة 3 أيام من طلبك. يمكنك استعادته الآن، فهل تريد ذلك؟',
             username: cleanIdentifier,
             password: cleanPassword,
             scheduledDeleteAt: data.scheduledDeleteAt
@@ -7325,7 +7325,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTotalPoints(0);
     setCups(0);
     setStreak(0);
-    setStreakInfo(null);
+    // Never null: the app reads its fields while drawing, and null crashed the whole page here.
+    setStreakInfo(calculateStreakInfo(0, ''));
 
     localStorage.removeItem('quran_player_name');
     localStorage.removeItem('quran_player_username');

@@ -42,7 +42,7 @@ const IslamicQuiz: React.FC<{
     const handleSyncComplete = (e: any) => {
       const count = e?.detail?.syncedCount;
       if (count && count > 0) {
-        setSyncNotice('تمت مزامنة النتائج والشهادات بنجاح مع الخادم ☁️✅');
+        setSyncNotice('تمت مزامنة النتائج والشهادات بنجاح مع الخادم');
         setTimeout(() => setSyncNotice(null), 5000);
       }
     };
@@ -1116,9 +1116,9 @@ const IslamicQuiz: React.FC<{
     const isPassed = score >= 12;
 
     let message = score >= 12
-      ? "أحسنت! لقد اجتزت هذا الموضوع بنجاح وتم تسجيله في إنجازاتك 🔓"
-      : "للأسف، لم تصل للحد الأدنى (12 من 20). أعد المحاولة لتثبيت المعلومات واجتياز الموضوع 🔒";
-    if (percentage === 100) message = "ما شاء الله! إجابة مثالية وتم اجتياز الموضوع بنجاح تام 🌟";
+      ? "أحسنت! لقد اجتزت هذا الموضوع بنجاح وتم تسجيله في إنجازاتك"
+      : "للأسف، لم تصل للحد الأدنى (12 من 20). أعد المحاولة لتثبيت المعلومات واجتياز الموضوع";
+    if (percentage === 100) message = "ما شاء الله! إجابة مثالية وتم اجتياز الموضوع بنجاح تام";
 
     return (
       <motion.div
@@ -1176,7 +1176,7 @@ const IslamicQuiz: React.FC<{
                   className="flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r from-amber-500 to-amber-600 text-white rounded-2xl font-black text-base hover:from-amber-600 hover:to-amber-700 transition-all shadow-xl shadow-amber-200"
                 >
                   <Award className="w-5 h-5 text-yellow-200" />
-                  <span>🎉 عرض وتحميل وسام الشهادة المعتمد</span>
+                  <span>عرض وتحميل وسام الشهادة المعتمد</span>
                 </button>
               ) : isSavingProgress ? (
                 <div className="flex items-center justify-center gap-2 py-3.5 bg-amber-50 text-amber-800 rounded-2xl font-bold text-sm border border-amber-200">

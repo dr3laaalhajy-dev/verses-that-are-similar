@@ -166,8 +166,8 @@ export const CompleteChallengeUI: React.FC<CompleteChallengeUIProps> = ({
               <div className="flex-1">
                 <span className="font-black text-xs sm:text-sm block">
                   {selectedOption && (selectedOption.isCorrect || (correctText && superNormalizeArabic(typeof selectedOption === 'object' ? selectedOption.text : selectedOption) === superNormalizeArabic(correctText)))
-                    ? 'إجابة صحيحة! أحسنت 🌟'
-                    : 'إجابة غير صحيحة ❌'}
+                    ? 'إجابة صحيحة! أحسنت'
+                    : 'إجابة غير صحيحة'}
                 </span>
                 <div className="text-xs sm:text-sm font-bold opacity-95 mt-1">
                   <span>الإجابة الصحيحة (تكملة الآية): </span>
@@ -238,7 +238,7 @@ export const CompleteChallengeUI: React.FC<CompleteChallengeUIProps> = ({
               ) : isRoom && isLastQuestion ? (
                 <div className="px-5 py-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 rounded-xl font-black text-xs md:text-sm flex items-center justify-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                  <span>اكتملت جميع الأسئلة! جاري إظهار النتائج تلقائياً... 🏁</span>
+                  <span>اكتملت جميع الأسئلة! جاري إظهار النتائج تلقائياً...</span>
                 </div>
               ) : (
                 <button

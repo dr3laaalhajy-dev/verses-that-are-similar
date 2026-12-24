@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { canDeleteOptions } from '../lib/roomUi';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Zap, Loader2, Users, AlertCircle, Trophy, CheckCircle2, XCircle, Plus, ShoppingBag, X, Snowflake, Scissors } from 'lucide-react';
+import { Zap, Loader2, Users, AlertCircle, Trophy, CheckCircle2, XCircle, Plus, ShoppingBag, X, Snowflake, Scissors, Coins, Rocket } from 'lucide-react';
 import { View } from '../types/challenges';
 import { AudioChallengeUI } from '../components/challenge/AudioChallengeUI';
 import { SurahChallengeUI } from '../components/challenge/SurahChallengeUI';
@@ -481,7 +481,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
     if (!hasAllAnswered) return;
 
     if (isLastQuestion) {
-      // ⚠️ هذا هو السؤال الأخير: يجب إنهاء التحدي وتوجيه الجميع لشاشة النتيجة
+      // هذا هو السؤال الأخير: يجب إنهاء التحدي وتوجيه الجميع لشاشة النتيجة
       if (finishTriggeredRef.current === currentQuestionIdx) return;
       finishTriggeredRef.current = currentQuestionIdx;
 
@@ -793,7 +793,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
                     : 'bg-white/10 border-white/20 text-white'
                 }`}
               >
-                <span className="text-xs">{isFreezeActive ? '🧊' : '⚡'}</span>
+                {isFreezeActive ? <Snowflake className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> : <Zap className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
                 <span>{isFreezeActive ? `مجمّد (${freezeSecondsLeft}ث)` : `${speedTimeLeft}ث`}</span>
               </div>
             </div>
@@ -802,7 +802,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
           {/* Left: Deduplicated Answered Indicator & Points Balance */}
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1 bg-amber-500/15 border border-amber-400/30 px-2 py-0.5 rounded-full text-xs font-black text-amber-300">
-              <span>🪙</span>
+              <Coins className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="tabular-nums">{totalPoints}</span>
             </div>
 
@@ -862,7 +862,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
                     : 'bg-slate-800/50 text-slate-500 border-slate-700 opacity-50 cursor-not-allowed'
                 }`}
               >
-                <span className="text-sm">🧊</span>
+                <Snowflake className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>تجميد</span>
                 <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
                   (powerups.freeze || 0) > 0 ? 'bg-cyan-500 text-white' : 'bg-slate-700 text-slate-400'
@@ -886,7 +886,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
                     : 'bg-slate-800/50 text-slate-500 border-slate-700 opacity-50 cursor-not-allowed'
                 }`}
               >
-                <span className="text-sm">✂️</span>
+                <Scissors className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>حذف 2</span>
                 <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
                   (powerups.fiftyFifty || 0) > 0 ? 'bg-amber-500 text-white' : 'bg-slate-700 text-slate-400'
@@ -896,7 +896,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
               </button>
             )}
 
-            {/* Store Modal Button 🛒 */}
+            {/* Store Modal Button */}
             <button
               type="button"
               onClick={() => setIsStoreModalOpen(true)}
@@ -1001,14 +1001,14 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
 
                 <div className="flex items-center justify-between bg-amber-500/10 border border-amber-400/20 px-3 py-2 rounded-xl text-xs font-bold text-amber-200">
                   <span>رصيدك الحالي:</span>
-                  <span className="font-black text-sm">🪙 {totalPoints} نقطة</span>
+                  <span className="font-black text-sm flex items-center gap-1"><Coins className="w-4 h-4 shrink-0" aria-hidden="true" /> {totalPoints} نقطة</span>
                 </div>
 
                 <div className="space-y-2.5">
                   {hasActiveTimer && (
                     <div className="flex items-center justify-between p-3 rounded-2xl bg-white/5 border border-white/10">
                       <div className="flex items-center gap-2.5">
-                        <span className="text-2xl">🧊</span>
+                        <Snowflake className="w-6 h-6 shrink-0 text-sky-300" aria-hidden="true" />
                         <div className="text-right">
                           <div className="text-xs font-black text-white">تجميد الوقت (10ث)</div>
                           <div className="text-[10px] text-cyan-300 font-bold">مخزونك: {powerups.freeze || 0}</div>
@@ -1037,7 +1037,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
                   {hasMultipleChoiceOptions && (
                     <div className="flex items-center justify-between p-3 rounded-2xl bg-white/5 border border-white/10">
                       <div className="flex items-center gap-2.5">
-                        <span className="text-2xl">✂️</span>
+                        <Scissors className="w-6 h-6 shrink-0 text-rose-300" aria-hidden="true" />
                         <div className="text-right">
                           <div className="text-xs font-black text-white">حذف إجابتين (50/50)</div>
                           <div className="text-[10px] text-amber-300 font-bold">مخزونك: {powerups.fiftyFifty || 0}</div>
@@ -1100,7 +1100,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
 
           <div className="flex items-center gap-1.5 bg-amber-500/20 text-amber-300 px-3 py-1 rounded-xl border border-amber-400/30 text-[11px] font-black">
             <Zap className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-            <span>أول إجابة صحيحة تنال بونص سرعة (+1) ⚡</span>
+            <span>أول إجابة صحيحة تنال بونص سرعة (+1)</span>
           </div>
         </motion.div>
       )}
@@ -1112,7 +1112,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
           className="flex items-center justify-between gap-2.5 p-3 md:p-3.5 bg-linear-to-r from-slate-900/90 to-slate-800/90 text-white rounded-2xl border border-white/10 shadow-lg mb-4 text-xs font-bold"
         >
           <div className="flex items-center gap-2">
-            <span className="text-sm">🚀</span>
+            <Rocket className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span className="text-white font-black text-xs md:text-sm">
               سباق فردي سريع (أجب بأقصى سرعة ودقة!)
             </span>
@@ -1120,7 +1120,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
 
           <div className="flex items-center gap-1.5 bg-amber-500/20 text-amber-300 px-3 py-1 rounded-xl border border-amber-400/30 text-[11px] font-black">
             <Zap className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-            <span>أول إجابة صحيحة تنال بونص سرعة (+1) ⚡</span>
+            <span>أول إجابة صحيحة تنال بونص سرعة (+1)</span>
           </div>
         </motion.div>
       )}

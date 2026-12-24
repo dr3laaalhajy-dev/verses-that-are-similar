@@ -1,7 +1,7 @@
 import React from 'react';
 import { canDeleteOptions } from '../lib/roomUi';
 import { motion } from 'framer-motion';
-import { Zap, AlertCircle, RotateCcw, Loader2, Users, Plus, ShoppingBag } from 'lucide-react';
+import { Zap, AlertCircle, RotateCcw, Loader2, Users, Plus, ShoppingBag, Snowflake, Scissors, Coins, Rocket } from 'lucide-react';
 import { View } from '../types/challenges';
 import { SkillsChallengeHeader } from '../components/challenge/SkillsChallengeHeader';
 import { AudioChallengeUI } from '../components/challenge/AudioChallengeUI';
@@ -199,7 +199,7 @@ export const SpeedChallengePage: React.FC<SpeedChallengePageProps> = ({
 
               <div className="flex items-center gap-1.5 bg-amber-500/20 text-amber-300 px-3 py-1 rounded-xl border border-amber-400/30 text-[11px] font-black">
                 <Zap className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                <span>أول إجابة صحيحة تنال بونص سرعة (+1) ⚡</span>
+                <span>أول إجابة صحيحة تنال بونص سرعة (+1)</span>
               </div>
             </motion.div>
           )}
@@ -211,7 +211,7 @@ export const SpeedChallengePage: React.FC<SpeedChallengePageProps> = ({
               className="flex items-center justify-between gap-2.5 p-3 md:p-3.5 bg-linear-to-r from-slate-900/90 to-slate-800/90 text-white rounded-2xl border border-white/10 shadow-lg mb-4 text-xs font-bold"
             >
               <div className="flex items-center gap-2">
-                <span className="text-sm">🚀</span>
+                <Rocket className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="text-white font-black text-xs md:text-sm">
                   سباق فردي سريع (أجب بأقصى سرعة ودقة!)
                 </span>
@@ -219,7 +219,7 @@ export const SpeedChallengePage: React.FC<SpeedChallengePageProps> = ({
 
               <div className="flex items-center gap-1.5 bg-amber-500/20 text-amber-300 px-3 py-1 rounded-xl border border-amber-400/30 text-[11px] font-black">
                 <Zap className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                <span>أول إجابة صحيحة تنال بونص سرعة (+1) ⚡</span>
+                <span>أول إجابة صحيحة تنال بونص سرعة (+1)</span>
               </div>
             </motion.div>
           )}
@@ -274,7 +274,7 @@ export const SpeedChallengePage: React.FC<SpeedChallengePageProps> = ({
                       : 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700 opacity-60'
                   }`}
                 >
-                  <span className="text-base leading-none">🧊</span>
+                  <Snowflake className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>تجميد الوقت</span>
                   <span
                     className={`px-2 py-0.5 rounded-full text-xs font-black transition-all ${
@@ -314,7 +314,7 @@ export const SpeedChallengePage: React.FC<SpeedChallengePageProps> = ({
                       : 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700 opacity-60'
                   }`}
                 >
-                  <span className="text-base leading-none">✂️</span>
+                  <Scissors className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>حذف إجابتين (50/50)</span>
                   <span
                     className={`px-2 py-0.5 rounded-full text-xs font-black transition-all ${
@@ -375,7 +375,7 @@ export const SpeedChallengePage: React.FC<SpeedChallengePageProps> = ({
                 )}
 
                 <div className="flex items-center gap-1 bg-amber-500/15 dark:bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black text-amber-700 dark:text-amber-300">
-                  <span>🪙</span>
+                  <Coins className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span>{totalPoints}</span>
                 </div>
               </div>

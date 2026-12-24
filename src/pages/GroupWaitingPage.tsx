@@ -1149,7 +1149,7 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
                   <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
                     <span className="text-slate-500 font-bold">نوع الغرفة:</span>
                     <span className="font-black text-slate-800">
-                      {room?.isPrivate ? 'غرفة خاصة برمز سري 🔒' : 'غرفة عامة مفتوحة للجميع 🌐'}
+                      {room?.isPrivate ? 'غرفة خاصة برمز سري' : 'غرفة عامة مفتوحة للجميع'}
                     </span>
                   </div>
 

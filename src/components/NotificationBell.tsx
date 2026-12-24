@@ -570,7 +570,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
 
   // 2. التحقق من توقيت الاستعلام في مكون الجرس (Bell Component Timing)
   useEffect(() => {
-    if (!currentUser?.id) return; // ⚠️ منع الاستعلام إذا لم يكن المستخدم مسجلاً بعد
+    if (!currentUser?.id) return; // منع الاستعلام إذا لم يكن المستخدم مسجلاً بعد
 
     // تنفيذ استعلام جلب الإشعارات هنا
     fetchNotifications(currentUser.id);

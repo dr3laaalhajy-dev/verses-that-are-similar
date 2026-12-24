@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Trophy, Zap, Coins, Info } from 'lucide-react';
+import { Trophy, Zap, Coins, Info, Lightbulb, Search, Ban, Medal, Gift, Target } from 'lucide-react';
 import { ROOM_CUP_ACCURACY_NOTE, ROOM_MIN_QUESTIONS_RESULTS_NOTE } from '../../api/_lib/roomRanking';
 
 /**
@@ -46,14 +46,16 @@ function WhoAmIBadges({ p, isWinner }: { p: any; isWinner: boolean }) {
       {isWinner && (
         <span data-testid="who-am-i-winner" className="bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-md flex items-center gap-1 border border-amber-300 shadow-xs font-black">
           <Trophy className="w-3.5 h-3.5 text-amber-600 fill-amber-600" />
-          <span>الفائز 🥇</span>
+          <span>الفائز</span>
         </span>
       )}
       <span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-md flex items-center gap-1 border border-emerald-200">
-        <span>💡 التلميح الأول: {p.firstHint || 0}</span>
+        <Lightbulb className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>التلميح الأول: {p.firstHint || 0}</span>
       </span>
       <span className="bg-amber-50 text-amber-800 px-2 py-0.5 rounded-md flex items-center gap-1 border border-amber-200">
-        <span>🔎 التلميح الثاني: {p.secondHint || 0}</span>
+        <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>التلميح الثاني: {p.secondHint || 0}</span>
       </span>
       {(p.approved || 0) > 0 && (
         <span className="bg-sky-100 text-sky-800 px-2 py-0.5 rounded-md flex items-center gap-1 border border-sky-200">
@@ -169,7 +171,7 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
                         <span className="truncate">{p.name}</span>
                         {isMe(p) && <span className="text-xs text-[#065f46] dark:text-emerald-300 font-medium">(أنت)</span>}
                         {(isRace ? hasCup : idx === 0 && !p.isAbandoned) && (
-                          <span className="text-amber-500" title="الفائز بالمركز الأول">🏆</span>
+                          <span className="text-amber-500" title="الفائز بالمركز الأول"><Trophy className="w-4 h-4 shrink-0" aria-hidden="true" /></span>
                         )}
                       </span>
                       <div className="flex items-center gap-2 text-[11px] text-[#78716c] dark:text-regalGold-300/75 mt-0.5">
@@ -220,7 +222,8 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
                 <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-[11px] font-medium">
                   {p.isAbandoned ? (
                     <span className="bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 px-2.5 py-0.5 rounded-lg flex items-center gap-1 border-[0.5px] border-rose-200 dark:border-rose-500/25">
-                      <span>🚫 حرمان تام من الجوائز (0 كؤوس و 0 نقاط)</span>
+                      <Ban className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>حرمان تام من الجوائز (0 كؤوس و 0 نقاط)</span>
                     </span>
                   ) : !isRace ? (
                     <WhoAmIBadges p={p} isWinner={idx === 0} />
@@ -230,7 +233,7 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
                       {hasCup && (
                         <span className="bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 px-2.5 py-0.5 rounded-lg flex items-center gap-1 border-[0.5px] border-amber-300/70 dark:border-amber-500/30 font-semibold">
                           <Trophy className="w-3.5 h-3.5 text-[#b45309] dark:text-amber-300" />
-                          <span>+1 كأس الفوز 🏆</span>
+                          <span>+1 كأس الفوز</span>
                         </span>
                       )}
 
@@ -239,24 +242,28 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
                         <>
                           {idx === 0 && (
                             <span className="bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 px-2 py-0.5 rounded-lg flex items-center gap-1">
-                              <span>🥇 +{rankBonus} نقطة بونص المركز الأول</span>
+                              <Medal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>+{rankBonus} نقطة بونص المركز الأول</span>
                             </span>
                           )}
                           {idx === 1 && (
                             <span className="bg-[#f5f5f4] dark:bg-obsidian-800 text-[#44403c] dark:text-regalGold-200 px-2 py-0.5 rounded-lg flex items-center gap-1">
-                              <span>🥈 +{rankBonus} نقطة بونص المركز الثاني</span>
+                              <Medal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>+{rankBonus} نقطة بونص المركز الثاني</span>
                             </span>
                           )}
                           {idx === 2 && (
                             <span className="bg-[#ffedd5] dark:bg-orange-500/15 text-[#9a3412] dark:text-orange-300 px-2 py-0.5 rounded-lg flex items-center gap-1">
-                              <span>🥉 +{rankBonus} نقطة بونص المركز الثالث</span>
+                              <Medal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>+{rankBonus} نقطة بونص المركز الثالث</span>
                             </span>
                           )}
                         </>
                       )}
                       {p.bonusPoints > 0 && (
                         <span className="bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 px-2 py-0.5 rounded-lg flex items-center gap-1">
-                          <span>🎁 +{p.bonusPoints} بونص سور إضافية</span>
+                          <Gift className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>+{p.bonusPoints} بونص سور إضافية</span>
                         </span>
                       )}
                       {p.speedBonusCount > 0 && (
@@ -267,12 +274,14 @@ export const GroupResultsBoard: React.FC<GroupResultsBoardProps> = ({
                       )}
                       {p.completionBonus > 0 && (
                         <span className="bg-[#d1fae5] dark:bg-emerald-500/15 text-[#065f46] dark:text-emerald-300 px-2 py-0.5 rounded-lg flex items-center gap-1">
-                          <span>🏆 +{p.completionBonus} إنهاء أول مشروط (دقة &gt; 70%)</span>
+                          <Trophy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>+{p.completionBonus} إنهاء أول مشروط (دقة &gt; 70%)</span>
                         </span>
                       )}
                       {p.accuracyBonus > 0 && (
                         <span className="bg-purple-50 dark:bg-purple-500/15 text-purple-800 dark:text-purple-300 px-2 py-0.5 rounded-lg flex items-center gap-1">
-                          <span>🎯 +{p.accuracyBonus} تمكن فائق (دقة &gt; 90%)</span>
+                          <Target className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>+{p.accuracyBonus} تمكن فائق (دقة &gt; 90%)</span>
                         </span>
                       )}
                     </>

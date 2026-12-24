@@ -144,7 +144,7 @@ export const AudioChallengeUI: React.FC<AudioChallengeUIProps> = ({
               ) : isRoom && isLastQuestion ? (
                 <div className="px-4 py-2 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 rounded-xl font-black text-xs flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                  <span>اكتملت جميع الأسئلة! جاري إظهار النتائج تلقائياً... 🏁</span>
+                  <span>اكتملت جميع الأسئلة! جاري إظهار النتائج تلقائياً...</span>
                 </div>
               ) : (
                 <button

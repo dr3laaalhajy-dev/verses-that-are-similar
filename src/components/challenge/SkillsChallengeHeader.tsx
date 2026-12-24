@@ -60,10 +60,10 @@ export const SkillsChallengeHeader: React.FC<SkillsChallengeHeaderProps> = ({
               }`}
             >
               {level === 'hard' || level === 'صعب'
-                ? 'صعب 🔥 (20ث)'
+                ? 'صعب (20ث)'
                 : level === 'easy' || level === 'سهل'
-                ? 'سهل 🌱 (10ث)'
-                : 'متوسط ⚡ (15ث)'}
+                ? 'سهل (10ث)'
+                : 'متوسط (15ث)'}
             </span>
           )}
         </div>

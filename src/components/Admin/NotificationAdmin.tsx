@@ -785,10 +785,10 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
     }
 
     const successToastText = isSendToAll
-      ? 'تم إرسال الإشعار للجميع بنجاح 🚀'
+      ? 'تم إرسال الإشعار للجميع بنجاح'
       : selectedUserIds.length === 1
-        ? `تم إرسال الإشعار بنجاح إلى (${userMap[selectedUserIds[0]] || selectedUserIds[0]}) 🎯`
-        : `تم إرسال الإشعار بنجاح إلى ${selectedUserIds.length} مستخدمين 🎯`;
+        ? `تم إرسال الإشعار بنجاح إلى (${userMap[selectedUserIds[0]] || selectedUserIds[0]})`
+        : `تم إرسال الإشعار بنجاح إلى ${selectedUserIds.length} مستخدمين`;
 
     try {
       // 1. Send via Vercel Serverless Function

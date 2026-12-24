@@ -80,7 +80,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const pagesCount = Math.max(1, user.pages_per_day || 4);
       const targetUrl = `/mushaf?page=${startPage}`;
 
-      const notificationTitle = '📖 حان وقت وردك القرآني اليومي';
+      const notificationTitle = 'حان وقت وردك القرآني اليومي';
       const notificationBody = `وردك اليوم يبدأ من الصفحة ${startPage} (${pagesCount} صفحات). انقر لفتح المصحف مباشرة والبدء في القراءة.`;
 
       // Find user device tokens exclusively from Supabase

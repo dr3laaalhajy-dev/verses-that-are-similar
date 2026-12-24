@@ -368,7 +368,7 @@ describe('last question: manual approval before the end', () => {
     assert.deepEqual(finalScores.map((p) => [p.id, p.score]), [['alice', 1], ['bob', 1]]);
     // the final results screen shows these same scores
     assert.match(GAME, /const scores = useMemo\(\(\) => scoreWhoAmI\(answers, rounds, players\)/);
-    assert.match(GAME, /<GroupResultsBoard\s+mode="who_am_i"\s+title="🏆 النتيجة النهائية"\s+players=\{scores\.map\(/);
+    assert.match(GAME, /<GroupResultsBoard\s+mode="who_am_i"\s+title="النتيجة النهائية"\s+players=\{scores\.map\(/);
     assert.match(GAME, /const override = async[\s\S]{0,900}update\(\{ is_correct: true, points: pts, overridden: true \}\)[\s\S]{0,200}refresh\(\);/);
   });
 

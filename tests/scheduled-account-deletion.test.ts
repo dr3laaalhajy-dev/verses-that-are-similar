@@ -234,7 +234,8 @@ describe('3-day scheduled account deletion flow', () => {
     assert.equal(promptLogin.statusCode, 200);
     assert.equal(promptLogin.body.success, false);
     assert.equal(promptLogin.body.requiresRestoreConfirmation, true);
-    assert.equal(promptLogin.body.message, 'لقد قمت بحذف حسابك نهائياً، هل تريد التراجع عن هذا القرار؟');
+    assert.equal(promptLogin.body.message, 'طلبت حذف حسابك، وهو مجدول للحذف بعد مهلة 3 أيام من طلبك. يمكنك استعادته الآن، فهل تريد ذلك؟');
+    assert.doesNotMatch(promptLogin.body.message, /نهائي/); // not deleted yet
     assert.equal(promptLogin.body.sessionToken, undefined);
 
     // 5. Confirm restore -> clears schedule, logs in with full data, returns friends & leaderboard presence
@@ -331,14 +332,59 @@ describe('scheduled deletion SQL, UI & guide consistency', () => {
     const gate = readFileSync(new URL('../src/components/auth/WelcomeGate.tsx', import.meta.url), 'utf8');
     assert.match(gate, /pendingDeletionRestore/);
     assert.match(gate, /confirmRestoreAccount/);
-    assert.match(gate, /نعم، استعادة الحساب/);
+    assert.match(gate, /<RestoreAccountDialog/);
+  });
+
+  it('the restore dialog: the time left, restore, or let the deletion go on', async () => {
+    const React = (await import('react')).default;
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { RestoreAccountDialog } = await import('../src/components/auth/RestoreAccountDialog');
+    const show = (scheduledDeleteAt?: string) => renderToStaticMarkup(React.createElement(RestoreAccountDialog, {
+      message: 'كلام الخادم', scheduledDeleteAt, isSending: false, onRestore() {}, onCancel() {},
+    }));
+    const html = show(new Date(Date.now() + 50.5 * 3600_000).toISOString());
+    for (const t of ['حسابك مجدول للحذف', 'يومان', 'وساعتان', 'استعادة حسابي', 'متابعة الحذف']) assert.ok(html.includes(t), t);
+    assert.ok(!html.includes('نهائي'));
+    const noDate = show();
+    assert.ok(noDate.includes('كلام الخادم'));
+    assert.ok(!noDate.includes('باقي'));
+  });
+
+  it('after the deletion request the streak is emptied, never null (it crashed the app)', async () => {
+    const ctx = readFileSync(new URL('../src/contexts/AppContext.tsx', import.meta.url), 'utf8');
+    assert.doesNotMatch(ctx, /setStreakInfo\(\s*(null|undefined)/);
+    const start = ctx.indexOf('const handleDeletePlayerAccount');
+    assert.ok(start > 0);
+    assert.match(ctx.slice(start, start + 3000), /setStreakInfo\(calculateStreakInfo\(0, ''\)\)/);
+    const { calculateStreakInfo } = await import('../src/utils/streakManager');
+    const empty = calculateStreakInfo(0, '');
+    assert.equal(empty.streak, 0);
+    assert.notEqual(empty.status, 'warning');
+    assert.equal(Boolean(empty.doneToday), false);
+  });
+
+  it('the time left, in words', async () => {
+    const { deletionTimeLeft, DELETION_GRACE_DAYS } = await import('../src/lib/deletionTimeLeft');
+    const { ACCOUNT_DELETION_GRACE_DAYS } = await import('../api/_lib/scheduledDeletion');
+    assert.equal(DELETION_GRACE_DAYS, ACCOUNT_DELETION_GRACE_DAYS);
+    const now = Date.UTC(2026, 11, 24);
+    const words = (h: number) => { const l = deletionTimeLeft(new Date(now + h * 3600_000).toISOString(), now)!; return `${l.main} ${l.more}`.trim(); };
+    assert.equal(words(72), '3 أيام');
+    assert.equal(words(71.9), 'يومان و23 ساعة');
+    assert.equal(words(48), 'يومان');
+    assert.equal(words(25), 'يوم وساعة');
+    assert.equal(words(5), '5 ساعات');
+    assert.equal(words(0.5), 'أقل من ساعة');
+    assert.equal(words(-1), 'أقل من ساعة');
+    assert.equal(deletionTimeLeft(new Date(now + 36 * 3600_000).toISOString(), now)!.part, 0.5);
+    for (const bad of [undefined, null, '', 'x']) assert.equal(deletionTimeLeft(bad, now), null);
   });
 
   it('AppContext exposes pendingDeletionRestore and sends confirmRestore: true', () => {
     const ctx = readFileSync(new URL('../src/contexts/AppContext.tsx', import.meta.url), 'utf8');
     assert.match(ctx, /requiresRestoreConfirmation/);
     assert.match(ctx, /confirmRestore: true/);
-    assert.match(ctx, /لقد قمت بحذف حسابك نهائياً، هل تريد التراجع عن هذا القرار؟/);
+    assert.equal(ctx.split('طلبت حذف حسابك، وهو مجدول للحذف بعد مهلة 3 أيام من طلبك. يمكنك استعادته الآن، فهل تريد ذلك؟').length, 3); // the server's words, in both ways in
   });
 
   it('Account guide and SettingsView explain the 3-day grace window', () => {

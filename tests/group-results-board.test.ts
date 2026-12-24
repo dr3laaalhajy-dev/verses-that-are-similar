@@ -40,9 +40,9 @@ describe('group challenges: the card is unchanged', () => {
     const t = render({ mode: 'race', players: racePlayers(6), questionCount: 10, isEligibleForBonus: true, isMe: (p: any) => p.id === 2 });
     assert.match(t, /النتائج النهائية/);
     assert.match(t, /\+1 كأس الفوز/);
-    assert.match(t, /🥇 \+30 نقطة بونص المركز الأول/);
-    assert.match(t, /🥈 \+20 نقطة بونص المركز الثاني/);
-    assert.match(t, /🥉 \+10 نقطة بونص المركز الثالث/);
+    assert.match(t, /\+30 نقطة بونص المركز الأول/);
+    assert.match(t, /\+20 نقطة بونص المركز الثاني/);
+    assert.match(t, /\+10 نقطة بونص المركز الثالث/);
     assert.doesNotMatch(t, /\+50|\+15 نقطة/);
     assert.match(t, /130 نقطة/); // 100 + 30
     assert.match(t, /110 نقطة/); // 90 + 20
@@ -50,7 +50,7 @@ describe('group challenges: the card is unchanged', () => {
     assert.match(t, /9\/10 صحيحة/);
     assert.match(t, /دقة 95%/);
     assert.match(t, /\+2 بونص سرعة/);
-    assert.match(t, /🎁 \+4 بونص سور إضافية/);
+    assert.match(t, /\+4 بونص سور إضافية/);
     assert.match(t, /لاعب2 \(أنت\)/);
     assert.doesNotMatch(t, /التحديات التي تضم أكثر من 5 لاعبين/);
     assert.match(t, /زر-التحكم/); // play again / home buttons still rendered under the ranking
@@ -127,10 +127,10 @@ describe('"من أنا؟" results', () => {
     { id: 'a', name: 'علي', score: 5, correctCount: 3, firstHint: 2, secondHint: 1, approved: 1 },
     { id: 'b', name: 'سارة', score: 2, correctCount: 1, firstHint: 1, secondHint: 0, approved: 0 },
   ];
-  const t = render({ mode: 'who_am_i', title: '🏆 النتيجة النهائية', players, questionCount: 4, isMe: (p: any) => p.id === 'b' });
+  const t = render({ mode: 'who_am_i', title: 'النتيجة النهائية', players, questionCount: 4, isMe: (p: any) => p.id === 'b' });
 
   test('ranking with names and points, correct answers, hints, leader approvals', () => {
-    assert.match(t, /🏆 النتيجة النهائية/);
+    assert.match(t, /النتيجة النهائية/);
     assert.ok(t.indexOf('علي') < t.indexOf('سارة'));
     assert.match(t, /5 نقطة/);
     assert.match(t, /2 نقطة/);
@@ -144,7 +144,7 @@ describe('"من أنا؟" results', () => {
   test('the winner gets a medal only: no cup, no bonus, no accuracy, no anti-farming notice', () => {
     const html = renderToStaticMarkup(React.createElement(GroupResultsBoard, { mode: 'who_am_i', players, questionCount: 4, isMe: () => false }));
     assert.equal((html.match(/data-testid="who-am-i-winner"/g) || []).length, 1);
-    assert.match(t, /الفائز 🥇/);
+    assert.match(t, /الفائز/);
     assert.doesNotMatch(t, /كأس/);
     assert.doesNotMatch(t, /بونص/);
     assert.doesNotMatch(t, /دقة/);
