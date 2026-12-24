@@ -132,6 +132,22 @@ describe('legal-text: deletion page', () => {
   });
 });
 
+describe('legal-text: deletion in the privacy page', () => {
+  const tab = pane('deletion');
+  test('the deletion tab: the app first, the same times as the deletion page, email without a time', () => {
+    assert.ok(tab.includes('الطريقة الأساسية: من داخل التطبيق'));
+    const terms = /عند الطلب نسجّل خروجك[^<]+ولا يمكن استرجاعها\./.exec(tab)?.[0];
+    assert.ok(terms?.includes(`نمهلك ${ACCOUNT_DELETION_GRACE_DAYS} أيام`));
+    assert.ok(read('public/delete-account.html').includes(terms!));
+    assert.ok(tab.includes('إذا لم تستطع الدخول إلى حسابك فراسلنا على البريد:'));
+    assert.ok(page.includes('If you cannot sign in to your account, email us at'));
+  });
+  test('no hours are promised for a deletion, and none is called immediate', () => {
+    for (const t of ['ساعة', 'فوري', 'فوراً']) assert.ok(!tab.includes(t), t);
+    for (const t of ['48', 'or by emailing', 'immediately', 'Instant']) assert.ok(!page.replace(/<style>[\s\S]*?<\/style>/g, '').includes(t), t);
+  });
+});
+
 describe('legal-text: terms', () => {
   const IP = 'كافة محتويات التطبيق، نصوص التحديات، قواعد بيانات المتشابهات، والبرمجيات الخاصة بتطبيق "متين" محفوظة للمطور';
   for (const [where, src] of both('terms')) {
