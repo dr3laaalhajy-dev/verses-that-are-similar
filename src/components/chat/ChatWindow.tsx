@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { WifiOff, X } from 'lucide-react';
+import { flushSync } from 'react-dom';
+import { Search, WifiOff, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { chatStore, liveChannels, useChat } from '../../lib/chatStore';
 import { MatinChatLogo } from './MatinChatLogo';
@@ -49,6 +50,12 @@ function useBackCloses(isOpen: boolean, view: string) {
   }, [isOpen]);
 }
 
+/** To the search field of the friends window. At once, within the tap: only then does an iPhone bring the keyboard up. */
+export function findPlayer(app: { setIsFriendsModalOpen: (open: boolean) => void }) {
+  flushSync(() => { chatStore.close(); app.setIsFriendsModalOpen(true); });
+  document.getElementById('friends-search')?.focus();
+}
+
 /** The chat over the page: on a phone the whole screen, on a wide one the list beside the conversation. */
 export const ChatWindow: React.FC = () => {
   const app = useApp();
@@ -86,6 +93,16 @@ export const ChatWindow: React.FC = () => {
               <h2 className="text-lg font-bold text-[#0a4a5e] dark:text-[#7fc4d6]">متين <span className="text-[#118a67] dark:text-[#dcbc68]">شات</span></h2>
             </header>
             <ChatList state={state} />
+            <div className="shrink-0 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+              <button
+                type="button"
+                onClick={() => findPlayer(app)}
+                className="w-full min-h-11 px-4 inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-sm font-bold transition-colors active:scale-[0.98] cursor-pointer"
+              >
+                <Search className="w-4 h-4" aria-hidden="true" />
+                <span>ابحث عن لاعب</span>
+              </button>
+            </div>
           </div>
 
           <div className={`${thread ? 'flex' : 'hidden md:flex'} flex-1 min-w-0 flex-col`}>

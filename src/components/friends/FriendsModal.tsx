@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Users, Search, UserPlus, UserCheck, X, Check, Copy,   Trophy, Star, Clock, AlertCircle, Loader2, CheckCircle2, UserX, EyeOff, MessageCircle
+  Users, Search, UserCheck, X, Check, Copy,   Trophy, Star, Clock, AlertCircle, Loader2, CheckCircle2, UserX, EyeOff, MessageCircle
 } from 'lucide-react';
 import { StreakFlame } from '../StreakFlame';
 import { useApp, toast } from '../../contexts/AppContext';
@@ -11,6 +11,7 @@ import { friendsRealtimeService } from '../../services/friendsRealtimeService';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { chatStore, unreadTotal, useChat } from '../../lib/chatStore';
 import { countLabel } from '../chat/chatFormat';
+import { SearchResultAction } from './SearchResultAction';
 
 export interface FriendsModalProps {
   isOpen: boolean;
@@ -326,6 +327,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
               <div className="relative flex items-center bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[12px] focus-within:bg-white dark:focus-within:bg-obsidian-900 focus-within:border-[#065f46] dark:focus-within:border-holyEmerald-400 focus-within:ring-2 focus-within:ring-[#064e3b]/10 transition-all">
                 <Search className="w-4 h-4 text-[#78716c] dark:text-regalGold-300/70 absolute right-3 pointer-events-none" aria-hidden="true" />
                 <input
+                  id="friends-search"
                   type="text"
                   value={searchQuery}
                   onChange={(e) => handleSearch(e.target.value)}
@@ -469,31 +471,16 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                           </button>
 
                           <div className="shrink-0">
-                            {player.status === 'ACCEPTED' ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 text-[11px] font-bold">
-                                <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>صديق</span>
-                              </span>
-                            ) : player.status === 'PENDING_SENT' ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[10px] bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 text-[11px] font-bold">
-                                <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>تم الإرسال</span>
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => handleSendRequest(player)}
-                                disabled={isActioning}
-                                className="px-3 py-1.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[10px] text-[11px] font-bold transition-colors active:scale-95 flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                              >
-                                {isActioning ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                                ) : (
-                                  <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                                )}
-                                <span>إضافة صديق</span>
-                              </button>
-                            )}
+                            <SearchResultAction
+                              name={player.name}
+                              // The friends are read again each time the window opens: a request accepted since the search counts
+                              isFriend={player.status === 'ACCEPTED' || friendsList.some((f) => f.id === player.id)}
+                              isSent={player.status === 'PENDING_SENT'}
+                              chatVisible={chat.visible}
+                              isBusy={isActioning}
+                              onAdd={() => handleSendRequest(player)}
+                              onChat={() => { chatStore.openThread(player); handleSearch(''); onClose(); }}
+                            />
                           </div>
                         </div>
                       );
