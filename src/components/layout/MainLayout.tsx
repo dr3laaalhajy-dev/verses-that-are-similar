@@ -18,6 +18,7 @@ import { REFRESH_PAGES } from '../../lib/pullToRefresh';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { showRoomExitButtons } from '../../lib/roomExitButtons';
 import { WelcomeGate } from '../auth/WelcomeGate';
+import { ChatButtonRoom } from '../chat/ChatButton';
 import { unreadTotal, useChat } from '../../lib/chatStore';
 
 export interface MainLayoutProps {
@@ -357,6 +358,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
               : 'max-w-6xl px-3 sm:px-6 pt-4 sm:pt-6 md:pt-10 pb-20 min-h-screen overflow-y-auto'
           } mx-auto relative z-10`}>
             {children}
+            <ChatButtonRoom view={app.view} />
           </main>
         </PullToRefresh>
       )}

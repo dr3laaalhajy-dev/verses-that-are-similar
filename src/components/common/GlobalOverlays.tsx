@@ -20,6 +20,7 @@ import IslamicRoomConfigModal from '../IslamicRoomConfigModal';
 import CertificateGenerator from '../CertificateGenerator';
 import { FriendsModal } from '../friends/FriendsModal';
 import { PublicProfileModal } from '../profile/PublicProfileModal';
+import { ChatButton } from '../chat/ChatButton';
 import { ChatWindow } from '../chat/ChatWindow';
 import { SupportWindow } from '../support/SupportWindow';
 import { RoomInviteModal } from '../friends/RoomInviteModal';
@@ -88,6 +89,9 @@ export const GlobalOverlays: React.FC = () => {
       {app.view === 'home' && app.streakInfo && (
         <StreakBadge info={app.streakInfo} onClick={() => app.setIsStreakModalOpen(true)} />
       )}
+
+      {/* Over the streak button, on the five main pages */}
+      <ChatButton />
 
       {/* 3. About Modal (Completely Redesigned with Two Distinct Interactive Content Views) */}
       <AnimatePresence>

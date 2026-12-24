@@ -80,6 +80,9 @@
   html[data-page-locked] {
     overflow: hidden !important;
   }
+  html[data-page-locked] [data-chat-button] {
+    visibility: hidden;
+  }
   html[data-page-locked='gutter'] {
     scrollbar-gutter: stable;
   }
