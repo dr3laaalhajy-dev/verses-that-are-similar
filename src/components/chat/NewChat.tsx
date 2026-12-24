@@ -8,12 +8,15 @@ import { SearchResultAction } from '../friends/SearchResultAction';
 import { usePlayerSearch, viewerKey } from '../friends/usePlayerSearch';
 import { EmptyChat, RetryButton } from './ChatList';
 
-/** A friend and a message: a new conversation. */
-export const NewChatIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
-    <circle cx="8" cy="11" r="3.25" />
-    <path d="M1.75 21.25a6.25 6.25 0 0 1 12.5 0" />
-    <path d="M15.5 2.25h4.75a2 2 0 0 1 2 2V7.5a2 2 0 0 1-2 2h-1.5L16 12V9.5h-.5a2 2 0 0 1-2-2V4.25a2 2 0 0 1 2-2z" />
+/** A friend, and a message with three dots: a new conversation. */
+export const NewChatIcon: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <g className="fill-[#065f46] dark:fill-[#6ee7b7]">
+      <circle cx="8" cy="8" r="4" />
+      <path d="M1 20a7 6.5 0 0 1 11-5.2V20z" />
+    </g>
+    <path className="fill-[#118a67] dark:fill-[#3fc79c]" d="M15 12h6a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2.500L15.500 22.500V20H15a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z" />
+    {[16, 18, 20].map((x) => <circle key={x} cx={x} cy="16" r="0.9" className="fill-white dark:fill-obsidian-900" />)}
   </svg>
 );
 

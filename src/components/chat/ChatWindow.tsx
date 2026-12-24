@@ -86,22 +86,23 @@ export const ChatWindow: React.FC = () => {
           </p>
         )}
         <div className="relative flex flex-1 min-h-0">
-          <div className={`${thread ? 'hidden md:flex' : 'flex'} w-full md:w-[320px] shrink-0 flex-col min-h-0 bg-white dark:bg-obsidian-900 md:border-l-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20`}>
+          <div className={`${thread ? 'hidden md:flex' : 'flex'} relative w-full md:w-[320px] shrink-0 flex-col min-h-0 bg-white dark:bg-obsidian-900 md:border-l-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20`}>
             {state.panel === 'new' ? <NewChat /> : (
               <>
                 <header className="shrink-0 h-[60px] px-3.5 flex items-center gap-2.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
                   <MatinChatLogo />
                   <h2 className="text-lg font-bold text-[#0a4a5e] dark:text-[#7fc4d6]">متين <span className="text-[#118a67] dark:text-[#dcbc68]">شات</span></h2>
-                  <button
-                    type="button"
-                    onClick={() => chatStore.openPanel('new')}
-                    aria-label="محادثة جديدة"
-                    title="محادثة جديدة"
-                    className="mr-auto ml-10 md:ml-0 w-10 h-10 shrink-0 rounded-full bg-[#d1fae5] hover:brightness-95 dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 flex items-center justify-center transition active:scale-95 cursor-pointer"
-                  >
-                    <NewChatIcon className="w-[22px] h-[22px]" />
-                  </button>
                 </header>
+                {/* Over the list, whose last line has room under it (ChatList.tsx) */}
+                <button
+                  type="button"
+                  onClick={() => chatStore.openPanel('new')}
+                  aria-label="محادثة جديدة"
+                  title="محادثة جديدة"
+                  className="absolute z-10 left-4 bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] w-14 h-14 rounded-2xl bg-[#d1fae5] hover:brightness-95 dark:bg-[#0f3d33] shadow-[0_2px_6px_rgba(0,0,0,0.12),0_8px_20px_-4px_rgba(0,0,0,0.3)] flex items-center justify-center transition active:scale-95 cursor-pointer"
+                >
+                  <NewChatIcon className="w-8 h-8" />
+                </button>
                 <ChatList state={state} />
               </>
             )}
