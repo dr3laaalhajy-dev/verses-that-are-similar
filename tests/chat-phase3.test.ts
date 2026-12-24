@@ -12,6 +12,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 type Row = Record<string, any>;
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+process.env.CHAT_ENCRYPTION_KEY = 'ab'.repeat(32); // made up
 const DAY = 24 * 60 * 60 * 1000;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const SQL = read('supabase/hotfix/37-chat-safety.sql');
@@ -91,6 +92,7 @@ const db: any = {
 let friends: any; let admin: any; let notifications: any;
 let S: typeof import('../api/_lib/playerSession.ts');
 let K: typeof import('../api/_lib/chatSafety.ts');
+let X: typeof import('../api/_lib/chatCrypto.ts');
 let W: typeof import('../api/_lib/chatWords.ts');
 let jwt: typeof import('../api/_lib/jwt.ts');
 const token: Record<number, string> = {};
@@ -99,6 +101,7 @@ before(async () => {
   mock.module(new URL('../api/_lib/supabaseAdmin.ts', import.meta.url).href, { namedExports: { supabaseAdmin: db }, defaultExport: db });
   S = await import('../api/_lib/playerSession.ts');
   K = await import('../api/_lib/chatSafety.ts');
+  X = await import('../api/_lib/chatCrypto.ts');
   W = await import('../api/_lib/chatWords.ts');
   jwt = await import('../api/_lib/jwt.ts');
   friends = (await import('../api/friends.ts')).default;
@@ -158,7 +161,7 @@ describe('reporting a message', () => {
     const r = await report(1, 2, { note: ' تعليق ', body: 'مزور', chat_body: 'مزور', message: 'مزور', reported_id: 3, reporter_id: 3, playerId: 3 });
     assert.deepEqual([r.status, r.body.success], [200, true]);
     const [saved] = rows('player_reports');
-    assert.deepEqual([saved.reporter_id, saved.reported_id, saved.reason, saved.note, saved.chat_conversation_id, saved.chat_seq, saved.chat_body, saved.chat_sent_at],
+    assert.deepEqual([saved.reporter_id, saved.reported_id, saved.reason, saved.note, saved.chat_conversation_id, saved.chat_seq, X.openChat(saved.chat_body, 2), saved.chat_sent_at],
       [1, 2, 'offensive_behavior', 'تعليق', 7, 2, 'كلام مسيء', rows('chat_messages')[1].created_at]);
     assert.ok(!JSON.stringify(rows('player_reports')).includes('مزور'));
   });

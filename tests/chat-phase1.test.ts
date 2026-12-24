@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 
 type Row = Record<string, any>;
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+process.env.CHAT_ENCRYPTION_KEY = 'ab'.repeat(32); // made up
 const DAY = 24 * 60 * 60 * 1000;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
@@ -643,6 +644,26 @@ describe('the SQL files', () => {
     assert.ok(at("'not_friends'") < at('other.player_id = p_recipient and other.chat_blocked'));
     assert.ok(at('other.chat_blocked') < at("'rate_limited'"));
     assert.equal(body(back, 'chat_send'), body(code('35-chat-functions.sql'), 'chat_send'), 'the rollback brings 35 back');
+  });
+
+  test('39: chat_send is the one of 38 but for the text, which must be encrypted; the limits hold the longest one', async () => {
+    const { sealChat } = await import('../api/_lib/chatCrypto.ts');
+    const sql = code('39-chat-encryption.sql');
+    const send = (s: string) => s.slice(s.indexOf('CREATE OR REPLACE FUNCTION public.chat_send('), s.indexOf('end $function$;'));
+    const from38 = send(code('38-chat-block.sql'));
+    const old = "or p_body !~ '\\S' or char_length(p_body) > 1000 then";
+    assert.ok(from38.includes(old));
+    const now = send(sql);
+    const [, shape] = /p_body !~ '([^']+)' then/.exec(now)!;
+    assert.equal(now, from38.replace(old, () => `or char_length(p_body) > 5500\n     or p_body !~ '${shape}' then`));
+    const longest = sealChat('\u{1F54B}'.repeat(C.CHAT_BODY_MAX), 2 ** 31 - 1);
+    assert.ok(longest.length <= 5500, String(longest.length));
+    assert.match(longest, new RegExp(shape));
+    assert.doesNotMatch('سلام', new RegExp(shape));
+    assert.match(sql, /char_length\(body\) BETWEEN 1 AND 5500/);
+    assert.match(sql, /char_length\(chat_body\) <= 5500/);
+    assert.match(sql, /REVOKE ALL ON FUNCTION public\.chat_send\([^)]*\) FROM PUBLIC, anon, authenticated;/);
+    assert.doesNotMatch(sql, /SECURITY DEFINER|\bDROP (TABLE|COLUMN)\b/i);
   });
 
   test('36: row 12, hidden, and never over another feature', () => {
