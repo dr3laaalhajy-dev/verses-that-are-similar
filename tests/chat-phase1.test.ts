@@ -25,6 +25,11 @@ class Query {
   insert(p: any) { this.op = 'insert'; this.payload = p; return this; }
   update(p: any) { this.op = 'update'; this.payload = p; return this; }
   delete() { this.op = 'delete'; return this; }
+  upsert(p: any, o: { onConflict: string }) {
+    const keys = o.onConflict.split(',');
+    this.db.tables[this.table] = this.db.rows(this.table).filter((r) => !keys.every((k) => r[k] === p[k]));
+    return this.insert(p);
+  }
   private asked: string[] = [];
   eq(c: string, v: any) { this.asked.push(c); return this.on((r) => String(r[c]) === String(v)); }
   neq(c: string, v: any) { return this.on((r) => String(r[c]) !== String(v)); }
@@ -636,7 +641,7 @@ describe('replies, reactions, deleting for both, search, muting (SQL 40)', () =>
     assert.equal((await at(2, 3)).replyTo.missing, true);
   });
 
-  test('deleting for both: mine, within an hour; the text is erased, also from replies, search and reports', async () => {
+  test('deleting for both: mine, within an hour; the text is gone from the conversation, the replies and search', async () => {
     await reply(2, 1, 'الجواب', 1);
     const del = (as: number, seq: number) => chat(as, 'chat-delete-for-all', { conversationId: 1, seq });
     assert.equal((await del(2, 1)).status, 404, 'not theirs to delete');
@@ -650,11 +655,68 @@ describe('replies, reactions, deleting for both, search, muting (SQL 40)', () =>
       assert.deepEqual([m.deleted, m.body, (await at(as, 2)).replyTo.missing], [true, '', true]);
       assert.deepEqual((await chat(as, 'chat-search', { conversationId: 1, text: 'السؤال' })).body.results, []);
     }
-    assert.equal((await chat(2, 'chat-report', { conversationId: 1, seq: 1, reason: 'other' })).status, 404);
     assert.equal((await chat(2, 'chat-react', { conversationId: 1, seq: 1, reaction: 1 })).status, 404);
     await del(2, 2);
     const [c] = (await list(1)).conversations;
     assert.deepEqual([c.lastMessage.deleted, c.lastMessage.body], [true, '']);
+  });
+
+  describe('a message deleted for both is evidence for 72 hours', () => {
+    const report = (as: number, seq = 1) => chat(as, 'chat-report', { conversationId: 1, seq, reason: 'other' });
+    const del = (seq = 1) => chat(1, 'chat-delete-for-all', { conversationId: 1, seq });
+
+    test('kept encrypted and aside; no route shows it, to either of the two', async () => {
+      const sealed = db.rows('chat_messages')[0].body;
+      await del();
+      assert.deepEqual(db.rows('chat_deleted_texts').map((r) => [r.conversation_id, r.seq, r.body]), [[1, 1, sealed]]);
+      assert.ok(!sealed.includes('السؤال'));
+      const seen = [];
+      for (const as of [1, 2]) seen.push(await list(as), (await messagesOf(as)).body, (await chat(as, 'chat-search', { conversationId: 1, text: 'السؤال' })).body);
+      const r = await report(2);
+      seen.push(r.body, r.log, pings, pushes);
+      assert.ok(!JSON.stringify(seen).includes('السؤال') && !JSON.stringify(seen).includes(sealed));
+    });
+
+    test('reported: the copy goes to the report, and who wrote it cannot take it back', async () => {
+      await del();
+      assert.equal((await report(2)).status, 200);
+      const { openChat } = await import('../api/_lib/chatCrypto.ts');
+      assert.equal(openChat(db.rows('player_reports')[0].chat_body, 1), 'السؤال');
+      for (const [action, input] of [['chat-delete-for-all', { seq: 1 }], ['chat-delete-for-me', { seq: 1 }], ['chat-delete-conversation', {}]] as const) await chat(1, action, { conversationId: 1, ...input });
+      assert.deepEqual([db.rows('player_reports').length, db.rows('chat_deleted_texts').length], [1, 1]);
+      assert.ok(openChat(db.rows('chat_deleted_texts')[0].body, 1), 'not written over with the mark');
+    });
+
+    test('not by its writer, an outsider, or after 72 hours', async () => {
+      await del();
+      assert.deepEqual([(await report(1)).status, (await report(4)).status], [400, 404]);
+      db.rows('chat_deleted_texts')[0].deleted_at = ago(72 * 3_600_000 + 1000);
+      assert.equal((await report(2)).status, 410);
+      assert.equal(db.rows('player_reports').length, 0);
+    });
+
+    test('a silent message is not given away by reporting it', async () => {
+      await chat(2, 'chat-block', { friendId: 1, blocked: true });
+      await send(1, 2, 'صامتة'); await del(2);
+      assert.equal((await report(2, 2)).status, 404);
+    });
+
+    test('before SQL 41: refused, and the message stays as it was', async () => {
+      const sealed = db.rows('chat_messages')[0].body;
+      db.failing.add('chat_deleted_texts');
+      assert.equal((await del()).status, 503);
+      assert.equal(db.rows('chat_messages')[0].body, sealed);
+    });
+  });
+
+  test('after the block ended: a silent message still tells nothing, whatever is done to it', async () => {
+    await chat(2, 'chat-block', { friendId: 1, blocked: true });
+    await send(1, 2, 'صامتة');
+    await chat(2, 'chat-block', { friendId: 1, blocked: false });
+    pings = []; pushes = [];
+    assert.equal((await chat(1, 'chat-react', { conversationId: 1, seq: 2, reaction: 3 })).status, 200);
+    assert.equal((await chat(1, 'chat-delete-for-all', { conversationId: 1, seq: 2 })).status, 200);
+    assert.deepEqual([pings, pushes, await at(2, 2)], [[], [], undefined]);
   });
 
   test('a reaction: one for each, taken back with 0; friends only', async () => {

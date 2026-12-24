@@ -322,10 +322,23 @@ describe('the daily deletion', () => {
     const copy = (reviewed_at: string | null) => ({ id: randomUUID(), chat_seq: 1, chat_body: 'نسخة', reviewed_at, status: 'reviewed' });
     rows('player_reports').push(copy(ago(190 * DAY)), copy(ago(170 * DAY)), copy(null));
     rows('chat_word_warnings').push({ created_at: ago(190 * DAY) }, { created_at: ago(170 * DAY) });
+    rows('chat_deleted_texts').push({ seq: 1, deleted_at: ago(3 * DAY + 1000) }, { seq: 2, deleted_at: ago(3 * DAY - 60_000) });
     assert.deepEqual(await K.purgeOldChat(db), { messages: 2012, failed: [] });
     assert.deepEqual(asked, Array(3).fill({ p_limit: 1000 }));
     assert.deepEqual(rows('player_reports').map((r) => r.chat_body), [null, 'نسخة', 'نسخة'], 'the report itself stays');
     assert.equal(rows('chat_word_warnings').length, 1);
+    assert.deepEqual(rows('chat_deleted_texts').map((r) => r.seq), [2]);
+  });
+
+  test('the texts deleted for both: one file touches their table, and the browser has no right to it', () => {
+    const files = ['api', 'api/_lib', 'src/lib'].flatMap((dir) => readdirSync(new URL(`../${dir}/`, import.meta.url)).filter((n) => n.endsWith('.ts')).map((n) => `${dir}/${n}`));
+    assert.deepEqual(files.filter((f) => read(f).includes('chat_deleted_texts')), ['api/_lib/chatSafety.ts']);
+    assert.deepEqual(files.filter((f) => /\bdeletedText\(/.test(read(f))).sort(), ['api/_lib/chat.ts', 'api/_lib/chatSafety.ts']);
+    const sql = read('supabase/hotfix/41-chat-deleted-evidence.sql').replace(/--.*$/gm, '');
+    assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
+    assert.match(sql, /REVOKE ALL ON public\.chat_deleted_texts FROM PUBLIC, anon, authenticated;/);
+    assert.deepEqual([...sql.matchAll(/^GRANT .* TO (\w+);/gm)].map((m) => m[1]), ['service_role']);
+    assert.doesNotMatch(sql, /FUNCTION|DROP|CREATE POLICY|ALTER PUBLICATION|\bUPDATE public|\bplayers\b/);
   });
 
   test('part of cleanup-deleted; its failure and the rest\'s do not touch each other', async () => {

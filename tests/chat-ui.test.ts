@@ -388,6 +388,7 @@ describe('the new features', () => {
     const state = { visible: true, isOpen: true, openFriendId: 50, threads: { 50: { channel: 'c50' } }, blockedIds: [2], conversations: Array.from({ length: 15 }, (_, i) => c(i + 1)) } as any;
     assert.deepEqual(liveChannels(state), ['c01', 'c03', 'c04', 'c05', 'c06', 'c07', 'c08', 'c09', 'c10', 'c50']);
     assert.deepEqual(liveChannels({ ...state, visible: false }), []);
+    assert.ok(!liveChannels({ ...state, blockedIds: [2, 50] }).includes('c50'), 'blocked while it is open: left at once');
   });
 
   test('muted: known at once, with how long; ends by itself', async () => {
@@ -615,7 +616,7 @@ describe('what is shown', () => {
   test('the note on privacy says only what is true: encrypted by the server, and a reported message is seen', async () => {
     const { PRIVACY_DETAILS, PRIVACY_NOTE, PrivacyNote } = await import('../src/components/chat/PrivacyNote.tsx');
     assert.ok(renderToStaticMarkup(React.createElement(PrivacyNote)).includes(PRIVACY_NOTE));
-    for (const t of ['بمفتاح لدى خادم متين', 'أبلغ أحدكما عن رسالة', 'شهرين']) assert.ok(PRIVACY_DETAILS.includes(t), t);
+    for (const t of ['بمفتاح لدى خادم متين', 'أبلغ أحدكما عن رسالة', '72 ساعة', 'شهرين']) assert.ok(PRIVACY_DETAILS.includes(t), t);
     assert.doesNotMatch(PRIVACY_NOTE + PRIVACY_DETAILS, /طرف إلى طرف|بين الطرفين|لا يمكن لأحد|لا أحد/);
   });
 
