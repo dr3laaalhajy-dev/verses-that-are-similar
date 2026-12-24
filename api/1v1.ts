@@ -823,7 +823,10 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
 
       // Private room: the host and the host's friends enter freely; anyone else needs the right
       // password, or an open invite from the host and their own session token.
-      if (room.isPrivate && !isHost && !isFriendWithHost) {
+      // viaInvite (the card of the chat) only asks for more: a friend needs the invite too, unless
+      // they are in the room already.
+      const byInviteOnly = req.body?.viaInvite === true && !playersProgress[player.id]
+      if (room.isPrivate && !isHost && (!isFriendWithHost || byInviteOnly)) {
         const enteredPass = password ? String(password).trim() : ''
         const actualPass = room.password ? String(room.password).trim() : ''
         const rightPassword = Boolean(enteredPass) && enteredPass === actualPass

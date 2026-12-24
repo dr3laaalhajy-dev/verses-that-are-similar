@@ -104,7 +104,7 @@ describe('AppContext uses the kept code', () => {
   });
 
   test('a join code is sent alone: the server looks up by id whenever roomId is sent', () => {
-    assert.match(src, /const handleJoinV1 = async \(roomId: string, password\?: string, opts\?: \{ byCode\?: boolean \}\) => \{/);
+    assert.match(src, /const handleJoinV1 = async \(roomId: string, password\?: string, opts\?: \{ byCode\?: boolean; viaInvite\?: boolean \}\) => \{/);
     assert.match(src, /\.\.\.\(opts\?\.byCode \? \{ code: roomId \} : \{ roomId, code: roomId \}\),/);
     const api = read('api/1v1.ts');
     assert.match(api, /if \(targetId\) \{\s*query = query\.eq\('id', targetId\);\s*\} else \{\s*query = query\.ilike\('code', cleanCode\);/);

@@ -3399,7 +3399,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // byCode: roomId is a join code (from an invite link), not a room id. The server looks a room
   // up by id whenever roomId is sent, so a code is sent alone.
-  const handleJoinV1 = async (roomId: string, password?: string, opts?: { byCode?: boolean }) => {
+  const handleJoinV1 = async (roomId: string, password?: string, opts?: { byCode?: boolean; viaInvite?: boolean }) => {
     if (hideGroupChallengeRef.current || systemSettings.hideGroupChallenge) {
       toast.error('التحدي الجماعي غير متاح حالياً');
       return;
@@ -3424,7 +3424,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           action: 'join',
           ...(opts?.byCode ? { code: roomId } : { roomId, code: roomId }),
           player2Id: playerUsername || playerName,
-          password: password ? password.trim() : undefined
+          password: password ? password.trim() : undefined,
+          ...(opts?.viaInvite ? { viaInvite: true } : {})
         })
       });
       const data = await res.json();

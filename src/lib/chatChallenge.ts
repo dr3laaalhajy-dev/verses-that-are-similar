@@ -1,6 +1,7 @@
 /**
  * Calling a friend to a group challenge from the chat. The invitation is an ordinary message in a
- * fixed form: the server needs nothing new, and a friend who is away finds it when they come back.
+ * fixed form, so a friend who is away finds it when they come back. The room itself is asked first
+ * (send-invite of api/1v1.ts, like the waiting page): a refusal there and nothing is written.
  * The bubble shows it as a card with a button to join.
  */
 import { toast } from '../contexts/AppContext';
@@ -19,10 +20,22 @@ export const shortText = (body: string) => (readChallenge(body) ? 'دعوة إل
 let waiting: { player: ChatPlayer; at: number } | null = null;
 
 const inRoom = (app: any) => app.view === 'group_waiting' || app.view === 'group_game';
-const invite = (player: ChatPlayer, code: string) => {
+/** The server checks the token, the block and that this is the host's room, and records who is invited. */
+async function invite(app: any, player: ChatPlayer): Promise<void> {
+  const { id, code } = app.room;
+  let refused: string | null = 'تعذر إرسال الدعوة، تحقق من اتصالك وحاول مرة أخرى';
+  try {
+    const res = await fetch('/api/1v1', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'send-invite', senderId: String(app.playerId), receiverId: String(player.id), roomId: id }),
+    });
+    refused = res.ok ? null : (await res.json().catch(() => null))?.message || 'تعذر إرسال الدعوة';
+  } catch { /* no connection */ }
+  if (refused) { toast.error(refused); return; }
   void chatStore.send(player.id, challengeText(code));
   toast.success(`أُرسلت الدعوة إلى ${player.name}`);
-};
+}
 const leaveChat = (app: any) => {
   app.setIsFriendsModalOpen(false);
   app.handleClosePlayerProfile();
@@ -31,7 +44,7 @@ const leaveChat = (app: any) => {
 
 /** In a waiting room: calls the friend to it. Else the player makes a room first, and the friend is called when it opens. */
 export function startChallenge(app: any, player: ChatPlayer): void {
-  if (app.view === 'group_waiting' && app.room?.code) return invite(player, app.room.code);
+  if (app.view === 'group_waiting' && app.room?.code) { void invite(app, player); return; }
   if (inRoom(app)) { toast.error('أنهِ التحدي الحالي أولاً'); return; }
   waiting = { player, at: Date.now() };
   toast.success(`أنشئ الغرفة، وتصل الدعوة إلى ${player.name} تلقائياً`);
@@ -46,11 +59,11 @@ export function sendWaitingInvite(app: any): void {
   // The room arrives with the page, or a moment after it
   if (app.view === 'group_waiting' && !app.room?.code) return;
   waiting = null;
-  if (app.view === 'group_waiting' && Date.now() - at < WAIT_MS) invite(player, app.room.code);
+  if (app.view === 'group_waiting' && Date.now() - at < WAIT_MS) void invite(app, player);
 }
 
 export function joinChallenge(app: any, code: string): void {
   if (inRoom(app)) { toast.error('اخرج من غرفتك الحالية أولاً'); return; }
   leaveChat(app);
-  void app.handleJoinV1(code, undefined, { byCode: true });
+  void app.handleJoinV1(code, undefined, { byCode: true, viaInvite: true });
 }

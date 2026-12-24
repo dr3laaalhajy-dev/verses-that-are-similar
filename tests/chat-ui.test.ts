@@ -9,10 +9,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  CHAT_TEXT, HIDDEN_POLL_MS, LIST_POLL_MS, THREAD_POLL_MS, chatErrorText, createChatStore, inOrder, isMuted, liveChannels, mergeNewestPage, messageStatus, unreadTotal,
+  CHAT_TEXT, chatStore, HIDDEN_POLL_MS, LIST_POLL_MS, THREAD_POLL_MS, chatErrorText, createChatStore, inOrder, isMuted, liveChannels, mergeNewestPage, messageStatus, unreadTotal,
 } from '../src/lib/chatStore.ts';
 import { dayLabel, listTimeLabel, muteLabel, timeLabel } from '../src/components/chat/chatFormat.ts';
-import { challengeText, readChallenge } from '../src/lib/chatChallenge.ts';
+import { challengeText, joinChallenge, readChallenge, sendWaitingInvite, startChallenge } from '../src/lib/chatChallenge.ts';
 import { MessageBubble } from '../src/components/chat/MessageBubble.tsx';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -485,6 +485,35 @@ describe('the new features', () => {
     const card = (over: object) => renderToStaticMarkup(React.createElement(MessageBubble, { id: '1', body: text, mine: false, time: '1', joined: false, onMenu() {}, ...over } as any));
     assert.match(card({ onJoin() {} }), /انضم إلى التحدي/);
     assert.ok(!card({}).includes('انضم إلى التحدي') && !card({ mine: true, onJoin() {} }).includes('انضم إلى التحدي'));
+  });
+
+  test('the invitation asks send-invite first; refused or unreachable, no card is written', async () => {
+    const asked: any[] = []; const sent: any[] = [];
+    let answer: () => any = () => new Response('{"success":true}', { status: 200 });
+    const fetching = mock.method(globalThis, 'fetch', async (url: any, init: any) => { asked.push([url, JSON.parse(init.body)]); assert.equal(sent.length, 0, 'before the card'); return answer(); });
+    const sending = mock.method(chatStore, 'send', (...a: any[]) => { sent.push(a); });
+    const settle = async () => { for (let i = 0; i < 5; i++) { await new Promise((r) => process.nextTick(r)); await tick(); } };
+    const app: any = { view: 'group_waiting', playerId: 1, room: { id: 'r1', code: 'AB12CD', isPrivate: true, password: 'x7x7' }, setView() {}, setIsFriendsModalOpen() {}, handleClosePlayerProfile() {} };
+    try {
+      startChallenge(app, BOB as any); await settle();
+      assert.deepEqual(asked, [['/api/1v1', { action: 'send-invite', senderId: '1', receiverId: '2', roomId: 'r1' }]]);
+      assert.deepEqual(sent, [[2, challengeText('AB12CD')]]);
+      assert.ok(!JSON.stringify([asked, sent]).includes('x7x7'), 'the password goes nowhere');
+      for (const bad of [() => new Response('{"message":"x"}', { status: 403 }), () => new Response('', { status: 500 }), () => { throw new Error('offline'); }]) {
+        sent.length = 0; answer = bad;
+        startChallenge(app, BOB as any); await settle();
+        assert.equal(sent.length, 0);
+      }
+      // The room is made after the invitation was asked for
+      answer = () => new Response('{}', { status: 200 }); asked.length = 0;
+      startChallenge({ ...app, view: 'friends', room: null }, BOB as any); await settle();
+      assert.equal(asked.length, 0);
+      sendWaitingInvite(app); await settle();
+      assert.deepEqual([asked.length, sent.length], [1, 1]);
+      const joined: any[] = [];
+      joinChallenge({ ...app, view: 'friends', handleJoinV1: (...a: any[]) => joined.push(a) }, 'AB12CD');
+      assert.deepEqual(joined, [['AB12CD', undefined, { byCode: true, viaInvite: true }]]);
+    } finally { fetching.mock.restore(); sending.mock.restore(); }
   });
 
   test('the bubble: a deleted message shows nothing of itself; reactions have names', () => {
