@@ -441,10 +441,10 @@ describe('the new features', () => {
   test('the profile of the conversation: what fits the friend, and no way to the public profile', async () => {
     const { ChatProfile } = await import('../src/components/chat/ChatProfile.tsx');
     const show = (over: object) => renderToStaticMarkup(React.createElement(ChatProfile, { player: BOB, muted: false, pinned: false, canSetPrefs: true, hasMessages: true, blocked: false, onChallenge() {}, ...over } as any));
-    for (const t of ['>كتم<', '>تثبيت<', '>بحث<', '>تحدٍّ<', 'حظر من الشات', 'إبلاغ عن اللاعب', 'حذف المحادثة من عندي', '@bob']) assert.ok(show({}).includes(t), t);
+    for (const t of ['كتم الإشعارات', 'تثبيت المحادثة', '>بحث<', '>تحدٍّ<', 'حظر من الشات', 'إبلاغ عن اللاعب', 'حذف المحادثة من عندي', '@bob']) assert.ok(show({}).includes(t), t);
     const muted = show({ muted: true, canSetPrefs: true, onChallenge: undefined });
-    assert.ok(muted.includes('إلغاء الكتم') && muted.includes('إشعارات المحادثة مكتومة') && !muted.includes('>تحدٍّ<'));
-    assert.ok(!show({ canSetPrefs: false }).includes('>كتم<'));
+    assert.ok(muted.includes('aria-checked="true" aria-label="كتم الإشعارات"') && muted.includes('aria-checked="false" aria-label="تثبيت المحادثة"') && !muted.includes('>تحدٍّ<'));
+    assert.ok(!show({ canSetPrefs: false }).includes('كتم الإشعارات'));
     assert.doesNotMatch(read('src/components/chat/ChatThread.tsx'), /handleOpenPlayerProfile/);
   });
 });
