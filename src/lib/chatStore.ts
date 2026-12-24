@@ -203,6 +203,8 @@ export function createChatStore(deps: ChatDeps = browser) {
   const refreshing = new Map<number, Promise<void>>();
   const pumping = new Map<number, Promise<void>>();
   const olderWork = new Map<number, Promise<void>>();
+  /** The conversation the server knows as open here: it sends no notifications of it. */
+  let shownOpen: number | null = null;
   /** The channels that are joined now. */
   const live = new Set<string>();
   /** A friend whose notification was pressed: opened when the list is here. */
@@ -254,7 +256,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   }
 
   // --- the server ---------------------------------------------------------
-  async function ask(action: string, input: Record<string, any> = {}, method: 'GET' | 'POST' = 'POST'): Promise<Answer> {
+  async function ask(action: string, input: Record<string, any> = {}, method: 'GET' | 'POST' = 'POST', keepalive = false): Promise<Answer> {
     const asker = playerId;
     const stop = new AbortController();
     const limit = setTimeout(() => stop.abort(), REQUEST_TIMEOUT_MS);
@@ -262,7 +264,7 @@ export function createChatStore(deps: ChatDeps = browser) {
       const res = method === 'GET'
         ? await deps.fetch(`/api/friends?${new URLSearchParams({ action, ...input })}`, { signal: stop.signal })
         : await deps.fetch('/api/friends', {
-          method, signal: stop.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...input }),
+          method, keepalive, signal: stop.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...input }),
         });
       const body = await res.json().catch(() => null);
       const code = body?.code;
@@ -354,7 +356,11 @@ export function createChatStore(deps: ChatDeps = browser) {
         }
       }
       const conversationId = state.threads[friendId].conversationId!;
-      const answer = await fresh(() => ask('chat-messages', { conversationId: String(conversationId) }, 'GET'));
+      const answer = await fresh(() => {
+        const inFront = state.isOpen && state.openFriendId === friendId && deps.isActive();
+        if (inFront && state.extras) shownOpen = conversationId;
+        return ask('chat-messages', { conversationId: String(conversationId), ...(inFront ? { open: '1' } : {}) }, 'GET');
+      });
       const thread = state.threads[friendId];
       // While a message is on its way the page may already hold it: it would be shown twice
       if (!answer || !thread || pumping.has(friendId)) return;
@@ -379,14 +385,25 @@ export function createChatStore(deps: ChatDeps = browser) {
   }
 
   // --- polling ------------------------------------------------------------
+  /** Closed, or the app went to the background: notifications from now on. */
+  function tellLeft() {
+    const friendId = state.isOpen && deps.isActive() ? state.openFriendId : null;
+    if (!shownOpen || (friendId && state.threads[friendId]?.conversationId === shownOpen)) return;
+    const conversationId = shownOpen;
+    shownOpen = null;
+    // keepalive: goes out even when the app is being closed
+    void ask('chat-prefs', { conversationId, open: false }, 'POST', true);
+  }
   function schedule() {
     clearTimeout(timer);
+    if (playerId) tellLeft();
     if (!playerId || !deps.isActive()) return;
     const wait = !deps.hasToken() ? LIST_POLL_MS : !state.visible ? HIDDEN_POLL_MS : state.isOpen && state.openFriendId && !live.has(state.threads[state.openFriendId]?.channel ?? '') ? THREAD_POLL_MS : LIST_POLL_MS;
     timer = setTimeout(() => void poll(), wait);
   }
   async function poll(): Promise<void> {
     clearTimeout(timer);
+    if (playerId) tellLeft();
     if (!playerId || !deps.isActive()) return;
     if (deps.hasToken()) {
       const friendId = state.isOpen ? state.openFriendId : null;
@@ -680,6 +697,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     playerId = next;
     epoch += 1;
     listedAt = 0;
+    shownOpen = null;
     listing = null;
     refreshing.clear(); pumping.clear(); olderWork.clear(); reported.clear();
     state = { ...EMPTY, online: deps.isOnline(), outbox: next ? keptOutbox() : {} };

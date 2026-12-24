@@ -608,7 +608,7 @@ describe('blocking', () => {
 describe('replies, reactions, deleting for both, search, muting (SQL 40)', () => {
   /** The columns of SQL 40 in the fake database. */
   const upgrade = () => {
-    db.rows('chat_members').forEach((m) => { m.muted_until ??= null; m.pinned ??= false; });
+    db.rows('chat_members').forEach((m) => { m.muted_until ??= null; m.open_until ??= null; m.pinned ??= false; });
     db.rows('chat_conversations').forEach((c) => { c.live_key ??= `${c.id}`.repeat(64); });
     db.rows('chat_messages').forEach((m) => { m.reply_seq ??= null; m.sender_reaction ??= 0; m.recipient_reaction ??= 0; });
   };
@@ -727,6 +727,23 @@ describe('replies, reactions, deleting for both, search, muting (SQL 40)', () =>
     assert.ok(pushes[0].savedNotification, 'nothing is saved in the notifications');
     assert.ok(!JSON.stringify([pings, pushes]).includes('كلام سري') && !JSON.stringify(pings).includes('Alice'));
     assert.equal(db.rows('notifications').length, 0);
+  });
+
+  test('the friend has the conversation open: the signal, no notification; again once it is left, or a while after', async () => {
+    const notified = async () => { pings = []; pushes = []; await send(1, 2); assert.equal(pings.length, 1); return pushes.length; };
+    await messagesOf(2);
+    assert.equal(await notified(), 1, 'asked for, but not in front of the player');
+    await messagesOf(2, { open: '1' });
+    assert.equal(await notified(), 0);
+    await chat(2, 'chat-prefs', { conversationId: 1, open: false });
+    assert.equal(await notified(), 1);
+    await messagesOf(2, { open: '1' });
+    const place = db.rows('chat_members').find((m) => m.player_id === 2)!;
+    const left = Date.parse(place.open_until) - Date.now();
+    assert.ok(left > 60_000 && left <= 75_000);
+    place.open_until = ago(1);
+    assert.equal(await notified(), 1, 'the app was killed without a word');
+    assert.ok(!JSON.stringify([await list(1), (await messagesOf(1)).body]).includes('open_until'));
   });
 
   test('a silent message: no signal and no notification; who blocked does not get the channel', async () => {
@@ -856,7 +873,7 @@ describe('the SQL files', () => {
   test('40: only new columns, within limits; the rollback drops the same ones', () => {
     const sql = code('40-chat-features.sql');
     const back = code('40-rollback.sql');
-    for (const c of ['reply_seq', 'sender_reaction', 'recipient_reaction', 'muted_until', 'pinned', 'live_key']) {
+    for (const c of ['reply_seq', 'sender_reaction', 'recipient_reaction', 'muted_until', 'open_until', 'pinned', 'live_key']) {
       assert.match(sql, new RegExp(`ADD COLUMN IF NOT EXISTS ${c}\\b`)); assert.match(back, new RegExp(`DROP COLUMN IF EXISTS ${c}\\b`));
     }
     assert.match(sql, new RegExp(`BETWEEN 0 AND ${C.CHAT_REACTIONS} AND recipient_reaction`));

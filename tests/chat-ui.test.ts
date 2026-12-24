@@ -25,7 +25,7 @@ const tick = async () => { for (let i = 0; i < 40; i++) await Promise.resolve();
 function setup(over: Record<string, any> = {}) {
   const saved = new Map<string, string>();
   const server = {
-    messages: [] as ReturnType<typeof msg>[], exists: true, myReadSeq: 0, delivered: 0, read: 0 as number | null, canSend: true, blocked: false,
+    messages: [] as ReturnType<typeof msg>[], exists: true, myReadSeq: 0, delivered: 0, read: 0 as number | null, canSend: true, blocked: false, extras: false,
     calls: [] as { action: string; input: any }[], ids: new Map<string, any>(),
     fail: {} as Record<string, () => Promise<any> | any>,
   };
@@ -41,7 +41,7 @@ function setup(over: Record<string, any> = {}) {
       case 'chat-messages': {
         const all = server.messages.filter((m) => !i.before || m.seq < Number(i.before));
         if (i.until) return [200, { conversationId: 7, messages: all.filter((m) => m.seq >= Number(i.until)), hasMore: true, channel: CHANNEL, myReadSeq: server.myReadSeq, canSend: true }];
-        return [200, { conversationId: 7, messages: all.slice(-30), hasMore: all.length > 30, myReadSeq: server.myReadSeq, otherDeliveredSeq: server.delivered, otherReadSeq: server.read, canSend: server.canSend, channel: CHANNEL }];
+        return [200, { conversationId: 7, messages: all.slice(-30), hasMore: all.length > 30, myReadSeq: server.myReadSeq, otherDeliveredSeq: server.delivered, otherReadSeq: server.read, canSend: server.canSend, channel: CHANNEL, extras: server.extras }];
       }
       case 'chat-send': {
         const duplicate = server.ids.has(i.clientId);
@@ -362,6 +362,25 @@ describe('the new features', () => {
     assert.equal(await asked(THREAD_POLL_MS), 1);
     store.setLive('chat-other', true);
     assert.equal(await asked(THREAD_POLL_MS), 1, 'the channel of another conversation changes nothing');
+  });
+
+  test('the server is told when the conversation is in front of the player, and when it is left', async () => {
+    const { store, server, env } = setup();
+    server.messages = [msg(1)];
+    server.fail['chat-messages'] = () => undefined;
+    store.start(1); await tick(); store.openThread(BOB); await tick();
+    const asked = () => server.calls.filter((c) => c.action === 'chat-messages').at(-1)!.input.open;
+    const left = () => server.calls.filter((c) => c.action === 'chat-prefs').map((c) => [c.input.conversationId, c.input.open]);
+    assert.equal(asked(), '1');
+    store.close(); await tick();
+    assert.deepEqual(left(), [], 'before SQL 40 there is nothing to tell');
+    server.extras = true;
+    store.openThread(BOB); await tick(); await store.poll();
+    store.close(); await tick();
+    assert.deepEqual(left(), [[7, false]]);
+    store.openThread(BOB); await tick();
+    env.active = false; await store.poll(); await tick(); await store.poll();
+    assert.deepEqual(left(), [[7, false], [7, false]], 'the background, once');
   });
 
   test('the channels to join: the open one and the first ten, none of a blocked friend, none while hidden', () => {

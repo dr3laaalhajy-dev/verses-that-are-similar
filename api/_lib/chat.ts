@@ -3,13 +3,14 @@
  * 38-chat-block.sql, 39-chat-encryption.sql, 40-chat-features.sql).
  * Served by api/friends.ts (no new top-level function):
  *   GET  chat-list                                          my conversations: last message, unread
- *   GET  chat-messages  conversationId, before?, until?     one page of messages, oldest first; until: back to this number
+ *   GET  chat-messages  conversationId, before?, until?, open?   one page of messages, oldest first; until: back to
+ *                                                           this number; open: it is in front of the player now
  *   POST chat-send      { friendId, clientId, body, replyTo? }   clientId: a uuid made on the device
  *   POST chat-read      { conversationId, seq }             I read up to this message
  *   POST chat-delete-for-me       { conversationId, seq | seqs }   hides one message or several, for me only
  *   POST chat-delete-for-all      { conversationId, seq }   my message, for both, within an hour: its text is erased
  *   POST chat-react     { conversationId, seq, reaction }   0 takes it back
- *   POST chat-prefs     { conversationId, mute?, pinned? }  for me only; mute: 8h, week, always or off
+ *   POST chat-prefs     { conversationId, mute?, pinned?, open? }   for me only; mute: 8h, week, always or off; open: false
  *   POST chat-search    { conversationId, text }            a POST: the words stay out of the logs of addresses
  *   POST chat-delete-conversation { conversationId }        empties the conversation, for me only
  *   POST chat-report    { conversationId, seq, reason, note? }   one message of the other, to the admins
@@ -70,6 +71,9 @@ const MUTE_FOR: Record<string, () => string | null> = {
   always: () => '9999-12-31T00:00:00.000Z',
   off: () => null,
 };
+/** An open conversation is asked for once a minute at least: a little longer than that. */
+const OPEN_MS = 75_000;
+const openNow = (place: any): boolean => Boolean(place?.open_until) && Date.parse(place.open_until) > Date.now();
 const mutedNow = (place: any): boolean => Boolean(place?.muted_until) && Date.parse(place.muted_until) > Date.now();
 const RANGE_MAX = 1000;
 const SEARCH_ROWS = 3000;
@@ -368,11 +372,14 @@ async function readMessages(me: number, mine: any, conversationId: number, input
   ]);
   const page = openRows((found || []).slice(0, size));
   const newest = Number(page[0]?.seq) || 0;
+  // In front of the player: no notifications of it. Written again only when it is about to end
+  const marks = input.open === '1' && !before && hasExtras(mine) && !(Date.parse(mine.open_until) > Date.now() + OPEN_MS - 15_000);
   const [hiders, canSend, quotes] = await Promise.all([
     readReceiptHiders([me, Number(other?.player_id) || me]),
     areFriends(me, Number(other?.player_id)),
     quotesFor(page, me, mine, conversationId),
     newest > Number(mine.delivered_seq) ? advance('delivered_seq', conversationId, me, newest) : null,
+    marks ? must(supabaseAdmin.from('chat_members').update({ open_until: new Date(Date.now() + OPEN_MS).toISOString() }).eq('conversation_id', conversationId).eq('player_id', me)) : null,
   ]);
   const receipts = hiders.size === 0;
   const otherDeliveredSeq = Number(other?.delivered_seq) || 0;
@@ -465,7 +472,7 @@ async function saveReply(me: number, conversationId: number, seq: number, value:
 async function tellFriend(me: number, friendId: number, conversationId: number): Promise<void> {
   const place = await membership(conversationId, friendId).catch(() => null);
   if (!place || place.chat_blocked) return;
-  await Promise.all([signalChange(conversationId), mutedNow(place) ? null : notifyNewMessage(me, friendId)]);
+  await Promise.all([signalChange(conversationId), mutedNow(place) || openNow(place) ? null : notifyNewMessage(me, friendId)]);
 }
 
 /** The columns of SQL 40 are there. */
@@ -512,7 +519,9 @@ async function react(me: number, mine: any, conversationId: number, input: any, 
 
 async function savePrefs(me: number, mine: any, conversationId: number, input: any, res: VercelResponse) {
   const mute = typeof input.mute === 'string' && Object.hasOwn(MUTE_FOR, input.mute) ? MUTE_FOR[input.mute]() : undefined;
-  const patch = { ...(mute !== undefined ? { muted_until: mute } : {}), ...(typeof input.pinned === 'boolean' ? { pinned: input.pinned } : {}) };
+  const patch = { ...(mute !== undefined ? { muted_until: mute } : {}), ...(typeof input.pinned === 'boolean' ? { pinned: input.pinned } : {}),
+    // The player left it
+    ...(input.open === false ? { open_until: null } : {}) };
   if (Object.keys(patch).length === 0) return res.status(400).json({ error: CHAT_MSG.badRequest });
   if (!hasExtras(mine)) throw new Error('SQL 40 is missing');
   await must(supabaseAdmin.from('chat_members').update(patch).eq('conversation_id', conversationId).eq('player_id', me));
