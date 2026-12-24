@@ -6,6 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { ACCOUNT_DELETION_GRACE_DAYS } from '../api/_lib/scheduledDeletion';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const page = read('public/privacy.html');
@@ -63,15 +64,39 @@ describe('legal-text: privacy additions', () => {
     '/delete-account</a>). نحتفظ ببياناتك ما دام حسابك قائماً.',
     'يحق لك طلب الاطلاع على بياناتك أو تصحيحها أو حذفها، عبر الإعدادات أو بالتواصل معنا.',
     'قد نحدّث هذه السياسة، وسنبلغك بأي تغيير جوهري داخل التطبيق.',
-    'آخر تحديث: 12 ديسمبر 2026',
+    'آخر تحديث: 24 ديسمبر 2026',
   ];
   for (const [where, src] of both('privacy')) {
     test(`${where}: new items, rights, changes, last update`, () => {
       for (const t of items) assert.ok(src.includes(t), t);
-      // The deletion sentence stays as it is for now.
-      assert.ok(src.includes('بمسح كافة بياناتك'));
+      // As in api/_lib/scheduledDeletion.ts: three days, then the daily job.
+      assert.ok(src.includes(`نمهلك ${ACCOUNT_DELETION_GRACE_DAYS} أيام`));
+      assert.ok(!src.includes('يقوم النظام فوراً'));
     });
   }
+});
+
+describe('legal-text: friend chats and support', () => {
+  const plain = (src: string) => src.replace(/<strong className=\{S\}>/g, '<strong>');
+  /** The paragraphs of these titles, as they are written. */
+  const items = (src: string) => [...plain(src).matchAll(/<strong>([^<]+):<\/strong> ([^<]+?)\s*<\/(?:p|li)>/g)].map((m) => `${m[1]}: ${m[2]}`)
+    .filter((t) => /^(المحادثات بين|من يرى|الإبلاغ عن|فلتر|محادثات الدعم|مدة حفظ|حذف الرسائل)/.test(t));
+  test('nine paragraphs, the same in the window and the page', () => {
+    assert.equal(items(SOURCES.privacy.window).length, 9);
+    assert.deepEqual(items(SOURCES.privacy.page), items(SOURCES.privacy.window));
+  });
+  test('the times are those of the code; never called end-to-end', async () => {
+    const code = (p: string, re: RegExp) => Number(re.exec(read(p))![1]);
+    for (const [, src] of both('privacy')) {
+      assert.ok(src.includes(`بعد ${code('api/_lib/chat.ts', /CHAT_RETENTION_DAYS = (\d+)/)} يوماً`));
+      assert.ok(src.includes(`${code('api/_lib/chatSafety.ts', /DELETED_KEEP_HOURS = (\d+)/)} ساعة`));
+      assert.ok(src.includes(`بعد ${code('api/_lib/chatSafety.ts', /REPORT_COPY_MONTHS = (\d+)/)} أشهر من مراجعته`));
+      assert.ok(src.includes(`سجلات فلتر الكلمات بعد ${code('api/_lib/chatSafety.ts', /WARNING_KEEP_MONTHS = (\d+)/)} أشهر`));
+      assert.ok(src.includes('بعد سنة من إغلاقها'));
+      assert.ok(src.includes('وليس مشفّراً من طرف إلى طرف'));
+    }
+    assert.equal(code('api/_lib/support.ts', /SUPPORT_KEEP_DAYS = (\d+)/), 365);
+  });
 });
 
 describe('legal-text: terms', () => {
@@ -123,7 +148,7 @@ describe('legal-text: English tab', () => {
 
   test('same corrections and additions as the Arabic text', () => {
     for (const t of [
-      '<strong>Last Updated:</strong> December 12, 2026',
+      '<strong>Last Updated:</strong> December 24, 2026',
       'Stored in encrypted form to protect your account',
       'may process the audio through Google servers depending on your device. We do not record or store your voice, and it does not reach our servers.',
       'We do not sell or rent user data, and we do not share it with marketing parties.',
