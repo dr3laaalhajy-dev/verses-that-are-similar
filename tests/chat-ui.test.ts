@@ -779,9 +779,10 @@ describe('the theme of a conversation', () => {
     store.setTheme(2, 'sand'); stop();
     assert.deepEqual([store.getTheme(2), store.getTheme(5), told, server.calls.length], ['sand', 'mint', 1, asked]);
     const again = setup(); saved.forEach((v, k) => again.saved.set(k, v));
-    again.store.start(1); assert.equal(again.store.getTheme(2), 'sand');
-    again.store.start(9); assert.equal(again.store.getTheme(2), 'mint', 'another player on this device');
-    again.store.start(1); again.store.setTheme(2, 'mint');
+    // Each start asks the server: waited for, or its next question is set on the real clock and the file never ends
+    again.store.start(1); await tick(); assert.equal(again.store.getTheme(2), 'sand');
+    again.store.start(9); await tick(); assert.equal(again.store.getTheme(2), 'mint', 'another player on this device');
+    again.store.start(1); await tick(); again.store.setTheme(2, 'mint');
     assert.deepEqual([again.store.getTheme(2), [...again.saved.keys()].filter((k) => k.includes('theme'))], ['mint', []]);
     again.saved.set('matin_chat_theme_1_7', 'x');
     assert.equal(again.store.getTheme(7), 'mint', 'an unknown one');
