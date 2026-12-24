@@ -1,6 +1,7 @@
 /**
  * Chat between friends (SQL: supabase/hotfix/34-chat-tables.sql, 35-chat-functions.sql, 36-chat-switch.sql,
- * 38-chat-block.sql, 39-chat-encryption.sql, 40-chat-features.sql).
+ * 38-chat-block.sql, 39-chat-encryption.sql, 40-chat-features.sql,
+ * 41-chat-deleted-evidence.sql).
  * Served by api/friends.ts (no new top-level function):
  *   GET  chat-list                                          my conversations: last message, unread
  *   GET  chat-messages  conversationId, before?, until?, open?   one page of messages, oldest first; until: back to
@@ -8,12 +9,14 @@
  *   POST chat-send      { friendId, clientId, body, replyTo? }   clientId: a uuid made on the device
  *   POST chat-read      { conversationId, seq }             I read up to this message
  *   POST chat-delete-for-me       { conversationId, seq | seqs }   hides one message or several, for me only
- *   POST chat-delete-for-all      { conversationId, seq }   my message, for both, within an hour: its text is erased
+ *   POST chat-delete-for-all      { conversationId, seq }   my message, for both, within an hour: its text is
+ *                                                           kept aside for 72 hours, read only by a report
  *   POST chat-react     { conversationId, seq, reaction }   0 takes it back
  *   POST chat-prefs     { conversationId, mute?, pinned?, open? }   for me only; mute: 8h, week, always or off; open: false
  *   POST chat-search    { conversationId, text }            a POST: the words stay out of the logs of addresses
  *   POST chat-delete-conversation { conversationId }        empties the conversation, for me only
- *   POST chat-report    { conversationId, seq, reason, note? }   one message of the other, to the admins
+ *   POST chat-report    { conversationId, seq, reason, note? }   one message of the other, to the admins;
+ *                                                           also one they deleted for both, for 72 hours
  *   POST chat-block     { friendId, blocked }               stops the chat with a friend; the friendship stays
  *
  * Who is blocked is never told. In the chat: their messages are saved for them alone (silent_blocked) and
@@ -32,7 +35,7 @@ import { extractBearerToken, requirePlayer } from './playerSession.js';
 import { attachAvatarIds } from './playerAvatar.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isReportReason } from './playerSafety.js';
-import { saveMessageReport, warnAboutWords } from './chatSafety.js';
+import { deletedText, keepDeletedText, saveMessageReport, warnAboutWords } from './chatSafety.js';
 import { chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
 import { channelName, notifyNewMessage, signalChange } from './chatLive.js';
 import { normalizeArabicText } from './arabicText.js';
@@ -101,6 +104,7 @@ export const CHAT_MSG = {
   failed: 'تعذر تنفيذ الطلب، حاول مرة أخرى',
   tooLate: 'يمكن الحذف عند الطرفين خلال ساعة من الإرسال فقط',
   shortSearch: 'اكتب حرفين على الأقل',
+  evidenceGone: 'مضى وقت الإبلاغ عن هذه الرسالة المحذوفة',
   reportRepeated: 'أبلغت عن هذه الرسالة من قبل',
 } as const;
 
@@ -481,8 +485,9 @@ const hasExtras = (place: any): boolean => place?.muted_until !== undefined;
 async function otherPlace(conversationId: number, me: number): Promise<any | null> {
   return must<any>(supabaseAdmin.from('chat_members').select('*').eq('conversation_id', conversationId).neq('player_id', me).maybeSingle());
 }
-/** Something changed in a message the friend may be looking at. */
-async function tellChange(me: number, conversationId: number): Promise<void> {
+/** Something changed in a message the friend may be looking at. One they never got, or hid: nothing, even after a block ended. */
+async function tellChange(me: number, conversationId: number, message: any): Promise<void> {
+  if (Number(message.sender_id) === me ? message.hidden_for_recipient : message.hidden_for_sender) return;
   const other = await otherPlace(conversationId, me).catch(() => null);
   if (other && !other.chat_blocked) await signalChange(conversationId);
 }
@@ -493,13 +498,15 @@ async function deleteForAll(me: number, mine: any, conversationId: number, seqVa
   const message = await visibleMessage(me, mine, conversationId, seq);
   if (!message || Number(message.sender_id) !== me) return res.status(404).json({ error: CHAT_MSG.messageNotFound });
   if (Date.parse(message.created_at) < Date.now() - CHAT_DELETE_FOR_ALL_MS) return res.status(400).json({ error: CHAT_MSG.tooLate });
+  // First the copy: a text is never erased without it. A failure here leaves the message as it was
+  await keepDeletedText(conversationId, seq, message.body);
   await must(
     supabaseAdmin
       .from('chat_messages')
       .update({ body: DELETED_BODY, reply_seq: null, sender_reaction: 0, recipient_reaction: 0 })
       .eq('conversation_id', conversationId).eq('seq', seq).eq('sender_id', me)
   );
-  await tellChange(me, conversationId);
+  await tellChange(me, conversationId, message);
   return res.status(200).json({ success: true });
 }
 
@@ -513,7 +520,7 @@ async function react(me: number, mine: any, conversationId: number, input: any, 
   if (!(await areFriends(me, Number(other?.player_id)))) return res.status(403).json({ code: 'CHAT_NOT_ALLOWED', error: CHAT_MSG.notAllowed });
   const column = Number(message.sender_id) === me ? 'sender_reaction' : 'recipient_reaction';
   await must(supabaseAdmin.from('chat_messages').update({ [column]: reaction }).eq('conversation_id', conversationId).eq('seq', seq));
-  await tellChange(me, conversationId);
+  await tellChange(me, conversationId, message);
   return res.status(200).json({ success: true });
 }
 
@@ -572,8 +579,8 @@ async function markRead(me: number, conversationId: number, seqValue: unknown, r
   return res.status(200).json({ success: true });
 }
 
-/** The message as this player sees it: not cleared, not hidden by them, not older than two months. */
-async function visibleMessage(me: number, mine: any, conversationId: number, seq: number): Promise<any | null> {
+/** The message as this player sees it: not cleared, not hidden by them, not older than two months. It may be deleted for both. */
+async function messageInSight(me: number, mine: any, conversationId: number, seq: number): Promise<any | null> {
   const message = await must<any>(
     supabaseAdmin
       .from('chat_messages')
@@ -584,8 +591,13 @@ async function visibleMessage(me: number, mine: any, conversationId: number, seq
       .gte('created_at', readableSince())
       .maybeSingle()
   );
-  if (!message || message.body === DELETED_BODY) return null;
+  if (!message) return null;
   return (Number(message.sender_id) === me ? message.hidden_for_sender : message.hidden_for_recipient) ? null : message;
+}
+/** Only one that still has its text. */
+async function visibleMessage(me: number, mine: any, conversationId: number, seq: number): Promise<any | null> {
+  const message = await messageInSight(me, mine, conversationId, seq);
+  return message?.body === DELETED_BODY ? null : message;
 }
 
 /** The text comes from the database: nothing the device sends about the message is read. */
@@ -595,11 +607,14 @@ async function reportMessage(me: number, mine: any, conversationId: number, inpu
   if (!isReportReason(input.reason)) return res.status(400).json({ error: SAFETY_MSG.badReason });
   const note = cleanReportNote(input.note);
   if (note && note.length > REPORT_NOTE_MAX) return res.status(400).json({ error: SAFETY_MSG.noteTooLong });
-  const message = await visibleMessage(me, mine, conversationId, seq);
+  const message = await messageInSight(me, mine, conversationId, seq);
   if (!message) return res.status(404).json({ error: CHAT_MSG.messageNotFound });
   if (Number(message.sender_id) === me) return res.status(400).json({ error: SAFETY_MSG.self });
+  // Deleted for both: the copy goes to the report, and is never answered to the player
+  const stored = message.body === DELETED_BODY ? await deletedText(conversationId, seq) : message.body;
+  if (stored === null) return res.status(410).json({ error: CHAT_MSG.evidenceGone });
 
-  const text = openChat(message.body, Number(message.sender_id));
+  const text = openChat(stored, Number(message.sender_id));
   if (text === null) throw new Error('the reported message did not open');
   const saved = await saveMessageReport({ reporter: me, conversationId, seq, reason: input.reason, note, message: { ...message, body: text } });
   if (saved === 'repeated') return res.status(409).json({ error: CHAT_MSG.reportRepeated });

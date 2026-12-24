@@ -4,7 +4,7 @@ import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { copyTextToClipboard, shouldBroadcastPresence } from '../../lib/userPreferences';
 import { joinChallenge, shortText, startChallenge } from '../../lib/chatChallenge';
-import { CHAT_DELETE_FOR_ALL_MS, chatStore, isMuted, messageStatus, useChat, type ChatMessage, type ChatQuote, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
+import { CHAT_DELETE_FOR_ALL_MS, CHAT_DELETED_REPORT_MS, chatStore, isMuted, messageStatus, useChat, type ChatMessage, type ChatQuote, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { BlockSheet, ReportMessageSheet, ReportSheet } from '../profile/PlayerSafetySheets';
@@ -267,7 +267,9 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     if (!item.deleted) list.push({ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(item.body) });
     if (item.seq !== null) list.push({ label: 'تحديد', icon: select, onSelect: () => setChosen(new Set([item.seq!])) });
     if (item.status === 'failed') list.push({ label: 'إعادة المحاولة', icon: <RotateCw className="w-4 h-4" aria-hidden="true" />, onSelect: () => retry(item.id) });
-    if (item.seq !== null && !item.mine && !item.deleted) list.push({ label: 'إبلاغ عن الرسالة', icon: flag, onSelect: () => setSheet({ seq: item.seq!, body: item.body }) });
+    if (item.seq !== null && !item.mine && (!item.deleted || Date.now() - Date.parse(item.createdAt) < CHAT_DELETED_REPORT_MS)) {
+      list.push({ label: 'إبلاغ عن الرسالة', icon: flag, onSelect: () => setSheet({ seq: item.seq!, body: item.deleted ? 'رسالة محذوفة. إن بقيت نسختها لدى الخادم تصل إلى الإدارة مع بلاغك.' : item.body }) });
+    }
     if (item.seq !== null) list.push({ label: 'حذف لي', icon: trash, danger: true, onSelect: () => void deleteForMe(item.seq!) });
     if (extras && item.seq !== null && item.mine && !item.deleted && Date.now() - Date.parse(item.createdAt) < CHAT_DELETE_FOR_ALL_MS) {
       list.push({ label: 'حذف عند الطرفين', icon: trash, danger: true, onSelect: () => void deleteForAll(item.seq!) });

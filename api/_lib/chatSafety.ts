@@ -1,11 +1,12 @@
 /**
- * Keeping the chat safe (SQL: supabase/hotfix/37-chat-safety.sql):
+ * Keeping the chat safe (SQL: supabase/hotfix/37-chat-safety.sql, 41-chat-deleted-evidence.sql):
  * - the report of one message: the server reads the message itself and keeps a copy with the report,
  *   encrypted like the message, opened only for an admin who has the section;
  * - the warnings of the word filter: who, to whom, when and what kind, never the text;
+ * - the text of a message deleted for both, kept 72 hours in a table of its own: only a report reads it;
  * - what the admins see of both. No route of the admins reads a conversation: only the copy that
  *   came with a report;
- * - the daily deletion: messages after two months, copies six months after the review, old warnings.
+ * - the daily deletion: messages after two months, deleted texts after 72 hours, copies six months after the review, old warnings.
  */
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { openChat, sealChat } from './chatCrypto.js';
@@ -13,6 +14,8 @@ import { chatWordKind, type ChatWordKind } from './chatWords.js';
 
 export const REPORT_COPY_MONTHS = 6;
 export const WARNING_KEEP_MONTHS = 6;
+/** How long a message deleted for both can still be reported. The same number in src/lib/chatStore.ts. */
+export const DELETED_KEEP_HOURS = 72;
 const PURGE_BATCH = 1000;
 const PURGE_TIME_MS = 5000;
 const WARNED_PLAYERS_LIMIT = 100;
@@ -39,6 +42,24 @@ export async function warnAboutWords(sender: number, recipient: number, text: st
     console.error('[chatSafety] warning not saved');
   }
   return kind;
+}
+
+const deletedSince = (now: number) => new Date(now - DELETED_KEEP_HOURS * 60 * 60 * 1000).toISOString();
+
+/** Before the text is taken off the message (body: as it was saved, encrypted). Throws when it was not kept. */
+export async function keepDeletedText(conversationId: number, seq: number, body: string): Promise<void> {
+  const { error } = await supabaseAdmin.from('chat_deleted_texts').upsert(
+    { conversation_id: conversationId, seq, body, deleted_at: new Date().toISOString() }, { onConflict: 'conversation_id,seq' }
+  );
+  if (error) throw new Error(code(error));
+}
+
+/** For the report of the message and nothing else. null: more than 72 hours ago, or there is no copy. */
+export async function deletedText(conversationId: number, seq: number): Promise<string | null> {
+  const { data, error } = await supabaseAdmin.from('chat_deleted_texts').select('body')
+    .eq('conversation_id', conversationId).eq('seq', seq).gte('deleted_at', deletedSince(Date.now())).maybeSingle();
+  if (error) throw new Error(code(error));
+  return data?.body ?? null;
 }
 
 /** Saves the report with the copy (body: the open text). 'repeated': this player already reported this message. */
@@ -136,6 +157,7 @@ export async function purgeOldChat(db: any, now = Date.now()): Promise<{ message
     db.from('player_reports').update({ chat_body: null }).not('chat_body', 'is', null).lt('reviewed_at', monthsBefore(REPORT_COPY_MONTHS, now))
   ));
   await step('warnings', () => run(db.from('chat_word_warnings').delete().lt('created_at', monthsBefore(WARNING_KEEP_MONTHS, now))));
+  await step('deleted', () => run(db.from('chat_deleted_texts').delete().lt('deleted_at', deletedSince(now))));
   await step('messages', async () => {
     const until = Date.now() + PURGE_TIME_MS;
     for (;;) {

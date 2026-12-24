@@ -23,6 +23,8 @@ export const CHAT_BODY_MAX = 1000;
 export const CHAT_DELETE_MAX = 100;
 /** Deleting for both: only this long after sending (CHAT_DELETE_FOR_ALL_MS of the server). */
 export const CHAT_DELETE_FOR_ALL_MS = 60 * 60 * 1000;
+/** After this one deleted for both cannot be reported: that hour, and the 72 the server keeps its text. */
+export const CHAT_DELETED_REPORT_MS = CHAT_DELETE_FOR_ALL_MS + 72 * 60 * 60 * 1000;
 
 export interface ChatPlayer {
   id: number;
@@ -155,7 +157,7 @@ export const inOrder = (list: ChatConversation[]): ChatConversation[] => [...lis
 const LIVE_IN_LIST = 10;
 export function liveChannels(state: ChatState): string[] {
   if (!state.visible) return [];
-  const open = state.isOpen && state.openFriendId ? state.threads[state.openFriendId]?.channel : null;
+  const open = state.isOpen && state.openFriendId && !state.blockedIds.includes(state.openFriendId) ? state.threads[state.openFriendId]?.channel : null;
   return [...new Set([open, ...state.conversations.slice(0, LIVE_IN_LIST).filter((c) => !state.blockedIds.includes(c.player.id)).map((c) => c.channel)])]
     .filter((name): name is string => Boolean(name)).sort();
 }
