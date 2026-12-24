@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { firstName, shownAdminName } from '../api/_lib/supportText.ts';
 import { signAdminToken } from '../api/_lib/jwt.ts';
 import { can, cleanPermissions, sectionsOf, withoutTickOnly } from '../api/_lib/adminPermissions.ts';
 import { createSupportStore, isSupportRoute } from '../src/lib/supportStore.ts';
@@ -185,7 +186,6 @@ const proxyDb: any = {
 let pushes: Row[] = [];
 let friends: any; let admin: any;
 let P: typeof import('../api/_lib/support.ts');
-let A: typeof import('../api/_lib/supportAdmin.ts');
 let S: typeof import('../api/_lib/playerSession.ts');
 const token: Record<number, string> = {};
 
@@ -193,7 +193,6 @@ before(async () => {
   mock.module(new URL('../api/_lib/supabaseAdmin.ts', import.meta.url).href, { namedExports: { supabaseAdmin: proxyDb }, defaultExport: proxyDb });
   mock.module(new URL('../api/_lib/broadcastNotification.ts', import.meta.url).href, { namedExports: { broadcastNotification: async (p: any) => { pushes.push(p); } } });
   P = await import('../api/_lib/support.ts');
-  A = await import('../api/_lib/supportAdmin.ts');
   S = await import('../api/_lib/playerSession.ts');
   friends = (await import('../api/friends.ts')).default;
   admin = (await import('../api/admin.ts')).default;
@@ -213,7 +212,7 @@ beforeEach(async () => {
     id, role: ROLE[id], username: `player-${player_id}`, name: `الاسم الحقيقي ${id}`, player_id, permissions, canManageUsers: id === 40, revoked_at: null, token_version: 0,
   });
   db.rows('admins').push(person(10, 5, null), person(20, 6, BOTH), person(30, 7, BOTH), person(40, 8, null), person(50, 9, { support: ['view'] }));
-  db.rows('support_admins').push({ admin_id: 10, display_name: 'علاء' }, { admin_id: 20, display_name: 'سالم' }, { admin_id: 30, display_name: 'ليلى' });
+  for (const [id, name] of [[5, 'علاء الحاجي'], [6, 'سالم أحمد'], [7, 'ليلى']] as const) db.rows('players').find((p) => p.id === id)!.name = name;
   show(true);
 });
 
@@ -346,7 +345,7 @@ describe('the player', () => {
     assert.equal(r.body.ticket.adminName, 'المشرف سالم');
     assert.deepEqual(r.body.messages.map((m: Row) => m.name), [undefined, 'المشرف سالم', 'المشرف سالم']);
     assert.equal(r.body.messages[1].body, 'السلام عليكم ورحمة الله وبركاته. أنا المشرف سالم في إدارة متين. أهلاً بك، كيف أستطيع مساعدتك اليوم؟');
-    assert.doesNotMatch(JSON.stringify(r.body), /الاسم الحقيقي|admin_id|adminId/);
+    assert.doesNotMatch(JSON.stringify(r.body), /الاسم الحقيقي|أحمد|admin_id|adminId/);
   });
 });
 
@@ -465,7 +464,7 @@ describe('the admins', () => {
   test('the tick decides: no permission, seeing only, seeing and handling', async () => {
     await open();
     for (const input of [{ view: 'count' }, { view: 'list' }, { view: 'messages', ticketId: 1 }, { view: 'team' }]) assert.equal((await boss(40, 'GET', input)).status, 403);
-    for (const as of [40, 50]) for (const op of ['accept', 'send', 'close', 'name', 'delete', 'block']) assert.equal((await boss(as, 'POST', { op, ticketId: 1 })).status, 403, op);
+    for (const as of [40, 50]) for (const op of ['accept', 'send', 'close', 'delete', 'block']) assert.equal((await boss(as, 'POST', { op, ticketId: 1 })).status, 403, op);
     const list = (await boss(50, 'GET', { view: 'list' })).body;
     assert.equal(list.waiting[0].text, PROBLEM);
     assert.equal((await boss(20, 'GET', { view: 'team' })).status, 403);
@@ -513,16 +512,22 @@ describe('the admins', () => {
     assert.deepEqual([T().status, T().closed_by], ['closed', 'admin']);
   });
 
-  test('the name: needed before accepting, the role is not typed; not one\'s own request', async () => {
+  test('the name: the first name of the account, as it is now; nobody types it; not one\'s own request', async () => {
     await open();
-    db.tables.support_admins = [];
-    assert.equal((await accept(20)).body.code, 'SUPPORT_NEEDS_NAME');
-    for (const name of ['', 'ا', 'ا'.repeat(31), 'المؤسس علاء', 'المُؤَسِّس', 'المشرف سالم', 'Founder']) assert.equal((await boss(20, 'POST', { op: 'name', name })).status, 400, name);
-    assert.equal((await boss(20, 'POST', { op: 'name', name: '  سالم  أحمد ' })).body.displayName, 'سالم أحمد');
+    assert.equal((await boss(20, 'GET', { view: 'list' })).body.shownAs, 'المشرف سالم');
+    assert.equal((await boss(20, 'POST', { op: 'name', name: 'غيره' })).status, 400);
+    db.rows('players').find((p) => p.id === 6)!.name = 'عمر الحاج';
     await accept(20);
-    assert.equal(T().admin_name, 'المشرف سالم أحمد');
+    assert.equal(T().admin_name, 'المشرف عمر');
     await player(6, 'support-open', { clientId: randomUUID(), body: PROBLEM });
     assert.equal((await accept(20, 2)).status, 403);
+    assert.equal((await boss(10, 'GET', { view: 'team' })).body.admins.find((a: Row) => a.id === 20).name, 'عمر الحاج');
+  });
+  test('the first name: two-word names stay whole, and an account cannot claim a role', () => {
+    const names: Array<[any, string]> = [['عمر', 'عمر'], ['  عمر   الحاج ', 'عمر'], ['عبد الرحمن أحمد', 'عبد الرحمن'], ['أبو بكر سالم', 'أبو بكر'], ['عبدالله علي', 'عبدالله'], ['Omar Ali', 'Omar'], ['عبد', 'عبد'],
+      ['المؤسس علاء', ''], ['المُؤَسِّس', ''], ['المـشرف', ''], ['Founder', ''], ['', ''], [null, ''], ['123', ''], ['ا'.repeat(31), '']];
+    for (const [account, first] of names) assert.equal(firstName(account), first, String(account));
+    assert.deepEqual([shownAdminName('FOUNDER', 'علاء الحاجي'), shownAdminName('ADMIN', 'المؤسس'), shownAdminName('CO_FOUNDER', 'عمر كذا')], ['المؤسس علاء', 'المشرف', 'المشرف عمر']);
   });
 
   test('before SQL 42 the panel says what to run', async () => {
@@ -695,6 +700,5 @@ describe('the app', () => {
       assert.doesNotMatch(text, /chat_(messages|conversations|members)/, f);
     }
     for (const m of (read('api/_lib/support.ts') + read('api/_lib/supportAdmin.ts')).matchAll(/console\.\w+\((.*)\)/g)) assert.doesNotMatch(m[1], /\b(text|body|note)\b/);
-    assert.equal(typeof A.cleanDisplayName, 'function');
   });
 });

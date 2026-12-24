@@ -5,7 +5,7 @@
  *   GET  view=list     &before                    waiting, open and closed; before: older closed ones
  *   GET  view=messages &ticketId &after &open
  *   GET  view=team                                the founder: each admin's numbers, the notes, who is refused
- *   POST op: accept | send | close | name, and for the founder: delete | block
+ *   POST op: accept | send | close, and for the founder: delete | block
  *
  * Who reads what: a request that waits, everybody with 'view'. Once accepted, only its admin and the
  * founder, as the player was told. For anybody else it does not exist (404).
@@ -16,14 +16,12 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 import { NOT_ALLOWED } from './adminPermissions.js';
 import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
 import { UNREADABLE_TEXT, chatKeyReady } from './chatCrypto.js';
-import { cleanChatBody } from './chat.js';
-import { normalizeArabicText } from './arabicText.js';
 import type { CurrentAdmin } from './adminAuth.js';
 import {
   SUPPORT_MSG, closeTicket, markOpen, messageText, must, openSupport, positive, pushPlayer, readSupportVisible,
-  readTicketMessages, requeueStale, sealSupport, ticketById,
+  readTicketMessages, requeueStale, sealSupport, supportAdmins, ticketById,
 } from './support.js';
-import { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, greeting, shownAdminName } from './supportText.js';
+import { greeting, shownAdminName } from './supportText.js';
 
 const LIST_MAX = 100;
 const CLOSED_PAGE = 50;
@@ -37,8 +35,6 @@ export const SUPPORT_ADMIN_MSG = {
   closed: 'أُغلق هذا الطلب',
   barred: 'طلب اللاعب مشرفاً آخر غيرك، فلا يمكنك قبوله الآن',
   own: 'هذا طلبك أنت، يقبله مشرف آخر',
-  needsName: 'اكتب اسمك الذي يظهر للاعبين أولاً',
-  badName: `الاسم من ${DISPLAY_NAME_MIN} إلى ${DISPLAY_NAME_MAX} حرفاً، بلا لقب المؤسس أو المشرف`,
   expired: 'مضت 15 دقيقة بلا رسالة منك، فعاد الطلب إلى القائمة',
   notYours: 'هذه المحادثة ليست معك الآن',
 } as const;
@@ -62,7 +58,6 @@ export async function handleAdminSupport(req: VercelRequest, res: VercelResponse
     if (what === 'accept') return await accept(admin, req.body, res);
     if (what === 'send') return await send(admin, req.body, res);
     if (what === 'close') return await close(admin, isFounder, req.body, res);
-    if (what === 'name') return await saveName(admin, req.body, res);
     if (what === 'delete' || what === 'block') {
       if (!isFounder) return refuse(res, 403, NOT_ALLOWED);
       return what === 'delete' ? await remove(admin, req.body, res) : await block(admin, req.body, res);
@@ -75,8 +70,9 @@ export async function handleAdminSupport(req: VercelRequest, res: VercelResponse
   }
 }
 
-const displayName = async (adminId: number): Promise<string | null> =>
-  (await must<any>(supabaseAdmin.from('support_admins').select('display_name').eq('admin_id', adminId).maybeSingle()))?.display_name ?? null;
+/** The name in the admin's own player account, as it is now. Players see its first name only (supportText.ts). */
+const accountName = async (admin: CurrentAdmin): Promise<string> =>
+  (admin.player_id ? (await playersById([admin.player_id])).get(admin.player_id)?.name : '') || admin.name || '';
 
 async function playersById(ids: number[]): Promise<Map<number, any>> {
   const wanted = [...new Set(ids)];
@@ -117,7 +113,7 @@ async function list(admin: CurrentAdmin, isFounder: boolean, before: number | nu
     before ? [] : must<any[]>(tickets().eq('status', 'waiting').order('id', { ascending: true }).limit(LIST_MAX)),
     before ? [] : must<any[]>(seen(tickets().eq('status', 'active')).order('id', { ascending: false }).limit(LIST_MAX)),
     must<any[]>(closedQuery.order('id', { ascending: false }).limit(CLOSED_PAGE + 1)),
-    displayName(admin.id), readSupportVisible(),
+    accountName(admin), readSupportVisible(),
   ]);
   const page = closed.slice(0, CLOSED_PAGE);
   const [players, problems] = await Promise.all([
@@ -126,7 +122,7 @@ async function list(admin: CurrentAdmin, isFounder: boolean, before: number | nu
   ]);
   const bodies = new Map(problems.map((m) => [Number(m.ticket_id), m.body]));
   return res.status(200).json({
-    visible, displayName: name,
+    visible, shownAs: shownAdminName(admin.role, name),
     waiting: waiting.map((t) => ({
       ...shown(t, admin, players),
       text: openSupport(bodies.get(Number(t.id)) ?? '', Number(t.player_id), 'player') || UNREADABLE_TEXT,
@@ -166,10 +162,9 @@ const noteOf = (t: any): string | null => (t.rating_note ? openSupport(t.rating_
 async function accept(admin: CurrentAdmin, body: any, res: VercelResponse) {
   const ticketId = positive(body?.ticketId);
   if (!ticketId) return refuse(res, 400, SUPPORT_MSG.badRequest);
-  const [ticket, name] = await Promise.all([ticketById(ticketId), displayName(admin.id)]);
+  const [ticket, name] = await Promise.all([ticketById(ticketId), accountName(admin)]);
   if (!ticket) return refuse(res, 404, SUPPORT_MSG.notFound);
   if (Number(ticket.player_id) === admin.player_id) return refuse(res, 403, SUPPORT_ADMIN_MSG.own);
-  if (!name) return refuse(res, 409, SUPPORT_ADMIN_MSG.needsName, 'SUPPORT_NEEDS_NAME');
   const result = await must<any>(supabaseAdmin.rpc('support_accept', {
     p_ticket: ticketId, p_admin: admin.id, p_admin_name: shownAdminName(admin.role, name),
     p_client_id: randomUUID(), p_body: sealSupport(greeting(admin.role, name), Number(ticket.player_id), 'admin'),
@@ -220,42 +215,28 @@ async function close(admin: CurrentAdmin, isFounder: boolean, body: any, res: Ve
   return res.status(200).json({ success: true });
 }
 
-/** The role is added by the server: nobody can type it, or the founder's. */
-export function cleanDisplayName(value: unknown): string | null {
-  const name = cleanChatBody(value).replace(/\s+/g, ' ');
-  const length = [...name].length;
-  // The normal form drops Latin letters, and the hamza of "مؤسس"
-  const plain = `${normalizeArabicText(name)} ${name.toLowerCase()}`;
-  return length < DISPLAY_NAME_MIN || length > DISPLAY_NAME_MAX || /م[ؤو]?سس|مشرف|founder|admin/.test(plain) ? null : name;
-}
-
-async function saveName(admin: CurrentAdmin, body: any, res: VercelResponse) {
-  const name = cleanDisplayName(body?.name);
-  if (!name) return refuse(res, 400, SUPPORT_ADMIN_MSG.badName);
-  await must(supabaseAdmin.from('support_admins').upsert({ admin_id: admin.id, display_name: name, updated_at: new Date().toISOString() }, { onConflict: 'admin_id' }));
-  return res.status(200).json({ displayName: name });
-}
-
 async function team(res: VercelResponse) {
-  const [stats, names, noted, blocks] = await Promise.all([
+  const [stats, able, noted, blocks] = await Promise.all([
     must<any[]>(supabaseAdmin.rpc('support_stats')),
-    must<any[]>(supabaseAdmin.from('support_admins').select('admin_id, display_name')),
+    // Those who have accepted nothing yet are shown too
+    supportAdmins().catch(() => []),
     must<any[]>(tickets().not('rating_note', 'is', null).order('id', { ascending: false }).limit(NOTES_MAX)),
     must<any[]>(supabaseAdmin.from('support_blocks').select('player_id, created_at').order('created_at', { ascending: false }).limit(LIST_MAX)),
   ]);
-  const ids = [...new Set([...stats.map((s) => Number(s.admin_id)), ...names.map((n) => Number(n.admin_id))])];
+  const ids = [...new Set([...stats.map((s) => Number(s.admin_id)), ...able.filter((a) => a.handles).map((a) => a.id)])];
   const [admins, ratings, players] = await Promise.all([
-    ids.length ? must<any[]>(supabaseAdmin.from('admins').select('id, name, username, role').in('id', ids)) : [],
+    ids.length ? must<any[]>(supabaseAdmin.from('admins').select('id, name, username, role, player_id').in('id', ids)) : [],
     noted.length ? must<any[]>(supabaseAdmin.from('support_ratings').select('ticket_id, solved, stars, created_at').in('ticket_id', noted.map((t) => t.id))) : [],
     playersById(blocks.map((b) => Number(b.player_id))),
   ]);
+  const accounts = await playersById(admins.flatMap((a) => Number(a.player_id) || []));
   const ratingOf = new Map(ratings.map((r) => [Number(r.ticket_id), r]));
   return res.status(200).json({
     admins: admins.map((a) => {
       const s = stats.find((x) => Number(x.admin_id) === Number(a.id));
       const answers = Number(s?.solved_answers) || 0;
       return {
-        id: Number(a.id), name: a.name || a.username || '', displayName: names.find((n) => Number(n.admin_id) === Number(a.id))?.display_name ?? null,
+        id: Number(a.id), name: accounts.get(Number(a.player_id))?.name || a.name || a.username || '',
         conversations: Number(s?.conversations) || 0, ratings: Number(s?.ratings) || 0,
         stars: s?.stars_avg == null ? null : Number(s.stars_avg),
         solvedPercent: answers ? Math.round((Number(s.solved_yes) / answers) * 100) : null,

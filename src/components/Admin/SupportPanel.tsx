@@ -1,11 +1,11 @@
 /**
  * "محادثات الدعم" of the dashboard (server: api/_lib/supportAdmin.ts): the requests that wait, my open and
- * closed conversations (the founder: everyone's), the name players see, and for the founder the numbers of
+ * closed conversations (the founder: everyone's), the name players see (of the account), and for the founder the numbers of
  * each admin. The server decides who sees and does what; here only what it would refuse is left out.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Ban, Check, Headset, Loader2, PhoneOff, RefreshCw, Star, Trash2 } from 'lucide-react';
-import { DISPLAY_NAME_MAX, REQUEUE_AFTER_MS } from '../../../api/_lib/supportText';
+import { REQUEUE_AFTER_MS } from '../../../api/_lib/supportText';
 import { toast } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import type { SupportMessage } from '../../lib/supportStore';
@@ -30,9 +30,9 @@ interface Ticket {
   lastMessageAt: string; silent: boolean; closedAt?: string; closedBy?: 'player' | 'admin'; unread?: boolean;
   text?: string; requeued?: boolean; refused?: string; rating?: { solved: boolean | null; stars: number | null; note: string | null };
 }
-interface Lists { visible: boolean; displayName: string | null; waiting: Ticket[]; open: Ticket[]; closed: Ticket[]; moreClosed: boolean }
+interface Lists { visible: boolean; shownAs: string; waiting: Ticket[]; open: Ticket[]; closed: Ticket[]; moreClosed: boolean }
 interface TeamAdmin {
-  id: number; name: string; displayName: string | null; conversations: number; ratings: number; stars: number | null; solvedPercent: number | null;
+  id: number; name: string; conversations: number; ratings: number; stars: number | null; solvedPercent: number | null;
   notes: { ticketId: number; note: string | null; solved: boolean | null; stars: number | null; at: string }[];
 }
 type Answer = { ok: boolean; status: number; body: any; error: string };
@@ -124,7 +124,7 @@ export default function SupportPanel({ token, isFounder, canHandle, onCount }: {
         </div>
         {!lists.visible && <p role="status" className="text-xs font-bold text-[#92400e] dark:text-amber-300">الخدمة مخفية عن اللاعبين الآن: لا تصل طلبات جديدة، ولا يرى اللاعب محادثته.</p>}
         {error && <p role="alert" className="text-xs font-bold text-[#b91c1c] dark:text-rose-300">{error}</p>}
-        {canHandle && <NameForm key={lists.displayName ?? ''} token={token} role={isFounder ? 'المؤسس' : 'المشرف'} saved={lists.displayName} onSaved={() => void load()} />}
+        {canHandle && <p data-support-shown-as className={SMALL}>يراك اللاعبون باسم: <b className="text-[13px] text-[#1c1917] dark:text-regalGold-100">{lists.shownAs}</b></p>}
         <div role="tablist" className={`grid gap-1 p-1 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 ${isFounder ? 'grid-cols-4' : 'grid-cols-3'}`}>
           {tabs.map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`min-h-10 px-1 rounded-lg text-[11px] sm:text-xs font-bold cursor-pointer ${tab === id ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>{label}</button>
@@ -142,10 +142,9 @@ export default function SupportPanel({ token, isFounder, canHandle, onCount }: {
           <p dir="auto" className="text-[13px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{t.text}</p>
           {t.refused && <p className={SMALL}>{t.refused}</p>}
           <div className="flex gap-2">
-            {canHandle && !t.refused && <button type="button" disabled={busy !== null || !lists.displayName} onClick={() => void accept(t)} className={`${MAIN} flex-1`}>{busy === t.id ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Check className="w-4 h-4" aria-hidden="true" />}قبول</button>}
+            {canHandle && !t.refused && <button type="button" disabled={busy !== null} onClick={() => void accept(t)} className={`${MAIN} flex-1`}>{busy === t.id ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Check className="w-4 h-4" aria-hidden="true" />}قبول</button>}
             {(t.requeued || isFounder) && <button type="button" onClick={() => setOpenId(t.id)} className={PLAIN}>عرض المحادثة</button>}
           </div>
-          {canHandle && !lists.displayName && !t.refused && <p className="text-[11px] font-bold text-[#92400e] dark:text-amber-300">اكتب اسمك الظاهر للاعبين في الأعلى أولاً</p>}
         </article>
       )) : <Empty text="لا طلبات تنتظر الآن" />)}
       {tab === 'open' && (lists.open.length ? lists.open.map((t) => <Row key={t.id} ticket={t} onOpen={() => setOpenId(t.id)} />) : <Empty text="لا محادثات مفتوحة" />)}
@@ -172,30 +171,6 @@ const Row = ({ ticket: t, onOpen }: { ticket: Ticket; onOpen: () => void }) => (
     <span className={SMALL}>{listTimeLabel(t.closedAt ?? t.lastMessageAt)}</span>
   </button>
 );
-
-function NameForm({ token, role, saved, onSaved }: { token: string; role: string; saved: string | null; onSaved: () => void }) {
-  const [name, setName] = useState(saved ?? '');
-  const [busy, setBusy] = useState(false);
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    const answer = await call(token, { op: 'name', name });
-    setBusy(false);
-    if (!answer.ok) { toast.error(answer.error); return; }
-    toast.success('حُفظ اسمك الظاهر للاعبين');
-    onSaved();
-  };
-  return (
-    <form onSubmit={(e) => void save(e)} className="space-y-1.5">
-      <label htmlFor="support-name" className={SMALL}>اسمك الظاهر للاعبين</label>
-      <div className="flex items-center gap-2">
-        <span className="text-[13px] font-bold shrink-0">{role}</span>
-        <input id="support-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={DISPLAY_NAME_MAX} className="flex-1 min-w-0 min-h-10 px-3 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-base sm:text-sm text-right focus:outline-none focus:border-[#065f46]" />
-        <button type="submit" disabled={busy || !name.trim() || name.trim() === saved} className={MAIN}>حفظ</button>
-      </div>
-    </form>
-  );
-}
 
 function Conversation({ token, id, isFounder, canHandle, onBack }: { token: string; id: number; isFounder: boolean; canHandle: boolean; onBack: () => void }) {
   const [ticket, setTicket] = useState<Ticket | null>(null);
@@ -310,7 +285,7 @@ function Team({ token, onOpen }: { token: string; onOpen: (id: number) => void }
       {data.admins.length === 0 && <Empty text="لا أرقام بعد" />}
       {data.admins.map((a) => (
         <article key={a.id} data-support-admin={a.id} className={`${CARD} space-y-3`}>
-          <p className="text-[13px] font-bold">{a.displayName ?? a.name} {a.displayName && a.name && <span className={SMALL}>({a.name})</span>}</p>
+          <p className="text-[13px] font-bold">{a.name}</p>
           <dl className="grid grid-cols-3 gap-2 text-center">
             {([['المحادثات', a.conversations], ['متوسط النجوم', a.stars ?? 'لا يوجد'], ['حُلّت المشكلة', a.solvedPercent === null ? 'لا يوجد' : `${a.solvedPercent}%`]] as const).map(([label, value]) => (
               <div key={label} className="p-2 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850"><dt className={SMALL}>{label}</dt><dd className="text-sm font-bold tabular-nums">{value}</dd></div>
