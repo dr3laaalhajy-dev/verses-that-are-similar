@@ -655,8 +655,17 @@ describe('what is shown', () => {
   test('every way in is behind the switch', () => {
     assert.match(read('src/components/friends/FriendsModal.tsx'), /chat\.visible && \([\s\S]{0,120}onClick=\{chatStore\.openList\}/);
     assert.match(read('src/components/friends/FriendsModal.tsx'), /chat\.visible && \([\s\S]{0,140}chatStore\.openThread\(friend\)/);
-    assert.match(read('src/components/profile/PublicProfileModal.tsx'), /friendshipStatus === 'ACCEPTED' \?[\s\S]{0,700}canChat && \([\s\S]{0,140}chatStore\.openThread\(player\)/);
     assert.match(read('src/components/chat/ChatWindow.tsx'), /const isOpen = state\.visible && state\.isOpen;/);
+  });
+
+  test('writing to a friend starts from the friends list, not from the public profile', () => {
+    const profile = read('src/components/profile/PublicProfileModal.tsx');
+    assert.doesNotMatch(profile, /مراسلة|chatStore|useChat|MessageCircle/);
+    // What is left is two equal halves
+    assert.match(profile, /<div className="grid grid-cols-2 gap-2" data-profile-friend>[\s\S]{0,700}أنتم أصدقاء[\s\S]{0,1000}إلغاء الصداقة/);
+    const friends = read('src/components/friends/FriendsModal.tsx');
+    assert.match(friends, /onClick=\{\(\) => chatStore\.openThread\(friend\)\}\s*aria-label=\{`مراسلة \$\{friend\.name\}`\}[\s\S]{0,500}<MessageCircle /);
+    assert.match(friends, /<span>المحادثات<\/span>/);
   });
 
   test('no emoji and no raw HTML in the chat files', () => {

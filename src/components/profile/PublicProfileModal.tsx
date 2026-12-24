@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, UserPlus, UserCheck, Award, BookOpen, Trophy,
-  Star, Copy, Check, Shield, UserRound, UserMinus, Loader2, CheckCircle2, Lock, Flag, Ban, Clock, MessageCircle
+  Star, Copy, Check, Shield, UserRound, UserMinus, Loader2, CheckCircle2, Lock, Flag, Ban, Clock
 } from 'lucide-react';
 import { StreakFlame } from '../StreakFlame';
 import { CertificateModal } from '../CertificateModal';
@@ -16,7 +16,6 @@ import { useApp, toast } from '../../contexts/AppContext';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { BlockSheet, ReportSheet } from './PlayerSafetySheets';
 import { appConfirm } from '../../lib/appDialog';
-import { chatStore, useChat } from '../../lib/chatStore';
 
 export interface PublicProfileModalProps {
   isOpen: boolean;
@@ -52,7 +51,6 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   // Report and block (other players only): which sheet is open over the card.
   const [safetySheet, setSafetySheet] = useState<'report' | 'block' | null>(null);
   const app = useApp();
-  const canChat = useChat().visible;
   const blockedPlayers: BlockedPlayer[] = app?.blockedPlayers || [];
   useEffect(() => { if (!isOpen) setSafetySheet(null); }, [isOpen]);
 
@@ -800,29 +798,19 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                       <span>هذا حسابك الشخصي</span>
                     </div>
                   ) : friendshipStatus === 'ACCEPTED' ? (
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 py-2.5 bg-[#d1fae5]/60 dark:bg-holyEmerald-500/15 border-[0.5px] border-[#065f46]/20 dark:border-holyEmerald-400/25 rounded-[12px] text-center text-xs font-bold text-[#065f46] dark:text-holyEmerald-300 flex items-center justify-center gap-1.5">
+                    <div className="grid grid-cols-2 gap-2" data-profile-friend>
+                      <div className="min-w-0 min-h-11 px-2 bg-[#d1fae5]/60 dark:bg-holyEmerald-500/15 border-[0.5px] border-[#065f46]/20 dark:border-holyEmerald-400/25 rounded-[12px] text-center text-xs font-bold text-[#065f46] dark:text-holyEmerald-300 flex items-center justify-center gap-1.5">
                         <UserCheck className="w-4 h-4" />
                         <span>أنتم أصدقاء</span>
                       </div>
-                      {canChat && (
-                        <button
-                          type="button"
-                          onClick={() => chatStore.openThread(player)}
-                          className="flex-1 py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[12px] text-xs font-bold transition-colors active:scale-[0.98] flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                          <span>مراسلة</span>
-                        </button>
-                      )}
                       <button
                         type="button"
                         onClick={handleRemoveFriend}
                         disabled={actionLoading}
-                        title="إلغاء الصداقة"
-                        className="p-2.5 rounded-[12px] border-[0.5px] border-[#fecaca] bg-[#fee2e2]/60 text-[#b91c1c] hover:bg-[#fee2e2] dark:bg-rose-500/15 dark:border-rose-500/25 dark:text-rose-300 transition-colors cursor-pointer shrink-0"
+                        className="min-w-0 min-h-11 px-2 rounded-[12px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-white dark:bg-obsidian-900 text-[#b91c1c] dark:text-rose-300 hover:bg-[#fee2e2]/60 dark:hover:bg-rose-500/15 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                       >
-                        <UserMinus className="w-4 h-4" />
+                        <UserMinus className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>إلغاء الصداقة</span>
                       </button>
                     </div>
                   ) : friendshipStatus === 'PENDING_SENT' ? (
@@ -862,21 +850,21 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                     </button>
                   )}
                   {canReportOrBlock && (
-                    <div className="flex items-center justify-center gap-2 mt-2" data-profile-safety>
+                    <div className="grid grid-cols-2 gap-2 mt-2" data-profile-safety>
                       <button
                         type="button"
                         onClick={() => setSafetySheet('report')}
-                        className="flex-1 py-2 rounded-[12px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-white dark:bg-obsidian-900 text-[#78716c] dark:text-regalGold-200 hover:bg-[#faf8f2] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="min-w-0 min-h-11 px-2 rounded-[12px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-white dark:bg-obsidian-900 text-[#78716c] dark:text-regalGold-200 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <Flag className="w-3.5 h-3.5" />
+                        <Flag className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span>إبلاغ</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setSafetySheet('block')}
-                        className="flex-1 py-2 rounded-[12px] border-[0.5px] border-[#fecaca] dark:border-rose-500/25 bg-[#fee2e2]/40 dark:bg-rose-500/10 text-[#b91c1c] dark:text-rose-300 hover:bg-[#fee2e2] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="min-w-0 min-h-11 px-2 rounded-[12px] border-[0.5px] border-[#fecaca] dark:border-rose-500/25 bg-[#fee2e2]/40 dark:bg-rose-500/10 text-[#b91c1c] dark:text-rose-300 hover:bg-[#fee2e2] dark:hover:bg-rose-500/20 transition-colors text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <Ban className="w-3.5 h-3.5" />
+                        <Ban className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span>{isTargetBlocked ? 'إلغاء الحظر' : 'حظر'}</span>
                       </button>
                     </div>

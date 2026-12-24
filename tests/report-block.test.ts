@@ -521,9 +521,9 @@ describe('the screens', () => {
   test('profile: report and block only for another player, "إلغاء الحظر" when blocked', () => {
     const src = read('src/components/profile/PublicProfileModal.tsx');
     assert.match(src, /const canReportOrBlock = !isSelf && !loading && Number\.isSafeInteger\(safetyTargetId\) && safetyTargetId > 0;/);
-    assert.match(src, /\{canReportOrBlock && \(\s*<div className="flex items-center justify-center gap-2 mt-2" data-profile-safety>/);
-    assert.match(src, /<Flag className="w-3\.5 h-3\.5" \/>\s*<span>إبلاغ<\/span>/);
-    assert.match(src, /<Ban className="w-3\.5 h-3\.5" \/>\s*<span>\{isTargetBlocked \? 'إلغاء الحظر' : 'حظر'\}<\/span>/);
+    assert.match(src, /\{canReportOrBlock && \(\s*<div className="grid grid-cols-2 gap-2 mt-2" data-profile-safety>/);
+    assert.match(src, /<Flag className="w-4 h-4 shrink-0" aria-hidden="true" \/>\s*<span>إبلاغ<\/span>/);
+    assert.match(src, /<Ban className="w-4 h-4 shrink-0" aria-hidden="true" \/>\s*<span>\{isTargetBlocked \? 'إلغاء الحظر' : 'حظر'\}<\/span>/);
   });
 
   test('settings: "اللاعبون المحظورون" in the account group, empty state, unblock rows', async () => {
