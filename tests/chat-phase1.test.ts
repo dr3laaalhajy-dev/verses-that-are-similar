@@ -418,6 +418,25 @@ describe('delivered and read', () => {
     assert.equal((await chat(2, 'chat-read', { conversationId: 1, seq: 0 })).status, 400);
   });
 
+  test('who hides being online: delivered only by opening the conversation, not by the app asking by itself', async () => {
+    db.rows('player_notification_prefs').push({ player_id: 2, presence_enabled: false });
+    const delivered = async () => { const { body } = await messagesOf(1); return [body.otherDeliveredSeq, body.messages.at(-1).delivered, (await list(1)).conversations[0].otherDeliveredSeq]; };
+    await send(1, 2); await send(1, 2);
+    assert.equal((await list(2)).conversations[0].unread, 2, 'still shown to them');
+    await messagesOf(2);
+    assert.deepEqual(await delivered(), [0, false, 0]);
+    await messagesOf(2, { open: '1' });
+    assert.deepEqual(await delivered(), [2, true, 2]);
+    await send(1, 2); await list(2);
+    assert.deepEqual(await delivered(), [2, false, 2]);
+    await chat(2, 'chat-read', { conversationId: 1, seq: 3 });
+    assert.deepEqual(await delivered(), [3, true, 3]);
+    // Shown again: as everyone
+    db.tables.player_notification_prefs = [];
+    await send(1, 2); await list(2);
+    assert.deepEqual(await delivered(), [4, true, 4]);
+  });
+
   test('hiding "read" works both ways', async () => {
     await send(1, 2); await send(2, 1);
     for (const p of [1, 2]) await chat(p, 'chat-read', { conversationId: 1, seq: 2 });

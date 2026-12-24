@@ -37,6 +37,7 @@ import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isReportReason } from './playerSafety.js';
 import { deletedText, keepDeletedText, saveMessageReport, warnAboutWords } from './chatSafety.js';
 import { chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
+import { getHiddenPresencePlayerIds } from './notificationPrefs.js';
 import { channelName, notifyNewMessage, signalChange } from './chatLive.js';
 import { normalizeArabicText } from './arabicText.js';
 
@@ -172,6 +173,13 @@ async function advance(
   );
 }
 
+/**
+ * "Delivered" says that the app is open. Who hides being online gives it only by opening the conversation,
+ * never by an app that asks by itself. Unknown: as hidden.
+ */
+const hidesPresence = (me: number): Promise<boolean> =>
+  getHiddenPresencePlayerIds(supabaseAdmin).then((hidden) => hidden.has(me), () => true);
+
 /** The players who hide "read". It works both ways: who hides it does not see it either. */
 async function readReceiptHiders(ids: number[]): Promise<Set<number>> {
   const rows = await must<any[]>(
@@ -298,6 +306,8 @@ async function listConversations(me: number, res: VercelResponse) {
   )) || []);
   if (rows.length === 0) return res.status(200).json({ conversations: [], ...blocks });
 
+  const arrived = rows.filter((r) => Number(r.delivered_seq) < Number(r.seq));
+  const tellsArrival = arrived.length > 0 && !(await hidesPresence(me));
   const otherIds = rows.map((r) => Number(r.other_id));
   const [players, hiders, leaving, conversationRows] = await Promise.all([
     must<any[]>(supabaseAdmin.from('players').select('id, name, username, uniquePlayerId').in('id', otherIds))
@@ -306,8 +316,7 @@ async function listConversations(me: number, res: VercelResponse) {
     getPendingDeletionPlayerIds(supabaseAdmin),
     must<any[]>(supabaseAdmin.from('chat_conversations').select('*').in('id', rows.map((r) => Number(r.conversation_id)))),
     // This device has the last messages now
-    ...rows
-      .filter((r) => Number(r.delivered_seq) < Number(r.seq))
+    ...(tellsArrival ? arrived : [])
       .map((r) => advance('delivered_seq', Number(r.conversation_id), me, Number(r.seq))),
   ] as [Promise<any[]>, Promise<Set<number>>, Promise<Set<number>>, Promise<any[]>]);
   const channels = new Map((conversationRows || []).map((c) => [Number(c.id), channelName(c)]));
@@ -378,11 +387,12 @@ async function readMessages(me: number, mine: any, conversationId: number, input
   const newest = Number(page[0]?.seq) || 0;
   // In front of the player: no notifications of it. Written again only when it is about to end
   const marks = input.open === '1' && !before && hasExtras(mine) && !(Date.parse(mine.open_until) > Date.now() + OPEN_MS - 15_000);
+  const arrived = newest > Number(mine.delivered_seq) && (input.open === '1' || !(await hidesPresence(me)));
   const [hiders, canSend, quotes] = await Promise.all([
     readReceiptHiders([me, Number(other?.player_id) || me]),
     areFriends(me, Number(other?.player_id)),
     quotesFor(page, me, mine, conversationId),
-    newest > Number(mine.delivered_seq) ? advance('delivered_seq', conversationId, me, newest) : null,
+    arrived ? advance('delivered_seq', conversationId, me, newest) : null,
     marks ? must(supabaseAdmin.from('chat_members').update({ open_until: new Date(Date.now() + OPEN_MS).toISOString() }).eq('conversation_id', conversationId).eq('player_id', me)) : null,
   ]);
   const receipts = hiders.size === 0;
