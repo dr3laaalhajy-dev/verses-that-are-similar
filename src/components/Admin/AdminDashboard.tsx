@@ -30,6 +30,7 @@ import ReportsPanel from './ReportsPanel';
 import QuestionReportsPanel, { type AdminQuestionReport } from './QuestionReportsPanel';
 import RatingsPanel from './RatingsPanel';
 import SupportPanel from './SupportPanel';
+import { useSupportOn } from '../../lib/supportStore';
 import { forgetAdminSection, wantedAdminSection } from '../../lib/adminSection';
 import StatsPanel from './StatsPanel';
 import type { OpenFromRoom } from './StatsRooms';
@@ -829,7 +830,9 @@ export default function AdminDashboard({
   const canSeeReportsTab = canSeeSystemSection && allows('reports', 'view');
   const canSeeQuestionReportsTab = canSeeSystemSection && allows('question_reports', 'view');
   const canSeeRatingsTab = canSeeSystemSection && allows('ratings', 'view');
-  const canSeeSupportTab = allows('support', 'view');
+  // Not before the service is shown (system_settings row 13)
+  const supportOn = useSupportOn();
+  const canSeeSupportTab = supportOn && allows('support', 'view');
   const canSeeNotificationsTab = canSeeSystemSection && allows('notifications', 'send');
 
   // Founder-only controls (challenge visibility): the FOUNDER role, not a name or an id.

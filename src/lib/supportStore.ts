@@ -20,12 +20,14 @@ export interface SupportTicket {
   requeued: boolean; canSwitch: boolean; canRate: boolean; closedAt?: string; closedBy?: 'player' | 'admin';
 }
 export interface SupportState {
+  /** The switch, as api/settings.ts sent it when the app opened. Nothing is asked until it says true. */
+  on: boolean;
   visible: boolean; isOpen: boolean; loaded: boolean; error: string | null;
   ticket: SupportTicket | null; messages: SupportMessage[]; blocked: boolean; retryAt: string | null;
   /** Accepted during a challenge: opens when it ends. */
   opensLater: boolean;
 }
-const EMPTY: SupportState = { visible: false, isOpen: false, loaded: false, error: null, ticket: null, messages: [], blocked: false, retryAt: null, opensLater: false };
+const EMPTY: SupportState = { on: false, visible: false, isOpen: false, loaded: false, error: null, ticket: null, messages: [], blocked: false, retryAt: null, opensLater: false };
 type Answer = { ok: boolean; status: number; body: any; error: string };
 
 export interface SupportDeps {
@@ -57,6 +59,7 @@ export function createSupportStore(deps: SupportDeps = browser) {
   const set = (patch: Partial<SupportState>) => { state = { ...state, ...patch }; listeners.forEach((l) => l()); };
 
   async function ask(action: string, input: Record<string, unknown> = {}, method: 'GET' | 'POST' = 'POST'): Promise<Answer> {
+    if (!state.on) return { ok: false, status: 0, body: null, error: 'تعذر تنفيذ الطلب، حاول مرة أخرى' };
     const query = method === 'GET' ? `&${new URLSearchParams(input as Record<string, string>)}` : '';
     try {
       const res = await deps.fetch(`/api/friends?action=${action}${query}`, {
@@ -64,7 +67,7 @@ export function createSupportStore(deps: SupportDeps = browser) {
         ...(method === 'POST' ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...input }) } : {}),
       });
       const body = await res.json().catch(() => null);
-      if (body?.code === 'SUPPORT_HIDDEN') set({ visible: false, isOpen: false, opensLater: false });
+      if (body?.code === 'SUPPORT_HIDDEN') turnOff();
       return { ok: res.ok && Boolean(body), status: res.status, body, error: body?.error || 'تعذر تنفيذ الطلب، حاول مرة أخرى' };
     } catch {
       return { ok: false, status: 0, body: null, error: 'تعذر الاتصال، تحقق من الإنترنت وحاول مرة أخرى' };
@@ -83,7 +86,7 @@ export function createSupportStore(deps: SupportDeps = browser) {
 
   function schedule() {
     clearTimeout(timer);
-    if (!playerId || !deps.isActive() || !hasOpenTicket()) return;
+    if (!playerId || !state.on || !deps.isActive() || !hasOpenTicket()) return;
     timer = setTimeout(() => void poll(), state.isOpen ? SUPPORT_OPEN_POLL_MS : SUPPORT_BACK_POLL_MS);
   }
 
@@ -127,7 +130,7 @@ export function createSupportStore(deps: SupportDeps = browser) {
   }
 
   function poll(): Promise<void> {
-    if (!playerId || !deps.hasToken() || !deps.isActive()) return Promise.resolve();
+    if (!playerId || !state.on || !deps.hasToken() || !deps.isActive()) return Promise.resolve();
     polling ??= (async () => {
       // Behind another page only its state matters; it may open because of it
       if (!state.ticket || !state.isOpen) await readState();
@@ -164,7 +167,7 @@ export function createSupportStore(deps: SupportDeps = browser) {
 
   function open() {
     wanted = true;
-    if (!playerId) return;
+    if (!playerId || !state.on) return;
     wanted = false;
     set({ isOpen: true, opensLater: false });
     void again();
@@ -183,22 +186,39 @@ export function createSupportStore(deps: SupportDeps = browser) {
     clearTimeout(timer);
     epoch += 1;
     playerId = next;
-    state = EMPTY;
+    state = { ...EMPTY, on: state.on };
     listeners.forEach((l) => l());
-    if (!next) return;
+    begin();
+  }
+  /** Once both are known: the player, and that the service is shown. */
+  function begin() {
+    if (!playerId || !state.on) return;
     if (wanted) { open(); return; }
     let open_ = false;
     try { open_ = deps.storage()?.getItem(mark()) === '1'; } catch { /* closed */ }
     if (open_ || looked) void poll();
     looked = false;
   }
+  function turnOff() {
+    clearTimeout(timer);
+    wanted = false;
+    epoch += 1;
+    set(EMPTY);
+  }
+  /** The switch, each time the app reads its settings. */
+  function allow(on: boolean) {
+    if (!on) { if (state.on) turnOff(); else wanted = false; return; }
+    if (state.on) return;
+    set({ on: true });
+    begin();
+  }
 
   return {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    start, poll, open, close, setBusy, submit,
+    allow, start, poll, open, close, setBusy, submit,
     /** For the settings: is the service there? */
-    look: () => { if (!playerId) looked = true; else void poll(); },
+    look: () => { if (!playerId || !state.on) looked = true; else void poll(); },
     send: (clientId: string, body: string) => act('support-send', { clientId, body }),
     switchAdmin: () => act('support-switch'),
     end: () => act('support-close'),
@@ -218,4 +238,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => void supportStore.poll());
 }
 
+/** Only the switch: for the dashboard. */
+export const useSupportOn = (): boolean => useSyncExternalStore(supportStore.subscribe, () => supportStore.getState().on, () => supportStore.getState().on);
 export const useSupport = (): SupportState => useSyncExternalStore(supportStore.subscribe, supportStore.getState, supportStore.getState);

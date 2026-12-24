@@ -12,6 +12,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Ban, Flag, Hash, Loader2, MessageCircle, RefreshCw, Search, X } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 import ChatWarnings from './ChatWarnings';
+import { useChatOn } from '../../lib/chatStore';
 import { ReviewBox, SavedReply, type ReplyPayload } from './ReportReplyBox';
 
 export interface AdminReportPlayer {
@@ -193,6 +194,7 @@ export default function ReportsPanel({
   askConfirm: (title: string, message: string, onYes: () => void) => void;
   onNewCount?: (n: number) => void;
 }) {
+  const chatOn = useChatOn();
   const [reports, setReports] = useState<AdminReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -439,7 +441,7 @@ export default function ReportsPanel({
         </div>
       </div>
 
-      <ChatWarnings token={token} />
+      {chatOn && <ChatWarnings token={token} />}
 
       {error && (
         <div data-reports-error className="p-3 rounded-xl bg-[#fee2e2]/70 border-[0.5px] border-[#fecaca] text-[#b91c1c] text-xs font-medium flex items-center gap-2">

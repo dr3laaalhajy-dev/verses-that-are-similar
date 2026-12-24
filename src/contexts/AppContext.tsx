@@ -145,6 +145,7 @@ import { shuffled as shuffleList } from '../lib/shuffle';
 import { choiceAnswer, progressScoreField, serverAnswerVerdict, surahAnswer, verdictCorrection } from '../lib/roomAnswer';
 import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
 import { chatStore } from '../lib/chatStore';
+import { supportStore } from '../lib/supportStore';
 import { fetchPlayerAvatarId } from '../lib/playerAvatar';
 import { isRoomId, saveRoomCodeFromLocation, takePendingRoomCode } from '../lib/roomLink';
 import { isValidAvatarId } from '../../api/_lib/avatars';
@@ -536,6 +537,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
         hideGroupChallengeRef.current = newSettings.hideGroupChallenge;
         setSystemSettings(newSettings);
+        // Not kept on the device: when the settings cannot be read, both stay hidden and ask for nothing
+        chatStore.allow(data.chatVisible === true);
+        supportStore.allow(data.supportVisible === true);
         try {
           localStorage.setItem('cached_system_settings', JSON.stringify(newSettings));
         } catch { }

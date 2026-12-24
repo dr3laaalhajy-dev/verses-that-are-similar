@@ -1,8 +1,9 @@
 /**
  * The state of the chat between friends (server: api/_lib/chat.ts), outside AppContext.
  *
- * - Shown only when the server says so: `visible` stays false until chat-list answers, and goes back
- *   to false when any route says CHAT_HIDDEN.
+ * - Shown only when the server says so. `on` is the switch as api/settings.ts sent it when the app opened;
+ *   until it says true (hidden, missing, or not read) nothing at all is asked, and no channel is joined.
+ *   `visible` stays false until chat-list answers. CHAT_HIDDEN from any route turns both off.
  * - Updated by an empty signal on the conversation's channel (components/chat/useChatLive.ts), then by the
  *   usual requests. Polling: every 60 seconds; every 10 for an open conversation whose channel is down; and
  *   nothing while the app is in the background.
@@ -15,8 +16,6 @@ import { hasPlayerToken } from './playerSession';
 
 export const THREAD_POLL_MS = 10_000;
 export const LIST_POLL_MS = 60_000;
-/** While hidden: only to notice that the switch was turned on. */
-export const HIDDEN_POLL_MS = 10 * 60_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 export const CHAT_BODY_MAX = 1000;
 /** Messages in one request of deleting (CHAT_DELETE_MAX of the server). */
@@ -85,6 +84,8 @@ export interface ChatThreadState {
 /** What is open over the conversation. */
 export type ChatPanel = 'profile' | 'search' | null;
 export interface ChatState {
+  /** The switch. Nothing is asked while it is false. */
+  on: boolean;
   visible: boolean;
   online: boolean;
   listStatus: 'loading' | 'ready' | 'error';
@@ -103,7 +104,7 @@ export interface ChatState {
 }
 
 const EMPTY: ChatState = {
-  visible: false, online: true, listStatus: 'loading', conversations: [], blockedIds: [], threads: {}, outbox: {}, isOpen: false, openFriendId: null,
+  on: false, visible: false, online: true, listStatus: 'loading', conversations: [], blockedIds: [], threads: {}, outbox: {}, isOpen: false, openFriendId: null,
   panel: null, extras: false,
 };
 
@@ -258,7 +259,23 @@ export function createChatStore(deps: ChatDeps = browser) {
   }
 
   // --- the server ---------------------------------------------------------
+  function turnOff() {
+    clearTimeout(timer);
+    wanted = null;
+    shownOpen = null;
+    epoch += 1;
+    set({ on: false, visible: false, isOpen: false, openFriendId: null, panel: null, conversations: [], threads: {} });
+  }
+  /** The switch, each time the app reads its settings. */
+  function allow(on: boolean) {
+    if (!on) { if (state.on) turnOff(); else wanted = null; return; }
+    if (state.on) return;
+    set({ on: true });
+    void poll();
+  }
+
   async function ask(action: string, input: Record<string, any> = {}, method: 'GET' | 'POST' = 'POST', keepalive = false): Promise<Answer> {
+    if (!state.on) return { ok: false, status: 0, error: CHAT_TEXT.failed, body: null };
     const asker = playerId;
     const stop = new AbortController();
     const limit = setTimeout(() => stop.abort(), REQUEST_TIMEOUT_MS);
@@ -270,10 +287,7 @@ export function createChatStore(deps: ChatDeps = browser) {
         });
       const body = await res.json().catch(() => null);
       const code = body?.code;
-      if (code === 'CHAT_HIDDEN' && asker === playerId) {
-        wanted = null;
-        set({ visible: false, isOpen: false, openFriendId: null, panel: null, conversations: [], threads: {} });
-      }
+      if (code === 'CHAT_HIDDEN' && asker === playerId) turnOff();
       // An answer without a body we know (a proxy page, for example) is a failure too
       const ok = res.ok && body !== null;
       return { ok, status: res.status, code, error: ok ? '' : chatErrorText(res.status, body), body };
@@ -399,14 +413,14 @@ export function createChatStore(deps: ChatDeps = browser) {
   function schedule() {
     clearTimeout(timer);
     if (playerId) tellLeft();
-    if (!playerId || !deps.isActive()) return;
-    const wait = !deps.hasToken() ? LIST_POLL_MS : !state.visible ? HIDDEN_POLL_MS : state.isOpen && state.openFriendId && !live.has(state.threads[state.openFriendId]?.channel ?? '') ? THREAD_POLL_MS : LIST_POLL_MS;
+    if (!playerId || !state.on || !deps.isActive()) return;
+    const wait = !deps.hasToken() ? LIST_POLL_MS : state.isOpen && state.openFriendId && !live.has(state.threads[state.openFriendId]?.channel ?? '') ? THREAD_POLL_MS : LIST_POLL_MS;
     timer = setTimeout(() => void poll(), wait);
   }
   async function poll(): Promise<void> {
     clearTimeout(timer);
     if (playerId) tellLeft();
-    if (!playerId || !deps.isActive()) return;
+    if (!playerId || !state.on || !deps.isActive()) return;
     if (deps.hasToken()) {
       const friendId = state.isOpen ? state.openFriendId : null;
       if (friendId) await refreshThread(friendId);
@@ -475,7 +489,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   function setOnline() {
     const online = deps.isOnline();
     set({ online });
-    if (!online || !playerId) return;
+    if (!online || !playerId || !state.on) return;
     for (const [id, items] of Object.entries(state.outbox)) {
       if (!items.some((m) => m.state === 'waiting')) continue;
       setOutbox(Number(id), items.map((m) => (m.state === 'waiting' ? { ...m, state: 'sending' } : m)));
@@ -684,7 +698,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   /** From a notification. The list may not be here yet, nor the player signed in. */
   function openFromLink(friendId: number) {
     wanted = friendId;
-    if (playerId && deps.hasToken()) void Promise.resolve(listing).then(() => { if (wanted) void refreshList(); });
+    if (playerId && state.on && deps.hasToken()) void Promise.resolve(listing).then(() => { if (wanted) void refreshList(); });
   }
   const openPanel = (panel: ChatPanel) => set({ panel });
   const openList = () => { set({ isOpen: true, openFriendId: null, panel: null }); void refreshList().then(schedule); };
@@ -702,7 +716,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     shownOpen = null;
     listing = null;
     refreshing.clear(); pumping.clear(); olderWork.clear(); reported.clear();
-    state = { ...EMPTY, online: deps.isOnline(), outbox: next ? keptOutbox() : {} };
+    state = { ...EMPTY, on: state.on, online: deps.isOnline(), outbox: next ? keptOutbox() : {} };
     listeners.forEach((l) => l());
     if (next) void poll();
   }
@@ -710,7 +724,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   return {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    start, poll, changed, setLive, setOnline, openList, openThread, openFromLink, openPanel, closeThread, close,
+    allow, start, poll, changed, setLive, setOnline, openList, openThread, openFromLink, openPanel, closeThread, close,
     send, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft,
   };
 }
@@ -727,4 +741,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => void chatStore.poll());
 }
 
+/** Only the switch: for what does not need the rest. */
+export const useChatOn = (): boolean => useSyncExternalStore(chatStore.subscribe, () => chatStore.getState().on, () => chatStore.getState().on);
 export const useChat = (): ChatState => useSyncExternalStore(chatStore.subscribe, chatStore.getState, chatStore.getState);
