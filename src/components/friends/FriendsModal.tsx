@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Users, Search, UserPlus, UserCheck, X, Check, Copy,   Trophy, Star, Clock, AlertCircle, Loader2, CheckCircle2, UserX, EyeOff, MessageCircle
+  Users, Search, UserCheck, X, Check, Copy,   Trophy, Star, Clock, AlertCircle, Loader2, CheckCircle2, UserX, EyeOff, MessageCircle
 } from 'lucide-react';
 import { StreakFlame } from '../StreakFlame';
 import { useApp, toast } from '../../contexts/AppContext';
@@ -11,6 +11,9 @@ import { friendsRealtimeService } from '../../services/friendsRealtimeService';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { chatStore, unreadTotal, useChat } from '../../lib/chatStore';
 import { countLabel } from '../chat/chatFormat';
+import { SearchResultAction } from './SearchResultAction';
+import { respondToRequest } from './useFriends';
+import { usePlayerSearch, viewerKey } from './usePlayerSearch';
 
 export interface FriendsModalProps {
   isOpen: boolean;
@@ -39,14 +42,10 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   const unreadMessages = unreadTotal(chat);
   const canSeePresence = shouldBroadcastPresence(app?.librarySettings);
   const [activeTab, setActiveTab] = useState<'friends' | 'requests' | 'search'>('friends');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<any[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
   const [friendsList, setFriendsList] = useState<any[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<any[]>([]);
   // Blocked players are not shown (the server already refuses requests between them).
   const blockedPlayers = app?.blockedPlayers || [];
-  const shownSearchResults = withoutBlocked(searchResults, blockedPlayers);
   const shownFriends = withoutBlocked(friendsList, blockedPlayers);
   const shownIncoming = withoutBlocked(incomingRequests, blockedPlayers);
   const [isLoadingData, setIsLoadingData] = useState(false);
@@ -123,9 +122,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     );
   };
 
-  const currentViewerParam = currentPlayer
-    ? String(currentPlayer.uniquePlayerId || currentPlayer.username || currentPlayer.name || currentPlayer.id || '')
-    : '';
+  const currentViewerParam = viewerKey(currentPlayer);
 
   // Requirement 1 & 2: Fetch friends & requests with useCallback and primitive dependency
   // setIsLoadingData(true) is strictly called when opening or when friendsList is empty.
@@ -163,101 +160,26 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     }
   }, [isOpen, fetchFriendsData]);
 
-  // Handle Search
-  const handleSearch = async (queryText: string) => {
-    setSearchQuery(queryText);
-    const trimmed = queryText.trim();
-    if (!trimmed) {
-      setSearchResults([]);
-      return;
-    }
-
-    setIsSearching(true);
-    try {
-      const viewerParam = currentPlayer?.uniquePlayerId || currentPlayer?.username || currentPlayer?.name || '';
-      const res = await fetch(`/api/friends?action=search&q=${encodeURIComponent(trimmed)}&viewerId=${encodeURIComponent(String(viewerParam))}`);
-      if (res.ok) {
-        const data = await res.json();
-        setSearchResults(data.results || []);
-      }
-    } catch (e) {
-      console.error('Error searching players:', e);
-    } finally {
-      setIsSearching(false);
-    }
-  };
-
-  // Send friend request from search card
-  const handleSendRequest = async (target: any) => {
-    if (!currentPlayer) return;
-    setActionLoadingId(target.id);
-    try {
-      const requesterId = currentPlayer.uniquePlayerId || currentPlayer.username || currentPlayer.name;
-      const targetId = target.uniquePlayerId || target.username || target.name || target.id;
-
-      const res = await fetch('/api/friends', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'send-request',
-          requesterId,
-          targetId
-        })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        // Optimistically update the button state
-        setSearchResults(prev =>
-          prev.map(p => p.id === target.id ? { ...p, status: data.status || 'PENDING_SENT' } : p)
-        );
-        fetchFriendsData();
-      } else {
-        toast.error(data?.error || 'تعذر إرسال طلب الصداقة');
-        fetchFriendsData();
-      }
-    } catch (e) {
-      console.error('Error sending friend request:', e);
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
+  const { searchQuery, searchResults, isSearching, sendingId, handleSearch, handleSendRequest } = usePlayerSearch(currentPlayer, fetchFriendsData);
+  const shownSearchResults = withoutBlocked(searchResults, blockedPlayers);
 
   // Respond to request (accept / decline)
   const handleRespondRequest = async (request: any, response: 'ACCEPT' | 'DECLINE') => {
     if (!currentPlayer) return;
     setActionLoadingId(request.friendshipId || request.id);
-    try {
-      const viewerId = currentPlayer.uniquePlayerId || currentPlayer.username || currentPlayer.name;
-      const res = await fetch('/api/friends', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'respond-request',
-          viewerId,
-          friendshipId: request.friendshipId,
-          requesterId: request.id,
-          response
-        })
-      });
-      if (res.ok) {
-        setIncomingRequests(prev => {
-          const next = prev.filter(r => (r.friendshipId || r.id) !== (request.friendshipId || request.id));
-          if (app.setPendingFriendRequestsCount) {
-            app.setPendingFriendRequestsCount(next.length);
-          }
-          return next;
-        });
-        if (response === 'ACCEPT') {
-          fetchFriendsData();
-        }
-      } else {
-        const data = await res.json().catch(() => null);
-        toast.error(data?.error || 'تعذر تنفيذ الطلب');
-      }
-    } catch (e) {
-      console.error('Error responding to friend request:', e);
-    } finally {
-      setActionLoadingId(null);
+    const error = await respondToRequest(currentPlayer, request, response);
+    setActionLoadingId(null);
+    if (error) {
+      toast.error(error);
+      return;
+    }
+    const next = incomingRequests.filter(r => (r.friendshipId || r.id) !== (request.friendshipId || request.id));
+    setIncomingRequests(next);
+    if (app.setPendingFriendRequestsCount) {
+      app.setPendingFriendRequestsCount(next.length);
+    }
+    if (response === 'ACCEPT') {
+      fetchFriendsData();
     }
   };
 
@@ -429,7 +351,6 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                   <div className="bg-white dark:bg-obsidian-900 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
                     {shownSearchResults.map((player) => {
                       const isOnline = isPlayerOnline(player);
-                      const isActioning = actionLoadingId === player.id;
                       return (
                         <div
                           key={player.id}
@@ -469,31 +390,16 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                           </button>
 
                           <div className="shrink-0">
-                            {player.status === 'ACCEPTED' ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 text-[11px] font-bold">
-                                <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>صديق</span>
-                              </span>
-                            ) : player.status === 'PENDING_SENT' ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[10px] bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300 text-[11px] font-bold">
-                                <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>تم الإرسال</span>
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => handleSendRequest(player)}
-                                disabled={isActioning}
-                                className="px-3 py-1.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[10px] text-[11px] font-bold transition-colors active:scale-95 flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                              >
-                                {isActioning ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                                ) : (
-                                  <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                                )}
-                                <span>إضافة صديق</span>
-                              </button>
-                            )}
+                            <SearchResultAction
+                              name={player.name}
+                              // The friends are read again each time the window opens: a request accepted since the search counts
+                              isFriend={player.status === 'ACCEPTED' || friendsList.some((f) => f.id === player.id)}
+                              isSent={player.status === 'PENDING_SENT'}
+                              chatVisible={chat.visible}
+                              isBusy={sendingId === player.id}
+                              onAdd={() => handleSendRequest(player)}
+                              onChat={() => { chatStore.openThread(player); handleSearch(''); onClose(); }}
+                            />
                           </div>
                         </div>
                       );

@@ -4,6 +4,8 @@ import { useApp } from '../../contexts/AppContext';
 import { chatStore, liveChannels, useChat } from '../../lib/chatStore';
 import { MatinChatLogo } from './MatinChatLogo';
 import { ChatList, EmptyChat } from './ChatList';
+import { NewChat, NewChatIcon } from './NewChat';
+import { FriendRequests, RequestsButton } from './FriendRequests';
 import { ChatThread } from './ChatThread';
 import { sendWaitingInvite } from '../../lib/chatChallenge';
 import { useChatChannels } from './useChatLive';
@@ -25,17 +27,20 @@ export function useAboveKeyboard(box: React.RefObject<HTMLDivElement | null>, is
 }
 
 /**
- * Back (browser or Android) closes the conversation, then the window, and does not leave the page.
+ * Back (browser or Android) closes a player's profile over the chat, the conversation, then the window, and does not leave the page.
  * Only where the page's own history entry names the page shown now: going back to it changes nothing.
  */
-function useBackCloses(isOpen: boolean, view: string) {
+function useBackCloses(isOpen: boolean, view: string, closeProfile: (() => void) | null) {
   const viewRef = useRef(view);
   viewRef.current = view;
+  const profileRef = useRef(closeProfile);
+  profileRef.current = closeProfile;
   useEffect(() => {
     if (!isOpen || window.history.state?.view !== viewRef.current) return;
     const mark = () => window.history.pushState({ ...window.history.state, chat: true }, '', window.location.href);
     mark();
     const onPop = () => {
+      if (profileRef.current) { profileRef.current(); mark(); return; }
       const { openFriendId, panel } = chatStore.getState();
       if (panel) { chatStore.openPanel(null); mark(); return; }
       // On a wide screen the list is beside the conversation: one step closes both
@@ -61,7 +66,9 @@ export const ChatWindow: React.FC = () => {
   useEffect(() => sendWaitingInvite(app), [app.view, app.room?.code]);
   useChatChannels(liveChannels(state));
   useAboveKeyboard(box, isOpen);
-  useBackCloses(isOpen, app.view);
+  useBackCloses(isOpen, app.view, app.selectedProfilePlayer ? app.handleClosePlayerProfile : null);
+  // A player's profile lies over the chat: a conversation opened by a notification is not left under it
+  useEffect(() => { if (isOpen) app.handleClosePlayerProfile(); }, [isOpen, state.openFriendId]);
 
   if (!isOpen) return null;
   return (
@@ -80,12 +87,27 @@ export const ChatWindow: React.FC = () => {
           </p>
         )}
         <div className="relative flex flex-1 min-h-0">
-          <div className={`${thread ? 'hidden md:flex' : 'flex'} w-full md:w-[320px] shrink-0 flex-col min-h-0 bg-white dark:bg-obsidian-900 md:border-l-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20`}>
-            <header className="shrink-0 h-[60px] px-3.5 flex items-center gap-2.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
-              <MatinChatLogo />
-              <h2 className="text-lg font-bold text-[#0a4a5e] dark:text-[#7fc4d6]">متين <span className="text-[#118a67] dark:text-[#dcbc68]">شات</span></h2>
-            </header>
-            <ChatList state={state} />
+          <div className={`${thread ? 'hidden md:flex' : 'flex'} relative w-full md:w-[320px] shrink-0 flex-col min-h-0 bg-white dark:bg-obsidian-900 md:border-l-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20`}>
+            {state.panel === 'new' ? <NewChat /> : state.panel === 'requests' ? <FriendRequests /> : (
+              <>
+                <header className="shrink-0 h-[60px] pr-3.5 pl-14 md:pl-3.5 flex items-center gap-2.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+                  <MatinChatLogo />
+                  <h2 className="text-lg font-bold whitespace-nowrap text-[#0a4a5e] dark:text-[#7fc4d6]">متين <span className="text-[#118a67] dark:text-[#dcbc68]">شات</span></h2>
+                  <RequestsButton count={app.pendingFriendRequestsCount || 0} onClick={() => chatStore.openPanel('requests')} />
+                </header>
+                {/* Over the list, whose last line has room under it (ChatList.tsx) */}
+                <button
+                  type="button"
+                  onClick={() => chatStore.openPanel('new')}
+                  aria-label="محادثة جديدة"
+                  title="محادثة جديدة"
+                  className="absolute z-10 right-4 bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] w-14 h-14 rounded-2xl bg-[#d1fae5] hover:brightness-95 dark:bg-[#0f3d33] shadow-[0_2px_6px_rgba(0,0,0,0.12),0_8px_20px_-4px_rgba(0,0,0,0.3)] flex items-center justify-center transition active:scale-95 cursor-pointer"
+                >
+                  <NewChatIcon className="w-8 h-8" />
+                </button>
+                <ChatList state={state} />
+              </>
+            )}
           </div>
 
           <div className={`${thread ? 'flex' : 'hidden md:flex'} flex-1 min-w-0 flex-col`}>

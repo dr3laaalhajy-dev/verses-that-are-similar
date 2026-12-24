@@ -108,11 +108,11 @@ export const ChatList: React.FC<{ state: ChatState }> = ({ state }) => {
       return <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل المحادثات"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>;
     }
     if (listStatus === 'error') return <EmptyChat title="تعذر تحميل المحادثات" hint={state.listError}><RetryButton onClick={() => chatStore.openList()} /></EmptyChat>;
-    return <EmptyChat title="لا توجد محادثات بعد" hint="اختر صديقاً من قائمة أصدقائك واضغط زر المراسلة لتبدأ." />;
+    return <EmptyChat title="لا توجد محادثات بعد" hint="اضغط الزر في الزاوية السفلية واختر صديقاً." />;
   }
   return (
     <>
-      <ul className="custom-scrollbar flex-1 min-h-0 overflow-y-auto divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
+      <ul className="custom-scrollbar flex-1 min-h-0 overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
         {conversations.map((c) => (
           <Row key={c.conversationId} item={c} selected={state.openFriendId === c.player.id} onMenu={(at) => setMenu({ item: c, at })} />
         ))}

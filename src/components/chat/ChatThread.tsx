@@ -438,7 +438,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
           player={player} muted={muted} mutedUntil={inList?.mutedUntil} pinned={Boolean(inList?.pinned)} canSetPrefs={extras && Boolean(inList)}
           hasMessages={messages.length > 0} blocked={blockedByMe || chatBlocked}
           theme={theme} onTheme={(next) => chatStore.setTheme(friendId, next)}
-          onClose={() => chatStore.openPanel(null)} onSearch={() => chatStore.openPanel('search')}
+          onClose={() => chatStore.openPanel(null)} onSearch={() => chatStore.openPanel('search')} onGameProfile={() => app.handleOpenPlayerProfile(player)}
           onMute={changeMute} onPin={() => void changePrefs(friendId, { pinned: !inList?.pinned })}
           onChallenge={canChallenge ? () => startChallenge(app, player) : undefined}
           onBlock={changeBlock} onReport={() => setSheet('report')} onDelete={() => void confirmDeleteConversation(player)}

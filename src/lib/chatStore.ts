@@ -88,7 +88,8 @@ export interface ChatThreadState {
   channel: string | null;
 }
 /** What is open over the conversation. */
-export type ChatPanel = 'profile' | 'search' | null;
+/** Over the open conversation, or in place of the list (`new`, `requests`). */
+export type ChatPanel = 'profile' | 'search' | 'new' | 'requests' | null;
 /** The colours of a conversation. Only for the player who chose them, on this device. */
 export type ChatTheme = 'mint' | 'sand';
 
@@ -753,6 +754,8 @@ export function createChatStore(deps: ChatDeps = browser) {
   }
   const openPanel = (panel: ChatPanel) => set({ panel });
   const openList = () => { set({ isOpen: true, openFriendId: null, panel: null }); void refreshList().then(schedule); };
+  /** The chat, on one of the screens that take the place of the list. */
+  const openScreen = (panel: 'new' | 'requests') => { openList(); set({ panel }); };
   const closeThread = () => { set({ openFriendId: null, panel: null }); schedule(); };
   const close = () => { set({ isOpen: false, openFriendId: null, panel: null }); schedule(); };
 
@@ -775,7 +778,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   return {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    allow, start, poll, changed, setLive, setOnline, openList, openThread, openFromLink, openPanel, closeThread, close,
+    allow, start, poll, changed, setLive, setOnline, openList, openScreen, openThread, openFromLink, openPanel, closeThread, close,
     send, sendAyah, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
   };
 }

@@ -941,7 +941,10 @@ export const GlobalOverlays: React.FC = () => {
         isInRoomLobby={app.view === 'group_waiting' && !app.systemSettings?.hideGroupChallenge}
       />
 
-      {/* 9. Public Profile Modal */}
+      {/* Chat between friends: over the friends window */}
+      <ChatWindow />
+
+      {/* 9. Public Profile Modal: over the chat, whose search opens it */}
       <PublicProfileModal
         isOpen={!!app.selectedProfilePlayer}
         onClose={app.handleClosePlayerProfile}
@@ -954,8 +957,6 @@ export const GlobalOverlays: React.FC = () => {
         }}
       />
 
-      {/* Chat between friends: over the friends window and the profile it opens from */}
-      <ChatWindow />
       {/* The player and the admins */}
       <SupportWindow />
 
