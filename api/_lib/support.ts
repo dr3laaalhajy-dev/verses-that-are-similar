@@ -23,6 +23,7 @@ import { extractBearerToken, requirePlayer } from './playerSession.js';
 import { can, withPermissions } from './adminPermissions.js';
 import { UNREADABLE_TEXT, chatKeyReady, openChat, sealChat } from './chatCrypto.js';
 import { cleanChatBody } from './chat.js';
+import { SUPPORT_SETTINGS_ROW_ID, isNotThereYet } from './chatSwitches.js';
 import { quietly } from './chatLive.js';
 import { broadcastNotification } from './broadcastNotification.js';
 import { notifyInApp } from './inAppNotification.js';
@@ -34,7 +35,7 @@ import {
 export const SUPPORT_ACTIONS: ReadonlySet<string> = new Set([
   'support-state', 'support-messages', 'support-open', 'support-send', 'support-switch', 'support-close', 'support-rate',
 ]);
-export const SUPPORT_SETTINGS_ROW_ID = 13;
+export { SUPPORT_SETTINGS_ROW_ID };
 /** Messages in one answer; the app asks again while there are more. */
 export const SUPPORT_PAGE = 200;
 export const SUPPORT_KEEP_DAYS = 365;
@@ -364,21 +365,25 @@ async function rate(ticket: any, input: any, res: VercelResponse) {
   return res.status(200).json({ success: true });
 }
 
-/** The daily job: gives back what was left, then deletes what is a year old. Never throws. */
+/**
+ * The daily job: deletes what is a year old, then gives back what was left. Never throws. Before SQL 42 the
+ * first step finds no table, and all of it is passed over in silence.
+ */
 export async function purgeOldSupport(db: any, now = Date.now()): Promise<{ failed: string[] }> {
   const before = new Date(now - SUPPORT_KEEP_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const failed: string[] = [];
   const steps: [string, () => Promise<unknown>][] = [
-    ['requeue', async () => { if (!(await requeueStale())) throw new Error('permissions'); }],
     ['closed', () => must(db.from('support_tickets').delete().lt('closed_at', before))],
     // Left open by both sides
     ['open', () => must(db.from('support_tickets').delete().neq('status', 'closed').lt('last_message_at', before))],
     ['ratings', () => must(db.from('support_ratings').delete().lt('created_at', before))],
+    ['requeue', async () => { if (!(await requeueStale())) throw new Error('permissions'); }],
   ];
   for (const [name, work] of steps) {
     try {
       await work();
     } catch (e: any) {
+      if (isNotThereYet(e?.message)) return { failed };
       failed.push(name);
       console.error(`[support] ${name} not cleaned (code ${String(e?.message || 'unknown').slice(0, 16)})`);
     }

@@ -9,6 +9,7 @@
  * - the daily deletion: messages after two months, deleted texts after 72 hours, copies six months after the review, old warnings.
  */
 import { supabaseAdmin } from './supabaseAdmin.js';
+import { isNotThereYet } from './chatSwitches.js';
 import { openChat, sealChat } from './chatCrypto.js';
 import { chatWordKind, type ChatWordKind } from './chatWords.js';
 
@@ -133,7 +134,8 @@ export async function readWordWarnings(playerId: number | null) {
 }
 
 /**
- * The daily deletion. Never throws, and one failed step does not stop the others. Messages go in
+ * The daily deletion. Never throws, and one failed step does not stop the others. A step whose SQL file has
+ * not run yet is passed over in silence. Messages go in
  * batches for a few seconds at most; what is left waits for tomorrow (nobody can read it meanwhile).
  */
 export async function purgeOldChat(db: any, now = Date.now()): Promise<{ messages: number; failed: string[] }> {
@@ -143,6 +145,7 @@ export async function purgeOldChat(db: any, now = Date.now()): Promise<{ message
     try {
       await work();
     } catch (e: any) {
+      if (isNotThereYet(e?.message)) return;
       failed.push(name);
       console.error(`[chatSafety] ${name} not cleaned (code ${String(e?.message || 'unknown').slice(0, 16)})`);
     }

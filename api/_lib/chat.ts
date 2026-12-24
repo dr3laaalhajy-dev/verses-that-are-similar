@@ -39,6 +39,7 @@ import { deletedText, keepDeletedText, saveMessageReport, warnAboutWords } from 
 import { chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
 import { getHiddenPresencePlayerIds } from './notificationPrefs.js';
 import { channelName, notifyNewMessage, signalChange } from './chatLive.js';
+import { CHAT_SETTINGS_ROW_ID } from './chatSwitches.js';
 import { normalizeArabicText } from './arabicText.js';
 
 export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
@@ -56,8 +57,7 @@ export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
   'chat-block',
 ]);
 
-/** Rows 1 to 11 of system_settings are taken by other features. */
-export const CHAT_SETTINGS_ROW_ID = 12;
+export { CHAT_SETTINGS_ROW_ID };
 export const CHAT_PAGE_SIZE = 30;
 export const CHAT_LIST_LIMIT = 100;
 /** Messages in one chat-delete-for-me. The same number in src/lib/chatStore.ts. */
