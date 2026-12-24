@@ -1,12 +1,16 @@
 /**
  * Chat between friends (SQL: supabase/hotfix/34-chat-tables.sql, 35-chat-functions.sql, 36-chat-switch.sql,
- * 38-chat-block.sql, 39-chat-encryption.sql).
+ * 38-chat-block.sql, 39-chat-encryption.sql, 40-chat-features.sql).
  * Served by api/friends.ts (no new top-level function):
  *   GET  chat-list                                          my conversations: last message, unread
- *   GET  chat-messages  conversationId, before?             one page of messages, oldest first
- *   POST chat-send      { friendId, clientId, body }        clientId: a uuid made on the device
+ *   GET  chat-messages  conversationId, before?, until?     one page of messages, oldest first; until: back to this number
+ *   POST chat-send      { friendId, clientId, body, replyTo? }   clientId: a uuid made on the device
  *   POST chat-read      { conversationId, seq }             I read up to this message
  *   POST chat-delete-for-me       { conversationId, seq | seqs }   hides one message or several, for me only
+ *   POST chat-delete-for-all      { conversationId, seq }   my message, for both, within an hour: its text is erased
+ *   POST chat-react     { conversationId, seq, reaction }   0 takes it back
+ *   POST chat-prefs     { conversationId, muted?, pinned? } for me only
+ *   POST chat-search    { conversationId, text }            a POST: the words stay out of the logs of addresses
  *   POST chat-delete-conversation { conversationId }        empties the conversation, for me only
  *   POST chat-report    { conversationId, seq, reason, note? }   one message of the other, to the admins
  *   POST chat-block     { friendId, blocked }               stops the chat with a friend; the friendship stays
@@ -28,7 +32,9 @@ import { attachAvatarIds } from './playerAvatar.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isReportReason } from './playerSafety.js';
 import { saveMessageReport, warnAboutWords } from './chatSafety.js';
-import { chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
+import { chatKeyReady, liveTopic, openChat, openRows, sealChat } from './chatCrypto.js';
+import { notifyNewMessage, pingPlayer } from './chatLive.js';
+import { normalizeArabicText } from './arabicText.js';
 
 export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
   'chat-list',
@@ -36,6 +42,10 @@ export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
   'chat-send',
   'chat-read',
   'chat-delete-for-me',
+  'chat-delete-for-all',
+  'chat-react',
+  'chat-prefs',
+  'chat-search',
   'chat-delete-conversation',
   'chat-report',
   'chat-block',
@@ -47,6 +57,16 @@ export const CHAT_PAGE_SIZE = 30;
 export const CHAT_LIST_LIMIT = 100;
 /** Messages in one chat-delete-for-me. The same number in src/lib/chatStore.ts. */
 export const CHAT_DELETE_MAX = 100;
+/** Deleting for both: only this long after sending. The same in src/lib/chatStore.ts. */
+export const CHAT_DELETE_FOR_ALL_MS = 60 * 60 * 1000;
+/** In the place of the encrypted text of a message deleted for both. sealChat never makes it. */
+export const DELETED_BODY = 'v0:deleted';
+/** Reactions are numbers, 1 to 6: src/components/chat/reactions.tsx draws them. */
+export const CHAT_REACTIONS = 6;
+const RANGE_MAX = 1000;
+const SEARCH_ROWS = 3000;
+export const CHAT_SEARCH_RESULTS = 50;
+const QUOTE_LENGTH = 160;
 /** Checked here, before the encryption: SQL 39 limits only the size of the encrypted text. */
 export const CHAT_BODY_MAX = 1000;
 /** Two months: an older message is never read back, whether or not it was deleted yet. */
@@ -67,6 +87,8 @@ export const CHAT_MSG = {
   notAllowed: 'لا يمكن إرسال الرسالة إلى هذا اللاعب',
   rate: 'أرسلت رسائل كثيرة، انتظر قليلاً ثم حاول مرة أخرى',
   failed: 'تعذر تنفيذ الطلب، حاول مرة أخرى',
+  tooLate: 'يمكن الحذف عند الطرفين خلال ساعة من الإرسال فقط',
+  shortSearch: 'اكتب حرفين على الأقل',
   reportRepeated: 'أبلغت عن هذه الرسالة من قبل',
 } as const;
 
@@ -145,9 +167,40 @@ async function readReceiptHiders(ids: number[]): Promise<Set<number>> {
 const shownMessage = (row: any, me: number) => ({
   seq: Number(row.seq),
   mine: Number(row.sender_id) === me,
-  body: row.body,
   createdAt: row.created_at,
+  ...(row.body === DELETED_BODY ? { body: '', deleted: true } : { body: row.body }),
 });
+
+/** Before SQL 40 the columns are not there: no reactions. hideTheirs: I blocked them in the chat. */
+function reactionsOf(row: any, me: number, hideTheirs: boolean) {
+  const [mine, theirs] = Number(row.sender_id) === me
+    ? [row.sender_reaction, row.recipient_reaction] : [row.recipient_reaction, row.sender_reaction];
+  return { ...(mine ? { reaction: Number(mine) } : {}), ...(theirs && !hideTheirs ? { otherReaction: Number(theirs) } : {}) };
+}
+
+/** Can this player see the row? Cleared, hidden, silent or old: no. */
+const canSee = (row: any, me: number, mine: any): boolean =>
+  Number(row.seq) > (Number(mine.cleared_seq) || 0) && row.created_at >= readableSince()
+  && !(Number(row.sender_id) === me ? row.hidden_for_sender : row.hidden_for_recipient);
+
+/** The messages answered by these rows, as this player may see them now: read again each time, never copied. */
+async function quotesFor(rows: any[], me: number, mine: any, conversationId: number): Promise<Map<number, any>> {
+  const seqs = [...new Set(rows.map((r) => Number(r.reply_seq)).filter((n) => n > 0))];
+  if (seqs.length === 0) return new Map();
+  const found = await must<any[]>(supabaseAdmin.from('chat_messages').select('*').eq('conversation_id', conversationId).in('seq', seqs));
+  const seen = new Map<number, any>((found || []).filter((r) => canSee(r, me, mine)).map((r) => [Number(r.seq), r]));
+  return new Map(seqs.map((seq) => {
+    const row = seen.get(seq);
+    const text = !row || row.body === DELETED_BODY ? null : openChat(row.body, Number(row.sender_id));
+    return [seq, text === null
+      ? { seq, mine: row ? Number(row.sender_id) === me : false, body: '', missing: true }
+      : { seq, mine: Number(row.sender_id) === me, body: [...text].slice(0, QUOTE_LENGTH).join('') }];
+  }));
+}
+const withQuote = (row: any, quotes: Map<number, any>) => {
+  const quote = quotes.get(Number(row.reply_seq));
+  return quote && row.body !== DELETED_BODY ? { replyTo: quote } : {};
+};
 
 /** Every message of mine says whether it arrived; a silent one never did, wherever the pointer went since. */
 const withDelivered = (row: any, me: number, otherDeliveredSeq: number) => ({
@@ -179,9 +232,13 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
     const mine = conversationId ? await membership(conversationId, me) : null;
     if (!conversationId || !mine) return res.status(404).json({ error: CHAT_MSG.notFound });
 
-    if (action === 'chat-messages') return await readMessages(me, mine, conversationId, input.before, res);
+    if (action === 'chat-messages') return await readMessages(me, mine, conversationId, input, res);
     if (action === 'chat-read') return await markRead(me, conversationId, input.seq, res);
     if (action === 'chat-delete-for-me') return await deleteForMe(me, mine, conversationId, input, res);
+    if (action === 'chat-delete-for-all') return await deleteForAll(me, mine, conversationId, input.seq, res);
+    if (action === 'chat-react') return await react(me, mine, conversationId, input, res);
+    if (action === 'chat-prefs') return await savePrefs(me, mine, conversationId, input, res);
+    if (action === 'chat-search') return await searchMessages(me, mine, conversationId, input.text, res);
     if (action === 'chat-report') return await reportMessage(me, mine, conversationId, input, res);
     return await deleteConversation(me, conversationId, res);
   } catch (e: any) {
@@ -190,15 +247,11 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
   }
 }
 
-/** The players this player blocked in the chat. None before SQL 38: the column is not there yet. */
-async function blockedInChat(me: number): Promise<number[]> {
-  const { data, error } = await supabaseAdmin
-    .from('chat_members').select('conversation_id').eq('player_id', me).eq('chat_blocked', true);
-  if (error?.code === '42703') return [];
-  if (error) throw new Error(String(error.code || 'db'));
-  if (!data?.length) return [];
+/** The other players of these conversations. */
+async function othersIn(me: number, conversationIds: any[]): Promise<number[]> {
+  if (conversationIds.length === 0) return [];
   const others = await must<any[]>(
-    supabaseAdmin.from('chat_members').select('player_id').in('conversation_id', data.map((r: any) => r.conversation_id)).neq('player_id', me)
+    supabaseAdmin.from('chat_members').select('player_id').in('conversation_id', conversationIds).neq('player_id', me)
   );
   return others.map((r) => Number(r.player_id));
 }
@@ -216,9 +269,15 @@ async function setBlock(me: number, body: any, res: VercelResponse) {
 }
 
 async function listConversations(me: number, res: VercelResponse) {
-  const blockedIds = await blockedInChat(me);
+  const places = await must<any[]>(supabaseAdmin.from('chat_members').select('*').eq('player_id', me)) || [];
+  const placeOf = new Map(places.map((p) => [Number(p.conversation_id), p]));
+  const blockedIds = await othersIn(me, places.filter((p) => p.chat_blocked).map((p) => p.conversation_id));
   // Mine alone, and also of a conversation with nothing to list
-  const blocks = blockedIds.length ? { blockedIds } : {};
+  const blocks = {
+    ...(blockedIds.length ? { blockedIds } : {}),
+    channel: liveTopic('player', me),
+    ...(places.some(hasExtras) ? { extras: true } : {}),
+  };
   const rows = openRows((await must<any[]>(
     supabaseAdmin.rpc('chat_list', { p_player: me, p_since: readableSince(), p_limit: CHAT_LIST_LIMIT })
   )) || []);
@@ -247,6 +306,8 @@ async function listConversations(me: number, res: VercelResponse) {
       player: { id: other.id, name: other.name, username: other.username, uniquePlayerId: other.uniquePlayerId, avatarId: other.avatarId ?? null },
       lastMessage: shownMessage(r, me),
       unread: Number(r.unread) || 0,
+      ...(placeOf.get(Number(r.conversation_id))?.muted ? { muted: true } : {}),
+      ...(placeOf.get(Number(r.conversation_id))?.pinned ? { pinned: true } : {}),
       otherDeliveredSeq: Number(r.other_delivered_seq) || 0,
       otherReadSeq: receipts ? Number(r.other_read_seq) : null,
     }];
@@ -268,9 +329,14 @@ async function areFriends(me: number, other: number): Promise<boolean> {
   return (rows || []).length > 0;
 }
 
-async function readMessages(me: number, mine: any, conversationId: number, beforeValue: unknown, res: VercelResponse) {
+async function readMessages(me: number, mine: any, conversationId: number, input: any, res: VercelResponse) {
+  const beforeValue = input.before;
   const before = beforeValue === undefined || beforeValue === '' ? null : positive(beforeValue);
   if (before === null && beforeValue !== undefined && beforeValue !== '') return res.status(400).json({ error: CHAT_MSG.badRequest });
+
+  // From "before" back to this message, to show it in its place
+  const until = before ? positive(input.until) : null;
+  const size = until ? RANGE_MAX : CHAT_PAGE_SIZE;
 
   let query = supabaseAdmin
     .from('chat_messages')
@@ -280,17 +346,19 @@ async function readMessages(me: number, mine: any, conversationId: number, befor
     .gte('created_at', readableSince())
     .or(`and(sender_id.eq.${me},hidden_for_sender.eq.false),and(sender_id.neq.${me},hidden_for_recipient.eq.false)`);
   if (before) query = query.lt('seq', before);
+  if (until) query = query.gte('seq', until);
   const [found, other] = await Promise.all([
-    must<any[]>(query.order('seq', { ascending: false }).limit(CHAT_PAGE_SIZE + 1)),
+    must<any[]>(query.order('seq', { ascending: false }).limit(until ? size : size + 1)),
     must<any>(
       supabaseAdmin.from('chat_members').select('*').eq('conversation_id', conversationId).neq('player_id', me).maybeSingle()
     ),
   ]);
-  const page = openRows((found || []).slice(0, CHAT_PAGE_SIZE));
+  const page = openRows((found || []).slice(0, size));
   const newest = Number(page[0]?.seq) || 0;
-  const [hiders, canSend] = await Promise.all([
+  const [hiders, canSend, quotes] = await Promise.all([
     readReceiptHiders([me, Number(other?.player_id) || me]),
     areFriends(me, Number(other?.player_id)),
+    quotesFor(page, me, mine, conversationId),
     newest > Number(mine.delivered_seq) ? advance('delivered_seq', conversationId, me, newest) : null,
   ]);
   const receipts = hiders.size === 0;
@@ -298,13 +366,18 @@ async function readMessages(me: number, mine: any, conversationId: number, befor
 
   return res.status(200).json({
     conversationId,
-    messages: page.reverse().map((row) => withDelivered(row, me, otherDeliveredSeq)),
-    hasMore: (found || []).length > CHAT_PAGE_SIZE,
+    messages: page.reverse().map((row) => ({
+      ...withDelivered(row, me, otherDeliveredSeq), ...reactionsOf(row, me, Boolean(mine.chat_blocked)), ...withQuote(row, quotes),
+    })),
+    hasMore: until !== null || (found || []).length > CHAT_PAGE_SIZE,
     myReadSeq: Number(mine.read_seq) || 0,
     otherDeliveredSeq,
     otherReadSeq: receipts ? Number(other?.read_seq) || 0 : null,
     // false: the friendship ended, or a block from the profile ended it (the answer does not say which)
     canSend,
+    ...(hasExtras(mine) ? { extras: true } : {}),
+    // Who blocked neither writes nor listens. Who is blocked is not told: they write to nobody.
+    ...(canSend && !mine.chat_blocked ? { typing: liveTopic('conversation', conversationId) } : {}),
   });
 }
 
@@ -331,10 +404,15 @@ async function sendMessage(me: number, body: any, res: VercelResponse) {
     case 'sent':
     case 'duplicate': {
       // Never stops the message: it is saved already
-      const warning = await warnAboutWords(me, friendId, text, result.status === 'sent');
+      const conversationId = Number(result.conversation_id);
+      const quote = await saveReply(me, conversationId, Number(result.seq), body?.replyTo);
+      const [warning] = await Promise.all([
+        warnAboutWords(me, friendId, text, result.status === 'sent'),
+        result.status === 'sent' ? tellFriend(me, friendId, conversationId) : null,
+      ]);
       return res.status(200).json({
-        conversationId: Number(result.conversation_id),
-        message: withDelivered(openRows([{ ...result, sender_id: me }])[0], me, 0),
+        conversationId,
+        message: { ...withDelivered(openRows([{ ...result, sender_id: me }])[0], me, 0), ...quote },
         duplicate: result.status === 'duplicate',
         ...(warning ? { warning } : {}),
       });
@@ -353,6 +431,108 @@ async function sendMessage(me: number, body: any, res: VercelResponse) {
   }
 }
 
+/**
+ * The number of the answered message, beside the saved one. A failure throws: the app sends again with the
+ * same clientId and comes back here. A message this player cannot see is not quoted.
+ */
+async function saveReply(me: number, conversationId: number, seq: number, value: unknown): Promise<{ replyTo?: any }> {
+  const target = positive(value);
+  if (!target || target >= seq) return {};
+  const mine = await membership(conversationId, me);
+  // Before SQL 40
+  if (!mine || !hasExtras(mine)) return {};
+  const quote = (await quotesFor([{ reply_seq: target }], me, mine, conversationId)).get(target);
+  if (!quote || quote.missing) return {};
+  await must(supabaseAdmin.from('chat_messages').update({ reply_seq: target }).eq('conversation_id', conversationId).eq('seq', seq).eq('sender_id', me));
+  return { replyTo: quote };
+}
+
+/** Nothing to a friend who blocked this player in the chat. The answer to the sender never says so. */
+async function tellFriend(me: number, friendId: number, conversationId: number): Promise<void> {
+  const place = await membership(conversationId, friendId).catch(() => null);
+  if (!place || place.chat_blocked) return;
+  await Promise.all([pingPlayer(friendId, me), place.muted ? null : notifyNewMessage(me, friendId)]);
+}
+
+/** The columns of SQL 40 are there. */
+const hasExtras = (place: any): boolean => typeof place?.muted === 'boolean';
+
+async function otherPlace(conversationId: number, me: number): Promise<any | null> {
+  return must<any>(supabaseAdmin.from('chat_members').select('*').eq('conversation_id', conversationId).neq('player_id', me).maybeSingle());
+}
+/** Something changed in a message the friend may be looking at. */
+async function tellChange(me: number, conversationId: number, seq?: number): Promise<void> {
+  const other = await otherPlace(conversationId, me).catch(() => null);
+  if (other && !other.chat_blocked) await pingPlayer(Number(other.player_id), me, seq);
+}
+
+async function deleteForAll(me: number, mine: any, conversationId: number, seqValue: unknown, res: VercelResponse) {
+  const seq = positive(seqValue);
+  if (!seq) return res.status(400).json({ error: CHAT_MSG.badRequest });
+  const message = await visibleMessage(me, mine, conversationId, seq);
+  if (!message || Number(message.sender_id) !== me) return res.status(404).json({ error: CHAT_MSG.messageNotFound });
+  if (Date.parse(message.created_at) < Date.now() - CHAT_DELETE_FOR_ALL_MS) return res.status(400).json({ error: CHAT_MSG.tooLate });
+  await must(
+    supabaseAdmin
+      .from('chat_messages')
+      .update({ body: DELETED_BODY, reply_seq: null, sender_reaction: 0, recipient_reaction: 0 })
+      .eq('conversation_id', conversationId).eq('seq', seq).eq('sender_id', me)
+  );
+  await tellChange(me, conversationId, seq);
+  return res.status(200).json({ success: true });
+}
+
+async function react(me: number, mine: any, conversationId: number, input: any, res: VercelResponse) {
+  const seq = positive(input.seq);
+  const reaction = input.reaction;
+  if (!seq || !Number.isInteger(reaction) || reaction < 0 || reaction > CHAT_REACTIONS) return res.status(400).json({ error: CHAT_MSG.badRequest });
+  if (mine.chat_blocked) return res.status(403).json({ code: 'CHAT_BLOCKED_BY_ME', error: CHAT_MSG.blockedByMe });
+  const [message, other] = await Promise.all([visibleMessage(me, mine, conversationId, seq), otherPlace(conversationId, me)]);
+  if (!message) return res.status(404).json({ error: CHAT_MSG.messageNotFound });
+  if (!(await areFriends(me, Number(other?.player_id)))) return res.status(403).json({ code: 'CHAT_NOT_ALLOWED', error: CHAT_MSG.notAllowed });
+  const column = Number(message.sender_id) === me ? 'sender_reaction' : 'recipient_reaction';
+  await must(supabaseAdmin.from('chat_messages').update({ [column]: reaction }).eq('conversation_id', conversationId).eq('seq', seq));
+  await tellChange(me, conversationId, seq);
+  return res.status(200).json({ success: true });
+}
+
+async function savePrefs(me: number, mine: any, conversationId: number, input: any, res: VercelResponse) {
+  const patch = Object.fromEntries(['muted', 'pinned'].filter((k) => typeof input[k] === 'boolean').map((k) => [k, input[k]]));
+  if (Object.keys(patch).length === 0) return res.status(400).json({ error: CHAT_MSG.badRequest });
+  if (!hasExtras(mine)) throw new Error('SQL 40 is missing');
+  await must(supabaseAdmin.from('chat_members').update(patch).eq('conversation_id', conversationId).eq('player_id', me));
+  return res.status(200).json({ success: true });
+}
+
+/** The saved texts are encrypted, so the database cannot search them: they are opened and compared here. */
+async function searchMessages(me: number, mine: any, conversationId: number, value: unknown, res: VercelResponse) {
+  const plain = (text: string) => normalizeArabicText(text).toLowerCase();
+  const wanted = typeof value === 'string' && value.length <= 100 ? plain(value).trim() : '';
+  if ([...wanted].length < 2) return res.status(400).json({ error: CHAT_MSG.shortSearch });
+  const results: any[] = [];
+  let before = Number.MAX_SAFE_INTEGER;
+  let looked = 0;
+  let more = true;
+  while (more && looked < SEARCH_ROWS && results.length < CHAT_SEARCH_RESULTS) {
+    const rows: any[] = await must<any[]>(
+      supabaseAdmin
+        .from('chat_messages').select('*').eq('conversation_id', conversationId)
+        .gt('seq', Number(mine.cleared_seq) || 0).lt('seq', before).gte('created_at', readableSince())
+        .order('seq', { ascending: false }).limit(RANGE_MAX)
+    ) || [];
+    for (const row of rows) {
+      if (results.length >= CHAT_SEARCH_RESULTS) break;
+      if (row.body === DELETED_BODY || !canSee(row, me, mine)) continue;
+      const text = openChat(row.body, Number(row.sender_id));
+      if (text !== null && plain(text).includes(wanted)) results.push(shownMessage({ ...row, body: text }, me));
+    }
+    looked += rows.length;
+    more = rows.length === RANGE_MAX;
+    before = Number(rows.at(-1)?.seq) || 0;
+  }
+  return res.status(200).json({ results, ...(more || results.length >= CHAT_SEARCH_RESULTS ? { partial: true } : {}) });
+}
+
 async function markRead(me: number, conversationId: number, seqValue: unknown, res: VercelResponse) {
   const seq = positive(seqValue);
   if (!seq) return res.status(400).json({ error: CHAT_MSG.badRequest });
@@ -362,6 +542,9 @@ async function markRead(me: number, conversationId: number, seqValue: unknown, r
     advance('read_seq', conversationId, me, upTo),
     advance('delivered_seq', conversationId, me, upTo),
   ]);
+  // The friend's ticks turn at once, unless one of the two hides "read": then nobody hears of it
+  const other = await otherPlace(conversationId, me);
+  if (other && !other.chat_blocked && (await readReceiptHiders([me, Number(other.player_id)])).size === 0) await pingPlayer(Number(other.player_id), me);
   return res.status(200).json({ success: true });
 }
 
@@ -377,7 +560,7 @@ async function visibleMessage(me: number, mine: any, conversationId: number, seq
       .gte('created_at', readableSince())
       .maybeSingle()
   );
-  if (!message) return null;
+  if (!message || message.body === DELETED_BODY) return null;
   return (Number(message.sender_id) === me ? message.hidden_for_sender : message.hidden_for_recipient) ? null : message;
 }
 

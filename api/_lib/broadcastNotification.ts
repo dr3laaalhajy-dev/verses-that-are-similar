@@ -34,6 +34,8 @@ export interface BroadcastNotificationParams {
   receiverIds?: string[] | null;
   metadata?: Record<string, any>;
   preferenceCategory?: NotificationPreferenceCategory;
+  /** A notification with the same tag takes the place of the earlier one. */
+  tag?: string;
 }
 
 export interface BroadcastNotificationResult {
@@ -57,7 +59,8 @@ export async function broadcastNotification({
   receiverId = null,
   receiverIds = null,
   metadata = {},
-  preferenceCategory
+  preferenceCategory,
+  tag
 }: BroadcastNotificationParams): Promise<BroadcastNotificationResult> {
   const cleanTitle = title.trim();
   const cleanBody = body.trim();
@@ -238,7 +241,7 @@ export async function broadcastNotification({
 
   if (messaging && finalTokensToPush.length > 0) {
     const chunkSize = 500;
-    const notificationTag = `mateen_${Date.now()}`;
+    const notificationTag = tag || `mateen_${Date.now()}`;
 
     // Clean metadata without duplicating title or body
     const cleanData: Record<string, string> = {
