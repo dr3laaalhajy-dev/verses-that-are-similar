@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Loader2, MessageCircle, MoreVertical, RotateCw, Trash2 } from 'lucide-react';
+import { Ban, Bell, BellOff, Loader2, MessageCircle, MoreVertical, Pin, PinOff, RotateCw, Trash2 } from 'lucide-react';
 import { toast } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { chatStore, type ChatConversation, type ChatPlayer, type ChatState } from '../../lib/chatStore';
+import { shortText } from '../../lib/chatChallenge';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { ChatMenu, useLongPress, type MenuPoint } from './ChatMenu';
 import { countLabel, listTimeLabel } from './chatFormat';
@@ -13,6 +14,11 @@ export async function confirmDeleteConversation(player: ChatPlayer): Promise<voi
   });
   if (!sure) return;
   const error = await chatStore.deleteConversation(player.id);
+  if (error) toast.error(error);
+}
+
+export async function changePrefs(friendId: number, patch: { muted?: boolean; pinned?: boolean }): Promise<void> {
+  const error = await chatStore.setPrefs(friendId, patch);
   if (error) toast.error(error);
 }
 
@@ -62,13 +68,17 @@ const Row: React.FC<{ item: ChatConversation; selected: boolean; onMenu: (at: Me
           </span>
           <span className="mt-1 flex items-center justify-between gap-2">
             <span className={`truncate text-xs ${unread ? 'font-bold text-[#1c1917] dark:text-regalGold-100' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>
-              {lastMessage.mine && 'أنت: '}<bdi>{lastMessage.body}</bdi>
+              {lastMessage.deleted ? <><Ban className="inline w-3 h-3 ml-1" aria-hidden="true" />حُذفت هذه الرسالة</> : <>{lastMessage.mine && 'أنت: '}<bdi>{shortText(lastMessage.body)}</bdi></>}
             </span>
+            <span className="shrink-0 flex items-center gap-1.5 text-[#78716c] dark:text-regalGold-300/70">
+            {item.muted && <BellOff role="img" aria-label="مكتومة" className="w-3.5 h-3.5" />}
+            {item.pinned && <Pin role="img" aria-label="مثبتة" className="w-3.5 h-3.5" />}
             {unread > 0 && (
               <span aria-label={`${unread} غير مقروءة`} className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-[#064e3b] dark:bg-holyEmerald-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                 {countLabel(unread)}
               </span>
             )}
+            </span>
           </span>
         </span>
         {/* Room for the menu button, with a mouse only */}
@@ -88,7 +98,7 @@ const Row: React.FC<{ item: ChatConversation; selected: boolean; onMenu: (at: Me
 };
 
 export const ChatList: React.FC<{ state: ChatState }> = ({ state }) => {
-  const [menu, setMenu] = useState<{ player: ChatPlayer; at: MenuPoint } | null>(null);
+  const [menu, setMenu] = useState<{ item: ChatConversation; at: MenuPoint } | null>(null);
   const { conversations, listStatus } = state;
 
   if (conversations.length === 0) {
@@ -102,14 +112,21 @@ export const ChatList: React.FC<{ state: ChatState }> = ({ state }) => {
     <>
       <ul className="custom-scrollbar flex-1 min-h-0 overflow-y-auto divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
         {conversations.map((c) => (
-          <Row key={c.conversationId} item={c} selected={state.openFriendId === c.player.id} onMenu={(at) => setMenu({ player: c.player, at })} />
+          <Row key={c.conversationId} item={c} selected={state.openFriendId === c.player.id} onMenu={(at) => setMenu({ item: c, at })} />
         ))}
       </ul>
       {menu && (
         <ChatMenu
           at={menu.at}
           onClose={() => setMenu(null)}
-          items={[{ label: 'حذف المحادثة من عندي', icon: <Trash2 className="w-4 h-4" aria-hidden="true" />, danger: true, onSelect: () => void confirmDeleteConversation(menu.player) }]}
+          items={[...(state.extras ? [
+            menu.item.pinned
+              ? { label: 'إلغاء التثبيت', icon: <PinOff className="w-4 h-4" aria-hidden="true" />, onSelect: () => void changePrefs(menu.item.player.id, { pinned: false }) }
+              : { label: 'تثبيت المحادثة', icon: <Pin className="w-4 h-4" aria-hidden="true" />, onSelect: () => void changePrefs(menu.item.player.id, { pinned: true }) },
+            menu.item.muted
+              ? { label: 'إلغاء الكتم', icon: <Bell className="w-4 h-4" aria-hidden="true" />, onSelect: () => void changePrefs(menu.item.player.id, { muted: false }) }
+              : { label: 'كتم المحادثة', icon: <BellOff className="w-4 h-4" aria-hidden="true" />, onSelect: () => void changePrefs(menu.item.player.id, { muted: true }) },
+          ] : []), { label: 'حذف المحادثة من عندي', icon: <Trash2 className="w-4 h-4" aria-hidden="true" />, danger: true, onSelect: () => void confirmDeleteConversation(menu.item.player) }]}
         />
       )}
     </>

@@ -3,8 +3,8 @@
  *
  * - Shown only when the server says so: `visible` stays false until chat-list answers, and goes back
  *   to false when any route says CHAT_HIDDEN.
- * - Updated by polling only: every 10 seconds the open conversation, every 60 seconds the list, and
- *   nothing while the app is in the background.
+ * - Updated by polling: every 10 seconds the open conversation, every 60 seconds the list, and nothing
+ *   while the app is in the background. changed() asks at once (components/chat/useChatLive.ts).
  * - A message being sent waits in the outbox with a number made on the device (clientId). Sending it
  *   again uses the same number, so the server never saves it twice.
  * - Drafts and the outbox are kept on this device, for this player only.
@@ -20,6 +20,8 @@ const REQUEST_TIMEOUT_MS = 20_000;
 export const CHAT_BODY_MAX = 1000;
 /** Messages in one request of deleting (CHAT_DELETE_MAX of the server). */
 export const CHAT_DELETE_MAX = 100;
+/** Deleting for both: only this long after sending (CHAT_DELETE_FOR_ALL_MS of the server). */
+export const CHAT_DELETE_FOR_ALL_MS = 60 * 60 * 1000;
 
 export interface ChatPlayer {
   id: number;
@@ -29,7 +31,16 @@ export interface ChatPlayer {
   avatarId?: string | null;
 }
 /** delivered: on my own messages. false stays one tick, wherever the pointers of the conversation are. */
-export interface ChatMessage { seq: number; mine: boolean; body: string; createdAt: string; delivered?: boolean }
+export interface ChatMessage { seq: number; mine: boolean; body: string; createdAt: string; delivered?: boolean;
+  /** For both, by its sender: the text is gone. */
+  deleted?: boolean;
+  /** 1 to 6 (components/chat/reactions.tsx): mine, and the friend's. */
+  reaction?: number;
+  otherReaction?: number;
+  replyTo?: ChatQuote;
+}
+/** The answered message as it is now. missing: deleted, or not mine to see. */
+export interface ChatQuote { seq: number; mine: boolean; body: string; missing?: boolean }
 export interface ChatConversation {
   conversationId: number;
   player: ChatPlayer;
@@ -38,9 +49,11 @@ export interface ChatConversation {
   otherDeliveredSeq: number;
   /** null: "read" is hidden by one of the two. */
   otherReadSeq: number | null;
+  muted?: boolean;
+  pinned?: boolean;
 }
 /** waiting: no connection, sent by itself when it is back. failed: waits for the player. */
-export interface OutgoingMessage { clientId: string; body: string; createdAt: string; state: 'sending' | 'waiting' | 'failed'; error?: string }
+export interface OutgoingMessage { clientId: string; body: string; createdAt: string; state: 'sending' | 'waiting' | 'failed'; error?: string; replyTo?: ChatQuote }
 export interface ChatThreadState {
   player: ChatPlayer;
   conversationId: number | null;
@@ -56,7 +69,13 @@ export interface ChatThreadState {
   canSend: boolean;
   /** The last message sent holds a word of the filter: a gentle note, until closed or a clean message. */
   warned: boolean;
+  /** The first message not read when it was opened, for the line above it. 0: none. null: not known yet. */
+  newFrom: number | null;
+  /** The Realtime topic of "typing". null: not with this friend now. */
+  typing: string | null;
 }
+/** What is open over the conversation. */
+export type ChatPanel = 'profile' | 'search' | null;
 export interface ChatState {
   visible: boolean;
   online: boolean;
@@ -70,10 +89,16 @@ export interface ChatState {
   isOpen: boolean;
   /** The friend whose conversation is open, or null for the list alone. */
   openFriendId: number | null;
+  panel: ChatPanel;
+  /** My own Realtime topic. */
+  channel: string | null;
+  /** The server has replies, reactions, muting and pinning (SQL 40). */
+  extras: boolean;
 }
 
 const EMPTY: ChatState = {
   visible: false, online: true, listStatus: 'loading', conversations: [], blockedIds: [], threads: {}, outbox: {}, isOpen: false, openFriendId: null,
+  panel: null, channel: null, extras: false,
 };
 
 export const CHAT_TEXT = {
@@ -118,6 +143,10 @@ export function mergeNewestPage(
   return { messages: [...older, ...page], hasMore: older.length > 0 ? hadMore : pageHasMore };
 }
 
+/** Pinned first, then the newest. */
+export const inOrder = (list: ChatConversation[]): ChatConversation[] => [...list].sort((a, b) =>
+  Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || Date.parse(b.lastMessage.createdAt) - Date.parse(a.lastMessage.createdAt));
+
 export function unreadTotal(state: ChatState): number {
   return state.visible ? state.conversations.reduce((sum, c) => sum + c.unread, 0) : 0;
 }
@@ -160,6 +189,9 @@ export function createChatStore(deps: ChatDeps = browser) {
   let listing: Promise<boolean> | null = null;
   const refreshing = new Map<number, Promise<void>>();
   const pumping = new Map<number, Promise<void>>();
+  const olderWork = new Map<number, Promise<void>>();
+  /** A friend whose notification was pressed: opened when the list is here. */
+  let wanted: number | null = null;
   /** conversationId -> the last message reported as read. */
   const reported = new Map<number, number>();
 
@@ -199,7 +231,8 @@ export function createChatStore(deps: ChatDeps = browser) {
       const out: Record<number, OutgoingMessage[]> = {};
       for (const [friendId, items] of Object.entries<any>(saved)) {
         const good = (Array.isArray(items) ? items : []).filter((m) => typeof m?.body === 'string' && typeof m?.clientId === 'string');
-        if (good.length) out[Number(friendId)] = good.map((m) => ({ clientId: m.clientId, body: m.body, createdAt: String(m.createdAt), state: 'failed', error: CHAT_TEXT.notSent }));
+        if (good.length) out[Number(friendId)] = good.map((m) => ({ clientId: m.clientId, body: m.body, createdAt: String(m.createdAt), state: 'failed', error: CHAT_TEXT.notSent,
+          ...(Number(m.replyTo?.seq) > 0 ? { replyTo: { seq: Number(m.replyTo.seq), mine: m.replyTo.mine === true, body: String(m.replyTo.body ?? '') } } : {}) }));
       }
       return out;
     } catch { return {}; }
@@ -218,7 +251,10 @@ export function createChatStore(deps: ChatDeps = browser) {
         });
       const body = await res.json().catch(() => null);
       const code = body?.code;
-      if (code === 'CHAT_HIDDEN' && asker === playerId) set({ visible: false, isOpen: false, openFriendId: null, conversations: [], threads: {} });
+      if (code === 'CHAT_HIDDEN' && asker === playerId) {
+        wanted = null;
+        set({ visible: false, isOpen: false, openFriendId: null, panel: null, channel: null, conversations: [], threads: {} });
+      }
       // An answer without a body we know (a proxy page, for example) is a failure too
       const ok = res.ok && body !== null;
       return { ok, status: res.status, code, error: ok ? '' : chatErrorText(res.status, body), body };
@@ -259,8 +295,12 @@ export function createChatStore(deps: ChatDeps = browser) {
       }
       set({
         visible: true, listStatus: 'ready', listError: undefined, threads, blockedIds: answer.body.blockedIds || [],
-        conversations: conversations.map((c) => ((reported.get(c.conversationId) ?? 0) >= c.lastMessage.seq ? { ...c, unread: 0 } : c)),
+        channel: answer.body.channel || null, extras: state.extras || answer.body.extras === true,
+        conversations: inOrder(conversations.map((c) => ((reported.get(c.conversationId) ?? 0) >= c.lastMessage.seq ? { ...c, unread: 0 } : c))),
       });
+      const friend = wanted && conversations.find((c) => c.player.id === wanted);
+      wanted = null;
+      if (friend) openThread(friend.player);
       return true;
     })().finally(() => { listing = null; });
     return listing;
@@ -272,17 +312,15 @@ export function createChatStore(deps: ChatDeps = browser) {
     const last = thread?.messages.at(-1);
     if (!thread?.conversationId || !last) return;
     const old = state.conversations.find((c) => c.conversationId === thread.conversationId);
-    if (old && old.lastMessage.seq >= last.seq && old.otherReadSeq === thread.otherReadSeq && old.otherDeliveredSeq === thread.otherDeliveredSeq) return;
+    if (old && old.lastMessage.seq >= last.seq && old.lastMessage.deleted === last.deleted && old.otherReadSeq === thread.otherReadSeq && old.otherDeliveredSeq === thread.otherDeliveredSeq) return;
     const readUpTo = Math.max(thread.myReadSeq, reported.get(thread.conversationId) ?? 0);
     const item: ChatConversation = {
       conversationId: thread.conversationId, player: thread.player, lastMessage: last,
       unread: thread.messages.filter((m) => !m.mine && m.seq > readUpTo).length,
       otherDeliveredSeq: thread.otherDeliveredSeq, otherReadSeq: thread.otherReadSeq,
+      muted: old?.muted, pinned: old?.pinned,
     };
-    set({
-      conversations: [item, ...state.conversations.filter((c) => c !== old)]
-        .sort((a, b) => Date.parse(b.lastMessage.createdAt) - Date.parse(a.lastMessage.createdAt)),
-    });
+    set({ conversations: inOrder([item, ...state.conversations.filter((c) => c !== old)]) });
   }
 
   function refreshThread(friendId: number): Promise<void> {
@@ -315,7 +353,10 @@ export function createChatStore(deps: ChatDeps = browser) {
         ...mergeNewestPage(thread.messages, thread.hasMore, page.messages, page.hasMore),
         status: 'ready', error: undefined, myReadSeq: page.myReadSeq,
         otherDeliveredSeq: page.otherDeliveredSeq, otherReadSeq: page.otherReadSeq, canSend: page.canSend !== false,
+        typing: page.typing || null,
+        newFrom: thread.newFrom ?? (page.messages.find((m: ChatMessage) => !m.mine && m.seq > page.myReadSeq)?.seq ?? 0),
       });
+      if (page.extras && !state.extras) set({ extras: true });
       putInList(friendId);
     })().finally(() => { refreshing.delete(friendId); });
     refreshing.set(friendId, work);
@@ -350,7 +391,7 @@ export function createChatStore(deps: ChatDeps = browser) {
       for (;;) {
         const next = state.outbox[friendId]?.find((m) => m.state === 'sending');
         if (!next) return;
-        const answer = await ask('chat-send', { friendId, clientId: next.clientId, body: next.body });
+        const answer = await ask('chat-send', { friendId, clientId: next.clientId, body: next.body, ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
         if (asker !== playerId) return;
         if (!answer.ok) {
           const waits = answer.status === 0 && !deps.isOnline();
@@ -379,11 +420,12 @@ export function createChatStore(deps: ChatDeps = browser) {
     return work;
   }
 
-  function send(friendId: number, text: string): Promise<void> {
+  function send(friendId: number, text: string, replyTo?: ChatQuote): Promise<void> {
     const body = text.trim();
     if (!body || [...body].length > CHAT_BODY_MAX) return Promise.resolve();
     const item: OutgoingMessage = {
       clientId: newClientId(), body, createdAt: new Date().toISOString(), state: deps.isOnline() ? 'sending' : 'waiting',
+      ...(replyTo ? { replyTo } : {}),
     };
     setOutbox(friendId, [...(state.outbox[friendId] ?? []), item]);
     setDraft(friendId, '');
@@ -412,12 +454,31 @@ export function createChatStore(deps: ChatDeps = browser) {
   const getDraft = (friendId: number) => kept(draftKey(friendId));
 
   // --- reading and deleting -----------------------------------------------
-  async function loadOlder(friendId: number): Promise<void> {
+  function loadOlder(friendId: number, until?: number): Promise<void> {
+    const running = olderWork.get(friendId);
+    if (running) return running;
+    const work = readOlder(friendId, until).finally(() => { olderWork.delete(friendId); });
+    olderWork.set(friendId, work);
+    return work;
+  }
+  /** Loads back to this message. False: it is not there any more. */
+  async function loadUntil(friendId: number, seq: number): Promise<boolean> {
+    for (;;) {
+      const thread = state.threads[friendId];
+      if (!thread) return false;
+      if (thread.messages.some((m) => m.seq === seq)) return true;
+      const first = thread.messages[0]?.seq ?? 0;
+      if (first <= seq || !thread.hasMore) return false;
+      await loadOlder(friendId, seq);
+      if ((state.threads[friendId]?.messages[0]?.seq ?? 0) >= first) return false;
+    }
+  }
+  async function readOlder(friendId: number, until?: number): Promise<void> {
     const thread = state.threads[friendId];
     if (!thread?.conversationId || !thread.hasMore || thread.loadingOlder || thread.messages.length === 0) return;
     const before = thread.messages[0].seq;
     setThread(friendId, { loadingOlder: true });
-    const answer = await ask('chat-messages', { conversationId: String(thread.conversationId), before: String(before) }, 'GET');
+    const answer = await ask('chat-messages', { conversationId: String(thread.conversationId), before: String(before), ...(until ? { until: String(until) } : {}) }, 'GET');
     const now = state.threads[friendId];
     if (!now) return;
     // Only if it still joins what is loaded
@@ -454,6 +515,71 @@ export function createChatStore(deps: ChatDeps = browser) {
     void refreshList();
     return error;
   }
+  const patchMessage = (friendId: number, seq: number, patch: Partial<ChatMessage>) =>
+    setThread(friendId, { messages: (state.threads[friendId]?.messages ?? []).map((m) => (m.seq === seq ? { ...m, ...patch } : m)) });
+
+  /** My message, for both. The quotes of it on the screen go with it. */
+  async function deleteForAll(friendId: number, seq: number): Promise<string | null> {
+    const answer = await ask('chat-delete-for-all', { conversationId: state.threads[friendId]?.conversationId, seq });
+    if (!answer.ok) return answer.error;
+    epoch += 1;
+    erase(friendId, seq);
+    putInList(friendId);
+    return null;
+  }
+  function erase(friendId: number, seq: number) {
+    setThread(friendId, {
+      messages: (state.threads[friendId]?.messages ?? []).map((m) => (
+        m.seq === seq ? { seq, mine: m.mine, createdAt: m.createdAt, delivered: m.delivered, body: '', deleted: true }
+          : m.replyTo?.seq === seq ? { ...m, replyTo: { ...m.replyTo, body: '', missing: true } } : m)),
+    });
+  }
+
+  /** Shown at once, taken back when the server refuses. 0: none. */
+  async function react(friendId: number, seq: number, reaction: number): Promise<string | null> {
+    const thread = state.threads[friendId];
+    const old = thread?.messages.find((m) => m.seq === seq)?.reaction;
+    epoch += 1;
+    patchMessage(friendId, seq, { reaction: reaction || undefined });
+    const answer = await ask('chat-react', { conversationId: thread?.conversationId, seq, reaction });
+    epoch += 1;
+    if (!answer.ok) patchMessage(friendId, seq, { reaction: old });
+    return answer.ok ? null : answer.error;
+  }
+
+  async function setPrefs(friendId: number, patch: { muted?: boolean; pinned?: boolean }): Promise<string | null> {
+    const conversationId = state.conversations.find((c) => c.player.id === friendId)?.conversationId;
+    const answer = await ask('chat-prefs', { conversationId, ...patch });
+    if (!answer.ok) return answer.error;
+    epoch += 1;
+    set({ conversations: inOrder(state.conversations.map((c) => (c.conversationId === conversationId ? { ...c, ...patch } : c))) });
+    return null;
+  }
+
+  async function search(friendId: number, text: string): Promise<{ results: ChatMessage[]; partial: boolean; error?: string }> {
+    const answer = await ask('chat-search', { conversationId: state.threads[friendId]?.conversationId, text });
+    return answer.ok ? { results: answer.body.results || [], partial: answer.body.partial === true } : { results: [], partial: false, error: answer.error };
+  }
+
+  /** The server says something changed with this friend. An answer already on its way may be older than that. */
+  async function changed(friendId: number, seq?: number): Promise<void> {
+    if (!state.visible || !deps.isActive() || !friendId) return;
+    if (!state.isOpen || state.openFriendId !== friendId) {
+      await listing;
+      await refreshList();
+      return;
+    }
+    await refreshing.get(friendId);
+    await refreshThread(friendId);
+    const thread = state.threads[friendId];
+    // Older than the page just read (30 messages): that one alone
+    if (!seq || !thread?.conversationId || !thread.messages.slice(0, -30).some((m) => m.seq === seq)) return;
+    const answer = await fresh(() => ask('chat-messages', { conversationId: String(thread.conversationId), before: String(seq + 1), until: String(seq) }, 'GET'));
+    const message: ChatMessage | undefined = answer?.ok ? answer.body.messages[0] : undefined;
+    if (message?.deleted) erase(friendId, seq);
+    else if (message) setThread(friendId, { messages: (state.threads[friendId]?.messages ?? []).map((m) => (m.seq === seq ? message : m)) });
+  }
+
   async function deleteConversation(friendId: number): Promise<string | null> {
     const conversationId = state.threads[friendId]?.conversationId ?? state.conversations.find((c) => c.player.id === friendId)?.conversationId;
     if (!conversationId) return null;
@@ -464,6 +590,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     set({
       conversations: state.conversations.filter((c) => c.conversationId !== conversationId),
       openFriendId: state.openFriendId === friendId ? null : state.openFriendId,
+      panel: null,
     });
     setOutbox(friendId, []);
     setDraft(friendId, '');
@@ -496,16 +623,23 @@ export function createChatStore(deps: ChatDeps = browser) {
     const thread = state.threads[id] ?? {
       player: { id, name, username, uniquePlayerId, avatarId }, conversationId: known?.conversationId ?? null, status: 'loading',
       messages: [], hasMore: false, loadingOlder: false, myReadSeq: 0, otherDeliveredSeq: 0, otherReadSeq: 0, canSend: true, warned: false,
+      newFrom: null, typing: null,
     };
     set({
-      isOpen: true, openFriendId: id,
-      threads: { ...state.threads, [id]: thread.status === 'error' ? { ...thread, status: 'loading' } : thread },
+      isOpen: true, openFriendId: id, panel: null,
+      threads: { ...state.threads, [id]: { ...thread, status: thread.status === 'error' ? 'loading' : thread.status, newFrom: null } },
     });
     void poll();
   }
-  const openList = () => { set({ isOpen: true, openFriendId: null }); void refreshList().then(schedule); };
-  const closeThread = () => { set({ openFriendId: null }); schedule(); };
-  const close = () => { set({ isOpen: false, openFriendId: null }); schedule(); };
+  /** From a notification. The list may not be here yet, nor the player signed in. */
+  function openFromLink(friendId: number) {
+    wanted = friendId;
+    if (playerId && deps.hasToken()) void Promise.resolve(listing).then(() => { if (wanted) void refreshList(); });
+  }
+  const openPanel = (panel: ChatPanel) => set({ panel });
+  const openList = () => { set({ isOpen: true, openFriendId: null, panel: null }); void refreshList().then(schedule); };
+  const closeThread = () => { set({ openFriendId: null, panel: null }); schedule(); };
+  const close = () => { set({ isOpen: false, openFriendId: null, panel: null }); schedule(); };
 
   /** The signed-in player, or null. Another player starts from nothing. */
   function start(id: string | number | null | undefined) {
@@ -516,7 +650,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     epoch += 1;
     listedAt = 0;
     listing = null;
-    refreshing.clear(); pumping.clear(); reported.clear();
+    refreshing.clear(); pumping.clear(); olderWork.clear(); reported.clear();
     state = { ...EMPTY, online: deps.isOnline(), outbox: next ? keptOutbox() : {} };
     listeners.forEach((l) => l());
     if (next) void poll();
@@ -525,14 +659,17 @@ export function createChatStore(deps: ChatDeps = browser) {
   return {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    start, poll, setOnline, openList, openThread, closeThread, close,
-    send, retry, discard, loadOlder, markRead, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft,
+    start, poll, changed, setOnline, openList, openThread, openFromLink, openPanel, closeThread, close,
+    send, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft,
   };
 }
 
 export const chatStore = createChatStore();
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  // A notification opened the app from nothing: read now, before the first page rewrites the address
+  const friendId = window.location?.pathname === '/friends' ? Number(new URLSearchParams(window.location.search).get('chat')) : 0;
+  if (friendId > 0) chatStore.openFromLink(friendId);
   window.addEventListener('online', () => chatStore.setOnline());
   window.addEventListener('offline', () => chatStore.setOnline());
   // In the background: poll() finds the app inactive and stops. Back in front: at once.

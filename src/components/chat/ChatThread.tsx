@@ -1,17 +1,22 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Ban, CheckCheck, ChevronDown, CircleCheck, Copy, Flag, Info, Loader2, Lock, MoreVertical, RotateCw, Trash2, X } from 'lucide-react';
+import { ArrowRight, Ban, CheckCheck, ChevronDown, CircleCheck, Copy, Flag, Info, Loader2, Lock, MoreVertical, Reply, RotateCw, Search, Swords, Trash2, UserRound, X } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
-import { copyTextToClipboard } from '../../lib/userPreferences';
-import { chatStore, messageStatus, useChat, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
+import { copyTextToClipboard, shouldBroadcastPresence } from '../../lib/userPreferences';
+import { joinChallenge, shortText, startChallenge } from '../../lib/chatChallenge';
+import { CHAT_DELETE_FOR_ALL_MS, chatStore, messageStatus, useChat, type ChatMessage, type ChatQuote, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { BlockSheet, ReportMessageSheet, ReportSheet } from '../profile/PlayerSafetySheets';
 import { ChatMenu, type MenuItem, type MenuPoint } from './ChatMenu';
-import { EmptyChat, RetryButton, confirmDeleteConversation } from './ChatList';
+import { EmptyChat, RetryButton, changePrefs, confirmDeleteConversation } from './ChatList';
+import { ChatProfile } from './ChatProfile';
+import { ChatSearch } from './ChatSearch';
 import { Composer } from './Composer';
 import { MessageBubble, type BubbleStatus } from './MessageBubble';
 import { PrivacyNote, showPrivacy } from './PrivacyNote';
+import { ReactionRow } from './reactions';
+import { useTyping } from './useChatLive';
 import { countLabel, dayKey, dayLabel, timeLabel } from './chatFormat';
 
 /** This close to the end counts as reading it. */
@@ -21,7 +26,7 @@ const JOIN_MS = 5 * 60_000;
 
 const BAR_BUTTON = 'w-10 h-10 shrink-0 rounded-full flex items-center justify-center hover:bg-white/60 dark:hover:bg-obsidian-800 disabled:opacity-40 disabled:cursor-default cursor-pointer';
 
-interface Item { id: string; seq: number | null; mine: boolean; body: string; createdAt: string; status?: BubbleStatus; error?: string }
+interface Item extends Omit<ChatMessage, 'seq'> { id: string; seq: number | null; status?: BubbleStatus; error?: string }
 
 interface Props {
   thread: ChatThreadState;
@@ -39,12 +44,18 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const app = useApp();
   const blockedByMe = isBlockedPlayer({ id: friendId }, app.blockedPlayers || []);
   /** In the chat only: the friendship stays. A block from the profile comes first. */
-  const chatBlocked = useChat().blockedIds.includes(friendId);
+  const { blockedIds, extras, panel, conversations } = useChat();
+  const chatBlocked = blockedIds.includes(friendId);
+  const inList = conversations.find((c) => c.player.id === friendId);
   const [unblocking, setUnblocking] = useState(false);
   const readOnly = blockedByMe || chatBlocked || !thread.canSend;
   /** Choosing messages: their numbers. null: not choosing. */
   const [chosen, setChosen] = useState<ReadonlySet<number> | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [reply, setReply] = useState<ChatQuote | null>(null);
+  /** The message the player was brought to, for a moment. */
+  const [found, setFound] = useState<number | null>(null);
+  const canChallenge = !readOnly && !app.systemSettings?.hideGroupChallenge;
   const [atEnd, setAtEnd] = useState(true);
   /** The last message seen at the end: newer ones of the friend are counted on the button. */
   const [seenSeq, setSeenSeq] = useState(0);
@@ -55,15 +66,18 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
 
   const items = useMemo<Item[]>(() => [
     ...messages.map((m) => ({
-      id: String(m.seq), seq: m.seq, mine: m.mine, body: m.body, createdAt: m.createdAt,
-      status: m.mine ? messageStatus(m.seq, otherDeliveredSeq, otherReadSeq, m.delivered) : undefined,
+      ...m, id: String(m.seq),
+      status: m.mine && !m.deleted ? messageStatus(m.seq, otherDeliveredSeq, otherReadSeq, m.delivered) : undefined,
     })),
-    ...outgoing.map((m) => ({ id: m.clientId, seq: null, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error })),
+    ...outgoing.map((m) => ({ id: m.clientId, seq: null, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error, replyTo: m.replyTo })),
   ], [messages, outgoing, otherDeliveredSeq, otherReadSeq]);
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
   const lastSeq = messages.length ? messages[messages.length - 1].seq : 0;
+  // Whoever hides being online neither shows nor sees "typing"
+  const lastTheirs = messages.reduce((last, m) => (m.mine ? last : m.seq), 0);
+  const [typing, tellTyping] = useTyping(readOnly || !shouldBroadcastPresence(app.librarySettings) ? null : thread.typing, lastTheirs);
   const newCount = atEnd ? 0 : messages.filter((m) => !m.mine && m.seq > seenSeq).length;
 
   const toEnd = useCallback((smooth = false) => {
@@ -81,6 +95,9 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     if (end !== atEndRef.current) { atEndRef.current = end; setAtEnd(end); }
     if (el.scrollTop < NEAR_TOP) void chatStore.loadOlder(friendId);
   };
+
+  const onScrollRef = useRef(onScroll);
+  onScrollRef.current = onScroll;
 
   // Older messages above: what is being read stays where it is. New ones below: followed only from the end.
   useLayoutEffect(() => {
@@ -117,6 +134,21 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     return () => document.removeEventListener('visibilitychange', read);
   }, [atEnd, lastSeq, friendId]);
 
+  const goTo = useCallback(async (seq: number) => {
+    // The place being read moves on purpose: the end is not followed meanwhile
+    atEndRef.current = false;
+    if (!(await chatStore.loadUntil(friendId, seq))) { toast.error('لم تعد الرسالة موجودة'); return; }
+    setFound(seq);
+    requestAnimationFrame(() => scroller.current?.querySelector(`[data-id="${seq}"]`)?.scrollIntoView({ block: 'center' }));
+    // Already in view near the end: nothing scrolled, so nothing said where we are
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (scroller.current) onScrollRef.current(); }));
+  }, [friendId]);
+  useEffect(() => {
+    if (found === null) return;
+    const timer = setTimeout(() => setFound(null), 2000);
+    return () => clearTimeout(timer);
+  }, [found]);
+
   const openMenu = useCallback((id: string, at: MenuPoint) => {
     const item = itemsRef.current.find((i) => i.id === id);
     if (item) setMenu({ item, at });
@@ -128,6 +160,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   }), []);
   /** Those still here: one may be gone meanwhile. */
   const chosenMessages = chosen ? messages.filter((m) => chosen.has(m.seq)) : [];
+  const withText = chosenMessages.filter((m) => !m.deleted);
   const allChosen = chosenMessages.length === messages.length;
   const retry = useCallback((id: string) => void chatStore.retry(friendId, id), [friendId]);
 
@@ -138,6 +171,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     return ok;
   };
   const copyChosen = async () => {
+    const chosenMessages = withText;
     const many = chosenMessages.length > 1;
     const text = chosenMessages.map((m) => (many ? `${m.mine ? 'أنا' : player.name}: ${m.body}` : m.body)).join('\n');
     if (await copy(text, many ? 'نُسخت الرسائل' : undefined)) setChosen(null);
@@ -163,6 +197,20 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     if (error) toast.error(error);
   };
 
+  const deleteForAll = async (seq: number) => {
+    const sure = await appConfirm(`تُحذف الرسالة من عندك ومن عند ${player.name}، ويظهر مكانها أنها حُذفت.`, {
+      title: 'حذف عند الطرفين', tone: 'danger', confirmLabel: 'حذف عند الطرفين', cancelLabel: 'إلغاء',
+    });
+    if (!sure) return;
+    const error = await chatStore.deleteForAll(friendId, seq);
+    if (error) toast.error(error);
+  };
+  const react = async (seq: number, n: number) => {
+    const error = await chatStore.react(friendId, seq, n);
+    if (error) toast.error(error);
+  };
+  const changeBlock = () => (blockedByMe ? setSheet('block') : void (chatBlocked ? unblockInChat() : blockInChat()));
+
   const blockInChat = async () => {
     const sure = await appConfirm(`لن تصلك رسائل ${player.name} في الشات، ولن تتمكن من الكتابة حتى تلغي الحظر. ما يُكتب لك أثناء الحظر لن يظهر لك حتى بعد إلغائه. الصداقة تبقى كما هي.`, {
       title: 'حظر من الشات', tone: 'danger', confirmLabel: 'حظر', cancelLabel: 'إلغاء',
@@ -187,6 +235,10 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     void chatStore.poll(); // the friendship ended: only reading from now on
   };
 
+  const appRef = useRef(app);
+  appRef.current = app;
+  const join = useCallback((code: string) => joinChallenge(appRef.current, code), []);
+
   const menuItems = (item: Item | null): MenuItem[] => {
     const trash = <Trash2 className="w-4 h-4" aria-hidden="true" />;
     const flag = <Flag className="w-4 h-4" aria-hidden="true" />;
@@ -194,6 +246,9 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     const select = <CircleCheck className="w-4 h-4" aria-hidden="true" />;
     if (!item) {
       return [
+        { label: 'معلومات المحادثة', icon: <UserRound className="w-4 h-4" aria-hidden="true" />, onSelect: () => chatStore.openPanel('profile') },
+        ...(messages.length ? [{ label: 'بحث في المحادثة', icon: <Search className="w-4 h-4" aria-hidden="true" />, onSelect: () => chatStore.openPanel('search') }] : []),
+        ...(canChallenge ? [{ label: 'دعوة إلى تحدٍّ', icon: <Swords className="w-4 h-4" aria-hidden="true" />, onSelect: () => startChallenge(app, player) }] : []),
         ...(messages.length ? [{ label: 'تحديد الرسائل', icon: select, onSelect: () => setChosen(new Set()) }] : []),
         { label: 'خصوصية المحادثة', icon: <Lock className="w-4 h-4" aria-hidden="true" />, onSelect: showPrivacy },
         { label: 'إبلاغ عن اللاعب', icon: flag, onSelect: () => setSheet('report') },
@@ -203,18 +258,23 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
         ...(messages.length ? [{ label: 'حذف المحادثة من عندي', icon: trash, danger: true, onSelect: () => void confirmDeleteConversation(player) }] : []),
       ];
     }
-    const list: MenuItem[] = [{ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(item.body) }];
+    const list: MenuItem[] = [];
+    if (extras && !readOnly && item.seq !== null && !item.deleted) list.push({ label: 'رد', icon: <Reply className="w-4 h-4" aria-hidden="true" />, onSelect: () => setReply({ seq: item.seq!, mine: item.mine, body: item.body }) });
+    if (!item.deleted) list.push({ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(item.body) });
     if (item.seq !== null) list.push({ label: 'تحديد', icon: select, onSelect: () => setChosen(new Set([item.seq!])) });
     if (item.status === 'failed') list.push({ label: 'إعادة المحاولة', icon: <RotateCw className="w-4 h-4" aria-hidden="true" />, onSelect: () => retry(item.id) });
-    if (item.seq !== null && !item.mine) list.push({ label: 'إبلاغ عن الرسالة', icon: flag, onSelect: () => setSheet({ seq: item.seq!, body: item.body }) });
+    if (item.seq !== null && !item.mine && !item.deleted) list.push({ label: 'إبلاغ عن الرسالة', icon: flag, onSelect: () => setSheet({ seq: item.seq!, body: item.body }) });
     if (item.seq !== null) list.push({ label: 'حذف لي', icon: trash, danger: true, onSelect: () => void deleteForMe(item.seq!) });
+    if (extras && item.seq !== null && item.mine && !item.deleted && Date.now() - Date.parse(item.createdAt) < CHAT_DELETE_FOR_ALL_MS) {
+      list.push({ label: 'حذف عند الطرفين', icon: trash, danger: true, onSelect: () => void deleteForAll(item.seq!) });
+    }
     // Not on the server yet: only this device has it
-    else if (item.status !== 'sending') list.push({ label: 'حذف', icon: trash, danger: true, onSelect: () => chatStore.discard(friendId, item.id) });
+    if (item.seq === null && item.status !== 'sending') list.push({ label: 'حذف', icon: trash, danger: true, onSelect: () => chatStore.discard(friendId, item.id) });
     return list;
   };
 
   return (
-    <section aria-label={`المحادثة مع ${player.name}`} className="flex-1 min-w-0 min-h-0 flex flex-col">
+    <section aria-label={`المحادثة مع ${player.name}`} className="relative flex-1 min-w-0 min-h-0 flex flex-col">
       {chosen ? (
         <header data-chat-choosing className="shrink-0 h-[60px] px-3 flex items-center gap-1 bg-[#d1fae5] dark:bg-obsidian-850 border-b-[0.5px] border-[#6ee7b7] dark:border-holyEmerald-500/30 text-[#065f46] dark:text-holyEmerald-300">
           <button type="button" onClick={() => setChosen(null)} aria-label="إلغاء التحديد" className={BAR_BUTTON}><X className="w-5 h-5" aria-hidden="true" /></button>
@@ -227,7 +287,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
             <CheckCheck className="w-4 h-4" aria-hidden="true" />
             <span>{allChosen ? 'إلغاء الكل' : 'تحديد الكل'}</span>
           </button>
-          <button type="button" disabled={!chosenMessages.length || deleting} onClick={() => void copyChosen()} aria-label="نسخ المحددة" className={BAR_BUTTON}><Copy className="w-5 h-5" aria-hidden="true" /></button>
+          <button type="button" disabled={!withText.length || deleting} onClick={() => void copyChosen()} aria-label="نسخ المحددة" className={BAR_BUTTON}><Copy className="w-5 h-5" aria-hidden="true" /></button>
           {/* On a wide screen the window's own close button is in this corner */}
           <button type="button" disabled={!chosenMessages.length || deleting} onClick={() => void deleteChosen()} aria-label="حذف المحددة من عندي" className={`${BAR_BUTTON} ml-10 text-[#b91c1c] dark:text-rose-300`}>
             {deleting ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <Trash2 className="w-5 h-5" aria-hidden="true" />}
@@ -242,10 +302,15 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
         >
           <ArrowRight className="w-5 h-5" aria-hidden="true" />
         </button>
+        <button type="button" onClick={() => chatStore.openPanel('profile')} aria-label={`معلومات المحادثة مع ${player.name}`} className="flex-1 min-w-0 h-12 px-1 -mx-1 flex items-center gap-2.5 text-right rounded-[12px] hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer">
         <span className="w-10 h-10 shrink-0 rounded-full overflow-hidden bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold text-sm flex items-center justify-center border-[0.5px] border-[#e7e0cc]">
           <PlayerAvatar avatarId={player.avatarId} name={player.name} />
         </span>
-        <h3 className="flex-1 min-w-0 text-sm sm:text-base font-bold truncate text-[#1c1917] dark:text-regalGold-100">{player.name}</h3>
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm sm:text-base font-bold truncate text-[#1c1917] dark:text-regalGold-100">{player.name}</span>
+          <span role="status" className="block text-[11px] leading-tight text-[#065f46] dark:text-holyEmerald-400">{typing ? 'يكتب الآن...' : ''}</span>
+        </span>
+        </button>
         <button
           type="button"
           aria-label="خيارات المحادثة"
@@ -285,10 +350,19 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
                         <span className="px-3 py-1 rounded-full bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-500/25 text-[10px] font-bold text-[#92400e] dark:text-amber-300">{dayLabel(item.createdAt)}</span>
                       </div>
                     )}
+                    {thread.newFrom !== null && thread.newFrom > 0 && item.seq === thread.newFrom && (
+                      <div data-chat-new className="my-3 flex items-center gap-3 text-[11px] font-bold text-[#065f46] dark:text-holyEmerald-300">
+                        <span className="flex-1 h-px bg-[#6ee7b7] dark:bg-holyEmerald-500/40" />رسائل جديدة<span className="flex-1 h-px bg-[#6ee7b7] dark:bg-holyEmerald-500/40" />
+                      </div>
+                    )}
                     <MessageBubble
                       id={item.id} body={item.body} mine={item.mine} time={timeLabel(item.createdAt)}
                       status={item.status} error={item.error} joined={joined} onMenu={openMenu} onRetry={retry}
                       selected={chosen && item.seq !== null ? chosen.has(item.seq) : undefined} onToggle={toggle}
+                      deleted={item.deleted} reaction={item.reaction} otherReaction={item.otherReaction}
+                      quoteSeq={item.replyTo?.seq} quoteName={item.replyTo && (item.replyTo.missing ? 'رد على رسالة' : item.replyTo.mine ? 'أنت' : player.name)}
+                      quoteText={item.replyTo && (item.replyTo.missing ? 'الرسالة غير متاحة' : shortText(item.replyTo.body))}
+                      onQuote={goTo} found={found !== null && item.seq === found} onJoin={canChallenge ? join : undefined}
                     />
                   </React.Fragment>
                 );
@@ -328,9 +402,25 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
           )}
         </div>
       ) : (
-        <Composer friendId={friendId} name={player.name} onSent={() => toEnd()} />
+        <Composer friendId={friendId} name={player.name} onSent={() => { setReply(null); toEnd(); }} reply={reply} onCancelReply={() => setReply(null)} onTyping={tellTyping} />
       )}
-      {menu && <ChatMenu at={menu.at} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
+      {menu && <ChatMenu at={menu.at} items={menuItems(menu.item)} onClose={() => setMenu(null)}>
+        {extras && !readOnly && menu.item?.seq && !menu.item.deleted
+          ? <ReactionRow current={menu.item.reaction} onPick={(n) => { const seq = menu.item!.seq!; setMenu(null); void react(seq, n); }} /> : null}
+      </ChatMenu>}
+      {panel === 'profile' && (
+        <ChatProfile
+          player={player} muted={Boolean(inList?.muted)} pinned={Boolean(inList?.pinned)} canSetPrefs={extras && Boolean(inList)}
+          hasMessages={messages.length > 0} blocked={blockedByMe || chatBlocked}
+          onClose={() => chatStore.openPanel(null)} onSearch={() => chatStore.openPanel('search')}
+          onMute={() => void changePrefs(friendId, { muted: !inList?.muted })} onPin={() => void changePrefs(friendId, { pinned: !inList?.pinned })}
+          onChallenge={canChallenge ? () => startChallenge(app, player) : undefined}
+          onBlock={changeBlock} onReport={() => setSheet('report')} onDelete={() => void confirmDeleteConversation(player)}
+        />
+      )}
+      {panel === 'search' && (
+        <ChatSearch player={player} onClose={() => chatStore.openPanel(null)} onChoose={(seq) => { chatStore.openPanel(null); void goTo(seq); }} />
+      )}
       {sheet === 'report' && <ReportSheet target={player} onClose={() => setSheet(null)} />}
       {sheet === 'block' && <BlockSheet target={player} isBlocked={blockedByMe} onClose={() => setSheet(null)} onChanged={onBlockChanged} />}
       {sheet && typeof sheet === 'object' && (

@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { SendHorizontal } from 'lucide-react';
-import { CHAT_BODY_MAX, chatStore } from '../../lib/chatStore';
+import { Reply, SendHorizontal, X } from 'lucide-react';
+import { CHAT_BODY_MAX, chatStore, type ChatQuote } from '../../lib/chatStore';
+import { shortText } from '../../lib/chatChallenge';
 
 const MAX_HEIGHT = 132;
 /** Shown when the end is near. */
@@ -10,7 +11,12 @@ const COUNT_FROM = CHAT_BODY_MAX - 100;
 const isTouch = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true;
 
 /** Give it key={friendId}: each conversation has its own draft. */
-export const Composer: React.FC<{ friendId: number; name: string; onSent: () => void }> = ({ friendId, name, onSent }) => {
+export const Composer: React.FC<{
+  friendId: number; name: string; onSent: () => void;
+  /** The message being answered. */
+  reply: ChatQuote | null; onCancelReply: () => void;
+  onTyping: () => void;
+}> = ({ friendId, name, onSent, reply, onCancelReply, onTyping }) => {
   const [text, setText] = useState(() => chatStore.getDraft(friendId));
   const field = useRef<HTMLTextAreaElement>(null);
   const length = [...text.trim()].length;
@@ -25,10 +31,13 @@ export const Composer: React.FC<{ friendId: number; name: string; onSent: () => 
   // With a mouse the cursor is ready. On a phone the keyboard would jump over the messages.
   useLayoutEffect(() => { if (!isTouch()) field.current?.focus({ preventScroll: true }); }, []);
 
-  const change = (value: string) => { setText(value); chatStore.setDraft(friendId, value); };
+  // Chosen by the player just now: the keyboard is what they want next
+  useLayoutEffect(() => { if (reply) field.current?.focus({ preventScroll: true }); }, [reply]);
+
+  const change = (value: string) => { setText(value); chatStore.setDraft(friendId, value); if (value.trim()) onTyping(); };
   const send = () => {
     if (length === 0 || tooLong) return;
-    void chatStore.send(friendId, text);
+    void chatStore.send(friendId, text, reply ?? undefined);
     setText('');
     onSent();
   };
@@ -42,6 +51,16 @@ export const Composer: React.FC<{ friendId: number; name: string; onSent: () => 
         <p role="status" className={`mb-1.5 px-1 text-[11px] font-bold ${tooLong ? 'text-[#b91c1c] dark:text-rose-300' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>
           {tooLong ? `الرسالة أطول من المسموح بـ ${length - CHAT_BODY_MAX} حرف` : `بقي ${CHAT_BODY_MAX - length} حرف`}
         </p>
+      )}
+      {reply && (
+        <div data-chat-reply className="mb-2 pr-2.5 flex items-center gap-2 rounded-[12px] bg-[#f5f1e6] dark:bg-obsidian-850 border-r-[3px] border-[#065f46] dark:border-holyEmerald-400">
+          <Reply className="w-4 h-4 shrink-0 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" />
+          <span className="flex-1 min-w-0 py-1.5">
+            <span className="block text-[11px] font-bold text-[#065f46] dark:text-holyEmerald-300">الرد على {reply.mine ? 'رسالتك' : name}</span>
+            <span dir="auto" className="block truncate text-right text-xs text-[#57534e] dark:text-regalGold-300/80">{shortText(reply.body)}</span>
+          </span>
+          <button type="button" onClick={onCancelReply} aria-label="إلغاء الرد" className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center cursor-pointer"><X className="w-4 h-4" aria-hidden="true" /></button>
+        </div>
       )}
       <div className="flex items-end gap-2">
         <textarea

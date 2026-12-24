@@ -39,7 +39,7 @@ export function useLongPress(open: (at: MenuPoint) => void) {
 }
 
 /** A small menu where the finger or the mouse is, kept inside the screen. */
-export const ChatMenu: React.FC<{ at: MenuPoint; items: MenuItem[]; onClose: () => void }> = ({ at, items, onClose }) => {
+export const ChatMenu: React.FC<{ at: MenuPoint; items: MenuItem[]; onClose: () => void; children?: React.ReactNode }> = ({ at, items, onClose, children }) => {
   const box = useRef<HTMLDivElement>(null);
   const armed = useRef(false);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
@@ -82,6 +82,7 @@ export const ChatMenu: React.FC<{ at: MenuPoint; items: MenuItem[]; onClose: () 
         style={{ left: place?.left ?? 0, top: place?.top ?? 0, visibility: place ? 'visible' : 'hidden' }}
         className="absolute min-w-[190px] p-1 rounded-[14px] bg-white dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 shadow-xl"
       >
+        {children}
         {items.map((item) => (
           <button
             key={item.label}

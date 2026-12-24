@@ -144,6 +144,7 @@ import { deleteTwoOptions, deleteTwoTargets, mergeRoomRow, roomQuestionList, roo
 import { shuffled as shuffleList } from '../lib/shuffle';
 import { choiceAnswer, progressScoreField, serverAnswerVerdict, surahAnswer, verdictCorrection } from '../lib/roomAnswer';
 import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
+import { chatStore } from '../lib/chatStore';
 import { fetchPlayerAvatarId } from '../lib/playerAvatar';
 import { isRoomId, saveRoomCodeFromLocation, takePendingRoomCode } from '../lib/roomLink';
 import { isValidAvatarId } from '../../api/_lib/avatars';
@@ -2869,7 +2870,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // 2b. Friends modal route (/friends, /friends?tab=requests) and streak reminder route
       if (path === '/friends' || path?.startsWith('/friends/')) {
         setIsMushafFullscreen(false);
-        setIsFriendsModalOpen(true);
+        const chatWith = Number(params.get('chat'));
+        if (chatWith > 0) {
+          chatStore.openFromLink(chatWith);
+          // The address of the page under the chat again: Back closes the chat, and does not open it once more
+          let shown = 'home';
+          try { shown = sessionStorage.getItem('current_app_view') || 'home'; } catch (e) { }
+          window.history.replaceState({ view: shown }, '', shown === 'home' ? '/' : `/${shown}`);
+        } else setIsFriendsModalOpen(true);
         return;
       }
 

@@ -4,6 +4,8 @@ import { useApp } from '../../contexts/AppContext';
 import { chatStore, useChat } from '../../lib/chatStore';
 import { ChatList, EmptyChat } from './ChatList';
 import { ChatThread } from './ChatThread';
+import { sendWaitingInvite } from '../../lib/chatChallenge';
+import { useChatChanges } from './useChatLive';
 
 /** The part of the screen above the keyboard: on iPhone the keyboard covers a fixed window. */
 function useAboveKeyboard(box: React.RefObject<HTMLDivElement | null>, isOpen: boolean) {
@@ -33,7 +35,8 @@ function useBackCloses(isOpen: boolean, view: string) {
     const mark = () => window.history.pushState({ ...window.history.state, chat: true }, '', window.location.href);
     mark();
     const onPop = () => {
-      const { openFriendId } = chatStore.getState();
+      const { openFriendId, panel } = chatStore.getState();
+      if (panel) { chatStore.openPanel(null); mark(); return; }
       // On a wide screen the list is beside the conversation: one step closes both
       if (openFriendId && !window.matchMedia('(min-width: 768px)').matches) { chatStore.closeThread(); mark(); } else chatStore.close();
     };
@@ -54,6 +57,8 @@ export const ChatWindow: React.FC = () => {
   const thread = state.openFriendId ? state.threads[state.openFriendId] : undefined;
 
   useEffect(() => { chatStore.start(app.playerId); }, [app.playerId]);
+  useEffect(() => sendWaitingInvite(app), [app.view, app.room?.code]);
+  useChatChanges(state.visible ? state.channel : null);
   useAboveKeyboard(box, isOpen);
   useBackCloses(isOpen, app.view);
 
