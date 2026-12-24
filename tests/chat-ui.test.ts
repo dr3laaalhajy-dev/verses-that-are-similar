@@ -438,13 +438,23 @@ describe('the new features', () => {
     assert.match(html({ quoteSeq: 3, quoteName: 'Bob', quoteText: '<b>x' }), /&lt;b&gt;x/);
   });
 
+  test('the numbers of the player in it: from the public profile, and nothing when they do not come', async () => {
+    const { FactsCards, readFacts } = await import('../src/components/chat/ChatProfile.tsx');
+    const show = (facts: any) => renderToStaticMarkup(React.createElement(FactsCards, { facts }));
+    const facts = readFacts({ player: { points: 1250, cups: 3, streak: 7 }, earnedCertificates: [{}, {}], wird: { hasWird: true, currentSurah: 'الكهف', currentPage: 293, completionPercentage: 49 } });
+    assert.deepEqual(facts, { points: 1250, cups: 3, streak: 7, certificates: 2, wird: { surah: 'الكهف', page: 293, percent: 49 } });
+    for (const t of ['1,250', 'سورة الكهف، الصفحة 293 من 604', '49%']) assert.ok(show(facts).includes(t), t);
+    assert.ok(!show(readFacts({ player: {}, wird: { hasWird: false } })).includes('ورده'));
+    assert.deepEqual([readFacts({ error: 'x' }), show(null)], [null, '']);
+  });
+
   test('the profile of the conversation: what fits the friend, and no way to the public profile', async () => {
     const { ChatProfile } = await import('../src/components/chat/ChatProfile.tsx');
     const show = (over: object) => renderToStaticMarkup(React.createElement(ChatProfile, { player: BOB, muted: false, pinned: false, canSetPrefs: true, hasMessages: true, blocked: false, onChallenge() {}, ...over } as any));
-    for (const t of ['كتم الإشعارات', 'تثبيت المحادثة', '>بحث<', '>تحدٍّ<', 'حظر من الشات', 'إبلاغ عن اللاعب', 'حذف المحادثة من عندي', '@bob']) assert.ok(show({}).includes(t), t);
+    for (const t of ['>كتم<', '>تثبيت<', '>بحث<', '>تحدٍّ<', 'حظر من الشات', 'إبلاغ عن اللاعب', 'حذف المحادثة من عندي', '@bob']) assert.ok(show({}).includes(t), t);
     const muted = show({ muted: true, canSetPrefs: true, onChallenge: undefined });
-    assert.ok(muted.includes('aria-checked="true" aria-label="كتم الإشعارات"') && muted.includes('aria-checked="false" aria-label="تثبيت المحادثة"') && !muted.includes('>تحدٍّ<'));
-    assert.ok(!show({ canSetPrefs: false }).includes('كتم الإشعارات'));
+    assert.ok(muted.includes('إلغاء الكتم') && muted.includes('إشعارات المحادثة مكتومة') && !muted.includes('>تحدٍّ<'));
+    assert.ok(!show({ canSetPrefs: false }).includes('>كتم<'));
     assert.doesNotMatch(read('src/components/chat/ChatThread.tsx'), /handleOpenPlayerProfile/);
   });
 });
