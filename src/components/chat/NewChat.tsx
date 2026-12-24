@@ -35,6 +35,11 @@ export const PlayerRow: React.FC<{ player: any; onClick: () => void; children?: 
   </li>
 );
 
+const ROWS = 'divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15';
+const GroupTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <h3 className="px-3.5 py-1.5 mb-0.5 bg-[#faf8f2] dark:bg-obsidian-850 text-[11px] font-bold text-[#78716c] dark:text-regalGold-300/75">{children}</h3>
+);
+
 /** In place of the list of the chats: the player's friends, and the search for any player. */
 export const NewChat: React.FC = () => {
   const app = useApp();
@@ -100,18 +105,25 @@ export const NewChat: React.FC = () => {
       <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto flex flex-col pb-[env(safe-area-inset-bottom,0px)]">
         {searchQuery.trim() ? (
           found.length > 0 ? (
-            <ul className="divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
-              {found.map((p) => (
-                <PlayerRow key={p.id} player={p} onClick={() => (isFriend(p) ? chatStore.openThread(p) : app.handleOpenPlayerProfile(p))}>
-                  <div className="shrink-0">
-                    <SearchResultAction
-                      name={p.name} isFriend={isFriend(p)} isSent={p.status === 'PENDING_SENT'} chatVisible isBusy={sendingId === p.id}
-                      onAdd={() => void handleSendRequest(p)} onChat={() => chatStore.openThread(p)}
-                    />
-                  </div>
-                </PlayerRow>
+            <>
+              {[{ title: 'أصدقاؤك', players: found.filter(isFriend) }, { title: 'لاعبون آخرون', players: found.filter((p) => !isFriend(p)) }].map(({ title, players }) => players.length > 0 && (
+                <section key={title} className="pb-4">
+                  <GroupTitle>{title}</GroupTitle>
+                  <ul className={ROWS}>
+                    {players.map((p) => (
+                      <PlayerRow key={p.id} player={p} onClick={() => (isFriend(p) ? chatStore.openThread(p) : app.handleOpenPlayerProfile(p))}>
+                        <div className="shrink-0">
+                          <SearchResultAction
+                            name={p.name} isFriend={isFriend(p)} isSent={p.status === 'PENDING_SENT'} chatVisible isBusy={sendingId === p.id}
+                            onAdd={() => void handleSendRequest(p)} onChat={() => chatStore.openThread(p)}
+                          />
+                        </div>
+                      </PlayerRow>
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
+            </>
           ) : !isSearching && <p className="py-10 px-6 text-center text-xs text-[#78716c] dark:text-regalGold-300/75">لا يوجد لاعب بهذا الاسم أو المعرّف</p>
         ) : status === 'loading' ? (
           <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل الأصدقاء"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>
@@ -121,8 +133,8 @@ export const NewChat: React.FC = () => {
           <EmptyChat title="لا يوجد لديك أصدقاء بعد" hint="ابحث عن لاعب بالاسم أو المعرّف وأضفه، ثم راسله." />
         ) : (
           <>
-            <h3 className="px-3.5 pb-1.5 text-[11px] font-bold text-[#78716c] dark:text-regalGold-300/75">أصدقاؤك</h3>
-            <ul className="divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
+            <GroupTitle>أصدقاؤك</GroupTitle>
+            <ul className={ROWS}>
               {shownFriends.map((f) => <PlayerRow key={f.id} player={f} onClick={() => chatStore.openThread(f)} />)}
             </ul>
           </>
