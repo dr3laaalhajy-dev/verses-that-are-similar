@@ -18,6 +18,8 @@ export const LIST_POLL_MS = 60_000;
 export const HIDDEN_POLL_MS = 10 * 60_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 export const CHAT_BODY_MAX = 1000;
+/** Messages in one request of deleting (CHAT_DELETE_MAX of the server). */
+export const CHAT_DELETE_MAX = 100;
 
 export interface ChatPlayer {
   id: number;
@@ -438,15 +440,19 @@ export function createChatStore(deps: ChatDeps = browser) {
   }
 
   /** Both answer null, or what to tell the player. */
-  async function deleteForMe(friendId: number, seq: number): Promise<string | null> {
+  async function deleteForMe(friendId: number, seqs: number[]): Promise<string | null> {
     const conversationId = state.threads[friendId]?.conversationId;
-    const answer = await ask('chat-delete-for-me', { conversationId, seq });
-    // 404: it is already gone
-    if (!answer.ok && answer.status !== 404) return answer.error;
-    epoch += 1;
-    setThread(friendId, { messages: (state.threads[friendId]?.messages ?? []).filter((m) => m.seq !== seq) });
+    let error: string | null = null;
+    for (let i = 0; i < seqs.length && !error; i += CHAT_DELETE_MAX) {
+      const part = seqs.slice(i, i + CHAT_DELETE_MAX);
+      const answer = await ask('chat-delete-for-me', { conversationId, seqs: part });
+      // 404: they are already gone
+      if (!answer.ok && answer.status !== 404) { error = answer.error; break; }
+      epoch += 1;
+      setThread(friendId, { messages: (state.threads[friendId]?.messages ?? []).filter((m) => !part.includes(m.seq)) });
+    }
     void refreshList();
-    return null;
+    return error;
   }
   async function deleteConversation(friendId: number): Promise<string | null> {
     const conversationId = state.threads[friendId]?.conversationId ?? state.conversations.find((c) => c.player.id === friendId)?.conversationId;

@@ -6,7 +6,7 @@
  *   GET  chat-messages  conversationId, before?             one page of messages, oldest first
  *   POST chat-send      { friendId, clientId, body }        clientId: a uuid made on the device
  *   POST chat-read      { conversationId, seq }             I read up to this message
- *   POST chat-delete-for-me       { conversationId, seq }   hides one message, for me only
+ *   POST chat-delete-for-me       { conversationId, seq | seqs }   hides one message or several, for me only
  *   POST chat-delete-conversation { conversationId }        empties the conversation, for me only
  *   POST chat-report    { conversationId, seq, reason, note? }   one message of the other, to the admins
  *   POST chat-block     { friendId, blocked }               stops the chat with a friend; the friendship stays
@@ -45,6 +45,8 @@ export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
 export const CHAT_SETTINGS_ROW_ID = 12;
 export const CHAT_PAGE_SIZE = 30;
 export const CHAT_LIST_LIMIT = 100;
+/** Messages in one chat-delete-for-me. The same number in src/lib/chatStore.ts. */
+export const CHAT_DELETE_MAX = 100;
 /** Checked here, before the encryption: SQL 39 limits only the size of the encrypted text. */
 export const CHAT_BODY_MAX = 1000;
 /** Two months: an older message is never read back, whether or not it was deleted yet. */
@@ -179,7 +181,7 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
 
     if (action === 'chat-messages') return await readMessages(me, mine, conversationId, input.before, res);
     if (action === 'chat-read') return await markRead(me, conversationId, input.seq, res);
-    if (action === 'chat-delete-for-me') return await deleteForMe(me, mine, conversationId, input.seq, res);
+    if (action === 'chat-delete-for-me') return await deleteForMe(me, mine, conversationId, input, res);
     if (action === 'chat-report') return await reportMessage(me, mine, conversationId, input, res);
     return await deleteConversation(me, conversationId, res);
   } catch (e: any) {
@@ -397,27 +399,31 @@ async function reportMessage(me: number, mine: any, conversationId: number, inpu
   return res.status(200).json({ success: true, message: SAFETY_MSG.reported });
 }
 
-async function deleteForMe(me: number, mine: any, conversationId: number, seqValue: unknown, res: VercelResponse) {
-  const seq = positive(seqValue);
-  if (!seq) return res.status(400).json({ error: CHAT_MSG.badRequest });
-  const message = await must<any>(
+async function deleteForMe(me: number, mine: any, conversationId: number, input: any, res: VercelResponse) {
+  const asked: unknown[] = Array.isArray(input?.seqs) ? input.seqs : [input?.seq];
+  if (asked.length === 0 || asked.length > CHAT_DELETE_MAX) return res.status(400).json({ error: CHAT_MSG.badRequest });
+  const seqs = asked.map(positive);
+  if (seqs.includes(null)) return res.status(400).json({ error: CHAT_MSG.badRequest });
+  const found = await must<any[]>(
     supabaseAdmin
       .from('chat_messages')
       .select('*')
       .eq('conversation_id', conversationId)
-      .eq('seq', seq)
+      .in('seq', seqs)
       .gt('seq', Number(mine.cleared_seq) || 0)
       .gte('created_at', readableSince())
-      .maybeSingle()
   );
+  const isMine = (m: any) => Number(m.sender_id) === me;
   // A silent message of the other: the same answer as one that does not exist
-  if (!message || (message.silent_blocked && Number(message.sender_id) !== me)) {
-    return res.status(404).json({ error: CHAT_MSG.messageNotFound });
-  }
-  const column = Number(message.sender_id) === me ? 'hidden_for_sender' : 'hidden_for_recipient';
-  await must(
-    supabaseAdmin.from('chat_messages').update({ [column]: true }).eq('conversation_id', conversationId).eq('seq', seq)
-  );
+  const messages = (found || []).filter((m) => isMine(m) || !m.silent_blocked);
+  if (messages.length === 0) return res.status(404).json({ error: CHAT_MSG.messageNotFound });
+  const hide = (column: string, rows: any[]) => (rows.length === 0 ? null : must(
+    supabaseAdmin.from('chat_messages').update({ [column]: true }).eq('conversation_id', conversationId).in('seq', rows.map((m) => m.seq))
+  ));
+  await Promise.all([
+    hide('hidden_for_sender', messages.filter(isMine)),
+    hide('hidden_for_recipient', messages.filter((m) => !isMine(m))),
+  ]);
   return res.status(200).json({ success: true });
 }
 

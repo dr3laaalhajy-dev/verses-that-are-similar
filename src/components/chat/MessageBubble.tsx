@@ -32,15 +32,37 @@ export interface MessageBubbleProps {
   id: string;
   onMenu: (id: string, at: MenuPoint) => void;
   onRetry?: (id: string) => void;
+  /** Choosing messages: a tap chooses this one or leaves it. undefined: not choosing, or it cannot be chosen. */
+  selected?: boolean;
+  onToggle?: (id: string) => void;
 }
 
-export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry }) => {
+export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle }) => {
   const press = useLongPress((at) => onMenu(id, at));
+  const choosing = selected !== undefined;
+  const choose = choosing ? {
+    role: 'checkbox', 'aria-checked': selected, tabIndex: 0,
+    onClick: () => onToggle?.(id),
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onToggle?.(id); } },
+  } : {};
   return (
-    <div data-message={mine ? 'mine' : 'theirs'} className={`group relative flex flex-col ${mine ? 'items-end' : 'items-start'} ${joined ? 'mt-0.5' : 'mt-2.5'}`}>
+    <div
+      data-message={mine ? 'mine' : 'theirs'}
+      {...choose}
+      className={`group relative flex flex-col ${mine ? 'items-end' : 'items-start'} ${joined ? 'mt-0.5' : 'mt-2.5'} ${
+        choosing ? `pr-9 py-0.5 rounded-[12px] select-none cursor-pointer ${selected ? 'bg-[#d1fae5]/60 dark:bg-holyEmerald-500/15' : ''}` : ''
+      }`}
+    >
+      {choosing && (
+        <span aria-hidden="true" className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center border-[1.5px] ${
+          selected ? 'bg-[#064e3b] dark:bg-holyEmerald-600 border-transparent text-white' : 'border-[#a8a29e] dark:border-regalGold-300/50'
+        }`}>
+          {selected && <Check className="w-3.5 h-3.5" />}
+        </span>
+      )}
       <div className={`flex items-center gap-1 max-w-[84%] sm:max-w-[74%] ${mine ? 'flex-row-reverse' : ''}`}>
         <div
-          {...press}
+          {...(choosing ? {} : press)}
           className={`min-w-0 px-3 py-2 rounded-[16px] shadow-xs ${
             mine
               ? `bg-[#064e3b] dark:bg-holyEmerald-800 text-white ${joined ? '' : 'rounded-tl-[5px]'} ${status === 'failed' ? 'opacity-85' : ''}`
@@ -53,7 +75,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
             {status && <StatusIcon status={status} />}
           </span>
         </div>
-        <button
+        {!choosing && <button
           type="button"
           aria-label="خيارات الرسالة"
           aria-haspopup="menu"
@@ -61,7 +83,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
           className="pointer-coarse:sr-only w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-[#78716c] dark:text-regalGold-300/75 hover:bg-[#efeae0] dark:hover:bg-obsidian-800 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
         >
           <MoreVertical className="w-4 h-4" aria-hidden="true" />
-        </button>
+        </button>}
       </div>
       {status === 'failed' && (
         <button
