@@ -166,6 +166,13 @@ describe('reporting a message', () => {
     assert.ok(!JSON.stringify(rows('player_reports')).includes('مزور'));
   });
 
+  test('a verse and a forwarded message are copied in words, without the form they are kept in', async () => {
+    const put = (seq: number, opened: string) => { rows('chat_messages').find((m) => m.seq === seq)!.body = X.sealChat(opened, 2); };
+    put(2, '\u0001m1;f;a=2:255\u0001'); put(3, '\u0001m1;f\u0001كلام مسيء');
+    assert.deepEqual([(await report(1, 2)).status, (await report(1, 3)).status], [200, 200]);
+    assert.deepEqual(rows('player_reports').map((r) => X.openChat(r.chat_body, 2)), ['آية سورة البقرة رقم 255', 'كلام مسيء']);
+  });
+
   test('its own limit: once for each message, apart from the 24 hours of the player', async () => {
     const player = () => act(1, 'report-player', { playerId: 2, reason: 'cheating' });
     assert.equal((await report(1, 2)).status, 200);
@@ -237,6 +244,13 @@ describe('the word filter', () => {
     const clean = await send('السلام عليكم');
     assert.ok(!('warning' in clean.body));
     assert.equal(rows('chat_word_warnings').length, 1);
+  });
+
+  test('a forwarded message goes through the filter as well', async () => {
+    rows('chat_messages')[1].body = X.sealChat('يا غبي تعال', 2);
+    const r = await act(1, 'chat-forward', { conversationId: 7, seq: 2, to: [{ friendId: 2, clientId: randomUUID() }] });
+    assert.deepEqual([r.status, r.body.results[0].ok, r.body.results[0].warning], [200, true, 'insult']);
+    assert.deepEqual(rows('chat_word_warnings').map((w) => [w.sender_id, w.recipient_id, w.kind]), [[1, 2, 'insult']], 'who forwards it is the one warned');
   });
 
   test('sent again after a lost answer: warned, recorded once', async () => {
