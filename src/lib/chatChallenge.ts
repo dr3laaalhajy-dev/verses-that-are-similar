@@ -19,7 +19,7 @@ export const shortText = (body: string) => (readChallenge(body) ? 'دعوة إل
 
 let waiting: { player: ChatPlayer; at: number } | null = null;
 
-const inRoom = (app: any) => app.view === 'group_waiting' || app.view === 'group_game';
+export const inRoom = (app: any) => app.view === 'group_waiting' || app.view === 'group_game';
 /** The server checks the token, the block and that this is the host's room, and records who is invited. */
 async function invite(app: any, player: ChatPlayer): Promise<void> {
   const { id, code } = app.room;
@@ -36,7 +36,7 @@ async function invite(app: any, player: ChatPlayer): Promise<void> {
   void chatStore.send(player.id, challengeText(code));
   toast.success(`أُرسلت الدعوة إلى ${player.name}`);
 }
-const leaveChat = (app: any) => {
+export const leaveChat = (app: any) => {
   app.setIsFriendsModalOpen(false);
   app.handleClosePlayerProfile();
   chatStore.close();

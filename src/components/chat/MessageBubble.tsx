@@ -1,7 +1,9 @@
 import React, { memo } from 'react';
-import { AlertCircle, Ban, Check, CheckCheck, Clock, MoreVertical, RotateCw, Swords } from 'lucide-react';
+import { AlertCircle, Ban, Check, CheckCheck, Clock, Forward, MoreVertical, RotateCw, Swords } from 'lucide-react';
 import type { MessageStatus } from '../../lib/chatStore';
 import { readChallenge } from '../../lib/chatChallenge';
+import { readAyahRef, type AyahRef } from '../../lib/chatAyah';
+import { AyahCard } from './AyahCard';
 import { useLongPress, type MenuPoint } from './ChatMenu';
 import { ReactionIcon, reactionLabel } from './reactions';
 
@@ -49,9 +51,14 @@ export interface MessageBubbleProps {
   found?: boolean;
   /** undefined: challenges are closed. */
   onJoin?: (code: string) => void;
+  /** A verse. One that does not exist is shown as the words of `body`. */
+  ayah?: AyahRef;
+  onAyah?: (ayah: AyahRef) => void;
+  forwarded?: boolean;
 }
 
-export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, quoteSeq, quoteName, quoteText, onQuote, found, onJoin }) => {
+export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, ayah, onAyah, forwarded }) => {
+  const verse = deleted ? null : readAyahRef(ayah);
   const code = deleted ? null : readChallenge(body);
   const press = useLongPress((at) => onMenu(id, at));
   const choosing = selected !== undefined;
@@ -85,6 +92,11 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
               : `bg-white dark:bg-obsidian-850 text-[#1c1917] dark:text-regalGold-100 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 ${joined ? '' : 'rounded-tr-[5px]'}`
           }`}
         >
+          {forwarded === true && !deleted && (
+            <p data-chat-forwarded className={`mb-1 flex items-center gap-1 text-[11px] ${mine ? 'text-white/75' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>
+              <Forward className="w-3.5 h-3.5 shrink-0 -scale-x-100" aria-hidden="true" /><span>معاد توجيهها</span>
+            </p>
+          )}
           {quoteSeq !== undefined && (
             <button
               type="button"
@@ -100,6 +112,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
           )}
           {deleted ? (
             <p className="flex items-center gap-1.5 text-[13px] italic opacity-75"><Ban className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>حُذفت هذه الرسالة</span></p>
+          ) : verse ? (
+            <AyahCard ayah={verse} onOpen={choosing || !onAyah ? undefined : () => onAyah(verse)} />
           ) : code ? (
             <div data-chat-challenge className="w-[210px] max-w-full py-1 flex flex-col items-center gap-2 text-center">
               <span className="w-11 h-11 rounded-full bg-regalGold-400 text-[#064e3b] flex items-center justify-center"><Swords className="w-6 h-6" aria-hidden="true" /></span>

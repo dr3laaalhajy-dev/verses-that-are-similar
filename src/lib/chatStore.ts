@@ -13,6 +13,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { hasPlayerToken } from './playerSession';
+import { CHAT_FORWARD_MAX, ayahLabel, readAyahRef, type AyahRef } from '../../api/_lib/chatContent';
 
 export const THREAD_POLL_MS = 10_000;
 export const LIST_POLL_MS = 60_000;
@@ -40,6 +41,9 @@ export interface ChatMessage { seq: number; mine: boolean; body: string; created
   reaction?: number;
   otherReaction?: number;
   replyTo?: ChatQuote;
+  /** A verse. `body` says the same in words. */
+  ayah?: AyahRef;
+  forwarded?: boolean;
 }
 /** The answered message as it is now. missing: deleted, or not mine to see. */
 export interface ChatQuote { seq: number; mine: boolean; body: string; missing?: boolean }
@@ -60,7 +64,9 @@ export interface ChatConversation {
 export type MuteFor = '8h' | 'week' | 'always' | 'off';
 export const isMuted = (c?: Pick<ChatConversation, 'mutedUntil'>, now = Date.now()): boolean => Boolean(c?.mutedUntil) && Date.parse(c!.mutedUntil!) > now;
 /** waiting: no connection, sent by itself when it is back. failed: waits for the player. */
-export interface OutgoingMessage { clientId: string; body: string; createdAt: string; state: 'sending' | 'waiting' | 'failed'; error?: string; replyTo?: ChatQuote }
+export interface OutgoingMessage { clientId: string; body: string; createdAt: string; state: 'sending' | 'waiting' | 'failed'; error?: string; replyTo?: ChatQuote; ayah?: AyahRef }
+/** One friend a message is forwarded to. The number stays the same when it is tried again. */
+export interface ForwardTarget { friendId: number; clientId: string }
 export interface ChatThreadState {
   player: ChatPlayer;
   conversationId: number | null;
@@ -167,7 +173,7 @@ export function unreadTotal(state: ChatState): number {
   return state.visible ? state.conversations.reduce((sum, c) => sum + c.unread, 0) : 0;
 }
 
-function newClientId(): string {
+export function newClientId(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   // An older WebView
   const b = crypto.getRandomValues(new Uint8Array(16));
@@ -252,7 +258,8 @@ export function createChatStore(deps: ChatDeps = browser) {
       for (const [friendId, items] of Object.entries<any>(saved)) {
         const good = (Array.isArray(items) ? items : []).filter((m) => typeof m?.body === 'string' && typeof m?.clientId === 'string');
         if (good.length) out[Number(friendId)] = good.map((m) => ({ clientId: m.clientId, body: m.body, createdAt: String(m.createdAt), state: 'failed', error: CHAT_TEXT.notSent,
-          ...(Number(m.replyTo?.seq) > 0 ? { replyTo: { seq: Number(m.replyTo.seq), mine: m.replyTo.mine === true, body: String(m.replyTo.body ?? '') } } : {}) }));
+          ...(Number(m.replyTo?.seq) > 0 ? { replyTo: { seq: Number(m.replyTo.seq), mine: m.replyTo.mine === true, body: String(m.replyTo.body ?? '') } } : {}),
+          ...(readAyahRef(m.ayah) ? { ayah: readAyahRef(m.ayah)! } : {}) }));
       }
       return out;
     } catch { return {}; }
@@ -430,6 +437,15 @@ export function createChatStore(deps: ChatDeps = browser) {
   }
 
   // --- sending ------------------------------------------------------------
+  /** The server's answer about one message of mine. */
+  function putSent(friendId: number, { message, conversationId, warning }: { message: ChatMessage; conversationId: number; warning?: string }) {
+    const thread = state.threads[friendId];
+    if (!thread) return;
+    setThread(friendId, {
+      conversationId, status: 'ready', error: undefined, warned: Boolean(warning),
+      messages: [...thread.messages.filter((m) => m.seq !== message.seq), message].sort((a, b) => a.seq - b.seq),
+    });
+  }
   /** One message at a time to each friend, so they arrive in the order they were written. */
   function pump(friendId: number): Promise<void> {
     const running = pumping.get(friendId);
@@ -439,7 +455,7 @@ export function createChatStore(deps: ChatDeps = browser) {
       for (;;) {
         const next = state.outbox[friendId]?.find((m) => m.state === 'sending');
         if (!next) return;
-        const answer = await ask('chat-send', { friendId, clientId: next.clientId, body: next.body, ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
+        const answer = await ask('chat-send', { friendId, clientId: next.clientId, ...(next.ayah ? { ayah: next.ayah } : { body: next.body }), ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
         if (asker !== playerId) return;
         if (!answer.ok) {
           const waits = answer.status === 0 && !deps.isOnline();
@@ -449,14 +465,7 @@ export function createChatStore(deps: ChatDeps = browser) {
           continue;
         }
         epoch += 1;
-        const { message, conversationId } = answer.body as { message: ChatMessage; conversationId: number };
-        const thread = state.threads[friendId];
-        if (thread) {
-          setThread(friendId, {
-            conversationId, status: 'ready', error: undefined, warned: Boolean(answer.body.warning),
-            messages: [...thread.messages.filter((m) => m.seq !== message.seq), message].sort((a, b) => a.seq - b.seq),
-          });
-        }
+        putSent(friendId, answer.body);
         setOutbox(friendId, (state.outbox[friendId] ?? []).filter((m) => m.clientId !== next.clientId));
         putInList(friendId);
       }
@@ -471,13 +480,44 @@ export function createChatStore(deps: ChatDeps = browser) {
   function send(friendId: number, text: string, replyTo?: ChatQuote): Promise<void> {
     const body = text.trim();
     if (!body || [...body].length > CHAT_BODY_MAX) return Promise.resolve();
+    setDraft(friendId, '');
+    return enqueue(friendId, { body }, replyTo);
+  }
+  /** The two numbers only: each device shows the words from its own Mushaf. What is being written stays. */
+  function sendAyah(friendId: number, value: AyahRef, replyTo?: ChatQuote): Promise<void> {
+    const ayah = readAyahRef(value);
+    return ayah ? enqueue(friendId, { body: ayahLabel(ayah), ayah }, replyTo) : Promise.resolve();
+  }
+  function enqueue(friendId: number, content: Pick<OutgoingMessage, 'body' | 'ayah'>, replyTo?: ChatQuote): Promise<void> {
     const item: OutgoingMessage = {
-      clientId: newClientId(), body, createdAt: new Date().toISOString(), state: deps.isOnline() ? 'sending' : 'waiting',
+      clientId: newClientId(), ...content, createdAt: new Date().toISOString(), state: deps.isOnline() ? 'sending' : 'waiting',
       ...(replyTo ? { replyTo } : {}),
     };
     setOutbox(friendId, [...(state.outbox[friendId] ?? []), item]);
-    setDraft(friendId, '');
     return pump(friendId);
+  }
+  /**
+   * A copy of a message of this conversation, to other friends. The server reads the message itself.
+   * failed: what to tell the player about each friend it did not reach. warned: the word filter spoke.
+   */
+  async function forward(friendId: number, seq: number, to: ForwardTarget[]): Promise<{ failed: Map<number, string>; warned: boolean }> {
+    const all = (error: string) => ({ failed: new Map(to.map((t) => [t.friendId, error])), warned: false });
+    const conversationId = state.threads[friendId]?.conversationId;
+    if (!conversationId || to.length === 0 || to.length > CHAT_FORWARD_MAX) return all(CHAT_TEXT.failed);
+    const asker = playerId;
+    const answer = await ask('chat-forward', { conversationId, seq, to });
+    if (!answer.ok || asker !== playerId) return all(answer.error || CHAT_TEXT.failed);
+    epoch += 1;
+    const results: any[] = Array.isArray(answer.body.results) ? answer.body.results : [];
+    const failed = new Map<number, string>();
+    for (const { friendId: id } of to) {
+      const result = results.find((r) => r?.friendId === id);
+      if (!result?.ok) { failed.set(id, chatErrorText(0, result ?? { error: CHAT_TEXT.failed })); continue; }
+      // Only the open conversation is up to date: put into another one, it could follow messages not loaded yet
+      if (id === state.openFriendId) { putSent(id, result); putInList(id); }
+    }
+    void refreshList();
+    return { failed, warned: results.some((r) => r?.ok && r.warning) };
   }
   function retry(friendId: number, clientId: string): Promise<void> {
     patchOutgoing(friendId, clientId, { state: deps.isOnline() ? 'sending' : 'waiting', error: undefined });
@@ -725,7 +765,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
     allow, start, poll, changed, setLive, setOnline, openList, openThread, openFromLink, openPanel, closeThread, close,
-    send, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft,
+    send, sendAyah, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft,
   };
 }
 
