@@ -9,6 +9,7 @@
 --                                     يعطيه الخادم لعضوي المحادثة فقط. الإشارة التي تمر فيها فارغة.
 --   chat_members.muted_until          كتم إشعارات المحادثة عند هذا اللاعب حتى هذا الوقت. فارغ = بلا كتم.
 --                                     "دائماً" تُحفظ بسنة 9999. العدّاد والرسائل لا تتأثر.
+--   chat_members.open_until           المحادثة مفتوحة أمامه الآن: لا إشعار حتى هذا الوقت (دقيقة وربع، تتجدد)
 --   chat_members.pinned               تثبيت المحادثة أعلى قائمته
 --   chat_messages.reply_seq           رقم الرسالة التي يرد عليها، في المحادثة نفسها
 --   chat_messages.sender_reaction     تفاعل المرسل على الرسالة (0 = لا شيء، ومن 1 إلى 6 أيقونة)
@@ -30,6 +31,7 @@ ALTER TABLE public.chat_conversations
 
 ALTER TABLE public.chat_members
   ADD COLUMN IF NOT EXISTS muted_until timestamptz,
+  ADD COLUMN IF NOT EXISTS open_until  timestamptz,
   ADD COLUMN IF NOT EXISTS pinned      boolean NOT NULL DEFAULT false;
 
 ALTER TABLE public.chat_messages
@@ -58,11 +60,11 @@ COMMIT;
 NOTIFY pgrst, 'reload schema';
 
 -- التحقق (قراءة فقط): صف واحد، والمتوقع:
--- new_columns = 6، old_column = 0، same_keys = 0، limits = true، unsafe_functions = 0، in_realtime = 0،
+-- new_columns = 7، old_column = 0، same_keys = 0، limits = true، unsafe_functions = 0، in_realtime = 0،
 -- browser_can_use = false، server_can_write = true
 SELECT
   (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'
-      AND (table_name, column_name) IN (('chat_conversations', 'live_key'), ('chat_members', 'muted_until'), ('chat_members', 'pinned'),
+      AND (table_name, column_name) IN (('chat_conversations', 'live_key'), ('chat_members', 'muted_until'), ('chat_members', 'open_until'), ('chat_members', 'pinned'),
         ('chat_messages', 'reply_seq'), ('chat_messages', 'sender_reaction'), ('chat_messages', 'recipient_reaction'))) AS new_columns,
   (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'
       AND table_name = 'chat_members' AND column_name = 'muted') AS old_column,
