@@ -63,12 +63,13 @@ try {
 }
 
 console.log(`✅ ملف البيئة سليم: المشروع matin-test (${result.ref}).`);
+if (vars.CHAT_ENCRYPTION_KEY) console.log('✅ مفتاح تشفير المحادثات موجود وصيغته سليمة.');
 if (checkOnly) process.exit(0);
 
 // A clean environment: nothing Supabase / Firebase / Vercel / secrets from the shell.
 const env = {};
 for (const [k, val] of Object.entries(process.env)) {
-  if (/^(VITE_|NEXT_PUBLIC_|SUPABASE|FIREBASE|VERCEL|DATABASE_URL|DIRECT_URL|JWT_SECRET|CRON_SECRET|REQUIRE_PLAYER_TOKEN|MATIN_)/.test(k)) continue;
+  if (/^(VITE_|NEXT_PUBLIC_|SUPABASE|FIREBASE|VERCEL|DATABASE_URL|DIRECT_URL|JWT_SECRET|CRON_SECRET|REQUIRE_PLAYER_TOKEN|CHAT_ENCRYPTION_KEY|MATIN_)/.test(k)) continue;
   env[k] = val;
 }
 for (const [k, val] of Object.entries(vars)) {

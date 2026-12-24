@@ -31,6 +31,7 @@
 | `SUPABASE_SERVICE_ROLE_KEY` | **Project Settings > API** > مفتاح **service_role / secret** (إن وُجد تبويب **Legacy API keys** فخذ المفتاحين منه) |
 | `JWT_SECRET` | ليس من Supabase: اكتب نصاً عشوائياً طويلاً جديداً (40 حرفاً أو أكثر). لا تنسخ قيمة الإنتاج |
 | `REQUIRE_PLAYER_TOKEN` | قديم ولا يُقرأ: اتركه فارغاً. التحقق بالتوكن يحدده `playerTokenMode` في `system_settings` (SQL 32) |
+| `CHAT_ENCRYPTION_KEY` | مفتاح تشفير المحادثات: 64 خانة من الأمر `openssl rand -hex 32`. بدونه تتوقف المحادثات فقط. لا تغيّره بعد استعماله ولا تنسخ مفتاح الإنتاج |
 
 5. احفظ الملف.
 
