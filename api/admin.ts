@@ -1498,7 +1498,7 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
 // Player reports (SQL 13). Any admin adminAuth accepts (FOUNDER, CO_FOUNDER, ADMIN).
 //   GET              newest first (200 at most) and the number of 'new' reports
 //   GET &view=chat-warnings[&playerId]  the warnings of the chat's word filter: counts, or one player's
-//   POST {reportId, status: 'reviewed' | 'dismissed', replyTemplate?}  (never free text)
+//   POST {reportId, status: 'reviewed' | 'dismissed', replyTemplate?, replyText?}
 // Blocking the reported player is the users action (isBlocked), with its own rules.
 // ---------------------------------------------------------------------------
 export const REPORTS_LIMIT = 200;

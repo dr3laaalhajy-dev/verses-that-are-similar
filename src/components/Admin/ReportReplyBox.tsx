@@ -1,12 +1,12 @@
 /**
- * The admin's reply to a report. SavedReply shows the one that was sent, in the cards of both reports
- * tabs. ReportReplyBox writes one, for a question report only: a template fills the box and can be
- * edited, and "إرسال الرد" also closes the report with the chosen status. A report about a player gets
- * its fixed reply from the button that closes it (ReportsPanel.tsx).
+ * The admin's reply to a report, in the cards of both reports tabs. SavedReply shows the one that was sent.
+ * A template fills the box, and its text can be changed.
+ * ReviewBox: a report about a player or a message. "تمت المراجعة" closes it and sends what is in the box.
+ * ReportReplyBox: a question report. "إرسال الرد" also closes it, with the chosen status; it can be edited later.
  * Texts and checks: api/_lib/reportReplyRules.ts (the server checks again).
  */
 import React, { useEffect, useState } from 'react';
-import { Edit3, MessageSquareReply, Send } from 'lucide-react';
+import { Check, Edit3, MessageSquareReply, Send } from 'lucide-react';
 import { ADMIN_REPLY_MAX, REPLY_TEMPLATES, type ClosedStatus } from '../../../api/_lib/reportReplyRules';
 
 /** What the server takes besides the report's id. */
@@ -23,6 +23,7 @@ const STATUS_CHOICES: ReadonlyArray<{ id: ClosedStatus; label: string }> = [
 const CHOICE = 'px-2 py-1 rounded-lg border-[0.5px] text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50';
 const CHOICE_ON = 'bg-[#d1fae5] border-[#6ee7b7] text-[#065f46] dark:bg-holyEmerald-500/15 dark:border-holyEmerald-500/40 dark:text-holyEmerald-300';
 const CHOICE_OFF = 'bg-[#faf8f2] hover:bg-[#f5f0e1] border-[#e7e0cc] text-[#57534e] dark:bg-obsidian-850 dark:hover:bg-obsidian-800 dark:border-regalGold-500/20 dark:text-regalGold-200';
+const BOX = 'w-full px-2.5 py-2 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs leading-relaxed text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#78716c] outline-none focus:border-[#064e3b] dark:focus:border-holyEmerald-400 resize-none disabled:opacity-60';
 const LABEL = 'text-[11px] font-bold text-[#57534e] dark:text-regalGold-200';
 
 export function SavedReply({ text, repliedAt, busy, onEdit }: { text: string; repliedAt?: string; busy?: boolean; onEdit?: () => void }) {
@@ -48,6 +49,60 @@ export function SavedReply({ text, repliedAt, busy, onEdit }: { text: string; re
       </div>
       <p className="text-xs text-[#064e3b] dark:text-regalGold-100 leading-relaxed break-words whitespace-pre-line">{text}</p>
       {repliedAt && <div className="text-[10px] text-[#047857] dark:text-regalGold-300/75">{repliedAt}</div>}
+    </div>
+  );
+}
+
+/** Give it key={reportId}. What was written stays in the box when sending fails. */
+export function ReviewBox({ busy, onSend }: { busy: boolean; onSend: (reply: ReplyPayload) => void }) {
+  const [text, setText] = useState('');
+  const chosen = REPLY_TEMPLATES.player.find((t) => t.text === text);
+  const ready = text.trim() !== '';
+  return (
+    <div data-report-review-box className="space-y-2">
+      <span className={`flex items-center gap-1 ${LABEL}`}>
+        <MessageSquareReply className="w-3.5 h-3.5 text-[#064e3b] dark:text-holyEmerald-400" />
+        <span>الرد على من أبلغ</span>
+      </span>
+      <div className="flex flex-wrap gap-1" role="group" aria-label="رسائل جاهزة">
+        {REPLY_TEMPLATES.player.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            disabled={busy}
+            aria-pressed={chosen?.id === t.id}
+            data-report-template={t.id}
+            onClick={() => setText(t.text)}
+            className={`${CHOICE} ${chosen?.id === t.id ? CHOICE_ON : CHOICE_OFF}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <textarea
+        rows={3}
+        maxLength={ADMIN_REPLY_MAX}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        disabled={busy}
+        data-report-reply-input
+        aria-label="نص الرد"
+        placeholder="اختر رسالة جاهزة أو اكتب ردك"
+        className={BOX}
+      />
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          disabled={busy || !ready}
+          onClick={() => onSend({ status: 'reviewed', replyText: text, ...(chosen ? { replyTemplate: chosen.id } : {}) })}
+          data-report-action="reviewed"
+          className="px-3 py-1.5 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+        >
+          <Check className="w-3.5 h-3.5" />
+          <span>تمت المراجعة</span>
+        </button>
+        <span className="text-[10px] text-[#78716c] dark:text-regalGold-300/75 tabular-nums">{text.length}/{ADMIN_REPLY_MAX}</span>
+      </div>
     </div>
   );
 }
@@ -129,7 +184,7 @@ export default function ReportReplyBox({ reportId, savedReply, repliedAt, report
         data-report-reply-input
         aria-label="نص الرد"
         placeholder="اختر قالباً أو اكتب الرد"
-        className="w-full px-2.5 py-2 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs leading-relaxed text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#78716c] outline-none focus:border-[#064e3b] dark:focus:border-holyEmerald-400 resize-none disabled:opacity-60"
+        className={BOX}
       />
       <div className="text-[10px] text-[#78716c] dark:text-regalGold-300/75 tabular-nums">{text.length}/{ADMIN_REPLY_MAX}</div>
       <div className="flex flex-wrap items-center gap-1" role="group" aria-label="حالة البلاغ بعد الرد">

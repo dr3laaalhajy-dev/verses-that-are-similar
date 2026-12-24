@@ -2,17 +2,17 @@
  * Admin dashboard, "البلاغات": reports about players, and reports about one
  * chat message, each in its own section with its number of open ones.
  * Server: api/admin.ts action 'reports' (GET list + new count, POST
- * {reportId, status, replyTemplate}; the reply is one of the fixed templates).
- * Two buttons close a report, and each sends its own fixed reply in the same request:
- * "تمت المراجعة" (nothing to do), and "اتخاذ إجراء": blocks the reported player first, with the
- * existing users action (toggle-block), for admins who can manage users; the server checks again.
+ * {reportId, status, replyText, replyTemplate?}).
+ * "تمت المراجعة" closes a report and sends the reporter what is in the box. "حظر اللاعب" is apart: it uses
+ * the existing users action (toggle-block), for admins who can manage users, and neither closes the report
+ * nor tells the reporter; the server checks again.
  * Loads once when the tab opens and on "تحديث" (no effect depends on the data it sets).
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Ban, Check, Flag, Hash, Loader2, MessageCircle, RefreshCw, Search, X } from 'lucide-react';
+import { AlertCircle, Ban, Flag, Hash, Loader2, MessageCircle, RefreshCw, Search, X } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 import ChatWarnings from './ChatWarnings';
-import { SavedReply, type ReplyPayload } from './ReportReplyBox';
+import { ReviewBox, SavedReply, type ReplyPayload } from './ReportReplyBox';
 
 export interface AdminReportPlayer {
   id: number;
@@ -36,10 +36,6 @@ export interface AdminReport {
   /** The report is about one chat message: the server's copy of it. body null: deleted, 6 months after the review. */
   message?: { body: string | null; sentAt: string | null };
 }
-
-/** What each button sends. The texts: REPLY_TEMPLATES.player of api/_lib/reportReplyRules.ts. */
-export const CLOSE_NO_ACTION: ReplyPayload = { status: 'reviewed', replyTemplate: 'no_action' };
-export const CLOSE_WITH_ACTION: ReplyPayload = { status: 'reviewed', replyTemplate: 'reviewed' };
 
 export type ReportSection = 'players' | 'messages';
 export const sectionOf = (r: Pick<AdminReport, 'message'>): ReportSection => (r.message ? 'messages' : 'players');
@@ -84,8 +80,8 @@ export function ReportCard({
   canManageUsers,
   canHandle = true,
   busy,
-  onReviewed,
-  onAction,
+  onReply,
+  onBlock,
 }: {
   report: AdminReport;
   reportNumber?: number;
@@ -93,14 +89,13 @@ export function ReportCard({
   /** false: the founder lets this admin only read them. */
   canHandle?: boolean;
   busy: boolean;
-  onReviewed: (r: AdminReport) => void;
-  onAction: (r: AdminReport) => void;
+  onReply: (r: AdminReport, reply: ReplyPayload) => void;
+  onBlock: (r: AdminReport) => void;
 }) {
   const reporter = report.reporter ? at(report.reporter.username) || report.reporter.name : 'حساب محذوف';
   const reported = report.reported ? at(report.reported.username) || report.reported.name : 'حساب محذوف';
   const displayNumber = reportNumber ?? report.reportNumber;
-  // The action is a block: without that right it is offered only when the player is blocked already.
-  const canAct = !!report.reported && (canManageUsers || !!report.reported.isBlocked);
+  const canBlock = canManageUsers && !!report.reported && !report.reported.isBlocked;
 
   return (
     <div
@@ -157,27 +152,22 @@ export function ReportCard({
       {report.adminReply && <SavedReply text={report.adminReply} repliedAt={report.adminRepliedAt ? formatTime(report.adminRepliedAt) : ''} />}
 
       {canHandle && report.status === 'new' && (
-        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onReviewed(report)}
-            data-report-action="reviewed"
-            className="px-3 py-1.5 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
-          >
-            <Check className="w-3.5 h-3.5" />
-            <span>تمت المراجعة</span>
-          </button>
-          {canAct && (
+        <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+          <ReviewBox key={report.id} busy={busy} onSend={(reply) => onReply(report, reply)} />
+        </div>
+      )}
+      {(canBlock || busy) && (
+        <div className="flex items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+          {canBlock && (
             <button
               type="button"
               disabled={busy}
-              onClick={() => onAction(report)}
-              data-report-action="act"
+              onClick={() => onBlock(report)}
+              data-report-action="block"
               className="px-3 py-1.5 rounded-xl border-[0.5px] border-[#fecaca] bg-[#fee2e2]/50 text-[#b91c1c] hover:bg-[#fee2e2] dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
             >
               <Ban className="w-3.5 h-3.5" />
-              <span>اتخاذ إجراء</span>
+              <span>حظر اللاعب</span>
             </button>
           )}
           {busy && <Loader2 className="w-4 h-4 animate-spin text-[#78716c]" />}
@@ -253,8 +243,8 @@ export default function ReportsPanel({
     setFocusId(null);
   }, [focusId, reports]);
 
-  /** Closes the report and sends its fixed reply, in one request. */
-  const close = async (r: AdminReport, reply: ReplyPayload, failed = 'تعذر تحديث البلاغ') => {
+  /** Closes the report and sends the reply, in one request. */
+  const close = async (r: AdminReport, reply: ReplyPayload) => {
     setBusyId(r.id);
     setError(null);
     try {
@@ -264,7 +254,7 @@ export default function ReportsPanel({
         body: JSON.stringify({ reportId: r.id, ...reply }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.message || failed);
+      if (!res.ok) throw new Error(data?.message || 'تعذر تحديث البلاغ');
       setReports((prev) => {
         const next = prev.map((x) =>
           x.id === r.id
@@ -280,21 +270,16 @@ export default function ReportsPanel({
         return next;
       });
     } catch (e: any) {
-      setError(failed === 'تعذر تحديث البلاغ' ? e?.message || failed : failed);
+      setError(e?.message || 'تعذر تحديث البلاغ');
     } finally {
       setBusyId(null);
     }
   };
 
-  const takeAction = (r: AdminReport) => {
+  const block = (r: AdminReport) => {
     const target = r.reported;
     if (!target) return;
-    const name = at(target.username) || target.name;
-    if (target.isBlocked) {
-      askConfirm('اتخاذ إجراء', `${name} محظور من قبل. سيُغلق البلاغ ويصل رد الإدارة لمن أبلغ.`, () => close(r, CLOSE_WITH_ACTION));
-      return;
-    }
-    askConfirm('حظر اللاعب', `حظر ${name} ومنعه من تسجيل الدخول؟ سيُغلق البلاغ ويصل رد الإدارة لمن أبلغ.`, async () => {
+    askConfirm('حظر اللاعب', `حظر ${at(target.username) || target.name} ومنعه من تسجيل الدخول؟`, async () => {
       setBusyId(r.id);
       setError(null);
       try {
@@ -305,14 +290,12 @@ export default function ReportsPanel({
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data?.message || 'تعذر حظر اللاعب');
+        setReports((prev) => prev.map((x) => (x.reported?.id === target.id ? { ...x, reported: { ...x.reported!, isBlocked: true } } : x)));
       } catch (e: any) {
-        // Not blocked: the report stays open and nothing is said to the reporter.
         setError(e?.message || 'تعذر حظر اللاعب');
+      } finally {
         setBusyId(null);
-        return;
       }
-      setReports((prev) => prev.map((x) => (x.reported?.id === target.id ? { ...x, reported: { ...x.reported!, isBlocked: true } } : x)));
-      await close(r, CLOSE_WITH_ACTION, 'حُظر اللاعب، لكن تعذر إغلاق البلاغ. اضغط "اتخاذ إجراء" مرة أخرى');
     });
   };
 
@@ -505,8 +488,8 @@ export default function ReportsPanel({
               canManageUsers={canManageUsers}
               canHandle={canHandle}
               busy={busyId === r.id}
-              onReviewed={(x) => void close(x, CLOSE_NO_ACTION)}
-              onAction={takeAction}
+              onReply={(x, reply) => void close(x, reply)}
+              onBlock={block}
             />
           ))}
         </div>
