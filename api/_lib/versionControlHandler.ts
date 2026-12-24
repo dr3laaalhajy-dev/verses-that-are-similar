@@ -94,12 +94,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .maybeSingle()
 
       return res.status(200).json({
-        message: 'تم نشر التحديث بنجاح وحفظ بيانات الإصدار 🚀',
+        message: 'تم نشر التحديث بنجاح وحفظ بيانات الإصدار',
         versionControl: parsedData
       })
     } catch (err: any) {
       return res.status(200).json({
-        message: 'تم حفظ التحديث محلياً بنجاح 🚀',
+        message: 'تم حفظ التحديث محلياً بنجاح',
         versionControl: parsedData
       })
     }

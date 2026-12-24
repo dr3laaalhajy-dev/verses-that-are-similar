@@ -81,7 +81,7 @@ export const ChallengeCertificate: React.FC<ChallengeCertificateProps> = ({
       // Fallback: نسخ النص للحافظة
       try {
         await navigator.clipboard.writeText(
-          `🏆 حصلت على شهادة إنجاز في "${challengeName}" بنتيجة ${score} من تطبيق متين لعلوم القرآن الكريم!\nرقم الاعتماد: ${finalCertId}`
+          `حصلت على شهادة إنجاز في "${challengeName}" بنتيجة ${score} من تطبيق متين لعلوم القرآن الكريم!\nرقم الاعتماد: ${finalCertId}`
         );
         setCopied(true);
         setTimeout(() => setCopied(false), 2500);
@@ -224,7 +224,7 @@ export const ChallengeCertificate: React.FC<ChallengeCertificateProps> = ({
               className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 text-white rounded-xl text-xs sm:text-sm font-black shadow-md shadow-amber-500/20 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
             >
               <Download className="w-4 h-4" />
-              <span>{isDownloading ? 'جاري التجهيز...' : 'تحميل الشهادة 📥'}</span>
+              <span>{isDownloading ? 'جاري التجهيز...' : 'تحميل الشهادة'}</span>
             </button>
 
             {/* زر الإغلاق إن وُجد */}

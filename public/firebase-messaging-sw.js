@@ -51,7 +51,7 @@ messaging.onBackgroundMessage((payload) => {
     }
   }
 
-  const notificationTitle = payload.data?.title || 'تطبيق متين 🔔';
+  const notificationTitle = payload.data?.title || 'تطبيق متين';
   const notificationTag = payload.data?.tag || 'mateen-notification';
   const notificationOptions = {
     body: payload.data?.body || 'لديك تنبيه جديد من تطبيق متين',

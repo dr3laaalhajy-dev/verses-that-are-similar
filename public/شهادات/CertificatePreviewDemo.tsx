@@ -64,7 +64,7 @@ export const CertificatePreviewDemo: React.FC = () => {
           <span>تطبيق متين لعلوم القرآن الكريم</span>
         </div>
         <h1 className="text-2xl sm:text-3xl font-black text-white">
-          لوحة تجربة شهادات إكمال التحديات 📜
+          لوحة تجربة شهادات إكمال التحديات
         </h1>
         <p className="text-slate-400 text-sm mt-1">
           اختر أحد التحديات لمعاينة الشهادة واختبار جودة الطباعة والتنزيل الفوري

@@ -284,7 +284,7 @@ public class AppUpdateManager {
                     tvVersionBadge.setText("إصدار جديد متوفر v" + updateInfo.getLatestAndroidVersionCode());
                 }
                 if (tvUpdateTitle != null) {
-                    tvUpdateTitle.setText("تحديث جديد متاح 🚀");
+                    tvUpdateTitle.setText("تحديث جديد متاح");
                 }
                 if (tvUpdateNotes != null) {
                     tvUpdateNotes.setText(updateInfo.getUpdateNotes());
