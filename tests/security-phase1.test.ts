@@ -43,7 +43,12 @@ class Query {
     this.filters.push((r) => typeof r[c] === 'string' && r[c].toLowerCase() === plain);
     return this;
   }
-  or() { this.filters.push(() => false); return this; }
+  /** and(a.eq.1,b.eq.2),and(...), as the friendship is asked for; any other shape finds nothing. */
+  or(expr = '') {
+    const groups = [...String(expr).matchAll(/and\(([^)]*)\)/g)].map((m) => m[1].split(',').map((c) => c.split('.')));
+    this.filters.push((r: Row) => groups.some((g) => g.every(([c, op, v]) => op === 'eq' && String(r[c]) === v)));
+    return this;
+  }
   order() { return this; }
   limit(n: number) { this.max = n; return this; }
   update(d: any) { this.op = 'update'; this.payload = d; return this; }
@@ -632,6 +637,25 @@ describe('9) a private room opens with the password or a real invite, never with
     assert.equal((await accept(GUEST, { password: 'x7x7' })).statusCode, 403, 'no self-pardon in the name of the host');
     await invite(HOST);
     assert.equal((await accept(GUEST)).statusCode, 200);
+  });
+  test('the card of the chat (viaInvite): a friend needs the recorded invite too; without it the rules are as before', async () => {
+    db.rows('friendships').push({ id: 1, user_id: HOST, friend_id: GUEST, status: 'ACCEPTED' });
+    const card = (as: number | undefined) => accept(as, { viaInvite: true });
+    assert.equal((await card(GUEST)).statusCode, 403);
+    await invite(undefined);
+    assert.equal((await card(GUEST)).statusCode, 403, 'an invite without the token of the host is not recorded');
+    await invite(HOST);
+    assert.equal((await card(undefined)).statusCode, 403, 'the guest id without a token');
+    assert.equal((await card(GUEST)).statusCode, 200);
+    room().playersProgress.__invited = {};
+    assert.equal((await card(GUEST)).statusCode, 200, 'in the room already: comes back');
+    delete room().playersProgress[GUEST];
+    assert.equal((await accept(GUEST)).statusCode, 200, 'a friend, not from the card: unchanged');
+  });
+  test('viaInvite opens nothing by itself, and a public room does not ask for it', async () => {
+    assert.equal((await accept(GUEST, { viaInvite: true })).statusCode, 403);
+    room().isPrivate = false;
+    assert.equal((await accept(GUEST, { viaInvite: true })).statusCode, 200);
   });
   test('a public room is unchanged: no invite and no password needed', async () => {
     room().isPrivate = false;

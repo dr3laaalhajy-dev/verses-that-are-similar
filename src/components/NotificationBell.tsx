@@ -419,7 +419,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
       }
 
       // Mushaf route
-      if (target.includes('/mushaf') || target.includes('page=')) {
+      if (target.includes('/mushaf') || (target.includes('page=') && !target.startsWith('/settings'))) {
         try {
           const urlObj = new URL(target, window.location.origin);
           const pageParam = urlObj.searchParams.get('page');

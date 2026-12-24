@@ -1,8 +1,7 @@
 /**
  * Admin replies to reports (players and questions) + player "بلاغاتي" screen.
  * Offline unit & SSR tests covering:
- *  - Admin POST ?action=reports / question-reports with a reply: templates only for players,
- *    a template or free text for questions; before and after SQL 19 and 23
+ *  - Admin POST ?action=reports / question-reports with a reply: a template or free text; before and after SQL 19 and 23
  *  - Notification delivery to reporter on admin reply
  *  - Player GET ?action=friends&action=my-reports (session required, own reports only, zero admin leaks)
  *  - mark-reports-seen: the session player's own reports only
@@ -249,10 +248,11 @@ describe('Admin report replies + My Reports API', () => {
     });
   }
 
-  test('player report: free text, an unknown template or no status is refused, and nothing is saved', async () => {
+  test('player report: an empty text, an unknown template or no status is refused, and nothing is saved', async () => {
     for (const body of [
-      { status: 'reviewed', replyText: 'نص حر' },
-      { status: 'reviewed', replyTemplate: 'reviewed', replyText: 'نص حر' },
+      { status: 'reviewed', replyText: ' \n ' },
+      { status: 'reviewed', replyText: 'ا'.repeat(501) },
+      { status: 'reviewed', replyTemplate: 'fixed', replyText: 'نص' },
       { status: 'reviewed', adminReply: 'نص حر' },
       { status: 'reviewed', replyTemplate: 'fixed' },
       { status: 'new', replyTemplate: 'reviewed' },
@@ -351,64 +351,96 @@ describe('Admin report replies + My Reports API', () => {
     });
     assert.equal(r.statusCode, 400);
   });
+
+  test('player report: what is in the box closes it and reaches the reporter, a ready message or my own words', async () => {
+    const [found, none] = REPLY_TEMPLATES.player;
+    assert.deepEqual([found.text, none.text], ['شكراً لك، راجعنا بلاغك واتخذنا الإجراء المناسب.', 'شكراً لك، راجعنا بلاغك ولم نجد ما يستدعي إجراءً حالياً.']);
+    const id = '44444444-4444-4444-8444-444444444444';
+    for (const [body, text, template] of [
+      [{ replyText: found.text, replyTemplate: 'reviewed' }, found.text, 'reviewed'],
+      [{ replyText: none.text, replyTemplate: 'no_action' }, none.text, 'no_action'],
+      [{ replyText: ' وجدنا مخالفة\u0000 ونبّهنا اللاعب ' }, 'وجدنا مخالفة ونبّهنا اللاعب', null],
+      [{ replyText: `${found.text} وشكراً`, replyTemplate: 'reviewed' }, `${found.text} وشكراً`, null],
+    ] as const) {
+      db.tables.player_reports = [{ id, reporter_id: 1, reported_id: 2, reason: 'other', note: null, status: 'new', created_at: '2026-12-20T10:00:00Z', reviewed_at: null }];
+      db.tables.notifications = [];
+      const r = await reply('reports', { reportId: id, status: 'reviewed', ...body });
+      assert.deepEqual([r.statusCode, r.body.status, r.body.adminReply], [200, 'reviewed', text]);
+      const [saved] = db.rows('player_reports');
+      assert.deepEqual([saved.status, saved.admin_reply, saved.reply_template], ['reviewed', text, template]);
+      assert.deepEqual(db.rows('notifications').map((n) => [n.receiver_id, n.body]), [['1', text]]);
+    }
+  });
 });
 
 describe('Admin ReportCard & Player MyReportsList UI', () => {
-  test('ReportCard: templates only (read-only box) and the saved reply; a question card can be edited', async () => {
-    const { ReportCard } = await import('../src/components/Admin/ReportsPanel.tsx');
-    const { QuestionReportCard } = await import('../src/components/Admin/QuestionReportsPanel.tsx');
+  const pendingReport: any = {
+    id: 'r1',
+    reportNumber: 4,
+    reason: 'cheating',
+    note: 'نوت',
+    status: 'new',
+    createdAt: '2026-12-14T10:00:00Z',
+    reviewedAt: null,
+    reporter: { id: 1, name: 'Alice', username: 'alice' },
+    reported: { id: 2, name: 'Bob', username: 'bob', isBlocked: false },
+  };
 
-    const pendingReport: any = {
-      id: 'r1',
-      reportNumber: 4,
-      reason: 'cheating',
-      note: 'نوت',
-      status: 'new',
-      createdAt: '2026-12-14T10:00:00Z',
-      reviewedAt: null,
-      reporter: { id: 1, name: 'Alice', username: 'alice' },
-      reported: { id: 2, name: 'Bob', username: 'bob', isBlocked: false },
-    };
-    const editorHtml = renderToStaticMarkup(
-      React.createElement(ReportCard, {
-        report: pendingReport,
-        canManageUsers: true,
-        busy: false,
-        onStatus: () => {},
-        onBlock: () => {},
-        onReply: () => {},
-      })
-    );
-    assert.match(editorHtml, /data-report-reply-editor/);
-    assert.match(editorHtml, /data-report-reply-input/);
-    assert.match(editorHtml, /<textarea[^>]*readOnly/i);
-    for (const t of REPLY_TEMPLATES.player) assert.match(editorHtml, new RegExp(`data-report-template="${t.id}"`));
-    const questionHtml = renderToStaticMarkup(
+  test('a question card writes the reply, or edits the saved one', async () => {
+    const { QuestionReportCard } = await import('../src/components/Admin/QuestionReportsPanel.tsx');
+    const card = (extra: any) => renderToStaticMarkup(
       React.createElement(QuestionReportCard, {
-        report: { id: 'q1', source: 'challenges', questionId: '7', questionText: 'نص', place: '', question: null, reason: 'spelling', note: null, status: 'new', createdAt: '2026-12-14T10:00:00Z', reviewedAt: null, reporter: null },
+        report: { id: 'q1', source: 'challenges', questionId: '7', questionText: 'نص', place: '', question: null, reason: 'spelling', note: null, status: 'new', createdAt: '2026-12-14T10:00:00Z', reviewedAt: null, reporter: null, ...extra },
         busy: false,
         onStatus: () => {},
         onReply: () => {},
         onOpenQuestion: () => {},
       })
     );
-    assert.doesNotMatch(questionHtml, /<textarea[^>]*readOnly/i);
-    for (const t of REPLY_TEMPLATES.question) assert.match(questionHtml, new RegExp(`data-report-template="${t.id}"`));
-    assert.match(editorHtml, /إرسال الرد/);
+    const html = card({});
+    assert.match(html, /<textarea/);
+    assert.doesNotMatch(html, /<textarea[^>]*readOnly/i);
+    for (const t of REPLY_TEMPLATES.question) assert.match(html, new RegExp(`data-report-template="${t.id}"`));
+    assert.match(html, /إرسال الرد/);
+    assert.match(card({ status: 'reviewed', adminReply: 'رد' }), /تعديل الرد/);
+  });
 
-    const repliedHtml = renderToStaticMarkup(
-      React.createElement(ReportCard, {
-        report: { ...pendingReport, status: 'reviewed', adminReply: 'لم نرى أي مخالفة', adminRepliedAt: '2026-12-14T12:00:00Z' },
-        canManageUsers: false,
-        busy: false,
-        onStatus: () => {},
-        onBlock: () => {},
-        onReply: () => {},
-      })
+  test('ReportCard: the box with its two messages, "reviewed" and the block apart; a closed one keeps only the block', async () => {
+    const { ReportCard } = await import('../src/components/Admin/ReportsPanel.tsx');
+    const card = (extra: any = {}, props: any = {}) => renderToStaticMarkup(
+      React.createElement(ReportCard, { report: { ...pendingReport, ...extra }, canManageUsers: true, busy: false, onReply: () => {}, onBlock: () => {}, ...props })
     );
-    assert.match(repliedHtml, /data-report-saved-reply/);
-    assert.match(repliedHtml, /لم نرى أي مخالفة/);
-    assert.match(repliedHtml, /تعديل الرد/);
+    const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
+    const box = ['وُجدت مخالفة', 'لم توجد مخالفة', 'تمت المراجعة'];
+    assert.deepEqual(buttons(card()), [...box, 'حظر اللاعب']);
+    assert.deepEqual(buttons(card({ message: { body: 'نص', sentAt: null } })), [...box, 'حظر اللاعب'], 'the same for a message');
+    assert.match(card(), /<textarea/);
+    assert.doesNotMatch(card(), /<textarea[^>]*readOnly/i);
+    assert.match(card(), /<button[^>]*disabled=""[^>]*data-report-action="reviewed"/, 'nothing to send yet');
+    assert.deepEqual(buttons(card({}, { canManageUsers: false })), box);
+    assert.deepEqual(buttons(card({ reported: { ...pendingReport.reported, isBlocked: true } })), box);
+    assert.deepEqual(buttons(card({}, { canHandle: false, canManageUsers: false })), []);
+
+    const old = card({ status: 'dismissed', adminReply: 'لم نرى أي مخالفة', adminRepliedAt: '2026-12-14T12:00:00Z' });
+    assert.deepEqual(buttons(old), ['حظر اللاعب']);
+    assert.match(old, /data-report-saved-reply/);
+    assert.ok(old.includes('لم نرى أي مخالفة') && old.includes('تم التجاهل') && !old.includes('<textarea'));
+    assert.doesNotMatch(card({ status: 'reviewed' }), /data-report-saved-reply/);
+  });
+
+  test('the panel: two sections, opened by what the report is about; the block is apart', async () => {
+    const { default: ReportsPanel, sectionOf } = await import('../src/components/Admin/ReportsPanel.tsx');
+    assert.equal(sectionOf({}), 'players');
+    assert.equal(sectionOf({ message: { body: null, sentAt: null } }), 'messages', 'also after its copy was deleted');
+    const { chatStore } = await import('../src/lib/chatStore.ts');
+    const panel = () => renderToStaticMarkup(React.createElement(ReportsPanel, { token: 't', canManageUsers: true, askConfirm: () => {} }));
+    assert.ok(!panel().includes('data-chat-warnings'), 'not before the chat is shown');
+    chatStore.allow(true);
+    const html = panel();
+    chatStore.allow(false);
+    for (const s of ['بلاغات اللاعبين', 'بلاغات الرسائل', 'data-chat-warnings']) assert.ok(html.includes(s), s);
+    const block = read('src/components/Admin/ReportsPanel.tsx').split('const block =')[1].split('const numberedReports')[0];
+    assert.doesNotMatch(block, /close\(|action=reports/, 'a block closes nothing and sends no reply');
   });
 
   test('MyReportsList renders empty state, pending state, and admin reply cleanly', async () => {

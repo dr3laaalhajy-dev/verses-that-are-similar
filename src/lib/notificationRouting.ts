@@ -9,6 +9,7 @@ import {
 } from './userPreferences';
 import { isAdminGrantNotificationText } from './adminInviteMessage';
 import { LOST_STREAKS_TARGET_URL, LOST_STREAKS_TITLE, STREAK_GIFT_TARGET_URL, STREAK_GIFT_TITLE } from '../../api/_lib/streakGift';
+import { SUPPORT_ADMIN_URL, SUPPORT_BACK_TITLE, SUPPORT_REQUEST_TITLE } from '../../api/_lib/supportText';
 
 export interface NotificationItem {
   id: string;
@@ -79,6 +80,7 @@ export const getNotificationTargetRoute = (item: NotificationItem): string | nul
 
   if (titleText === STREAK_GIFT_TITLE) return STREAK_GIFT_TARGET_URL;
   if (titleText === LOST_STREAKS_TITLE) return LOST_STREAKS_TARGET_URL;
+  if (titleText === SUPPORT_REQUEST_TITLE || titleText === SUPPORT_BACK_TITLE) return SUPPORT_ADMIN_URL;
   if (fullContent.includes('أذكار الصباح') || fullContent.includes('اذكار الصباح') || (fullContent.includes('صباح') && fullContent.includes('أذكار'))) {
     return '/library/adhkar/morning';
   }

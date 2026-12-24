@@ -1,0 +1,95 @@
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { Reply, SendHorizontal, X } from 'lucide-react';
+import { CHAT_BODY_MAX, chatStore, type ChatQuote } from '../../lib/chatStore';
+import { shortText } from '../../lib/chatChallenge';
+
+const MAX_HEIGHT = 132;
+/** Shown when the end is near. */
+const COUNT_FROM = CHAT_BODY_MAX - 100;
+
+/** A phone's keyboard has its own send button beside it: there Enter starts a new line. */
+const isTouch = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true;
+
+/** Give it key={friendId}: each conversation has its own draft. */
+export const Composer: React.FC<{
+  friendId: number; name: string; onSent: () => void;
+  /** The message being answered. */
+  reply: ChatQuote | null; onCancelReply: () => void;
+  onTyping: () => void;
+}> = ({ friendId, name, onSent, reply, onCancelReply, onTyping }) => {
+  const [text, setText] = useState(() => chatStore.getDraft(friendId));
+  const field = useRef<HTMLTextAreaElement>(null);
+  const length = [...text.trim()].length;
+  const tooLong = length > CHAT_BODY_MAX;
+
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`;
+  }, [text]);
+  // With a mouse the cursor is ready. On a phone the keyboard would jump over the messages.
+  useLayoutEffect(() => { if (!isTouch()) field.current?.focus({ preventScroll: true }); }, []);
+
+  // Chosen by the player just now: the keyboard is what they want next
+  useLayoutEffect(() => { if (reply) field.current?.focus({ preventScroll: true }); }, [reply]);
+
+  const change = (value: string) => { setText(value); chatStore.setDraft(friendId, value); if (value.trim()) onTyping(); };
+  const send = () => {
+    if (length === 0 || tooLong) return;
+    void chatStore.send(friendId, text, reply ?? undefined);
+    setText('');
+    onSent();
+  };
+
+  return (
+    <form
+      onSubmit={(e) => { e.preventDefault(); send(); }}
+      className="shrink-0 px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15"
+    >
+      {length > COUNT_FROM && (
+        <p role="status" className={`mb-1.5 px-1 text-[11px] font-bold ${tooLong ? 'text-[#b91c1c] dark:text-rose-300' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>
+          {tooLong ? `الرسالة أطول من المسموح بـ ${length - CHAT_BODY_MAX} حرف` : `بقي ${CHAT_BODY_MAX - length} حرف`}
+        </p>
+      )}
+      {reply && (
+        <div data-chat-reply className="mb-2 pr-2.5 flex items-center gap-2 rounded-[12px] bg-[#f5f1e6] dark:bg-obsidian-850 border-r-[3px] border-[#065f46] dark:border-holyEmerald-400">
+          <Reply className="w-4 h-4 shrink-0 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" />
+          <span className="flex-1 min-w-0 py-1.5">
+            <span className="block text-[11px] font-bold text-[#065f46] dark:text-holyEmerald-300">الرد على {reply.mine ? 'رسالتك' : name}</span>
+            <span dir="auto" className="block truncate text-right text-xs text-[#57534e] dark:text-regalGold-300/80">{shortText(reply.body)}</span>
+          </span>
+          <button type="button" onClick={onCancelReply} aria-label="إلغاء الرد" className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center cursor-pointer"><X className="w-4 h-4" aria-hidden="true" /></button>
+        </div>
+      )}
+      <div className="flex items-end gap-2">
+        <textarea
+          ref={field}
+          rows={1}
+          dir={text ? 'auto' : 'rtl'}
+          value={text}
+          onChange={(e) => change(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || isTouch()) return;
+            e.preventDefault();
+            send();
+          }}
+          placeholder="اكتب رسالة..."
+          aria-label={`رسالة إلى ${name}`}
+          className="scrollbar-none flex-1 min-w-0 min-h-11 px-3.5 py-2.5 resize-none rounded-[16px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-sm leading-relaxed text-right text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#a8a29e] focus:outline-none focus:border-[#065f46] dark:focus:border-holyEmerald-400 focus:ring-2 focus:ring-[#064e3b]/10"
+        />
+        <button
+          type="submit"
+          disabled={length === 0 || tooLong}
+          aria-label="إرسال"
+          // The field keeps the focus: on a phone the keyboard stays open
+          onPointerDown={(e) => e.preventDefault()}
+          onMouseDown={(e) => e.preventDefault()}
+          className="w-11 h-11 shrink-0 rounded-full bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white flex items-center justify-center transition active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-default"
+        >
+          <SendHorizontal className="w-5 h-5 rotate-180" aria-hidden="true" />
+        </button>
+      </div>
+    </form>
+  );
+};

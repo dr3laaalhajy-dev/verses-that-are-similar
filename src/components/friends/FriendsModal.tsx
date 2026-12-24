@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Users, Search, UserPlus, UserCheck, X, Check, Copy,   Trophy, Star, Clock, AlertCircle, Loader2, CheckCircle2, UserX, EyeOff
+  Users, Search, UserPlus, UserCheck, X, Check, Copy,   Trophy, Star, Clock, AlertCircle, Loader2, CheckCircle2, UserX, EyeOff, MessageCircle
 } from 'lucide-react';
 import { StreakFlame } from '../StreakFlame';
 import { useApp, toast } from '../../contexts/AppContext';
@@ -9,6 +9,8 @@ import { withoutBlocked } from '../../lib/playerBlocks';
 import { shouldBroadcastPresence } from '../../lib/userPreferences';
 import { friendsRealtimeService } from '../../services/friendsRealtimeService';
 import { PlayerAvatar } from '../common/PlayerAvatar';
+import { chatStore, unreadTotal, useChat } from '../../lib/chatStore';
+import { countLabel } from '../chat/chatFormat';
 
 export interface FriendsModalProps {
   isOpen: boolean;
@@ -33,6 +35,8 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   isInRoomLobby = false
 }) => {
   const app = useApp();
+  const chat = useChat();
+  const unreadMessages = unreadTotal(chat);
   const canSeePresence = shouldBroadcastPresence(app?.librarySettings);
   const [activeTab, setActiveTab] = useState<'friends' | 'requests' | 'search'>('friends');
   const [searchQuery, setSearchQuery] = useState('');
@@ -382,6 +386,21 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                   </span>
                 )}
               </button>
+
+              {chat.visible && (
+                <button
+                  type="button"
+                  onClick={chatStore.openList}
+                  className="relative flex-1 py-2.5 text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-[#78716c] dark:text-regalGold-300/70 hover:text-[#1c1917] dark:hover:text-regalGold-100 border-b-2 border-transparent"
+                >
+                  <span>المحادثات</span>
+                  {unreadMessages > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-[#fee2e2] text-[#b91c1c] dark:bg-rose-500/20 dark:text-rose-300 tabular-nums">
+                      {countLabel(unreadMessages)}
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
           </div>
 
@@ -564,6 +583,17 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                                 }`}
                               >
                                 {!canSeePresence ? 'التواجد مخفي' : isOnline ? 'دعوة للتحدي' : 'غير متصل'}
+                              </button>
+                            )}
+                            {chat.visible && (
+                              <button
+                                type="button"
+                                onClick={() => chatStore.openThread(friend)}
+                                aria-label={`مراسلة ${friend.name}`}
+                                title="مراسلة"
+                                className="w-9 h-9 shrink-0 rounded-[10px] bg-[#d1fae5] hover:brightness-95 text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 flex items-center justify-center transition cursor-pointer active:scale-95"
+                              >
+                                <MessageCircle className="w-4 h-4" aria-hidden="true" />
                               </button>
                             )}
                             <button

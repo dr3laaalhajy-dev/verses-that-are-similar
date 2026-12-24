@@ -62,6 +62,8 @@ import { AdminAccessScreen, type AdminSignIn } from './AdminAccessScreen';
 import BlockedPlayersPage from './BlockedPlayersPage';
 import MyReportsPage from './MyReportsPage';
 import { fetchMyReports } from '../../lib/playerBlocks';
+import { supportStore, useSupport } from '../../lib/supportStore';
+import { adminPageAsked, adminPageOpened, onAdminPageAsked } from '../../lib/adminSection';
 import { FontSettingsPage } from './FontSettingsPage';
 import { adminRowSubtitle, canUseSavedAdminToken, readTokenClaims } from '../../lib/adminAccess';
 import {
@@ -623,12 +625,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const hasAdminSession = adminStatus?.admin === true;
   const [pendingAdminPage, setPendingAdminPage] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    return new URLSearchParams(window.location.search).get('page') === 'admin';
+    return adminPageAsked() || new URLSearchParams(window.location.search).get('page') === 'admin';
   });
   useEffect(() => {
     app.refreshPlayerAdminStatus?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const support = useSupport();
+  useEffect(() => supportStore.look(), [app?.playerId]);
   // The dot on "بلاغاتي": read once when the settings open; opening the page clears it.
   const [unreadReportReply, setUnreadReportReply] = useState(false);
   useEffect(() => {
@@ -656,13 +660,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         openPage('myReports');
       }
     };
+    // A notification for the admins pressed while the settings are already open
+    const stopListening = onAdminPageAsked(() => setPendingAdminPage(true));
     window.addEventListener('matin:open-settings-page', onOpenSettingsPage);
-    return () => window.removeEventListener('matin:open-settings-page', onOpenSettingsPage);
+    return () => {
+      window.removeEventListener('matin:open-settings-page', onOpenSettingsPage);
+      stopListening();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     if (pendingAdminPage && hasAdminSession) {
       setPendingAdminPage(false);
+      adminPageOpened();
       if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('page') === 'admin') {
         router.replace('/settings');
       }
@@ -791,6 +801,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   : SETTINGS_IPHONE_PUSH_HINT)
             }
             unreadReportReply={unreadReportReply}
+            showSupportRow={support.visible}
+            unreadSupport={support.ticket?.status === 'active' && support.ticket.unread}
+            onOpenSupport={() => supportStore.open()}
             showAdminRow={hasAdminSession}
             adminRowSub={adminRowSubtitle(adminStatus)}
             installSub={installRowSub}

@@ -144,6 +144,8 @@ import { deleteTwoOptions, deleteTwoTargets, mergeRoomRow, roomQuestionList, roo
 import { shuffled as shuffleList } from '../lib/shuffle';
 import { choiceAnswer, progressScoreField, serverAnswerVerdict, surahAnswer, verdictCorrection } from '../lib/roomAnswer';
 import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
+import { chatStore } from '../lib/chatStore';
+import { supportStore } from '../lib/supportStore';
 import { fetchPlayerAvatarId } from '../lib/playerAvatar';
 import { isRoomId, saveRoomCodeFromLocation, takePendingRoomCode } from '../lib/roomLink';
 import { isValidAvatarId } from '../../api/_lib/avatars';
@@ -535,6 +537,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
         hideGroupChallengeRef.current = newSettings.hideGroupChallenge;
         setSystemSettings(newSettings);
+        // Not kept on the device: when the settings cannot be read, both stay hidden and ask for nothing
+        chatStore.allow(data.chatVisible === true);
+        supportStore.allow(data.supportVisible === true);
         try {
           localStorage.setItem('cached_system_settings', JSON.stringify(newSettings));
         } catch { }
@@ -2869,7 +2874,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // 2b. Friends modal route (/friends, /friends?tab=requests) and streak reminder route
       if (path === '/friends' || path?.startsWith('/friends/')) {
         setIsMushafFullscreen(false);
-        setIsFriendsModalOpen(true);
+        const chatWith = Number(params.get('chat'));
+        if (chatWith > 0) {
+          chatStore.openFromLink(chatWith);
+          // The address of the page under the chat again: Back closes the chat, and does not open it once more
+          let shown = 'home';
+          try { shown = sessionStorage.getItem('current_app_view') || 'home'; } catch (e) { }
+          window.history.replaceState({ view: shown }, '', shown === 'home' ? '/' : `/${shown}`);
+        } else setIsFriendsModalOpen(true);
         return;
       }
 
@@ -3391,7 +3403,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // byCode: roomId is a join code (from an invite link), not a room id. The server looks a room
   // up by id whenever roomId is sent, so a code is sent alone.
-  const handleJoinV1 = async (roomId: string, password?: string, opts?: { byCode?: boolean }) => {
+  const handleJoinV1 = async (roomId: string, password?: string, opts?: { byCode?: boolean; viaInvite?: boolean }) => {
     if (hideGroupChallengeRef.current || systemSettings.hideGroupChallenge) {
       toast.error('التحدي الجماعي غير متاح حالياً');
       return;
@@ -3416,7 +3428,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           action: 'join',
           ...(opts?.byCode ? { code: roomId } : { roomId, code: roomId }),
           player2Id: playerUsername || playerName,
-          password: password ? password.trim() : undefined
+          password: password ? password.trim() : undefined,
+          ...(opts?.viaInvite ? { viaInvite: true } : {})
         })
       });
       const data = await res.json();

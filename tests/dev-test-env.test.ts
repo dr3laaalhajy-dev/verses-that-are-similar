@@ -26,6 +26,7 @@ function good(over: Record<string, string> = {}) {
     SUPABASE_SERVICE_ROLE_KEY: fakeJwt({ iss: 'supabase', ref: TEST_REF, role: 'service_role' }),
     JWT_SECRET: 'a-long-random-local-test-secret-0123456789',
     REQUIRE_PLAYER_TOKEN: '',
+    CHAT_ENCRYPTION_KEY: 'ab'.repeat(32),
     ...over,
   };
 }
@@ -43,6 +44,15 @@ describe('accepts a test project', () => {
     const r = checkTestEnv(good({ VITE_SUPABASE_ANON_KEY: 'sb_publishable_testvalue', SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_testvalue' }));
     assert.equal(r.ok, true);
     assert.equal(r.warnings.length, 2);
+  });
+  test('the chat key: missing is a warning, malformed or the production one is refused, and it is never shown', () => {
+    assert.match(checkTestEnv(good({ CHAT_ENCRYPTION_KEY: '' })).warnings.join(), /CHAT_ENCRYPTION_KEY/);
+    assert.equal(checkTestEnv(good({ CHAT_ENCRYPTION_KEY: '' })).ok, true);
+    for (const [value, opts] of [['cd'.repeat(31), {}], ['ab'.repeat(32), { productionValues: ['ab'.repeat(32)] }]] as const) {
+      const errors = errorsOf(good({ CHAT_ENCRYPTION_KEY: value }), opts);
+      assert.match(errors, /CHAT_ENCRYPTION_KEY/);
+      assert.ok(!errors.includes(value));
+    }
   });
   test('JWT_SECRET empty is only a warning', () => {
     const r = checkTestEnv(good({ JWT_SECRET: '' }));

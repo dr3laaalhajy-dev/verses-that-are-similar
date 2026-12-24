@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, UserPlus, UserCheck, Award, BookOpen, Trophy,
-  Star, Copy, Check, Shield, UserRound, UserMinus, Loader2, CheckCircle2, Lock, Flag, Ban, Clock
+  Star, Copy, Check, Shield, UserRound, UserMinus, Loader2, CheckCircle2, Lock, Flag, Ban, Clock, MessageCircle
 } from 'lucide-react';
 import { StreakFlame } from '../StreakFlame';
 import { CertificateModal } from '../CertificateModal';
@@ -16,6 +16,7 @@ import { useApp, toast } from '../../contexts/AppContext';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { BlockSheet, ReportSheet } from './PlayerSafetySheets';
 import { appConfirm } from '../../lib/appDialog';
+import { chatStore, useChat } from '../../lib/chatStore';
 
 export interface PublicProfileModalProps {
   isOpen: boolean;
@@ -51,6 +52,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   // Report and block (other players only): which sheet is open over the card.
   const [safetySheet, setSafetySheet] = useState<'report' | 'block' | null>(null);
   const app = useApp();
+  const canChat = useChat().visible;
   const blockedPlayers: BlockedPlayer[] = app?.blockedPlayers || [];
   useEffect(() => { if (!isOpen) setSafetySheet(null); }, [isOpen]);
 
@@ -808,6 +810,16 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                         <UserCheck className="w-4 h-4" />
                         <span>أنتم أصدقاء</span>
                       </div>
+                      {canChat && (
+                        <button
+                          type="button"
+                          onClick={() => chatStore.openThread(player)}
+                          className="flex-1 py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[12px] text-xs font-bold transition-colors active:scale-[0.98] flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                          <span>مراسلة</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={handleRemoveFriend}

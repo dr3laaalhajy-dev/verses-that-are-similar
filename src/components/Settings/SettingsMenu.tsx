@@ -18,6 +18,7 @@ import {
   FileText,
   Flag,
     Frame,
+  Headset,
   Lock,
   LogOut,
   Moon,
@@ -470,6 +471,10 @@ export interface SettingsMenuProps {
   onToggleFriendNotifications?: () => void;
   /** A reply to one of the player's reports was not read yet. */
   unreadReportReply?: boolean;
+  /** "تواصل مع الإدارة": only while the service is open. */
+  showSupportRow?: boolean;
+  unreadSupport?: boolean;
+  onOpenSupport?: () => void;
   showAdminRow: boolean;
   /** Under "لوحة الإدارة": enter with the PIN, or activate first. */
   adminRowSub?: string;
@@ -616,6 +621,12 @@ export function SettingsMenu(p: SettingsMenuProps) {
           <SettingsRow id="whatsNew" icon={<Megaphone className={ICON} />} bg="#d1fae5" color="#065f46"
             text="التحديثات الجديدة" sub={p.whatsNewSub || 'تعرف على أبرز الإضافات والتحسينات'}
             onClick={p.onOpenWhatsNew ?? (() => {})} arrow={false} />
+        )}
+        {p.showSupportRow && (
+          <SettingsRow id="support" icon={<Headset className={ICON} />} bg="#d1fae5" color="#065f46"
+            text="تواصل مع الإدارة" sub="اكتب مشكلتك ليرد عليك أحد المشرفين"
+            dotLabel={p.unreadSupport ? 'رد جديد من الإدارة' : undefined}
+            onClick={p.onOpenSupport ?? (() => {})} />
         )}
         {p.showAdminRow && (
           <SettingsRow id="admin" icon={<ShieldCheck className={ICON} />} bg="#d1fae5" color="#065f46"

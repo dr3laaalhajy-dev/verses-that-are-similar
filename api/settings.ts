@@ -8,6 +8,7 @@ import appRatingHandler from './_lib/appRatingHandler.js'
 import whatsNewHandler from './_lib/whatsNewHandler.js'
 import gameSoundHandler from './_lib/gameSound.js'
 import { readHideCity, writeHideCity } from './_lib/cityVisibility.js'
+import { readChatSwitches } from './_lib/chatSwitches.js'
 import { readHideGroupChallenge, writeHideGroupChallenge } from './_lib/groupChallengeVisibility.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -40,13 +41,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Public GET: Anyone (players / visitors) can fetch system settings
   if (req.method === 'GET') {
     try {
-      const [{ data: setting }, hideCity] = await Promise.all([
+      const [{ data: setting }, hideCity, chatSwitches] = await Promise.all([
         supabaseAdmin
           .from('system_settings')
           .select('*')
           .eq('id', 1)
           .maybeSingle(),
-        readHideCity()
+        readHideCity(),
+        readChatSwitches()
       ])
 
       const hideGroupChallenge = await readHideGroupChallenge(supabaseAdmin, setting)
@@ -58,6 +60,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         hideIslamicVideos: setting?.hideIslamicVideos ?? setting?.hide_islamic_videos ?? false,
         hideCity,
         hideGroupChallenge,
+        ...chatSwitches,
         updatedAt: setting?.updatedAt ?? setting?.updated_at ?? null
       })
     } catch (error: any) {

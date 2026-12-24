@@ -181,6 +181,21 @@ describe('the players: only what is ticked', () => {
     give({ users: ['block'] });
     assert.equal((await asHelper('POST', 'users', { id: 5, subAction: 'toggle-block', isBlocked: true })).statusCode, 200);
   });
+  test('nobody blocks the founder\'s player account or their own; a block that is there can be lifted', async () => {
+    give(null);
+    const block = (as: number, role: string, id: number, isBlocked = true) => callAdmin('POST', 'users', tok(as, role), { id, subAction: 'toggle-block', isBlocked });
+    const blocked = () => db.rows('players').filter((p) => p.isBlocked).map((p) => p.id);
+    for (const [as, role, id] of [[10, 'FOUNDER', 1], [20, 'CO_FOUNDER', 1], [20, 'CO_FOUNDER', 2]] as const) {
+      const r = await block(as, role, id);
+      assert.equal(r.statusCode, 403);
+      assert.match(r.body.message, /لا يمكن/);
+    }
+    assert.deepEqual(blocked(), []);
+    assert.equal((await block(10, 'FOUNDER', 2)).statusCode, 200, 'the founder can block a helper');
+    db.rows('players').find((p) => p.id === 1)!.isBlocked = true;
+    assert.equal((await block(20, 'CO_FOUNDER', 1, false)).statusCode, 200);
+    assert.deepEqual(blocked(), [2]);
+  });
   test('nobody deletes the founder\'s player account, and nothing of it is touched', async () => {
     give(null);
     db.rows('challenge_progress').push({ user_id: 1 });

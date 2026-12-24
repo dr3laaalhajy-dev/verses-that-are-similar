@@ -23,8 +23,8 @@ export const REPLY_TEMPLATES: Record<ReportKind, ReadonlyArray<ReplyTemplate>> =
     { id: 'in_review', label: 'قيد المراجعة', status: 'reviewed', text: 'شكراً لملاحظتك، سنراجع السؤال ونعدّله إن لزم.' },
   ],
   player: [
-    { id: 'reviewed', label: 'تمت المراجعة', status: 'reviewed', text: 'شكراً لك، راجعنا بلاغك واتخذنا الإجراء المناسب.' },
-    { id: 'no_action', label: 'لا إجراء', status: 'dismissed', text: 'شكراً لك، راجعنا بلاغك ولم نجد ما يستدعي إجراءً حالياً.' },
+    { id: 'reviewed', label: 'وُجدت مخالفة', status: 'reviewed', text: 'شكراً لك، راجعنا بلاغك واتخذنا الإجراء المناسب.' },
+    { id: 'no_action', label: 'لم توجد مخالفة', status: 'dismissed', text: 'شكراً لك، راجعنا بلاغك ولم نجد ما يستدعي إجراءً حالياً.' },
   ],
 };
 
@@ -50,18 +50,15 @@ export const isReplyRequest = (body: any): boolean =>
   ['replyTemplate', 'replyText', 'adminReply'].some((k) => body?.[k] !== undefined && body?.[k] !== null);
 
 /**
- * Checks { status, replyTemplate?, replyText? }. A report about a player takes a template only:
- * any free text is refused, never dropped silently. In a question report the text wins, and the
- * template is kept only when its text was not changed.
+ * Checks { status, replyTemplate?, replyText? }. The text wins, and the template is kept only when its
+ * text was not changed.
  */
 export function parseReply(kind: ReportKind, body: any): ParsedReply {
   const no = (message: string): ParsedReply => ({ ok: false, message });
   const status = body?.status;
   if (status !== 'reviewed' && status !== 'dismissed') return no('اختر حالة البلاغ');
-  // 'adminReply' is the free text the dashboard sent before the templates.
-  if (body.adminReply != null || (kind === 'player' && body.replyText != null)) {
-    return no('الرد على بلاغ عن لاعب يكون من القوالب فقط');
-  }
+  // 'adminReply' is what an old dashboard sent: refused, never dropped silently.
+  if (body.adminReply != null) return no('حدّث الصفحة ثم أرسل الرد من جديد');
   const template = body.replyTemplate == null ? null : REPLY_TEMPLATES[kind].find((t) => t.id === body.replyTemplate);
   if (template === undefined) return no('قالب الرد غير معروف');
   const text = body.replyText == null ? template?.text ?? null : cleanAdminReply(body.replyText);

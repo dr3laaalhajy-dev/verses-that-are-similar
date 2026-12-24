@@ -20,6 +20,8 @@ import IslamicRoomConfigModal from '../IslamicRoomConfigModal';
 import CertificateGenerator from '../CertificateGenerator';
 import { FriendsModal } from '../friends/FriendsModal';
 import { PublicProfileModal } from '../profile/PublicProfileModal';
+import { ChatWindow } from '../chat/ChatWindow';
+import { SupportWindow } from '../support/SupportWindow';
 import { RoomInviteModal } from '../friends/RoomInviteModal';
 import { GuideButton } from '../guide/GuideModal';
 import WhatsNewModal from '../WhatsNewModal';
@@ -951,6 +953,11 @@ export const GlobalOverlays: React.FC = () => {
           uniquePlayerId: app.uniquePlayerId
         }}
       />
+
+      {/* Chat between friends: over the friends window and the profile it opens from */}
+      <ChatWindow />
+      {/* The player and the admins */}
+      <SupportWindow />
 
       {/* 10. Real-time Central Room Invite Modal */}
       {!app.systemSettings?.hideGroupChallenge && (

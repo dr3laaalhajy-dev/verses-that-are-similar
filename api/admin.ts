@@ -1,3 +1,4 @@
+import { readWordWarnings, reportedMessage } from './_lib/chatSafety.js';
 import { compareAdminUsersList } from './_lib/ranking.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
@@ -51,9 +52,10 @@ import { handleAdminQuestionReports } from './_lib/questionReports.js';
 import { handleAdminStats } from './_lib/adminStats.js';
 import { handleAdminStatsDetails } from './_lib/adminStatsDetails.js';
 import { handleAdminStatsRoom, handleAdminStatsRooms } from './_lib/adminStatsRooms.js';
+import { handleAdminSupport } from './_lib/supportAdmin.js';
 import { handleAdminStreakRestore, handleAdminStreakView } from './_lib/adminStreak.js';
 import { handleLostStreaks } from './_lib/lostStreaks.js';
-import { BAD_CODE_HOURS, DEFAULT_CODE_HOURS, NOT_ALLOWED, PERMISSIONS_NEED_SQL, can, cleanPermissions, isCodeHours, isNoPermissionsColumn, withPermissions, type AdminPermissions } from './_lib/adminPermissions.js';
+import { BAD_CODE_HOURS, DEFAULT_CODE_HOURS, NOT_ALLOWED, PERMISSIONS_NEED_SQL, can, cleanPermissions, isCodeHours, isNoPermissionsColumn, withPermissions, withoutTickOnly, type AdminPermissions } from './_lib/adminPermissions.js';
 
 /** Every action of this endpoint (stage 6). Anything else answers 404. */
 export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
@@ -65,6 +67,8 @@ export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
   'me', 'users', 'testers', 'reports', 'question-reports', 'ratings', 'activity-log', 'stats', 'stats-details',
   // the founder, or a co-founder the founder gave 'room_details', with an admin token
   'stats-rooms', 'stats-room',
+  // the founder, or an admin the founder gave 'support'
+  'support',
 ]);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -138,7 +142,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const reading = req.method === 'GET' ? 'view' : 'handle';
   if ((action === 'reports' && !can(currentAdmin, 'reports', reading))
     || (action === 'question-reports' && !can(currentAdmin, 'question_reports', reading))
-    || (action === 'ratings' && !can(currentAdmin, 'ratings', reading))) {
+    || (action === 'ratings' && !can(currentAdmin, 'ratings', reading))
+    || (action === 'support' && !can(currentAdmin, 'support', reading))) {
     return res.status(403).json({ message: NOT_ALLOWED });
   }
 
@@ -166,6 +171,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return handleAdminQuestionReports(req, res, currentAdmin);
     case 'ratings':
       return handleRatings(req, res, currentAdmin);
+    case 'support':
+      return handleAdminSupport(req, res, currentAdmin);
     case 'stats':
       return handleAdminStats(req, res, currentAdmin);
     case 'stats-details':
@@ -462,10 +469,11 @@ async function handleGrantAdmin(
   if (caller.role !== 'FOUNDER' && role !== 'ADMIN') {
     return res.status(403).json({ message: 'يمكنك إضافة مشرفين فقط ولا يمكنك إضافة مساعد مؤسس' });
   }
-  // An admin added by a co-founder gets no more of the questions than the co-founder has.
+  // An admin added by a co-founder gets no more of the questions than the co-founder has, and never
+  // what only the founder's tick gives.
   const permissions = caller.role === 'FOUNDER'
     ? cleanPermissions(req.body?.permissions ?? null, role, role === 'CO_FOUNDER' && canManageUsers === true)
-    : cleanPermissions(caller.permissions ?? null, role, false);
+    : cleanPermissions(withoutTickOnly(caller.permissions), role, false);
   if (permissions === undefined) return res.status(400).json({ message: 'صلاحيات غير صالحة' });
   // How long the code lives is the founder's choice.
   const codeHours = caller.role === 'FOUNDER' ? req.body?.codeHours ?? DEFAULT_CODE_HOURS : DEFAULT_CODE_HOURS;
@@ -1132,6 +1140,15 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
     }
 
     if (subAction === 'toggle-block') {
+      // Never the founder's player account, by anyone, nor the admin's own: both would be locked out. Unblocking is always open.
+      if (isBlocked) {
+        if (currentAdmin.player_id != null && Number(currentAdmin.player_id) === Number(player.id)) {
+          return res.status(403).json({ message: 'لا يمكنك حظر حسابك' });
+        }
+        const { data: founders, error: foundersErr } = await supabaseAdmin.from('admins').select('id').eq('role', 'FOUNDER').eq('player_id', player.id).limit(1);
+        if (foundersErr) return res.status(500).json({ message: 'فشل تغيير حالة الحظر' });
+        if (founders?.length) return res.status(403).json({ message: 'لا يمكن حظر حساب المؤسس' });
+      }
       const { data: updated, error: blockErr } = await supabaseAdmin
         .from('players')
         .update({ isBlocked: Boolean(isBlocked), updatedAt: new Date().toISOString() })
@@ -1487,7 +1504,8 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
 // ---------------------------------------------------------------------------
 // Player reports (SQL 13). Any admin adminAuth accepts (FOUNDER, CO_FOUNDER, ADMIN).
 //   GET              newest first (200 at most) and the number of 'new' reports
-//   POST {reportId, status: 'reviewed' | 'dismissed', replyTemplate?}  (never free text)
+//   GET &view=chat-warnings[&playerId]  the warnings of the chat's word filter: counts, or one player's
+//   POST {reportId, status: 'reviewed' | 'dismissed', replyTemplate?, replyText?}
 // Blocking the reported player is the users action (isBlocked), with its own rules.
 // ---------------------------------------------------------------------------
 export const REPORTS_LIMIT = 200;
@@ -1495,6 +1513,19 @@ const REPORT_REVIEW_STATUSES = ['reviewed', 'dismissed'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function handleReports(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
+  // Private messages: only for the roles that have this section in the dashboard, not a plain ADMIN.
+  const seesMessages = currentAdmin.role === 'FOUNDER' || currentAdmin.role === 'CO_FOUNDER';
+  if (req.method === 'GET' && req.query.view === 'chat-warnings') {
+    if (!seesMessages) return res.status(403).json({ message: NOT_ALLOWED });
+    try {
+      const playerId = Number(req.query.playerId);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).json(await readWordWarnings(Number.isSafeInteger(playerId) && playerId > 0 ? playerId : null));
+    } catch {
+      console.error('[admin/reports] chat warnings failed');
+      return res.status(500).json({ message: 'تعذر تحميل تنبيهات المحادثات' });
+    }
+  }
   if (req.method === 'GET') {
     // '*': the reply columns depend on which SQL files ran (19, 23). Only the fields below go out.
     const { data: rows, error } = await supabaseAdmin
@@ -1551,6 +1582,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
           ...(reply ? { adminReply: reply, adminRepliedAt: repliedAt } : {}),
           reporter: who(r.reporter_id, false),
           reported: who(r.reported_id, true),
+          ...(seesMessages ? reportedMessage(r) : {}),
         };
       }),
     });

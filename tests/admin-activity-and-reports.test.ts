@@ -227,7 +227,7 @@ describe('Reports numbering and search', () => {
         },
         canManageUsers: true,
         busy: false,
-        onStatus: () => {},
+        onReply: () => {},
         onBlock: () => {},
       })
     );

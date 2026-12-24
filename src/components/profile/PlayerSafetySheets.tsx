@@ -13,6 +13,7 @@ import {
   blockConfirmText,
   blockPlayer,
   reportPlayer,
+  type SafetyResult,
   unblockPlayer,
   type ReportReason,
 } from '../../lib/playerBlocks';
@@ -23,7 +24,7 @@ export interface SafetyTarget {
   username?: string | null;
 }
 
-function Sheet({ title, icon, onClose, children }: { title: string; icon: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ title, icon, onClose, children }: { title: string; icon: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="absolute inset-0 z-30 flex items-end bg-black/40" onClick={onClose} dir="rtl">
       <motion.div
@@ -64,10 +65,13 @@ function Done({ text, onClose }: { text: string; onClose: () => void }) {
 }
 
 /** The reasons, note and send button: in the profile's sheet and in "إبلاغ" on the results screens. */
-export function ReportPlayerForm({ target, roomId, onClose }: {
+export function ReportPlayerForm({ target, roomId, reasons = REPORT_REASON_OPTIONS, submit, onClose }: {
   target: SafetyTarget;
   /** The finished room it is sent from. */
   roomId?: string;
+  reasons?: ReadonlyArray<{ value: ReportReason; label: string }>;
+  /** A report about something else than the player as a whole: a chat message. */
+  submit?: (reason: ReportReason, note: string) => Promise<SafetyResult>;
   onClose: () => void;
 }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
@@ -80,7 +84,7 @@ export function ReportPlayerForm({ target, roomId, onClose }: {
     if (!reason || sending) return;
     setSending(true);
     setError(null);
-    const r = await reportPlayer(target.id, reason, note, fetch, roomId);
+    const r = await (submit ? submit(reason, note) : reportPlayer(target.id, reason, note, fetch, roomId));
     setSending(false);
     if (r.ok) setDone(true);
     else setError(r.message);
@@ -91,7 +95,7 @@ export function ReportPlayerForm({ target, roomId, onClose }: {
     <div data-report-sheet>
       <p className="text-xs font-bold text-[#78716c] dark:text-regalGold-300/75 mb-2">سبب البلاغ</p>
       <div className="grid grid-cols-2 gap-2 mb-3">
-        {REPORT_REASON_OPTIONS.map((o) => (
+        {reasons.map((o) => (
           <button
             key={o.value}
             type="button"
@@ -131,6 +135,26 @@ export function ReportPlayerForm({ target, roomId, onClose }: {
     </div>
   );
 }
+
+/** One message of a conversation. The server copies the message itself. */
+export function ReportMessageSheet({ target, text, submit, onClose }: {
+  target: SafetyTarget;
+  text: string;
+  submit: (reason: ReportReason, note: string) => Promise<SafetyResult>;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet title="إبلاغ عن رسالة" icon={<Flag className="w-4 h-4 text-[#b91c1c]" />} onClose={onClose}>
+      <blockquote dir="auto" className="mb-2 max-h-24 overflow-y-auto px-3 py-2 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-xs leading-relaxed text-[#1c1917] dark:text-regalGold-100 whitespace-pre-wrap break-words">{text}</blockquote>
+      <p className="mb-3 text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75">ترى الإدارة هذه الرسالة وحدها، ولا ترى بقية المحادثة. ولا يعرف صاحبها أنك أبلغت.</p>
+      <ReportPlayerForm target={target} reasons={MESSAGE_REASONS} submit={submit} onClose={onClose} />
+    </Sheet>
+  );
+}
+const MESSAGE_REASONS: ReadonlyArray<{ value: ReportReason; label: string }> = [
+  { value: 'offensive_behavior', label: 'كلام مسيء' },
+  { value: 'other', label: 'أخرى' },
+];
 
 export function ReportSheet({ target, onClose }: { target: SafetyTarget; onClose: () => void }) {
   return (

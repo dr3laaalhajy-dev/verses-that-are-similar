@@ -1,0 +1,746 @@
+/**
+ * The state of the chat between friends (server: api/_lib/chat.ts), outside AppContext.
+ *
+ * - Shown only when the server says so. `on` is the switch as api/settings.ts sent it when the app opened;
+ *   until it says true (hidden, missing, or not read) nothing at all is asked, and no channel is joined.
+ *   `visible` stays false until chat-list answers. CHAT_HIDDEN from any route turns both off.
+ * - Updated by an empty signal on the conversation's channel (components/chat/useChatLive.ts), then by the
+ *   usual requests. Polling: every 60 seconds; every 10 for an open conversation whose channel is down; and
+ *   nothing while the app is in the background.
+ * - A message being sent waits in the outbox with a number made on the device (clientId). Sending it
+ *   again uses the same number, so the server never saves it twice.
+ * - Drafts and the outbox are kept on this device, for this player only.
+ */
+import { useSyncExternalStore } from 'react';
+import { hasPlayerToken } from './playerSession';
+
+export const THREAD_POLL_MS = 10_000;
+export const LIST_POLL_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 20_000;
+export const CHAT_BODY_MAX = 1000;
+/** Messages in one request of deleting (CHAT_DELETE_MAX of the server). */
+export const CHAT_DELETE_MAX = 100;
+/** Deleting for both: only this long after sending (CHAT_DELETE_FOR_ALL_MS of the server). */
+export const CHAT_DELETE_FOR_ALL_MS = 60 * 60 * 1000;
+/** After this one deleted for both cannot be reported: that hour, and the 72 the server keeps its text. */
+export const CHAT_DELETED_REPORT_MS = CHAT_DELETE_FOR_ALL_MS + 72 * 60 * 60 * 1000;
+
+export interface ChatPlayer {
+  id: number;
+  name: string;
+  username?: string | null;
+  uniquePlayerId?: string | null;
+  avatarId?: string | null;
+}
+/** delivered: on my own messages. false stays one tick, wherever the pointers of the conversation are. */
+export interface ChatMessage { seq: number; mine: boolean; body: string; createdAt: string; delivered?: boolean;
+  /** For both, by its sender: the text is gone. */
+  deleted?: boolean;
+  /** 1 to 6 (components/chat/reactions.tsx): mine, and the friend's. */
+  reaction?: number;
+  otherReaction?: number;
+  replyTo?: ChatQuote;
+}
+/** The answered message as it is now. missing: deleted, or not mine to see. */
+export interface ChatQuote { seq: number; mine: boolean; body: string; missing?: boolean }
+export interface ChatConversation {
+  conversationId: number;
+  player: ChatPlayer;
+  lastMessage: ChatMessage;
+  unread: number;
+  otherDeliveredSeq: number;
+  /** null: "read" is hidden by one of the two. */
+  otherReadSeq: number | null;
+  /** Muted until then: no notifications, the count stays. */
+  mutedUntil?: string | null;
+  pinned?: boolean;
+  /** The secret name of its Realtime channel. Not there for one I blocked. */
+  channel?: string;
+}
+export type MuteFor = '8h' | 'week' | 'always' | 'off';
+export const isMuted = (c?: Pick<ChatConversation, 'mutedUntil'>, now = Date.now()): boolean => Boolean(c?.mutedUntil) && Date.parse(c!.mutedUntil!) > now;
+/** waiting: no connection, sent by itself when it is back. failed: waits for the player. */
+export interface OutgoingMessage { clientId: string; body: string; createdAt: string; state: 'sending' | 'waiting' | 'failed'; error?: string; replyTo?: ChatQuote }
+export interface ChatThreadState {
+  player: ChatPlayer;
+  conversationId: number | null;
+  status: 'loading' | 'ready' | 'error';
+  error?: string;
+  messages: ChatMessage[];
+  hasMore: boolean;
+  loadingOlder: boolean;
+  myReadSeq: number;
+  otherDeliveredSeq: number;
+  otherReadSeq: number | null;
+  /** false: not friends any more (or a block from the profile, which ends it). The conversation can only be read. */
+  canSend: boolean;
+  /** The last message sent holds a word of the filter: a gentle note, until closed or a clean message. */
+  warned: boolean;
+  /** The first message not read when it was opened, for the line above it. 0: none. null: not known yet. */
+  newFrom: number | null;
+  /** The secret name of its Realtime channel. null: none with this friend now. */
+  channel: string | null;
+}
+/** What is open over the conversation. */
+export type ChatPanel = 'profile' | 'search' | null;
+export interface ChatState {
+  /** The switch. Nothing is asked while it is false. */
+  on: boolean;
+  visible: boolean;
+  online: boolean;
+  listStatus: 'loading' | 'ready' | 'error';
+  listError?: string;
+  conversations: ChatConversation[];
+  /** The friends this player blocked in the chat only. */
+  blockedIds: number[];
+  threads: Record<number, ChatThreadState>;
+  outbox: Record<number, OutgoingMessage[]>;
+  isOpen: boolean;
+  /** The friend whose conversation is open, or null for the list alone. */
+  openFriendId: number | null;
+  panel: ChatPanel;
+  /** The server has replies, reactions, muting and pinning (SQL 40). */
+  extras: boolean;
+}
+
+const EMPTY: ChatState = {
+  on: false, visible: false, online: true, listStatus: 'loading', conversations: [], blockedIds: [], threads: {}, outbox: {}, isOpen: false, openFriendId: null,
+  panel: null, extras: false,
+};
+
+export const CHAT_TEXT = {
+  noConnection: 'تعذر الاتصال، تحقق من الإنترنت وحاول مرة أخرى',
+  notSent: 'لم تُرسل الرسالة',
+  sessionEnded: 'انتهت جلستك، سجّل الدخول من جديد',
+  tooMany: 'أرسلت رسائل كثيرة، انتظر قليلاً ثم حاول مرة أخرى',
+  notAllowed: 'لا يمكن إرسال الرسالة إلى هذا اللاعب',
+  failed: 'تعذر تنفيذ الطلب، حاول مرة أخرى',
+} as const;
+
+interface Answer { ok: boolean; status: number; code?: string; error: string; body: any }
+
+/** What to tell the player: the server's own words, or ours when it sent none. */
+export function chatErrorText(status: number, body: any): string {
+  if (typeof body?.error === 'string' && /[\u0600-\u06ff]/.test(body.error)) return body.error;
+  if (status === 0) return CHAT_TEXT.noConnection;
+  if (status === 401) return CHAT_TEXT.sessionEnded;
+  if (status === 403) return CHAT_TEXT.notAllowed;
+  if (status === 429) return CHAT_TEXT.tooMany;
+  return CHAT_TEXT.failed;
+}
+
+export type MessageStatus = 'sent' | 'delivered' | 'read';
+export function messageStatus(seq: number, deliveredSeq: number, readSeq: number | null, delivered?: boolean): MessageStatus {
+  if (delivered === false) return 'sent';
+  if (readSeq !== null && seq <= readSeq) return 'read';
+  return seq <= deliveredSeq ? 'delivered' : 'sent';
+}
+
+/**
+ * The newest page put over what is already loaded. From its first message on, the page is the truth
+ * (a message deleted on another device goes away). Older loaded messages stay, unless there may be a
+ * gap between them and the page: then the page starts again.
+ */
+export function mergeNewestPage(
+  loaded: ChatMessage[], hadMore: boolean, page: ChatMessage[], pageHasMore: boolean
+): { messages: ChatMessage[]; hasMore: boolean } {
+  const newest = loaded.at(-1)?.seq ?? 0;
+  if (!pageHasMore || page.length === 0 || newest < page[0].seq) return { messages: page, hasMore: pageHasMore };
+  const older = loaded.filter((m) => m.seq < page[0].seq);
+  return { messages: [...older, ...page], hasMore: older.length > 0 ? hadMore : pageHasMore };
+}
+
+/** Pinned first, then the newest. */
+export const inOrder = (list: ChatConversation[]): ChatConversation[] => [...list].sort((a, b) =>
+  Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || Date.parse(b.lastMessage.createdAt) - Date.parse(a.lastMessage.createdAt));
+
+/** The quick channels to join: the open conversation, and the first ones of the list. The rest wait for the minute. */
+const LIVE_IN_LIST = 10;
+export function liveChannels(state: ChatState): string[] {
+  if (!state.visible) return [];
+  const open = state.isOpen && state.openFriendId && !state.blockedIds.includes(state.openFriendId) ? state.threads[state.openFriendId]?.channel : null;
+  return [...new Set([open, ...state.conversations.slice(0, LIVE_IN_LIST).filter((c) => !state.blockedIds.includes(c.player.id)).map((c) => c.channel)])]
+    .filter((name): name is string => Boolean(name)).sort();
+}
+
+export function unreadTotal(state: ChatState): number {
+  return state.visible ? state.conversations.reduce((sum, c) => sum + c.unread, 0) : 0;
+}
+
+function newClientId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  // An older WebView
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const hex = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
+export interface ChatDeps {
+  fetch: (url: string, init?: RequestInit) => Promise<Response>;
+  storage: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
+  hasToken: () => boolean;
+  /** The app is in front of the player. */
+  isActive: () => boolean;
+  isOnline: () => boolean;
+}
+
+const browser: ChatDeps = {
+  fetch: (url, init) => window.fetch(url, init),
+  storage: () => { try { return window.localStorage; } catch { return null; } },
+  hasToken: () => hasPlayerToken(),
+  isActive: () => document.visibilityState !== 'hidden',
+  isOnline: () => navigator.onLine !== false,
+};
+
+export function createChatStore(deps: ChatDeps = browser) {
+  let state: ChatState = EMPTY;
+  let playerId: string | null = null;
+  const listeners = new Set<() => void>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let listedAt = 0;
+  /** Grows with every change made here: an answer asked for before the change is out of date. */
+  let epoch = 0;
+  let listing: Promise<boolean> | null = null;
+  const refreshing = new Map<number, Promise<void>>();
+  const pumping = new Map<number, Promise<void>>();
+  const olderWork = new Map<number, Promise<void>>();
+  /** The conversation the server knows as open here: it sends no notifications of it. */
+  let shownOpen: number | null = null;
+  /** The channels that are joined now. */
+  const live = new Set<string>();
+  /** A friend whose notification was pressed: opened when the list is here. */
+  let wanted: number | null = null;
+  /** conversationId -> the last message reported as read. */
+  const reported = new Map<number, number>();
+
+  const set = (patch: Partial<ChatState>) => {
+    state = { ...state, ...patch };
+    listeners.forEach((l) => l());
+  };
+  const setThread = (friendId: number, patch: Partial<ChatThreadState>) => {
+    const thread = state.threads[friendId];
+    if (thread) set({ threads: { ...state.threads, [friendId]: { ...thread, ...patch } } });
+  };
+
+  // --- kept on the device -------------------------------------------------
+  const outboxKey = () => `matin_chat_outbox_${playerId}`;
+  const draftKey = (friendId: number) => `matin_chat_draft_${playerId}_${friendId}`;
+  const keep = (key: string, value: string) => {
+    try {
+      if (value) deps.storage()?.setItem(key, value);
+      else deps.storage()?.removeItem(key);
+    } catch { /* full or refused: only the copy on the device is lost */ }
+  };
+  const kept = (key: string): string => { try { return deps.storage()?.getItem(key) ?? ''; } catch { return ''; } };
+
+  const setOutbox = (friendId: number, items: OutgoingMessage[]) => {
+    const outbox = { ...state.outbox, [friendId]: items };
+    if (items.length === 0) delete outbox[friendId];
+    set({ outbox });
+    keep(outboxKey(), Object.keys(outbox).length ? JSON.stringify(outbox) : '');
+  };
+  const patchOutgoing = (friendId: number, clientId: string, patch: Partial<OutgoingMessage>) =>
+    setOutbox(friendId, (state.outbox[friendId] ?? []).map((m) => (m.clientId === clientId ? { ...m, ...patch } : m)));
+
+  /** What the app was closed on: shown as not sent, never sent by itself later. */
+  function keptOutbox(): Record<number, OutgoingMessage[]> {
+    try {
+      const saved = JSON.parse(kept(outboxKey()) || '{}');
+      const out: Record<number, OutgoingMessage[]> = {};
+      for (const [friendId, items] of Object.entries<any>(saved)) {
+        const good = (Array.isArray(items) ? items : []).filter((m) => typeof m?.body === 'string' && typeof m?.clientId === 'string');
+        if (good.length) out[Number(friendId)] = good.map((m) => ({ clientId: m.clientId, body: m.body, createdAt: String(m.createdAt), state: 'failed', error: CHAT_TEXT.notSent,
+          ...(Number(m.replyTo?.seq) > 0 ? { replyTo: { seq: Number(m.replyTo.seq), mine: m.replyTo.mine === true, body: String(m.replyTo.body ?? '') } } : {}) }));
+      }
+      return out;
+    } catch { return {}; }
+  }
+
+  // --- the server ---------------------------------------------------------
+  function turnOff() {
+    clearTimeout(timer);
+    wanted = null;
+    shownOpen = null;
+    epoch += 1;
+    set({ on: false, visible: false, isOpen: false, openFriendId: null, panel: null, conversations: [], threads: {} });
+  }
+  /** The switch, each time the app reads its settings. */
+  function allow(on: boolean) {
+    if (!on) { if (state.on) turnOff(); else wanted = null; return; }
+    if (state.on) return;
+    set({ on: true });
+    void poll();
+  }
+
+  async function ask(action: string, input: Record<string, any> = {}, method: 'GET' | 'POST' = 'POST', keepalive = false): Promise<Answer> {
+    if (!state.on) return { ok: false, status: 0, error: CHAT_TEXT.failed, body: null };
+    const asker = playerId;
+    const stop = new AbortController();
+    const limit = setTimeout(() => stop.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const res = method === 'GET'
+        ? await deps.fetch(`/api/friends?${new URLSearchParams({ action, ...input })}`, { signal: stop.signal })
+        : await deps.fetch('/api/friends', {
+          method, keepalive, signal: stop.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...input }),
+        });
+      const body = await res.json().catch(() => null);
+      const code = body?.code;
+      if (code === 'CHAT_HIDDEN' && asker === playerId) turnOff();
+      // An answer without a body we know (a proxy page, for example) is a failure too
+      const ok = res.ok && body !== null;
+      return { ok, status: res.status, code, error: ok ? '' : chatErrorText(res.status, body), body };
+    } catch {
+      return { ok: false, status: 0, error: CHAT_TEXT.noConnection, body: null };
+    } finally {
+      clearTimeout(limit);
+    }
+  }
+
+  /** Asks again when something changed here meanwhile: the answer would undo it on the screen. */
+  async function fresh(request: () => Promise<Answer>): Promise<Answer | null> {
+    const asker = playerId;
+    for (let i = 0; i < 3; i++) {
+      const before = epoch;
+      const answer = await request();
+      if (asker !== playerId) return null;
+      if (before === epoch) return answer;
+    }
+    return null;
+  }
+
+  /** True when the server answered with the list. */
+  function refreshList(): Promise<boolean> {
+    listing ??= (async () => {
+      const answer = await fresh(() => ask('chat-list', {}, 'GET'));
+      if (!answer) return false;
+      if (!answer.ok) {
+        if (state.visible) set(state.listStatus === 'ready' ? {} : { listStatus: 'error', listError: answer.error });
+        return false;
+      }
+      listedAt = Date.now();
+      const conversations: ChatConversation[] = answer.body.conversations || [];
+      const threads = { ...state.threads };
+      for (const c of conversations) {
+        const thread = threads[c.player.id];
+        if (thread) threads[c.player.id] = { ...thread, conversationId: c.conversationId, player: c.player };
+      }
+      set({
+        visible: true, listStatus: 'ready', listError: undefined, threads, blockedIds: answer.body.blockedIds || [],
+        extras: state.extras || answer.body.extras === true,
+        conversations: inOrder(conversations.map((c) => ((reported.get(c.conversationId) ?? 0) >= c.lastMessage.seq ? { ...c, unread: 0 } : c))),
+      });
+      const friend = wanted && conversations.find((c) => c.player.id === wanted);
+      wanted = null;
+      if (friend) openThread(friend.player);
+      return true;
+    })().finally(() => { listing = null; });
+    return listing;
+  }
+
+  /** The list follows what the open conversation already knows, without waiting for its next minute. */
+  function putInList(friendId: number) {
+    const thread = state.threads[friendId];
+    const last = thread?.messages.at(-1);
+    if (!thread?.conversationId || !last) return;
+    const old = state.conversations.find((c) => c.conversationId === thread.conversationId);
+    if (old && old.lastMessage.seq >= last.seq && old.lastMessage.deleted === last.deleted && old.otherReadSeq === thread.otherReadSeq && old.otherDeliveredSeq === thread.otherDeliveredSeq) return;
+    const readUpTo = Math.max(thread.myReadSeq, reported.get(thread.conversationId) ?? 0);
+    const item: ChatConversation = {
+      conversationId: thread.conversationId, player: thread.player, lastMessage: last,
+      unread: thread.messages.filter((m) => !m.mine && m.seq > readUpTo).length,
+      otherDeliveredSeq: thread.otherDeliveredSeq, otherReadSeq: thread.otherReadSeq,
+      mutedUntil: old?.mutedUntil, pinned: old?.pinned, channel: old?.channel ?? thread.channel ?? undefined,
+    };
+    set({ conversations: inOrder([item, ...state.conversations.filter((c) => c !== old)]) });
+  }
+
+  function refreshThread(friendId: number): Promise<void> {
+    const running = refreshing.get(friendId);
+    if (running) return running;
+    const work = (async () => {
+      // A conversation not known yet: the list says whether there is one
+      if (!state.threads[friendId]?.conversationId) {
+        const listed = await refreshList();
+        const thread = state.threads[friendId];
+        if (!thread) return;
+        if (!thread.conversationId) {
+          if (listed || thread.status === 'ready') setThread(friendId, { status: 'ready', error: undefined });
+          else setThread(friendId, { status: 'error', error: CHAT_TEXT.noConnection });
+          return;
+        }
+      }
+      const conversationId = state.threads[friendId].conversationId!;
+      const answer = await fresh(() => {
+        const inFront = state.isOpen && state.openFriendId === friendId && deps.isActive();
+        if (inFront && state.extras) shownOpen = conversationId;
+        return ask('chat-messages', { conversationId: String(conversationId), ...(inFront ? { open: '1' } : {}) }, 'GET');
+      });
+      const thread = state.threads[friendId];
+      // While a message is on its way the page may already hold it: it would be shown twice
+      if (!answer || !thread || pumping.has(friendId)) return;
+      if (!answer.ok) {
+        if (answer.status === 404) setThread(friendId, { conversationId: null, status: 'ready', messages: [], hasMore: false });
+        else if (thread.status !== 'ready') setThread(friendId, { status: 'error', error: answer.error });
+        return;
+      }
+      const page = answer.body;
+      setThread(friendId, {
+        ...mergeNewestPage(thread.messages, thread.hasMore, page.messages, page.hasMore),
+        status: 'ready', error: undefined, myReadSeq: page.myReadSeq,
+        otherDeliveredSeq: page.otherDeliveredSeq, otherReadSeq: page.otherReadSeq, canSend: page.canSend !== false,
+        channel: page.channel || null,
+        newFrom: thread.newFrom ?? (page.messages.find((m: ChatMessage) => !m.mine && m.seq > page.myReadSeq)?.seq ?? 0),
+      });
+      if (page.extras && !state.extras) set({ extras: true });
+      putInList(friendId);
+    })().finally(() => { refreshing.delete(friendId); });
+    refreshing.set(friendId, work);
+    return work;
+  }
+
+  // --- polling ------------------------------------------------------------
+  /** Closed, or the app went to the background: notifications from now on. */
+  function tellLeft() {
+    const friendId = state.isOpen && deps.isActive() ? state.openFriendId : null;
+    if (!shownOpen || (friendId && state.threads[friendId]?.conversationId === shownOpen)) return;
+    const conversationId = shownOpen;
+    shownOpen = null;
+    // keepalive: goes out even when the app is being closed
+    void ask('chat-prefs', { conversationId, open: false }, 'POST', true);
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (playerId) tellLeft();
+    if (!playerId || !state.on || !deps.isActive()) return;
+    const wait = !deps.hasToken() ? LIST_POLL_MS : state.isOpen && state.openFriendId && !live.has(state.threads[state.openFriendId]?.channel ?? '') ? THREAD_POLL_MS : LIST_POLL_MS;
+    timer = setTimeout(() => void poll(), wait);
+  }
+  async function poll(): Promise<void> {
+    clearTimeout(timer);
+    if (playerId) tellLeft();
+    if (!playerId || !state.on || !deps.isActive()) return;
+    if (deps.hasToken()) {
+      const friendId = state.isOpen ? state.openFriendId : null;
+      if (friendId) await refreshThread(friendId);
+      if (!friendId || Date.now() - listedAt >= LIST_POLL_MS) await refreshList();
+    }
+    schedule();
+  }
+
+  // --- sending ------------------------------------------------------------
+  /** One message at a time to each friend, so they arrive in the order they were written. */
+  function pump(friendId: number): Promise<void> {
+    const running = pumping.get(friendId);
+    if (running) return running;
+    const work = (async () => {
+      const asker = playerId;
+      for (;;) {
+        const next = state.outbox[friendId]?.find((m) => m.state === 'sending');
+        if (!next) return;
+        const answer = await ask('chat-send', { friendId, clientId: next.clientId, body: next.body, ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
+        if (asker !== playerId) return;
+        if (!answer.ok) {
+          const waits = answer.status === 0 && !deps.isOnline();
+          patchOutgoing(friendId, next.clientId, waits ? { state: 'waiting', error: undefined } : { state: 'failed', error: answer.error });
+          // Blocked on another device: the list brings the bar
+          if (answer.code === 'CHAT_BLOCKED_BY_ME') void refreshList();
+          continue;
+        }
+        epoch += 1;
+        const { message, conversationId } = answer.body as { message: ChatMessage; conversationId: number };
+        const thread = state.threads[friendId];
+        if (thread) {
+          setThread(friendId, {
+            conversationId, status: 'ready', error: undefined, warned: Boolean(answer.body.warning),
+            messages: [...thread.messages.filter((m) => m.seq !== message.seq), message].sort((a, b) => a.seq - b.seq),
+          });
+        }
+        setOutbox(friendId, (state.outbox[friendId] ?? []).filter((m) => m.clientId !== next.clientId));
+        putInList(friendId);
+      }
+    })().finally(() => {
+      pumping.delete(friendId);
+      if (state.threads[friendId]?.conversationId) void refreshThread(friendId);
+    });
+    pumping.set(friendId, work);
+    return work;
+  }
+
+  function send(friendId: number, text: string, replyTo?: ChatQuote): Promise<void> {
+    const body = text.trim();
+    if (!body || [...body].length > CHAT_BODY_MAX) return Promise.resolve();
+    const item: OutgoingMessage = {
+      clientId: newClientId(), body, createdAt: new Date().toISOString(), state: deps.isOnline() ? 'sending' : 'waiting',
+      ...(replyTo ? { replyTo } : {}),
+    };
+    setOutbox(friendId, [...(state.outbox[friendId] ?? []), item]);
+    setDraft(friendId, '');
+    return pump(friendId);
+  }
+  function retry(friendId: number, clientId: string): Promise<void> {
+    patchOutgoing(friendId, clientId, { state: deps.isOnline() ? 'sending' : 'waiting', error: undefined });
+    return pump(friendId);
+  }
+  function discard(friendId: number, clientId: string) {
+    setOutbox(friendId, (state.outbox[friendId] ?? []).filter((m) => m.clientId !== clientId));
+  }
+  function setOnline() {
+    const online = deps.isOnline();
+    set({ online });
+    if (!online || !playerId || !state.on) return;
+    for (const [id, items] of Object.entries(state.outbox)) {
+      if (!items.some((m) => m.state === 'waiting')) continue;
+      setOutbox(Number(id), items.map((m) => (m.state === 'waiting' ? { ...m, state: 'sending' } : m)));
+      void pump(Number(id));
+    }
+    void poll();
+  }
+
+  const setDraft = (friendId: number, text: string) => keep(draftKey(friendId), text);
+  const getDraft = (friendId: number) => kept(draftKey(friendId));
+
+  // --- reading and deleting -----------------------------------------------
+  function loadOlder(friendId: number, until?: number): Promise<void> {
+    const running = olderWork.get(friendId);
+    if (running) return running;
+    const work = readOlder(friendId, until).finally(() => { olderWork.delete(friendId); });
+    olderWork.set(friendId, work);
+    return work;
+  }
+  /** Loads back to this message. False: it is not there any more. */
+  async function loadUntil(friendId: number, seq: number): Promise<boolean> {
+    for (;;) {
+      const thread = state.threads[friendId];
+      if (!thread) return false;
+      if (thread.messages.some((m) => m.seq === seq)) return true;
+      const first = thread.messages[0]?.seq ?? 0;
+      if (first <= seq || !thread.hasMore) return false;
+      await loadOlder(friendId, seq);
+      if ((state.threads[friendId]?.messages[0]?.seq ?? 0) >= first) return false;
+    }
+  }
+  async function readOlder(friendId: number, until?: number): Promise<void> {
+    const thread = state.threads[friendId];
+    if (!thread?.conversationId || !thread.hasMore || thread.loadingOlder || thread.messages.length === 0) return;
+    const before = thread.messages[0].seq;
+    setThread(friendId, { loadingOlder: true });
+    const answer = await ask('chat-messages', { conversationId: String(thread.conversationId), before: String(before), ...(until ? { until: String(until) } : {}) }, 'GET');
+    const now = state.threads[friendId];
+    if (!now) return;
+    // Only if it still joins what is loaded
+    if (!answer.ok || now.messages[0]?.seq !== before) return setThread(friendId, { loadingOlder: false });
+    setThread(friendId, { loadingOlder: false, messages: [...answer.body.messages, ...now.messages], hasMore: answer.body.hasMore });
+  }
+
+  /** The player sees the end of the conversation. */
+  async function markRead(friendId: number): Promise<void> {
+    const thread = state.threads[friendId];
+    const seq = Math.max(0, ...(thread?.messages ?? []).filter((m) => !m.mine).map((m) => m.seq));
+    const id = thread?.conversationId;
+    if (!id || !deps.isActive() || seq <= Math.max(thread.myReadSeq, reported.get(id) ?? 0)) return;
+    const earlier = reported.get(id);
+    reported.set(id, seq);
+    set({ conversations: state.conversations.map((c) => (c.conversationId === id ? { ...c, unread: 0 } : c)) });
+    const answer = await ask('chat-read', { conversationId: id, seq });
+    if (answer.ok) epoch += 1;
+    else if (reported.get(id) === seq) { if (earlier) reported.set(id, earlier); else reported.delete(id); }
+  }
+
+  /** Both answer null, or what to tell the player. */
+  async function deleteForMe(friendId: number, seqs: number[]): Promise<string | null> {
+    const conversationId = state.threads[friendId]?.conversationId;
+    let error: string | null = null;
+    for (let i = 0; i < seqs.length && !error; i += CHAT_DELETE_MAX) {
+      const part = seqs.slice(i, i + CHAT_DELETE_MAX);
+      const answer = await ask('chat-delete-for-me', { conversationId, seqs: part });
+      // 404: they are already gone
+      if (!answer.ok && answer.status !== 404) { error = answer.error; break; }
+      epoch += 1;
+      setThread(friendId, { messages: (state.threads[friendId]?.messages ?? []).filter((m) => !part.includes(m.seq)) });
+    }
+    void refreshList();
+    return error;
+  }
+  const patchMessage = (friendId: number, seq: number, patch: Partial<ChatMessage>) =>
+    setThread(friendId, { messages: (state.threads[friendId]?.messages ?? []).map((m) => (m.seq === seq ? { ...m, ...patch } : m)) });
+
+  /** My message, for both. The quotes of it on the screen go with it. */
+  async function deleteForAll(friendId: number, seq: number): Promise<string | null> {
+    const answer = await ask('chat-delete-for-all', { conversationId: state.threads[friendId]?.conversationId, seq });
+    if (!answer.ok) return answer.error;
+    epoch += 1;
+    erase(friendId, seq);
+    putInList(friendId);
+    return null;
+  }
+  function erase(friendId: number, seq: number) {
+    setThread(friendId, {
+      messages: (state.threads[friendId]?.messages ?? []).map((m) => (
+        m.seq === seq ? { seq, mine: m.mine, createdAt: m.createdAt, delivered: m.delivered, body: '', deleted: true }
+          : m.replyTo?.seq === seq ? { ...m, replyTo: { ...m.replyTo, body: '', missing: true } } : m)),
+    });
+  }
+
+  /** Shown at once, taken back when the server refuses. 0: none. */
+  async function react(friendId: number, seq: number, reaction: number): Promise<string | null> {
+    const thread = state.threads[friendId];
+    const old = thread?.messages.find((m) => m.seq === seq)?.reaction;
+    epoch += 1;
+    patchMessage(friendId, seq, { reaction: reaction || undefined });
+    const answer = await ask('chat-react', { conversationId: thread?.conversationId, seq, reaction });
+    epoch += 1;
+    if (!answer.ok) patchMessage(friendId, seq, { reaction: old });
+    return answer.ok ? null : answer.error;
+  }
+
+  async function setPrefs(friendId: number, patch: { mute?: MuteFor; pinned?: boolean }): Promise<string | null> {
+    const conversationId = state.conversations.find((c) => c.player.id === friendId)?.conversationId;
+    const answer = await ask('chat-prefs', { conversationId, ...patch });
+    if (!answer.ok) return answer.error;
+    epoch += 1;
+    const known = { ...(patch.mute ? { mutedUntil: answer.body.mutedUntil } : {}), ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}) };
+    set({ conversations: inOrder(state.conversations.map((c) => (c.conversationId === conversationId ? { ...c, ...known } : c))) });
+    return null;
+  }
+
+  async function search(friendId: number, text: string): Promise<{ results: ChatMessage[]; partial: boolean; error?: string }> {
+    const answer = await ask('chat-search', { conversationId: state.threads[friendId]?.conversationId, text });
+    return answer.ok ? { results: answer.body.results || [], partial: answer.body.partial === true } : { results: [], partial: false, error: answer.error };
+  }
+
+  /** A channel was joined, or lost: then an open conversation is asked for every 10 seconds again. */
+  function setLive(channel: string, on: boolean) {
+    if (on === live.has(channel)) return;
+    if (on) live.add(channel); else live.delete(channel);
+    const isOpen = state.isOpen && state.openFriendId && state.threads[state.openFriendId]?.channel === channel;
+    // What came between the last answer and the joining
+    if (isOpen && on) void poll();
+    else schedule();
+  }
+
+  /** The signal of a channel. An answer already on its way may be older than it. */
+  async function changed(channel: string): Promise<void> {
+    if (!state.visible || !deps.isActive()) return;
+    const friendId = state.isOpen ? state.openFriendId : null;
+    if (!friendId || state.threads[friendId]?.channel !== channel) {
+      await listing;
+      await refreshList();
+      return;
+    }
+    await refreshing.get(friendId);
+    await refreshThread(friendId);
+    // The signal does not say which message: older ones on the screen may have changed too
+    const thread = state.threads[friendId];
+    const page = thread?.messages.at(-30);
+    if (!thread?.conversationId || !page || thread.messages[0].seq === page.seq) return;
+    const [first, before] = [thread.messages[0].seq, page.seq];
+    const answer = await fresh(() => ask('chat-messages', { conversationId: String(thread.conversationId), before: String(before), until: String(first) }, 'GET'));
+    const now = state.threads[friendId];
+    if (!answer?.ok || !now) return;
+    const older: ChatMessage[] = answer.body.messages;
+    const from = older[0]?.seq ?? before;
+    setThread(friendId, { messages: [...now.messages.filter((m) => m.seq < first || (older.length >= 1000 && m.seq < from)), ...older, ...now.messages.filter((m) => m.seq >= before)] });
+  }
+
+  async function deleteConversation(friendId: number): Promise<string | null> {
+    const conversationId = state.threads[friendId]?.conversationId ?? state.conversations.find((c) => c.player.id === friendId)?.conversationId;
+    if (!conversationId) return null;
+    const answer = await ask('chat-delete-conversation', { conversationId });
+    if (!answer.ok && answer.status !== 404) return answer.error;
+    epoch += 1;
+    setThread(friendId, { messages: [], hasMore: false });
+    set({
+      conversations: state.conversations.filter((c) => c.conversationId !== conversationId),
+      openFriendId: state.openFriendId === friendId ? null : state.openFriendId,
+      panel: null,
+    });
+    setOutbox(friendId, []);
+    setDraft(friendId, '');
+    schedule();
+    return null;
+  }
+
+  /** Stops the chat with this friend, or starts it again. The friendship is not touched. */
+  async function setBlocked(friendId: number, blocked: boolean): Promise<string | null> {
+    const answer = await ask('chat-block', { friendId, blocked });
+    if (!answer.ok) return answer.error;
+    epoch += 1;
+    set({ blockedIds: [...state.blockedIds.filter((id) => id !== friendId), ...(blocked ? [friendId] : [])] });
+    return null;
+  }
+
+  const closeWarning = (friendId: number) => setThread(friendId, { warned: false });
+
+  /** To the admins: the server takes its own copy of the message. */
+  async function reportMessage(friendId: number, seq: number, reason: string, note: string): Promise<{ ok: boolean; message: string }> {
+    const answer = await ask('chat-report', { conversationId: state.threads[friendId]?.conversationId, seq, reason, note });
+    return { ok: answer.ok, message: answer.error };
+  }
+
+  // --- opening ------------------------------------------------------------
+  function openThread(player: ChatPlayer) {
+    const id = Number(player.id);
+    const known = state.conversations.find((c) => c.player.id === id);
+    const { name, username, uniquePlayerId, avatarId } = player;
+    const thread = state.threads[id] ?? {
+      player: { id, name, username, uniquePlayerId, avatarId }, conversationId: known?.conversationId ?? null, status: 'loading',
+      messages: [], hasMore: false, loadingOlder: false, myReadSeq: 0, otherDeliveredSeq: 0, otherReadSeq: 0, canSend: true, warned: false,
+      newFrom: null, channel: null,
+    };
+    set({
+      isOpen: true, openFriendId: id, panel: null,
+      threads: { ...state.threads, [id]: { ...thread, status: thread.status === 'error' ? 'loading' : thread.status, newFrom: null } },
+    });
+    void poll();
+  }
+  /** From a notification. The list may not be here yet, nor the player signed in. */
+  function openFromLink(friendId: number) {
+    wanted = friendId;
+    if (playerId && state.on && deps.hasToken()) void Promise.resolve(listing).then(() => { if (wanted) void refreshList(); });
+  }
+  const openPanel = (panel: ChatPanel) => set({ panel });
+  const openList = () => { set({ isOpen: true, openFriendId: null, panel: null }); void refreshList().then(schedule); };
+  const closeThread = () => { set({ openFriendId: null, panel: null }); schedule(); };
+  const close = () => { set({ isOpen: false, openFriendId: null, panel: null }); schedule(); };
+
+  /** The signed-in player, or null. Another player starts from nothing. */
+  function start(id: string | number | null | undefined) {
+    const next = id === null || id === undefined || id === '' ? null : String(id);
+    if (next === playerId) return;
+    clearTimeout(timer);
+    playerId = next;
+    epoch += 1;
+    listedAt = 0;
+    shownOpen = null;
+    listing = null;
+    refreshing.clear(); pumping.clear(); olderWork.clear(); reported.clear();
+    state = { ...EMPTY, on: state.on, online: deps.isOnline(), outbox: next ? keptOutbox() : {} };
+    listeners.forEach((l) => l());
+    if (next) void poll();
+  }
+
+  return {
+    getState: () => state,
+    subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
+    allow, start, poll, changed, setLive, setOnline, openList, openThread, openFromLink, openPanel, closeThread, close,
+    send, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft,
+  };
+}
+
+export const chatStore = createChatStore();
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  // A notification opened the app from nothing: read now, before the first page rewrites the address
+  const friendId = window.location?.pathname === '/friends' ? Number(new URLSearchParams(window.location.search).get('chat')) : 0;
+  if (friendId > 0) chatStore.openFromLink(friendId);
+  window.addEventListener('online', () => chatStore.setOnline());
+  window.addEventListener('offline', () => chatStore.setOnline());
+  // In the background: poll() finds the app inactive and stops. Back in front: at once.
+  document.addEventListener('visibilitychange', () => void chatStore.poll());
+}
+
+/** Only the switch: for what does not need the rest. */
+export const useChatOn = (): boolean => useSyncExternalStore(chatStore.subscribe, () => chatStore.getState().on, () => chatStore.getState().on);
+export const useChat = (): ChatState => useSyncExternalStore(chatStore.subscribe, chatStore.getState, chatStore.getState);

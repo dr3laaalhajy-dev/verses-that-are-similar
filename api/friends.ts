@@ -11,6 +11,8 @@ import { isValidAvatarId } from './_lib/avatars.js';
 import { decideKhatmaPages, khatmaSummary, utcDay, type KhatmaRow } from './_lib/khatma.js';
 import { SAFETY_ACTIONS, handleSafetyAction, isBlockedBetween, MSG as SAFETY_MSG } from './_lib/playerSafety.js';
 import { QUESTION_REPORT_ACTIONS, handleQuestionReport } from './_lib/questionReports.js';
+import { CHAT_ACTIONS, handleChatAction } from './_lib/chat.js';
+import { SUPPORT_ACTIONS, handleSupportAction } from './_lib/support.js';
 import { getPendingDeletion, getPendingDeletionPlayerIds } from './_lib/scheduledDeletion.js';
 import {
   notifyFriendRequestAccepted,
@@ -257,6 +259,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (SAFETY_ACTIONS.has(action)) return handleSafetyAction(action, req, res);
   // Report a mistake in a question (api/_lib/questionReports.ts): same rule.
   if (QUESTION_REPORT_ACTIONS.has(action)) return handleQuestionReport(req, res);
+  // Chat between friends (api/_lib/chat.ts): same rule, and hidden until its switch is on.
+  if (CHAT_ACTIONS.has(action)) return handleChatAction(action, req, res);
+  // The player's side of the support (api/_lib/support.ts): same rule, with a switch of its own.
+  if (SUPPORT_ACTIONS.has(action)) return handleSupportAction(action, req, res);
 
   if (await rejectUnlistedAction(req, action, ACTOR_SPECS, PUBLIC_ACTIONS, res)) return;
 
