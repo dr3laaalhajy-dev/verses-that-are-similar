@@ -59,12 +59,6 @@ export function ChatButtonCard({ unread, overStreak, onClick }: { unread: number
   );
 }
 
-/** The friends window on its "المحادثات" tab: closing the chat leaves that window. */
-export function openChats(app: { setIsFriendsModalOpen: (open: boolean) => void }) {
-  app.setIsFriendsModalOpen(true);
-  chatStore.openList();
-}
-
 /** Asks the server nothing of its own. Hidden under an open window by index.css (data-page-locked). */
 export function ChatButton() {
   const app = useApp();
@@ -75,7 +69,8 @@ export function ChatButton() {
     <ChatButtonCard
       unread={unreadTotal(chat)}
       overStreak={app.view === 'home' && Boolean(app.streakInfo)}
-      onClick={() => openChats(app)}
+      // Not through the friends window: closing the chat gives back the page it was opened from
+      onClick={chatStore.openList}
     />
   );
 }

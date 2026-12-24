@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { chatStore } from '../src/lib/chatStore.ts';
+import { chatStore, createChatStore } from '../src/lib/chatStore.ts';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const MAIN = ['home', 'challenges', 'scores', 'library', 'settings'];
@@ -17,14 +17,14 @@ const OTHERS = [
 ];
 /** Before the server has answered. */
 const atFirst = chatStore.getState();
-const app = { view: 'home', streakInfo: { streak: 3 } as object | null, setIsFriendsModalOpen: mock.fn() };
+const app = { view: 'home', streakInfo: { streak: 3 } as object | null };
 let ui: typeof import('../src/components/chat/ChatButton.tsx');
 
 before(async () => {
   mock.module('../src/contexts/AppContext', { namedExports: { useApp: () => app, toast: {} } });
   ui = await import('../src/components/chat/ChatButton.tsx');
 });
-afterEach(() => { mock.restoreAll(); app.setIsFriendsModalOpen.mock.resetCalls(); Object.assign(app, { view: 'home', streakInfo: { streak: 3 } }); });
+afterEach(() => { mock.restoreAll(); Object.assign(app, { view: 'home', streakInfo: { streak: 3 } }); });
 
 /** The button on a page, with the chat shown or not and this many unread in each conversation. */
 function show(view: string, visible = true, unread: number[] = []) {
@@ -74,12 +74,15 @@ describe('the floating chat button', () => {
     assert.match(badge, /min-w-\[70px\] h-\[64px\]/, '72px is its height and the 8px between them');
   });
 
-  test('it opens the friends window on the chats', () => {
-    const openList = mock.method(chatStore, 'openList', () => {});
-    ui.openChats(app as any);
-    assert.deepEqual(app.setIsFriendsModalOpen.mock.calls.map((c) => c.arguments), [[true]]);
-    assert.equal(openList.mock.callCount(), 1);
-    assert.match(read('src/components/chat/ChatButton.tsx'), /onClick=\{\(\) => openChats\(app\)\}/);
+  test('it opens the chats alone, so that closing them gives back the page', () => {
+    const button = read('src/components/chat/ChatButton.tsx');
+    assert.match(button, /onClick=\{chatStore\.openList\}/);
+    assert.doesNotMatch(button, /setIsFriendsModalOpen/);
+    const store = createChatStore();
+    store.openList();
+    assert.deepEqual([store.getState().isOpen, store.getState().openFriendId], [true, null]);
+    store.close();
+    assert.equal(store.getState().isOpen, false);
   });
 
   test('gone under a window and while the keyboard is up; the end of a page is not left under it', () => {
