@@ -49,7 +49,7 @@ export function ChatButtonCard({ unread, overStreak, onClick }: { unread: number
       <span className="h-[33px] sm:w-[33px] flex items-center justify-center shrink-0">
         <MatinChatLogo className="w-[33px] h-[33px]" />
       </span>
-      <b className="text-[13px] leading-none font-bold whitespace-nowrap text-[#1c1917] dark:text-regalGold-100">متين شات</b>
+      <b className="text-[11px] leading-none font-bold whitespace-nowrap text-[#1c1917] dark:text-regalGold-100">متين شات</b>
       {unread > 0 && (
         <span data-chat-unread dir="ltr" className="absolute -top-1.5 -left-1.5 min-w-[22px] h-[22px] px-1 rounded-full bg-red-600 text-white text-[11px] leading-none font-bold tabular-nums flex items-center justify-center ring-2 ring-white dark:ring-obsidian-900">
           {unread > 9 ? '9+' : unread}
