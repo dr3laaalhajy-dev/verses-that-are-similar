@@ -118,6 +118,18 @@ describe('legal-text: deletion page', () => {
       `After the ${days} days,`, 'in the daily cleanup and cannot be recovered',
     ]) assert.ok(del.includes(t), t);
   });
+  test('the app comes first, under the name of its settings row; the form stays', () => {
+    const row = /id="delete"[\s\S]*?text="([^"]+)"/.exec(read('src/components/Settings/SettingsMenu.tsx'))![1];
+    const inApp = del.indexOf(`اضغط "${row}"`);
+    assert.ok(inApp > 0 && inApp < del.indexOf('<form id="deletionForm"'));
+    assert.ok(del.includes(`open Settings, tap Delete Account ("${row}")`));
+    assert.ok(read('vercel.json').includes('"source": "/delete-account", "destination": "/delete-account.html"'));
+  });
+  test('email: one line in each language, without a time; no emoji', () => {
+    for (const t of ['إذا لم تستطع الدخول إلى حسابك فراسلنا على البريد:', 'If you cannot sign in to your account, email us at']) assert.equal(del.split(t).length, 2, t);
+    for (const t of ['ساعة', 'hours', 'يدوياً', 'manual']) assert.ok(!del.includes(t), t);
+    assert.doesNotMatch(del, /\p{Extended_Pictographic}(?<!©)/u);
+  });
 });
 
 describe('legal-text: terms', () => {

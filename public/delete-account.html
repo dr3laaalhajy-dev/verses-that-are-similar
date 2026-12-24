@@ -244,27 +244,6 @@
       margin-left: 8px;
     }
 
-    .contact-email-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      background: linear-gradient(135deg, #059669 0%, #047857 100%);
-      color: white;
-      text-decoration: none;
-      padding: 12px 24px;
-      border-radius: 14px;
-      font-weight: 800;
-      font-size: 15px;
-      box-shadow: 0 4px 15px rgba(5, 150, 105, 0.25);
-      transition: all 0.2s ease;
-      margin: 10px 0;
-    }
-
-    .contact-email-btn:hover {
-      transform: translateY(-2px);
-    }
-
     ul {
       margin-right: 24px;
       margin-bottom: 16px;
@@ -339,13 +318,39 @@
   <!-- Container -->
   <div class="container">
 
+    <!-- In-App Deletion Card: the main way -->
+    <div class="card">
+      <h2 class="section-title">
+        <span>حذف الحساب من داخل التطبيق</span>
+      </h2>
+      <p style="font-size: 14px; margin-bottom: 12px;">الطريقة الأساسية لحذف حسابك هي من التطبيق نفسه:</p>
+      <div class="step-box">
+        <span class="step-number">1</span>
+        <strong>افتح الإعدادات في تطبيق متين.</strong>
+      </div>
+      <div class="step-box">
+        <span class="step-number">2</span>
+        <strong>اضغط "حذف الحساب نهائياً" في أسفل الإعدادات.</strong>
+      </div>
+      <div class="step-box">
+        <span class="step-number">3</span>
+        <strong>أدخل كلمة المرور وأكّد الحذف.</strong>
+      </div>
+      <p style="font-size: 14px; margin-top: 12px;">
+        عند الطلب نسجّل خروجك من كل أجهزتك ونمهلك 3 أيام، ويمكنك خلالها التراجع بتسجيل الدخول في التطبيق واستعادة حسابك. وبعد انتهاء المهلة يُحذف حسابك وبياناتك ونقاطك وإنجازاتك نهائياً في التنظيف اليومي، ولا يمكن استرجاعها.
+      </p>
+      <p style="font-size: 14px; margin-top: 12px;">
+        إذا لم تستطع الدخول إلى حسابك فراسلنا على البريد: <a href="mailto:dr3laaalhajy@gmail.com?subject=طلب%20حذف%20حساب%20تطبيق%20متين" dir="ltr" style="color: var(--primary-light); font-weight: bold;">dr3laaalhajy@gmail.com</a>
+      </p>
+    </div>
+
     <!-- Interactive Self-Service Deletion Form Card -->
     <div class="card danger-card">
       <h2 class="section-title danger-title">
-        <span>طلب حذف حسابك بنفسك (Self-Service Deletion)</span>
+        <span>طلب الحذف من هذه الصفحة (Web Request)</span>
       </h2>
       <p style="font-size: 14px; color: var(--text-muted); margin-bottom: 18px;">
-        يمكنك طلب حذف حسابك بنفسك بإدخال اسم المستخدم وكلمة المرور المسجلين في التطبيق. عند الطلب نسجّل خروجك من كل أجهزتك ونمهلك 3 أيام، ويمكنك خلالها التراجع بتسجيل الدخول في التطبيق واستعادة حسابك. وبعد انتهاء المهلة يُحذف حسابك وبياناتك ونقاطك وإنجازاتك نهائياً في التنظيف اليومي، ولا يمكن استرجاعها.
+        إذا لم يكن التطبيق على جهازك، يمكنك تقديم الطلب نفسه من هنا باسم المستخدم وكلمة المرور، وبالمهلة نفسها: 3 أيام للتراجع، ثم الحذف النهائي في التنظيف اليومي.
       </p>
 
       <!-- Alert Messages -->
@@ -407,34 +412,21 @@
       <p style="margin-top: 12px; font-size: 14px;">
         وتبقى سجلات الغرف وتحدي "من أنا؟" التي شاركت فيها باسم "لاعب محذوف".
       </p>
-
-      <div class="step-box" style="margin-top: 20px;">
-        <span class="step-number">ℹ️</span>
-        <strong>طريقة بديلة: طلب الحذف عبر البريد الإلكتروني</strong>
-        <p style="margin-top: 6px; font-size: 13px;">
-          إذا نسيت كلمة المرور، يمكنك مراسلة المطور مباشرة من بريدك الإلكتروني وسيتم حذف الحساب يدوياً خلال 24 إلى 48 ساعة:
-        </p>
-        <div style="text-align: center; margin-top: 8px;">
-          <a href="mailto:dr3laaalhajy@gmail.com?subject=طلب%20حذف%20حساب%20تطبيق%20متين" class="contact-email-btn">
-            ✉️ إرسال إيميل للمطور (dr3laaalhajy@gmail.com)
-          </a>
-        </div>
-      </div>
     </div>
 
     <!-- English Section for Google Play Reviewers -->
     <div class="card en-card">
       <h2 class="section-title">
-        <span>Google Play Account & Data Deletion Compliance</span>
+        <span>Account & Data Deletion</span>
       </h2>
       <p style="margin-bottom: 14px; font-size: 14px;">
-        This page provides a self-service account deletion mechanism for the <strong>Mateen</strong> app (<code>com.mateen.game</code>), in full compliance with Google Play User Data policies.
+        This page explains how to delete an account in the <strong>Mateen</strong> app (<code>com.mateen.game</code>) and the data linked to it.
       </p>
       <div class="step-box">
         <span class="step-number">1</span>
-        <strong>Web Deletion Request:</strong>
+        <strong>Delete in the App (main way):</strong>
         <p style="margin-top: 4px; font-size: 13px;">
-          Users can request deletion of their account using the web form above by entering their registered username and password. The request signs the account out of every device and gives it 3 days, during which it can be restored by signing in to the app.
+          In the Mateen app, open Settings, tap Delete Account ("حذف الحساب نهائياً") at the bottom, then enter the password and confirm. The request signs the account out of every device and gives it 3 days, during which it can be restored by signing in to the app. Without the app, the same request can be made with the web form above, using the username and password.
         </p>
       </div>
       <div class="step-box">
@@ -446,9 +438,9 @@
       </div>
       <div class="step-box">
         <span class="step-number">3</span>
-        <strong>Alternative Support Contact:</strong>
+        <strong>Cannot Sign In?</strong>
         <p style="margin-top: 4px; font-size: 13px;">
-          Users may also contact developer support directly at <code>dr3laaalhajy@gmail.com</code> for manual deletion assistance.
+          If you cannot sign in to your account, email us at <code>dr3laaalhajy@gmail.com</code>.
         </p>
       </div>
     </div>
@@ -525,7 +517,7 @@
         }
       } catch (err) {
         console.error('Deletion error:', err);
-        alertError.textContent = 'تعذر الاتصال بالخادم. يرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى أو مراسلتنا عبر البريد.';
+        alertError.textContent = 'تعذر الاتصال بالخادم. يرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى.';
         alertError.style.display = 'block';
         submitBtn.disabled = false;
         submitBtn.innerHTML = '<span>تأكيد طلب حذف الحساب</span>';
