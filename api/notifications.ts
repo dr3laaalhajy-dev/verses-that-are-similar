@@ -27,6 +27,7 @@ import {
   unbindPlayerDeviceTokens,
 } from './_lib/playerDeviceTokens.js';
 import { purgeOldChat } from './_lib/chatSafety.js';
+import { purgeOldSupport } from './_lib/support.js';
 import { purgeTokenWarnings } from './_lib/playerTokenWarnings.js';
 import { requirePlayer } from './_lib/playerSession.js';
 import { identifierMatchesPlayer, isEmptyClaim } from './_lib/playerAuth.js';
@@ -164,14 +165,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (cronSecret && !secretOk && !(await isAdminRequest(req))) {
         return res.status(401).json({ success: false, message: 'غير مصرح: مفتاح CRON_SECRET غير صحيح أو مفقود' });
       }
-      // Beside the rest: a failure of either does not stop the other (purgeOldChat never throws)
+      // Beside the rest: a failure of either does not stop the other (these two never throw)
       const oldChat = purgeOldChat(supabaseAdmin);
+      const oldSupport = purgeOldSupport(supabaseAdmin);
       try {
         const result = await purgeExpiredPendingDeletions(supabaseAdmin);
         await purgeTokenWarnings(supabaseAdmin);
-        return res.status(200).json({ success: true, ...result, chat: await oldChat });
+        return res.status(200).json({ success: true, ...result, chat: await oldChat, support: await oldSupport });
       } finally {
-        await oldChat;
+        await Promise.all([oldChat, oldSupport]);
       }
     }
 

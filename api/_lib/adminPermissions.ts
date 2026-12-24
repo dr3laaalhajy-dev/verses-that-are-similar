@@ -3,10 +3,11 @@
  * Pure: the server decides with it, and the dashboard draws with it.
  *   { stats: ['rooms'], users: ['points'] }: only these of the two sections; a section not named: all of it.
  *   null: all of every section the role has, as before SQL 28.
- *   room_details is the exception: it names players and shows their answers, so only a tick gives it.
+ *   room_details and support are the exceptions: they show what players answered or wrote, so only a tick
+ *   gives them. support is also the one section beside the questions that a plain ADMIN can be given.
  * The role comes first, as before: this only takes away. "إدارة المستخدمين" also needs canManageUsers.
  */
-export type PermissionSection = 'users' | 'stats' | 'room_details' | 'reports' | 'question_reports' | 'ratings' | 'notifications' | 'questions';
+export type PermissionSection = 'users' | 'stats' | 'room_details' | 'reports' | 'question_reports' | 'ratings' | 'support' | 'notifications' | 'questions';
 
 export const PERMISSION_SECTIONS: ReadonlyArray<{ id: PermissionSection; title: string; items: ReadonlyArray<readonly [string, string]> }> = [
   { id: 'users', title: 'إدارة المستخدمين', items: [
@@ -21,6 +22,7 @@ export const PERMISSION_SECTIONS: ReadonlyArray<{ id: PermissionSection; title: 
   { id: 'reports', title: 'بلاغات اللاعبين', items: [['view', 'مشاهدة البلاغات'], ['handle', 'المراجعة والرد']] },
   { id: 'question_reports', title: 'بلاغات الأسئلة', items: [['view', 'مشاهدة البلاغات'], ['handle', 'المراجعة والرد']] },
   { id: 'ratings', title: 'التقييم والملاحظات', items: [['view', 'مشاهدة التقييمات'], ['handle', 'تعليمها كمُراجعة']] },
+  { id: 'support', title: 'محادثات الدعم', items: [['view', 'مشاهدة الطلبات ومحادثاته'], ['handle', 'القبول والرد والإغلاق']] },
   { id: 'notifications', title: 'إرسال التنبيهات', items: [['send', 'إرسال التنبيهات وإدارة ما أرسله']] },
   { id: 'questions', title: 'الأسئلة والتحديات', items: [
     ['STANDARD', 'قسم المتشابهات'], ['COMPLETION', 'قسم تكملة الآية'], ['SURAH', 'قسم اسم السورة'], ['videos', 'المكتبة المرئية'], ['who_am_i', 'تحدي من أنا؟'],
@@ -42,9 +44,12 @@ export const PERMISSIONS_NEED_SQL = 'تخصيص الصلاحيات يحتاج ت
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** The sections a role has: a plain ADMIN only works on the questions. */
+/** Given only by a tick: nothing chosen means no. */
+export const TICK_ONLY: ReadonlySet<PermissionSection> = new Set(['room_details', 'support']);
+
+/** The sections a role has: a plain ADMIN only works on the questions, and on the support when it is given. */
 export function sectionsOf(role: string) {
-  return PERMISSION_SECTIONS.filter((s) => role === 'CO_FOUNDER' || s.id === 'questions');
+  return PERMISSION_SECTIONS.filter((s) => role === 'CO_FOUNDER' || s.id === 'questions' || s.id === 'support');
 }
 
 export function can(admin: PermissionHolder, section: PermissionSection, item: string): boolean {
@@ -54,6 +59,9 @@ export function can(admin: PermissionHolder, section: PermissionSection, item: s
   if (section === 'room_details') {
     return admin.role === 'CO_FOUNDER' && isPlainObject(all) && Array.isArray(all.room_details) && all.room_details.includes(item)
       && can(admin, 'stats', 'rooms'); // it is drawn inside that part
+  }
+  if (section === 'support') {
+    return (admin.role === 'CO_FOUNDER' || admin.role === 'ADMIN') && isPlainObject(all) && Array.isArray(all.support) && all.support.includes(item);
   }
   if (all === null || all === undefined) return true;
   if (!isPlainObject(all)) return false; // not something this file wrote
@@ -76,11 +84,17 @@ export function cleanPermissions(value: unknown, role: string, canManageUsers: b
     const known = section?.items.map(([item]) => item);
     if (!section || !known || !Array.isArray(list) || !list.every((item) => known.includes(item))) return undefined;
     if (!sectionsOf(role).includes(section) || (section.id === 'users' && !canManageUsers)) continue;
-    if (section.id === 'room_details' && !list.length) continue; // the same as not given
+    if (TICK_ONLY.has(section.id) && !list.length) continue; // the same as not given
     // Handling needs seeing.
     out[section.id] = known.filter((item) => list.includes(item) && (item !== 'handle' || list.includes('view')));
   }
   return Object.keys(out).length ? out : null;
+}
+
+/** What a co-founder can pass on: never what only the founder's tick gives. */
+export function withoutTickOnly(value: AdminPermissions | null | undefined): AdminPermissions | null {
+  if (!isPlainObject(value)) return value ?? null;
+  return Object.fromEntries(Object.entries(value).filter(([id]) => !TICK_ONLY.has(id as PermissionSection)));
 }
 
 /** The permissions column does not exist (SQL 28 has not run). */

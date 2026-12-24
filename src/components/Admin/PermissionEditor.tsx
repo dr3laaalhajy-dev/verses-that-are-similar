@@ -64,7 +64,7 @@ export default function PermissionEditor({ role, manageUsers, value, onChange }:
     if (item === 'view' && !list.includes('view')) list = list.filter((x) => x !== 'handle');
     if (item === 'handle' && list.includes('handle') && !list.includes('view')) list.push('view');
     // Every action on the players: the same as not choosing.
-    set(section, section === 'users' && list.length === all.length ? undefined : list);
+    set(section, (section === 'users' && list.length === all.length) || (section === 'support' && !list.length) ? undefined : list);
   };
 
   return (
@@ -91,6 +91,16 @@ export default function PermissionEditor({ role, manageUsers, value, onChange }:
               <p className={TITLE}>{title}</p>
               <p className={SMALL}>داخل الإحصائيات، لمراجعة شكوى لاعب. لا يراها إلا من تضع له علامة صح</p>
               <Boxes section={id} items={items} chosen={list ?? []} onToggle={() => set(id, list?.length ? undefined : all)} />
+            </div>
+          );
+        }
+        if (id === 'support') {
+          // What players write to the admins: only a tick gives it, to a plain admin too.
+          return (
+            <div key={id} className={card} data-permission-section={id}>
+              <p className={TITLE}>{title}</p>
+              <p className={SMALL}>طلبات اللاعبين إلى الإدارة. لا يراها إلا من تضع له علامة صح</p>
+              <Boxes section={id} items={items} chosen={list ?? []} onToggle={(item) => toggle(id, all, list ?? [], item)} />
             </div>
           );
         }

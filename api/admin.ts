@@ -52,9 +52,10 @@ import { handleAdminQuestionReports } from './_lib/questionReports.js';
 import { handleAdminStats } from './_lib/adminStats.js';
 import { handleAdminStatsDetails } from './_lib/adminStatsDetails.js';
 import { handleAdminStatsRoom, handleAdminStatsRooms } from './_lib/adminStatsRooms.js';
+import { handleAdminSupport } from './_lib/supportAdmin.js';
 import { handleAdminStreakRestore, handleAdminStreakView } from './_lib/adminStreak.js';
 import { handleLostStreaks } from './_lib/lostStreaks.js';
-import { BAD_CODE_HOURS, DEFAULT_CODE_HOURS, NOT_ALLOWED, PERMISSIONS_NEED_SQL, can, cleanPermissions, isCodeHours, isNoPermissionsColumn, withPermissions, type AdminPermissions } from './_lib/adminPermissions.js';
+import { BAD_CODE_HOURS, DEFAULT_CODE_HOURS, NOT_ALLOWED, PERMISSIONS_NEED_SQL, can, cleanPermissions, isCodeHours, isNoPermissionsColumn, withPermissions, withoutTickOnly, type AdminPermissions } from './_lib/adminPermissions.js';
 
 /** Every action of this endpoint (stage 6). Anything else answers 404. */
 export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
@@ -66,6 +67,8 @@ export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
   'me', 'users', 'testers', 'reports', 'question-reports', 'ratings', 'activity-log', 'stats', 'stats-details',
   // the founder, or a co-founder the founder gave 'room_details', with an admin token
   'stats-rooms', 'stats-room',
+  // the founder, or an admin the founder gave 'support'
+  'support',
 ]);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -139,7 +142,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const reading = req.method === 'GET' ? 'view' : 'handle';
   if ((action === 'reports' && !can(currentAdmin, 'reports', reading))
     || (action === 'question-reports' && !can(currentAdmin, 'question_reports', reading))
-    || (action === 'ratings' && !can(currentAdmin, 'ratings', reading))) {
+    || (action === 'ratings' && !can(currentAdmin, 'ratings', reading))
+    || (action === 'support' && !can(currentAdmin, 'support', reading))) {
     return res.status(403).json({ message: NOT_ALLOWED });
   }
 
@@ -167,6 +171,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return handleAdminQuestionReports(req, res, currentAdmin);
     case 'ratings':
       return handleRatings(req, res, currentAdmin);
+    case 'support':
+      return handleAdminSupport(req, res, currentAdmin);
     case 'stats':
       return handleAdminStats(req, res, currentAdmin);
     case 'stats-details':
@@ -463,10 +469,11 @@ async function handleGrantAdmin(
   if (caller.role !== 'FOUNDER' && role !== 'ADMIN') {
     return res.status(403).json({ message: 'يمكنك إضافة مشرفين فقط ولا يمكنك إضافة مساعد مؤسس' });
   }
-  // An admin added by a co-founder gets no more of the questions than the co-founder has.
+  // An admin added by a co-founder gets no more of the questions than the co-founder has, and never
+  // what only the founder's tick gives.
   const permissions = caller.role === 'FOUNDER'
     ? cleanPermissions(req.body?.permissions ?? null, role, role === 'CO_FOUNDER' && canManageUsers === true)
-    : cleanPermissions(caller.permissions ?? null, role, false);
+    : cleanPermissions(withoutTickOnly(caller.permissions), role, false);
   if (permissions === undefined) return res.status(400).json({ message: 'صلاحيات غير صالحة' });
   // How long the code lives is the founder's choice.
   const codeHours = caller.role === 'FOUNDER' ? req.body?.codeHours ?? DEFAULT_CODE_HOURS : DEFAULT_CODE_HOURS;

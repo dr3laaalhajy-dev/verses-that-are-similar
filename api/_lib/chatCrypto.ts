@@ -5,6 +5,7 @@
  *
  * The version names the key, so that a later key can be v2 while v1 is still read (KEYS and WRITE).
  * The sender's id is authenticated with the text: a saved text moved to another sender does not open.
+ * Support conversations (support.ts) name their player and side instead, so neither opens as the other.
  * Anything not in that shape is a message from before the encryption, and is read as it is.
  *
  * Key: CHAT_ENCRYPTION_KEY, 64 hex characters (openssl rand -hex 32), on the server only. Without a
@@ -24,13 +25,15 @@ function keyOf(version: string): Buffer | null {
   return /^[0-9a-f]{64}$/i.test(value) ? Buffer.from(value, 'hex') : null;
 }
 
-const context = (version: string, senderId: number) => Buffer.from(`${version}:${senderId}`);
+/** A player's id, or a name of the place. */
+type Owner = number | string;
+const context = (version: string, senderId: Owner) => Buffer.from(`${version}:${senderId}`);
 
 /** False: no key, or not a valid one. */
 export const chatKeyReady = (): boolean => keyOf(WRITE) !== null;
 
 /** Throws without a key: there is no way to get a plain text back from here. */
-export function sealChat(text: string, senderId: number): string {
+export function sealChat(text: string, senderId: Owner): string {
   const key = keyOf(WRITE);
   if (!key) throw new Error('no chat key');
   const iv = randomBytes(12);
@@ -40,7 +43,7 @@ export function sealChat(text: string, senderId: number): string {
 }
 
 /** The text, or null when it does not open: another key, no key, or a changed value. */
-export function openChat(stored: string, senderId: number): string | null {
+export function openChat(stored: string, senderId: Owner): string | null {
   const parts = SEALED.exec(stored);
   if (!parts) return stored;
   const [, version, iv, tag, sealed] = parts;

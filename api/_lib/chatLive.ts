@@ -12,7 +12,8 @@ import { broadcastNotification } from './broadcastNotification.js';
 
 const LIMIT_MS = 3000;
 
-async function quietly(what: string, work: () => Promise<unknown>): Promise<void> {
+/** Runs it for three seconds at most, and never throws. */
+export async function quietly(what: string, work: () => Promise<unknown>): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([work(), new Promise((done) => { timer = setTimeout(done, LIMIT_MS); })]);
