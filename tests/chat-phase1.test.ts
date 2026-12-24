@@ -215,6 +215,7 @@ const EVERY: Record<string, Row> = {
   'chat-read': { conversationId: 1, seq: 1 }, 'chat-delete-for-me': { conversationId: 1, seq: 1 }, 'chat-delete-conversation': { conversationId: 1 },
   'chat-report': { conversationId: 1, seq: 1, reason: 'other' }, 'chat-block': { friendId: 2, blocked: true },
   'chat-delete-for-all': { conversationId: 1, seq: 1 }, 'chat-react': { conversationId: 1, seq: 1, reaction: 1 },
+  'chat-forward': { conversationId: 1, seq: 1, to: [{ friendId: 2, clientId: randomUUID() }] },
   'chat-prefs': { conversationId: 1, mute: 'always' }, 'chat-search': { conversationId: 1, text: 'سلام' },
 };
 const chatRows = () => structuredClone([db.rows('chat_conversations'), db.rows('chat_members'), db.rows('chat_messages')]);
@@ -867,6 +868,200 @@ test('before SQL 40: messages work, the app is not told of the new features, and
   assert.deepEqual([r.status, r.body.message.replyTo, (await list(1)).extras, (await messagesOf(1)).body.extras], [200, undefined, undefined, undefined]);
   assert.equal((await chat(1, 'chat-prefs', { conversationId: 1, mute: '8h' })).status, 503);
   assert.deepEqual([pings, (await messagesOf(1)).body.channel], [[], undefined], 'no channel: the app asks by itself');
+});
+
+describe('verses and forwarding (phase 7)', () => {
+  const verse = (from: number, to: number, ayah: any, more: Row = {}) => chat(from, 'chat-send', { friendId: to, clientId: randomUUID(), ayah, ...more });
+  const forward = (as: number, seq: any, to: any[], conversationId: any = 1) =>
+    chat(as, 'chat-forward', { conversationId, seq, to: to.map((t) => (typeof t === 'number' ? { friendId: t, clientId: randomUUID() } : t)) });
+  const opened = async (row: Row) => (await import('../api/_lib/chatCrypto.ts')).openChat(row.body, row.sender_id)!;
+  const saved = () => db.rows('chat_messages');
+  /** Alice (1) and Eve (5) talk in conversation 2. */
+  const withEve = async () => (await chat(5, 'chat-messages', { conversationId: 2 })).body.messages;
+
+  test('a verse: two numbers are saved, never its words; both sides get the numbers and words to read', async () => {
+    const r = await verse(1, 2, { surah: 2, ayah: 255 });
+    assert.equal(r.status, 200);
+    assert.deepEqual([r.body.message.ayah, r.body.message.body], [{ surah: 2, ayah: 255 }, 'آية سورة البقرة رقم 255']);
+    assert.equal(await opened(saved()[0]), '\u0001m1;a=2:255\u0001');
+    assert.match(saved()[0].body, /^v1:/);
+    const theirs = (await messagesOf(2)).body.messages[0];
+    assert.deepEqual([theirs.ayah, theirs.body, theirs.mine, theirs.forwarded], [{ surah: 2, ayah: 255 }, 'آية سورة البقرة رقم 255', false, undefined]);
+    assert.deepEqual((await list(2)).conversations[0].lastMessage.ayah, { surah: 2, ayah: 255 });
+    assert.equal((await chat(2, 'chat-search', { conversationId: 1, text: 'سورة البقرة' })).body.results.length, 1);
+    assert.ok(!JSON.stringify(pushes).includes('البقرة'));
+  });
+
+  test('a verse that does not exist, or in another form: refused, nothing saved', async () => {
+    for (const bad of [{ surah: 0, ayah: 1 }, { surah: 115, ayah: 1 }, { surah: 1, ayah: 8 }, { surah: 2, ayah: 287 }, { surah: 2, ayah: 0 }, { surah: 2, ayah: 1.5 },
+      { surah: '2', ayah: '255' }, { surah: 2 }, {}, [], null, 'x', 5, { surah: -1, ayah: 1 }]) {
+      assert.equal((await verse(1, 2, bad)).status, 400, JSON.stringify(bad));
+    }
+    assert.equal((await verse(1, 2, { surah: 2, ayah: 255 }, { body: 'ومعها كلام' })).status, 400, 'no words beside it');
+    assert.equal(saved().length, 0);
+  });
+
+  test('the form cannot be typed: a message that looks like it stays a text', async () => {
+    for (const typed of ['\u0001m1;a=2:255\u0001', '\u0001m1;f\u0001سلام', 'm1;a=2:255']) {
+      const m = (await send(1, 2, typed)).body.message;
+      assert.deepEqual([m.ayah, m.forwarded, m.body], [undefined, undefined, typed.replace(/\u0001/g, '')]);
+    }
+    const r = await chat(1, 'chat-send', { friendId: 2, clientId: randomUUID(), body: 'سلام', forwarded: true });
+    assert.equal(r.body.message.forwarded, undefined, 'nor asked for');
+  });
+
+  test('forwarded to several: a new message in each conversation, marked, with the text of the original', async () => {
+    await send(2, 1, 'الأصل'); await send(5, 1, 'x');
+    pushes = [];
+    const r = await forward(1, 1, [2, 5]);
+    assert.deepEqual([r.status, r.body.results.map((x: any) => [x.friendId, x.ok, x.message.body, x.message.forwarded, x.message.mine])],
+      [200, [[2, true, 'الأصل', true, true], [5, true, 'الأصل', true, true]]]);
+    const got = (await withEve()).at(-1);
+    assert.deepEqual([got.body, got.forwarded, got.mine], ['الأصل', true, false]);
+    assert.ok(saved().every((m) => /^v1:/.test(m.body)) && saved().at(-1)!.sender_id === 1);
+    assert.deepEqual(pushes.map((p) => p.receiverId).sort(), ['2', '5']);
+    assert.ok(!JSON.stringify([pushes, r.log]).includes('الأصل'), 'neither the notification nor the log has the text');
+    // Again from there: still one mark, and the text alone
+    const again = await chat(5, 'chat-forward', { conversationId: 2, seq: got.seq, to: [{ friendId: 1, clientId: randomUUID() }] });
+    assert.deepEqual([again.body.results[0].message.body, again.body.results[0].message.forwarded], ['الأصل', true]);
+  });
+
+  test('a forwarded verse is still a verse', async () => {
+    await verse(2, 1, { surah: 112, ayah: 1 });
+    const m = (await forward(1, 1, [5])).body.results[0].message;
+    assert.deepEqual([m.ayah, m.forwarded, m.body], [{ surah: 112, ayah: 1 }, true, 'آية سورة الإخلاص رقم 1']);
+    assert.equal(await opened(saved().at(-1)!), '\u0001m1;f;a=112:1\u0001');
+  });
+
+  test('the text is the saved one, whatever the device says', async () => {
+    await send(2, 1, 'الأصل');
+    await chat(1, 'chat-forward', { conversationId: 1, seq: 1, to: [{ friendId: 5, clientId: randomUUID(), body: 'مزور' }], body: 'مزور', ayah: { surah: 1, ayah: 1 } });
+    assert.deepEqual((await withEve()).map((m: any) => [m.body, m.ayah]), [['الأصل', undefined]]);
+  });
+
+  test('not mine to see: an outsider, deleted for both, hidden, cleared, old, unknown. One same answer, nothing sent', async () => {
+    for (const text of ['محذوفة', 'مخفية', 'قديمة', 'ممسوحة']) await send(2, 1, text);
+    await chat(2, 'chat-delete-for-all', { conversationId: 1, seq: 1 });
+    await chat(1, 'chat-delete-for-me', { conversationId: 1, seq: 2 });
+    saved()[2].created_at = ago(61 * DAY);
+    const count = saved().length;
+    assert.equal((await forward(5, 4, [1])).status, 404, 'an outsider');
+    assert.equal((await forward(4, 4, [1])).status, 404);
+    for (const seq of [1, 2, 3, 99]) {
+      const r = await forward(1, seq, [5]);
+      assert.deepEqual([r.status, r.body], [404, { error: C.CHAT_MSG.messageNotFound }], String(seq));
+    }
+    await chat(1, 'chat-delete-conversation', { conversationId: 1 });
+    assert.equal((await forward(1, 4, [5])).status, 404, 'cleared');
+    assert.equal(saved().length, count);
+  });
+
+  test('a message silent because of my block is not given away by forwarding it', async () => {
+    await send(1, 2, 'x');
+    await chat(1, 'chat-block', { friendId: 2, blocked: true });
+    await send(2, 1, 'صامتة');
+    assert.equal((await forward(1, 2, [5])).status, 404);
+    assert.ok(!JSON.stringify(await withEve() ?? '').includes('صامتة'));
+  });
+
+  test('to one I blocked, one who blocked me, a stranger, a leaving account: refused alone, the others get it', async () => {
+    await send(2, 1, 'الأصل');
+    for (const id of [6, 7, 8]) {
+      db.rows('players').push({ id, name: `P${id}`, username: `p${id}`, isBlocked: false });
+      db.rows('friendships').push({ id: 10 + id, user_id: '1', friend_id: String(id), status: 'ACCEPTED' });
+    }
+    db.rows('player_blocks').push({ blocker_id: 1, blocked_id: 6 }, { blocker_id: 7, blocked_id: 1 });
+    db.rows('players').find((p) => p.id === 8)!.scheduledDeleteAt = ago(-DAY);
+    const r = await forward(1, 1, [6, 7, 8, 4, 5]);
+    assert.deepEqual(r.body.results.map((x: any) => [x.friendId, x.ok, x.code]),
+      [[6, false, 'CHAT_BLOCKED_BY_ME'], [7, false, 'CHAT_NOT_ALLOWED'], [8, false, 'CHAT_NOT_ALLOWED'], [4, false, 'CHAT_NOT_ALLOWED'], [5, true, undefined]]);
+    assert.ok(!r.body.results[1].error.includes('حظر'), 'who blocked me is not told');
+    assert.equal(saved().length, 2);
+  });
+
+  test('to a friend who blocked me in the chat: saved silently and answered like any other, as chat-send', async () => {
+    await send(2, 1, 'الأصل'); await send(5, 1, 'x');
+    await chat(5, 'chat-block', { friendId: 1, blocked: true });
+    pings = []; pushes = [];
+    const r = await forward(1, 1, [5]);
+    assert.deepEqual([r.body.results[0].ok, r.body.results[0].message.delivered], [true, false]);
+    assert.ok(!/silent|block|حظر/i.test(JSON.stringify(r.body)));
+    assert.deepEqual([(await withEve()).length, pings, pushes], [1, [], []]);
+  });
+
+  test('one to five different friends, each with its own number; the same number again sends nothing', async () => {
+    await send(2, 1, 'الأصل');
+    const id = randomUUID();
+    const bad: any[][] = [[], [2, 3, 4, 5, 6, 7], [5, 5], [1], ['x'], [{ friendId: 5 }], [{ friendId: 5, clientId: 'x' }], [5, { friendId: 2 }], [{ friendId: 5, clientId: id }, { friendId: 2, clientId: id }]];
+    for (const to of bad) assert.equal((await forward(1, 1, to)).status, 400, JSON.stringify(to));
+    for (const to of [undefined, null, 'x', { friendId: 5 }]) assert.equal((await chat(1, 'chat-forward', { conversationId: 1, seq: 1, to })).status, 400);
+    for (const seq of [0, -1, 'x', undefined]) assert.equal((await forward(1, seq, [5])).status, 400);
+    assert.equal(saved().length, 1);
+    const target = { friendId: 5, clientId: id };
+    await forward(1, 1, [target]);
+    pushes = [];
+    const again = await forward(1, 1, [target]);
+    assert.deepEqual([again.body.results[0].duplicate, saved().length, pushes], [true, 2, []]);
+  });
+
+  test('the rate counts each friend; one that fails is told alone', async () => {
+    await send(2, 1, 'الأصل');
+    for (let i = 0; i < 19; i++) await send(1, 2);
+    const r = await forward(1, 1, [2, 5]);
+    assert.deepEqual(r.body.results.map((x: any) => x.ok).sort(), [false, true]);
+    assert.equal(r.body.results.find((x: any) => !x.ok).code, 'CHAT_RATE_LIMIT');
+    db.failing.add('friendships');
+    const failed = await forward(1, 1, [5]);
+    assert.deepEqual([failed.status, failed.body.results[0].code], [200, 'CHAT_UNAVAILABLE']);
+    assert.ok(!failed.log.includes('الأصل'));
+  });
+
+  test('deleting the original for both leaves the forwarded copy, which is a message of its own', async () => {
+    await send(1, 2, 'الأصل'); await forward(1, 1, [5]);
+    await chat(1, 'chat-delete-for-all', { conversationId: 1, seq: 1 });
+    assert.deepEqual((await withEve()).map((m: any) => m.body), ['الأصل']);
+  });
+
+  test('the longest message still fits when forwarded, in the size SQL 39 allows', async () => {
+    const longest = '\u{20000}'.repeat(1000);
+    assert.equal((await send(2, 1, longest)).status, 200);
+    const m = (await forward(1, 1, [5])).body.results[0].message;
+    assert.equal(m.body, longest);
+    assert.ok(saved().at(-1)!.body.length <= 5500, String(saved().at(-1)!.body.length));
+  });
+
+  test('support has no part in it: the route reads only the messages between friends', () => {
+    const code = read('api/_lib/chat.ts');
+    assert.doesNotMatch(code, /from\('support_/);
+    assert.doesNotMatch(read('api/_lib/support.ts') + read('src/components/support/SupportThread.tsx'), /chat-forward|chatContent|ForwardSheet|AyahPicker/);
+  });
+});
+
+describe('the form inside the encrypted text', () => {
+  test('there and back; anything else is not taken for one', async () => {
+    const { packContent, readContent, SURAH_AYAHS, ayahLabel } = await import('../api/_lib/chatContent.ts');
+    const { chatWordKind } = await import('../api/_lib/chatWords.ts');
+    const ref = { surah: 2, ayah: 255 };
+    for (const c of [{ text: 'سلام' }, { text: 'سطر\nآخر', forwarded: true }, { text: ayahLabel(ref), ayah: ref }, { text: ayahLabel(ref), ayah: ref, forwarded: true }]) {
+      assert.deepEqual(readContent(packContent(c)), c);
+    }
+    // Messages from before: as they are
+    for (const old of ['سلام', 'm1;f', ';a=2:255', '{"ayah":1}', '']) assert.deepEqual(readContent(old), { text: old });
+    for (const bad of ['\u0001', '\u0001m1\u0001x', '\u0001m2;f\u0001x', '\u0001m1;f\u0001', '\u0001m1;a=2:287\u0001', '\u0001m1;a=115:1\u0001', '\u0001m1;a=02:1\u0001', '\u0001m1;a=2:255\u0001x', '\u0001m1;a=2:255;f\u0001', '\u0001m1;f']) {
+      assert.equal(readContent(bad), null, JSON.stringify(bad));
+    }
+    const quran = JSON.parse(read('node_modules/quran-json/dist/quran.json'));
+    assert.deepEqual(SURAH_AYAHS, quran.map((s: any) => s.verses.length));
+    for (let surah = 1; surah <= 114; surah++) assert.equal(chatWordKind(ayahLabel({ surah, ayah: 1 })), null);
+  });
+
+  test('a damaged one hides itself only', async () => {
+    await send(1, 2, 'سليمة'); await send(1, 2, 'x');
+    const X = await import('../api/_lib/chatCrypto.ts');
+    db.rows('chat_messages')[1].body = X.sealChat('\u0001m9;zz\u0001سر', 1);
+    assert.deepEqual(texts(await messagesOf(2)), ['سليمة', X.UNREADABLE_TEXT]);
+    assert.equal((await chat(1, 'chat-forward', { conversationId: 1, seq: 2, to: [{ friendId: 5, clientId: randomUUID() }] })).status, 503);
+  });
 });
 
 describe('the SQL files', () => {

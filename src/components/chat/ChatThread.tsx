@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Ban, Bell, BellOff, CheckCheck, ChevronDown, CircleCheck, Copy, Flag, Info, Loader2, Lock, MoreVertical, Reply, RotateCw, Search, Swords, Trash2, UserRound, X } from 'lucide-react';
+import { ArrowRight, Ban, Bell, BellOff, CheckCheck, ChevronDown, CircleCheck, Copy, Flag, Forward, Info, Loader2, Lock, MoreVertical, Reply, RotateCw, Search, Swords, Trash2, UserRound, X } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { copyTextToClipboard, shouldBroadcastPresence } from '../../lib/userPreferences';
-import { joinChallenge, shortText, startChallenge } from '../../lib/chatChallenge';
+import { readChallenge, joinChallenge, shortText, startChallenge } from '../../lib/chatChallenge';
+import { ayahToCopy, openAyah, readAyahRef, type AyahRef } from '../../lib/chatAyah';
 import { CHAT_DELETE_FOR_ALL_MS, CHAT_DELETED_REPORT_MS, chatStore, isMuted, messageStatus, useChat, type ChatMessage, type ChatQuote, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { PlayerAvatar } from '../common/PlayerAvatar';
@@ -13,11 +14,14 @@ import { EmptyChat, RetryButton, changePrefs, confirmDeleteConversation } from '
 import { ChatProfile } from './ChatProfile';
 import { ChatSearch } from './ChatSearch';
 import { Composer } from './Composer';
+import { AyahPicker } from './AyahPicker';
+import { ForwardSheet } from './ForwardSheet';
 import { MessageBubble, type BubbleStatus } from './MessageBubble';
 import { PrivacyNote, showPrivacy } from './PrivacyNote';
 import { MuteSheet } from './MuteSheet';
 import { ReactionRow } from './reactions';
 import { useTyping } from './useChatLive';
+import { CHAT_THEMES } from './chatTheme';
 import { countLabel, dayKey, dayLabel, timeLabel } from './chatFormat';
 
 /** This close to the end counts as reading it. */
@@ -26,6 +30,9 @@ const NEAR_TOP = 160;
 const JOIN_MS = 5 * 60_000;
 
 const BAR_BUTTON = 'w-10 h-10 shrink-0 rounded-full flex items-center justify-center hover:bg-white/60 dark:hover:bg-obsidian-800 disabled:opacity-40 disabled:cursor-default cursor-pointer';
+
+/** For the clipboard: a verse with its words, not its number alone. */
+const textToCopy = (m: { body: string; ayah?: AyahRef }): string => { const ayah = readAyahRef(m.ayah); return ayah ? ayahToCopy(ayah) : m.body; };
 
 interface Item extends Omit<ChatMessage, 'seq'> { id: string; seq: number | null; status?: BubbleStatus; error?: string }
 
@@ -41,11 +48,14 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const { player, messages, hasMore, loadingOlder, otherDeliveredSeq, otherReadSeq } = thread;
   const friendId = player.id;
   const [menu, setMenu] = useState<{ item: Item | null; at: MenuPoint } | null>(null);
-  const [sheet, setSheet] = useState<'report' | 'block' | 'mute' | { seq: number; body: string } | null>(null);
+  const [sheet, setSheet] = useState<'report' | 'block' | 'mute' | 'ayah' | { seq: number; body: string } | null>(null);
+  /** The message being forwarded. */
+  const [forwarding, setForwarding] = useState<{ seq: number; body: string } | null>(null);
   const app = useApp();
   const blockedByMe = isBlockedPlayer({ id: friendId }, app.blockedPlayers || []);
   /** In the chat only: the friendship stays. A block from the profile comes first. */
   const { blockedIds, extras, panel, conversations } = useChat();
+  const theme = chatStore.getTheme(friendId);
   const chatBlocked = blockedIds.includes(friendId);
   const inList = conversations.find((c) => c.player.id === friendId);
   const muted = isMuted(inList);
@@ -72,7 +82,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
       ...m, id: String(m.seq),
       status: m.mine && !m.deleted ? messageStatus(m.seq, otherDeliveredSeq, otherReadSeq, m.delivered) : undefined,
     })),
-    ...outgoing.map((m) => ({ id: m.clientId, seq: null, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error, replyTo: m.replyTo })),
+    ...outgoing.map((m) => ({ id: m.clientId, seq: null, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error, replyTo: m.replyTo, ayah: m.ayah })),
   ], [messages, outgoing, otherDeliveredSeq, otherReadSeq]);
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -156,6 +166,10 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     const item = itemsRef.current.find((i) => i.id === id);
     if (item) setMenu({ item, at });
   }, []);
+  const answer = useCallback((id: string) => {
+    const item = itemsRef.current.find((i) => i.id === id);
+    if (item && item.seq !== null) setReply({ seq: item.seq, mine: item.mine, body: item.body });
+  }, []);
   const toggle = useCallback((id: string) => setChosen((now) => {
     const next = new Set(now);
     if (!next.delete(Number(id))) next.add(Number(id));
@@ -176,7 +190,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const copyChosen = async () => {
     const chosenMessages = withText;
     const many = chosenMessages.length > 1;
-    const text = chosenMessages.map((m) => (many ? `${m.mine ? 'أنا' : player.name}: ${m.body}` : m.body)).join('\n');
+    const text = chosenMessages.map((m) => (many ? `${m.mine ? 'أنا' : player.name}: ${textToCopy(m)}` : textToCopy(m))).join('\n');
     if (await copy(text, many ? 'نُسخت الرسائل' : undefined)) setChosen(null);
   };
   const deleteChosen = async () => {
@@ -241,6 +255,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const appRef = useRef(app);
   appRef.current = app;
   const join = useCallback((code: string) => joinChallenge(appRef.current, code), []);
+  const showAyah = useCallback((ayah: AyahRef) => openAyah(appRef.current, ayah), []);
 
   const menuItems = (item: Item | null): MenuItem[] => {
     const trash = <Trash2 className="w-4 h-4" aria-hidden="true" />;
@@ -264,7 +279,9 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     }
     const list: MenuItem[] = [];
     if (extras && !readOnly && item.seq !== null && !item.deleted) list.push({ label: 'رد', icon: <Reply className="w-4 h-4" aria-hidden="true" />, onSelect: () => setReply({ seq: item.seq!, mine: item.mine, body: item.body }) });
-    if (!item.deleted) list.push({ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(item.body) });
+    if (!item.deleted) list.push({ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(textToCopy(item)) });
+    // Also from a conversation that can only be read: it goes to other friends. An invitation is for one player
+    if (item.seq !== null && !item.deleted && !readChallenge(item.body)) list.push({ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) });
     if (item.seq !== null) list.push({ label: 'تحديد', icon: select, onSelect: () => setChosen(new Set([item.seq!])) });
     if (item.status === 'failed') list.push({ label: 'إعادة المحاولة', icon: <RotateCw className="w-4 h-4" aria-hidden="true" />, onSelect: () => retry(item.id) });
     if (item.seq !== null && !item.mine && (!item.deleted || Date.now() - Date.parse(item.createdAt) < CHAT_DELETED_REPORT_MS)) {
@@ -280,7 +297,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   };
 
   return (
-    <section aria-label={`المحادثة مع ${player.name}`} className="relative flex-1 min-w-0 min-h-0 flex flex-col">
+    <section aria-label={`المحادثة مع ${player.name}`} className={`relative flex-1 min-w-0 min-h-0 flex flex-col ${CHAT_THEMES[theme].page}`}>
       {chosen ? (
         <header data-chat-choosing className="shrink-0 h-[60px] px-3 flex items-center gap-1 bg-[#d1fae5] dark:bg-obsidian-850 border-b-[0.5px] border-[#6ee7b7] dark:border-holyEmerald-500/30 text-[#065f46] dark:text-holyEmerald-300">
           <button type="button" onClick={() => setChosen(null)} aria-label="إلغاء التحديد" className={BAR_BUTTON}><X className="w-5 h-5" aria-hidden="true" /></button>
@@ -337,7 +354,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
         <EmptyChat title={`ابدأ محادثتك مع ${player.name}`} hint="تختفي الرسائل بعد شهرين من إرسالها."><PrivacyNote /></EmptyChat>
       ) : (
         <div className="relative flex-1 min-h-0">
-          <div ref={scroller} onScroll={onScroll} className="custom-scrollbar relative h-full overflow-y-auto [overflow-anchor:none] px-3 sm:px-4 pb-3">
+          <div ref={scroller} onScroll={onScroll} className="custom-scrollbar relative h-full overflow-y-auto overflow-x-hidden [overflow-anchor:none] px-3 sm:px-4 pb-3">
             {/* The same height with and without the spinner: nothing moves when it goes */}
             <div className="h-9 flex items-center justify-center">
               {loadingOlder && <Loader2 role="status" aria-label="جاري تحميل رسائل أقدم" className="w-5 h-5 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" />}
@@ -369,6 +386,8 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
                       quoteSeq={item.replyTo?.seq} quoteName={item.replyTo && (item.replyTo.missing ? 'رد على رسالة' : item.replyTo.mine ? 'أنت' : player.name)}
                       quoteText={item.replyTo && (item.replyTo.missing ? 'الرسالة غير متاحة' : shortText(item.replyTo.body))}
                       onQuote={goTo} found={found !== null && item.seq === found} onJoin={canChallenge ? join : undefined}
+                      ayah={item.ayah} onAyah={showAyah} forwarded={item.forwarded} theme={theme}
+                      onReply={extras && !readOnly && item.seq !== null ? answer : undefined}
                     />
                   </React.Fragment>
                 );
@@ -408,7 +427,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
           )}
         </div>
       ) : (
-        <Composer friendId={friendId} name={player.name} onSent={() => { setReply(null); toEnd(); }} reply={reply} onCancelReply={() => setReply(null)} onTyping={tellTyping} />
+        <Composer friendId={friendId} name={player.name} onSent={() => { setReply(null); toEnd(); }} reply={reply} onCancelReply={() => setReply(null)} onTyping={tellTyping} onAyah={() => setSheet('ayah')} />
       )}
       {menu && <ChatMenu at={menu.at} items={menuItems(menu.item)} onClose={() => setMenu(null)}>
         {extras && !readOnly && menu.item?.seq && !menu.item.deleted
@@ -418,6 +437,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
         <ChatProfile
           player={player} muted={muted} mutedUntil={inList?.mutedUntil} pinned={Boolean(inList?.pinned)} canSetPrefs={extras && Boolean(inList)}
           hasMessages={messages.length > 0} blocked={blockedByMe || chatBlocked}
+          theme={theme} onTheme={(next) => chatStore.setTheme(friendId, next)}
           onClose={() => chatStore.openPanel(null)} onSearch={() => chatStore.openPanel('search')}
           onMute={changeMute} onPin={() => void changePrefs(friendId, { pinned: !inList?.pinned })}
           onChallenge={canChallenge ? () => startChallenge(app, player) : undefined}
@@ -426,6 +446,15 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
       )}
       {panel === 'search' && (
         <ChatSearch player={player} onClose={() => chatStore.openPanel(null)} onChoose={(seq) => { chatStore.openPanel(null); void goTo(seq); }} />
+      )}
+      {sheet === 'ayah' && !readOnly && (
+        <AyahPicker name={player.name} theme={theme} onClose={() => setSheet(null)} onSend={(ayah) => { void chatStore.sendAyah(friendId, ayah, reply ?? undefined); setSheet(null); setReply(null); toEnd(); }} />
+      )}
+      {forwarding && (
+        <ForwardSheet
+          fromId={friendId} seq={forwarding.seq} text={shortText(forwarding.body)} viewerId={String(app.playerId || '')}
+          blocked={app.blockedPlayers || []} chatBlockedIds={blockedIds} onClose={() => setForwarding(null)}
+        />
       )}
       {sheet === 'mute' && <MuteSheet player={player} onClose={() => setSheet(null)} />}
       {sheet === 'report' && <ReportSheet target={player} onClose={() => setSheet(null)} />}

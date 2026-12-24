@@ -539,7 +539,7 @@ describe('the new features', () => {
 
   test('the profile of the conversation: what fits the friend, and no way to the public profile', async () => {
     const { ChatProfile } = await import('../src/components/chat/ChatProfile.tsx');
-    const show = (over: object) => renderToStaticMarkup(React.createElement(ChatProfile, { player: BOB, muted: false, pinned: false, canSetPrefs: true, hasMessages: true, blocked: false, onChallenge() {}, ...over } as any));
+    const show = (over: object) => renderToStaticMarkup(React.createElement(ChatProfile, { player: BOB, muted: false, pinned: false, canSetPrefs: true, hasMessages: true, blocked: false, theme: 'mint', onTheme() {}, onChallenge() {}, ...over } as any));
     for (const t of ['>كتم<', '>تثبيت<', '>بحث<', '>تحدٍّ<', 'حظر من الشات', 'إبلاغ عن اللاعب', 'حذف المحادثة من عندي', '@bob']) assert.ok(show({}).includes(t), t);
     const muted = show({ muted: true, canSetPrefs: true, onChallenge: undefined });
     assert.ok(muted.includes('إلغاء الكتم') && muted.includes('إشعارات المحادثة مكتومة') && !muted.includes('>تحدٍّ<'));
@@ -621,6 +621,194 @@ test('days and times', () => {
   assert.match(dayLabel(at(2025, 11, 30, 12), now), /2025/);
   assert.equal(listTimeLabel(at(2026, 11, 24, 0, 5), now), timeLabel(at(2026, 11, 24, 0, 5)));
   assert.match(timeLabel(at(2026, 11, 24, 15, 5)), /^3:05/);
+});
+
+describe('verses and forwarding', () => {
+  const VERSE = { surah: 2, ayah: 255 };
+  const el = (c: any, props: any) => renderToStaticMarkup(React.createElement(c, props));
+  const bubble = (over: object) => el(MessageBubble, { id: '1', body: 'آية سورة البقرة رقم 255', mine: false, time: '1', joined: false, onMenu() {}, ...over });
+  const plainText = (html: string) => html.replace(/<[^>]+>/g, '');
+
+  test('a verse is sent by its numbers; what is being written stays, and a verse that does not exist is not sent', async () => {
+    const { store, server, out } = setup();
+    store.start(1); await tick(); store.openThread(BOB); await tick();
+    store.setDraft(2, 'لم أكمل');
+    server.fail['chat-send'] = () => [200, { conversationId: 7, message: { ...msg(1, true, 'آية سورة البقرة رقم 255'), ayah: VERSE } }];
+    await store.sendAyah(2, VERSE); await tick();
+    const { clientId, ...rest } = server.calls.find((c) => c.action === 'chat-send')!.input;
+    assert.deepEqual(rest, { action: 'chat-send', friendId: 2, ayah: VERSE });
+    assert.deepEqual([store.getDraft(2), out()], ['لم أكمل', []]);
+    for (const bad of [{ surah: 1, ayah: 8 }, { surah: 115, ayah: 1 }, { surah: '2', ayah: 1 }]) await store.sendAyah(2, bad as any);
+    assert.equal(server.calls.filter((c) => c.action === 'chat-send').length, 1);
+  });
+
+  test('a verse that was not sent is still a verse after the app is opened again', async () => {
+    const { store, server, saved, out } = setup();
+    store.start(1); await tick(); store.openThread(BOB); await tick();
+    server.fail['chat-send'] = () => [503, { error: 'تعذر' }];
+    await store.sendAyah(2, VERSE); await tick();
+    assert.deepEqual([out()[0].state, out()[0].ayah], ['failed', VERSE]);
+    const kept = [...saved.entries()];
+    const again = setup(); kept.forEach(([k, v]) => again.saved.set(k, v));
+    again.store.start(1); await tick();
+    assert.deepEqual(again.out()[0].ayah, VERSE);
+  });
+
+  test('forwarding: the place of the message and the friends only, never its text; each friend has an answer', async () => {
+    const { store, server, bob } = setup();
+    server.messages = [msg(1, false, 'سر')];
+    store.start(1); await tick(); store.openThread(BOB); await tick();
+    server.fail['chat-forward'] = () => [200, { results: [
+      { friendId: 2, ok: true, conversationId: 7, message: { ...msg(2, true, 'سر'), forwarded: true }, warning: 'insult' },
+      { friendId: 5, ok: false, code: 'CHAT_NOT_ALLOWED', error: 'لا يمكن' },
+    ] }];
+    const to = [2, 5, 6].map((friendId) => ({ friendId, clientId: `id-${friendId}` }));
+    const { failed, warned } = await store.forward(2, 1, to);
+    const { input } = server.calls.find((c) => c.action === 'chat-forward')!;
+    assert.deepEqual(input, { action: 'chat-forward', conversationId: 7, seq: 1, to });
+    assert.deepEqual([[...failed.keys()], warned], [[5, 6], true]);
+    assert.ok([...failed.values()].every(Boolean));
+    assert.deepEqual(bob().messages.map((m: any) => m.forwarded), [undefined, true]);
+  });
+
+  test('forwarding refused as a whole, or without a connection: every friend is told of', async () => {
+    const { store, server } = setup();
+    server.messages = [msg(1)];
+    store.start(1); await tick(); store.openThread(BOB); await tick();
+    const to = [{ friendId: 5, clientId: 'a' }];
+    server.fail['chat-forward'] = () => [404, { error: 'الرسالة غير موجودة' }];
+    assert.deepEqual([...(await store.forward(2, 1, to)).failed], [[5, 'الرسالة غير موجودة']]);
+    server.fail['chat-forward'] = () => { throw new Error('offline'); };
+    assert.equal((await store.forward(2, 1, to)).failed.size, 1);
+    const n = server.calls.length;
+    assert.equal((await store.forward(2, 1, Array.from({ length: 6 }, (_, i) => ({ friendId: i + 5, clientId: `${i}` })))).failed.size, 6);
+    assert.equal(server.calls.length, n, 'more than five are not asked for');
+  });
+
+  test('another conversation in memory gets no message out of its place', async () => {
+    const { store, server } = setup();
+    server.messages = [msg(1)];
+    store.start(1); await tick(); store.openThread(BOB); await tick();
+    store.closeThread(); store.openThread({ id: 5, name: 'Eve' } as any); await tick();
+    const before = store.getState().threads[2].messages.length;
+    server.fail['chat-forward'] = () => [200, { results: [{ friendId: 2, ok: true, conversationId: 7, message: msg(90, true) }] }];
+    await store.forward(5, 1, [{ friendId: 2, clientId: 'a' }]);
+    assert.equal(store.getState().threads[2].messages.length, before);
+  });
+
+  test('the card: the words of this device, the surah and the number; pressed, it opens the Mushaf', async () => {
+    const { ayahWords, ayahToCopy } = await import('../src/lib/chatAyah.ts');
+    const html = bubble({ ayah: VERSE, onAyah() {} });
+    assert.match(html, /<button[^>]*data-chat-ayah/);
+    for (const t of ['سورة البقرة', 'الآية 255', 'فتح في المصحف']) assert.ok(html.includes(t), t);
+    assert.ok(ayahWords(VERSE).length > 100 && ayahToCopy(VERSE).endsWith('\n(سورة البقرة: 255)'));
+    assert.ok(plainText(html).length > 150, 'the words of the verse are in it');
+    // Choosing messages, or no way to open: a card, not a button
+    for (const over of [{ ayah: VERSE }, { ayah: VERSE, onAyah() {}, selected: false, onToggle() {} }]) assert.doesNotMatch(bubble(over), /<button[^>]*data-chat-ayah/);
+  });
+
+  test('a verse that is not one, or an older app: the words of the message, as plain text', () => {
+    for (const ayah of [undefined, { surah: 2, ayah: 999 }, { surah: '2', ayah: 1 }, 'x', null]) {
+      const html = bubble({ ayah, onAyah() {} });
+      assert.ok(!html.includes('data-chat-ayah') && html.includes('آية سورة البقرة رقم 255'), JSON.stringify(ayah));
+    }
+    assert.ok(!bubble({ ayah: VERSE, deleted: true, body: '' }).includes('data-chat-ayah'));
+  });
+
+  test('forwarded: said above the message, on a verse as well; not on a deleted one', () => {
+    assert.match(bubble({ forwarded: true }), /data-chat-forwarded[\s\S]*معاد توجيهها/);
+    assert.match(bubble({ forwarded: true, ayah: VERSE }), /معاد توجيهها[\s\S]*data-chat-ayah/);
+    for (const over of [{}, { forwarded: 'yes' }, { forwarded: true, deleted: true }]) assert.ok(!bubble(over).includes('معاد توجيهها'));
+  });
+
+  test('the chooser: surahs by name in any spelling or by number, then the verse itself', async () => {
+    const { findSurahs, toDigits } = await import('../src/lib/chatAyah.ts');
+    const { AyahPicker } = await import('../src/components/chat/AyahPicker.tsx');
+    const names = (q: string) => findSurahs(q).map((s) => s.name);
+    assert.equal(names('').length, 114);
+    assert.deepEqual([names('البقره'), names('سورة البقرة'), names('٢٥')], [['البقرة'], ['البقرة'], ['الفرقان']]);
+    assert.ok(names('الانعام').includes('الأنعام') && names('لا شيء كهذا').length === 0);
+    assert.equal(toDigits('٢٥٥ ۲۵۵'), '255 255');
+    const list = el(AyahPicker, { name: 'Bob', onSend() {}, onClose() {} });
+    assert.ok(list.includes('ابحث باسم السورة أو رقمها') && list.includes('سورة الناس'));
+    const one = el(AyahPicker, { name: 'Bob', onSend() {}, onClose() {}, first: 112 });
+    for (const t of ['من 1 إلى 4', 'data-chat-ayah', 'إرسال إلى Bob']) assert.ok(one.includes(t), t);
+  });
+
+  test('who it can go to: friends, without those I blocked in either way; none chosen, nothing to press', async () => {
+    const { ForwardSheet, forwardable } = await import('../src/components/chat/ForwardSheet.tsx');
+    const friends = [BOB, { id: 5, name: 'Eve', username: 'eve' }, { id: 6, name: 'Zed', username: 'zed' }] as any[];
+    assert.deepEqual(forwardable(friends, [{ id: 5, username: 'eve' }] as any, [6]).map((f) => f.id), [2]);
+    const html = el(ForwardSheet, { fromId: 2, seq: 1, text: '<b>نص', viewerId: '1', blocked: [], chatBlockedIds: [6], onClose() {}, friends });
+    assert.ok(html.includes('&lt;b&gt;نص') && html.includes('Eve') && !html.includes('Zed') && html.includes('0 من 5'));
+    assert.match(html, /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>)[\s\S])*إعادة التوجيه/);
+  });
+
+  test('opening the verse: its page first, by the way the app has, then the verse; not from inside a room', async () => {
+    const { openAyah } = await import('../src/lib/chatAyah.ts');
+    const { getPageNumber } = await import('../src/services/PageRepository.ts');
+    const done: any[] = [];
+    const app: any = { view: 'home', setIsFriendsModalOpen() {}, handleClosePlayerProfile() {}, openWird: (p: number) => done.push(p), setSelectedAyah: (a: any) => done.push(a) };
+    openAyah(app, VERSE);
+    assert.deepEqual(done, [getPageNumber(2, 255)]);
+    assert.equal(done[0], 42);
+    mock.timers.tick(100);
+    assert.deepEqual(done, [42, VERSE]);
+    openAyah({ ...app, view: 'group_game' }, VERSE); openAyah(app, { surah: 2, ayah: 999 }); mock.timers.tick(100);
+    assert.equal(done.length, 2);
+  });
+
+  test('in the menu of a message the server has and that is not deleted; an invitation is not forwarded', () => {
+    const screen = read('src/components/chat/ChatThread.tsx');
+    assert.match(screen, /item\.seq !== null && !item\.deleted && !readChallenge\(item\.body\)\) list\.push\(\{ label: 'إعادة توجيه'/);
+    assert.doesNotMatch(read('src/lib/chatAyah.ts') + read('src/components/chat/AyahCard.tsx'), /MushafPage/);
+  });
+});
+
+describe('the theme of a conversation', () => {
+  const VERSE = { surah: 2, ayah: 255 };
+  const bubble = (over: object) => renderToStaticMarkup(React.createElement(MessageBubble, { id: '1', body: 'سلام', mine: true, time: '1', joined: false, onMenu() {}, onAyah() {}, ...over } as any));
+
+  test('for each friend and player apart, kept on the device and never sent', async () => {
+    const { store, server, saved } = setup();
+    server.messages = [msg(1)];
+    store.start(1); await tick();
+    const asked = server.calls.length;
+    assert.equal(store.getTheme(2), 'mint');
+    let told = 0; const stop = store.subscribe(() => { told += 1; });
+    store.setTheme(2, 'sand'); stop();
+    assert.deepEqual([store.getTheme(2), store.getTheme(5), told, server.calls.length], ['sand', 'mint', 1, asked]);
+    const again = setup(); saved.forEach((v, k) => again.saved.set(k, v));
+    again.store.start(1); assert.equal(again.store.getTheme(2), 'sand');
+    again.store.start(9); assert.equal(again.store.getTheme(2), 'mint', 'another player on this device');
+    again.store.start(1); again.store.setTheme(2, 'mint');
+    assert.deepEqual([again.store.getTheme(2), [...again.saved.keys()].filter((k) => k.includes('theme'))], ['mint', []]);
+    again.saved.set('matin_chat_theme_1_7', 'x');
+    assert.equal(again.store.getTheme(7), 'mint', 'an unknown one');
+  });
+
+  test('without storage it still holds while the app is open', async () => {
+    const { store } = setup({ storage: () => { throw new Error('denied'); } });
+    store.start(1); await tick(); store.setTheme(2, 'sand');
+    assert.equal(store.getTheme(2), 'sand');
+  });
+
+  test('it changes my bubbles and the verse card, not the words', () => {
+    assert.ok(bubble({}).includes('bg-[#064e3b]') && !bubble({ theme: 'sand' }).includes('bg-[#064e3b]'));
+    const [mint, sand] = ['mint', 'sand'].map((theme) => bubble({ ayah: VERSE, theme }));
+    assert.match(mint, /data-chat-ayah="mint"/); assert.match(sand, /data-chat-ayah="sand"/);
+    assert.ok(mint.includes('﴿٢٥٥﴾') && sand.includes('سورة البقرة، الآية 255'));
+    for (const html of [mint, sand]) assert.ok(html.includes('فتح في المصحف') && !html.includes('text-white'));
+  });
+
+  test('in the profile of the friend: one line, which opens to the two drawn, with the one in use marked', async () => {
+    const { ChatProfile, ThemeChoice } = await import('../src/components/chat/ChatProfile.tsx');
+    const html = renderToStaticMarkup(React.createElement(ChatProfile, { player: BOB, muted: false, pinned: false, canSetPrefs: false, hasMessages: false, blocked: false, theme: 'sand', onTheme() {} } as any));
+    assert.match(html, /aria-expanded="false" aria-controls="chat-themes"[\s\S]*ثيم المحادثة[\s\S]*رملي/);
+    assert.ok(!html.includes('data-chat-theme'), 'closed at first');
+    const opened = renderToStaticMarkup(React.createElement(ThemeChoice, { theme: 'sand', onTheme() {}, open: true }));
+    assert.match(opened, /data-chat-theme="mint" aria-pressed="false"/); assert.match(opened, /data-chat-theme="sand" aria-pressed="true"/);
+  });
 });
 
 describe('what is shown', () => {

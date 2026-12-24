@@ -1,8 +1,13 @@
 import React, { memo } from 'react';
-import { AlertCircle, Ban, Check, CheckCheck, Clock, MoreVertical, RotateCw, Swords } from 'lucide-react';
+import { AlertCircle, Ban, Check, CheckCheck, Clock, Forward, MoreVertical, Reply, RotateCw, Swords } from 'lucide-react';
 import type { MessageStatus } from '../../lib/chatStore';
 import { readChallenge } from '../../lib/chatChallenge';
+import { readAyahRef, type AyahRef } from '../../lib/chatAyah';
+import type { ChatTheme } from '../../lib/chatStore';
+import { AyahCard } from './AyahCard';
+import { CHAT_THEMES, verseTone } from './chatTheme';
 import { useLongPress, type MenuPoint } from './ChatMenu';
+import { useSwipeReply } from './useSwipeReply';
 import { ReactionIcon, reactionLabel } from './reactions';
 
 export type BubbleStatus = MessageStatus | 'sending' | 'waiting' | 'failed';
@@ -49,12 +54,24 @@ export interface MessageBubbleProps {
   found?: boolean;
   /** undefined: challenges are closed. */
   onJoin?: (code: string) => void;
+  /** A verse. One that does not exist is shown as the words of `body`. */
+  ayah?: AyahRef;
+  onAyah?: (ayah: AyahRef) => void;
+  forwarded?: boolean;
+  theme?: ChatTheme;
+  /** Pulled toward the middle. undefined: it cannot be answered. */
+  onReply?: (id: string) => void;
 }
 
-export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, quoteSeq, quoteName, quoteText, onQuote, found, onJoin }) => {
+export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, ayah, onAyah, forwarded, theme = 'mint', onReply }) => {
+  const verse = deleted ? null : readAyahRef(ayah);
+  /** White on the dark colour of the theme: mine, but for a verse, which has light colours of its own. */
+  const onDark = mine && !verse;
   const code = deleted ? null : readChallenge(body);
   const press = useLongPress((at) => onMenu(id, at));
   const choosing = selected !== undefined;
+  // Mine are on the left, so the middle is to the right
+  const { box, handlers } = useSwipeReply(mine ? 1 : -1, onReply && !choosing && !deleted ? () => onReply(id) : undefined);
   const choose = choosing ? {
     role: 'checkbox', 'aria-checked': selected, tabIndex: 0,
     onClick: () => onToggle?.(id),
@@ -62,6 +79,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
   } : {};
   return (
     <div
+      ref={box}
+      {...handlers}
       data-message={mine ? 'mine' : 'theirs'}
       data-id={id}
       {...choose}
@@ -76,30 +95,47 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
           {selected && <Check className="w-3.5 h-3.5" />}
         </span>
       )}
-      <div className={`flex items-center gap-1 max-w-[84%] sm:max-w-[74%] ${mine ? 'flex-row-reverse' : ''}`}>
+      {onReply && !choosing && !deleted && (
+        <span
+          aria-hidden="true"
+          className={`absolute top-1/2 ${mine ? 'left-2' : 'right-2'} w-9 h-9 -mt-[18px] rounded-full flex items-center justify-center bg-[#d1fae5] dark:bg-holyEmerald-500/20 text-[#065f46] dark:text-holyEmerald-300 pointer-events-none opacity-[var(--pulled,0)] transition-opacity`}
+        >
+          <Reply className="w-4 h-4" />
+        </span>
+      )}
+      <div className={`[transform:translateX(var(--pull,0px))] transition-transform duration-200 group-data-[pulling]:transition-none flex items-center gap-1 ${verse ? 'w-[420px] max-w-[92%] sm:max-w-[80%]' : 'max-w-[84%] sm:max-w-[74%]'} ${mine ? 'flex-row-reverse' : ''}`}>
         <div
           {...(choosing ? {} : press)}
-          className={`min-w-0 px-3 py-2 rounded-[16px] shadow-xs transition-shadow duration-500 ${found ? 'ring-3 ring-regalGold-400' : ''} ${
-            mine
-              ? `bg-[#064e3b] dark:bg-holyEmerald-800 text-white ${joined ? '' : 'rounded-tl-[5px]'} ${status === 'failed' ? 'opacity-85' : ''}`
+          className={`min-w-0 ${verse ? 'flex-1' : ''} px-3 py-2 rounded-[16px] shadow-xs transition-shadow duration-500 ${found ? 'ring-3 ring-regalGold-400' : ''} ${
+            verse
+              ? `border-[0.5px] ${verseTone(theme, mine)} ${joined ? '' : mine ? 'rounded-tl-[5px]' : 'rounded-tr-[5px]'} ${status === 'failed' ? 'opacity-85' : ''}`
+              : mine
+              ? `${CHAT_THEMES[theme].bubble} text-white ${joined ? '' : 'rounded-tl-[5px]'} ${status === 'failed' ? 'opacity-85' : ''}`
               : `bg-white dark:bg-obsidian-850 text-[#1c1917] dark:text-regalGold-100 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 ${joined ? '' : 'rounded-tr-[5px]'}`
           }`}
         >
+          {forwarded === true && !deleted && (
+            <p data-chat-forwarded className={`mb-1 flex items-center gap-1 text-[11px] ${onDark ? 'text-white/75' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>
+              <Forward className="w-3.5 h-3.5 shrink-0 -scale-x-100" aria-hidden="true" /><span>معاد توجيهها</span>
+            </p>
+          )}
           {quoteSeq !== undefined && (
             <button
               type="button"
               disabled={choosing}
               onClick={() => onQuote?.(quoteSeq)}
               className={`mb-1.5 w-full max-w-full px-2.5 py-1.5 block rounded-[10px] border-r-[3px] text-right cursor-pointer disabled:pointer-events-none ${
-                mine ? 'bg-white/12 border-regalGold-400' : 'bg-[#f5f1e6] dark:bg-obsidian-800 border-[#065f46] dark:border-holyEmerald-400'
+                onDark ? 'bg-white/12 border-regalGold-400' : 'bg-[#f5f1e6] dark:bg-obsidian-800 border-[#065f46] dark:border-holyEmerald-400'
               }`}
             >
-              <span className={`block text-[11px] font-bold ${mine ? 'text-regalGold-300' : 'text-[#065f46] dark:text-holyEmerald-300'}`}>{quoteName}</span>
-              <span dir="auto" className={`block text-xs leading-relaxed line-clamp-2 [overflow-wrap:anywhere] ${mine ? 'text-white/80' : 'text-[#57534e] dark:text-regalGold-300/80'}`}>{quoteText}</span>
+              <span className={`block text-[11px] font-bold ${onDark ? 'text-regalGold-300' : 'text-[#065f46] dark:text-holyEmerald-300'}`}>{quoteName}</span>
+              <span dir="auto" className={`block text-xs leading-relaxed line-clamp-2 [overflow-wrap:anywhere] ${onDark ? 'text-white/80' : 'text-[#57534e] dark:text-regalGold-300/80'}`}>{quoteText}</span>
             </button>
           )}
           {deleted ? (
             <p className="flex items-center gap-1.5 text-[13px] italic opacity-75"><Ban className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>حُذفت هذه الرسالة</span></p>
+          ) : verse ? (
+            <AyahCard ayah={verse} theme={theme} onOpen={choosing || !onAyah ? undefined : () => onAyah(verse)} />
           ) : code ? (
             <div data-chat-challenge className="w-[210px] max-w-full py-1 flex flex-col items-center gap-2 text-center">
               <span className="w-11 h-11 rounded-full bg-regalGold-400 text-[#064e3b] flex items-center justify-center"><Swords className="w-6 h-6" aria-hidden="true" /></span>
@@ -110,9 +146,12 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
               )}
             </div>
           ) : <p dir="auto" className="text-[14.5px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{body}</p>}
-          <span className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] tabular-nums ${mine ? 'text-white/70' : 'text-[#78716c] dark:text-regalGold-300/70'}`}>
+          <span className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] tabular-nums ${onDark ? 'text-white/70' : 'text-[#78716c] dark:text-regalGold-300/70'}`}>
             <span>{time}</span>
-            {status && <StatusIcon status={status} />}
+            {status && (verse
+              // The icons are white, for a dark bubble. On the light one of a verse they take the colour of the time
+              ? <span className={`inline-flex ${status === 'read' ? '[&_svg]:text-[#b45309] dark:[&_svg]:text-regalGold-400' : '[&_svg]:text-current'}`}><StatusIcon status={status} /></span>
+              : <StatusIcon status={status} />)}
           </span>
         </div>
         {!choosing && <button
@@ -129,7 +168,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
         <span
           role="img"
           aria-label={[reaction && `تفاعلك: ${reactionLabel(reaction)}`, otherReaction && `تفاعل صديقك: ${reactionLabel(otherReaction)}`].filter(Boolean).join('، ')}
-          className="relative -mt-1.5 mx-2 h-6 px-1.5 flex items-center gap-1 rounded-full bg-white dark:bg-obsidian-800 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 shadow-xs"
+          className="[transform:translateX(var(--pull,0px))] transition-transform duration-200 group-data-[pulling]:transition-none relative -mt-1.5 mx-2 h-6 px-1.5 flex items-center gap-1 rounded-full bg-white dark:bg-obsidian-800 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 shadow-xs"
         >
           {reaction ? <ReactionIcon n={reaction} className="w-3.5 h-3.5" /> : null}
           {otherReaction ? <ReactionIcon n={otherReaction} className="w-3.5 h-3.5" /> : null}
