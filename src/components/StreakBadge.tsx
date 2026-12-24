@@ -17,6 +17,9 @@ const WORD_COLOR: Partial<Record<FlameState, string>> = {
 /** Big with a yellow heart, then small, then grey, then crossed out. */
 const SIZE: Record<FlameState, string> = { lit: 'w-[33px] h-[33px]', fading: 'w-5 h-5', broken: 'w-[30px] h-[30px]', out: 'w-[30px] h-[30px]' };
 
+/** The white card of a floating button: this one, and the chats button over it (chat/ChatButton.tsx). */
+export const FLOATING_CARD = 'z-40 flex flex-col items-center justify-center gap-1 min-w-[70px] h-[64px] px-2 rounded-2xl sm:flex-row sm:h-auto sm:gap-2.5 sm:pl-4 sm:pr-3 sm:py-2.5 bg-white dark:bg-obsidian-900 shadow-[0_2px_6px_rgba(0,0,0,0.12),0_14px_32px_-4px_rgba(0,0,0,0.38)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.12),0_16px_36px_-2px_rgba(0,0,0,0.9)] sm:text-right cursor-pointer active:scale-[0.96] transition-transform';
+
 /**
  * The streak button of the home screen: a white card that floats over the page (a close shadow and
  * a far, soft one). On phones it is as big as a button of the bottom bar.
@@ -36,7 +39,7 @@ export function StreakBadge({ info, onClick }: { info: StreakInfo; onClick: () =
       data-streak-badge={state}
       onClick={onClick}
       aria-label={`${number > 0 ? `${streakLabel(number)}، ` : ''}${state === 'lit' ? 'أنجزت تحدي اليوم' : long}`}
-      className="fixed [--gap:8px] sm:[--gap:12px] lg:[--gap:20px] right-[var(--gap)] bottom-[calc(57px+max(6px,env(safe-area-inset-bottom,0px))+var(--gap))] z-40 flex flex-col items-center justify-center gap-1 min-w-[70px] h-[64px] px-2 rounded-2xl sm:flex-row sm:h-auto sm:gap-2.5 sm:pl-4 sm:pr-3 sm:py-2.5 bg-white dark:bg-obsidian-900 shadow-[0_2px_6px_rgba(0,0,0,0.12),0_14px_32px_-4px_rgba(0,0,0,0.38)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.12),0_16px_36px_-2px_rgba(0,0,0,0.9)] sm:text-right cursor-pointer active:scale-[0.96] transition-transform"
+      className={`fixed [--gap:8px] sm:[--gap:12px] lg:[--gap:20px] right-[var(--gap)] bottom-[calc(57px+max(6px,env(safe-area-inset-bottom,0px))+var(--gap))] ${FLOATING_CARD}`}
     >
       <span className="h-[33px] sm:w-[33px] flex items-end sm:items-center justify-center shrink-0">
         <StateFlame state={state} className={SIZE[state]} />

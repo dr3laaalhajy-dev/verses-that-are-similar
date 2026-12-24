@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { MessagesSquare } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { chatStore, unreadTotal, useChat } from '../../lib/chatStore';
+import { FLOATING_CARD } from '../StreakBadge';
 import { REFRESH_PAGES } from '../../lib/pullToRefresh';
+import { MatinChatLogo } from './MatinChatLogo';
 
 /** The five main pages, once the server has said the chat is shown. */
 export const showsChatButton = (view: string, chatVisible: boolean) => chatVisible && REFRESH_PAGES.has(view);
@@ -32,7 +33,7 @@ function useKeyboardUp(): boolean {
 }
 
 /**
- * The look of StreakBadge.tsx, a little lower. Over it by 8px, or in its place where it is not shown:
+ * The same card as StreakBadge.tsx. Over it by 8px, or in its place where it is not shown:
  * the streak button is 64px high on phones and 53px on wider screens.
  */
 export function ChatButtonCard({ unread, overStreak, onClick }: { unread: number; overStreak: boolean; onClick: () => void }) {
@@ -42,11 +43,13 @@ export function ChatButtonCard({ unread, overStreak, onClick }: { unread: number
       data-refresh-hides
       data-chat-button
       onClick={onClick}
-      aria-label="المحادثات"
-      className={`fixed [--gap:8px] sm:[--gap:12px] lg:[--gap:20px] ${overStreak ? '[--under:72px] sm:[--under:61px]' : '[--under:0px]'} right-[var(--gap)] bottom-[calc(57px+max(6px,env(safe-area-inset-bottom,0px))+var(--gap)+var(--under))] z-40 flex flex-col items-center justify-center gap-1 min-w-[70px] h-[54px] px-2 rounded-2xl sm:flex-row sm:h-[53px] sm:gap-2.5 sm:pl-4 sm:pr-3 bg-white dark:bg-obsidian-900 shadow-[0_2px_6px_rgba(0,0,0,0.12),0_14px_32px_-4px_rgba(0,0,0,0.38)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.12),0_16px_36px_-2px_rgba(0,0,0,0.9)] cursor-pointer active:scale-[0.96] transition-transform`}
+      aria-label="متين شات"
+      className={`fixed [--gap:8px] sm:[--gap:12px] lg:[--gap:20px] ${overStreak ? '[--under:72px] sm:[--under:61px]' : '[--under:0px]'} right-[var(--gap)] bottom-[calc(57px+max(6px,env(safe-area-inset-bottom,0px))+var(--gap)+var(--under))] ${FLOATING_CARD}`}
     >
-      <MessagesSquare className="w-6 h-6 shrink-0 text-[#065f46] dark:text-holyEmerald-300" aria-hidden="true" />
-      <b className="text-[11px] sm:text-[13px] leading-none font-bold whitespace-nowrap text-[#1c1917] dark:text-regalGold-100">المحادثات</b>
+      <span className="h-[33px] sm:w-[33px] flex items-center justify-center shrink-0">
+        <MatinChatLogo className="w-[33px] h-[33px]" />
+      </span>
+      <b className="text-[13px] leading-none font-bold whitespace-nowrap text-[#1c1917] dark:text-regalGold-100">متين شات</b>
       {unread > 0 && (
         <span data-chat-unread dir="ltr" className="absolute -top-1.5 -left-1.5 min-w-[22px] h-[22px] px-1 rounded-full bg-red-600 text-white text-[11px] leading-none font-bold tabular-nums flex items-center justify-center ring-2 ring-white dark:ring-obsidian-900">
           {unread > 9 ? '9+' : unread}

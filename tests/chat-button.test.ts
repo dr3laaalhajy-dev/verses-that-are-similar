@@ -1,5 +1,5 @@
 /**
- * The floating "المحادثات" button over the streak button (src/components/chat/ChatButton.tsx). Offline.
+ * The floating "متين شات" button over the streak button (src/components/chat/ChatButton.tsx). Offline.
  * Run: npm test
  */
 import { test, describe, mock, afterEach, before } from 'node:test';
@@ -37,7 +37,7 @@ function show(view: string, visible = true, unread: number[] = []) {
 
 describe('the floating chat button', () => {
   test('on the five main pages and nowhere else', () => {
-    for (const view of MAIN) assert.match(show(view), /<button[^>]*data-chat-button[^>]*aria-label="المحادثات"/, view);
+    for (const view of MAIN) assert.match(show(view), /<button[^>]*data-chat-button[^>]*aria-label="متين شات"[\s\S]*<svg[\s\S]*>متين شات<\/b>/, view);
     for (const view of OTHERS) assert.equal(show(view), '', view);
   });
 
@@ -66,9 +66,11 @@ describe('the floating chat button', () => {
     assert.match(show('home'), /\[--under:0px\]/);
     // The same card and the same edge
     const [badge, button] = [read('src/components/StreakBadge.tsx'), read('src/components/chat/ChatButton.tsx')];
-    for (const part of ['[--gap:8px] sm:[--gap:12px] lg:[--gap:20px]', 'right-[var(--gap)]', 'min-w-[70px]', 'rounded-2xl', 'bg-white dark:bg-obsidian-900 shadow-[0_2px_6px_rgba(0,0,0,0.12),0_14px_32px_-4px_rgba(0,0,0,0.38)]', 'text-[#1c1917] dark:text-regalGold-100']) {
+    assert.ok(badge.includes('${FLOATING_CARD}`') && button.includes('${FLOATING_CARD}`'));
+    for (const part of ['[--gap:8px] sm:[--gap:12px] lg:[--gap:20px]', 'right-[var(--gap)]', 'text-[#1c1917] dark:text-regalGold-100']) {
       assert.ok(badge.includes(part) && button.includes(part), part);
     }
+    assert.doesNotMatch(button, /shadow-/);
     assert.match(badge, /min-w-\[70px\] h-\[64px\]/, '72px is its height and the 8px between them');
   });
 
@@ -83,7 +85,7 @@ describe('the floating chat button', () => {
   test('gone under a window and while the keyboard is up; the end of a page is not left under it', () => {
     assert.match(read('src/index.css'), /html\[data-page-locked\] \[data-chat-button\] \{\s*visibility: hidden;/);
     assert.match(read('src/components/chat/ChatButton.tsx'), /chat\.visible\) \|\| keyboardUp\) return null/);
-    assert.match(read('src/components/common/GlobalOverlays.tsx'), /<StreakBadge[\s\S]{0,160}<ChatButton \/>/);
+    assert.match(read('src/components/common/GlobalOverlays.tsx'), /<ChatButton \/>[\s\S]{0,200}<StreakBadge /);
     assert.match(show('settings'), /data-chat-button-room/);
     assert.match(read('src/components/layout/MainLayout.tsx'), /\{children\}\s*<ChatButtonRoom view=\{app\.view\} \/>\s*<\/main>/);
   });

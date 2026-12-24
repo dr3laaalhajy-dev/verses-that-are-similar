@@ -85,13 +85,13 @@ export const GlobalOverlays: React.FC = () => {
         />
       )}
 
+      {/* Over the streak button, on the five main pages. Before it here, so that its shadow does not darken that card */}
+      <ChatButton />
+
       {/* 2. Floating Streak Flame Badge on Home */}
       {app.view === 'home' && app.streakInfo && (
         <StreakBadge info={app.streakInfo} onClick={() => app.setIsStreakModalOpen(true)} />
       )}
-
-      {/* Over the streak button, on the five main pages */}
-      <ChatButton />
 
       {/* 3. About Modal (Completely Redesigned with Two Distinct Interactive Content Views) */}
       <AnimatePresence>
