@@ -234,7 +234,8 @@ describe('3-day scheduled account deletion flow', () => {
     assert.equal(promptLogin.statusCode, 200);
     assert.equal(promptLogin.body.success, false);
     assert.equal(promptLogin.body.requiresRestoreConfirmation, true);
-    assert.equal(promptLogin.body.message, 'لقد قمت بحذف حسابك نهائياً، هل تريد التراجع عن هذا القرار؟');
+    assert.equal(promptLogin.body.message, 'طلبت حذف حسابك، وهو مجدول للحذف بعد مهلة 3 أيام من طلبك. يمكنك استعادته الآن، فهل تريد ذلك؟');
+    assert.doesNotMatch(promptLogin.body.message, /نهائي/); // not deleted yet
     assert.equal(promptLogin.body.sessionToken, undefined);
 
     // 5. Confirm restore -> clears schedule, logs in with full data, returns friends & leaderboard presence
@@ -338,7 +339,7 @@ describe('scheduled deletion SQL, UI & guide consistency', () => {
     const ctx = readFileSync(new URL('../src/contexts/AppContext.tsx', import.meta.url), 'utf8');
     assert.match(ctx, /requiresRestoreConfirmation/);
     assert.match(ctx, /confirmRestore: true/);
-    assert.match(ctx, /لقد قمت بحذف حسابك نهائياً، هل تريد التراجع عن هذا القرار؟/);
+    assert.equal(ctx.split('طلبت حذف حسابك، وهو مجدول للحذف بعد مهلة 3 أيام من طلبك. يمكنك استعادته الآن، فهل تريد ذلك؟').length, 3); // the server's words, in both ways in
   });
 
   it('Account guide and SettingsView explain the 3-day grace window', () => {

@@ -3,7 +3,7 @@ import { cleanDeviceToken, cleanupPlayerData, type CleanupOptions } from './acco
 export const ACCOUNT_DELETION_GRACE_DAYS = 3;
 export const ACCOUNT_DELETION_GRACE_MS = ACCOUNT_DELETION_GRACE_DAYS * 24 * 60 * 60 * 1000;
 export const ACCOUNT_PENDING_DELETION_MESSAGE =
-  'لقد قمت بحذف حسابك نهائياً، هل تريد التراجع عن هذا القرار؟';
+  'طلبت حذف حسابك، وهو مجدول للحذف بعد مهلة 3 أيام من طلبك. يمكنك استعادته الآن، فهل تريد ذلك؟';
 export const ACCOUNT_PERMANENTLY_DELETED_MESSAGE =
   'تم حذف هذا الحساب نهائياً بعد انقضاء مهلة الـ 3 أيام ولا يمكن استرداده إطلاقاً.';
 

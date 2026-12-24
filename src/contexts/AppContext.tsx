@@ -1731,7 +1731,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setPasswordInput('');
       if (data.requiresRestoreConfirmation) {
         setPendingDeletionRestore({
-          message: data.message || 'لقد قمت بحذف حسابك نهائياً، هل تريد التراجع عن هذا القرار؟',
+          message: data.message || 'طلبت حذف حسابك، وهو مجدول للحذف بعد مهلة 3 أيام من طلبك. يمكنك استعادته الآن، فهل تريد ذلك؟',
           username,
           password: newPassword,
           scheduledDeleteAt: data.scheduledDeleteAt
@@ -1867,7 +1867,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         if (data.requiresRestoreConfirmation) {
           setPendingDeletionRestore({
-            message: data.message || 'لقد قمت بحذف حسابك نهائياً، هل تريد التراجع عن هذا القرار؟',
+            message: data.message || 'طلبت حذف حسابك، وهو مجدول للحذف بعد مهلة 3 أيام من طلبك. يمكنك استعادته الآن، فهل تريد ذلك؟',
             username: cleanIdentifier,
             password: cleanPassword,
             scheduledDeleteAt: data.scheduledDeleteAt
