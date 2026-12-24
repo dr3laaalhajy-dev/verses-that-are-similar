@@ -332,7 +332,39 @@ describe('scheduled deletion SQL, UI & guide consistency', () => {
     const gate = readFileSync(new URL('../src/components/auth/WelcomeGate.tsx', import.meta.url), 'utf8');
     assert.match(gate, /pendingDeletionRestore/);
     assert.match(gate, /confirmRestoreAccount/);
-    assert.match(gate, /نعم، استعادة الحساب/);
+    assert.match(gate, /<RestoreAccountDialog/);
+  });
+
+  it('the restore dialog: the time left, restore, or let the deletion go on', async () => {
+    const React = (await import('react')).default;
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { RestoreAccountDialog } = await import('../src/components/auth/RestoreAccountDialog');
+    const show = (scheduledDeleteAt?: string) => renderToStaticMarkup(React.createElement(RestoreAccountDialog, {
+      message: 'كلام الخادم', scheduledDeleteAt, isSending: false, onRestore() {}, onCancel() {},
+    }));
+    const html = show(new Date(Date.now() + 50.5 * 3600_000).toISOString());
+    for (const t of ['حسابك مجدول للحذف', 'يومان', 'وساعتان', 'استعادة حسابي', 'متابعة الحذف']) assert.ok(html.includes(t), t);
+    assert.ok(!html.includes('نهائي'));
+    const noDate = show();
+    assert.ok(noDate.includes('كلام الخادم'));
+    assert.ok(!noDate.includes('باقي'));
+  });
+
+  it('the time left, in words', async () => {
+    const { deletionTimeLeft, DELETION_GRACE_DAYS } = await import('../src/lib/deletionTimeLeft');
+    const { ACCOUNT_DELETION_GRACE_DAYS } = await import('../api/_lib/scheduledDeletion');
+    assert.equal(DELETION_GRACE_DAYS, ACCOUNT_DELETION_GRACE_DAYS);
+    const now = Date.UTC(2026, 11, 24);
+    const words = (h: number) => { const l = deletionTimeLeft(new Date(now + h * 3600_000).toISOString(), now)!; return `${l.main} ${l.more}`.trim(); };
+    assert.equal(words(72), '3 أيام');
+    assert.equal(words(71.9), 'يومان و23 ساعة');
+    assert.equal(words(48), 'يومان');
+    assert.equal(words(25), 'يوم وساعة');
+    assert.equal(words(5), '5 ساعات');
+    assert.equal(words(0.5), 'أقل من ساعة');
+    assert.equal(words(-1), 'أقل من ساعة');
+    assert.equal(deletionTimeLeft(new Date(now + 36 * 3600_000).toISOString(), now)!.part, 0.5);
+    for (const bad of [undefined, null, '', 'x']) assert.equal(deletionTimeLeft(bad, now), null);
   });
 
   it('AppContext exposes pendingDeletionRestore and sends confirmRestore: true', () => {
