@@ -1,7 +1,7 @@
 /**
  * legal-text: the privacy and terms wording, the same in the in-app window
  * (PrivacyPolicy.tsx, TermsOfUse.tsx) and on the full page (public/privacy.html,
- * the Arabic privacy and terms tabs).
+ * the Arabic privacy and terms tabs), and the deletion page (public/delete-account.html).
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,6 +26,7 @@ describe('legal-text: privacy corrections', () => {
   const removed = [
     'مشفرة بالكامل', 'لحظياً ومحلياً', 'إرساله إلى أي خوادم خارجية', 'التطبيق آمن تماماً',
     'أي أطراف ثالثة', 'على الإطلاق', 'أحدث تقنيات التشفير', 'COPPA', 'إرشادات عائلات',
+    'لا يحتوي على أي محتوى غير لائق',
   ];
   const added = [
     'تُخزَّن بصيغة مشفّرة لحماية حسابك',
@@ -36,7 +37,7 @@ describe('legal-text: privacy corrections', () => {
     'لإرسال الإشعارات (FCM) وإحصائيات استخدام مجمّعة لتحسين التطبيق (Analytics).',
     'اسمك ونقاطك وكؤوسك تظهر للاعبين الآخرين في لوحة المتصدرين والغرف.',
     'نطبّق اتصالاً مشفّراً لضمان سرية البيانات',
-    'التطبيق لا يحتوي على أي محتوى غير لائق أو إعلانات، ونوصي الأهل بالإشراف على استخدام أبنائهم.',
+    'ولجميع الفئات العمرية، وهو خالٍ من الإعلانات. لا توجد فيه دردشة عامة: المراسلة نصية وخاصة، بين الأصدقاء فقط وبين اللاعب والإدارة. وفي مراسلة الأصدقاء فلتر آلي ينبّه مرسل الكلمة المسيئة ويسجّل ذلك للإدارة، لكنه لا يمنع الرسالة وقد لا يلتقط كل كلمة. ويمكن الإبلاغ عن أي رسالة من صديق، أو إيقاف المراسلة معه، أو حظره. أما الغرف الجماعية فتظهر فيها للاعبين الآخرين الأسماء والإجابات وعبارات تفاعل جاهزة. لذلك نوصي الأهل بالإشراف على استخدام أبنائهم.',
   ];
   for (const [where, src] of both('privacy')) {
     test(`${where}: old claims gone, corrected wording in place`, () => {
@@ -92,10 +93,30 @@ describe('legal-text: friend chats and support', () => {
       assert.ok(src.includes(`${code('api/_lib/chatSafety.ts', /DELETED_KEEP_HOURS = (\d+)/)} ساعة`));
       assert.ok(src.includes(`بعد ${code('api/_lib/chatSafety.ts', /REPORT_COPY_MONTHS = (\d+)/)} أشهر من مراجعته`));
       assert.ok(src.includes(`سجلات فلتر الكلمات بعد ${code('api/_lib/chatSafety.ts', /WARNING_KEEP_MONTHS = (\d+)/)} أشهر`));
+      assert.ok(src.includes(`وإذا أوقف المستلم المراسلة معك فإن رسائلك تُحفظ ولا تصل إليه، وتُحذف مع باقي الرسائل بعد ${code('api/_lib/chat.ts', /CHAT_RETENTION_DAYS = (\d+)/)} يوماً.`));
       assert.ok(src.includes('بعد سنة من إغلاقها'));
       assert.ok(src.includes('وليس مشفّراً من طرف إلى طرف'));
     }
     assert.equal(code('api/_lib/support.ts', /SUPPORT_KEEP_DAYS = (\d+)/), 365);
+  });
+});
+
+describe('legal-text: deletion page', () => {
+  const del = read('public/delete-account.html');
+  test('nothing says the deletion is immediate', () => {
+    for (const t of ['فوري', 'فوراً', 'Instant', 'لا يمكن التراجع', 'تم حذف الحساب بنجاح']) assert.ok(!del.includes(t), t);
+  });
+  test('sign-out everywhere, the grace of the code, then the daily cleanup: Arabic, English and the messages', () => {
+    const days = ACCOUNT_DELETION_GRACE_DAYS;
+    for (const t of [
+      `عند الطلب نسجّل خروجك من كل أجهزتك ونمهلك ${days} أيام، ويمكنك خلالها التراجع بتسجيل الدخول`,
+      'نهائياً في التنظيف اليومي، ولا يمكن استرجاعها.',
+      `بعد مهلة ${days} أيام ولا يمكن الاسترجاع بعده.`,
+      `ويمكنك التراجع خلال ${days} أيام بتسجيل الدخول.`,
+      `يمكنك التراجع خلال ${days} أيام بتسجيل الدخول في التطبيق، وبعدها`,
+      `signs the account out of every device and gives it ${days} days, during which it can be restored by signing in`,
+      `After the ${days} days,`, 'in the daily cleanup and cannot be recovered',
+    ]) assert.ok(del.includes(t), t);
   });
 });
 
@@ -159,7 +180,10 @@ describe('legal-text: English tab', () => {
       'You choose the city for prayer times yourself from a list; we do not use GPS.',
       '<li>Send the notifications you asked for.</li>',
       'We keep your data as long as your account exists.',
-      'We recommend that parents supervise their children\'s use of the app.',
+      'We therefore recommend that parents supervise their children\'s use of the app.',
+      'If the recipient has stopped messaging with you, your messages are saved but do not reach them, and they are deleted with the other messages after 60 days.',
+      'It has no public chat: messaging is text only and private, between friends only and between the player and the admins.',
+      'it does not stop the message and may not catch every word',
       '7. Your Rights</h3>', '8. Changes to This Policy</h3>', '9. Developer Contact</h3>',
     ]) assert.ok(en.includes(t), t);
   });

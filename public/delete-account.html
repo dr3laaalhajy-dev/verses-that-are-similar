@@ -342,10 +342,10 @@
     <!-- Interactive Self-Service Deletion Form Card -->
     <div class="card danger-card">
       <h2 class="section-title danger-title">
-        <span>⚠️ حذف حسابك بنفسك مباشرة (Self-Service Deletion)</span>
+        <span>طلب حذف حسابك بنفسك (Self-Service Deletion)</span>
       </h2>
       <p style="font-size: 14px; color: var(--text-muted); margin-bottom: 18px;">
-        يمكنك حذف حسابك فوراً وبشكل ذاتي بإدخال اسم المستخدم وكلمة المرور المسجلين في التطبيق. سيتم حذف جميع بياناتك ونقاطك وإنجازاتك نهائياً من قاعدة البيانات.
+        يمكنك طلب حذف حسابك بنفسك بإدخال اسم المستخدم وكلمة المرور المسجلين في التطبيق. عند الطلب نسجّل خروجك من كل أجهزتك ونمهلك 3 أيام، ويمكنك خلالها التراجع بتسجيل الدخول في التطبيق واستعادة حسابك. وبعد انتهاء المهلة يُحذف حسابك وبياناتك ونقاطك وإنجازاتك نهائياً في التنظيف اليومي، ولا يمكن استرجاعها.
       </p>
 
       <!-- Alert Messages -->
@@ -381,11 +381,11 @@
 
         <label class="checkbox-container">
           <input type="checkbox" id="confirmCheckbox" required />
-          <span>أقر وأؤكد رغبتي في حذف حسابي وكافة النقاط والشهادات وسجلات التحديات المرتبطة بي نهائياً من خوادم التطبيق وبشكل لا يمكن استرجاعه.</span>
+          <span>أؤكد رغبتي في حذف حسابي ونقاطي وشهاداتي، وأعلم أن الحذف يصبح نهائياً بعد مهلة 3 أيام ولا يمكن الاسترجاع بعده.</span>
         </label>
 
         <button type="submit" id="submitBtn" class="btn-delete">
-          <span>🗑️ تأكيد وحذف الحساب نهائياً</span>
+          <span>تأكيد طلب حذف الحساب</span>
         </button>
       </form>
     </div>
@@ -396,14 +396,17 @@
         <span>ما البيانات التي يتم حذفها نهائياً؟</span>
       </h2>
       <p style="margin-bottom: 12px; font-size: 14px;">
-        بمجرد تأكيد الحذف، تتم إزالة السجلات التالية فوراً وبشكل لا رجعة فيه:
+        بعد انتهاء مهلة الأيام الثلاثة، تُحذف البيانات التالية نهائياً في التنظيف اليومي:
       </p>
       <ul style="font-size: 14px;">
-        <li><span class="info-badge">حذف فوري</span> <strong>ملف الحساب:</strong> اسم المستخدم، الاسم المعروض، وكلمة المرور المشفرة.</li>
-        <li><span class="info-badge">حذف فوري</span> <strong>النقاط والكؤوس:</strong> كافة النقاط ورصيد الكؤوس المكتسبة.</li>
-        <li><span class="info-badge">حذف فوري</span> <strong>لوحة المتصدرين:</strong> إزالة اسمك وترتيبك فوراً من قائمة المتصدرين العامة.</li>
-        <li><span class="info-badge">حذف فوري</span> <strong>الإنجازات والشهادات:</strong> كافة الشهادات والإطارات المحفوظة.</li>
+        <li><span class="info-badge">بعد المهلة</span> <strong>ملف الحساب:</strong> اسم المستخدم، الاسم المعروض، وكلمة المرور المشفرة.</li>
+        <li><span class="info-badge">بعد المهلة</span> <strong>النقاط والكؤوس:</strong> كافة النقاط ورصيد الكؤوس المكتسبة.</li>
+        <li><span class="info-badge">بعد المهلة</span> <strong>لوحة المتصدرين:</strong> يُخفى اسمك وترتيبك من قائمة المتصدرين خلال المهلة، ثم يُحذفان نهائياً.</li>
+        <li><span class="info-badge">بعد المهلة</span> <strong>الإنجازات والشهادات:</strong> كافة الشهادات والإطارات المحفوظة.</li>
       </ul>
+      <p style="margin-top: 12px; font-size: 14px;">
+        وتبقى سجلات الغرف وتحدي "من أنا؟" التي شاركت فيها باسم "لاعب محذوف".
+      </p>
 
       <div class="step-box" style="margin-top: 20px;">
         <span class="step-number">ℹ️</span>
@@ -429,16 +432,16 @@
       </p>
       <div class="step-box">
         <span class="step-number">1</span>
-        <strong>Instant Web Deletion:</strong>
+        <strong>Web Deletion Request:</strong>
         <p style="margin-top: 4px; font-size: 13px;">
-          Users can delete their account directly using the web form above by entering their registered username and password.
+          Users can request deletion of their account using the web form above by entering their registered username and password. The request signs the account out of every device and gives it 3 days, during which it can be restored by signing in to the app.
         </p>
       </div>
       <div class="step-box">
         <span class="step-number">2</span>
         <strong>Data Wiped:</strong>
         <p style="margin-top: 4px; font-size: 13px;">
-          All user profile data, gaming progress, leaderboard rankings, and awarded certificates are permanently deleted from database servers.
+          After the 3 days, the user profile data, gaming progress, leaderboard rankings, and awarded certificates are permanently deleted from our database in the daily cleanup and cannot be recovered. Records of the rooms and of the "Who Am I?" challenge the account took part in stay under the name "Deleted player".
         </p>
       </div>
       <div class="step-box">
@@ -487,12 +490,12 @@
         return;
       }
 
-      if (!confirm('هل أنت متأكد تماماً من رغبتك في حذف حسابك؟ لا يمكن التراجع عن هذا الإجراء وسيتم مسح كافة نقاطك وإنجازاتك.')) {
+      if (!confirm('هل أنت متأكد من طلب حذف حسابك؟ سيُسجَّل خروجك من كل أجهزتك، ويمكنك التراجع خلال 3 أيام بتسجيل الدخول. بعدها يُحذف حسابك ونقاطك وإنجازاتك نهائياً.')) {
         return;
       }
 
       submitBtn.disabled = true;
-      submitBtn.innerHTML = '<span>جاري التحقق وحذف الحساب... ⏳</span>';
+      submitBtn.innerHTML = '<span>جاري التحقق وتسجيل طلب الحذف...</span>';
 
       try {
         const response = await fetch('/api/player-register', {
@@ -510,7 +513,7 @@
         const data = await response.json();
 
         if (response.ok && data.success) {
-          alertSuccess.innerHTML = '✅ <strong>تم حذف الحساب بنجاح!</strong> تم حذف حسابك وكافة السجلات والنقاط المرتبطة به نهائياً من خوادم التطبيق.';
+          alertSuccess.innerHTML = '<strong>تم تسجيل طلب حذف حسابك.</strong> سجّلنا خروجك من كل أجهزتك. يمكنك التراجع خلال 3 أيام بتسجيل الدخول في التطبيق، وبعدها يُحذف حسابك وبياناتك نهائياً في التنظيف اليومي.';
           alertSuccess.style.display = 'block';
           document.getElementById('deletionForm').reset();
           document.getElementById('deletionForm').style.display = 'none';
@@ -518,14 +521,14 @@
           alertError.textContent = data.error || 'حدث خطأ أثناء محاولة حذف الحساب. يرجى التحقق من صحة اسم المستخدم وكلمة المرور.';
           alertError.style.display = 'block';
           submitBtn.disabled = false;
-          submitBtn.innerHTML = '<span>🗑️ تأكيد وحذف الحساب نهائياً</span>';
+          submitBtn.innerHTML = '<span>تأكيد طلب حذف الحساب</span>';
         }
       } catch (err) {
         console.error('Deletion error:', err);
         alertError.textContent = 'تعذر الاتصال بالخادم. يرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى أو مراسلتنا عبر البريد.';
         alertError.style.display = 'block';
         submitBtn.disabled = false;
-        submitBtn.innerHTML = '<span>🗑️ تأكيد وحذف الحساب نهائياً</span>';
+        submitBtn.innerHTML = '<span>تأكيد طلب حذف الحساب</span>';
       }
     }
   </script>
