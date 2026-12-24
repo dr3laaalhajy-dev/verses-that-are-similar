@@ -9,13 +9,14 @@ import { readFileSync, readdirSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  CHAT_TEXT, HIDDEN_POLL_MS, LIST_POLL_MS, THREAD_POLL_MS, chatErrorText, createChatStore, inOrder, mergeNewestPage, messageStatus, unreadTotal,
+  CHAT_TEXT, HIDDEN_POLL_MS, LIST_POLL_MS, THREAD_POLL_MS, chatErrorText, createChatStore, inOrder, isMuted, liveChannels, mergeNewestPage, messageStatus, unreadTotal,
 } from '../src/lib/chatStore.ts';
-import { dayLabel, listTimeLabel, timeLabel } from '../src/components/chat/chatFormat.ts';
+import { dayLabel, listTimeLabel, muteLabel, timeLabel } from '../src/components/chat/chatFormat.ts';
 import { challengeText, readChallenge } from '../src/lib/chatChallenge.ts';
 import { MessageBubble } from '../src/components/chat/MessageBubble.tsx';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const CHANNEL = 'chat-secret';
 const BOB = { id: 2, name: 'Bob', username: 'bob' };
 const msg = (seq: number, mine = false, body = `m${seq}`) => ({ seq, mine, body, createdAt: new Date(1_800_000_000_000 + seq * 1000).toISOString() });
 const tick = async () => { for (let i = 0; i < 40; i++) await Promise.resolve(); };
@@ -39,8 +40,8 @@ function setup(over: Record<string, any> = {}) {
         }], ...(server.blocked ? { blockedIds: [2] } : {}) }];
       case 'chat-messages': {
         const all = server.messages.filter((m) => !i.before || m.seq < Number(i.before));
-        if (i.until) return [200, { conversationId: 7, messages: all.filter((m) => m.seq >= Number(i.until)), hasMore: true, myReadSeq: server.myReadSeq, canSend: true }];
-        return [200, { conversationId: 7, messages: all.slice(-30), hasMore: all.length > 30, myReadSeq: server.myReadSeq, otherDeliveredSeq: server.delivered, otherReadSeq: server.read, canSend: server.canSend }];
+        if (i.until) return [200, { conversationId: 7, messages: all.filter((m) => m.seq >= Number(i.until)), hasMore: true, channel: CHANNEL, myReadSeq: server.myReadSeq, canSend: true }];
+        return [200, { conversationId: 7, messages: all.slice(-30), hasMore: all.length > 30, myReadSeq: server.myReadSeq, otherDeliveredSeq: server.delivered, otherReadSeq: server.read, canSend: server.canSend, channel: CHANNEL }];
       }
       case 'chat-send': {
         const duplicate = server.ids.has(i.clientId);
@@ -54,7 +55,7 @@ function setup(over: Record<string, any> = {}) {
       case 'chat-delete-for-me': server.messages = server.messages.filter((m) => !i.seqs.includes(m.seq)); return [200, { success: true }];
       case 'chat-delete-for-all': server.messages = server.messages.map((m) => (m.seq === i.seq ? { ...m, body: '', deleted: true } : m)); return [200, { success: true }];
       case 'chat-react': server.messages = server.messages.map((m) => (m.seq === i.seq ? { ...m, reaction: i.reaction } : m)); return [200, { success: true }];
-      case 'chat-prefs': return [200, { success: true }];
+      case 'chat-prefs': return [200, { success: true, ...(i.mute ? { mutedUntil: i.mute === 'off' ? null : '9999-12-31T00:00:00.000Z' } : {}) }];
       case 'chat-block': server.blocked = i.blocked; return [200, { success: true, blocked: i.blocked }];
       case 'chat-report': return [200, { success: true }];
       default: server.messages = []; return [200, { success: true }];
@@ -343,20 +344,56 @@ describe('the new features', () => {
   test('a word from the server asks at once: the open conversation, or the list', async () => {
     const { store, server, bob, count, env } = await open();
     server.messages.push(msg(4));
-    await store.changed(2);
+    await store.changed(CHANNEL);
     assert.equal(bob().messages.at(-1)!.seq, 4);
     store.close(); const lists = count('chat-list');
-    await store.changed(2);
+    await store.changed(CHANNEL);
     assert.equal(count('chat-list'), lists + 1);
-    env.active = false; await store.changed(2);
+    env.active = false; await store.changed(CHANNEL);
     assert.equal(count('chat-list'), lists + 1, 'not in the background');
   });
 
-  test('a change in an old message brings that one alone', async () => {
+  test('the channel is up: asked once a minute; it went down: every 10 seconds again', async () => {
+    const { store, count } = await open();
+    const asked = async (ms: number) => { const n = count('chat-messages'); mock.timers.tick(ms); await tick(); return count('chat-messages') - n; };
+    store.setLive(CHANNEL, true); await tick();
+    assert.deepEqual([await asked(THREAD_POLL_MS), await asked(LIST_POLL_MS - THREAD_POLL_MS)], [0, 1]);
+    store.setLive(CHANNEL, false);
+    assert.equal(await asked(THREAD_POLL_MS), 1);
+    store.setLive('chat-other', true);
+    assert.equal(await asked(THREAD_POLL_MS), 1, 'the channel of another conversation changes nothing');
+  });
+
+  test('the channels to join: the open one and the first ten, none of a blocked friend, none while hidden', () => {
+    const c = (id: number) => ({ conversationId: id, player: { id }, channel: `c${String(id).padStart(2, '0')}`, lastMessage: msg(1) });
+    const state = { visible: true, isOpen: true, openFriendId: 50, threads: { 50: { channel: 'c50' } }, blockedIds: [2], conversations: Array.from({ length: 15 }, (_, i) => c(i + 1)) } as any;
+    assert.deepEqual(liveChannels(state), ['c01', 'c03', 'c04', 'c05', 'c06', 'c07', 'c08', 'c09', 'c10', 'c50']);
+    assert.deepEqual(liveChannels({ ...state, visible: false }), []);
+  });
+
+  test('muted: known at once, with how long; ends by itself', async () => {
+    const { store } = await open();
+    const c = () => store.getState().conversations[0];
+    assert.equal(await store.setPrefs(2, { mute: 'always' }), null);
+    assert.deepEqual([isMuted(c()), muteLabel(c().mutedUntil)], [true, 'إشعارات المحادثة مكتومة']);
+    await store.setPrefs(2, { mute: 'off' });
+    assert.equal(isMuted(c()), false);
+    assert.equal(isMuted({ mutedUntil: new Date(Date.now() - 1).toISOString() }), false);
+    assert.match(muteLabel(new Date(Date.now() + 3 * 86_400_000).toISOString()), /مكتومة حتى /);
+  });
+
+  test('what passes in the channel is empty, and typing goes from device to device', () => {
+    const file = read('src/components/chat/useChatLive.ts');
+    assert.deepEqual(file.match(/payload: [^}]*\}/g), ['payload: {}']);
+    assert.doesNotMatch(file, /fetch\(|postgres_changes|\.from\(/);
+    assert.match(read('api/_lib/chatLive.ts'), /event: 'changed', payload: \{\} \}/);
+  });
+
+  test('a change in an old message shows too, though the signal does not say which', async () => {
     const { store, server, bob } = await open(70);
     await store.loadOlder(2);
     server.messages[14] = { ...server.messages[14], otherReaction: 3 } as any;
-    await store.changed(2, 15);
+    await store.changed(CHANNEL);
     assert.equal(bob().messages.find((m) => m.seq === 15)!.otherReaction, 3);
     assert.equal(bob().messages.length, 60);
   });
@@ -390,7 +427,7 @@ describe('the new features', () => {
   test('deleted for both: gone from the screen, the quotes of it and the list', async () => {
     const { store, server, bob } = await open(3, true);
     server.messages[2] = { ...server.messages[2], replyTo: { seq: 2, mine: true, body: 'm2' } } as any;
-    await store.changed(2);
+    await store.changed(CHANNEL);
     assert.equal(await store.deleteForAll(2, 2), null);
     assert.deepEqual([bob().messages[1].deleted, bob().messages[1].body, bob().messages[2].replyTo!.missing], [true, '', true]);
     await store.deleteForAll(2, 3);
@@ -407,7 +444,7 @@ describe('the new features', () => {
     server.messages = [msg(1), msg(2), msg(3)]; server.myReadSeq = 1;
     store.start(1); await tick(); store.openThread(BOB); await tick();
     assert.equal(bob().newFrom, 2);
-    await store.markRead(2); server.messages.push(msg(4)); await store.changed(2);
+    await store.markRead(2); server.messages.push(msg(4)); await store.changed(CHANNEL);
     assert.equal(bob().newFrom, 2);
     store.close(); server.myReadSeq = 4; store.openThread(BOB); await tick();
     assert.equal(bob().newFrom, 0);

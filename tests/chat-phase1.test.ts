@@ -140,7 +140,7 @@ class FakeDb {
 let db = new FakeDb();
 const proxyDb: any = {
   from: (t: string) => db.from(t), rpc: (n: string, a: any) => db.rpc(n, a),
-  channel: (topic: string) => ({ send: async (m: any) => { pings.push({ topic, ...m.payload }); }, subscribe: () => ({}) }), removeChannel: async () => ({}),
+  channel: (topic: string) => ({ send: async (m: any) => { pings.push({ topic, event: m.event, payload: m.payload }); }, subscribe: () => ({}) }), removeChannel: async () => ({}),
 };
 let pings: Row[] = [];
 let pushes: Row[] = [];
@@ -203,15 +203,14 @@ const send = (from: number, to: number, body = 'سلام', clientId: any = rando
 const texts = (r: any) => r.body.messages.map((m: any) => m.body);
 const messagesOf = (as: number, input: Row = {}) => chat(as, 'chat-messages', { conversationId: 1, ...input });
 
-/** Without the Realtime topic, which has its own test. */
-const list = async (as: number) => { const { channel, ...body } = (await chat(as, 'chat-list')).body; return body; };
+const list = async (as: number) => (await chat(as, 'chat-list')).body;
 
 const EVERY: Record<string, Row> = {
   'chat-list': {}, 'chat-messages': { conversationId: 1 }, 'chat-send': { friendId: 2, clientId: randomUUID(), body: 'x' },
   'chat-read': { conversationId: 1, seq: 1 }, 'chat-delete-for-me': { conversationId: 1, seq: 1 }, 'chat-delete-conversation': { conversationId: 1 },
   'chat-report': { conversationId: 1, seq: 1, reason: 'other' }, 'chat-block': { friendId: 2, blocked: true },
   'chat-delete-for-all': { conversationId: 1, seq: 1 }, 'chat-react': { conversationId: 1, seq: 1, reaction: 1 },
-  'chat-prefs': { conversationId: 1, muted: true }, 'chat-search': { conversationId: 1, text: 'سلام' },
+  'chat-prefs': { conversationId: 1, mute: 'always' }, 'chat-search': { conversationId: 1, text: 'سلام' },
 };
 const chatRows = () => structuredClone([db.rows('chat_conversations'), db.rows('chat_members'), db.rows('chat_messages')]);
 
@@ -609,7 +608,8 @@ describe('blocking', () => {
 describe('replies, reactions, deleting for both, search, muting (SQL 40)', () => {
   /** The columns of SQL 40 in the fake database. */
   const upgrade = () => {
-    db.rows('chat_members').forEach((m) => { m.muted ??= false; m.pinned ??= false; });
+    db.rows('chat_members').forEach((m) => { m.muted_until ??= null; m.pinned ??= false; });
+    db.rows('chat_conversations').forEach((c) => { c.live_key ??= `${c.id}`.repeat(64); });
     db.rows('chat_messages').forEach((m) => { m.reply_seq ??= null; m.sender_reaction ??= 0; m.recipient_reaction ??= 0; });
   };
   const at = async (as: number, seq: number) => (await messagesOf(as)).body.messages.find((m: any) => m.seq === seq);
@@ -678,11 +678,25 @@ describe('replies, reactions, deleting for both, search, muting (SQL 40)', () =>
     assert.deepEqual(pings, []);
   });
 
-  test('muting and pinning are mine alone', async () => {
-    assert.equal((await chat(2, 'chat-prefs', { conversationId: 1, muted: true, pinned: true, chat_blocked: true })).status, 200);
-    const mine = (await list(2)).conversations[0]; const theirs = (await list(1)).conversations[0];
-    assert.deepEqual([mine.muted, mine.pinned, theirs.muted, theirs.pinned, (await list(2)).blockedIds], [true, true, undefined, undefined, undefined]);
-    for (const bad of [{}, { muted: 'yes' }]) assert.equal((await chat(2, 'chat-prefs', { conversationId: 1, ...bad })).status, 400);
+  test('muting: 8 hours, a week, always, off; the count stays; it ends by itself, and is mine alone', async () => {
+    const mute = (how: any) => chat(2, 'chat-prefs', { conversationId: 1, mute: how });
+    const hours = async () => { const c = (await list(2)).conversations[0]; return c.mutedUntil ? Math.round((Date.parse(c.mutedUntil) - Date.now()) / 3_600_000) : 0; };
+    await mute('8h'); assert.equal(await hours(), 8);
+    await mute('week'); assert.equal(await hours(), 168);
+    await mute('always'); assert.ok(await hours() > 1e7);
+    await send(1, 2);
+    assert.deepEqual([pushes.length, (await list(2)).conversations[0].unread, (await list(1)).conversations[0].mutedUntil], [0, 2, undefined]);
+    db.rows('chat_members').find((m) => m.player_id === 2)!.muted_until = ago(1000);
+    await send(1, 2);
+    assert.deepEqual([pushes.length, (await list(2)).conversations[0].mutedUntil], [1, undefined], 'over: notified again');
+    await mute('8h'); await mute('off'); assert.equal(await hours(), 0);
+    for (const bad of [undefined, 'forever', 8, 'toString', true]) assert.equal((await mute(bad)).status, 400);
+  });
+
+  test('pinning is mine alone, and nothing else can be set', async () => {
+    await chat(2, 'chat-prefs', { conversationId: 1, pinned: true, chat_blocked: true, muted_until: 'x' });
+    const [mine, theirs] = [await list(2), await list(1)];
+    assert.deepEqual([mine.conversations[0].pinned, mine.conversations[0].mutedUntil, theirs.conversations[0].pinned, mine.blockedIds], [true, undefined, undefined, undefined]);
   });
 
   test('search opens the texts, forgives spelling, and finds only what the player can see', async () => {
@@ -701,20 +715,37 @@ describe('replies, reactions, deleting for both, search, muting (SQL 40)', () =>
     assert.deepEqual([r.messages[0].seq, r.messages.at(-1).seq, r.messages.length, r.hasMore], [5, 60, 56, true]);
   });
 
-  test('the friend is told at once and notified, with who and never what', async () => {
-    const [topic1, topic2] = [(await chat(1, 'chat-list')).body.channel, (await chat(2, 'chat-list')).body.channel];
-    assert.match(topic2, /^chat-[\w-]{32}$/); assert.notEqual(topic1, topic2);
+  test('a new message: an empty signal on the secret channel, and a notification with who and never what', async () => {
+    const [one, two] = [(await messagesOf(1)).body.channel, (await messagesOf(2)).body.channel];
+    assert.equal(one, `chat-${'1'.repeat(64)}`); assert.equal(one, two);
+    assert.equal((await list(2)).conversations[0].channel, one);
+    pings = [];
     await send(1, 2, 'كلام سري');
-    assert.deepEqual(pings, [{ topic: topic2, friendId: 1 }]);
+    assert.deepEqual(pings, [{ topic: one, event: 'changed', payload: {} }]);
     assert.equal(pushes.length, 1);
-    assert.deepEqual([pushes[0].title, pushes[0].receiverId, pushes[0].targetUrl, pushes[0].tag], ['Alice', '2', '/friends?chat=1', 'chat_1']);
-    assert.ok(pushes[0].savedNotification && !JSON.stringify([pings, pushes]).includes('كلام سري'));
-    await chat(2, 'chat-prefs', { conversationId: 1, muted: true });
-    await send(1, 2);
-    assert.deepEqual([pings.length, pushes.length], [2, 1], 'muted: no notification, still quick');
+    assert.deepEqual([pushes[0].title, pushes[0].body, pushes[0].receiverId, pushes[0].targetUrl, pushes[0].tag], ['متين', 'رسالة جديدة من Alice', '2', '/friends?chat=1', 'chat_1']);
+    assert.ok(pushes[0].savedNotification, 'nothing is saved in the notifications');
+    assert.ok(!JSON.stringify([pings, pushes]).includes('كلام سري') && !JSON.stringify(pings).includes('Alice'));
+    assert.equal(db.rows('notifications').length, 0);
+  });
+
+  test('a silent message: no signal and no notification; who blocked does not get the channel', async () => {
     await chat(2, 'chat-block', { friendId: 1, blocked: true });
-    const r = await send(1, 2);
-    assert.deepEqual([r.status, pings.length, pushes.length], [200, 2, 1], 'blocked: nothing');
+    pings = []; pushes = [];
+    assert.equal((await send(1, 2)).status, 200);
+    await chat(1, 'chat-delete-for-all', { conversationId: 1, seq: 2 });
+    assert.deepEqual([pings, pushes], [[], []]);
+    assert.deepEqual([(await list(2)).conversations[0].channel, (await messagesOf(2)).body.channel], [undefined, undefined]);
+    assert.ok((await messagesOf(1)).body.channel, 'who is blocked is not told');
+  });
+
+  test('a failed signal or notification never stops the message, and logs no name of a channel', async () => {
+    const real = proxyDb.channel;
+    proxyDb.channel = () => { throw new Error('realtime is down'); };
+    try {
+      const r = await send(1, 2);
+      assert.equal(r.status, 200); assert.ok(!r.log.includes('1111'));
+    } finally { proxyDb.channel = real; }
   });
 
   test('"read" is told at once, never when one of the two hides it', async () => {
@@ -725,13 +756,10 @@ describe('replies, reactions, deleting for both, search, muting (SQL 40)', () =>
     assert.equal(pings.length, 1);
   });
 
-  test('the topic of "typing": the same for both friends, none for who blocked, none after the friendship', async () => {
-    const typing = async (as: number) => (await messagesOf(as)).body.typing;
-    assert.ok(await typing(1)); assert.equal(await typing(1), await typing(2));
-    await chat(2, 'chat-block', { friendId: 1, blocked: true });
-    assert.deepEqual([Boolean(await typing(1)), await typing(2)], [true, undefined]);
+  test('an outsider and an ended friendship: no channel', async () => {
+    assert.equal((await messagesOf(4)).status, 404);
     db.tables.friendships = [];
-    assert.equal(await typing(1), undefined);
+    assert.equal((await messagesOf(1)).body.channel, undefined);
   });
 });
 
@@ -739,7 +767,8 @@ test('before SQL 40: messages work, the app is not told of the new features, and
   await send(1, 2, 'a');
   const r = await chat(2, 'chat-send', { friendId: 1, clientId: randomUUID(), body: 'b', replyTo: 1 });
   assert.deepEqual([r.status, r.body.message.replyTo, (await list(1)).extras, (await messagesOf(1)).body.extras], [200, undefined, undefined, undefined]);
-  assert.equal((await chat(1, 'chat-prefs', { conversationId: 1, muted: true })).status, 503);
+  assert.equal((await chat(1, 'chat-prefs', { conversationId: 1, mute: '8h' })).status, 503);
+  assert.deepEqual([pings, (await messagesOf(1)).body.channel], [[], undefined], 'no channel: the app asks by itself');
 });
 
 describe('the SQL files', () => {
@@ -827,11 +856,14 @@ describe('the SQL files', () => {
   test('40: only new columns, within limits; the rollback drops the same ones', () => {
     const sql = code('40-chat-features.sql');
     const back = code('40-rollback.sql');
-    for (const c of ['reply_seq', 'sender_reaction', 'recipient_reaction', 'muted', 'pinned']) {
+    for (const c of ['reply_seq', 'sender_reaction', 'recipient_reaction', 'muted_until', 'pinned', 'live_key']) {
       assert.match(sql, new RegExp(`ADD COLUMN IF NOT EXISTS ${c}\\b`)); assert.match(back, new RegExp(`DROP COLUMN IF EXISTS ${c}\\b`));
     }
     assert.match(sql, new RegExp(`BETWEEN 0 AND ${C.CHAT_REACTIONS} AND recipient_reaction`));
-    assert.doesNotMatch(sql, /CREATE|\bUPDATE public|GRANT|DROP (TABLE|COLUMN)/);
+    // No function, table, right or publication: only columns. The one old column that goes is of the first version of this file
+    assert.doesNotMatch(sql, /\bCREATE\b|\bGRANT\b|\bREVOKE\b|ALTER PUBLICATION|DROP TABLE|\bbody\b/i);
+    assert.deepEqual(sql.match(/drop column[^']*/gi), ['drop column muted']);
+    assert.match(sql, /live_key text NOT NULL\s+DEFAULT replace\(gen_random_uuid\(\)::text \|\| gen_random_uuid\(\)::text, '-', ''\)/);
   });
 
   test('36: row 12, hidden, and never over another feature', () => {
