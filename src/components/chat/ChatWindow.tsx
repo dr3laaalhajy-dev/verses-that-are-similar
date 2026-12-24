@@ -8,7 +8,7 @@ import { sendWaitingInvite } from '../../lib/chatChallenge';
 import { useChatChannels } from './useChatLive';
 
 /** The part of the screen above the keyboard: on iPhone the keyboard covers a fixed window. */
-function useAboveKeyboard(box: React.RefObject<HTMLDivElement | null>, isOpen: boolean) {
+export function useAboveKeyboard(box: React.RefObject<HTMLDivElement | null>, isOpen: boolean) {
   useEffect(() => {
     const screen = window.visualViewport;
     if (!isOpen || !screen) return;
