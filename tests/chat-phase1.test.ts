@@ -660,6 +660,9 @@ describe('the SQL files', () => {
     assert.ok(longest.length <= 5500, String(longest.length));
     assert.match(longest, new RegExp(shape));
     assert.doesNotMatch('سلام', new RegExp(shape));
+    const back = code('39-rollback.sql');
+    assert.equal(send(back), from38, 'the rollback brings 38 back');
+    assert.doesNotMatch(back, /ALTER TABLE/, 'a limit of 1000 would fail on the encrypted messages');
     assert.match(sql, /char_length\(body\) BETWEEN 1 AND 5500/);
     assert.match(sql, /char_length\(chat_body\) <= 5500/);
     assert.match(sql, /REVOKE ALL ON FUNCTION public\.chat_send\([^)]*\) FROM PUBLIC, anon, authenticated;/);
