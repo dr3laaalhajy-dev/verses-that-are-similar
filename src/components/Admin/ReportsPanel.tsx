@@ -33,8 +33,9 @@ export interface AdminReport {
   adminRepliedAt?: string | null;
   reporter: AdminReportPlayer | null;
   reported: AdminReportPlayer | null;
-  /** The report is about one chat message: the server's copy of it. body null: deleted, 6 months after the review. */
-  message?: { body: string | null; sentAt: string | null };
+  /** The report is about one chat message: the server's copy of it. body null: deleted, 6 months after the review,
+   *  or unreadable: the server's key does not open it. */
+  message?: { body: string | null; sentAt: string | null; unreadable?: boolean };
 }
 
 export type ReportSection = 'players' | 'messages';
@@ -130,7 +131,7 @@ export function ReportCard({
             {report.message.sentAt && <span>{formatTime(report.message.sentAt)}</span>}
           </div>
           {report.message.body === null
-            ? <p className="text-[#78716c] dark:text-regalGold-300/75">حُذفت نسخة الرسالة بعد انتهاء مدة حفظها</p>
+            ? <p className="text-[#78716c] dark:text-regalGold-300/75">{report.message.unreadable ? 'تعذر فك تشفير الرسالة: تحقق من مفتاح تشفير المحادثات على الخادم' : 'حُذفت نسخة الرسالة بعد انتهاء مدة حفظها'}</p>
             : <p dir="auto" className="text-[#1c1917] dark:text-regalGold-100 whitespace-pre-wrap break-words">{report.message.body}</p>}
         </div>
       )}

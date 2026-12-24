@@ -1,12 +1,14 @@
 /**
  * Keeping the chat safe (SQL: supabase/hotfix/37-chat-safety.sql):
- * - the report of one message: the server reads the message itself and keeps a copy with the report;
+ * - the report of one message: the server reads the message itself and keeps a copy with the report,
+ *   encrypted like the message, opened only for an admin who has the section;
  * - the warnings of the word filter: who, to whom, when and what kind, never the text;
  * - what the admins see of both. No route of the admins reads a conversation: only the copy that
  *   came with a report;
  * - the daily deletion: messages after two months, copies six months after the review, old warnings.
  */
 import { supabaseAdmin } from './supabaseAdmin.js';
+import { openChat, sealChat } from './chatCrypto.js';
 import { chatWordKind, type ChatWordKind } from './chatWords.js';
 
 export const REPORT_COPY_MONTHS = 6;
@@ -39,7 +41,7 @@ export async function warnAboutWords(sender: number, recipient: number, text: st
   return kind;
 }
 
-/** Saves the report with the copy. 'repeated': this player already reported this message. */
+/** Saves the report with the copy (body: the open text). 'repeated': this player already reported this message. */
 export async function saveMessageReport(report: {
   reporter: number; conversationId: number; seq: number; reason: string; note: string | null;
   message: { sender_id: number; body: string; created_at: string };
@@ -51,7 +53,7 @@ export async function saveMessageReport(report: {
     note: report.note,
     chat_conversation_id: report.conversationId,
     chat_seq: report.seq,
-    chat_body: report.message.body,
+    chat_body: sealChat(report.message.body, Number(report.message.sender_id)),
     chat_sent_at: report.message.created_at,
   });
   if (!error) return 'saved';
@@ -62,9 +64,12 @@ export async function saveMessageReport(report: {
 /** A report about one message, not about the player as a whole. */
 export const isMessageReport = (row: any): boolean => row?.chat_seq != null;
 
-/** What an admin sees of the reported message. body null: the copy was deleted, its time is over. */
-export const reportedMessage = (row: any) =>
-  (isMessageReport(row) ? { message: { body: row.chat_body ?? null, sentAt: row.chat_sent_at ?? null } } : {});
+/** What an admin sees of the reported message. body null: the copy was deleted, or (unreadable) the key does not open it. */
+export function reportedMessage(row: any) {
+  if (!isMessageReport(row)) return {};
+  const body = row.chat_body == null ? null : openChat(row.chat_body, Number(row.reported_id));
+  return { message: { body, sentAt: row.chat_sent_at ?? null, ...(row.chat_body != null && body === null ? { unreadable: true } : {}) } };
+}
 
 const playerNames = async (ids: number[]) => {
   const names = new Map<number, any>();

@@ -1,6 +1,6 @@
 /**
  * Chat between friends (SQL: supabase/hotfix/34-chat-tables.sql, 35-chat-functions.sql, 36-chat-switch.sql,
- * 38-chat-block.sql).
+ * 38-chat-block.sql, 39-chat-encryption.sql).
  * Served by api/friends.ts (no new top-level function):
  *   GET  chat-list                                          my conversations: last message, unread
  *   GET  chat-messages  conversationId, before?             one page of messages, oldest first
@@ -18,7 +18,8 @@
  * Refused while the switch (system_settings row 12) is hidden. Always with the player's session
  * (requirePlayer), whatever playerTokenMode says: no field of the request names the acting player.
  * A conversation of others and one that does not exist get the same 404.
- * Nothing of a message is ever logged.
+ * Nothing of a message is ever logged. Texts are encrypted before they are saved and opened only here, for
+ * a member (chatCrypto.ts); without the key every route is refused.
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
@@ -27,6 +28,7 @@ import { attachAvatarIds } from './playerAvatar.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isReportReason } from './playerSafety.js';
 import { saveMessageReport, warnAboutWords } from './chatSafety.js';
+import { chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
 
 export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
   'chat-list',
@@ -43,13 +45,14 @@ export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
 export const CHAT_SETTINGS_ROW_ID = 12;
 export const CHAT_PAGE_SIZE = 30;
 export const CHAT_LIST_LIMIT = 100;
-/** The same limit as in SQL 34 and 35. */
+/** Checked here, before the encryption: SQL 39 limits only the size of the encrypted text. */
 export const CHAT_BODY_MAX = 1000;
 /** Two months: an older message is never read back, whether or not it was deleted yet. */
 export const CHAT_RETENTION_DAYS = 60;
 
 export const CHAT_MSG = {
   hidden: 'المحادثات غير متاحة حالياً',
+  stopped: 'المحادثات متوقفة مؤقتاً، حاول لاحقاً',
   auth: 'سجّل الدخول من جديد أو حدّث التطبيق لفتح المحادثات',
   notFound: 'المحادثة غير موجودة',
   messageNotFound: 'الرسالة غير موجودة',
@@ -159,6 +162,10 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
   const session = await requirePlayer(req, res);
   if (!session) return;
   const me = session.playerId;
+  if (!chatKeyReady()) {
+    console.error('[chat] stopped: CHAT_ENCRYPTION_KEY is missing or is not 64 hex characters');
+    return res.status(503).json({ code: 'CHAT_STOPPED', error: CHAT_MSG.stopped });
+  }
 
   try {
     if (action === 'chat-list') return await listConversations(me, res);
@@ -210,9 +217,9 @@ async function listConversations(me: number, res: VercelResponse) {
   const blockedIds = await blockedInChat(me);
   // Mine alone, and also of a conversation with nothing to list
   const blocks = blockedIds.length ? { blockedIds } : {};
-  const rows = (await must<any[]>(
+  const rows = openRows((await must<any[]>(
     supabaseAdmin.rpc('chat_list', { p_player: me, p_since: readableSince(), p_limit: CHAT_LIST_LIMIT })
-  )) || [];
+  )) || []);
   if (rows.length === 0) return res.status(200).json({ conversations: [], ...blocks });
 
   const otherIds = rows.map((r) => Number(r.other_id));
@@ -277,7 +284,7 @@ async function readMessages(me: number, mine: any, conversationId: number, befor
       supabaseAdmin.from('chat_members').select('*').eq('conversation_id', conversationId).neq('player_id', me).maybeSingle()
     ),
   ]);
-  const page = (found || []).slice(0, CHAT_PAGE_SIZE);
+  const page = openRows((found || []).slice(0, CHAT_PAGE_SIZE));
   const newest = Number(page[0]?.seq) || 0;
   const [hiders, canSend] = await Promise.all([
     readReceiptHiders([me, Number(other?.player_id) || me]),
@@ -307,7 +314,7 @@ async function sendMessage(me: number, body: any, res: VercelResponse) {
   }
   const text = cleanChatBody(body?.body);
   if (!text) return res.status(400).json({ error: CHAT_MSG.empty });
-  // Counted like the database: by character, not by UTF-16 unit
+  // By character, not by UTF-16 unit
   if ([...text].length > CHAT_BODY_MAX) return res.status(400).json({ error: CHAT_MSG.tooLong });
 
   const notAllowed = () => res.status(403).json({ code: 'CHAT_NOT_ALLOWED', error: CHAT_MSG.notAllowed });
@@ -316,7 +323,7 @@ async function sendMessage(me: number, body: any, res: VercelResponse) {
   // Friendship, block, rate and repeat are checked there, in one transaction with the saving. It does not
   // tell that a message was saved silently, so nothing below can.
   const result = await must<any>(
-    supabaseAdmin.rpc('chat_send', { p_sender: me, p_recipient: friendId, p_client_id: clientId, p_body: text })
+    supabaseAdmin.rpc('chat_send', { p_sender: me, p_recipient: friendId, p_client_id: clientId, p_body: sealChat(text, me) })
   );
   switch (result?.status) {
     case 'sent':
@@ -325,7 +332,7 @@ async function sendMessage(me: number, body: any, res: VercelResponse) {
       const warning = await warnAboutWords(me, friendId, text, result.status === 'sent');
       return res.status(200).json({
         conversationId: Number(result.conversation_id),
-        message: withDelivered({ ...result, sender_id: me }, me, 0),
+        message: withDelivered(openRows([{ ...result, sender_id: me }])[0], me, 0),
         duplicate: result.status === 'duplicate',
         ...(warning ? { warning } : {}),
       });
@@ -383,7 +390,9 @@ async function reportMessage(me: number, mine: any, conversationId: number, inpu
   if (!message) return res.status(404).json({ error: CHAT_MSG.messageNotFound });
   if (Number(message.sender_id) === me) return res.status(400).json({ error: SAFETY_MSG.self });
 
-  const saved = await saveMessageReport({ reporter: me, conversationId, seq, reason: input.reason, note, message });
+  const text = openChat(message.body, Number(message.sender_id));
+  if (text === null) throw new Error('the reported message did not open');
+  const saved = await saveMessageReport({ reporter: me, conversationId, seq, reason: input.reason, note, message: { ...message, body: text } });
   if (saved === 'repeated') return res.status(409).json({ error: CHAT_MSG.reportRepeated });
   return res.status(200).json({ success: true, message: SAFETY_MSG.reported });
 }
