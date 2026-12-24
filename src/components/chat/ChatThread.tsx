@@ -21,6 +21,7 @@ import { PrivacyNote, showPrivacy } from './PrivacyNote';
 import { MuteSheet } from './MuteSheet';
 import { ReactionRow } from './reactions';
 import { useTyping } from './useChatLive';
+import { CHAT_THEMES } from './chatTheme';
 import { countLabel, dayKey, dayLabel, timeLabel } from './chatFormat';
 
 /** This close to the end counts as reading it. */
@@ -54,6 +55,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const blockedByMe = isBlockedPlayer({ id: friendId }, app.blockedPlayers || []);
   /** In the chat only: the friendship stays. A block from the profile comes first. */
   const { blockedIds, extras, panel, conversations } = useChat();
+  const theme = chatStore.getTheme(friendId);
   const chatBlocked = blockedIds.includes(friendId);
   const inList = conversations.find((c) => c.player.id === friendId);
   const muted = isMuted(inList);
@@ -291,7 +293,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   };
 
   return (
-    <section aria-label={`المحادثة مع ${player.name}`} className="relative flex-1 min-w-0 min-h-0 flex flex-col">
+    <section aria-label={`المحادثة مع ${player.name}`} className={`relative flex-1 min-w-0 min-h-0 flex flex-col ${CHAT_THEMES[theme].page}`}>
       {chosen ? (
         <header data-chat-choosing className="shrink-0 h-[60px] px-3 flex items-center gap-1 bg-[#d1fae5] dark:bg-obsidian-850 border-b-[0.5px] border-[#6ee7b7] dark:border-holyEmerald-500/30 text-[#065f46] dark:text-holyEmerald-300">
           <button type="button" onClick={() => setChosen(null)} aria-label="إلغاء التحديد" className={BAR_BUTTON}><X className="w-5 h-5" aria-hidden="true" /></button>
@@ -380,7 +382,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
                       quoteSeq={item.replyTo?.seq} quoteName={item.replyTo && (item.replyTo.missing ? 'رد على رسالة' : item.replyTo.mine ? 'أنت' : player.name)}
                       quoteText={item.replyTo && (item.replyTo.missing ? 'الرسالة غير متاحة' : shortText(item.replyTo.body))}
                       onQuote={goTo} found={found !== null && item.seq === found} onJoin={canChallenge ? join : undefined}
-                      ayah={item.ayah} onAyah={showAyah} forwarded={item.forwarded}
+                      ayah={item.ayah} onAyah={showAyah} forwarded={item.forwarded} theme={theme}
                     />
                   </React.Fragment>
                 );
@@ -430,6 +432,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
         <ChatProfile
           player={player} muted={muted} mutedUntil={inList?.mutedUntil} pinned={Boolean(inList?.pinned)} canSetPrefs={extras && Boolean(inList)}
           hasMessages={messages.length > 0} blocked={blockedByMe || chatBlocked}
+          theme={theme} onTheme={(next) => chatStore.setTheme(friendId, next)}
           onClose={() => chatStore.openPanel(null)} onSearch={() => chatStore.openPanel('search')}
           onMute={changeMute} onPin={() => void changePrefs(friendId, { pinned: !inList?.pinned })}
           onChallenge={canChallenge ? () => startChallenge(app, player) : undefined}
@@ -440,7 +443,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
         <ChatSearch player={player} onClose={() => chatStore.openPanel(null)} onChoose={(seq) => { chatStore.openPanel(null); void goTo(seq); }} />
       )}
       {sheet === 'ayah' && !readOnly && (
-        <AyahPicker name={player.name} onClose={() => setSheet(null)} onSend={(ayah) => { void chatStore.sendAyah(friendId, ayah, reply ?? undefined); setSheet(null); setReply(null); toEnd(); }} />
+        <AyahPicker name={player.name} theme={theme} onClose={() => setSheet(null)} onSend={(ayah) => { void chatStore.sendAyah(friendId, ayah, reply ?? undefined); setSheet(null); setReply(null); toEnd(); }} />
       )}
       {forwarding && (
         <ForwardSheet

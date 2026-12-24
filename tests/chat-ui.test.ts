@@ -539,7 +539,7 @@ describe('the new features', () => {
 
   test('the profile of the conversation: what fits the friend, and no way to the public profile', async () => {
     const { ChatProfile } = await import('../src/components/chat/ChatProfile.tsx');
-    const show = (over: object) => renderToStaticMarkup(React.createElement(ChatProfile, { player: BOB, muted: false, pinned: false, canSetPrefs: true, hasMessages: true, blocked: false, onChallenge() {}, ...over } as any));
+    const show = (over: object) => renderToStaticMarkup(React.createElement(ChatProfile, { player: BOB, muted: false, pinned: false, canSetPrefs: true, hasMessages: true, blocked: false, theme: 'mint', onTheme() {}, onChallenge() {}, ...over } as any));
     for (const t of ['>كتم<', '>تثبيت<', '>بحث<', '>تحدٍّ<', 'حظر من الشات', 'إبلاغ عن اللاعب', 'حذف المحادثة من عندي', '@bob']) assert.ok(show({}).includes(t), t);
     const muted = show({ muted: true, canSetPrefs: true, onChallenge: undefined });
     assert.ok(muted.includes('إلغاء الكتم') && muted.includes('إشعارات المحادثة مكتومة') && !muted.includes('>تحدٍّ<'));
@@ -762,6 +762,50 @@ describe('verses and forwarding', () => {
     const screen = read('src/components/chat/ChatThread.tsx');
     assert.match(screen, /item\.seq !== null && !item\.deleted && !readChallenge\(item\.body\)\) list\.push\(\{ label: 'إعادة توجيه'/);
     assert.doesNotMatch(read('src/lib/chatAyah.ts') + read('src/components/chat/AyahCard.tsx'), /MushafPage/);
+  });
+});
+
+describe('the theme of a conversation', () => {
+  const VERSE = { surah: 2, ayah: 255 };
+  const bubble = (over: object) => renderToStaticMarkup(React.createElement(MessageBubble, { id: '1', body: 'سلام', mine: true, time: '1', joined: false, onMenu() {}, onAyah() {}, ...over } as any));
+
+  test('for each friend and player apart, kept on the device and never sent', async () => {
+    const { store, server, saved } = setup();
+    server.messages = [msg(1)];
+    store.start(1); await tick();
+    const asked = server.calls.length;
+    assert.equal(store.getTheme(2), 'mint');
+    let told = 0; const stop = store.subscribe(() => { told += 1; });
+    store.setTheme(2, 'sand'); stop();
+    assert.deepEqual([store.getTheme(2), store.getTheme(5), told, server.calls.length], ['sand', 'mint', 1, asked]);
+    const again = setup(); saved.forEach((v, k) => again.saved.set(k, v));
+    again.store.start(1); assert.equal(again.store.getTheme(2), 'sand');
+    again.store.start(9); assert.equal(again.store.getTheme(2), 'mint', 'another player on this device');
+    again.store.start(1); again.store.setTheme(2, 'mint');
+    assert.deepEqual([again.store.getTheme(2), [...again.saved.keys()].filter((k) => k.includes('theme'))], ['mint', []]);
+    again.saved.set('matin_chat_theme_1_7', 'x');
+    assert.equal(again.store.getTheme(7), 'mint', 'an unknown one');
+  });
+
+  test('without storage it still holds while the app is open', async () => {
+    const { store } = setup({ storage: () => { throw new Error('denied'); } });
+    store.start(1); await tick(); store.setTheme(2, 'sand');
+    assert.equal(store.getTheme(2), 'sand');
+  });
+
+  test('it changes my bubbles and the verse card, not the words', () => {
+    assert.ok(bubble({}).includes('bg-[#064e3b]') && !bubble({ theme: 'sand' }).includes('bg-[#064e3b]'));
+    const [mint, sand] = ['mint', 'sand'].map((theme) => bubble({ ayah: VERSE, theme }));
+    assert.match(mint, /data-chat-ayah="mint"/); assert.match(sand, /data-chat-ayah="sand"/);
+    assert.ok(mint.includes('﴿٢٥٥﴾') && sand.includes('سورة البقرة، الآية 255'));
+    for (const html of [mint, sand]) assert.ok(html.includes('فتح في المصحف') && !html.includes('text-white'));
+  });
+
+  test('chosen from the profile of the friend, with the one in use marked', async () => {
+    const { ChatProfile } = await import('../src/components/chat/ChatProfile.tsx');
+    const html = renderToStaticMarkup(React.createElement(ChatProfile, { player: BOB, muted: false, pinned: false, canSetPrefs: false, hasMessages: false, blocked: false, theme: 'sand', onTheme() {} } as any));
+    assert.match(html, /<label for="chat-theme"[^>]*>ثيم المحادثة/);
+    assert.match(html, /<select id="chat-theme"[\s\S]*<option[^>]*value="mint"[^>]*>نعناعي<\/option><option[^>]*value="sand"[^>]*selected=""[^>]*>رملي<\/option><\/select>/);
   });
 });
 

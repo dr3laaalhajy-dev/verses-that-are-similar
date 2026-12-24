@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Award, Ban, Bell, BellOff, BookOpen, ChevronLeft, Clock, Copy, Flag, Lock, Pin, PinOff, Search, Star, Swords, Trash2, Trophy } from 'lucide-react';
-import type { ChatPlayer } from '../../lib/chatStore';
+import { ArrowRight, Award, Ban, Bell, BellOff, BookOpen, ChevronDown, ChevronLeft, Clock, Copy, Flag, Lock, Palette, Pin, PinOff, Search, Star, Swords, Trash2, Trophy } from 'lucide-react';
+import type { ChatPlayer, ChatTheme } from '../../lib/chatStore';
 import { toast } from '../../contexts/AppContext';
 import { copyTextToClipboard } from '../../lib/userPreferences';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { StreakFlame } from '../StreakFlame';
 import { muteLabel } from './chatFormat';
 import { showPrivacy } from './PrivacyNote';
+import { CHAT_THEMES } from './chatTheme';
 
 const CARD = 'rounded-[18px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15';
 
@@ -109,6 +110,29 @@ export const FactsCards: React.FC<{ facts: PlayerFacts | null | undefined }> = (
   </>
 );
 
+/** The theme as a list that opens. The dot is the colour of my messages in it. */
+const ThemeChoice: React.FC<{ theme: ChatTheme; onTheme: (theme: ChatTheme) => void }> = ({ theme, onTheme }) => (
+  <div className={CARD}>
+    <div className="w-full min-h-14 px-3.5 py-2.5 flex items-center gap-3 text-right">
+      <span className="w-9 h-9 shrink-0 rounded-[12px] flex items-center justify-center bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300"><Palette className="w-[18px] h-[18px]" aria-hidden="true" /></span>
+      <span className="flex-1 min-w-0">
+        <label htmlFor="chat-theme" className="block text-sm font-bold text-[#1c1917] dark:text-regalGold-100">ثيم المحادثة</label>
+        <span id="chat-theme-hint" className="mt-0.5 block text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75">يظهر لك وحدك، على هذا الجهاز.</span>
+      </span>
+      <span className="relative shrink-0">
+        <span aria-hidden="true" className={`absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full pointer-events-none ${CHAT_THEMES[theme].bubble}`} />
+        <select
+          id="chat-theme" aria-describedby="chat-theme-hint" value={theme} onChange={(e) => onTheme(e.target.value as ChatTheme)}
+          className="appearance-none h-11 pr-8 pl-9 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-sm font-bold text-[#1c1917] dark:text-regalGold-100 cursor-pointer focus:outline-none focus:border-[#065f46] dark:focus:border-holyEmerald-400"
+        >
+          {(Object.keys(CHAT_THEMES) as ChatTheme[]).map((id) => <option key={id} value={id} className="bg-white dark:bg-obsidian-850">{CHAT_THEMES[id].name}</option>)}
+        </select>
+        <ChevronDown aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-[#78716c] dark:text-regalGold-300/75" />
+      </span>
+    </div>
+  </div>
+);
+
 export interface ChatProfileProps {
   player: ChatPlayer;
   muted: boolean;
@@ -116,6 +140,8 @@ export interface ChatProfileProps {
   pinned: boolean;
   /** Muting and pinning: a conversation that exists, on a server that has them. */
   canSetPrefs: boolean;
+  theme: ChatTheme;
+  onTheme: (theme: ChatTheme) => void;
   hasMessages: boolean;
   blocked: boolean;
   onClose: () => void;
@@ -169,6 +195,8 @@ export const ChatProfile: React.FC<ChatProfileProps> = (p) => {
           </div>
 
           <FactsCards facts={facts} />
+
+          <ThemeChoice theme={p.theme} onTheme={p.onTheme} />
 
           <div className={CARD}>
             {player.uniquePlayerId && <Line icon={<Copy className="w-[18px] h-[18px]" aria-hidden="true" />} title="نسخ رقم اللاعب" hint={player.uniquePlayerId} onClick={() => void copyId()} />}

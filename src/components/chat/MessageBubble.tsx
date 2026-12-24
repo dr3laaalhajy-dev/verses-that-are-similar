@@ -3,7 +3,9 @@ import { AlertCircle, Ban, Check, CheckCheck, Clock, Forward, MoreVertical, Rota
 import type { MessageStatus } from '../../lib/chatStore';
 import { readChallenge } from '../../lib/chatChallenge';
 import { readAyahRef, type AyahRef } from '../../lib/chatAyah';
+import type { ChatTheme } from '../../lib/chatStore';
 import { AyahCard } from './AyahCard';
+import { CHAT_THEMES, verseTone } from './chatTheme';
 import { useLongPress, type MenuPoint } from './ChatMenu';
 import { ReactionIcon, reactionLabel } from './reactions';
 
@@ -55,10 +57,13 @@ export interface MessageBubbleProps {
   ayah?: AyahRef;
   onAyah?: (ayah: AyahRef) => void;
   forwarded?: boolean;
+  theme?: ChatTheme;
 }
 
-export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, ayah, onAyah, forwarded }) => {
+export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, ayah, onAyah, forwarded, theme = 'mint' }) => {
   const verse = deleted ? null : readAyahRef(ayah);
+  /** White on the dark colour of the theme: mine, but for a verse, which has light colours of its own. */
+  const onDark = mine && !verse;
   const code = deleted ? null : readChallenge(body);
   const press = useLongPress((at) => onMenu(id, at));
   const choosing = selected !== undefined;
@@ -83,17 +88,19 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
           {selected && <Check className="w-3.5 h-3.5" />}
         </span>
       )}
-      <div className={`flex items-center gap-1 ${verse ? 'w-[480px] max-w-[95%] sm:max-w-[86%]' : 'max-w-[84%] sm:max-w-[74%]'} ${mine ? 'flex-row-reverse' : ''}`}>
+      <div className={`flex items-center gap-1 ${verse ? 'w-[420px] max-w-[92%] sm:max-w-[80%]' : 'max-w-[84%] sm:max-w-[74%]'} ${mine ? 'flex-row-reverse' : ''}`}>
         <div
           {...(choosing ? {} : press)}
-          className={`min-w-0 ${verse ? 'flex-1 p-1.5' : 'px-3 py-2'} rounded-[16px] shadow-xs transition-shadow duration-500 ${found ? 'ring-3 ring-regalGold-400' : ''} ${
-            mine
-              ? `bg-[#064e3b] dark:bg-holyEmerald-800 text-white ${joined ? '' : 'rounded-tl-[5px]'} ${status === 'failed' ? 'opacity-85' : ''}`
+          className={`min-w-0 ${verse ? 'flex-1' : ''} px-3 py-2 rounded-[16px] shadow-xs transition-shadow duration-500 ${found ? 'ring-3 ring-regalGold-400' : ''} ${
+            verse
+              ? `border-[0.5px] ${verseTone(theme, mine)} ${joined ? '' : mine ? 'rounded-tl-[5px]' : 'rounded-tr-[5px]'} ${status === 'failed' ? 'opacity-85' : ''}`
+              : mine
+              ? `${CHAT_THEMES[theme].bubble} text-white ${joined ? '' : 'rounded-tl-[5px]'} ${status === 'failed' ? 'opacity-85' : ''}`
               : `bg-white dark:bg-obsidian-850 text-[#1c1917] dark:text-regalGold-100 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 ${joined ? '' : 'rounded-tr-[5px]'}`
           }`}
         >
           {forwarded === true && !deleted && (
-            <p data-chat-forwarded className={`mb-1 flex items-center gap-1 text-[11px] ${verse ? 'px-1.5 pt-0.5' : ''} ${mine ? 'text-white/75' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>
+            <p data-chat-forwarded className={`mb-1 flex items-center gap-1 text-[11px] ${onDark ? 'text-white/75' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>
               <Forward className="w-3.5 h-3.5 shrink-0 -scale-x-100" aria-hidden="true" /><span>معاد توجيهها</span>
             </p>
           )}
@@ -103,17 +110,17 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
               disabled={choosing}
               onClick={() => onQuote?.(quoteSeq)}
               className={`mb-1.5 w-full max-w-full px-2.5 py-1.5 block rounded-[10px] border-r-[3px] text-right cursor-pointer disabled:pointer-events-none ${
-                mine ? 'bg-white/12 border-regalGold-400' : 'bg-[#f5f1e6] dark:bg-obsidian-800 border-[#065f46] dark:border-holyEmerald-400'
+                onDark ? 'bg-white/12 border-regalGold-400' : 'bg-[#f5f1e6] dark:bg-obsidian-800 border-[#065f46] dark:border-holyEmerald-400'
               }`}
             >
-              <span className={`block text-[11px] font-bold ${mine ? 'text-regalGold-300' : 'text-[#065f46] dark:text-holyEmerald-300'}`}>{quoteName}</span>
-              <span dir="auto" className={`block text-xs leading-relaxed line-clamp-2 [overflow-wrap:anywhere] ${mine ? 'text-white/80' : 'text-[#57534e] dark:text-regalGold-300/80'}`}>{quoteText}</span>
+              <span className={`block text-[11px] font-bold ${onDark ? 'text-regalGold-300' : 'text-[#065f46] dark:text-holyEmerald-300'}`}>{quoteName}</span>
+              <span dir="auto" className={`block text-xs leading-relaxed line-clamp-2 [overflow-wrap:anywhere] ${onDark ? 'text-white/80' : 'text-[#57534e] dark:text-regalGold-300/80'}`}>{quoteText}</span>
             </button>
           )}
           {deleted ? (
             <p className="flex items-center gap-1.5 text-[13px] italic opacity-75"><Ban className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>حُذفت هذه الرسالة</span></p>
           ) : verse ? (
-            <AyahCard ayah={verse} onOpen={choosing || !onAyah ? undefined : () => onAyah(verse)} />
+            <AyahCard ayah={verse} theme={theme} onOpen={choosing || !onAyah ? undefined : () => onAyah(verse)} />
           ) : code ? (
             <div data-chat-challenge className="w-[210px] max-w-full py-1 flex flex-col items-center gap-2 text-center">
               <span className="w-11 h-11 rounded-full bg-regalGold-400 text-[#064e3b] flex items-center justify-center"><Swords className="w-6 h-6" aria-hidden="true" /></span>
@@ -124,7 +131,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
               )}
             </div>
           ) : <p dir="auto" className="text-[14.5px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{body}</p>}
-          <span className={`${verse ? 'mt-1 px-1.5' : 'mt-0.5'} flex items-center justify-end gap-1 text-[10px] tabular-nums ${mine ? 'text-white/70' : 'text-[#78716c] dark:text-regalGold-300/70'}`}>
+          <span className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] tabular-nums ${onDark ? 'text-white/70' : 'text-[#78716c] dark:text-regalGold-300/70'}`}>
             <span>{time}</span>
             {status && <StatusIcon status={status} />}
           </span>

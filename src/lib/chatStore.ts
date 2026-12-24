@@ -89,6 +89,9 @@ export interface ChatThreadState {
 }
 /** What is open over the conversation. */
 export type ChatPanel = 'profile' | 'search' | null;
+/** The colours of a conversation. Only for the player who chose them, on this device. */
+export type ChatTheme = 'mint' | 'sand';
+
 export interface ChatState {
   /** The switch. Nothing is asked while it is false. */
   on: boolean;
@@ -107,11 +110,13 @@ export interface ChatState {
   panel: ChatPanel;
   /** The server has replies, reactions, muting and pinning (SQL 40). */
   extras: boolean;
+  /** Chosen since the app was opened. The rest are read from the device. */
+  themes: Record<number, ChatTheme>;
 }
 
 const EMPTY: ChatState = {
   on: false, visible: false, online: true, listStatus: 'loading', conversations: [], blockedIds: [], threads: {}, outbox: {}, isOpen: false, openFriendId: null,
-  panel: null, extras: false,
+  panel: null, extras: false, themes: {},
 };
 
 export const CHAT_TEXT = {
@@ -233,6 +238,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   // --- kept on the device -------------------------------------------------
   const outboxKey = () => `matin_chat_outbox_${playerId}`;
   const draftKey = (friendId: number) => `matin_chat_draft_${playerId}_${friendId}`;
+  const themeKey = (friendId: number) => `matin_chat_theme_${playerId}_${friendId}`;
   const keep = (key: string, value: string) => {
     try {
       if (value) deps.storage()?.setItem(key, value);
@@ -540,6 +546,11 @@ export function createChatStore(deps: ChatDeps = browser) {
 
   const setDraft = (friendId: number, text: string) => keep(draftKey(friendId), text);
   const getDraft = (friendId: number) => kept(draftKey(friendId));
+  const getTheme = (friendId: number): ChatTheme => state.themes[friendId] ?? (kept(themeKey(friendId)) === 'sand' ? 'sand' : 'mint');
+  const setTheme = (friendId: number, theme: ChatTheme) => {
+    keep(themeKey(friendId), theme === 'mint' ? '' : theme);
+    set({ themes: { ...state.themes, [friendId]: theme } });
+  };
 
   // --- reading and deleting -----------------------------------------------
   function loadOlder(friendId: number, until?: number): Promise<void> {
@@ -765,7 +776,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
     allow, start, poll, changed, setLive, setOnline, openList, openThread, openFromLink, openPanel, closeThread, close,
-    send, sendAyah, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft,
+    send, sendAyah, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
   };
 }
 

@@ -2,12 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, Minus, Plus, Search, SendHorizontal } from 'lucide-react';
 import { SURAH_AYAHS, findSurahs, readAyahRef, surahName, toDigits, type AyahRef } from '../../lib/chatAyah';
 import { Sheet } from '../profile/PlayerSafetySheets';
+import type { ChatTheme } from '../../lib/chatStore';
 import { AyahCard } from './AyahCard';
+import { verseTone } from './chatTheme';
 
 const FIELD = 'bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100';
 
 /** The surah, then the number of the verse with the verse itself below it. `first`: the surah it opens on. */
-export const AyahPicker: React.FC<{ name: string; onSend: (ayah: AyahRef) => void; onClose: () => void; first?: number }> = ({ name, onSend, onClose, first }) => {
+export const AyahPicker: React.FC<{ name: string; onSend: (ayah: AyahRef) => void; onClose: () => void; first?: number; theme?: ChatTheme }> = ({ name, onSend, onClose, first, theme = 'mint' }) => {
   const [surah, setSurah] = useState<number | null>(first ?? null);
   const [query, setQuery] = useState('');
   const [number, setNumber] = useState('1');
@@ -62,7 +64,7 @@ export const AyahPicker: React.FC<{ name: string; onSend: (ayah: AyahRef) => voi
             <button type="button" onClick={() => step(1)} disabled={Number(number) >= count} aria-label="الآية التالية" className={`w-11 h-11 shrink-0 rounded-[12px] flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-default ${FIELD}`}><Plus className="w-4 h-4" aria-hidden="true" /></button>
           </div>
           <div aria-live="polite" className="custom-scrollbar mb-3 max-h-[34dvh] overflow-y-auto">
-            {ayah ? <AyahCard ayah={ayah} /> : <p className="py-6 text-center text-xs text-[#78716c] dark:text-regalGold-300/75">اكتب رقماً من 1 إلى {count}.</p>}
+            {ayah ? <div className={`px-3 py-2.5 rounded-[12px] border-[0.5px] ${verseTone(theme, true)}`}><AyahCard ayah={ayah} theme={theme} /></div> : <p className="py-6 text-center text-xs text-[#78716c] dark:text-regalGold-300/75">اكتب رقماً من 1 إلى {count}.</p>}
           </div>
           <button type="submit" disabled={!ayah} className="w-full min-h-12 rounded-[12px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-default">
             <SendHorizontal className="w-4 h-4 rotate-180" aria-hidden="true" />
