@@ -7325,7 +7325,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTotalPoints(0);
     setCups(0);
     setStreak(0);
-    setStreakInfo(null);
+    // Never null: the app reads its fields while drawing, and null crashed the whole page here.
+    setStreakInfo(calculateStreakInfo(0, ''));
 
     localStorage.removeItem('quran_player_name');
     localStorage.removeItem('quran_player_username');

@@ -350,6 +350,19 @@ describe('scheduled deletion SQL, UI & guide consistency', () => {
     assert.ok(!noDate.includes('باقي'));
   });
 
+  it('after the deletion request the streak is emptied, never null (it crashed the app)', async () => {
+    const ctx = readFileSync(new URL('../src/contexts/AppContext.tsx', import.meta.url), 'utf8');
+    assert.doesNotMatch(ctx, /setStreakInfo\(\s*(null|undefined)/);
+    const start = ctx.indexOf('const handleDeletePlayerAccount');
+    assert.ok(start > 0);
+    assert.match(ctx.slice(start, start + 3000), /setStreakInfo\(calculateStreakInfo\(0, ''\)\)/);
+    const { calculateStreakInfo } = await import('../src/utils/streakManager');
+    const empty = calculateStreakInfo(0, '');
+    assert.equal(empty.streak, 0);
+    assert.notEqual(empty.status, 'warning');
+    assert.equal(Boolean(empty.doneToday), false);
+  });
+
   it('the time left, in words', async () => {
     const { deletionTimeLeft, DELETION_GRACE_DAYS } = await import('../src/lib/deletionTimeLeft');
     const { ACCOUNT_DELETION_GRACE_DAYS } = await import('../api/_lib/scheduledDeletion');
