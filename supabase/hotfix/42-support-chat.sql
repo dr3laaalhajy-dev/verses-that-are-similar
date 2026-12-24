@@ -69,7 +69,9 @@ CREATE TABLE IF NOT EXISTS public.support_tickets (
     OR (status = 'active' AND accepted_at IS NOT NULL AND closed_at IS NULL)
     OR (status = 'closed' AND closed_at IS NOT NULL AND closed_by IS NOT NULL AND closed_by IN ('player', 'admin'))
   ),
-  CONSTRAINT support_tickets_note_length CHECK (rating_note IS NULL OR char_length(rating_note) BETWEEN 1 AND 3000)
+  CONSTRAINT support_tickets_note_length CHECK (rating_note IS NULL OR char_length(rating_note) BETWEEN 1 AND 3000),
+  -- المشفّر فقط، بصيغة chat_send في 39
+  CONSTRAINT support_tickets_note_sealed CHECK (rating_note IS NULL OR rating_note ~ '^v[0-9]{1,3}:[A-Za-z0-9_-]{16}:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]+$')
 );
 -- طلب مفتوح واحد لكل لاعب
 CREATE UNIQUE INDEX IF NOT EXISTS uq_support_tickets_one_open ON public.support_tickets (player_id) WHERE status <> 'closed';
@@ -89,7 +91,9 @@ CREATE TABLE IF NOT EXISTS public.support_messages (
   CONSTRAINT support_messages_pkey PRIMARY KEY (ticket_id, seq),
   CONSTRAINT support_messages_client_key UNIQUE (ticket_id, client_id),
   CONSTRAINT support_messages_sender_check CHECK (sender IN ('player', 'admin')),
-  CONSTRAINT support_messages_body_length CHECK (char_length(body) BETWEEN 1 AND 5500)
+  CONSTRAINT support_messages_body_length CHECK (char_length(body) BETWEEN 1 AND 5500),
+  -- المشفّر فقط، بصيغة chat_send في 39: لا يُحفظ نص مكشوف حتى لو أخطأ الخادم
+  CONSTRAINT support_messages_body_sealed CHECK (body ~ '^v[0-9]{1,3}:[A-Za-z0-9_-]{16}:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]+$')
 );
 
 CREATE TABLE IF NOT EXISTS public.support_ratings (
