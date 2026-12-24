@@ -325,7 +325,7 @@
 
     <!-- Tab 1: Arabic Privacy Policy -->
     <div id="tab-ar-privacy" class="tab-pane" role="tabpanel" aria-labelledby="btn-ar-privacy">
-      <p class="last-updated">آخر تحديث: 12 ديسمبر 2026</p>
+      <p class="last-updated">آخر تحديث: 24 ديسمبر 2026</p>
       <div class="card">
         <h2 class="section-title">
           <span>١. مقدمة ونبذة عن التطبيق</span>
@@ -351,6 +351,11 @@
           <li><strong>الأصدقاء والإشعارات:</strong> طلبات الصداقة وحالتها، والإشعارات الموجّهة إليك.</li>
           <li><strong>رمز الإشعارات:</strong> لتحديد جهازك وإرسال التنبيهات إليه.</li>
           <li><strong>إجابات وتفاعلات الغرف:</strong> ما تجيب به وتتفاعل داخل الغرف الجماعية.</li>
+          <li><strong>المحادثات بين الأصدقاء:</strong> عند مراسلة صديق نحفظ نص الرسالة ومرسلها ومستقبلها ووقتها، وحالة وصولها وقراءتها، والرد والتفاعل عليها. يُحفظ النص مشفّراً في قواعد بياناتنا بمفتاح لدى خادمنا، وليس مشفّراً من طرف إلى طرف. وتُحفظ على جهازك المسودات والرسائل التي لم تُرسل بعد. وإذا أوقف المستلم المراسلة معك فإن رسائلك تُحفظ ولا تصل إليه، وتُحذف مع باقي الرسائل بعد 60 يوماً.</li>
+          <li><strong>من يرى محادثات الأصدقاء:</strong> أنت وصديقك. لا تعرض لوحة الإدارة محادثاتكما، إلا رسالة أبلغ عنها أحدكما، ويراها المؤسس ومساعدو المؤسس فقط. والإشعار الذي يصل إلى الهاتف عبر Google Firebase فيه اسم المرسل دون نص الرسالة.</li>
+          <li><strong>الإبلاغ عن رسالة:</strong> نحفظ مع البلاغ نسخة مشفّرة من الرسالة المُبلَّغ عنها وحدها ووقت إرسالها، لتراجعها الإدارة.</li>
+          <li><strong>فلتر الكلمات المسيئة:</strong> يفحص خادمنا رسائل الأصدقاء آلياً عند إرسالها. إذا وُجدت كلمة مسيئة تُرسل الرسالة كالمعتاد ويظهر تنبيه لمرسلها، ونسجّل للإدارة المرسل والمستقبل والوقت ونوع الكلمة، دون نص الرسالة. ولا تترتب على ذلك عقوبة تلقائية.</li>
+          <li><strong>محادثات الدعم مع الإدارة:</strong> نحفظ نص مشكلتك ورسائلك ورسائل المشرف وأوقاتها، وتقييمك إن أرسلته. تُحفظ النصوص مشفّرة بمفتاح لدى خادمنا، وليست مشفّرة من طرف إلى طرف. ما دام طلبك ينتظر مشرفاً يستطيع كل المشرفين المخوّلين بالدعم قراءته، وبعد قبوله يقرؤه المشرف الذي قبله والمؤسس فقط. ولا يرى تقييمك وملاحظتك إلا المؤسس.</li>
           <li><strong>إحصائيات الاستخدام:</strong> إحصاءات مجمّعة عبر Firebase Analytics لتحسين التطبيق.</li>
         </ul>
       </div>
@@ -423,13 +428,20 @@
         </h2>
         <div class="highlight-box danger">
           <p style="margin: 0; color: #991b1b; font-weight: 600;">
-            يحق لك التحكم الكامل في بياناتك. يوفر التطبيق ميزة "حذف الحساب" مباشرة من داخل إعدادات التطبيق. عند طلبك حذف الحساب، يقوم النظام فوراً وبشكل تلقائي بمسح كافة بياناتك، نقاطك، وإنجازاتك من قواعد بياناتنا بشكل نهائي، ولا يمكن استرجاعها.
+            يحق لك التحكم الكامل في بياناتك. يوفر التطبيق ميزة "حذف الحساب" مباشرة من داخل إعدادات التطبيق. عند طلبك حذف الحساب نسجّل خروجك من كل أجهزتك ونمهلك 3 أيام، ويمكنك خلالها التراجع بتسجيل الدخول واستعادة حسابك. وبعد انتهاء المهلة يقوم النظام تلقائياً، في التنظيف اليومي، بحذف حسابك وبياناتك ونقاطك وإنجازاتك من قواعد بياناتنا بشكل نهائي، ولا يمكن استرجاعها. وتبقى سجلات الغرف وتحدي "من أنا؟" التي شاركت فيها باسم "لاعب محذوف".
           </p>
         </div>
         <p>
           يمكنك أيضاً طلب الحذف من خارج التطبيق عبر صفحة حذف الحساب (<a href="/delete-account" dir="ltr">/delete-account</a>). نحتفظ ببياناتك ما دام حسابك قائماً.
         </p>
         <p>وعند حذف الحساب تُحذف قائمة الحظر الخاصة بك والبلاغات المقدَّمة عنك، ويُحذف معرّفك من البلاغات التي أرسلتها.</p>
+        <p>وتُحذف كذلك محادثاتك مع أصدقائك من عندك وعندهم، ومحادثات الدعم الخاصة بك. وتبقى أرقام تقييمك للدعم دون ما يدل عليك حتى تنتهي مدتها.</p>
+        <ul>
+          <li><strong>مدة حفظ رسائل الأصدقاء:</strong> لا تظهر الرسالة بعد 60 يوماً من إرسالها، ثم تُحذف نهائياً من قواعد بياناتنا في التنظيف اليومي.</li>
+          <li><strong>حذف الرسائل:</strong> الحذف من عندك يخفي الرسالة أو المحادثة عنك وحدك، وتبقى عند الطرف الآخر حتى تنتهي مدتها. أما الحذف عند الطرفين، وهو متاح لمرسل الرسالة خلال ساعة من إرسالها، فيخفيها عندكما فوراً. ونحتفظ بنصها مشفّراً ومخفياً 72 ساعة لاستعماله فقط إن أُبلغ عنها، ثم يُحذف في التنظيف اليومي.</li>
+          <li><strong>مدة حفظ البلاغات عن الرسائل:</strong> تبقى نسخة الرسالة المُبلَّغ عنها حتى تراجع الإدارة البلاغ، ثم تُحذف بعد 6 أشهر من مراجعته، ويبقى البلاغ نفسه دون نصها. وتُحذف سجلات فلتر الكلمات بعد 6 أشهر.</li>
+          <li><strong>مدة حفظ محادثات الدعم:</strong> تُحذف محادثة الدعم وملاحظتك عليها بعد سنة من إغلاقها، أو من آخر رسالة فيها إن لم تُغلق، ويُحذف التقييم بعد سنة من إرساله. وقد يحذف المؤسس المحادثة قبل ذلك.</li>
+        </ul>
       </div>
 
       <div class="card">
@@ -446,7 +458,7 @@
           <span>٩. خصوصية الأطفال وسياسة العائلة</span>
         </h2>
         <p>
-          تطبيق "متين" موجه لجميع أفراد الأسرة ولجميع الفئات العمرية. التطبيق لا يحتوي على أي محتوى غير لائق أو إعلانات، ونوصي الأهل بالإشراف على استخدام أبنائهم.
+          تطبيق "متين" موجه لجميع أفراد الأسرة ولجميع الفئات العمرية، وهو خالٍ من الإعلانات. لا توجد فيه دردشة عامة: المراسلة نصية وخاصة، بين الأصدقاء فقط وبين اللاعب والإدارة. وفي مراسلة الأصدقاء فلتر آلي ينبّه مرسل الكلمة المسيئة ويسجّل ذلك للإدارة، لكنه لا يمنع الرسالة وقد لا يلتقط كل كلمة. ويمكن الإبلاغ عن أي رسالة من صديق، أو إيقاف المراسلة معه، أو حظره. أما الغرف الجماعية فتظهر فيها للاعبين الآخرين الأسماء والإجابات وعبارات تفاعل جاهزة. لذلك نوصي الأهل بالإشراف على استخدام أبنائهم.
         </p>
       </div>
 
@@ -583,26 +595,20 @@
           <span>آلية حذف الحساب والبيانات (Data Deletion Policy)</span>
         </h2>
         <p>
-          وفقاً لسياسات Google Play وحق المستخدم الكامل في التحكم ببياناته، يمكنك حذف حسابك وكافة البيانات المرتبطة بك في أي وقت باتباع إحدى الطرق التالية:
+          وفقاً لسياسات Google Play وحق المستخدم الكامل في التحكم ببياناته، يمكنك طلب حذف حسابك والبيانات المرتبطة بك في أي وقت:
         </p>
 
         <div class="highlight-box">
-          <strong>الطريقة الأولى: من داخل التطبيق (مباشرة وفورياً)</strong>
-          يمكنك الانتقال إلى شاشة "الإعدادات" ثم النقر على زر <strong>"حذف الحساب نهائياً"</strong>. عند تأكيد الحذف، يقوم النظام فوراً وبشكل تلقائي بمسح كافة بياناتك، نقاطك، وإنجازاتك من خوادم وقواعد بيانات التطبيق بشكل نهائي.
+          <strong>الطريقة الأساسية: من داخل التطبيق</strong>
+          يمكنك الانتقال إلى شاشة "الإعدادات" ثم النقر على زر <strong>"حذف الحساب نهائياً"</strong>. عند الطلب نسجّل خروجك من كل أجهزتك ونمهلك 3 أيام، ويمكنك خلالها التراجع بتسجيل الدخول في التطبيق واستعادة حسابك. وبعد انتهاء المهلة يُحذف حسابك وبياناتك ونقاطك وإنجازاتك نهائياً في التنظيف اليومي، ولا يمكن استرجاعها.
         </div>
 
-        <div class="highlight-box warning">
-          <strong>الطريقة الثانية: طلب حذف عبر البريد الإلكتروني للمطور</strong>
-          لحذف حسابك وسجلاتك نهائياً، يمكنك إرسال رسالة إلى البريد الإلكتروني:
-          <div style="text-align: center; margin-top: 10px;">
-            <a href="mailto:dr3laaalhajy@gmail.com?subject=طلب%20حذف%20حساب%20تطبيق%20متين" class="contact-link">
-              dr3laaalhajy@gmail.com
-            </a>
-          </div>
-          <p style="margin-top: 10px; font-size: 13px;">
-            * يرجى تزويدنا باسم المستخدم الخاص بك. سيتم مسح كافة البيانات بشكل دائم خلال مدة أقصاها <strong>48 ساعة</strong>.
-          </p>
-        </div>
+        <p>
+          إذا لم يكن التطبيق على جهازك، يمكنك تقديم الطلب نفسه عبر صفحة حذف الحساب (<a href="/delete-account" dir="ltr">/delete-account</a>)، وبالمهلة نفسها.
+        </p>
+        <p>
+          إذا لم تستطع الدخول إلى حسابك فراسلنا على البريد: <a href="mailto:dr3laaalhajy@gmail.com?subject=طلب%20حذف%20حساب%20تطبيق%20متين" class="contact-link" dir="ltr">dr3laaalhajy@gmail.com</a>
+        </p>
       </div>
     </div>
 
@@ -610,7 +616,7 @@
     <div id="tab-en-policy" class="tab-pane en-section hidden" role="tabpanel" aria-labelledby="btn-en-policy">
       <div class="card">
         <h2 class="section-title">Mateen App - Privacy Policy</h2>
-        <p><strong>Last Updated:</strong> December 12, 2026</p>
+        <p><strong>Last Updated:</strong> December 24, 2026</p>
         <p>
           This Privacy Policy applies to the <strong>"Mateen" (متين)</strong> mobile and web application (Package ID: <code>com.mateen.game</code>), created and maintained by developer <strong>Dr. Alaa Alhajy</strong>.
         </p>
@@ -626,6 +632,11 @@
           <li><strong>Friends & Notifications:</strong> Friend requests and their status, and the notifications sent to you.</li>
           <li><strong>Notification Token:</strong> To identify your device and send notifications to it.</li>
           <li><strong>Room Answers & Interactions:</strong> What you answer and how you interact inside group rooms.</li>
+          <li><strong>Friend Chats:</strong> When you message a friend we keep the message text, its sender, recipient and time, whether it was delivered and read, and the replies and reactions to it. The text is stored encrypted in our database with a key held by our server; it is not end-to-end encrypted. Drafts and messages not sent yet are kept on your device. If the recipient has stopped messaging with you, your messages are saved but do not reach them, and they are deleted with the other messages after 60 days.</li>
+          <li><strong>Who Sees Friend Chats:</strong> You and your friend. The admin dashboard does not show your chats, except a message that one of you reported, which only the founder and co-founders see. The notification sent to the phone through Google Firebase holds the sender's name, not the text.</li>
+          <li><strong>Reporting a Message:</strong> With the report we keep an encrypted copy of the reported message alone and the time it was sent, for the admins to review.</li>
+          <li><strong>Offensive Word Filter:</strong> Our server checks friend messages automatically when they are sent. If an offensive word is found, the message is sent as usual and its sender sees a warning, and we record for the admins the sender, the recipient, the time and the kind of word, without the text. There is no automatic penalty.</li>
+          <li><strong>Support Conversations:</strong> We keep the text of your problem, your messages, the admin's messages and their times, and your rating if you send one. The texts are stored encrypted with a key held by our server; they are not end-to-end encrypted. While your request waits for an admin, every admin allowed to handle support can read it; once accepted, only the admin who accepted it and the founder can. Only the founder sees your rating and note.</li>
           <li><strong>Usage Statistics:</strong> Aggregated statistics through Firebase Analytics to improve the app.</li>
         </ul>
 
@@ -661,17 +672,25 @@
 
         <h3 style="margin: 18px 0 8px; color: var(--primary);">5. Children and Families Policy</h3>
         <p>
-          Mateen is an educational Quranic app suitable for users of all ages, including children and families. We recommend that parents supervise their children's use of the app.
+          Mateen is an educational Quranic app suitable for users of all ages, including children and families, and it has no ads. It has no public chat: messaging is text only and private, between friends only and between the player and the admins. In friend chats an automatic filter warns the sender of an offensive word and records it for the admins, but it does not stop the message and may not catch every word. Any message from a friend can be reported, and you can stop messaging with that friend or block them. In group rooms, names, answers and ready-made reaction phrases are visible to the other players. We therefore recommend that parents supervise their children's use of the app.
         </p>
 
         <h3 style="margin: 18px 0 8px; color: var(--primary);">6. Account and Data Deletion</h3>
         <p>
-          Users may delete their account directly within the app settings or by emailing <a href="mailto:dr3laaalhajy@gmail.com" style="color: var(--primary-light); font-weight: bold;">dr3laaalhajy@gmail.com</a> with their username. All records are permanently and automatically deleted.
+          The main way to delete an account is in the app: open Settings and tap Delete Account ("حذف الحساب نهائياً"). The request signs the account out of every device and gives it 3 days, during which it can be restored by signing in. After that the account, its data, points and achievements are permanently and automatically deleted in the daily cleanup and cannot be recovered. Records of the rooms and of the "Who Am I?" challenge it took part in stay under the name "Deleted player".
         </p>
         <p>
           You can also request deletion from outside the app on the account deletion page (<a href="/delete-account" style="color: var(--primary-light); font-weight: bold;">/delete-account</a>). We keep your data as long as your account exists.
         </p>
+        <p>If you cannot sign in to your account, email us at <a href="mailto:dr3laaalhajy@gmail.com" style="color: var(--primary-light); font-weight: bold;">dr3laaalhajy@gmail.com</a>.</p>
         <p>When an account is deleted, its block list and the reports about it are deleted, and its ID is removed from the reports it sent.</p>
+        <p>Its chats with friends are also deleted on both sides, and so are its support conversations. The numbers of its support ratings stay, with nothing that points to it, until their time ends.</p>
+        <ul>
+          <li><strong>How Long Friend Messages Are Kept:</strong> A message is no longer shown 60 days after it was sent, and is then permanently deleted from our database in the daily cleanup.</li>
+          <li><strong>Deleting Messages:</strong> Deleting for yourself hides the message or the chat from you alone; the other side keeps it until its time ends. Deleting for both, which the sender can do within one hour of sending, hides it from both of you at once. We keep its text encrypted and hidden for 72 hours, to be used only if it is reported, and it is then deleted in the daily cleanup.</li>
+          <li><strong>How Long Message Reports Are Kept:</strong> The copy of a reported message is kept until the admins review the report and is deleted 6 months after the review; the report itself stays without the text. The word filter records are deleted after 6 months.</li>
+          <li><strong>How Long Support Conversations Are Kept:</strong> A support conversation and your note on it are deleted one year after it is closed, or after its last message if it was never closed, and the rating one year after you send it. The founder may delete a conversation earlier.</li>
+        </ul>
 
         <h3 style="margin: 18px 0 8px; color: var(--primary);">7. Your Rights</h3>
         <p>

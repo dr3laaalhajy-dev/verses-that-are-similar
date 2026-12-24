@@ -1,11 +1,12 @@
 /**
  * legal-text: the privacy and terms wording, the same in the in-app window
  * (PrivacyPolicy.tsx, TermsOfUse.tsx) and on the full page (public/privacy.html,
- * the Arabic privacy and terms tabs).
+ * the Arabic privacy and terms tabs), and the deletion page (public/delete-account.html).
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { ACCOUNT_DELETION_GRACE_DAYS } from '../api/_lib/scheduledDeletion';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const page = read('public/privacy.html');
@@ -25,6 +26,7 @@ describe('legal-text: privacy corrections', () => {
   const removed = [
     'مشفرة بالكامل', 'لحظياً ومحلياً', 'إرساله إلى أي خوادم خارجية', 'التطبيق آمن تماماً',
     'أي أطراف ثالثة', 'على الإطلاق', 'أحدث تقنيات التشفير', 'COPPA', 'إرشادات عائلات',
+    'لا يحتوي على أي محتوى غير لائق',
   ];
   const added = [
     'تُخزَّن بصيغة مشفّرة لحماية حسابك',
@@ -35,7 +37,7 @@ describe('legal-text: privacy corrections', () => {
     'لإرسال الإشعارات (FCM) وإحصائيات استخدام مجمّعة لتحسين التطبيق (Analytics).',
     'اسمك ونقاطك وكؤوسك تظهر للاعبين الآخرين في لوحة المتصدرين والغرف.',
     'نطبّق اتصالاً مشفّراً لضمان سرية البيانات',
-    'التطبيق لا يحتوي على أي محتوى غير لائق أو إعلانات، ونوصي الأهل بالإشراف على استخدام أبنائهم.',
+    'ولجميع الفئات العمرية، وهو خالٍ من الإعلانات. لا توجد فيه دردشة عامة: المراسلة نصية وخاصة، بين الأصدقاء فقط وبين اللاعب والإدارة. وفي مراسلة الأصدقاء فلتر آلي ينبّه مرسل الكلمة المسيئة ويسجّل ذلك للإدارة، لكنه لا يمنع الرسالة وقد لا يلتقط كل كلمة. ويمكن الإبلاغ عن أي رسالة من صديق، أو إيقاف المراسلة معه، أو حظره. أما الغرف الجماعية فتظهر فيها للاعبين الآخرين الأسماء والإجابات وعبارات تفاعل جاهزة. لذلك نوصي الأهل بالإشراف على استخدام أبنائهم.',
   ];
   for (const [where, src] of both('privacy')) {
     test(`${where}: old claims gone, corrected wording in place`, () => {
@@ -63,15 +65,87 @@ describe('legal-text: privacy additions', () => {
     '/delete-account</a>). نحتفظ ببياناتك ما دام حسابك قائماً.',
     'يحق لك طلب الاطلاع على بياناتك أو تصحيحها أو حذفها، عبر الإعدادات أو بالتواصل معنا.',
     'قد نحدّث هذه السياسة، وسنبلغك بأي تغيير جوهري داخل التطبيق.',
-    'آخر تحديث: 12 ديسمبر 2026',
+    'آخر تحديث: 24 ديسمبر 2026',
   ];
   for (const [where, src] of both('privacy')) {
     test(`${where}: new items, rights, changes, last update`, () => {
       for (const t of items) assert.ok(src.includes(t), t);
-      // The deletion sentence stays as it is for now.
-      assert.ok(src.includes('بمسح كافة بياناتك'));
+      // As in api/_lib/scheduledDeletion.ts: three days, then the daily job.
+      assert.ok(src.includes(`نمهلك ${ACCOUNT_DELETION_GRACE_DAYS} أيام`));
+      assert.ok(!src.includes('يقوم النظام فوراً'));
     });
   }
+});
+
+describe('legal-text: friend chats and support', () => {
+  const plain = (src: string) => src.replace(/<strong className=\{S\}>/g, '<strong>');
+  /** The paragraphs of these titles, as they are written. */
+  const items = (src: string) => [...plain(src).matchAll(/<strong>([^<]+):<\/strong> ([^<]+?)\s*<\/(?:p|li)>/g)].map((m) => `${m[1]}: ${m[2]}`)
+    .filter((t) => /^(المحادثات بين|من يرى|الإبلاغ عن|فلتر|محادثات الدعم|مدة حفظ|حذف الرسائل)/.test(t));
+  test('nine paragraphs, the same in the window and the page', () => {
+    assert.equal(items(SOURCES.privacy.window).length, 9);
+    assert.deepEqual(items(SOURCES.privacy.page), items(SOURCES.privacy.window));
+  });
+  test('the times are those of the code; never called end-to-end', async () => {
+    const code = (p: string, re: RegExp) => Number(re.exec(read(p))![1]);
+    for (const [, src] of both('privacy')) {
+      assert.ok(src.includes(`بعد ${code('api/_lib/chat.ts', /CHAT_RETENTION_DAYS = (\d+)/)} يوماً`));
+      assert.ok(src.includes(`${code('api/_lib/chatSafety.ts', /DELETED_KEEP_HOURS = (\d+)/)} ساعة`));
+      assert.ok(src.includes(`بعد ${code('api/_lib/chatSafety.ts', /REPORT_COPY_MONTHS = (\d+)/)} أشهر من مراجعته`));
+      assert.ok(src.includes(`سجلات فلتر الكلمات بعد ${code('api/_lib/chatSafety.ts', /WARNING_KEEP_MONTHS = (\d+)/)} أشهر`));
+      assert.ok(src.includes(`وإذا أوقف المستلم المراسلة معك فإن رسائلك تُحفظ ولا تصل إليه، وتُحذف مع باقي الرسائل بعد ${code('api/_lib/chat.ts', /CHAT_RETENTION_DAYS = (\d+)/)} يوماً.`));
+      assert.ok(src.includes('بعد سنة من إغلاقها'));
+      assert.ok(src.includes('وليس مشفّراً من طرف إلى طرف'));
+    }
+    assert.equal(code('api/_lib/support.ts', /SUPPORT_KEEP_DAYS = (\d+)/), 365);
+  });
+});
+
+describe('legal-text: deletion page', () => {
+  const del = read('public/delete-account.html');
+  test('nothing says the deletion is immediate', () => {
+    for (const t of ['فوري', 'فوراً', 'Instant', 'لا يمكن التراجع', 'تم حذف الحساب بنجاح']) assert.ok(!del.includes(t), t);
+  });
+  test('sign-out everywhere, the grace of the code, then the daily cleanup: Arabic, English and the messages', () => {
+    const days = ACCOUNT_DELETION_GRACE_DAYS;
+    for (const t of [
+      `عند الطلب نسجّل خروجك من كل أجهزتك ونمهلك ${days} أيام، ويمكنك خلالها التراجع بتسجيل الدخول`,
+      'نهائياً في التنظيف اليومي، ولا يمكن استرجاعها.',
+      `بعد مهلة ${days} أيام ولا يمكن الاسترجاع بعده.`,
+      `ويمكنك التراجع خلال ${days} أيام بتسجيل الدخول.`,
+      `يمكنك التراجع خلال ${days} أيام بتسجيل الدخول في التطبيق، وبعدها`,
+      `signs the account out of every device and gives it ${days} days, during which it can be restored by signing in`,
+      `After the ${days} days,`, 'in the daily cleanup and cannot be recovered',
+    ]) assert.ok(del.includes(t), t);
+  });
+  test('the app comes first, under the name of its settings row; the form stays', () => {
+    const row = /id="delete"[\s\S]*?text="([^"]+)"/.exec(read('src/components/Settings/SettingsMenu.tsx'))![1];
+    const inApp = del.indexOf(`اضغط "${row}"`);
+    assert.ok(inApp > 0 && inApp < del.indexOf('<form id="deletionForm"'));
+    assert.ok(del.includes(`open Settings, tap Delete Account ("${row}")`));
+    assert.ok(read('vercel.json').includes('"source": "/delete-account", "destination": "/delete-account.html"'));
+  });
+  test('email: one line in each language, without a time; no emoji', () => {
+    for (const t of ['إذا لم تستطع الدخول إلى حسابك فراسلنا على البريد:', 'If you cannot sign in to your account, email us at']) assert.equal(del.split(t).length, 2, t);
+    for (const t of ['ساعة', 'hours', 'يدوياً', 'manual']) assert.ok(!del.includes(t), t);
+    assert.doesNotMatch(del, /\p{Extended_Pictographic}(?<!©)/u);
+  });
+});
+
+describe('legal-text: deletion in the privacy page', () => {
+  const tab = pane('deletion');
+  test('the deletion tab: the app first, the same times as the deletion page, email without a time', () => {
+    assert.ok(tab.includes('الطريقة الأساسية: من داخل التطبيق'));
+    const terms = /عند الطلب نسجّل خروجك[^<]+ولا يمكن استرجاعها\./.exec(tab)?.[0];
+    assert.ok(terms?.includes(`نمهلك ${ACCOUNT_DELETION_GRACE_DAYS} أيام`));
+    assert.ok(read('public/delete-account.html').includes(terms!));
+    assert.ok(tab.includes('إذا لم تستطع الدخول إلى حسابك فراسلنا على البريد:'));
+    assert.ok(page.includes('If you cannot sign in to your account, email us at'));
+  });
+  test('no hours are promised for a deletion, and none is called immediate', () => {
+    for (const t of ['ساعة', 'فوري', 'فوراً']) assert.ok(!tab.includes(t), t);
+    for (const t of ['48', 'or by emailing', 'immediately', 'Instant']) assert.ok(!page.replace(/<style>[\s\S]*?<\/style>/g, '').includes(t), t);
+  });
 });
 
 describe('legal-text: terms', () => {
@@ -123,7 +197,7 @@ describe('legal-text: English tab', () => {
 
   test('same corrections and additions as the Arabic text', () => {
     for (const t of [
-      '<strong>Last Updated:</strong> December 12, 2026',
+      '<strong>Last Updated:</strong> December 24, 2026',
       'Stored in encrypted form to protect your account',
       'may process the audio through Google servers depending on your device. We do not record or store your voice, and it does not reach our servers.',
       'We do not sell or rent user data, and we do not share it with marketing parties.',
@@ -134,7 +208,10 @@ describe('legal-text: English tab', () => {
       'You choose the city for prayer times yourself from a list; we do not use GPS.',
       '<li>Send the notifications you asked for.</li>',
       'We keep your data as long as your account exists.',
-      'We recommend that parents supervise their children\'s use of the app.',
+      'We therefore recommend that parents supervise their children\'s use of the app.',
+      'If the recipient has stopped messaging with you, your messages are saved but do not reach them, and they are deleted with the other messages after 60 days.',
+      'It has no public chat: messaging is text only and private, between friends only and between the player and the admins.',
+      'it does not stop the message and may not catch every word',
       '7. Your Rights</h3>', '8. Changes to This Policy</h3>', '9. Developer Contact</h3>',
     ]) assert.ok(en.includes(t), t);
   });
