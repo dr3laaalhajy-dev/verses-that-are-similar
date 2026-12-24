@@ -166,6 +166,10 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     const item = itemsRef.current.find((i) => i.id === id);
     if (item) setMenu({ item, at });
   }, []);
+  const answer = useCallback((id: string) => {
+    const item = itemsRef.current.find((i) => i.id === id);
+    if (item && item.seq !== null) setReply({ seq: item.seq, mine: item.mine, body: item.body });
+  }, []);
   const toggle = useCallback((id: string) => setChosen((now) => {
     const next = new Set(now);
     if (!next.delete(Number(id))) next.add(Number(id));
@@ -350,7 +354,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
         <EmptyChat title={`ابدأ محادثتك مع ${player.name}`} hint="تختفي الرسائل بعد شهرين من إرسالها."><PrivacyNote /></EmptyChat>
       ) : (
         <div className="relative flex-1 min-h-0">
-          <div ref={scroller} onScroll={onScroll} className="custom-scrollbar relative h-full overflow-y-auto [overflow-anchor:none] px-3 sm:px-4 pb-3">
+          <div ref={scroller} onScroll={onScroll} className="custom-scrollbar relative h-full overflow-y-auto overflow-x-hidden [overflow-anchor:none] px-3 sm:px-4 pb-3">
             {/* The same height with and without the spinner: nothing moves when it goes */}
             <div className="h-9 flex items-center justify-center">
               {loadingOlder && <Loader2 role="status" aria-label="جاري تحميل رسائل أقدم" className="w-5 h-5 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" />}
@@ -383,6 +387,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
                       quoteText={item.replyTo && (item.replyTo.missing ? 'الرسالة غير متاحة' : shortText(item.replyTo.body))}
                       onQuote={goTo} found={found !== null && item.seq === found} onJoin={canChallenge ? join : undefined}
                       ayah={item.ayah} onAyah={showAyah} forwarded={item.forwarded} theme={theme}
+                      onReply={extras && !readOnly && item.seq !== null ? answer : undefined}
                     />
                   </React.Fragment>
                 );

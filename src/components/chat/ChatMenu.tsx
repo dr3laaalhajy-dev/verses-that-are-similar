@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 export interface MenuPoint { x: number; y: number }
 export interface MenuItem { label: string; icon: React.ReactNode; onSelect: () => void; danger?: boolean }
 
-const LONG_PRESS_MS = 450;
+export const LONG_PRESS_MS = 450;
 
 /** Opens the menu by a long press (touch) or a right click (mouse). */
 export function useLongPress(open: (at: MenuPoint) => void) {
