@@ -5,6 +5,7 @@ import { chatStore, liveChannels, useChat } from '../../lib/chatStore';
 import { MatinChatLogo } from './MatinChatLogo';
 import { ChatList, EmptyChat } from './ChatList';
 import { NewChat, NewChatIcon } from './NewChat';
+import { FriendRequests, RequestsButton } from './FriendRequests';
 import { ChatThread } from './ChatThread';
 import { sendWaitingInvite } from '../../lib/chatChallenge';
 import { useChatChannels } from './useChatLive';
@@ -87,11 +88,12 @@ export const ChatWindow: React.FC = () => {
         )}
         <div className="relative flex flex-1 min-h-0">
           <div className={`${thread ? 'hidden md:flex' : 'flex'} relative w-full md:w-[320px] shrink-0 flex-col min-h-0 bg-white dark:bg-obsidian-900 md:border-l-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20`}>
-            {state.panel === 'new' ? <NewChat /> : (
+            {state.panel === 'new' ? <NewChat /> : state.panel === 'requests' ? <FriendRequests /> : (
               <>
-                <header className="shrink-0 h-[60px] px-3.5 flex items-center gap-2.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+                <header className="shrink-0 h-[60px] pr-3.5 pl-14 md:pl-3.5 flex items-center gap-2.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
                   <MatinChatLogo />
-                  <h2 className="text-lg font-bold text-[#0a4a5e] dark:text-[#7fc4d6]">متين <span className="text-[#118a67] dark:text-[#dcbc68]">شات</span></h2>
+                  <h2 className="text-lg font-bold whitespace-nowrap text-[#0a4a5e] dark:text-[#7fc4d6]">متين <span className="text-[#118a67] dark:text-[#dcbc68]">شات</span></h2>
+                  <RequestsButton count={app.pendingFriendRequestsCount || 0} onClick={() => chatStore.openPanel('requests')} />
                 </header>
                 {/* Over the list, whose last line has room under it (ChatList.tsx) */}
                 <button

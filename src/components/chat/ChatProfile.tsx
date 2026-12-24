@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowRight, Award, Ban, Bell, BellOff, BookOpen, Check, ChevronDown, ChevronLeft, Clock, Copy, Flag, Lock, Palette, Pin, PinOff, Search, Star, Swords, Trash2, Trophy } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowRight, Ban, Bell, BellOff, Check, ChevronDown, ChevronLeft, CircleUserRound, Clock, Copy, Flag, Lock, Palette, Pin, PinOff, Search, Swords, Trash2 } from 'lucide-react';
 import type { ChatPlayer, ChatTheme } from '../../lib/chatStore';
 import { toast } from '../../contexts/AppContext';
 import { copyTextToClipboard } from '../../lib/userPreferences';
 import { PlayerAvatar } from '../common/PlayerAvatar';
-import { StreakFlame } from '../StreakFlame';
 import { muteLabel } from './chatFormat';
 import { showPrivacy } from './PrivacyNote';
 import { CHAT_THEMES } from './chatTheme';
@@ -23,7 +22,7 @@ const Quick: React.FC<{ icon: React.ReactNode; label: string; on?: boolean; onCl
     }`}
   >
     <span className={on ? '' : 'text-[#065f46] dark:text-holyEmerald-400'}>{icon}</span>
-    <span className="max-w-full truncate">{label}</span>
+    <span className="max-w-full leading-tight text-center">{label}</span>
   </button>
 );
 
@@ -43,72 +42,6 @@ const Line: React.FC<{ icon: React.ReactNode; title: string; hint?: string; dang
     ? <button type="button" onClick={onClick} className={`${look} cursor-pointer transition-colors ${danger ? 'hover:bg-[#fee2e2]/50 dark:hover:bg-rose-500/10' : 'hover:bg-[#faf8f2] dark:hover:bg-obsidian-850'}`}>{inside}</button>
     : <div className={look}>{inside}</div>;
 };
-
-/** What the public profile shows of this player (api/friends.ts, action=profile). */
-export interface PlayerFacts {
-  points: number; cups: number; streak: number; certificates: number;
-  wird: { surah: string; page: number; percent: number } | null;
-}
-export function readFacts(answer: any): PlayerFacts | null {
-  if (!answer?.player) return null;
-  const { player, wird, earnedCertificates } = answer;
-  return {
-    points: Number(player.points) || 0, cups: Number(player.cups) || 0, streak: Number(player.streak) || 0,
-    certificates: Array.isArray(earnedCertificates) ? earnedCertificates.length : 0,
-    wird: wird?.hasWird ? { surah: String(wird.currentSurah || ''), page: Number(wird.currentPage) || 1, percent: Math.max(0, Math.min(100, Number(wird.completionPercentage) || 0)) } : null,
-  };
-}
-
-/** undefined: on the way. null: it did not come, and the profile is complete without it. */
-function useFacts(player: ChatPlayer): PlayerFacts | null | undefined {
-  const [facts, setFacts] = useState<PlayerFacts | null | undefined>(undefined);
-  const id = String(player.uniquePlayerId || player.id);
-  useEffect(() => {
-    let old = false;
-    fetch(`/api/friends?${new URLSearchParams({ action: 'profile', targetId: id })}`)
-      .then(async (res) => (res.ok ? readFacts(await res.json()) : null))
-      .catch(() => null)
-      .then((found) => { if (!old) setFacts(found); });
-    return () => { old = true; };
-  }, [id]);
-  return facts;
-}
-
-const Fact: React.FC<{ icon: React.ReactNode; look: string; value?: number; label: string }> = ({ icon, look, value, label }) => (
-  <div className="flex-1 min-w-0 py-3 flex flex-col items-center gap-1">
-    <span className={`w-8 h-8 rounded-[10px] flex items-center justify-center ${look}`}>{icon}</span>
-    <span className="h-6 text-lg font-bold leading-6 tabular-nums text-[#1c1917] dark:text-regalGold-100">
-      {value === undefined ? <span className="mt-1.5 block w-7 h-3 rounded-full bg-[#efeae0] dark:bg-obsidian-800 animate-pulse" /> : value.toLocaleString('en-US')}
-    </span>
-    <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">{label}</span>
-  </div>
-);
-
-export const FactsCards: React.FC<{ facts: PlayerFacts | null | undefined }> = ({ facts }) => facts === null ? null : (
-  <>
-    <div className={`${CARD} px-1 flex divide-y-0`} aria-busy={!facts}>
-      <Fact label="النقاط" value={facts?.points} look="bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300" icon={<Star className="w-4 h-4 fill-current" aria-hidden="true" />} />
-      <Fact label="الكؤوس" value={facts?.cups} look="bg-[#fef9c3] dark:bg-yellow-500/15 text-[#854d0e] dark:text-yellow-300" icon={<Trophy className="w-4 h-4" aria-hidden="true" />} />
-      <Fact label="الشعلة" value={facts?.streak} look="bg-[#ffedd5] dark:bg-orange-500/15 text-[#9a3412] dark:text-orange-300" icon={<StreakFlame className="w-4 h-4 fill-current" aria-hidden="true" />} />
-      <Fact label="الشهادات" value={facts?.certificates} look="bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300" icon={<Award className="w-4 h-4" aria-hidden="true" />} />
-    </div>
-    {facts?.wird && (
-      <div className={`${CARD} px-3.5 py-3`}>
-        <div className="flex items-center gap-3">
-          <span className="w-9 h-9 shrink-0 rounded-[12px] flex items-center justify-center bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300"><BookOpen className="w-[18px] h-[18px]" aria-hidden="true" /></span>
-          <span className="flex-1 min-w-0">
-            <span className="block text-sm font-bold text-[#1c1917] dark:text-regalGold-100">ورده في القرآن</span>
-            <span className="mt-0.5 block truncate text-[11px] text-[#78716c] dark:text-regalGold-300/75">سورة {facts.wird.surah}، الصفحة {facts.wird.page} من 604</span>
-          </span>
-          <span className="text-sm font-bold tabular-nums text-[#065f46] dark:text-holyEmerald-300">{facts.wird.percent}%</span>
-        </div>
-        <div aria-hidden="true" className="mt-2.5 h-1.5 rounded-full overflow-hidden bg-[#efeae0] dark:bg-obsidian-800">
-          <div className="h-full rounded-full bg-regalGold-500" style={{ width: `${facts.wird.percent}%` }} />
-        </div>
-      </div>
-    )}
-  </>
-);
 
 /** One line that opens to the themes, each drawn as a small conversation. `open`: given in the tests. */
 export const ThemeChoice: React.FC<{ theme: ChatTheme; onTheme: (theme: ChatTheme) => void; open?: boolean }> = ({ theme, onTheme, open: first = false }) => {
@@ -177,6 +110,8 @@ export interface ChatProfileProps {
   onMute: () => void;
   onPin: () => void;
   onSearch: () => void;
+  /** The player's own profile in the game, over the chat. */
+  onGameProfile: () => void;
   /** undefined: challenges are closed, or the two cannot write to each other. */
   onChallenge?: () => void;
   onBlock: () => void;
@@ -187,7 +122,6 @@ export interface ChatProfileProps {
 /** The friend inside the chat, opened from the name or the picture: what can be done with this conversation. */
 export const ChatProfile: React.FC<ChatProfileProps> = (p) => {
   const { player } = p;
-  const facts = useFacts(player);
   const copyId = async () => {
     if (await copyTextToClipboard(String(player.uniquePlayerId))) toast.success('نُسخ رقم اللاعب');
     else toast.error('تعذر النسخ');
@@ -213,6 +147,7 @@ export const ChatProfile: React.FC<ChatProfileProps> = (p) => {
 
         <div className="mt-5 px-4 max-w-lg mx-auto space-y-4">
           <div className="flex gap-2">
+            <Quick icon={<CircleUserRound className="w-5 h-5" aria-hidden="true" />} label="بروفايل اللعبة" onClick={p.onGameProfile} />
             {p.onChallenge && <Quick icon={<Swords className="w-5 h-5" aria-hidden="true" />} label="تحدٍّ" onClick={p.onChallenge} />}
             {p.hasMessages && <Quick icon={<Search className="w-5 h-5" aria-hidden="true" />} label="بحث" onClick={p.onSearch} />}
             {p.canSetPrefs && (
@@ -222,8 +157,6 @@ export const ChatProfile: React.FC<ChatProfileProps> = (p) => {
               </>
             )}
           </div>
-
-          <FactsCards facts={facts} />
 
           <ThemeChoice theme={p.theme} onTheme={p.onTheme} />
 

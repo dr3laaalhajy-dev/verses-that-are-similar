@@ -67,7 +67,8 @@ export function ChatButton() {
   if (!showsChatButton(app.view, chat.visible) || keyboardUp) return null;
   return (
     <ChatButtonCard
-      unread={unreadTotal(chat)}
+      // Friend requests are answered in there too
+      unread={unreadTotal(chat) + (app.pendingFriendRequestsCount || 0)}
       overStreak={app.view === 'home' && Boolean(app.streakInfo)}
       // Not through the friends window: closing the chat gives back the page it was opened from
       onClick={chatStore.openList}

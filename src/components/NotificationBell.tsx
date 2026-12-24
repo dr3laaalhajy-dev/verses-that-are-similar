@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { openFriends } from '../lib/openFriends';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Bell, Check, X, Smartphone, CheckCheck, Clock, User, ChevronLeft, ShieldCheck } from 'lucide-react';
 import { supabase } from '../services/supabase';
@@ -384,7 +385,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
       // Friends modal route (/friends, /friends?tab=requests)
       if (target.includes('/friends') || target.replace(/^\//, '').split('?')[0].split('#')[0] === 'friends') {
         if (app.setIsFriendsModalOpen) {
-          app.setIsFriendsModalOpen(true);
+          openFriends(app, target.includes('tab=requests'));
         }
         return;
       }

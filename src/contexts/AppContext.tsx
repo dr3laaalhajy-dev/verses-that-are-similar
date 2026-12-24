@@ -145,6 +145,7 @@ import { shuffled as shuffleList } from '../lib/shuffle';
 import { choiceAnswer, progressScoreField, serverAnswerVerdict, surahAnswer, verdictCorrection } from '../lib/roomAnswer';
 import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
 import { chatStore } from '../lib/chatStore';
+import { openFriends } from '../lib/openFriends';
 import { supportStore } from '../lib/supportStore';
 import { fetchPlayerAvatarId } from '../lib/playerAvatar';
 import { isRoomId, saveRoomCodeFromLocation, takePendingRoomCode } from '../lib/roomLink';
@@ -2875,13 +2876,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (path === '/friends' || path?.startsWith('/friends/')) {
         setIsMushafFullscreen(false);
         const chatWith = Number(params.get('chat'));
+        let inChat = chatWith > 0;
         if (chatWith > 0) {
           chatStore.openFromLink(chatWith);
+        } else inChat = openFriends({ setIsFriendsModalOpen }, params.get('tab') === 'requests');
+        if (inChat) {
           // The address of the page under the chat again: Back closes the chat, and does not open it once more
           let shown = 'home';
           try { shown = sessionStorage.getItem('current_app_view') || 'home'; } catch (e) { }
           window.history.replaceState({ view: shown }, '', shown === 'home' ? '/' : `/${shown}`);
-        } else setIsFriendsModalOpen(true);
+        }
         return;
       }
 

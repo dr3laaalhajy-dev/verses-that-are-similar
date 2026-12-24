@@ -1,11 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Loader2, Search, X } from 'lucide-react';
-import { useApp } from '../../contexts/AppContext';
+import React, { useEffect, useRef } from 'react';
+import { ArrowRight, Copy, Loader2, Search, X } from 'lucide-react';
+import { toast, useApp } from '../../contexts/AppContext';
 import { chatStore } from '../../lib/chatStore';
+import { copyTextToClipboard } from '../../lib/userPreferences';
 import { withoutBlocked } from '../../lib/playerBlocks';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { SearchResultAction } from '../friends/SearchResultAction';
-import { usePlayerSearch, viewerKey } from '../friends/usePlayerSearch';
+import { useFriends } from '../friends/useFriends';
+import { usePlayerSearch } from '../friends/usePlayerSearch';
 import { EmptyChat, RetryButton } from './ChatList';
 
 /** A friend, and a message with three dots: a new conversation. */
@@ -20,7 +22,7 @@ export const NewChatIcon: React.FC<{ className?: string }> = ({ className = 'w-7
   </svg>
 );
 
-export const PlayerRow: React.FC<{ player: any; onClick: () => void; children?: React.ReactNode }> = ({ player, onClick, children }) => (
+export const PlayerRow: React.FC<{ player: any; online?: boolean; onClick: () => void; children?: React.ReactNode }> = ({ player, online, onClick, children }) => (
   <li className="flex items-center gap-2 pl-3 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors">
     <button type="button" onClick={onClick} className="flex-1 min-w-0 pr-3.5 py-2.5 flex items-center gap-3 text-right cursor-pointer">
       <span className="w-11 h-11 shrink-0 rounded-full overflow-hidden bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold text-base flex items-center justify-center border-[0.5px] border-[#e7e0cc]">
@@ -28,46 +30,54 @@ export const PlayerRow: React.FC<{ player: any; onClick: () => void; children?: 
       </span>
       <span className="min-w-0">
         <span className="block font-bold text-sm text-[#1c1917] dark:text-regalGold-100 truncate">{player.name}</span>
-        {player.uniquePlayerId && <span className="block mt-0.5 font-mono text-[10px] text-[#78716c] dark:text-regalGold-300/75">{player.uniquePlayerId}</span>}
+        <span className="mt-0.5 flex items-center gap-2 text-[10px] text-[#78716c] dark:text-regalGold-300/75">
+          {player.uniquePlayerId && <span className="font-mono">{player.uniquePlayerId}</span>}
+          {online !== undefined && (
+            <span className={`inline-flex items-center gap-1 font-bold ${online ? 'text-[#065f46] dark:text-holyEmerald-300' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>
+              <span aria-hidden="true" className={`w-2 h-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-[#a8a29e]'}`} />
+              {online ? 'متصل' : 'غير متصل'}
+            </span>
+          )}
+        </span>
       </span>
     </button>
     {children}
   </li>
 );
 
-const ROWS = 'divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15';
+export const ROWS = 'divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15';
 const GroupTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <h3 className="px-3.5 py-1.5 mb-0.5 bg-[#faf8f2] dark:bg-obsidian-850 text-[11px] font-bold text-[#78716c] dark:text-regalGold-300/75">{children}</h3>
+);
+
+/** Of a screen in place of the list. Its left side has room for the closing button of the window. */
+export const ScreenHeader: React.FC<{ title: string }> = ({ title }) => (
+  <header className="shrink-0 h-[60px] pr-2 pl-14 flex items-center gap-1.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+    <button type="button" onClick={() => chatStore.openPanel(null)} aria-label="رجوع إلى المحادثات" className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-[#57534e] dark:text-regalGold-200 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer">
+      <ArrowRight className="w-5 h-5" aria-hidden="true" />
+    </button>
+    <h2 className="text-base font-bold text-[#1c1917] dark:text-regalGold-100">{title}</h2>
+  </header>
 );
 
 /** In place of the list of the chats: the player's friends, and the search for any player. */
 export const NewChat: React.FC = () => {
   const app = useApp();
-  const viewer = { id: app.playerId, name: app.playerName, username: app.playerUsername, uniquePlayerId: app.uniquePlayerId };
-  const key = viewerKey(viewer);
-  const [friends, setFriends] = useState<any[]>([]);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const { viewer, friends, status, reload, retry, isOnline } = useFriends();
+  const { searchQuery, searchResults, isSearching, sendingId, handleSearch, handleSendRequest } = usePlayerSearch(viewer, reload);
 
-  const loadFriends = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/friends?action=list&viewerId=${encodeURIComponent(key)}`);
-      if (!res.ok) throw new Error(String(res.status));
-      setFriends((await res.json()).friends || []);
-      setStatus('ready');
-    } catch {
-      setStatus((was) => (was === 'ready' ? was : 'error'));
-    }
-  }, [key]);
-  const { searchQuery, searchResults, isSearching, sendingId, handleSearch, handleSendRequest } = usePlayerSearch(viewer, loadFriends);
-  useEffect(() => { void loadFriends(); }, [loadFriends]);
-
-  // Back from a player's profile: added, removed or blocked there
+  // Back from a player's profile: added, removed or blocked there (the friends are read again by useFriends)
   const profileOpen = Boolean(app.selectedProfilePlayer);
   const wasOpen = useRef(false);
   useEffect(() => {
-    if (wasOpen.current && !profileOpen) { void loadFriends(); if (searchQuery.trim()) void handleSearch(searchQuery); }
+    if (wasOpen.current && !profileOpen && searchQuery.trim()) void handleSearch(searchQuery);
     wasOpen.current = profileOpen;
   }, [profileOpen]);
+
+  const copyMyId = async () => {
+    if (await copyTextToClipboard(String(app.uniquePlayerId))) toast.success('نُسخ معرّفك');
+    else toast.error('تعذر النسخ');
+  };
 
   const blocked = app.blockedPlayers || [];
   const shownFriends = withoutBlocked(friends, blocked);
@@ -76,12 +86,7 @@ export const NewChat: React.FC = () => {
 
   return (
     <>
-      <header className="shrink-0 h-[60px] pr-2 pl-14 flex items-center gap-1.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
-        <button type="button" onClick={() => chatStore.openPanel(null)} aria-label="رجوع إلى المحادثات" className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-[#57534e] dark:text-regalGold-200 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer">
-          <ArrowRight className="w-5 h-5" aria-hidden="true" />
-        </button>
-        <h2 className="text-base font-bold text-[#1c1917] dark:text-regalGold-100">محادثة جديدة</h2>
-      </header>
+      <ScreenHeader title="محادثة جديدة" />
       <div className="shrink-0 p-3">
         <div className="relative flex items-center bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[12px] focus-within:border-[#065f46] dark:focus-within:border-holyEmerald-400">
           <Search className="w-4 h-4 text-[#78716c] dark:text-regalGold-300/70 absolute right-3 pointer-events-none" aria-hidden="true" />
@@ -102,6 +107,13 @@ export const NewChat: React.FC = () => {
           )}
         </div>
       </div>
+      {app.uniquePlayerId && !searchQuery.trim() && (
+        <button type="button" onClick={() => void copyMyId()} className="shrink-0 mx-3 mb-3 px-3 min-h-11 rounded-[12px] border-[0.5px] border-[#fde68a] dark:border-amber-500/25 bg-[#fef3c7]/60 dark:bg-amber-500/10 flex items-center gap-2 text-xs text-[#92400e] dark:text-amber-300 cursor-pointer">
+          <span>معرّفك، أرسله لصديقك ليضيفك</span>
+          <span className="mr-auto font-mono font-bold">{app.uniquePlayerId}</span>
+          <Copy className="w-4 h-4 shrink-0" aria-hidden="true" />
+        </button>
+      )}
       <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto flex flex-col pb-[env(safe-area-inset-bottom,0px)]">
         {searchQuery.trim() ? (
           found.length > 0 ? (
@@ -111,7 +123,7 @@ export const NewChat: React.FC = () => {
                   <GroupTitle>{title}</GroupTitle>
                   <ul className={ROWS}>
                     {players.map((p) => (
-                      <PlayerRow key={p.id} player={p} onClick={() => (isFriend(p) ? chatStore.openThread(p) : app.handleOpenPlayerProfile(p))}>
+                      <PlayerRow key={p.id} player={p} online={isFriend(p) ? isOnline(p) : undefined} onClick={() => (isFriend(p) ? chatStore.openThread(p) : app.handleOpenPlayerProfile(p))}>
                         <div className="shrink-0">
                           <SearchResultAction
                             name={p.name} isFriend={isFriend(p)} isSent={p.status === 'PENDING_SENT'} chatVisible isBusy={sendingId === p.id}
@@ -128,14 +140,14 @@ export const NewChat: React.FC = () => {
         ) : status === 'loading' ? (
           <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل الأصدقاء"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>
         ) : status === 'error' ? (
-          <EmptyChat title="تعذر تحميل أصدقائك"><RetryButton onClick={() => { setStatus('loading'); void loadFriends(); }} /></EmptyChat>
+          <EmptyChat title="تعذر تحميل أصدقائك"><RetryButton onClick={retry} /></EmptyChat>
         ) : shownFriends.length === 0 ? (
           <EmptyChat title="لا يوجد لديك أصدقاء بعد" hint="ابحث عن لاعب بالاسم أو المعرّف وأضفه، ثم راسله." />
         ) : (
           <>
             <GroupTitle>أصدقاؤك</GroupTitle>
             <ul className={ROWS}>
-              {shownFriends.map((f) => <PlayerRow key={f.id} player={f} onClick={() => chatStore.openThread(f)} />)}
+              {shownFriends.map((f) => <PlayerRow key={f.id} player={f} online={isOnline(f)} onClick={() => chatStore.openThread(f)} />)}
             </ul>
           </>
         )}

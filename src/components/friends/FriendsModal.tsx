@@ -12,6 +12,7 @@ import { PlayerAvatar } from '../common/PlayerAvatar';
 import { chatStore, unreadTotal, useChat } from '../../lib/chatStore';
 import { countLabel } from '../chat/chatFormat';
 import { SearchResultAction } from './SearchResultAction';
+import { respondToRequest } from './useFriends';
 import { usePlayerSearch, viewerKey } from './usePlayerSearch';
 
 export interface FriendsModalProps {
@@ -166,38 +167,19 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   const handleRespondRequest = async (request: any, response: 'ACCEPT' | 'DECLINE') => {
     if (!currentPlayer) return;
     setActionLoadingId(request.friendshipId || request.id);
-    try {
-      const viewerId = currentPlayer.uniquePlayerId || currentPlayer.username || currentPlayer.name;
-      const res = await fetch('/api/friends', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'respond-request',
-          viewerId,
-          friendshipId: request.friendshipId,
-          requesterId: request.id,
-          response
-        })
-      });
-      if (res.ok) {
-        setIncomingRequests(prev => {
-          const next = prev.filter(r => (r.friendshipId || r.id) !== (request.friendshipId || request.id));
-          if (app.setPendingFriendRequestsCount) {
-            app.setPendingFriendRequestsCount(next.length);
-          }
-          return next;
-        });
-        if (response === 'ACCEPT') {
-          fetchFriendsData();
-        }
-      } else {
-        const data = await res.json().catch(() => null);
-        toast.error(data?.error || 'تعذر تنفيذ الطلب');
-      }
-    } catch (e) {
-      console.error('Error responding to friend request:', e);
-    } finally {
-      setActionLoadingId(null);
+    const error = await respondToRequest(currentPlayer, request, response);
+    setActionLoadingId(null);
+    if (error) {
+      toast.error(error);
+      return;
+    }
+    const next = incomingRequests.filter(r => (r.friendshipId || r.id) !== (request.friendshipId || request.id));
+    setIncomingRequests(next);
+    if (app.setPendingFriendRequestsCount) {
+      app.setPendingFriendRequestsCount(next.length);
+    }
+    if (response === 'ACCEPT') {
+      fetchFriendsData();
     }
   };
 
