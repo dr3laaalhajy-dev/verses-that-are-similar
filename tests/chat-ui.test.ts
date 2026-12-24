@@ -801,11 +801,13 @@ describe('the theme of a conversation', () => {
     for (const html of [mint, sand]) assert.ok(html.includes('فتح في المصحف') && !html.includes('text-white'));
   });
 
-  test('chosen from the profile of the friend, with the one in use marked', async () => {
-    const { ChatProfile } = await import('../src/components/chat/ChatProfile.tsx');
+  test('in the profile of the friend: one line, which opens to the two drawn, with the one in use marked', async () => {
+    const { ChatProfile, ThemeChoice } = await import('../src/components/chat/ChatProfile.tsx');
     const html = renderToStaticMarkup(React.createElement(ChatProfile, { player: BOB, muted: false, pinned: false, canSetPrefs: false, hasMessages: false, blocked: false, theme: 'sand', onTheme() {} } as any));
-    assert.match(html, /<label for="chat-theme"[^>]*>ثيم المحادثة/);
-    assert.match(html, /<select id="chat-theme"[\s\S]*<option[^>]*value="mint"[^>]*>نعناعي<\/option><option[^>]*value="sand"[^>]*selected=""[^>]*>رملي<\/option><\/select>/);
+    assert.match(html, /aria-expanded="false" aria-controls="chat-themes"[\s\S]*ثيم المحادثة[\s\S]*رملي/);
+    assert.ok(!html.includes('data-chat-theme'), 'closed at first');
+    const opened = renderToStaticMarkup(React.createElement(ThemeChoice, { theme: 'sand', onTheme() {}, open: true }));
+    assert.match(opened, /data-chat-theme="mint" aria-pressed="false"/); assert.match(opened, /data-chat-theme="sand" aria-pressed="true"/);
   });
 });
 

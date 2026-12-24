@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Award, Ban, Bell, BellOff, BookOpen, ChevronDown, ChevronLeft, Clock, Copy, Flag, Lock, Palette, Pin, PinOff, Search, Star, Swords, Trash2, Trophy } from 'lucide-react';
+import { ArrowRight, Award, Ban, Bell, BellOff, BookOpen, Check, ChevronDown, ChevronLeft, Clock, Copy, Flag, Lock, Palette, Pin, PinOff, Search, Star, Swords, Trash2, Trophy } from 'lucide-react';
 import type { ChatPlayer, ChatTheme } from '../../lib/chatStore';
 import { toast } from '../../contexts/AppContext';
 import { copyTextToClipboard } from '../../lib/userPreferences';
@@ -110,28 +110,57 @@ export const FactsCards: React.FC<{ facts: PlayerFacts | null | undefined }> = (
   </>
 );
 
-/** The theme as a list that opens. The dot is the colour of my messages in it. */
-const ThemeChoice: React.FC<{ theme: ChatTheme; onTheme: (theme: ChatTheme) => void }> = ({ theme, onTheme }) => (
-  <div className={CARD}>
-    <div className="w-full min-h-14 px-3.5 py-2.5 flex items-center gap-3 text-right">
-      <span className="w-9 h-9 shrink-0 rounded-[12px] flex items-center justify-center bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300"><Palette className="w-[18px] h-[18px]" aria-hidden="true" /></span>
-      <span className="flex-1 min-w-0">
-        <label htmlFor="chat-theme" className="block text-sm font-bold text-[#1c1917] dark:text-regalGold-100">ثيم المحادثة</label>
-        <span id="chat-theme-hint" className="mt-0.5 block text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75">يظهر لك وحدك، على هذا الجهاز.</span>
-      </span>
-      <span className="relative shrink-0">
-        <span aria-hidden="true" className={`absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full pointer-events-none ${CHAT_THEMES[theme].bubble}`} />
-        <select
-          id="chat-theme" aria-describedby="chat-theme-hint" value={theme} onChange={(e) => onTheme(e.target.value as ChatTheme)}
-          className="appearance-none h-11 pr-8 pl-9 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-sm font-bold text-[#1c1917] dark:text-regalGold-100 cursor-pointer focus:outline-none focus:border-[#065f46] dark:focus:border-holyEmerald-400"
-        >
-          {(Object.keys(CHAT_THEMES) as ChatTheme[]).map((id) => <option key={id} value={id} className="bg-white dark:bg-obsidian-850">{CHAT_THEMES[id].name}</option>)}
-        </select>
-        <ChevronDown aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-[#78716c] dark:text-regalGold-300/75" />
-      </span>
+/** One line that opens to the themes, each drawn as a small conversation. `open`: given in the tests. */
+export const ThemeChoice: React.FC<{ theme: ChatTheme; onTheme: (theme: ChatTheme) => void; open?: boolean }> = ({ theme, onTheme, open: first = false }) => {
+  const [open, setOpen] = useState(first);
+  return (
+    <div className={CARD}>
+      <button
+        type="button" aria-expanded={open} aria-controls="chat-themes" onClick={() => setOpen(!open)}
+        className="w-full min-h-14 px-3.5 py-2.5 flex items-center gap-3 text-right text-[#1c1917] dark:text-regalGold-100 cursor-pointer transition-colors hover:bg-[#faf8f2] dark:hover:bg-obsidian-850"
+      >
+        <span className="w-9 h-9 shrink-0 rounded-[12px] flex items-center justify-center bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300"><Palette className="w-[18px] h-[18px]" aria-hidden="true" /></span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-bold">ثيم المحادثة</span>
+          <span className="mt-0.5 block text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75">يظهر لك وحدك، على هذا الجهاز.</span>
+        </span>
+        <span className="shrink-0 flex items-center gap-1.5 text-xs font-bold text-[#78716c] dark:text-regalGold-300/75">
+          <span aria-hidden="true" className={`w-3.5 h-3.5 rounded-full ${CHAT_THEMES[theme].bubble}`} />
+          {CHAT_THEMES[theme].name}
+          <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </span>
+      </button>
+      <div id="chat-themes" role="group" aria-label="ثيم المحادثة" hidden={!open}>
+        {open && (
+          <div className="p-3 grid grid-cols-2 gap-2.5">
+            {(Object.keys(CHAT_THEMES) as ChatTheme[]).map((id) => {
+              const on = id === theme;
+              const look = CHAT_THEMES[id];
+              return (
+                <button
+                  key={id} type="button" data-chat-theme={id} aria-pressed={on} onClick={() => onTheme(id)}
+                  className={`min-w-0 p-1.5 rounded-[14px] border-2 text-right cursor-pointer transition-colors ${on ? 'border-[#065f46] dark:border-holyEmerald-400' : 'border-[#e7e0cc] dark:border-regalGold-500/20'}`}
+                >
+                  <span aria-hidden="true" className={`p-2 flex flex-col gap-1.5 rounded-[9px] ${look.page || 'bg-[#fdfbf7] dark:bg-obsidian-950'}`}>
+                    <span className="self-start w-[55%] h-3.5 rounded-[6px] bg-white dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25" />
+                    <span className={`self-end w-[50%] h-3.5 rounded-[6px] ${look.bubble}`} />
+                    <span className={`self-end w-[80%] h-7 rounded-[6px] border-[0.5px] flex items-center px-1.5 ${look.verseMine}`}>
+                      {id === 'sand' && <span className="w-[2px] h-4 bg-[#c9a24a] dark:bg-regalGold-400" />}
+                    </span>
+                  </span>
+                  <span className="mt-1.5 min-h-6 px-1 flex items-center justify-between gap-1 text-xs font-bold text-[#1c1917] dark:text-regalGold-100">
+                    {look.name}
+                    {on && <Check className="w-4 h-4 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 export interface ChatProfileProps {
   player: ChatPlayer;
