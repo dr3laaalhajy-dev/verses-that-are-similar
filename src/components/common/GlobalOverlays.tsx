@@ -20,7 +20,6 @@ import IslamicRoomConfigModal from '../IslamicRoomConfigModal';
 import CertificateGenerator from '../CertificateGenerator';
 import { FriendsModal } from '../friends/FriendsModal';
 import { PublicProfileModal } from '../profile/PublicProfileModal';
-import { ChatButton } from '../chat/ChatButton';
 import { ChatWindow } from '../chat/ChatWindow';
 import { SupportWindow } from '../support/SupportWindow';
 import { RoomInviteModal } from '../friends/RoomInviteModal';
@@ -84,9 +83,6 @@ export const GlobalOverlays: React.FC = () => {
           colors={['#064e3b', '#d4af37', '#fdfbf7', '#10b981']}
         />
       )}
-
-      {/* Over the streak button, on the five main pages. Before it here, so that its shadow does not darken that card */}
-      <ChatButton />
 
       {/* 2. Floating Streak Flame Badge on Home */}
       {app.view === 'home' && app.streakInfo && (

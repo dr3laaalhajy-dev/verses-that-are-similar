@@ -18,7 +18,7 @@ import { REFRESH_PAGES } from '../../lib/pullToRefresh';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { showRoomExitButtons } from '../../lib/roomExitButtons';
 import { WelcomeGate } from '../auth/WelcomeGate';
-import { ChatButtonRoom } from '../chat/ChatButton';
+import { ChatButton } from '../chat/ChatButton';
 import { useChat } from '../../lib/chatStore';
 
 export interface MainLayoutProps {
@@ -218,6 +218,8 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 buttonClassName="relative h-9 w-9 sm:w-auto px-0 sm:px-2.5 flex items-center justify-center gap-1.5 rounded-[11px] bg-white/10 hover:bg-white/18 dark:bg-obsidian-900 dark:hover:bg-obsidian-850 text-white dark:text-regalGold-200 border-[0.5px] border-white/15 dark:border-regalGold-500/25 transition-colors text-xs font-bold active:scale-95 cursor-pointer shrink-0"
               />
 
+              <ChatButton />
+
               {/* Friends & Challenge Invites System Button (only while the chat is hidden) */}
               {app.playerName && !isChatVisible && (
                 <button
@@ -358,7 +360,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
               : 'max-w-6xl px-3 sm:px-6 pt-4 sm:pt-6 md:pt-10 pb-20 min-h-screen overflow-y-auto'
           } mx-auto relative z-10`}>
             {children}
-            <ChatButtonRoom view={app.view} />
           </main>
         </PullToRefresh>
       )}
