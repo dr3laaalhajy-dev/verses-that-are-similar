@@ -1,5 +1,5 @@
 /**
- * Starting a conversation from the chats: "ابحث عن لاعب" leads to the search of the friends window,
+ * Starting a conversation from the chats: the corner button leads to the friends and the search,
  * and each player found there can be added, is waiting, or can be written to. Offline.
  * Run: npm test
  */
@@ -48,10 +48,9 @@ describe('a player found by the search', () => {
   });
 });
 
-describe('"ابحث عن لاعب" in the chats', () => {
+describe('the new conversation button of the chats', () => {
   let ui: typeof import('../src/components/chat/ChatWindow.tsx');
-  const friendsWindow: boolean[] = [];
-  const app: any = { view: 'home', setIsFriendsModalOpen: (open: boolean) => friendsWindow.push(open) };
+  const app: any = { view: 'home' };
   before(async () => {
     mock.module('../src/contexts/AppContext', { namedExports: { useApp: () => app, toast: {} } });
     ui = await import('../src/components/chat/ChatWindow.tsx');
@@ -64,20 +63,10 @@ describe('"ابحث عن لاعب" in the chats', () => {
     try { return renderToStaticMarkup(React.createElement(ui.ChatWindow)); } finally { m.mock.restore(); }
   };
 
-  test('under the conversations, and when there are none', () => {
+  test('over the conversations, and when there are none', () => {
     const one = { conversationId: 7, player: { id: 2, name: 'سعد' }, unread: 0, lastMessage: { seq: 1, mine: false, body: 'سلام', createdAt: new Date(0).toISOString() } };
-    assert.match(show({ conversations: [one] }), /سعد[\s\S]*<button[^>]*>[\s\S]{0,400}ابحث عن لاعب/);
-    assert.match(show({ conversations: [] }), /لا توجد محادثات بعد[\s\S]*ابحث عن لاعب/);
+    assert.match(show({ conversations: [one] }), /aria-label="محادثة جديدة"[\s\S]*سعد/);
+    assert.match(show({ conversations: [] }), /aria-label="محادثة جديدة"[\s\S]*لا توجد محادثات بعد/);
     assert.equal(show({ visible: false }), '', 'not while the chat is hidden');
-  });
-
-  test('it closes the chats, opens the friends window and puts the cursor in its search', () => {
-    const steps: string[] = [];
-    const close = mock.method(chatStore, 'close', () => { steps.push('close'); });
-    const before = (globalThis as any).document;
-    (globalThis as any).document = { getElementById: (id: string) => ({ focus: () => steps.push(`focus ${id}`) }) };
-    try { ui.findPlayer(app); } finally { (globalThis as any).document = before; close.mock.restore(); }
-    assert.deepEqual([steps, friendsWindow], [['close', 'focus friends-search'], [true]]);
-    assert.match(read('src/components/friends/FriendsModal.tsx'), /id="friends-search"\s*type="text"\s*value=\{searchQuery\}/);
   });
 });

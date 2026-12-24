@@ -1,5 +1,4 @@
 declare module 'react-dom' {
-  export function flushSync<R>(fn: () => R): R;
   import * as React from 'react';
 
   export function createPortal(

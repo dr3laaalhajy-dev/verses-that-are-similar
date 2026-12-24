@@ -1,0 +1,130 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowRight, Loader2, Search, X } from 'lucide-react';
+import { useApp } from '../../contexts/AppContext';
+import { chatStore } from '../../lib/chatStore';
+import { withoutBlocked } from '../../lib/playerBlocks';
+import { PlayerAvatar } from '../common/PlayerAvatar';
+import { SearchResultAction } from '../friends/SearchResultAction';
+import { usePlayerSearch, viewerKey } from '../friends/usePlayerSearch';
+import { EmptyChat, RetryButton } from './ChatList';
+
+/** A friend and a message: a new conversation. */
+export const NewChatIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <circle cx="8" cy="11" r="3.25" />
+    <path d="M1.75 21.25a6.25 6.25 0 0 1 12.5 0" />
+    <path d="M15.5 2.25h4.75a2 2 0 0 1 2 2V7.5a2 2 0 0 1-2 2h-1.5L16 12V9.5h-.5a2 2 0 0 1-2-2V4.25a2 2 0 0 1 2-2z" />
+  </svg>
+);
+
+export const PlayerRow: React.FC<{ player: any; onClick: () => void; children?: React.ReactNode }> = ({ player, onClick, children }) => (
+  <li className="flex items-center gap-2 pl-3 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors">
+    <button type="button" onClick={onClick} className="flex-1 min-w-0 pr-3.5 py-2.5 flex items-center gap-3 text-right cursor-pointer">
+      <span className="w-11 h-11 shrink-0 rounded-full overflow-hidden bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold text-base flex items-center justify-center border-[0.5px] border-[#e7e0cc]">
+        <PlayerAvatar avatarId={player.avatarId} name={player.name} />
+      </span>
+      <span className="min-w-0">
+        <span className="block font-bold text-sm text-[#1c1917] dark:text-regalGold-100 truncate">{player.name}</span>
+        {player.uniquePlayerId && <span className="block mt-0.5 font-mono text-[10px] text-[#78716c] dark:text-regalGold-300/75">{player.uniquePlayerId}</span>}
+      </span>
+    </button>
+    {children}
+  </li>
+);
+
+/** In place of the list of the chats: the player's friends, and the search for any player. */
+export const NewChat: React.FC = () => {
+  const app = useApp();
+  const viewer = { id: app.playerId, name: app.playerName, username: app.playerUsername, uniquePlayerId: app.uniquePlayerId };
+  const key = viewerKey(viewer);
+  const [friends, setFriends] = useState<any[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  const loadFriends = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/friends?action=list&viewerId=${encodeURIComponent(key)}`);
+      if (!res.ok) throw new Error(String(res.status));
+      setFriends((await res.json()).friends || []);
+      setStatus('ready');
+    } catch {
+      setStatus((was) => (was === 'ready' ? was : 'error'));
+    }
+  }, [key]);
+  const { searchQuery, searchResults, isSearching, sendingId, handleSearch, handleSendRequest } = usePlayerSearch(viewer, loadFriends);
+  useEffect(() => { void loadFriends(); }, [loadFriends]);
+
+  // Back from a player's profile: added, removed or blocked there
+  const profileOpen = Boolean(app.selectedProfilePlayer);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !profileOpen) { void loadFriends(); if (searchQuery.trim()) void handleSearch(searchQuery); }
+    wasOpen.current = profileOpen;
+  }, [profileOpen]);
+
+  const blocked = app.blockedPlayers || [];
+  const shownFriends = withoutBlocked(friends, blocked);
+  const found = withoutBlocked(searchResults, blocked);
+  const isFriend = (player: any) => player.status === 'ACCEPTED' || friends.some((f) => f.id === player.id);
+
+  return (
+    <>
+      <header className="shrink-0 h-[60px] pr-2 pl-14 flex items-center gap-1.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+        <button type="button" onClick={() => chatStore.openPanel(null)} aria-label="رجوع إلى المحادثات" className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-[#57534e] dark:text-regalGold-200 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer">
+          <ArrowRight className="w-5 h-5" aria-hidden="true" />
+        </button>
+        <h2 className="text-base font-bold text-[#1c1917] dark:text-regalGold-100">محادثة جديدة</h2>
+      </header>
+      <div className="shrink-0 p-3">
+        <div className="relative flex items-center bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[12px] focus-within:border-[#065f46] dark:focus-within:border-holyEmerald-400">
+          <Search className="w-4 h-4 text-[#78716c] dark:text-regalGold-300/70 absolute right-3 pointer-events-none" aria-hidden="true" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => void handleSearch(e.target.value)}
+            placeholder="ابحث عن لاعب بالاسم أو المعرّف"
+            aria-label="ابحث عن لاعب"
+            className="w-full pr-9 pl-10 py-2.5 bg-transparent text-sm text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#a8a29e] focus:outline-none"
+          />
+          {isSearching ? (
+            <Loader2 className="w-4 h-4 text-[#064e3b] dark:text-holyEmerald-400 animate-spin absolute left-3" aria-hidden="true" />
+          ) : searchQuery && (
+            <button type="button" onClick={() => void handleSearch('')} aria-label="مسح البحث" className="w-8 h-8 absolute left-1 rounded-full text-[#78716c] dark:text-regalGold-300/75 flex items-center justify-center cursor-pointer">
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto flex flex-col pb-[env(safe-area-inset-bottom,0px)]">
+        {searchQuery.trim() ? (
+          found.length > 0 ? (
+            <ul className="divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
+              {found.map((p) => (
+                <PlayerRow key={p.id} player={p} onClick={() => (isFriend(p) ? chatStore.openThread(p) : app.handleOpenPlayerProfile(p))}>
+                  <div className="shrink-0">
+                    <SearchResultAction
+                      name={p.name} isFriend={isFriend(p)} isSent={p.status === 'PENDING_SENT'} chatVisible isBusy={sendingId === p.id}
+                      onAdd={() => void handleSendRequest(p)} onChat={() => chatStore.openThread(p)}
+                    />
+                  </div>
+                </PlayerRow>
+              ))}
+            </ul>
+          ) : !isSearching && <p className="py-10 px-6 text-center text-xs text-[#78716c] dark:text-regalGold-300/75">لا يوجد لاعب بهذا الاسم أو المعرّف</p>
+        ) : status === 'loading' ? (
+          <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل الأصدقاء"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>
+        ) : status === 'error' ? (
+          <EmptyChat title="تعذر تحميل أصدقائك"><RetryButton onClick={() => { setStatus('loading'); void loadFriends(); }} /></EmptyChat>
+        ) : shownFriends.length === 0 ? (
+          <EmptyChat title="لا يوجد لديك أصدقاء بعد" hint="ابحث عن لاعب بالاسم أو المعرّف وأضفه، ثم راسله." />
+        ) : (
+          <>
+            <h3 className="px-3.5 pb-1.5 text-[11px] font-bold text-[#78716c] dark:text-regalGold-300/75">أصدقاؤك</h3>
+            <ul className="divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
+              {shownFriends.map((f) => <PlayerRow key={f.id} player={f} onClick={() => chatStore.openThread(f)} />)}
+            </ul>
+          </>
+        )}
+      </div>
+    </>
+  );
+};

@@ -12,6 +12,7 @@ import { PlayerAvatar } from '../common/PlayerAvatar';
 import { chatStore, unreadTotal, useChat } from '../../lib/chatStore';
 import { countLabel } from '../chat/chatFormat';
 import { SearchResultAction } from './SearchResultAction';
+import { usePlayerSearch, viewerKey } from './usePlayerSearch';
 
 export interface FriendsModalProps {
   isOpen: boolean;
@@ -40,14 +41,10 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   const unreadMessages = unreadTotal(chat);
   const canSeePresence = shouldBroadcastPresence(app?.librarySettings);
   const [activeTab, setActiveTab] = useState<'friends' | 'requests' | 'search'>('friends');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<any[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
   const [friendsList, setFriendsList] = useState<any[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<any[]>([]);
   // Blocked players are not shown (the server already refuses requests between them).
   const blockedPlayers = app?.blockedPlayers || [];
-  const shownSearchResults = withoutBlocked(searchResults, blockedPlayers);
   const shownFriends = withoutBlocked(friendsList, blockedPlayers);
   const shownIncoming = withoutBlocked(incomingRequests, blockedPlayers);
   const [isLoadingData, setIsLoadingData] = useState(false);
@@ -124,9 +121,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     );
   };
 
-  const currentViewerParam = currentPlayer
-    ? String(currentPlayer.uniquePlayerId || currentPlayer.username || currentPlayer.name || currentPlayer.id || '')
-    : '';
+  const currentViewerParam = viewerKey(currentPlayer);
 
   // Requirement 1 & 2: Fetch friends & requests with useCallback and primitive dependency
   // setIsLoadingData(true) is strictly called when opening or when friendsList is empty.
@@ -164,64 +159,8 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     }
   }, [isOpen, fetchFriendsData]);
 
-  // Handle Search
-  const handleSearch = async (queryText: string) => {
-    setSearchQuery(queryText);
-    const trimmed = queryText.trim();
-    if (!trimmed) {
-      setSearchResults([]);
-      return;
-    }
-
-    setIsSearching(true);
-    try {
-      const viewerParam = currentPlayer?.uniquePlayerId || currentPlayer?.username || currentPlayer?.name || '';
-      const res = await fetch(`/api/friends?action=search&q=${encodeURIComponent(trimmed)}&viewerId=${encodeURIComponent(String(viewerParam))}`);
-      if (res.ok) {
-        const data = await res.json();
-        setSearchResults(data.results || []);
-      }
-    } catch (e) {
-      console.error('Error searching players:', e);
-    } finally {
-      setIsSearching(false);
-    }
-  };
-
-  // Send friend request from search card
-  const handleSendRequest = async (target: any) => {
-    if (!currentPlayer) return;
-    setActionLoadingId(target.id);
-    try {
-      const requesterId = currentPlayer.uniquePlayerId || currentPlayer.username || currentPlayer.name;
-      const targetId = target.uniquePlayerId || target.username || target.name || target.id;
-
-      const res = await fetch('/api/friends', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'send-request',
-          requesterId,
-          targetId
-        })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        // Optimistically update the button state
-        setSearchResults(prev =>
-          prev.map(p => p.id === target.id ? { ...p, status: data.status || 'PENDING_SENT' } : p)
-        );
-        fetchFriendsData();
-      } else {
-        toast.error(data?.error || 'تعذر إرسال طلب الصداقة');
-        fetchFriendsData();
-      }
-    } catch (e) {
-      console.error('Error sending friend request:', e);
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
+  const { searchQuery, searchResults, isSearching, sendingId, handleSearch, handleSendRequest } = usePlayerSearch(currentPlayer, fetchFriendsData);
+  const shownSearchResults = withoutBlocked(searchResults, blockedPlayers);
 
   // Respond to request (accept / decline)
   const handleRespondRequest = async (request: any, response: 'ACCEPT' | 'DECLINE') => {
@@ -327,7 +266,6 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
               <div className="relative flex items-center bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[12px] focus-within:bg-white dark:focus-within:bg-obsidian-900 focus-within:border-[#065f46] dark:focus-within:border-holyEmerald-400 focus-within:ring-2 focus-within:ring-[#064e3b]/10 transition-all">
                 <Search className="w-4 h-4 text-[#78716c] dark:text-regalGold-300/70 absolute right-3 pointer-events-none" aria-hidden="true" />
                 <input
-                  id="friends-search"
                   type="text"
                   value={searchQuery}
                   onChange={(e) => handleSearch(e.target.value)}
@@ -431,7 +369,6 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                   <div className="bg-white dark:bg-obsidian-900 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
                     {shownSearchResults.map((player) => {
                       const isOnline = isPlayerOnline(player);
-                      const isActioning = actionLoadingId === player.id;
                       return (
                         <div
                           key={player.id}
@@ -477,7 +414,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                               isFriend={player.status === 'ACCEPTED' || friendsList.some((f) => f.id === player.id)}
                               isSent={player.status === 'PENDING_SENT'}
                               chatVisible={chat.visible}
-                              isBusy={isActioning}
+                              isBusy={sendingId === player.id}
                               onAdd={() => handleSendRequest(player)}
                               onChat={() => { chatStore.openThread(player); handleSearch(''); onClose(); }}
                             />

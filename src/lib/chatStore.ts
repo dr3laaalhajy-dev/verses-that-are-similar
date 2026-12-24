@@ -88,7 +88,8 @@ export interface ChatThreadState {
   channel: string | null;
 }
 /** What is open over the conversation. */
-export type ChatPanel = 'profile' | 'search' | null;
+/** Over the open conversation, or `new` in place of the list. */
+export type ChatPanel = 'profile' | 'search' | 'new' | null;
 /** The colours of a conversation. Only for the player who chose them, on this device. */
 export type ChatTheme = 'mint' | 'sand';
 
