@@ -134,14 +134,17 @@ const push = (playerIds: number[], body: string, route: string): Promise<void> =
 
 export interface SupportAdmin { id: number; role: string; playerId: number | null; handles: boolean }
 /** The admins who have the support now: not revoked, not paused, and with the founder's tick. */
-export async function supportAdmins(): Promise<SupportAdmin[]> {
-  const { data, error } = await withPermissions<{ data: any; error: any }>('id, role, canManageUsers, player_id', (columns) => (
+export const supportAdmins = async (): Promise<SupportAdmin[]> => (await readSupportAdmins()).admins;
+/** Throws unless the admins were read. ready: with their permissions too, so that an empty list means nobody. */
+async function readSupportAdmins(): Promise<{ admins: SupportAdmin[]; ready: boolean }> {
+  const { data, error, ready } = await withPermissions<{ data: any; error: any }>('id, role, canManageUsers, player_id', (columns) => (
     supabaseAdmin.from('admins').select(columns).is('revoked_at', null)
   ));
-  if (error) throw new Error('admins');
-  return (data || []).filter((a: any) => can({ ...a, canManageUsers: false }, 'support', 'view')).map((a: any) => ({
+  if (error || !Array.isArray(data)) throw new Error('admins');
+  const admins = data.filter((a: any) => can({ ...a, canManageUsers: false }, 'support', 'view')).map((a: any) => ({
     id: Number(a.id), role: a.role, playerId: Number(a.player_id) || null, handles: can({ ...a, canManageUsers: false }, 'support', 'handle'),
   }));
+  return { admins, ready };
 }
 
 /** "طلب دعم جديد" in the bell of the admins who can accept it, and on their phones. Says nothing of the problem or the player. */
@@ -154,9 +157,17 @@ export async function announce(admins: SupportAdmin[], again: boolean, exceptAdm
   await push(ids, SUPPORT_REQUEST_TITLE, SUPPORT_ADMIN_URL);
 }
 
-/** Gives back to the list what its admin left (see the top of the file). Each request is told about once. */
-export async function requeueStale(): Promise<SupportAdmin[]> {
-  const admins = await supportAdmins();
+/**
+ * Gives back to the list what its admin left (see the top of the file). Each request is told about once.
+ * An admin who is not in the list loses their conversations, so without a sure list of who has the permission
+ * nothing is asked of the database: false, and the next look tries again.
+ */
+export async function requeueStale(): Promise<boolean> {
+  const { admins, ready } = await readSupportAdmins().catch(() => ({ admins: [] as SupportAdmin[], ready: false }));
+  if (!ready) {
+    console.warn('[support] permissions not read: no request was given back');
+    return false;
+  }
   const back = await must<any[]>(supabaseAdmin.rpc('support_requeue', { p_allowed: admins.filter((a) => a.handles).map((a) => a.id) })) || [];
   await Promise.all(back.map(async (row) => {
     const adminId = Number(row.admin_id) || null;
@@ -168,7 +179,7 @@ export async function requeueStale(): Promise<SupportAdmin[]> {
       before ? push([before], 'عاد طلب الدعم إلى القائمة لأنك لم ترد خلال 15 دقيقة', SUPPORT_ADMIN_URL) : null,
     ]);
   }));
-  return admins;
+  return true;
 }
 const isStale = (t: any): boolean => t.status === 'active'
   && (t.admin_id == null || (!t.admin_first_at && Date.parse(t.accepted_at) <= Date.now() - REQUEUE_AFTER_MS));
@@ -358,7 +369,7 @@ export async function purgeOldSupport(db: any, now = Date.now()): Promise<{ fail
   const before = new Date(now - SUPPORT_KEEP_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const failed: string[] = [];
   const steps: [string, () => Promise<unknown>][] = [
-    ['requeue', requeueStale],
+    ['requeue', async () => { if (!(await requeueStale())) throw new Error('permissions'); }],
     ['closed', () => must(db.from('support_tickets').delete().lt('closed_at', before))],
     // Left open by both sides
     ['open', () => must(db.from('support_tickets').delete().neq('status', 'closed').lt('last_message_at', before))],

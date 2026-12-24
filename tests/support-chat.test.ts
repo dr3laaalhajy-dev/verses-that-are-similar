@@ -28,7 +28,8 @@ class Query {
   private op = 'select'; private payload: any; private max = Infinity; private sort: [string, boolean] | null = null;
   constructor(private db: FakeDb, private table: string) {}
   private on(f: (r: Row) => boolean) { this.filters.push(f); return this; }
-  select() { return this; }
+  private columns = '';
+  select(columns = '') { this.columns = columns; return this; }
   insert(p: any) { this.op = 'insert'; this.payload = p; return this; }
   update(p: any) { this.op = 'update'; this.payload = p; return this; }
   delete() { this.op = 'delete'; return this; }
@@ -47,6 +48,8 @@ class Query {
   order(c: string, o?: any) { this.sort = [c, o?.ascending !== false]; return this; }
   limit(n: number) { this.max = n; return this; }
   private run(): { data: any; error: any } {
+    // The list only: the check of the admin's own token reads one row
+    if (this.table === 'admins' && this.db.admins && !this.columns.includes('token_version')) return this.db.admins(this.columns);
     if (this.db.failing.has(this.table)) return { data: null, error: { code: '42P01' } };
     const rows = this.db.rows(this.table);
     if (this.op === 'insert') {
@@ -56,6 +59,7 @@ class Query {
       return { data: [structuredClone(row)], error: null };
     }
     let found = rows.filter((r) => this.filters.every((f) => f(r)));
+    if (this.op === 'update' && this.payload.rating_note) assert.match(this.payload.rating_note, SEALED);
     if (this.op === 'update') found.forEach((r) => Object.assign(r, this.payload));
     if (this.op === 'delete') {
       this.db.tables[this.table] = rows.filter((r) => !found.includes(r));
@@ -73,9 +77,17 @@ class Query {
   then(ok: any, no: any) { return Promise.resolve(this.run()).then(ok, no); }
 }
 
+/** The two CHECKs of SQL 42, read from the file itself. */
+const CHECKS = [...read('supabase/hotfix/42-support-chat.sql').matchAll(/_sealed CHECK \(.*?~ '([^']+)'\)/g)].map((m) => m[1]);
+const SEALED = new RegExp(CHECKS[0]);
+
 class FakeDb {
   tables: Record<string, Row[]> = {};
   failing = new Set<string>();
+  /** What support_requeue was given. */
+  requeues: number[][] = [];
+  /** The answer to a read of the admins, in place of the real one. */
+  admins: ((columns: string) => { data: any; error: any }) | null = null;
   rows(t: string) { return (this.tables[t] ??= []); }
   from(t: string) { return new Query(this, t); }
   async rpc(name: string, a: any): Promise<{ data: any; error: any }> {
@@ -85,6 +97,7 @@ class FakeDb {
   private ticket(id: number) { return this.rows('support_tickets').find((t) => t.id === id); }
   private add(t: Row, m: Row) {
     t.last_seq += 1; t.last_message_at = ago(0);
+    assert.match(m.body, SEALED); // the CHECK of SQL 42
     this.rows('support_messages').push({ ticket_id: t.id, seq: t.last_seq, admin_name: null, automatic: false, created_at: ago(0), ...m });
   }
   private release(t: Row) {
@@ -141,6 +154,7 @@ class FakeDb {
     return { status: 'released', admin_id };
   }
   support_requeue({ p_allowed }: any) {
+    this.requeues.push(p_allowed);
     return this.rows('support_tickets').filter((t) => t.status === 'active').flatMap((t) => {
       const left = t.admin_id === null || !p_allowed.includes(t.admin_id);
       if (!left && (t.admin_first_at || t.accepted_at > ago(15 * MIN))) return [];
@@ -400,6 +414,42 @@ describe('fifteen minutes without a word', () => {
   });
 });
 
+describe('the permissions were not read', () => {
+  const FAILED: Record<string, (columns: string) => { data: any; error: any }> = {
+    'an error': () => ({ data: null, error: { code: '57014' } }),
+    'a cut connection': () => { throw new Error('fetch failed'); },
+    'no data and no error': () => ({ data: null, error: null }),
+    'the permissions column not seen': (columns) => (columns.includes('permissions')
+      ? { data: null, error: { code: 'PGRST204' } } : { data: [{ id: 10, role: 'FOUNDER', player_id: 5 }, { id: 20, role: 'ADMIN', player_id: 6 }], error: null }),
+  };
+  for (const [name, answerWith] of Object.entries(FAILED)) {
+    test(`${name}: support_requeue is never called, and the pages still open`, async () => {
+      await accepted(20);
+      db.requeues = [];
+      db.admins = answerWith;
+      const before = structuredClone(T());
+      assert.equal((await player(1, 'support-state')).body.ticket.status, 'active');
+      assert.equal((await player(1, 'support-messages', { ticketId: 1 })).status, 200);
+      for (const input of [{ view: 'count' }, { view: 'list' }, { view: 'messages', ticketId: 1 }]) assert.equal((await boss(20, 'GET', input)).status, 200, input.view);
+      assert.equal((await answer(20, 'تأخرت')).status, 409);
+      const saved = [console.warn, console.error];
+      console.warn = console.error = () => {};
+      try { assert.deepEqual(await P.purgeOldSupport(proxyDb), { failed: ['requeue'] }); } finally { [console.warn, console.error] = saved; }
+      assert.deepEqual([db.requeues, T(), pushes], [[], before, []]);
+      db.admins = null; // read again: now it goes back
+      await player(1, 'support-state');
+      assert.deepEqual([db.requeues, T().status], [[[10, 20, 30]], 'waiting']);
+    });
+  }
+  test('an empty list goes only after a good read that found nobody', async () => {
+    await accepted(1);
+    db.requeues = [];
+    db.admins = () => ({ data: [{ id: 40, role: 'CO_FOUNDER', player_id: 8, permissions: null }, { id: 50, role: 'ADMIN', player_id: 9, permissions: { support: ['view'] } }], error: null });
+    await boss(20, 'GET', { view: 'count' });
+    assert.deepEqual([db.requeues, T().status], [[[]], 'waiting']);
+  });
+});
+
 describe('the admins', () => {
   test('two accept in the same moment: one gets it, the other is told', async () => {
     await open();
@@ -541,6 +591,21 @@ describe('SQL 42', () => {
     assert.match(code, /t\.accepted_at \+ interval '5 minutes'/);
     assert.match(code, /t\.accepted_at <= clock_timestamp\(\) - interval '15 minutes'/);
     assert.match(code, /for update skip locked/);
+  });
+  test('only encrypted texts are saved: the same shape as chat_send of SQL 39, within the lengths', async () => {
+    const shape = /p_body !~ '([^']+)'/.exec(read('supabase/hotfix/39-chat-encryption.sql'))![1];
+    assert.deepEqual(CHECKS, [shape, shape]);
+    assert.match(code, /support_tickets_note_sealed CHECK \(rating_note IS NULL OR rating_note ~ /);
+    assert.match(code, /support_messages_body_sealed CHECK \(body ~ /);
+    assert.match(code, /char_length\(body\) BETWEEN 1 AND 5500/);
+    assert.match(code, /char_length\(rating_note\) BETWEEN 1 AND 3000/);
+    for (const plain of ['نص مكشوف', 'plain', '', 'v1:abc', `${P.sealSupport('x', 1, 'player')}\n`]) assert.doesNotMatch(plain, SEALED);
+    // The longest texts allowed, in the widest letters
+    for (const [n, max] of [[1000, 5500], [500, 3000]]) {
+      const sealed = P.sealSupport('\u{20000}'.repeat(n), 1, 'player');
+      assert.match(sealed, SEALED);
+      assert.ok(sealed.length <= max);
+    }
   });
   test('the rollback removes exactly what it made', () => {
     const back = read('supabase/hotfix/42-rollback.sql').replace(/--.*$/gm, '');
