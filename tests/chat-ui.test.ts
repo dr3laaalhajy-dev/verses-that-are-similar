@@ -49,7 +49,7 @@ function setup(over: Record<string, any> = {}) {
         return [200, { conversationId: 7, message: server.ids.get(i.clientId), duplicate, ...(i.body.includes('سيئة') ? { warning: 'insult' } : {}) }];
       }
       case 'chat-read': server.myReadSeq = i.seq; return [200, { success: true }];
-      case 'chat-delete-for-me': server.messages = server.messages.filter((m) => m.seq !== i.seq); return [200, { success: true }];
+      case 'chat-delete-for-me': server.messages = server.messages.filter((m) => !i.seqs.includes(m.seq)); return [200, { success: true }];
       case 'chat-block': server.blocked = i.blocked; return [200, { success: true, blocked: i.blocked }];
       case 'chat-report': return [200, { success: true }];
       default: server.messages = []; return [200, { success: true }];
@@ -294,9 +294,23 @@ describe('deleting', () => {
       release = () => r([200, { messages: old, hasMore: false, myReadSeq: 0, otherDeliveredSeq: 0, otherReadSeq: 0 }]);
     })));
     const polling = store.poll(); await tick();
-    assert.equal(await store.deleteForMe(2, 2), null);
+    assert.equal(await store.deleteForMe(2, [2]), null);
     release(); await polling; await tick();
     assert.deepEqual(bob().messages.map((m) => m.seq), [1]);
+  });
+
+  test('several at once, 100 in a request; a failure keeps what was not deleted', async () => {
+    const { store, server, bob, count } = setup();
+    server.messages = Array.from({ length: 130 }, (_, i) => msg(i + 1));
+    store.start(1); await tick(); store.openThread(BOB); await tick();
+    while (bob().hasMore) await store.loadOlder(2);
+    const all = bob().messages.map((m) => m.seq);
+    assert.equal(all.length, 130);
+    server.fail['chat-delete-for-me'] = () => (count('chat-delete-for-me') === 2 ? [503, { error: 'تعذر' }] : undefined);
+    assert.equal(await store.deleteForMe(2, all), 'تعذر');
+    assert.equal(bob().messages.length, 30);
+    assert.equal(await store.deleteForMe(2, bob().messages.map((m) => m.seq)), null);
+    assert.deepEqual([bob().messages, server.messages], [[], []]);
   });
 
   test('the conversation leaves the list and closes; a failure is told and changes nothing', async () => {
@@ -398,6 +412,23 @@ describe('what is shown', () => {
     assert.match(bubble({ status: 'failed', error: 'سبب' }), /سبب · إعادة المحاولة/);
     const html = bubble({ mine: false, body: '<img src=x onerror=alert(1)> https://example.com' });
     assert.ok(html.includes('&lt;img') && !html.includes('<img') && !html.includes('<a '));
+  });
+
+  test('choosing: the bubble is a checkbox with no menu of its own; otherwise nothing of it is there', () => {
+    const on = bubble({ selected: true, onToggle() {} });
+    assert.match(on, /role="checkbox" aria-checked="true" tabindex="0"/);
+    assert.ok(!on.includes('خيارات الرسالة'));
+    assert.match(bubble({ selected: false }), /aria-checked="false"/);
+    assert.ok(!bubble({}).includes('checkbox') && bubble({}).includes('خيارات الرسالة'));
+    const screen = read('src/components/chat/ChatThread.tsx');
+    for (const t of ['تحديد الرسائل', "'تحديد الكل'", 'حذف المحددة من عندي', 'نسخ المحددة']) assert.ok(screen.includes(t), t);
+  });
+
+  test('the note on privacy says only what is true: encrypted by the server, and a reported message is seen', async () => {
+    const { PRIVACY_DETAILS, PRIVACY_NOTE, PrivacyNote } = await import('../src/components/chat/PrivacyNote.tsx');
+    assert.ok(renderToStaticMarkup(React.createElement(PrivacyNote)).includes(PRIVACY_NOTE));
+    for (const t of ['بمفتاح لدى خادم متين', 'أبلغ أحدكما عن رسالة', 'شهرين']) assert.ok(PRIVACY_DETAILS.includes(t), t);
+    assert.doesNotMatch(PRIVACY_NOTE + PRIVACY_DETAILS, /طرف إلى طرف|بين الطرفين|لا يمكن لأحد|لا أحد/);
   });
 
   test('every way in is behind the switch', () => {

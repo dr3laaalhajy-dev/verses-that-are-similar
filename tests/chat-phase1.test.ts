@@ -334,6 +334,17 @@ describe('chat-send', () => {
     assert.equal(C.cleanChatBody('a\u0000b\ud800c\u0007'), 'abc');
   });
 
+  test('deleting several for me: mine and theirs, each hidden on its own side only', async () => {
+    await send(1, 2, 'a'); await send(2, 1, 'b'); await send(1, 2, 'c');
+    assert.equal((await chat(1, 'chat-delete-for-me', { conversationId: 1, seqs: [1, 2, 99] })).status, 200);
+    assert.deepEqual([texts(await messagesOf(1)), texts(await messagesOf(2))], [['c'], ['a', 'b', 'c']]);
+    for (const seqs of [[], [1, 'x'], [0], Array.from({ length: C.CHAT_DELETE_MAX + 1 }, (_, n) => n + 1)]) {
+      assert.equal((await chat(1, 'chat-delete-for-me', { conversationId: 1, seqs })).status, 400);
+    }
+    assert.equal((await chat(1, 'chat-delete-for-me', { conversationId: 1, seqs: [98, 99] })).status, 404);
+    assert.equal(readFileSync(new URL('../src/lib/chatStore.ts', import.meta.url), 'utf8').match(/CHAT_DELETE_MAX = (\d+)/)![1], String(C.CHAT_DELETE_MAX));
+  });
+
   test('nothing about the message goes to notifications', async () => {
     await send(1, 2);
     assert.equal(db.rows('notifications').length, 0);
