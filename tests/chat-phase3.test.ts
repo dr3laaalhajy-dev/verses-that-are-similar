@@ -302,7 +302,7 @@ describe('the admins', () => {
   test('the card shows the message as plain text, or that its copy is gone', async () => {
     const { ReportCard } = await import('../src/components/Admin/ReportsPanel.tsx');
     const card = (message: any) => renderToStaticMarkup(React.createElement(ReportCard, {
-      report: { id: 'x', reason: 'other', note: null, status: 'new', createdAt: '', reviewedAt: null, reporter: null, reported: null, message }, canManageUsers: false, busy: false, onReviewed() {}, onAction() {},
+      report: { id: 'x', reason: 'other', note: null, status: 'new', createdAt: '', reviewedAt: null, reporter: null, reported: null, message }, canManageUsers: false, busy: false, onReply() {}, onBlock() {},
     } as any));
     assert.ok(card({ body: '<b>x</b>', sentAt: null }).includes('&lt;b&gt;x&lt;/b&gt;'));
     assert.match(card({ body: null, sentAt: null }), /حُذفت نسخة الرسالة/);

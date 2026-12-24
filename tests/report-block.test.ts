@@ -560,11 +560,11 @@ describe('the screens', () => {
       id: 'r1', reason: 'offensive_name', note: 'note text', status: 'new' as const, createdAt: '2026-12-10T10:00:00Z', reviewedAt: null,
       reporter: { id: 1, name: 'Alice', username: 'alice' }, reported: { id: 2, name: 'Bob', username: 'bob', isBlocked: false },
     };
-    const withBlock = renderToStaticMarkup(React.createElement(ReportCard, { report, canManageUsers: true, busy: false, onReviewed: () => {}, onAction: () => {} }));
-    for (const t of ['اسم مسيء', 'note text', '@alice', '@bob', 'جديد', 'تمت المراجعة', 'اتخاذ إجراء']) assert.ok(withBlock.includes(t), t);
-    const without = renderToStaticMarkup(React.createElement(ReportCard, { report, canManageUsers: false, busy: false, onReviewed: () => {}, onAction: () => {} }));
-    assert.ok(!without.includes('اتخاذ إجراء'));
-    const done = renderToStaticMarkup(React.createElement(ReportCard, { report: { ...report, status: 'dismissed' as const }, canManageUsers: false, busy: false, onReviewed: () => {}, onAction: () => {} }));
+    const withBlock = renderToStaticMarkup(React.createElement(ReportCard, { report, canManageUsers: true, busy: false, onReply: () => {}, onBlock: () => {} }));
+    for (const t of ['اسم مسيء', 'note text', '@alice', '@bob', 'جديد', 'تمت المراجعة', 'حظر اللاعب']) assert.ok(withBlock.includes(t), t);
+    const without = renderToStaticMarkup(React.createElement(ReportCard, { report, canManageUsers: false, busy: false, onReply: () => {}, onBlock: () => {} }));
+    assert.ok(!without.includes('حظر اللاعب'));
+    const done = renderToStaticMarkup(React.createElement(ReportCard, { report: { ...report, status: 'dismissed' as const }, canManageUsers: false, busy: false, onReply: () => {}, onBlock: () => {} }));
     assert.ok(done.includes('تم التجاهل') && !done.includes('data-report-action'));
     // Loads on open and on "تحديث" only: the load depends on the token alone.
     const panel = read('src/components/Admin/ReportsPanel.tsx');
