@@ -9,9 +9,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  CHAT_TEXT, HIDDEN_POLL_MS, LIST_POLL_MS, THREAD_POLL_MS, chatErrorText, createChatStore, mergeNewestPage, messageStatus, unreadTotal,
+  CHAT_TEXT, HIDDEN_POLL_MS, LIST_POLL_MS, THREAD_POLL_MS, chatErrorText, createChatStore, inOrder, mergeNewestPage, messageStatus, unreadTotal,
 } from '../src/lib/chatStore.ts';
 import { dayLabel, listTimeLabel, timeLabel } from '../src/components/chat/chatFormat.ts';
+import { challengeText, readChallenge } from '../src/lib/chatChallenge.ts';
 import { MessageBubble } from '../src/components/chat/MessageBubble.tsx';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -38,6 +39,7 @@ function setup(over: Record<string, any> = {}) {
         }], ...(server.blocked ? { blockedIds: [2] } : {}) }];
       case 'chat-messages': {
         const all = server.messages.filter((m) => !i.before || m.seq < Number(i.before));
+        if (i.until) return [200, { conversationId: 7, messages: all.filter((m) => m.seq >= Number(i.until)), hasMore: true, myReadSeq: server.myReadSeq, canSend: true }];
         return [200, { conversationId: 7, messages: all.slice(-30), hasMore: all.length > 30, myReadSeq: server.myReadSeq, otherDeliveredSeq: server.delivered, otherReadSeq: server.read, canSend: server.canSend }];
       }
       case 'chat-send': {
@@ -50,6 +52,9 @@ function setup(over: Record<string, any> = {}) {
       }
       case 'chat-read': server.myReadSeq = i.seq; return [200, { success: true }];
       case 'chat-delete-for-me': server.messages = server.messages.filter((m) => !i.seqs.includes(m.seq)); return [200, { success: true }];
+      case 'chat-delete-for-all': server.messages = server.messages.map((m) => (m.seq === i.seq ? { ...m, body: '', deleted: true } : m)); return [200, { success: true }];
+      case 'chat-react': server.messages = server.messages.map((m) => (m.seq === i.seq ? { ...m, reaction: i.reaction } : m)); return [200, { success: true }];
+      case 'chat-prefs': return [200, { success: true }];
       case 'chat-block': server.blocked = i.blocked; return [200, { success: true, blocked: i.blocked }];
       case 'chat-report': return [200, { success: true }];
       default: server.messages = []; return [200, { success: true }];
@@ -324,6 +329,123 @@ describe('deleting', () => {
     assert.equal(await store.deleteConversation(2), null);
     const s = store.getState();
     assert.deepEqual([s.conversations, s.openFriendId, s.isOpen, s.threads[2].messages], [[], null, true, []]);
+  });
+});
+
+describe('the new features', () => {
+  const open = async (n = 3, mine = false) => {
+    const all = setup();
+    all.server.messages = Array.from({ length: n }, (_, i) => msg(i + 1, mine));
+    all.store.start(1); await tick(); all.store.openThread(BOB); await tick();
+    return all;
+  };
+
+  test('a word from the server asks at once: the open conversation, or the list', async () => {
+    const { store, server, bob, count, env } = await open();
+    server.messages.push(msg(4));
+    await store.changed(2);
+    assert.equal(bob().messages.at(-1)!.seq, 4);
+    store.close(); const lists = count('chat-list');
+    await store.changed(2);
+    assert.equal(count('chat-list'), lists + 1);
+    env.active = false; await store.changed(2);
+    assert.equal(count('chat-list'), lists + 1, 'not in the background');
+  });
+
+  test('a change in an old message brings that one alone', async () => {
+    const { store, server, bob } = await open(70);
+    await store.loadOlder(2);
+    server.messages[14] = { ...server.messages[14], otherReaction: 3 } as any;
+    await store.changed(2, 15);
+    assert.equal(bob().messages.find((m) => m.seq === 15)!.otherReaction, 3);
+    assert.equal(bob().messages.length, 60);
+  });
+
+  test('going to an old message loads back to it; a missing one is told', async () => {
+    const { store, bob } = await open(200);
+    assert.equal(await store.loadUntil(2, 20), true);
+    assert.deepEqual([bob().messages[0].seq, bob().messages.length], [20, 181]);
+    assert.equal(await store.loadUntil(2, 500), false);
+  });
+
+  test('a reply goes with its number, and survives a failure', async () => {
+    const { store, server, out } = await open();
+    server.fail['chat-send'] = () => [503, { error: 'تعذر' }];
+    await store.send(2, 'رد', { seq: 2, mine: false, body: 'm2' });
+    assert.equal(out()[0].replyTo!.seq, 2);
+    delete server.fail['chat-send'];
+    await store.retry(2, out()[0].clientId);
+    assert.equal(server.calls.filter((c) => c.action === 'chat-send').at(-1)!.input.replyTo, 2);
+  });
+
+  test('a reaction shows at once and goes back when refused', async () => {
+    const { store, server, bob } = await open();
+    server.fail['chat-react'] = () => [503, { error: 'تعذر' }];
+    const work = store.react(2, 2, 4);
+    assert.equal(bob().messages[1].reaction, 4);
+    assert.equal(await work, 'تعذر');
+    assert.equal(bob().messages[1].reaction, undefined);
+  });
+
+  test('deleted for both: gone from the screen, the quotes of it and the list', async () => {
+    const { store, server, bob } = await open(3, true);
+    server.messages[2] = { ...server.messages[2], replyTo: { seq: 2, mine: true, body: 'm2' } } as any;
+    await store.changed(2);
+    assert.equal(await store.deleteForAll(2, 2), null);
+    assert.deepEqual([bob().messages[1].deleted, bob().messages[1].body, bob().messages[2].replyTo!.missing], [true, '', true]);
+    await store.deleteForAll(2, 3);
+    assert.equal(store.getState().conversations[0].lastMessage.deleted, true);
+  });
+
+  test('pinned first, then the newest', () => {
+    const c = (id: number, seq: number, pinned = false) => ({ conversationId: id, lastMessage: msg(seq), pinned }) as any;
+    assert.deepEqual(inOrder([c(1, 9), c(2, 3, true), c(3, 10)]).map((x) => x.conversationId), [2, 3, 1]);
+  });
+
+  test('the line above new messages stays where they began', async () => {
+    const { store, server, bob } = setup();
+    server.messages = [msg(1), msg(2), msg(3)]; server.myReadSeq = 1;
+    store.start(1); await tick(); store.openThread(BOB); await tick();
+    assert.equal(bob().newFrom, 2);
+    await store.markRead(2); server.messages.push(msg(4)); await store.changed(2);
+    assert.equal(bob().newFrom, 2);
+    store.close(); server.myReadSeq = 4; store.openThread(BOB); await tick();
+    assert.equal(bob().newFrom, 0);
+  });
+
+  test('a notification opens its conversation, also before the player is known', async () => {
+    const { store, server } = setup();
+    server.messages = [msg(1)];
+    store.openFromLink(2);
+    store.start(1); await tick();
+    assert.deepEqual([store.getState().isOpen, store.getState().openFriendId], [true, 2]);
+  });
+
+  test('an invitation is a fixed form: a card for the friend, nothing else is taken for one', () => {
+    const text = challengeText('AB12CD');
+    assert.equal(readChallenge(text), 'AB12CD');
+    for (const not of ['سلام', `${text}\nزيادة`, text.replace('AB12CD', 'A B'), `قال: ${text}`]) assert.equal(readChallenge(not), null);
+    const card = (over: object) => renderToStaticMarkup(React.createElement(MessageBubble, { id: '1', body: text, mine: false, time: '1', joined: false, onMenu() {}, ...over } as any));
+    assert.match(card({ onJoin() {} }), /انضم إلى التحدي/);
+    assert.ok(!card({}).includes('انضم إلى التحدي') && !card({ mine: true, onJoin() {} }).includes('انضم إلى التحدي'));
+  });
+
+  test('the bubble: a deleted message shows nothing of itself; reactions have names', () => {
+    const html = (over: object) => renderToStaticMarkup(React.createElement(MessageBubble, { id: '1', body: 'نص', mine: false, time: '1', joined: false, onMenu() {}, ...over } as any));
+    assert.match(html({ body: '', deleted: true, reaction: 1 }), /حُذفت هذه الرسالة/);
+    assert.ok(!html({ body: '', deleted: true, reaction: 1 }).includes('تفاعلك'));
+    assert.match(html({ reaction: 1, otherReaction: 5 }), /تفاعلك: قلب، تفاعل صديقك: دعاء/);
+    assert.match(html({ quoteSeq: 3, quoteName: 'Bob', quoteText: '<b>x' }), /&lt;b&gt;x/);
+  });
+
+  test('the profile of the conversation: what fits the friend, and no way to the public profile', async () => {
+    const { ChatProfile } = await import('../src/components/chat/ChatProfile.tsx');
+    const show = (over: object) => renderToStaticMarkup(React.createElement(ChatProfile, { player: BOB, muted: false, pinned: false, canSetPrefs: true, hasMessages: true, blocked: false, onChallenge() {}, ...over } as any));
+    for (const t of ['>كتم<', '>تثبيت<', '>بحث<', '>تحدٍّ<', 'حظر من الشات', 'إبلاغ عن اللاعب', 'حذف المحادثة من عندي', '@bob']) assert.ok(show({}).includes(t), t);
+    const muted = show({ muted: true, canSetPrefs: true, onChallenge: undefined });
+    assert.ok(muted.includes('إلغاء الكتم') && muted.includes('إشعارات المحادثة مكتومة') && !muted.includes('>تحدٍّ<'));
+    assert.ok(!show({ canSetPrefs: false }).includes('>كتم<'));
+    assert.doesNotMatch(read('src/components/chat/ChatThread.tsx'), /handleOpenPlayerProfile/);
   });
 });
 
