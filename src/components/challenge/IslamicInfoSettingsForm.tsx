@@ -12,7 +12,12 @@ import {
   Settings,
   X,
   SlidersHorizontal,
-  ChevronLeft
+  ChevronLeft,
+  Sprout,
+  Zap,
+  Flame,
+  Sparkles,
+  Target
 } from 'lucide-react';
 import { islamicCategoriesData, islamicCategoriesList } from '../../data/islamicCategories';
 import { quizQuestions } from '../../data/quizQuestionsData';
@@ -320,9 +325,9 @@ const CategorySettingsModal: React.FC<CategorySettingsModalProps> = ({
 
           <div className="grid grid-cols-3 gap-2">
             {[
-              { level: 1 as const, title: 'المستوى ١', sub: 'ميسر', icon: '🌱' },
-              { level: 2 as const, title: 'المستوى ٢', sub: 'متوسط', icon: '⚡' },
-              { level: 3 as const, title: 'المستوى ٣', sub: 'متقدم', icon: '🔥' }
+              { level: 1 as const, title: 'المستوى ١', sub: 'ميسر', Icon: Sprout },
+              { level: 2 as const, title: 'المستوى ٢', sub: 'متوسط', Icon: Zap },
+              { level: 3 as const, title: 'المستوى ٣', sub: 'متقدم', Icon: Flame }
             ].map(item => {
               const isSelected = draftLevels.includes(item.level);
               return (
@@ -336,7 +341,7 @@ const CategorySettingsModal: React.FC<CategorySettingsModalProps> = ({
                       : 'border-slate-100 bg-white text-slate-500 hover:border-slate-200'
                   }`}
                 >
-                  <span className="text-lg">{item.icon}</span>
+                  <item.Icon className="w-5 h-5 mx-auto" aria-hidden="true" />
                   <span className="text-xs font-black block">{item.title}</span>
                   <span className="text-[10px] font-bold text-slate-400 block">{item.sub}</span>
                 </button>
@@ -391,7 +396,7 @@ const CategorySettingsModal: React.FC<CategorySettingsModalProps> = ({
 
           {categoryAvailableCount === 0 && (
             <p className="text-[11px] font-bold text-amber-600 bg-amber-50 p-2 rounded-xl border border-amber-200 text-center">
-              ⚠️ لا توجد أسئلة متوفرة حالياً في المستويات المحددة لهذا المجال.
+              لا توجد أسئلة متوفرة حالياً في المستويات المحددة لهذا المجال.
             </p>
           )}
         </div>
@@ -416,7 +421,7 @@ const CategorySettingsModal: React.FC<CategorySettingsModalProps> = ({
             }`}
           >
             <div className="flex items-center gap-2.5">
-              <span className="text-lg">🌟</span>
+              <Sparkles className="w-5 h-5 shrink-0" aria-hidden="true" />
               <div>
                 <span className="text-xs sm:text-sm font-black block">
                   كافة موضوعات هذا المجال (عشوائي ومتنوع)
@@ -453,7 +458,7 @@ const CategorySettingsModal: React.FC<CategorySettingsModalProps> = ({
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  <span className="text-lg">🎯</span>
+                  <Target className="w-5 h-5 shrink-0" aria-hidden="true" />
                   <div>
                     <span className="text-xs sm:text-sm font-black block">
                       تحديد موضوعات معينة من {title}
@@ -563,7 +568,7 @@ const CategorySettingsModal: React.FC<CategorySettingsModalProps> = ({
 
           {categoryTopics.length === 0 && (
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-500 text-xs font-bold leading-relaxed">
-              ℹ️ هذا القسم يضم أسئلة عامة ومباشرة، ويتم سحب الأسئلة تلقائياً بحسب العدد والمستويات المحددة.
+              هذا القسم يضم أسئلة عامة ومباشرة، ويتم سحب الأسئلة تلقائياً بحسب العدد والمستويات المحددة.
             </div>
           )}
         </div>
@@ -950,7 +955,7 @@ export const IslamicInfoSettingsForm: React.FC<IslamicInfoSettingsFormProps> = (
                     className="w-full py-1.5 px-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-black flex items-center justify-center gap-1.5 shadow-2xs transition-all active:scale-95 cursor-pointer mt-1"
                   >
                     <Settings className="w-3.5 h-3.5" />
-                    <span>إعدادات المجال ⚙️</span>
+                    <span>إعدادات المجال</span>
                   </button>
                 )}
               </div>
@@ -987,7 +992,7 @@ export const IslamicInfoSettingsForm: React.FC<IslamicInfoSettingsFormProps> = (
               >
                 <span>{catMeta?.title || catId}:</span>
                 <strong className="text-amber-700 font-black">{count}</strong>
-                <span className="text-slate-400 text-[10px]">⚙️</span>
+                <Settings className="w-3 h-3 text-slate-400" aria-hidden="true" />
               </button>
             );
           })}

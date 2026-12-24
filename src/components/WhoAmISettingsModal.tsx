@@ -337,7 +337,7 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
 
         {!isLoadingCount && availableQuestionsCount === 0 && (
           <p className="text-[11px] font-bold text-amber-600 bg-amber-50 p-2 rounded-xl border border-amber-200 text-center">
-            ⚠️ لا توجد أسئلة متوفرة حالياً في الفئات المحددة. يرجى اختيار فئة أخرى.
+            لا توجد أسئلة متوفرة حالياً في الفئات المحددة. يرجى اختيار فئة أخرى.
           </p>
         )}
       </div>

@@ -27,7 +27,6 @@ export interface MilestoneItem {
   title: string;
   category: string;
   target: number;
-  icon: string;
   scope: string;
   rank: string;
   fallbackProgress: number;
@@ -41,7 +40,6 @@ export const MILESTONES_CONFIG: MilestoneItem[] = [
     id: 'ayah_100',
     title: 'إتمام 100 سؤال في تحدي إكمال الآية',
     category: 'علوم القرآن',
-    icon: '📖',
     target: 100,
     scope: 'كامل القرآن الكريم',
     rank: 'حافظ متقن',
@@ -51,7 +49,6 @@ export const MILESTONES_CONFIG: MilestoneItem[] = [
     id: 'figh_quiz',
     title: 'ختم مسابقة الفقه والمعلومات الإسلامية',
     category: 'الفقه الإسلامي',
-    icon: '⚖️',
     target: 100,
     scope: 'العبادات والمعاملات',
     rank: 'فقيه متقن ومتميز',
@@ -61,7 +58,6 @@ export const MILESTONES_CONFIG: MilestoneItem[] = [
     id: 'surah_50',
     title: 'إتمام 50 سؤالاً في تحدي تحديد اسم السورة',
     category: 'متشابهات السور',
-    icon: '🕌',
     target: 50,
     scope: 'أجزاء عم وتبارك والمفصل',
     rank: 'خبير المتشابهات',
@@ -71,7 +67,6 @@ export const MILESTONES_CONFIG: MilestoneItem[] = [
     id: 'seerah_60',
     title: 'إتمام 60 سؤالاً في السيرة النبوية الشريفة',
     category: 'السيرة النبوية',
-    icon: '📜',
     target: 60,
     scope: 'العهد المكي والمدني والغزوات',
     rank: 'عالم بالسيرة النبوية',
@@ -81,7 +76,6 @@ export const MILESTONES_CONFIG: MilestoneItem[] = [
     id: 'akida_bank',
     title: 'ختم بنك أسئلة العقيدة الإسلامية',
     category: 'أصول الدين',
-    icon: '🛡️',
     target: 100,
     scope: 'أركان الإيمان والتوحيد الخالص',
     rank: 'راسخ في العقيدة',
@@ -91,7 +85,6 @@ export const MILESTONES_CONFIG: MilestoneItem[] = [
     id: 'hadith_100',
     title: 'إتمام 100 حديث شريف في السنة النبوية',
     category: 'الحديث الشريف',
-    icon: '📜',
     target: 100,
     scope: 'متون الحديث والأربعين النووية',
     rank: 'محدث متقن',
@@ -101,7 +94,6 @@ export const MILESTONES_CONFIG: MilestoneItem[] = [
     id: 'tafseer_100',
     title: 'إتمام 100 سؤال في تفسير القرآن الكريم',
     category: 'تفسير وبيان',
-    icon: '💡',
     target: 100,
     scope: 'معاني الآيات ومقاصد السور',
     rank: 'عالم بالتفسير',
@@ -111,7 +103,6 @@ export const MILESTONES_CONFIG: MilestoneItem[] = [
     id: 'history_conquests',
     title: 'ختم مسابقة التاريخ والفتوحات الإسلامية',
     category: 'التاريخ الإسلامي',
-    icon: '🏛️',
     target: 100,
     scope: 'سير الخلفاء الراشدين والفتوحات',
     rank: 'خبير بالتاريخ الإسلامي',
@@ -121,7 +112,6 @@ export const MILESTONES_CONFIG: MilestoneItem[] = [
     id: 'arabic_language',
     title: 'إتمام مسابقة علوم اللغة العربية والمعاجم',
     category: 'لغة الضاد',
-    icon: '🖋️',
     target: 100,
     scope: 'فصيح الألفاظ والنحو والبلاغة',
     rank: 'أديب فصيح',
@@ -131,7 +121,6 @@ export const MILESTONES_CONFIG: MilestoneItem[] = [
     id: 'daily_streak_30',
     title: 'سلسلة 30 يوماً متتالية في التحدي اليومي',
     category: 'المثابرة والهمة',
-    icon: '🔥',
     target: 30,
     scope: 'الشهر القرآني المبارك',
     rank: 'مواظب متفوق',
@@ -141,7 +130,6 @@ export const MILESTONES_CONFIG: MilestoneItem[] = [
     id: 'speed_1000',
     title: 'المركز الأول و1000 نقطة في تحدي السرعة',
     category: 'تحديات الصدارة',
-    icon: '⚡',
     target: 1000,
     scope: 'سرعة البديهة في المتشابهات',
     rank: 'فارس السرعة الأول',
@@ -154,7 +142,6 @@ export interface CompletedAchievement {
   title: string;
   category: string;
   target: number;
-  icon: string;
   scope: string;
   rank: string;
   score: string;
@@ -607,7 +594,6 @@ export async function getCompletedAchievements(
         title: m.title,
         category: m.category,
         target: m.target,
-        icon: m.icon,
         scope: m.scope,
         rank: m.rank,
         score: m.id === 'speed_1000' ? `${userProgress} نقطة` : (m.id === 'daily_streak_30' ? `${userProgress} يوماً` : '100%'),

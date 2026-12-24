@@ -99,7 +99,7 @@ describe('"أجاب" badges follow the current answers', () => {
     assert.doesNotMatch(answered, /bg-rose-600/);
     const waiting = renderToStaticMarkup(React.createElement(RoomPlayerAvatar, { name: 'علي', isMe: true, isWithdrawn: false, hasAns: false, isAnsCorrect: false, isAway: false, resultHidden: true }));
     assert.match(waiting, /data-answered="false"/);
-    assert.match(waiting, /⏳/);
+    assert.match(waiting, /lucide-clock/);
     assert.match(waiting, /ring-2 ring-emerald-400/); // me
     const wrong = renderToStaticMarkup(React.createElement(RoomPlayerAvatar, { name: 'عمر', isMe: false, isWithdrawn: false, hasAns: true, isAnsCorrect: false, isAway: false, resultHidden: false }));
     assert.match(wrong, /bg-rose-600/);

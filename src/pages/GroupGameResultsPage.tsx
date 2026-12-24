@@ -536,7 +536,7 @@ export const GroupGameResultsPage: React.FC<GroupGameResultsPageProps> = ({
         ) : (
           <div className="flex flex-col gap-4">
             <HubHeader
-              title="أنهيت التحدي! 🎉"
+              title="أنهيت التحدي!"
               sub="راقب نتائج أصدقائك مباشرة..."
             >
               <GroupGuideButton />

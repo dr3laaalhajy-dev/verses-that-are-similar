@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Settings, X, LogOut, Trash2 } from 'lucide-react';
+import { Settings, X, LogOut, Trash2, Clock } from 'lucide-react';
 import { LiveReactionsOverlay } from '../LiveReactionsOverlay';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 
@@ -116,7 +116,7 @@ export interface RoomPlayerAvatarProps {
   avatarId?: string | null;
 }
 
-/** One player in the bottom bar: initial, ring for "me", corner badge ✓ / ✕ / ⏳. */
+/** One player in the bottom bar: initial, ring for "me", corner badge ✓ / ✕ / a clock. */
 export function RoomPlayerAvatar({ name, isMe, isWithdrawn, hasAns, isAnsCorrect, isAway, resultHidden = false, avatarId = null }: RoomPlayerAvatarProps) {
   return (
     <div
@@ -157,7 +157,7 @@ export function RoomPlayerAvatar({ name, isMe, isWithdrawn, hasAns, isAnsCorrect
               : 'bg-amber-400 text-slate-900 animate-pulse'
           }`}
         >
-          {isWithdrawn ? '✕' : hasAns && resultHidden ? '✓' : isAnsCorrect ? '✓' : hasAns ? '✕' : '⏳'}
+          {isWithdrawn ? '✕' : hasAns && resultHidden ? '✓' : isAnsCorrect ? '✓' : hasAns ? '✕' : <Clock className="w-2.5 h-2.5" aria-hidden="true" />}
         </span>
       </div>
       <span className="text-[9px] text-slate-300 max-w-[42px] truncate mt-0.5 leading-none">

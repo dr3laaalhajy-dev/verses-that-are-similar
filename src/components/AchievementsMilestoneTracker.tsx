@@ -30,8 +30,7 @@ import { MilestoneItem } from '../services/milestoneProgressService';
 import { useAchievements } from '../hooks/useAchievements';
 
 /**
- * A lucide icon and a calm circle color per achievement. The service keeps its
- * emoji field for other screens; this page never shows it.
+ * A lucide icon and a calm circle color per achievement.
  */
 const MILESTONE_ICONS: Record<string, { Icon: React.ElementType; bg: string; fg: string }> = {
   ayah_100: { Icon: BookOpen, bg: '#d1fae5', fg: '#065f46' },

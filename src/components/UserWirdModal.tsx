@@ -378,7 +378,7 @@ export const UserWirdModal: React.FC<UserWirdModalProps> = ({
                     <span>تختم المصحف كاملاً خلال:</span>
                   </span>
                   <span className="font-black text-xs">
-                    {estimatedDays} يوماً (قرابة {estimatedMonths} شهر) 🌟
+                    {estimatedDays} يوماً (قرابة {estimatedMonths} شهر)
                   </span>
                 </div>
               </div>

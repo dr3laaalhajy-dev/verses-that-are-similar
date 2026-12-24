@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle, XCircle, Trophy, BookOpen, Lightbulb, List } from 'lucide-react';
+import { CheckCircle, XCircle, Trophy, BookOpen, Lightbulb, List, Gift } from 'lucide-react';
 import { renderQuranText } from '../../utils/quranUtils';
 import { normalizeArabicText, normalizeSurahName } from '../../utils/arabic';
 import { quranData } from '../../services/QuranRepository';
@@ -175,7 +175,7 @@ export const SurahChallengeUI: React.FC<SurahChallengeUIProps> = ({
               {feedback && surahFeedbackData && (
                 <div className="absolute left-3 top-1/2 -translate-y-1/2">
                   {isBonus ? (
-                    <span className="text-base animate-bounce" title="مكافأة الحُفّاظ!">🎁</span>
+                    <span title="مكافأة الحُفّاظ!"><Gift className="w-5 h-5 text-amber-600 dark:text-amber-300 animate-bounce" aria-hidden="true" /></span>
                   ) : isMatch ? (
                     <CheckCircle className="w-5 h-5 text-emerald-600 animate-bounce" />
                   ) : (
@@ -198,7 +198,7 @@ export const SurahChallengeUI: React.FC<SurahChallengeUIProps> = ({
           >
             <div className="flex items-center justify-between px-1.5 mb-1.5">
               <span className="text-xs font-black text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
-                <span className="text-sm">🎁</span>
+                <Gift className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>تحدي إضافي للحُفّاظ (+2 بونص)</span>
               </span>
               <span className="text-[10px] font-bold text-amber-800 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/60 px-2.5 py-0.5 rounded-full border border-amber-300 dark:border-amber-700/60 shadow-xs">
@@ -228,12 +228,12 @@ export const SurahChallengeUI: React.FC<SurahChallengeUIProps> = ({
                       value={bonusInput || ''}
                       disabled={feedback}
                       onChange={(e) => onBonusInputChange?.(e.target.value)}
-                      placeholder="🎁 تحدي إضافي: سورة أخرى (اختياري)"
+                      placeholder="تحدي إضافي: سورة أخرى (اختياري)"
                       className={`w-full p-3.5 md:p-4 pl-11 md:pl-12 rounded-xl md:rounded-2xl border-2 ${bonusStyle} outline-none text-base sm:text-lg md:text-lg font-bold text-center quran-text shadow-xs transition-all placeholder:text-amber-700/60 dark:placeholder:text-amber-400/60`}
                     />
                     {feedback && isBonusMatch && (
                       <div className="absolute left-3 top-1/2 -translate-y-1/2">
-                        <span className="text-base animate-bounce" title="مكافأة الحُفّاظ!">🎁</span>
+                        <span title="مكافأة الحُفّاظ!"><Gift className="w-5 h-5 text-amber-600 dark:text-amber-300 animate-bounce" aria-hidden="true" /></span>
                       </div>
                     )}
                     {renderPickerButton('bonus')}
@@ -273,7 +273,7 @@ export const SurahChallengeUI: React.FC<SurahChallengeUIProps> = ({
               )}
               <div className="flex-1">
                 <span className="font-black text-xs sm:text-sm block">
-                  {surahFeedbackData.isFullyCorrect ? 'إجابة صحيحة بارك الله فيك 🌟' : 'إجابة غير صحيحة ❌'}
+                  {surahFeedbackData.isFullyCorrect ? 'إجابة صحيحة بارك الله فيك' : 'إجابة غير صحيحة'}
                 </span>
                 <div className="text-xs sm:text-sm mt-1">
                   <span className="font-bold">الإجابة الصحيحة {surahFeedbackData.correctSurahs.length > 1 ? 'هي السور:' : 'هي سورة:'} </span>
@@ -294,7 +294,7 @@ export const SurahChallengeUI: React.FC<SurahChallengeUIProps> = ({
             className="w-full p-3 sm:p-3.5 rounded-xl md:rounded-2xl bg-amber-500/10 border-2 border-amber-400 text-amber-950 dark:text-amber-200 text-right shadow-xs"
           >
             <div className="flex items-center gap-2.5">
-              <span className="text-2xl animate-bounce">🎁</span>
+              <Gift className="w-6 h-6 shrink-0 text-amber-600 dark:text-amber-300 animate-bounce" aria-hidden="true" />
               <div>
                 <span className="font-black text-xs sm:text-sm text-amber-800 dark:text-amber-200 block">
                   مكافأة الحُفّاظ (+{surahFeedbackData.discoveredBonusSurahs.length * 2} نقطة بونص)!
@@ -322,9 +322,9 @@ export const SurahChallengeUI: React.FC<SurahChallengeUIProps> = ({
               <div className="flex-1">
                 <span className="font-bold text-xs sm:text-sm text-amber-900 dark:text-amber-200 block">
                   {deduplicatedOutOfRange.length === 1 ? (
-                    <>💡 هل تعلم؟ هذه الآية الكريمة وردت أيضاً في سورة <span className="font-black text-amber-950 dark:text-amber-100">{deduplicatedOutOfRange[0].surah.replace(/^سورة\s+/, '')}</span> ({deduplicatedOutOfRange[0].juzText})</>
+                    <>هل تعلم؟ هذه الآية الكريمة وردت أيضاً في سورة <span className="font-black text-amber-950 dark:text-amber-100">{deduplicatedOutOfRange[0].surah.replace(/^سورة\s+/, '')}</span> ({deduplicatedOutOfRange[0].juzText})</>
                   ) : (
-                    <>💡 هل تعلم؟ هذه الآية الكريمة وردت أيضاً في السور التالية:</>
+                    <>هل تعلم؟ هذه الآية الكريمة وردت أيضاً في السور التالية:</>
                   )}
                 </span>
                 {deduplicatedOutOfRange.length > 1 && (
@@ -399,7 +399,7 @@ export const SurahChallengeUI: React.FC<SurahChallengeUIProps> = ({
             ) : isRoom && isLastQuestion ? (
               <div className="px-4 py-2 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 rounded-xl font-black text-xs flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                <span>اكتملت جميع الأسئلة! جاري إظهار النتائج تلقائياً... 🏁</span>
+                <span>اكتملت جميع الأسئلة! جاري إظهار النتائج تلقائياً...</span>
               </div>
             ) : (
               <button

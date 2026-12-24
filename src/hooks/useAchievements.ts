@@ -110,7 +110,6 @@ export function useAchievements(options?: UseAchievementsOptions | null) {
             title: m.title,
             category: m.category,
             target: m.target,
-            icon: m.icon,
             scope: m.scope,
             rank: m.rank,
             score:
