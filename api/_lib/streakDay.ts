@@ -15,13 +15,6 @@
  */
 
 export const STREAK_UTC_OFFSET_HOURS = 3;
-/**
- * The change from UTC days (offset 0) to Makkah days: a challenge done between midnight and 3 am in
- * Makkah was kept under the day before, so the same player, at the same hour of the next night, would
- * seem to have missed a day. After a last day up to this one, the old end of the day (midnight UTC,
- * 3 am in Makkah) is still accepted. Nothing is counted twice. Can be removed in 2027.
- */
-export const STREAK_LAST_UTC_DAY = '2026-12-31';
 /** The badge "30 days in a row". */
 export const STREAK_BADGE_DAYS = 30;
 /** Points to restore a broken streak, and for how many days (1: only the day it broke). */
@@ -64,14 +57,6 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((b - a) / DAY_MS);
 }
 
-/** Days since the last day done, as the rules see it (STREAK_LAST_UTC_DAY: 1 until midnight UTC, not 2). */
-function daysSince(last: string, today: string, nowMs: number): number {
-  const d = daysBetween(last, today);
-  const oldEndOfDay = Date.parse(`${today}T00:00:00Z`);
-  const stillOldDay = last <= STREAK_LAST_UTC_DAY && nowMs >= streakDayStart(today) && nowMs < oldEndOfDay;
-  return d === 2 && stillOldDay ? 1 : d;
-}
-
 function cleanStreak(streak: unknown): number {
   const n = Number(streak);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
@@ -81,17 +66,17 @@ function cleanStreak(streak: unknown): number {
  * The streak to show today: the stored value if the last activity was today or yesterday,
  * otherwise 0 (a whole day was missed, or there is no last day at all).
  */
-export function effectiveStreak(streak: unknown, lastDay: unknown, today: string = streakDayOf(), nowMs: number = Date.now()): number {
+export function effectiveStreak(streak: unknown, lastDay: unknown, today: string = streakDayOf()): number {
   const s = cleanStreak(streak);
   const last = normalizeStreakDay(lastDay);
   if (!s || !last) return 0;
-  const d = daysSince(last, today, nowMs);
+  const d = daysBetween(last, today);
   return d <= 1 ? s : 0; // d < 0 (clock skew): treated as today
 }
 
 /** active = done today; at_risk = done yesterday (do today's challenge to keep it); zero = broken. */
-export function streakStatus(streak: unknown, lastDay: unknown, today: string = streakDayOf(), nowMs: number = Date.now()): StreakDayStatus {
-  if (effectiveStreak(streak, lastDay, today, nowMs) === 0) return 'zero';
+export function streakStatus(streak: unknown, lastDay: unknown, today: string = streakDayOf()): StreakDayStatus {
+  if (effectiveStreak(streak, lastDay, today) === 0) return 'zero';
   const last = normalizeStreakDay(lastDay)!;
   return daysBetween(last, today) <= 0 ? 'active' : 'at_risk';
 }
@@ -102,15 +87,15 @@ export function addDays(day: string, n: number): string {
 }
 
 /** Days left to restore the streak, today included. 0 = not broken, or too late. */
-export function restoreDaysLeft(lastDay: unknown, today: string = streakDayOf(), nowMs: number = Date.now()): number {
+export function restoreDaysLeft(lastDay: unknown, today: string = streakDayOf()): number {
   const last = normalizeStreakDay(lastDay);
-  const missed = last ? daysSince(last, today, nowMs) - 1 : 0;
+  const missed = last ? daysBetween(last, today) - 1 : 0;
   return missed >= 1 ? Math.max(0, STREAK_RESTORE_DAYS + 1 - missed) : 0;
 }
 
 /** The streak that can be restored, 0 if none. */
-export function restorableStreak(streak: unknown, lastDay: unknown, today: string = streakDayOf(), nowMs: number = Date.now()): number {
-  return restoreDaysLeft(lastDay, today, nowMs) > 0 ? cleanStreak(streak) : 0;
+export function restorableStreak(streak: unknown, lastDay: unknown, today: string = streakDayOf()): number {
+  return restoreDaysLeft(lastDay, today) > 0 ? cleanStreak(streak) : 0;
 }
 
 export interface DailyActivityResult {
@@ -121,11 +106,11 @@ export interface DailyActivityResult {
 }
 
 /** The daily challenge was done on `today`: +1 once per day, 1 after a break or the first time. */
-export function applyDailyActivity(streak: unknown, lastDay: unknown, today: string = streakDayOf(), nowMs: number = Date.now()): DailyActivityResult {
+export function applyDailyActivity(streak: unknown, lastDay: unknown, today: string = streakDayOf()): DailyActivityResult {
   const s = cleanStreak(streak);
   const last = normalizeStreakDay(lastDay);
   if (last) {
-    const d = daysSince(last, today, nowMs);
+    const d = daysBetween(last, today);
     if (d <= 0) {
       // Already counted today (or a clock ahead of ours): keep it, at least 1.
       return { streak: Math.max(1, s), lastStreakDay: last, changed: s < 1 };
@@ -141,12 +126,9 @@ export function applyDailyActivity(streak: unknown, lastDay: unknown, today: str
  */
 export function msUntilStreakLost(streak: unknown, lastDay: unknown, nowMs: number = Date.now()): number {
   const today = streakDayOf(nowMs);
-  const status = streakStatus(streak, lastDay, today, nowMs);
+  const status = streakStatus(streak, lastDay, today);
   if (status === 'zero') return 0;
-  const oldEndOfDay = daysBetween(normalizeStreakDay(lastDay)!, today) === 2;
-  const deadline = oldEndOfDay
-    ? Date.parse(`${today}T00:00:00Z`)
-    : streakDayStart(today) + (status === 'active' ? 2 : 1) * DAY_MS;
+  const deadline = streakDayStart(today) + (status === 'active' ? 2 : 1) * DAY_MS;
   return Math.max(0, deadline - nowMs);
 }
 

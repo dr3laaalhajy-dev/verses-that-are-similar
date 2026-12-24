@@ -122,14 +122,14 @@ describe('the restore', () => {
     assert.equal(res.statusCode, 200);
     assert.deepEqual([player().streak, player().lastStreakDay, player().bestStreak], [9, YESTERDAY, 12]);
     assert.equal(res.body.streak.streak, 9);
-    assert.equal(applyDailyActivity(player().streak, player().lastStreakDay, TODAY, NOW).streak, 10);
+    assert.equal(applyDailyActivity(player().streak, player().lastStreakDay, TODAY).streak, 10);
   });
   test('done today: today stays counted, and tomorrow adds one', async () => {
     set(1, TODAY, 12);
     assert.equal((await restore(12)).statusCode, 200);
     assert.deepEqual([player().streak, player().lastStreakDay], [12, TODAY]);
-    assert.equal(applyDailyActivity(12, TODAY, TODAY, NOW).changed, false);
-    assert.equal(applyDailyActivity(12, TODAY, '2027-05-21', NOW + 86400000).streak, 13);
+    assert.equal(applyDailyActivity(12, TODAY, TODAY).changed, false);
+    assert.equal(applyDailyActivity(12, TODAY, '2027-05-21').streak, 13);
   });
   test('the day is the one of Makkah', async () => {
     mock.timers.setTime(Date.parse('2027-05-20T21:30:00Z')); // 00:30 on the 21st

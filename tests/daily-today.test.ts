@@ -81,12 +81,12 @@ for (const [zone, name] of [['Africa/Cairo', 'UTC+2'], ['Asia/Riyadh', 'UTC+3'],
       assert.equal(applyLocalDailyActivity().streak, 1);
     });
 
-    test('the nights of the change: at risk until 3 am in Makkah, with the time left', () => {
+    test('a day missed is over at midnight in Makkah in December 2026 too: 1 am is not the day before', () => {
       fromServer(5, '2026-12-22');
       at('2026-12-23T22:00:00Z');
       keepServerTime(Date.now());
-      assert.deepEqual([show().status, show().streak, show().lostStreak, show().timeLeftFormatted], ['warning', 5, 0, '02:00:00']);
-      assert.equal(applyLocalDailyActivity().streak, 6);
+      assert.deepEqual([show().status, show().streak, show().lostStreak, show().timeLeftFormatted], ['zero', 0, 5, '00:00:00']);
+      assert.equal(applyLocalDailyActivity().streak, 1);
       assert.equal(show().doneToday, true);
     });
   });
