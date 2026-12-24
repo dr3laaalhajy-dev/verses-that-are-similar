@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
-import { MessageCircle, WifiOff, X } from 'lucide-react';
+import { WifiOff, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { chatStore, liveChannels, useChat } from '../../lib/chatStore';
+import { MatinChatLogo } from './MatinChatLogo';
 import { ChatList, EmptyChat } from './ChatList';
 import { ChatThread } from './ChatThread';
 import { sendWaitingInvite } from '../../lib/chatChallenge';
@@ -69,7 +70,7 @@ export const ChatWindow: React.FC = () => {
         ref={box}
         role="dialog"
         aria-modal="true"
-        aria-label="المحادثات"
+        aria-label="متين شات"
         className="absolute md:relative inset-x-0 top-[var(--chat-top,0px)] md:top-0 h-[var(--chat-height,100dvh)] md:h-[min(86dvh,760px)] w-full md:max-w-4xl flex flex-col overflow-hidden bg-[#fdfbf7] dark:bg-obsidian-950 text-[#1c1917] dark:text-regalGold-100 md:rounded-[20px] md:shadow-xl md:border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 pt-[env(safe-area-inset-top,0px)] md:pt-0"
       >
         {!state.online && (
@@ -81,10 +82,8 @@ export const ChatWindow: React.FC = () => {
         <div className="relative flex flex-1 min-h-0">
           <div className={`${thread ? 'hidden md:flex' : 'flex'} w-full md:w-[320px] shrink-0 flex-col min-h-0 bg-white dark:bg-obsidian-900 md:border-l-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20`}>
             <header className="shrink-0 h-[60px] px-3.5 flex items-center gap-2.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
-              <span className="w-9 h-9 rounded-[12px] bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 flex items-center justify-center shrink-0">
-                <MessageCircle className="w-5 h-5" aria-hidden="true" />
-              </span>
-              <h2 className="text-base font-bold">المحادثات</h2>
+              <MatinChatLogo />
+              <h2 className="text-lg font-bold text-[#0a4a5e] dark:text-[#7fc4d6]">متين <span className="text-[#118a67] dark:text-[#dcbc68]">شات</span></h2>
             </header>
             <ChatList state={state} />
           </div>
