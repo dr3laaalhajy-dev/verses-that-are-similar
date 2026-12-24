@@ -344,7 +344,7 @@ describe('the daily deletion', () => {
   test('part of cleanup-deleted; its failure and the rest\'s do not touch each other', async () => {
     rpc.chat_purge_old = () => 5;
     rows('players')[2].scheduledDeleteAt = ago(DAY);
-    failing = { chat_purge_old: 'PGRST202', player_reports: '57014' };
+    failing = { chat_purge_old: '57014', player_reports: '57014' };
     let r = await cron();
     assert.deepEqual([r.status, r.body.purgedCount, r.body.chat], [200, 1, { messages: 0, failed: ['reports', 'messages'] }]);
     failing = {};

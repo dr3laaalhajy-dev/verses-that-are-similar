@@ -635,6 +635,7 @@ describe('the app', () => {
         return new Response(JSON.stringify(body), { status });
       },
     });
+    s.allow(true);
     return { s, asked, saved, sleep: () => { active = false; } };
   }
   const ticket = (status: string, more: Row = {}) => ({ id: 1, status, lastSeq: 1, unread: false, requeued: false, canSwitch: false, canRate: false, createdAt: ago(0), ...more });

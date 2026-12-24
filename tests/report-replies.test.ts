@@ -432,7 +432,12 @@ describe('Admin ReportCard & Player MyReportsList UI', () => {
     const { default: ReportsPanel, sectionOf } = await import('../src/components/Admin/ReportsPanel.tsx');
     assert.equal(sectionOf({}), 'players');
     assert.equal(sectionOf({ message: { body: null, sentAt: null } }), 'messages', 'also after its copy was deleted');
-    const html = renderToStaticMarkup(React.createElement(ReportsPanel, { token: 't', canManageUsers: true, askConfirm: () => {} }));
+    const { chatStore } = await import('../src/lib/chatStore.ts');
+    const panel = () => renderToStaticMarkup(React.createElement(ReportsPanel, { token: 't', canManageUsers: true, askConfirm: () => {} }));
+    assert.ok(!panel().includes('data-chat-warnings'), 'not before the chat is shown');
+    chatStore.allow(true);
+    const html = panel();
+    chatStore.allow(false);
     for (const s of ['بلاغات اللاعبين', 'بلاغات الرسائل', 'data-chat-warnings']) assert.ok(html.includes(s), s);
     const block = read('src/components/Admin/ReportsPanel.tsx').split('const block =')[1].split('const numberedReports')[0];
     assert.doesNotMatch(block, /close\(|action=reports/, 'a block closes nothing and sends no reply');

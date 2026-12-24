@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  CHAT_TEXT, chatStore, HIDDEN_POLL_MS, LIST_POLL_MS, THREAD_POLL_MS, chatErrorText, createChatStore, inOrder, isMuted, liveChannels, mergeNewestPage, messageStatus, unreadTotal,
+  CHAT_TEXT, chatStore, LIST_POLL_MS, THREAD_POLL_MS, chatErrorText, createChatStore, inOrder, isMuted, liveChannels, mergeNewestPage, messageStatus, unreadTotal,
 } from '../src/lib/chatStore.ts';
 import { dayLabel, listTimeLabel, muteLabel, timeLabel } from '../src/components/chat/chatFormat.ts';
 import { challengeText, joinChallenge, readChallenge, sendWaitingInvite, startChallenge } from '../src/lib/chatChallenge.ts';
@@ -73,6 +73,7 @@ function setup(over: Record<string, any> = {}) {
     storage: () => ({ getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => void saved.set(k, v), removeItem: (k) => void saved.delete(k) }),
     hasToken: () => env.token, isActive: () => env.active, isOnline: () => env.online, ...over,
   });
+  store.allow(true);
   const count = (action: string) => server.calls.filter((c) => c.action === action).length;
   return { store, server, env, saved, count, bob: () => store.getState().threads[2], out: () => store.getState().outbox[2] ?? [] };
 }
@@ -90,8 +91,10 @@ describe('the switch', () => {
     assert.equal(unreadTotal(store.getState()), 0);
     mock.timers.tick(THREAD_POLL_MS + LIST_POLL_MS); await tick();
     assert.equal(count('chat-list'), 1, 'not asked every minute while hidden');
+    mock.timers.tick(60 * LIST_POLL_MS); await tick(); await store.poll();
+    assert.equal(count('chat-list'), 1, 'nor later, nor when the app is in front again');
     delete server.fail['chat-list'];
-    mock.timers.tick(HIDDEN_POLL_MS); await tick();
+    store.allow(true); await tick();
     assert.equal(store.getState().visible, true);
     store.openThread(BOB); await tick();
     server.fail['chat-messages'] = () => [403, { code: 'CHAT_HIDDEN' }];
@@ -139,7 +142,7 @@ describe('polling', () => {
     assert.deepEqual([store.getState().threads, store.getState().conversations, store.getState().isOpen], [{}, [], false]);
     await tick(); store.start(null);
     const quiet = server.calls.length;
-    mock.timers.tick(HIDDEN_POLL_MS * 2); await tick();
+    mock.timers.tick(20 * LIST_POLL_MS); await tick();
     assert.equal(server.calls.length, quiet);
   });
 });
