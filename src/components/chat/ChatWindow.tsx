@@ -99,7 +99,7 @@ export const ChatWindow: React.FC = () => {
                   onClick={() => chatStore.openPanel('new')}
                   aria-label="محادثة جديدة"
                   title="محادثة جديدة"
-                  className="absolute z-10 left-4 bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] w-14 h-14 rounded-2xl bg-[#d1fae5] hover:brightness-95 dark:bg-[#0f3d33] shadow-[0_2px_6px_rgba(0,0,0,0.12),0_8px_20px_-4px_rgba(0,0,0,0.3)] flex items-center justify-center transition active:scale-95 cursor-pointer"
+                  className="absolute z-10 right-4 bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] w-14 h-14 rounded-2xl bg-[#d1fae5] hover:brightness-95 dark:bg-[#0f3d33] shadow-[0_2px_6px_rgba(0,0,0,0.12),0_8px_20px_-4px_rgba(0,0,0,0.3)] flex items-center justify-center transition active:scale-95 cursor-pointer"
                 >
                   <NewChatIcon className="w-8 h-8" />
                 </button>
