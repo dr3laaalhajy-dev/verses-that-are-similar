@@ -24,7 +24,7 @@ export interface SafetyTarget {
   username?: string | null;
 }
 
-function Sheet({ title, icon, onClose, children }: { title: string; icon: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ title, icon, onClose, children }: { title: string; icon: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="absolute inset-0 z-30 flex items-end bg-black/40" onClick={onClose} dir="rtl">
       <motion.div

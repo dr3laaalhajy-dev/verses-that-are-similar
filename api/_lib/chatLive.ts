@@ -1,14 +1,14 @@
 /**
- * What makes the chat quick: a word to the friend's open app that something changed, and a
- * notification to their phone. Neither ever holds a text, and neither can stop a message: every
- * failure ends here, and the app still asks by itself every few seconds.
+ * What makes the chat quick: an empty signal on the conversation's own Realtime channel, and a
+ * notification to the friend's phone. Neither ever holds a text, and neither can stop a message: every
+ * failure ends here, and the app still asks by itself.
  *
- * The browser may listen to any Realtime topic whose name it knows, so the names cannot be guessed
- * (liveTopic) and the server gives each player only their own.
+ * The browser may listen to any channel whose name it knows. So the name is long and random
+ * (chat_conversations.live_key, SQL 40), only the server reads it, and only the two members get it.
+ * The app then asks for the messages by the usual routes, with its token.
  */
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { broadcastNotification } from './broadcastNotification.js';
-import { liveTopic } from './chatCrypto.js';
 
 const LIMIT_MS = 3000;
 
@@ -23,11 +23,18 @@ async function quietly(what: string, work: () => Promise<unknown>): Promise<void
   }
 }
 
-/** seq: the message that changed (a reaction, a deletion). Without it: something new. */
-export const pingPlayer = (playerId: number, friendId: number, seq?: number): Promise<void> => quietly('ping', async () => {
-  const channel = supabaseAdmin.channel(liveTopic('player', playerId));
+/** The name of the channel. undefined before SQL 40. */
+export const channelName = (conversation: any): string | undefined =>
+  (typeof conversation?.live_key === 'string' && conversation.live_key.length >= 32 ? `chat-${conversation.live_key}` : undefined);
+
+/** "Something changed": nothing else, not even who or where. */
+export const signalChange = (conversationId: number): Promise<void> => quietly('signal', async () => {
+  const { data } = await supabaseAdmin.from('chat_conversations').select('*').eq('id', conversationId).maybeSingle();
+  const name = channelName(data);
+  if (!name) return;
+  const channel = supabaseAdmin.channel(name);
   try {
-    await channel.send({ type: 'broadcast', event: 'changed', payload: { friendId, ...(seq ? { seq } : {}) } });
+    await channel.send({ type: 'broadcast', event: 'changed', payload: {} });
   } finally {
     void supabaseAdmin.removeChannel(channel);
   }
@@ -40,13 +47,13 @@ export const notifyNewMessage = (senderId: number, recipientId: number): Promise
   if (!name) return;
   const route = `/friends?chat=${senderId}`;
   await broadcastNotification({
-    title: name,
-    body: 'أرسل لك رسالة جديدة',
+    title: 'متين',
+    body: `رسالة جديدة من ${name}`,
     targetUrl: route,
     receiverId: String(recipientId),
     preferenceCategory: 'friends',
     metadata: { type: 'CHAT_MESSAGE', route },
-    // Not kept in the list of notifications: the chat counts its own unread messages
+    // Not kept in the table of notifications: the chat counts its own unread messages
     savedNotification: { transient: true },
     tag: `chat_${senderId}`,
   });

@@ -3,8 +3,9 @@
  *
  * - Shown only when the server says so: `visible` stays false until chat-list answers, and goes back
  *   to false when any route says CHAT_HIDDEN.
- * - Updated by polling: every 10 seconds the open conversation, every 60 seconds the list, and nothing
- *   while the app is in the background. changed() asks at once (components/chat/useChatLive.ts).
+ * - Updated by an empty signal on the conversation's channel (components/chat/useChatLive.ts), then by the
+ *   usual requests. Polling: every 60 seconds; every 10 for an open conversation whose channel is down; and
+ *   nothing while the app is in the background.
  * - A message being sent waits in the outbox with a number made on the device (clientId). Sending it
  *   again uses the same number, so the server never saves it twice.
  * - Drafts and the outbox are kept on this device, for this player only.
@@ -49,9 +50,14 @@ export interface ChatConversation {
   otherDeliveredSeq: number;
   /** null: "read" is hidden by one of the two. */
   otherReadSeq: number | null;
-  muted?: boolean;
+  /** Muted until then: no notifications, the count stays. */
+  mutedUntil?: string | null;
   pinned?: boolean;
+  /** The secret name of its Realtime channel. Not there for one I blocked. */
+  channel?: string;
 }
+export type MuteFor = '8h' | 'week' | 'always' | 'off';
+export const isMuted = (c?: Pick<ChatConversation, 'mutedUntil'>, now = Date.now()): boolean => Boolean(c?.mutedUntil) && Date.parse(c!.mutedUntil!) > now;
 /** waiting: no connection, sent by itself when it is back. failed: waits for the player. */
 export interface OutgoingMessage { clientId: string; body: string; createdAt: string; state: 'sending' | 'waiting' | 'failed'; error?: string; replyTo?: ChatQuote }
 export interface ChatThreadState {
@@ -71,8 +77,8 @@ export interface ChatThreadState {
   warned: boolean;
   /** The first message not read when it was opened, for the line above it. 0: none. null: not known yet. */
   newFrom: number | null;
-  /** The Realtime topic of "typing". null: not with this friend now. */
-  typing: string | null;
+  /** The secret name of its Realtime channel. null: none with this friend now. */
+  channel: string | null;
 }
 /** What is open over the conversation. */
 export type ChatPanel = 'profile' | 'search' | null;
@@ -90,15 +96,13 @@ export interface ChatState {
   /** The friend whose conversation is open, or null for the list alone. */
   openFriendId: number | null;
   panel: ChatPanel;
-  /** My own Realtime topic. */
-  channel: string | null;
   /** The server has replies, reactions, muting and pinning (SQL 40). */
   extras: boolean;
 }
 
 const EMPTY: ChatState = {
   visible: false, online: true, listStatus: 'loading', conversations: [], blockedIds: [], threads: {}, outbox: {}, isOpen: false, openFriendId: null,
-  panel: null, channel: null, extras: false,
+  panel: null, extras: false,
 };
 
 export const CHAT_TEXT = {
@@ -147,6 +151,15 @@ export function mergeNewestPage(
 export const inOrder = (list: ChatConversation[]): ChatConversation[] => [...list].sort((a, b) =>
   Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || Date.parse(b.lastMessage.createdAt) - Date.parse(a.lastMessage.createdAt));
 
+/** The quick channels to join: the open conversation, and the first ones of the list. The rest wait for the minute. */
+const LIVE_IN_LIST = 10;
+export function liveChannels(state: ChatState): string[] {
+  if (!state.visible) return [];
+  const open = state.isOpen && state.openFriendId ? state.threads[state.openFriendId]?.channel : null;
+  return [...new Set([open, ...state.conversations.slice(0, LIVE_IN_LIST).filter((c) => !state.blockedIds.includes(c.player.id)).map((c) => c.channel)])]
+    .filter((name): name is string => Boolean(name)).sort();
+}
+
 export function unreadTotal(state: ChatState): number {
   return state.visible ? state.conversations.reduce((sum, c) => sum + c.unread, 0) : 0;
 }
@@ -190,6 +203,8 @@ export function createChatStore(deps: ChatDeps = browser) {
   const refreshing = new Map<number, Promise<void>>();
   const pumping = new Map<number, Promise<void>>();
   const olderWork = new Map<number, Promise<void>>();
+  /** The channels that are joined now. */
+  const live = new Set<string>();
   /** A friend whose notification was pressed: opened when the list is here. */
   let wanted: number | null = null;
   /** conversationId -> the last message reported as read. */
@@ -253,7 +268,7 @@ export function createChatStore(deps: ChatDeps = browser) {
       const code = body?.code;
       if (code === 'CHAT_HIDDEN' && asker === playerId) {
         wanted = null;
-        set({ visible: false, isOpen: false, openFriendId: null, panel: null, channel: null, conversations: [], threads: {} });
+        set({ visible: false, isOpen: false, openFriendId: null, panel: null, conversations: [], threads: {} });
       }
       // An answer without a body we know (a proxy page, for example) is a failure too
       const ok = res.ok && body !== null;
@@ -295,7 +310,7 @@ export function createChatStore(deps: ChatDeps = browser) {
       }
       set({
         visible: true, listStatus: 'ready', listError: undefined, threads, blockedIds: answer.body.blockedIds || [],
-        channel: answer.body.channel || null, extras: state.extras || answer.body.extras === true,
+        extras: state.extras || answer.body.extras === true,
         conversations: inOrder(conversations.map((c) => ((reported.get(c.conversationId) ?? 0) >= c.lastMessage.seq ? { ...c, unread: 0 } : c))),
       });
       const friend = wanted && conversations.find((c) => c.player.id === wanted);
@@ -318,7 +333,7 @@ export function createChatStore(deps: ChatDeps = browser) {
       conversationId: thread.conversationId, player: thread.player, lastMessage: last,
       unread: thread.messages.filter((m) => !m.mine && m.seq > readUpTo).length,
       otherDeliveredSeq: thread.otherDeliveredSeq, otherReadSeq: thread.otherReadSeq,
-      muted: old?.muted, pinned: old?.pinned,
+      mutedUntil: old?.mutedUntil, pinned: old?.pinned, channel: old?.channel ?? thread.channel ?? undefined,
     };
     set({ conversations: inOrder([item, ...state.conversations.filter((c) => c !== old)]) });
   }
@@ -353,7 +368,7 @@ export function createChatStore(deps: ChatDeps = browser) {
         ...mergeNewestPage(thread.messages, thread.hasMore, page.messages, page.hasMore),
         status: 'ready', error: undefined, myReadSeq: page.myReadSeq,
         otherDeliveredSeq: page.otherDeliveredSeq, otherReadSeq: page.otherReadSeq, canSend: page.canSend !== false,
-        typing: page.typing || null,
+        channel: page.channel || null,
         newFrom: thread.newFrom ?? (page.messages.find((m: ChatMessage) => !m.mine && m.seq > page.myReadSeq)?.seq ?? 0),
       });
       if (page.extras && !state.extras) set({ extras: true });
@@ -367,7 +382,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   function schedule() {
     clearTimeout(timer);
     if (!playerId || !deps.isActive()) return;
-    const wait = !deps.hasToken() ? LIST_POLL_MS : !state.visible ? HIDDEN_POLL_MS : state.isOpen && state.openFriendId ? THREAD_POLL_MS : LIST_POLL_MS;
+    const wait = !deps.hasToken() ? LIST_POLL_MS : !state.visible ? HIDDEN_POLL_MS : state.isOpen && state.openFriendId && !live.has(state.threads[state.openFriendId]?.channel ?? '') ? THREAD_POLL_MS : LIST_POLL_MS;
     timer = setTimeout(() => void poll(), wait);
   }
   async function poll(): Promise<void> {
@@ -547,12 +562,13 @@ export function createChatStore(deps: ChatDeps = browser) {
     return answer.ok ? null : answer.error;
   }
 
-  async function setPrefs(friendId: number, patch: { muted?: boolean; pinned?: boolean }): Promise<string | null> {
+  async function setPrefs(friendId: number, patch: { mute?: MuteFor; pinned?: boolean }): Promise<string | null> {
     const conversationId = state.conversations.find((c) => c.player.id === friendId)?.conversationId;
     const answer = await ask('chat-prefs', { conversationId, ...patch });
     if (!answer.ok) return answer.error;
     epoch += 1;
-    set({ conversations: inOrder(state.conversations.map((c) => (c.conversationId === conversationId ? { ...c, ...patch } : c))) });
+    const known = { ...(patch.mute ? { mutedUntil: answer.body.mutedUntil } : {}), ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}) };
+    set({ conversations: inOrder(state.conversations.map((c) => (c.conversationId === conversationId ? { ...c, ...known } : c))) });
     return null;
   }
 
@@ -561,23 +577,38 @@ export function createChatStore(deps: ChatDeps = browser) {
     return answer.ok ? { results: answer.body.results || [], partial: answer.body.partial === true } : { results: [], partial: false, error: answer.error };
   }
 
-  /** The server says something changed with this friend. An answer already on its way may be older than that. */
-  async function changed(friendId: number, seq?: number): Promise<void> {
-    if (!state.visible || !deps.isActive() || !friendId) return;
-    if (!state.isOpen || state.openFriendId !== friendId) {
+  /** A channel was joined, or lost: then an open conversation is asked for every 10 seconds again. */
+  function setLive(channel: string, on: boolean) {
+    if (on === live.has(channel)) return;
+    if (on) live.add(channel); else live.delete(channel);
+    const isOpen = state.isOpen && state.openFriendId && state.threads[state.openFriendId]?.channel === channel;
+    // What came between the last answer and the joining
+    if (isOpen && on) void poll();
+    else schedule();
+  }
+
+  /** The signal of a channel. An answer already on its way may be older than it. */
+  async function changed(channel: string): Promise<void> {
+    if (!state.visible || !deps.isActive()) return;
+    const friendId = state.isOpen ? state.openFriendId : null;
+    if (!friendId || state.threads[friendId]?.channel !== channel) {
       await listing;
       await refreshList();
       return;
     }
     await refreshing.get(friendId);
     await refreshThread(friendId);
+    // The signal does not say which message: older ones on the screen may have changed too
     const thread = state.threads[friendId];
-    // Older than the page just read (30 messages): that one alone
-    if (!seq || !thread?.conversationId || !thread.messages.slice(0, -30).some((m) => m.seq === seq)) return;
-    const answer = await fresh(() => ask('chat-messages', { conversationId: String(thread.conversationId), before: String(seq + 1), until: String(seq) }, 'GET'));
-    const message: ChatMessage | undefined = answer?.ok ? answer.body.messages[0] : undefined;
-    if (message?.deleted) erase(friendId, seq);
-    else if (message) setThread(friendId, { messages: (state.threads[friendId]?.messages ?? []).map((m) => (m.seq === seq ? message : m)) });
+    const page = thread?.messages.at(-30);
+    if (!thread?.conversationId || !page || thread.messages[0].seq === page.seq) return;
+    const [first, before] = [thread.messages[0].seq, page.seq];
+    const answer = await fresh(() => ask('chat-messages', { conversationId: String(thread.conversationId), before: String(before), until: String(first) }, 'GET'));
+    const now = state.threads[friendId];
+    if (!answer?.ok || !now) return;
+    const older: ChatMessage[] = answer.body.messages;
+    const from = older[0]?.seq ?? before;
+    setThread(friendId, { messages: [...now.messages.filter((m) => m.seq < first || (older.length >= 1000 && m.seq < from)), ...older, ...now.messages.filter((m) => m.seq >= before)] });
   }
 
   async function deleteConversation(friendId: number): Promise<string | null> {
@@ -623,7 +654,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     const thread = state.threads[id] ?? {
       player: { id, name, username, uniquePlayerId, avatarId }, conversationId: known?.conversationId ?? null, status: 'loading',
       messages: [], hasMore: false, loadingOlder: false, myReadSeq: 0, otherDeliveredSeq: 0, otherReadSeq: 0, canSend: true, warned: false,
-      newFrom: null, typing: null,
+      newFrom: null, channel: null,
     };
     set({
       isOpen: true, openFriendId: id, panel: null,
@@ -659,7 +690,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   return {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    start, poll, changed, setOnline, openList, openThread, openFromLink, openPanel, closeThread, close,
+    start, poll, changed, setLive, setOnline, openList, openThread, openFromLink, openPanel, closeThread, close,
     send, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft,
   };
 }

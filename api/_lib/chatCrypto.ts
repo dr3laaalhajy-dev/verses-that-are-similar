@@ -10,7 +10,7 @@
  * Key: CHAT_ENCRYPTION_KEY, 64 hex characters (openssl rand -hex 32), on the server only. Without a
  * valid one the chat stops (api/_lib/chat.ts). Never log a key or a text here.
  */
-import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 const KEYS: Readonly<Record<string, string>> = { v1: 'CHAT_ENCRYPTION_KEY' };
 const WRITE = 'v1';
@@ -28,13 +28,6 @@ const context = (version: string, senderId: number) => Buffer.from(`${version}:$
 
 /** False: no key, or not a valid one. */
 export const chatKeyReady = (): boolean => keyOf(WRITE) !== null;
-
-/** The name of a Realtime topic nobody can work out without the key: one for a player, one for a conversation. */
-export function liveTopic(kind: 'player' | 'conversation', id: number): string {
-  const key = keyOf(WRITE);
-  if (!key) throw new Error('no chat key');
-  return `chat-${createHmac('sha256', key).update(`topic:${kind}:${id}`).digest('base64url').slice(0, 32)}`;
-}
 
 /** Throws without a key: there is no way to get a plain text back from here. */
 export function sealChat(text: string, senderId: number): string {

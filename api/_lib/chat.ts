@@ -9,7 +9,7 @@
  *   POST chat-delete-for-me       { conversationId, seq | seqs }   hides one message or several, for me only
  *   POST chat-delete-for-all      { conversationId, seq }   my message, for both, within an hour: its text is erased
  *   POST chat-react     { conversationId, seq, reaction }   0 takes it back
- *   POST chat-prefs     { conversationId, muted?, pinned? } for me only
+ *   POST chat-prefs     { conversationId, mute?, pinned? }  for me only; mute: 8h, week, always or off
  *   POST chat-search    { conversationId, text }            a POST: the words stay out of the logs of addresses
  *   POST chat-delete-conversation { conversationId }        empties the conversation, for me only
  *   POST chat-report    { conversationId, seq, reason, note? }   one message of the other, to the admins
@@ -32,8 +32,8 @@ import { attachAvatarIds } from './playerAvatar.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isReportReason } from './playerSafety.js';
 import { saveMessageReport, warnAboutWords } from './chatSafety.js';
-import { chatKeyReady, liveTopic, openChat, openRows, sealChat } from './chatCrypto.js';
-import { notifyNewMessage, pingPlayer } from './chatLive.js';
+import { chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
+import { channelName, notifyNewMessage, signalChange } from './chatLive.js';
 import { normalizeArabicText } from './arabicText.js';
 
 export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
@@ -63,6 +63,14 @@ export const CHAT_DELETE_FOR_ALL_MS = 60 * 60 * 1000;
 export const DELETED_BODY = 'v0:deleted';
 /** Reactions are numbers, 1 to 6: src/components/chat/reactions.tsx draws them. */
 export const CHAT_REACTIONS = 6;
+/** How long a conversation is muted. "always" is a date nobody reaches. */
+const MUTE_FOR: Record<string, () => string | null> = {
+  '8h': () => new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString(),
+  week: () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+  always: () => '9999-12-31T00:00:00.000Z',
+  off: () => null,
+};
+const mutedNow = (place: any): boolean => Boolean(place?.muted_until) && Date.parse(place.muted_until) > Date.now();
 const RANGE_MAX = 1000;
 const SEARCH_ROWS = 3000;
 export const CHAT_SEARCH_RESULTS = 50;
@@ -275,7 +283,6 @@ async function listConversations(me: number, res: VercelResponse) {
   // Mine alone, and also of a conversation with nothing to list
   const blocks = {
     ...(blockedIds.length ? { blockedIds } : {}),
-    channel: liveTopic('player', me),
     ...(places.some(hasExtras) ? { extras: true } : {}),
   };
   const rows = openRows((await must<any[]>(
@@ -284,16 +291,18 @@ async function listConversations(me: number, res: VercelResponse) {
   if (rows.length === 0) return res.status(200).json({ conversations: [], ...blocks });
 
   const otherIds = rows.map((r) => Number(r.other_id));
-  const [players, hiders, leaving] = await Promise.all([
+  const [players, hiders, leaving, conversationRows] = await Promise.all([
     must<any[]>(supabaseAdmin.from('players').select('id, name, username, uniquePlayerId').in('id', otherIds))
       .then((found) => attachAvatarIds<any>(supabaseAdmin, found)),
     readReceiptHiders([me, ...otherIds]),
     getPendingDeletionPlayerIds(supabaseAdmin),
+    must<any[]>(supabaseAdmin.from('chat_conversations').select('*').in('id', rows.map((r) => Number(r.conversation_id)))),
     // This device has the last messages now
     ...rows
       .filter((r) => Number(r.delivered_seq) < Number(r.seq))
       .map((r) => advance('delivered_seq', Number(r.conversation_id), me, Number(r.seq))),
-  ] as [Promise<any[]>, Promise<Set<number>>, Promise<Set<number>>]);
+  ] as [Promise<any[]>, Promise<Set<number>>, Promise<Set<number>>, Promise<any[]>]);
+  const channels = new Map((conversationRows || []).map((c) => [Number(c.id), channelName(c)]));
   const byId = new Map(players.map((p) => [Number(p.id), p]));
 
   const conversations = rows.flatMap((r) => {
@@ -301,13 +310,16 @@ async function listConversations(me: number, res: VercelResponse) {
     // An account in its three days before deletion is not shown, like in the friends list
     if (!other || leaving.has(Number(other.id))) return [];
     const receipts = !hiders.has(me) && !hiders.has(Number(other.id));
+    const place = placeOf.get(Number(r.conversation_id));
+    const channel = place?.chat_blocked ? undefined : channels.get(Number(r.conversation_id));
     return [{
       conversationId: Number(r.conversation_id),
       player: { id: other.id, name: other.name, username: other.username, uniquePlayerId: other.uniquePlayerId, avatarId: other.avatarId ?? null },
       lastMessage: shownMessage(r, me),
       unread: Number(r.unread) || 0,
-      ...(placeOf.get(Number(r.conversation_id))?.muted ? { muted: true } : {}),
-      ...(placeOf.get(Number(r.conversation_id))?.pinned ? { pinned: true } : {}),
+      ...(mutedNow(place) ? { mutedUntil: place.muted_until } : {}),
+      ...(place?.pinned ? { pinned: true } : {}),
+      ...(channel ? { channel } : {}),
       otherDeliveredSeq: Number(r.other_delivered_seq) || 0,
       otherReadSeq: receipts ? Number(r.other_read_seq) : null,
     }];
@@ -347,11 +359,12 @@ async function readMessages(me: number, mine: any, conversationId: number, input
     .or(`and(sender_id.eq.${me},hidden_for_sender.eq.false),and(sender_id.neq.${me},hidden_for_recipient.eq.false)`);
   if (before) query = query.lt('seq', before);
   if (until) query = query.gte('seq', until);
-  const [found, other] = await Promise.all([
+  const [found, other, conversation] = await Promise.all([
     must<any[]>(query.order('seq', { ascending: false }).limit(until ? size : size + 1)),
     must<any>(
       supabaseAdmin.from('chat_members').select('*').eq('conversation_id', conversationId).neq('player_id', me).maybeSingle()
     ),
+    must<any>(supabaseAdmin.from('chat_conversations').select('*').eq('id', conversationId).maybeSingle()),
   ]);
   const page = openRows((found || []).slice(0, size));
   const newest = Number(page[0]?.seq) || 0;
@@ -364,6 +377,8 @@ async function readMessages(me: number, mine: any, conversationId: number, input
   const receipts = hiders.size === 0;
   const otherDeliveredSeq = Number(other?.delivered_seq) || 0;
 
+  // Who blocked neither writes nor listens. Who is blocked is not told: what they type reaches nobody.
+  const channel = canSend && !mine.chat_blocked ? channelName(conversation) : undefined;
   return res.status(200).json({
     conversationId,
     messages: page.reverse().map((row) => ({
@@ -376,8 +391,7 @@ async function readMessages(me: number, mine: any, conversationId: number, input
     // false: the friendship ended, or a block from the profile ended it (the answer does not say which)
     canSend,
     ...(hasExtras(mine) ? { extras: true } : {}),
-    // Who blocked neither writes nor listens. Who is blocked is not told: they write to nobody.
-    ...(canSend && !mine.chat_blocked ? { typing: liveTopic('conversation', conversationId) } : {}),
+    ...(channel ? { channel } : {}),
   });
 }
 
@@ -451,19 +465,19 @@ async function saveReply(me: number, conversationId: number, seq: number, value:
 async function tellFriend(me: number, friendId: number, conversationId: number): Promise<void> {
   const place = await membership(conversationId, friendId).catch(() => null);
   if (!place || place.chat_blocked) return;
-  await Promise.all([pingPlayer(friendId, me), place.muted ? null : notifyNewMessage(me, friendId)]);
+  await Promise.all([signalChange(conversationId), mutedNow(place) ? null : notifyNewMessage(me, friendId)]);
 }
 
 /** The columns of SQL 40 are there. */
-const hasExtras = (place: any): boolean => typeof place?.muted === 'boolean';
+const hasExtras = (place: any): boolean => place?.muted_until !== undefined;
 
 async function otherPlace(conversationId: number, me: number): Promise<any | null> {
   return must<any>(supabaseAdmin.from('chat_members').select('*').eq('conversation_id', conversationId).neq('player_id', me).maybeSingle());
 }
 /** Something changed in a message the friend may be looking at. */
-async function tellChange(me: number, conversationId: number, seq?: number): Promise<void> {
+async function tellChange(me: number, conversationId: number): Promise<void> {
   const other = await otherPlace(conversationId, me).catch(() => null);
-  if (other && !other.chat_blocked) await pingPlayer(Number(other.player_id), me, seq);
+  if (other && !other.chat_blocked) await signalChange(conversationId);
 }
 
 async function deleteForAll(me: number, mine: any, conversationId: number, seqValue: unknown, res: VercelResponse) {
@@ -478,7 +492,7 @@ async function deleteForAll(me: number, mine: any, conversationId: number, seqVa
       .update({ body: DELETED_BODY, reply_seq: null, sender_reaction: 0, recipient_reaction: 0 })
       .eq('conversation_id', conversationId).eq('seq', seq).eq('sender_id', me)
   );
-  await tellChange(me, conversationId, seq);
+  await tellChange(me, conversationId);
   return res.status(200).json({ success: true });
 }
 
@@ -492,16 +506,17 @@ async function react(me: number, mine: any, conversationId: number, input: any, 
   if (!(await areFriends(me, Number(other?.player_id)))) return res.status(403).json({ code: 'CHAT_NOT_ALLOWED', error: CHAT_MSG.notAllowed });
   const column = Number(message.sender_id) === me ? 'sender_reaction' : 'recipient_reaction';
   await must(supabaseAdmin.from('chat_messages').update({ [column]: reaction }).eq('conversation_id', conversationId).eq('seq', seq));
-  await tellChange(me, conversationId, seq);
+  await tellChange(me, conversationId);
   return res.status(200).json({ success: true });
 }
 
 async function savePrefs(me: number, mine: any, conversationId: number, input: any, res: VercelResponse) {
-  const patch = Object.fromEntries(['muted', 'pinned'].filter((k) => typeof input[k] === 'boolean').map((k) => [k, input[k]]));
+  const mute = typeof input.mute === 'string' && Object.hasOwn(MUTE_FOR, input.mute) ? MUTE_FOR[input.mute]() : undefined;
+  const patch = { ...(mute !== undefined ? { muted_until: mute } : {}), ...(typeof input.pinned === 'boolean' ? { pinned: input.pinned } : {}) };
   if (Object.keys(patch).length === 0) return res.status(400).json({ error: CHAT_MSG.badRequest });
   if (!hasExtras(mine)) throw new Error('SQL 40 is missing');
   await must(supabaseAdmin.from('chat_members').update(patch).eq('conversation_id', conversationId).eq('player_id', me));
-  return res.status(200).json({ success: true });
+  return res.status(200).json({ success: true, ...(mute !== undefined ? { mutedUntil: mute } : {}) });
 }
 
 /** The saved texts are encrypted, so the database cannot search them: they are opened and compared here. */
@@ -544,7 +559,7 @@ async function markRead(me: number, conversationId: number, seqValue: unknown, r
   ]);
   // The friend's ticks turn at once, unless one of the two hides "read": then nobody hears of it
   const other = await otherPlace(conversationId, me);
-  if (other && !other.chat_blocked && (await readReceiptHiders([me, Number(other.player_id)])).size === 0) await pingPlayer(Number(other.player_id), me);
+  if (other && !other.chat_blocked && (await readReceiptHiders([me, Number(other.player_id)])).size === 0) await signalChange(conversationId);
   return res.status(200).json({ success: true });
 }
 

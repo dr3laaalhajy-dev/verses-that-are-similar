@@ -1,68 +1,75 @@
 /**
- * The quick side of the chat over Supabase Realtime: "something changed" from the server, and "typing"
- * between the two devices. No text passes here. When it is down the store still asks by itself.
+ * The quick side of the chat over Supabase Realtime: one channel for a conversation, with a secret name
+ * that only its two members get from the server. Two things pass in it, both empty: "changed" from the
+ * server, and "typing" from the other device. When it is down the store asks every 10 seconds again.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import supabase from '../../services/supabase';
 import { chatStore } from '../../lib/chatStore';
 
-/** The same topic is opened again only after the last one closed: supabase-js would give back the dying one. */
+const open = new Map<string, any>();
+/** The same name is joined again only after the last one closed: supabase-js would give back the dying one. */
 const closing = new Map<string, Promise<unknown>>();
+const typists = new Map<string, () => void>();
 
-function useTopic(topic: string | null | undefined, event: string, onEvent: (payload: any) => void, onReady?: () => void) {
-  const channel = useRef<any>(null);
-  const handlers = useRef({ onEvent, onReady });
-  handlers.current = { onEvent, onReady };
-  useEffect(() => {
-    if (!topic) return;
-    let stopped = false;
-    void (closing.get(topic) ?? Promise.resolve()).then(() => {
-      if (stopped) return;
-      const ch = supabase.channel(topic);
-      ch.on('broadcast', { event }, ({ payload }: any) => { if (!stopped) handlers.current.onEvent(payload ?? {}); })
-        .subscribe((status: string) => { if (status === 'SUBSCRIBED' && !stopped) handlers.current.onReady?.(); });
-      channel.current = ch;
-    });
-    return () => {
-      stopped = true;
-      const ch = channel.current;
-      channel.current = null;
-      if (!ch) return;
-      const done = Promise.resolve(supabase.removeChannel(ch)).catch(() => undefined).finally(() => { if (closing.get(topic) === done) closing.delete(topic); });
-      closing.set(topic, done);
-    };
-  }, [topic, event]);
-  return useCallback((payload: any) => {
-    // Not joined: it would go by a slow request instead
-    if (channel.current?.state === 'joined') void channel.current.send({ type: 'broadcast', event, payload });
-  }, [event]);
+async function join(name: string) {
+  const mark = {};
+  open.set(name, mark);
+  await closing.get(name);
+  if (open.get(name) !== mark) return;
+  const channel = supabase.channel(name);
+  open.set(name, channel);
+  channel
+    .on('broadcast', { event: 'changed' }, () => void chatStore.changed(name))
+    .on('broadcast', { event: 'typing' }, () => typists.get(name)?.())
+    .subscribe((status: string) => { if (open.get(name) === channel) chatStore.setLive(name, status === 'SUBSCRIBED'); });
+}
+function leave(name: string) {
+  const channel = open.get(name);
+  open.delete(name);
+  chatStore.setLive(name, false);
+  if (!channel?.topic) return;
+  const done: Promise<unknown> = Promise.resolve(supabase.removeChannel(channel)).catch(() => undefined)
+    .finally(() => { if (closing.get(name) === done) closing.delete(name); });
+  closing.set(name, done);
 }
 
-/** Once, for the whole app: my own topic. Joined again after a lost connection: asks for what was missed. */
-export function useChatChanges(topic: string | null) {
-  useTopic(topic, 'changed', (p) => void chatStore.changed(Number(p.friendId), Number(p.seq) || undefined), () => void chatStore.poll());
+/** Once, for the whole app: joins these channels and leaves the others. */
+export function useChatChannels(names: string[]) {
+  const key = names.join(' ');
+  useEffect(() => {
+    const wanted = new Set(key ? key.split(' ') : []);
+    for (const name of [...open.keys()]) if (!wanted.has(name)) leave(name);
+    for (const name of wanted) if (!open.has(name)) void join(name);
+  }, [key]);
+  useEffect(() => () => { for (const name of [...open.keys()]) leave(name); }, []);
 }
 
 const SEND_EVERY_MS = 2500;
 const SHOWN_MS = 4500;
 
-/** Is the friend typing, and a function to say that I am. topic null: neither. */
-export function useTyping(topic: string | null, lastSeq: number): [boolean, () => void] {
+/** Is the friend typing, and a function to say that I am: from device to device. name null: neither. */
+export function useTyping(name: string | null, lastSeq: number): [boolean, () => void] {
   const [typing, setTyping] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const saidAt = useRef(0);
-  const stop = useCallback(() => { clearTimeout(timer.current); setTyping(false); }, []);
-  const say = useTopic(topic, 'typing', () => {
-    setTyping(true);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(stop, SHOWN_MS);
-  });
-  // Their message arrived, or the topic closed
-  useEffect(() => stop, [topic, lastSeq, stop]);
+  useEffect(() => {
+    if (!name) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const heard = () => {
+      setTyping(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setTyping(false), SHOWN_MS);
+    };
+    typists.set(name, heard);
+    // Also when their message arrives (lastSeq)
+    return () => { clearTimeout(timer); setTyping(false); if (typists.get(name) === heard) typists.delete(name); };
+  }, [name, lastSeq]);
   const tell = useCallback(() => {
-    if (Date.now() - saidAt.current < SEND_EVERY_MS) return;
+    const channel = name && open.get(name);
+    // Not joined: it would go by a request to the server instead
+    if (!channel || channel.state !== 'joined' || Date.now() - saidAt.current < SEND_EVERY_MS) return;
     saidAt.current = Date.now();
-    say({});
-  }, [say]);
+    void channel.send({ type: 'broadcast', event: 'typing', payload: {} });
+  }, [name]);
   return [typing, tell];
 }

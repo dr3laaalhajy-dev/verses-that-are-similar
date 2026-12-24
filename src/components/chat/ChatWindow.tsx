@@ -1,11 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { MessageCircle, WifiOff, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
-import { chatStore, useChat } from '../../lib/chatStore';
+import { chatStore, liveChannels, useChat } from '../../lib/chatStore';
 import { ChatList, EmptyChat } from './ChatList';
 import { ChatThread } from './ChatThread';
 import { sendWaitingInvite } from '../../lib/chatChallenge';
-import { useChatChanges } from './useChatLive';
+import { useChatChannels } from './useChatLive';
 
 /** The part of the screen above the keyboard: on iPhone the keyboard covers a fixed window. */
 function useAboveKeyboard(box: React.RefObject<HTMLDivElement | null>, isOpen: boolean) {
@@ -58,7 +58,7 @@ export const ChatWindow: React.FC = () => {
 
   useEffect(() => { chatStore.start(app.playerId); }, [app.playerId]);
   useEffect(() => sendWaitingInvite(app), [app.view, app.room?.code]);
-  useChatChanges(state.visible ? state.channel : null);
+  useChatChannels(liveChannels(state));
   useAboveKeyboard(box, isOpen);
   useBackCloses(isOpen, app.view);
 

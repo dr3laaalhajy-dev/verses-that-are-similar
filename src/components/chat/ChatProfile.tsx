@@ -5,6 +5,7 @@ import { toast } from '../../contexts/AppContext';
 import { copyTextToClipboard } from '../../lib/userPreferences';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { StreakFlame } from '../StreakFlame';
+import { muteLabel } from './chatFormat';
 import { showPrivacy } from './PrivacyNote';
 
 const CARD = 'rounded-[18px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15';
@@ -111,6 +112,7 @@ export const FactsCards: React.FC<{ facts: PlayerFacts | null | undefined }> = (
 export interface ChatProfileProps {
   player: ChatPlayer;
   muted: boolean;
+  mutedUntil?: string | null;
   pinned: boolean;
   /** Muting and pinning: a conversation that exists, on a server that has them. */
   canSetPrefs: boolean;
@@ -150,7 +152,7 @@ export const ChatProfile: React.FC<ChatProfileProps> = (p) => {
           <h3 className="mt-3 max-w-full text-xl font-bold [overflow-wrap:anywhere] text-[#1c1917] dark:text-regalGold-100">{player.name}</h3>
           {player.username && <p dir="ltr" className="mt-0.5 max-w-full truncate text-xs text-[#78716c] dark:text-regalGold-300/75">@{player.username}</p>}
           {(p.muted || p.blocked) && (
-            <p className="mt-2 px-3 py-1 rounded-full bg-[#fef3c7] dark:bg-amber-500/15 text-[11px] font-bold text-[#92400e] dark:text-amber-300">{p.blocked ? 'محظور من مراسلتك' : 'إشعارات المحادثة مكتومة'}</p>
+            <p className="mt-2 px-3 py-1 rounded-full bg-[#fef3c7] dark:bg-amber-500/15 text-[11px] font-bold text-[#92400e] dark:text-amber-300">{p.blocked ? 'محظور من مراسلتك' : muteLabel(p.mutedUntil)}</p>
           )}
         </div>
 

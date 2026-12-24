@@ -27,3 +27,9 @@ export function listTimeLabel(iso: string, now = new Date()): string {
 }
 
 export const countLabel = (n: number) => (n > 99 ? '+99' : String(n));
+
+export function muteLabel(until: string | null | undefined, now = new Date()): string {
+  const d = new Date(until ?? '');
+  if (Number.isNaN(d.getTime()) || d.getFullYear() >= 9999) return 'إشعارات المحادثة مكتومة';
+  return `إشعارات المحادثة مكتومة حتى ${startOfDay(d) === startOfDay(now) ? '' : `${d.toLocaleDateString(LOCALE, { weekday: 'long' })} `}${timeLabel(until!)}`;
+}

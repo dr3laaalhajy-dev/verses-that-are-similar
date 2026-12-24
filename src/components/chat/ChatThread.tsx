@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Ban, CheckCheck, ChevronDown, CircleCheck, Copy, Flag, Info, Loader2, Lock, MoreVertical, Reply, RotateCw, Search, Swords, Trash2, UserRound, X } from 'lucide-react';
+import { ArrowRight, Ban, Bell, BellOff, CheckCheck, ChevronDown, CircleCheck, Copy, Flag, Info, Loader2, Lock, MoreVertical, Reply, RotateCw, Search, Swords, Trash2, UserRound, X } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { copyTextToClipboard, shouldBroadcastPresence } from '../../lib/userPreferences';
 import { joinChallenge, shortText, startChallenge } from '../../lib/chatChallenge';
-import { CHAT_DELETE_FOR_ALL_MS, chatStore, messageStatus, useChat, type ChatMessage, type ChatQuote, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
+import { CHAT_DELETE_FOR_ALL_MS, chatStore, isMuted, messageStatus, useChat, type ChatMessage, type ChatQuote, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { BlockSheet, ReportMessageSheet, ReportSheet } from '../profile/PlayerSafetySheets';
@@ -15,6 +15,7 @@ import { ChatSearch } from './ChatSearch';
 import { Composer } from './Composer';
 import { MessageBubble, type BubbleStatus } from './MessageBubble';
 import { PrivacyNote, showPrivacy } from './PrivacyNote';
+import { MuteSheet } from './MuteSheet';
 import { ReactionRow } from './reactions';
 import { useTyping } from './useChatLive';
 import { countLabel, dayKey, dayLabel, timeLabel } from './chatFormat';
@@ -40,13 +41,15 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const { player, messages, hasMore, loadingOlder, otherDeliveredSeq, otherReadSeq } = thread;
   const friendId = player.id;
   const [menu, setMenu] = useState<{ item: Item | null; at: MenuPoint } | null>(null);
-  const [sheet, setSheet] = useState<'report' | 'block' | { seq: number; body: string } | null>(null);
+  const [sheet, setSheet] = useState<'report' | 'block' | 'mute' | { seq: number; body: string } | null>(null);
   const app = useApp();
   const blockedByMe = isBlockedPlayer({ id: friendId }, app.blockedPlayers || []);
   /** In the chat only: the friendship stays. A block from the profile comes first. */
   const { blockedIds, extras, panel, conversations } = useChat();
   const chatBlocked = blockedIds.includes(friendId);
   const inList = conversations.find((c) => c.player.id === friendId);
+  const muted = isMuted(inList);
+  const changeMute = () => (muted ? void changePrefs(friendId, { mute: 'off' }) : setSheet('mute'));
   const [unblocking, setUnblocking] = useState(false);
   const readOnly = blockedByMe || chatBlocked || !thread.canSend;
   /** Choosing messages: their numbers. null: not choosing. */
@@ -77,7 +80,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const lastSeq = messages.length ? messages[messages.length - 1].seq : 0;
   // Whoever hides being online neither shows nor sees "typing"
   const lastTheirs = messages.reduce((last, m) => (m.mine ? last : m.seq), 0);
-  const [typing, tellTyping] = useTyping(readOnly || !shouldBroadcastPresence(app.librarySettings) ? null : thread.typing, lastTheirs);
+  const [typing, tellTyping] = useTyping(readOnly || !shouldBroadcastPresence(app.librarySettings) ? null : thread.channel, lastTheirs);
   const newCount = atEnd ? 0 : messages.filter((m) => !m.mine && m.seq > seenSeq).length;
 
   const toEnd = useCallback((smooth = false) => {
@@ -250,6 +253,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
         ...(messages.length ? [{ label: 'بحث في المحادثة', icon: <Search className="w-4 h-4" aria-hidden="true" />, onSelect: () => chatStore.openPanel('search') }] : []),
         ...(canChallenge ? [{ label: 'دعوة إلى تحدٍّ', icon: <Swords className="w-4 h-4" aria-hidden="true" />, onSelect: () => startChallenge(app, player) }] : []),
         ...(messages.length ? [{ label: 'تحديد الرسائل', icon: select, onSelect: () => setChosen(new Set()) }] : []),
+        ...(extras && inList ? [{ label: muted ? 'إلغاء الكتم' : 'كتم المحادثة', icon: muted ? <Bell className="w-4 h-4" aria-hidden="true" /> : <BellOff className="w-4 h-4" aria-hidden="true" />, onSelect: changeMute }] : []),
         { label: 'خصوصية المحادثة', icon: <Lock className="w-4 h-4" aria-hidden="true" />, onSelect: showPrivacy },
         { label: 'إبلاغ عن اللاعب', icon: flag, onSelect: () => setSheet('report') },
         blockedByMe ? { label: 'إلغاء الحظر', icon: ban, onSelect: () => setSheet('block') }
@@ -410,10 +414,10 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
       </ChatMenu>}
       {panel === 'profile' && (
         <ChatProfile
-          player={player} muted={Boolean(inList?.muted)} pinned={Boolean(inList?.pinned)} canSetPrefs={extras && Boolean(inList)}
+          player={player} muted={muted} mutedUntil={inList?.mutedUntil} pinned={Boolean(inList?.pinned)} canSetPrefs={extras && Boolean(inList)}
           hasMessages={messages.length > 0} blocked={blockedByMe || chatBlocked}
           onClose={() => chatStore.openPanel(null)} onSearch={() => chatStore.openPanel('search')}
-          onMute={() => void changePrefs(friendId, { muted: !inList?.muted })} onPin={() => void changePrefs(friendId, { pinned: !inList?.pinned })}
+          onMute={changeMute} onPin={() => void changePrefs(friendId, { pinned: !inList?.pinned })}
           onChallenge={canChallenge ? () => startChallenge(app, player) : undefined}
           onBlock={changeBlock} onReport={() => setSheet('report')} onDelete={() => void confirmDeleteConversation(player)}
         />
@@ -421,6 +425,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
       {panel === 'search' && (
         <ChatSearch player={player} onClose={() => chatStore.openPanel(null)} onChoose={(seq) => { chatStore.openPanel(null); void goTo(seq); }} />
       )}
+      {sheet === 'mute' && <MuteSheet player={player} onClose={() => setSheet(null)} />}
       {sheet === 'report' && <ReportSheet target={player} onClose={() => setSheet(null)} />}
       {sheet === 'block' && <BlockSheet target={player} isBlocked={blockedByMe} onClose={() => setSheet(null)} onChanged={onBlockChanged} />}
       {sheet && typeof sheet === 'object' && (
