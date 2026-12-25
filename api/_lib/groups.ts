@@ -64,9 +64,10 @@ import { deleteInGroup, forwardFromGroup, hideInGroup, pinInGroup, reactInGroup 
 import { markGroupRead, pageOf, playersOf, readGroupMessages, readableSince, sendToGroup, shownMessages } from './groupMessages.js';
 import { answerInvite, invitesWaiting, inviteToGroup, myInvites, saveWhoCanAdd } from './groupInvites.js';
 import { bannedFrom, muteMember, saveGroupSettings, setRole, settingsOf, unban, updateGroup } from './groupRoles.js';
+import { pastGroups, reportInGroup } from './groupReports.js';
 import { answerRequest, mayLink, newLink, readLink, readRequests, requestCounts, stopLink, useLink } from './groupLinks.js';
 
-const READS: ReadonlySet<string> = new Set(['group-list', 'group-info', 'group-messages', 'group-invites', 'group-banned', 'group-link', 'group-requests']);
+const READS: ReadonlySet<string> = new Set(['group-list', 'group-info', 'group-messages', 'group-invites', 'group-banned', 'group-link', 'group-requests', 'group-past']);
 /** Refused while the links are off. */
 const LINK_ACTIONS: ReadonlySet<string> = new Set([
   'group-link', 'group-link-new', 'group-link-stop', 'group-link-preview', 'group-join', 'group-requests', 'group-request-answer',
@@ -75,8 +76,10 @@ const LINK_ACTIONS: ReadonlySet<string> = new Set([
 const ACTIONS_44: ReadonlySet<string> = new Set([...LINK_ACTIONS, 'group-update', 'group-settings', 'group-role', 'group-mute-member', 'group-unban']);
 /** The same for SQL 46. */
 const ACTIONS_46: ReadonlySet<string> = new Set(['group-react', 'group-pin-message', 'group-delete-for-me', 'group-delete-for-all', 'group-forward']);
+/** The same for SQL 47. */
+const ACTIONS_47: ReadonlySet<string> = new Set(['group-report']);
 export const GROUP_ACTIONS: ReadonlySet<string> = new Set([
-  ...READS, ...ACTIONS_44, ...ACTIONS_46, 'group-create', 'group-send', 'group-read', 'group-prefs', 'group-leave', 'group-transfer', 'group-delete', 'group-ban', 'group-remove',
+  ...READS, ...ACTIONS_44, ...ACTIONS_46, ...ACTIONS_47, 'group-create', 'group-send', 'group-read', 'group-prefs', 'group-leave', 'group-transfer', 'group-delete', 'group-ban', 'group-remove',
   'group-invite', 'group-invite-answer', 'group-add-setting',
 ]);
 
@@ -124,6 +127,8 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
       case 'group-pin-message': return await pinInGroup(me, input, res);
       case 'group-delete-for-me': return await hideInGroup(me, input, res);
       case 'group-delete-for-all': return await deleteInGroup(me, input, res);
+      case 'group-report': return await reportInGroup(me, input, res);
+      case 'group-past': return await pastGroups(me, input, res);
       case 'group-transfer': return await transferGroup(me, input, res);
       case 'group-delete': return await deleteGroup(me, input, res);
     }
@@ -138,7 +143,7 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
     if (action === 'group-prefs') return await savePrefs(me, place, input, res);
     return await markGroupRead(me, place, input.seq, res);
   } catch (e: any) {
-    if (isNotThereYet(e?.message) && !ACTIONS_44.has(action) && !ACTIONS_46.has(action) && !(action === 'group-send' && input?.replyTo)) return hidden();
+    if (isNotThereYet(e?.message) && !ACTIONS_44.has(action) && !ACTIONS_46.has(action) && !ACTIONS_47.has(action) && !(action === 'group-send' && input?.replyTo)) return hidden();
     console.error(`[groups] ${action} failed: ${e?.message}`);
     return res.status(503).json({ code: 'GROUPS_UNAVAILABLE', error: GROUP_MSG.failed });
   }
@@ -312,6 +317,8 @@ async function transferGroup(me: number, input: any, res: VercelResponse) {
 async function deleteGroup(me: number, input: any, res: VercelResponse) {
   const groupId = positive(input?.groupId);
   if (!groupId) return res.status(400).json({ error: GROUP_MSG.badRequest });
+  // Stopped by the administration: it stays as it is until they decide. Leaving is always open
+  if ((await placeIn(groupId, me))?.group.suspended_at) return refuse(res, { status: 'suspended' });
   const before = await channelOf(groupId);
   const result = await callGroup('group_delete', { p_group: groupId, p_actor: me });
   if (result?.status !== 'ok') return refuse(res, result);

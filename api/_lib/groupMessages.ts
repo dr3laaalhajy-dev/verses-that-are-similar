@@ -12,6 +12,7 @@ import { isNotThereYet } from './chatSwitches.js';
 import { chatWordKind } from './chatWords.js';
 import { cleanUuid, must, positive } from './support.js';
 import { GROUP_LIMITS } from './groupLimits.js';
+import { keepWordWarning } from './groupSafety.js';
 import { GROUP_MSG, blockedBy, callGroup, groupChannel, people, refusal, signalGroup, type Place } from './groupCommon.js';
 
 const owner = (groupId: number, senderId: number) => `group:${groupId}:${senderId}`;
@@ -105,8 +106,9 @@ export async function deliverToGroup(me: number, { groupId, clientId }: GroupTar
   if (result.status === 'sent') await signalGroup(groupId);
   // With its quote. It is saved already: a failure here is only a quote that comes with the next page
   const row = answered ? await oneMessage(me, groupId, Number(result.seq)).catch(() => null) : null;
-  // A warning only, like the private chat. It is recorded from the phase of the reports
+  // A warning only, like the private chat. Recorded once, without the text
   const warning = chatWordKind(content.text);
+  if (warning && result.status === 'sent') await keepWordWarning(me, groupId, warning);
   const [message] = shownMessages([row ?? { ...result, kind: 'text', group_id: groupId, sender_id: me, deleted: result.body === null }], me);
   return { status: 200, body: { groupId, message, duplicate: result.status === 'duplicate', ...(warning ? { warning } : {}) } };
 }

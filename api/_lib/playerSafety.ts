@@ -5,7 +5,7 @@
  *   POST block-player   { playerId | uniquePlayerId }
  *   POST unblock-player { playerId | uniquePlayerId }
  *   GET  blocked-list
- *   GET  my-reports         the session player's own reports (players and questions) and the replies
+ *   GET  my-reports         the session player's own reports (players, questions and groups) and the replies
  *   POST mark-reports-seen  the replies to those reports were read
  * Always with the player's session (requirePlayer), whatever playerTokenMode says: the
  * acting player is the session's player, never a field of the body.
@@ -228,7 +228,7 @@ export const MY_REPORTS_LIMIT = 50;
 const QUESTION_SUMMARY_MAX = 160;
 
 /** The newest rows of `table` sent by this player, and how many there are in all. */
-async function ownReports(table: 'player_reports' | 'question_reports', me: number) {
+async function ownReports(table: 'player_reports' | 'question_reports' | 'group_reports', me: number) {
   // '*': the reply columns depend on which SQL files ran (19, 23). Only the fields below go out.
   const { data, error, count } = await supabaseAdmin
     .from(table)
@@ -236,20 +236,21 @@ async function ownReports(table: 'player_reports' | 'question_reports', me: numb
     .eq('reporter_id', me)
     .order('created_at', { ascending: false })
     .limit(MY_REPORTS_LIMIT);
-  if (error && !(table === 'question_reports' && isMissingTableError(error))) throw new Error('my-reports');
+  if (error && !(table !== 'player_reports' && isMissingTableError(error))) throw new Error('my-reports');
   const rows: any[] = Array.isArray(data) ? data : [];
   return { rows, total: Math.max(Number(count ?? 0), rows.length) };
 }
 
-/** The last reports this player sent, about players and about questions, and the admins' replies. */
+/** The last reports this player sent, about players, questions and groups (SQL 47), and the admins' replies. */
 async function myReportsList(me: number, res: VercelResponse) {
-  const [byPlayer, byQuestion, fallbackReplies] = await Promise.all([
+  const [byPlayer, byQuestion, byGroup, fallbackReplies] = await Promise.all([
     ownReports('player_reports', me),
     ownReports('question_reports', me),
+    ownReports('group_reports', me),
     readFallbackReportReplies(supabaseAdmin),
   ]);
 
-  const reportedIds = [...new Set(byPlayer.rows.map((r) => Number(r.reported_id)).filter((n) => Number.isSafeInteger(n) && n > 0))];
+  const reportedIds = [...new Set([...byPlayer.rows, ...byGroup.rows].map((r) => Number(r.reported_id)).filter((n) => Number.isSafeInteger(n) && n > 0))];
   const players = new Map<number, any>();
   if (reportedIds.length) {
     const { data, error: pErr } = await supabaseAdmin
@@ -297,6 +298,17 @@ async function myReportsList(me: number, res: VercelResponse) {
         text: cutText(String(r.question_text || ''), QUESTION_SUMMARY_MAX),
       },
     })),
+    ...byGroup.rows.map((r) => {
+      const p = players.get(Number(r.reported_id));
+      return {
+        ...common(r),
+        type: 'group',
+        about: String(r.kind),
+        // As it was called when it was reported
+        groupName: String(r.group_name || ''),
+        reported: p ? { id: Number(p.id), name: String(p.name ?? ''), username: String(p.username ?? '') } : null,
+      };
+    }),
   ]
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .slice(0, MY_REPORTS_LIMIT);
@@ -306,7 +318,7 @@ async function myReportsList(me: number, res: VercelResponse) {
 
 /** Marks the replies to this player's own reports as read. Before SQL 23 there is nothing to mark. */
 async function markReportsSeen(me: number, res: VercelResponse) {
-  for (const table of ['player_reports', 'question_reports']) {
+  for (const table of ['player_reports', 'question_reports', 'group_reports']) {
     const { error } = await supabaseAdmin
       .from(table)
       .update({ reply_seen_at: new Date().toISOString() })

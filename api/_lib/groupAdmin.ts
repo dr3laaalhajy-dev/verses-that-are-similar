@@ -1,0 +1,208 @@
+/**
+ * The reported groups as the admins see them: /api/admin?action=groups (SQL 47, reports made in groupReports.ts).
+ * api/admin.ts has checked the admin's token and the permission: 'view' for a GET, 'handle' for a POST.
+ *   GET  view=count                    open reports. available false: SQL 47 has not run
+ *   GET  view=list                     the open reports and the last closed ones, without a text of a message
+ *   GET  view=report  &reportId        one report with its evidence, and the group as it is now. Each opening is logged
+ *   POST op: close | suspend, and for the founder: delete
+ *
+ * Only what was reported: a group without a report does not exist here, and the only messages are the copies that
+ * came with the report. Stopping a player is the users action (toggle-block), with its own permission.
+ */
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { supabaseAdmin } from './supabaseAdmin.js';
+import { NOT_ALLOWED } from './adminPermissions.js';
+import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
+import type { CurrentAdmin } from './adminAuth.js';
+import { readContent } from './chatContent.js';
+import { chatKeyReady } from './chatCrypto.js';
+import { isNotThereYet } from './chatSwitches.js';
+import { must, positive } from './support.js';
+import { callGroup, channelOf, signalGroup } from './groupCommon.js';
+import { openGroup } from './groupMessages.js';
+import { notifyReporterOfReply, replyPatch } from './reportReplies.js';
+import { parseReply } from './reportReplyRules.js';
+
+const OPEN_MAX = 200;
+const CLOSED_MAX = 100;
+const EVENTS_MAX = 40;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const GROUP_ADMIN_MSG = {
+  needsSql: 'بلاغات المجموعات تحتاج تشغيل ملف 47-groups-safety.sql أولاً',
+  badRequest: 'طلب غير صالح',
+  noReport: 'البلاغ غير موجود',
+  noGroup: 'المجموعة غير موجودة، أو حُذفت',
+  closed: 'أُغلق هذا البلاغ من قبل',
+  failed: 'تعذر تنفيذ الطلب، حاول مرة أخرى',
+} as const;
+
+const refuse = (res: VercelResponse, status: number, message: string, code?: string) => res.status(status).json({ message, ...(code ? { code } : {}) });
+
+export async function handleAdminGroups(req: VercelRequest, res: VercelResponse, admin: CurrentAdmin) {
+  if (req.method !== 'GET' && req.method !== 'POST') return refuse(res, 405, 'Method not allowed');
+  res.setHeader('Cache-Control', 'no-store');
+  const what = String((req.method === 'GET' ? req.query.view : req.body?.op) || '');
+  try {
+    if (req.method === 'GET') {
+      if (what === 'count') return await count(res);
+      if (what === 'list') return await list(res);
+      if (what === 'report') return await openReport(admin, req.query.reportId, res);
+      return refuse(res, 400, GROUP_ADMIN_MSG.badRequest);
+    }
+    if (what === 'close') return await close(admin, req.body, res);
+    if (what === 'suspend') return await suspend(admin, req.body, res);
+    if (what === 'delete') return admin.role === 'FOUNDER' ? await remove(admin, req.body, res) : refuse(res, 403, NOT_ALLOWED);
+    return refuse(res, 400, GROUP_ADMIN_MSG.badRequest);
+  } catch (e: any) {
+    if (isNotThereYet(e?.message) || isNotThereYet(e?.code)) {
+      return what === 'count' ? res.status(200).json({ available: false, open: 0 }) : refuse(res, 503, GROUP_ADMIN_MSG.needsSql, 'GROUPS_NEED_SQL');
+    }
+    console.error(`[groups] admin ${what} failed: ${e?.message}`);
+    return refuse(res, 503, GROUP_ADMIN_MSG.failed);
+  }
+}
+
+const reports = () => supabaseAdmin.from('group_reports').select('*');
+
+async function count(res: VercelResponse) {
+  const open = await must<any[]>(supabaseAdmin.from('group_reports').select('id').eq('status', 'new').limit(OPEN_MAX));
+  return res.status(200).json({ available: true, open: (open || []).length });
+}
+
+async function playersById(ids: unknown[]): Promise<Map<number, any>> {
+  const wanted = [...new Set(ids.map(Number).filter((id) => id > 0))];
+  if (!wanted.length) return new Map();
+  const rows = await must<any[]>(supabaseAdmin.from('players').select('id, name, username, isBlocked').in('id', wanted));
+  return new Map((rows || []).map((p) => [Number(p.id), { id: Number(p.id), name: p.name ?? '', username: p.username ?? '', isBlocked: Boolean(p.isBlocked) }]));
+}
+
+/** erased: more than 72 hours after it was deleted. */
+const stateOf = (group: any): 'active' | 'suspended' | 'deleted' | 'erased' =>
+  (!group ? 'erased' : group.deleted_at ? 'deleted' : group.suspended_at ? 'suspended' : 'active');
+
+const shown = (r: any, players: Map<number, any>, group: any) => ({
+  id: String(r.id), reportNumber: Number(r.report_number), kind: r.kind, reason: r.reason, note: r.note ?? null, status: r.status,
+  createdAt: r.created_at, reviewedAt: r.reviewed_at ?? null, adminReply: r.admin_reply ?? null, adminRepliedAt: r.replied_at ?? null,
+  reporter: players.get(Number(r.reporter_id)) ?? null, reported: players.get(Number(r.reported_id)) ?? null, leader: players.get(Number(r.leader_id)) ?? null,
+  // Its name, description and shape as they were when it was reported
+  group: { groupId: Number(r.group_id), name: r.group_name, description: r.group_description, icon: r.group_icon, color: r.group_color, state: stateOf(group) },
+});
+
+async function list(res: VercelResponse) {
+  const [open, closed] = await Promise.all([
+    must<any[]>(reports().eq('status', 'new').order('created_at', { ascending: false }).limit(OPEN_MAX)),
+    must<any[]>(reports().neq('status', 'new').order('reviewed_at', { ascending: false }).limit(CLOSED_MAX)),
+  ]);
+  const rows = [...(open || []), ...(closed || [])];
+  const ids = [...new Set(rows.map((r) => Number(r.group_id)))];
+  const [players, groups] = await Promise.all([
+    playersById(rows.flatMap((r) => [r.reporter_id, r.reported_id, r.leader_id])),
+    ids.length ? must<any[]>(supabaseAdmin.from('groups').select('id, suspended_at, deleted_at').in('id', ids)) : [],
+  ]);
+  const byId = new Map((groups || []).map((g) => [Number(g.id), g]));
+  return res.status(200).json({ openCount: (open || []).length, reports: rows.map((r) => shown(r, players, byId.get(Number(r.group_id)))) });
+}
+
+const reportById = (id: unknown): Promise<any | null> =>
+  (typeof id === 'string' && UUID.test(id) ? must<any>(reports().eq('id', id).maybeSingle()) : Promise.resolve(null));
+
+async function openReport(admin: CurrentAdmin, id: unknown, res: VercelResponse) {
+  const report = await reportById(id);
+  if (!report) return refuse(res, 404, GROUP_ADMIN_MSG.noReport);
+  const groupId = Number(report.group_id);
+  const [group, evidence, others] = await Promise.all([
+    must<any>(supabaseAdmin.from('groups').select('*').eq('id', groupId).maybeSingle()),
+    must<any[]>(supabaseAdmin.from('group_report_messages').select('*').eq('report_id', report.id).order('seq', { ascending: true })),
+    must<any[]>(supabaseAdmin.from('group_reports').select('id, status').eq('group_id', groupId)),
+  ]);
+  const [seats, events, warnings] = group ? await Promise.all([
+    must<any[]>(supabaseAdmin.from('group_members').select('player_id, role').eq('group_id', groupId).eq('status', 'active')),
+    must<any[]>(supabaseAdmin.from('group_events').select('*').eq('group_id', groupId).order('id', { ascending: false }).limit(EVENTS_MAX)),
+    must<any[]>(supabaseAdmin.from('group_word_warnings').select('sender_id').eq('group_id', groupId)),
+  ]) : [[], [], []];
+  const players = await playersById([
+    report.reporter_id, report.reported_id, report.leader_id, ...evidence.map((m) => m.sender_id), ...seats.map((m) => m.player_id), ...events.flatMap((e) => [e.actor_id, e.target_id]),
+  ]);
+  const ready = chatKeyReady();
+  const messages = evidence.map((m) => {
+    const text = ready ? openGroup(m.body, groupId, Number(m.sender_id)) : null;
+    return {
+      seq: Number(m.seq), sentAt: m.sent_at, sender: players.get(Number(m.sender_id)) ?? null, reported: m.is_reported === true, wasDeleted: m.was_deleted === true,
+      body: text === null ? null : readContent(text)?.text ?? null,
+    };
+  });
+  // Before the texts go out: an opening that is not in the log does not happen quietly
+  await logAdminActivity(supabaseAdmin, {
+    actor: admin, action: 'open_group_report', summary: `فتح ${formatActorPhrase(admin)} بلاغ المجموعات رقم ${report.report_number}`,
+    targetType: 'group_report', targetId: String(report.id), targetName: report.group_name,
+  });
+  const RANK: Record<string, number> = { leader: 0, admin: 1, member: 2 };
+  return res.status(200).json({
+    report: shown(report, players, group),
+    messages,
+    reports: { open: others.filter((r) => r.status === 'new').length, total: others.length },
+    now: group ? {
+      name: group.name, description: group.description, icon: group.icon, color: group.color, createdAt: group.created_at, suspendedAt: group.suspended_at ?? null,
+      members: seats.sort((a, b) => RANK[a.role] - RANK[b.role]).flatMap((m) => {
+        const player = players.get(Number(m.player_id));
+        return player ? [{ player, role: m.role, warnings: warnings.filter((w) => Number(w.sender_id) === player.id).length }] : [];
+      }),
+      events: events.map((e) => ({ kind: e.kind, at: e.created_at, actor: players.get(Number(e.actor_id)) ?? null, target: players.get(Number(e.target_id)) ?? null })),
+    } : null,
+  });
+}
+
+/** Closes the report and sends the reporter the reply, with the rules of the reports of players. */
+async function close(admin: CurrentAdmin, body: any, res: VercelResponse) {
+  const reply = parseReply('player', body);
+  if (reply.ok === false) return refuse(res, 400, reply.message);
+  const report = await reportById(body?.reportId);
+  if (!report) return refuse(res, 404, GROUP_ADMIN_MSG.noReport);
+  const now = new Date().toISOString();
+  const done = await must<any>(supabaseAdmin.from('group_reports')
+    .update({ status: reply.status, reviewed_at: now, reviewed_by: Number(admin.id), ...replyPatch(reply, admin.id, now) })
+    .eq('id', report.id).eq('status', 'new').select('id').maybeSingle());
+  if (!done) return refuse(res, 409, GROUP_ADMIN_MSG.closed);
+  await logAdminActivity(supabaseAdmin, {
+    actor: admin, action: 'close_group_report', summary: `رد ${formatActorPhrase(admin)} على بلاغ المجموعات رقم ${report.report_number} وأغلقه: "${reply.text.slice(0, 80)}"`,
+    targetType: 'group_report', targetId: String(report.id), targetName: report.group_name, details: { adminReply: reply.text },
+  });
+  if (report.reporter_id) await notifyReporterOfReply({ reporterId: report.reporter_id, replyText: reply.text, db: supabaseAdmin });
+  return res.status(200).json({ id: String(report.id), status: reply.status, reviewedAt: now, adminReply: reply.text, adminRepliedAt: now });
+}
+
+const nameOf = async (groupId: number): Promise<string> => (await must<any>(supabaseAdmin.from('groups').select('name').eq('id', groupId).maybeSingle()))?.name ?? '';
+
+async function suspend(admin: CurrentAdmin, body: any, res: VercelResponse) {
+  const groupId = positive(body?.groupId);
+  if (!groupId || typeof body.suspended !== 'boolean') return refuse(res, 400, GROUP_ADMIN_MSG.badRequest);
+  const result = await callGroup('group_admin_suspend', { p_group: groupId, p_admin: Number(admin.id), p_suspended: body.suspended });
+  if (result?.status === 'not_found') return refuse(res, 404, GROUP_ADMIN_MSG.noGroup);
+  if (result?.status !== 'ok') throw new Error('group_admin_suspend');
+  if (result.changed) {
+    const name = await nameOf(groupId);
+    await logAdminActivity(supabaseAdmin, {
+      actor: admin, action: body.suspended ? 'suspend_group' : 'resume_group',
+      summary: body.suspended ? `أوقف ${formatActorPhrase(admin)} المجموعة: ${name}` : `رفع ${formatActorPhrase(admin)} الإيقاف عن المجموعة: ${name}`,
+      targetType: 'group', targetId: String(groupId), targetName: name,
+    });
+    await signalGroup(groupId);
+  }
+  return res.status(200).json({ success: true, suspended: body.suspended });
+}
+
+/** Gone for its members at once, and erased after 72 hours, like a group its leader deleted. The reports and their copies stay. */
+async function remove(admin: CurrentAdmin, body: any, res: VercelResponse) {
+  const groupId = positive(body?.groupId);
+  if (!groupId) return refuse(res, 400, GROUP_ADMIN_MSG.badRequest);
+  const [name, before] = await Promise.all([nameOf(groupId), channelOf(groupId)]);
+  const result = await callGroup('group_admin_delete', { p_group: groupId });
+  if (result?.status === 'not_found') return refuse(res, 404, GROUP_ADMIN_MSG.noGroup);
+  if (result?.status !== 'ok') throw new Error('group_admin_delete');
+  await logAdminActivity(supabaseAdmin, {
+    actor: admin, action: 'delete_group', summary: `حذف ${formatActorPhrase(admin)} المجموعة: ${name}`, targetType: 'group', targetId: String(groupId), targetName: name,
+  });
+  await signalGroup(groupId, before);
+  return res.status(200).json({ success: true });
+}

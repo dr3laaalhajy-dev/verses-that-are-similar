@@ -49,10 +49,14 @@ export const GROUP_MSG = {
   requestGone: 'هذا الطلب لم يعد قائماً',
   noMessage: 'الرسالة غير موجودة',
   tooLate: 'يمكنك حذف رسالتك عند الجميع خلال ساعة من إرسالها فقط',
+  reportRepeated: 'أبلغت عن هذا من قبل، وبلاغك لدى الإدارة',
+  reportRate: 'أرسلت بلاغات كثيرة اليوم، حاول غداً',
+  evidenceGone: 'حُذفت هذه الرسالة منذ أكثر من ثلاثة أيام، ولم تبق منها نسخة للبلاغ',
+  notYourself: 'لا يمكنك تنفيذ هذا على نفسك',
   pinsFull: `يمكن تثبيت ${GROUP_LIMITS.maxPinned} رسائل على الأكثر. ألغِ تثبيت رسالة أولاً`,
 } as const;
 
-/** What the functions of SQL 43, 44 and 46 answer, and what the player is told. */
+/** What the functions of SQL 43, 44, 46 and 47 answer, and what the player is told. */
 const REFUSALS: Record<string, [status: number, code: string, message: string]> = {
   invalid: [400, 'GROUP_BAD_REQUEST', GROUP_MSG.badRequest],
   not_found: [404, 'GROUP_NOT_FOUND', GROUP_MSG.notFound],
@@ -76,6 +80,9 @@ const REFUSALS: Record<string, [status: number, code: string, message: string]> 
   request_gone: [410, 'GROUP_REQUEST_GONE', GROUP_MSG.requestGone],
   no_message: [404, 'GROUP_NO_MESSAGE', GROUP_MSG.noMessage],
   too_late: [403, 'GROUP_TOO_LATE', GROUP_MSG.tooLate],
+  repeated: [409, 'GROUP_REPORT_REPEATED', GROUP_MSG.reportRepeated],
+  evidence_gone: [410, 'GROUP_EVIDENCE_GONE', GROUP_MSG.evidenceGone],
+  self: [400, 'GROUP_SELF', GROUP_MSG.notYourself],
   pins_full: [409, 'GROUP_PINS_FULL', GROUP_MSG.pinsFull],
 };
 /** An answer that is not listed is a failure, never a success. `own`: another text for one of them. */

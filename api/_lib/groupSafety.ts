@@ -1,7 +1,9 @@
 /**
- * The daily deletion of the groups, part of cleanup-deleted. The leaving of a deleted account is in accountDeletion.ts.
+ * The record of the word filter, and the daily deletion of the groups, part of cleanup-deleted. The leaving of a deleted account is in accountDeletion.ts.
  * Sixty days for a message and 72 hours for a deleted group are written inside the functions of SQL 43.
+ * Six months for the copies of a closed report and for the warnings, and a year for the report, inside SQL 47.
  */
+import { supabaseAdmin } from './supabaseAdmin.js';
 import { isNotThereYet } from './chatSwitches.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -15,7 +17,17 @@ const BATCH = 1000;
 const GROUPS_BATCH = 50;
 const TIME_MS = 5000;
 
-/** Never throws, and one failed step does not stop the others. Before SQL 43 all of it is passed over in silence, and before SQL 44 its three steps. */
+/** Who, in which group and what kind, never the text. The message is saved already: a warning that could not be recorded is only logged. */
+export async function keepWordWarning(sender: number, groupId: number, kind: string): Promise<void> {
+  try {
+    const { error } = await supabaseAdmin.from('group_word_warnings').insert({ sender_id: sender, group_id: groupId, kind });
+    if (error && !isNotThereYet(String(error.code))) console.error(`[groups] warning not saved (code ${String(error.code || 'db').slice(0, 16)})`);
+  } catch {
+    console.error('[groups] warning not saved');
+  }
+}
+
+/** Never throws, and one failed step does not stop the others. Before SQL 43 all of it is passed over in silence, and before SQL 44 or 47 their steps. */
 export async function purgeOldGroups(db: any, now = Date.now()): Promise<{ messages: number; groups: number; repaired: number; failed: string[] }> {
   const done = { messages: 0, groups: 0, repaired: 0, failed: [] as string[] };
   const before = (ms: number) => new Date(now - ms).toISOString();
@@ -44,6 +56,8 @@ export async function purgeOldGroups(db: any, now = Date.now()): Promise<{ messa
     ['stopped links', () => run(db.from('group_links').delete().lt('revoked_at', before(GROUP_INVITE_KEEP_DAYS * DAY)))],
     ['old links', () => run(db.from('group_links').delete().lt('expires_at', before(GROUP_INVITE_KEEP_DAYS * DAY)))],
     ['events', () => run(db.from('group_events').delete().lt('created_at', before(GROUP_EVENT_KEEP_DAYS * DAY)))],
+    // SQL 47
+    ['reports', () => run(db.rpc('group_purge_reports', {}))],
     // The banned stay
     ['past members', () => run(db.from('group_members').delete().in('status', ['left', 'removed']).lt('ended_at', before(GROUP_EVENT_KEEP_DAYS * DAY)))],
   ];
