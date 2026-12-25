@@ -295,6 +295,15 @@ function closedRoom(status: any): { status: number; message: string } | null {
 export const ROOM_WRITE_TRIES = 40
 const ROOM_BUSY = 'الغرفة مشغولة الآن، حاول مرة أخرى'
 
+/**
+ * In the room: they entered it (join) and were not taken off it. The leader always belongs to it. Being
+ * away or offline takes nobody off. Only who is in the room writes in it: entering is join's, with its
+ * password, invite and kick rules.
+ */
+const isInRoom = (room: any, progress: any, playerId: string | number) =>
+  Boolean(progress?.[playerId]) || String(room?.player1Id) === String(playerId)
+const NOT_IN_ROOM = { message: 'لست في هذه الغرفة', code: 'NOT_IN_ROOM' }
+
 /** The players of playersProgress (metadata removed). */
 export function roomPlayerEntries(progress: any): [string, any][] {
   return Object.entries(progress || {}).filter(([k, v]) => isRoomPlayerKey(k) && v && typeof v === 'object' && !Array.isArray(v))
@@ -1809,7 +1818,7 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
       const mayFinish = qIndex + 1 >= total || Boolean(before.finishTime)
       const leaderboard = mayFinish ? await loadRoomLeaderboard({ ...((room.playersProgress as any) || {}), [pIdStr]: {} }) : undefined
 
-      let outcome = 'ok' as 'ok' | 'duplicate' | 'order' | 'ended' // set inside the write
+      let outcome = 'ok' as 'ok' | 'duplicate' | 'order' | 'ended' | 'outside' // set inside the write
       let nextAnswers: any = null
       let finishedNow = false
       let winner: any = null
@@ -1819,6 +1828,7 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
         finishedNow = false
         winner = null
         if (fresh.status !== 'PLAYING') { outcome = 'ended'; return false }
+        if (!isInRoom(fresh, progress, pIdStr)) { outcome = 'outside'; return false }
         const answers = JSON.parse(JSON.stringify(fresh.currentAnswers || {}))
         const qKey = String(qIndex)
         if (answers[qKey] && answers[qKey][pIdStr]) { outcome = 'duplicate'; return false }
@@ -1873,6 +1883,7 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
       }))
 
       if (!saved) return res.status(503).json({ message: 'Room busy, try again' })
+      if (outcome === 'outside') return res.status(403).json(NOT_IN_ROOM)
       if (outcome === 'order') return refuse('OUT_OF_ORDER')
       if (outcome === 'ok') kept = keep(false)
       if (outcome === 'ok' && finishedNow) {
@@ -1880,12 +1891,13 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
       }
     } else {
       // SYNC MODE
-      let outcome = 'ok' as 'ok' | 'duplicate' | 'stale' | 'timeup' | 'in_reveal' | 'ended' // set inside the write
+      let outcome = 'ok' as 'ok' | 'duplicate' | 'stale' | 'timeup' | 'in_reveal' | 'ended' | 'outside' // set inside the write
       let nextAnswers: any = null
       const saved = await updatePlayersProgress(room.id, (progress, fresh) => {
         outcome = 'ok'
         nextAnswers = null
         if (fresh.status !== 'PLAYING') { outcome = 'ended'; return false }
+        if (!isInRoom(fresh, progress, pIdStr)) { outcome = 'outside'; return false }
         if (isRevealPhaseActive(fresh)) { outcome = 'in_reveal'; return false }
         if (qIndex !== (fresh.currentQuestionIndex ?? 0)) { outcome = 'stale'; return false }
         const now = Date.now()
@@ -1908,6 +1920,7 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
       }, () => ({ currentAnswers: nextAnswers }))
 
       if (!saved) return res.status(503).json({ message: 'Room busy, try again' })
+      if (outcome === 'outside') return res.status(403).json(NOT_IN_ROOM)
       if ((outcome === 'in_reveal' || outcome === 'timeup') && qIndex === (saved.room.currentQuestionIndex ?? 0) && saved.progress[pIdStr]) await keep(true)
       // A late answer is refused explicitly so the app re-syncs to the room's real question.
       if (outcome === 'in_reveal') return refuse('STALE_QUESTION', 'IN_REVEAL')
@@ -2300,7 +2313,10 @@ async function handleSubmitProgress(req: VercelRequest, res: VercelResponse) {
     // verses the app checks) to the points the server judged, up to their verses.
     const sentScore = typeof score === 'number' && Number.isFinite(score) ? Math.floor(score) : null
     const audioCap = sentScore !== null ? roomAudioCap(await loadRoomQuestions(room), room) : 0
+    let inRoom = true
     const saved = await updatePlayersProgress(room.id, (playersProgress, fresh) => {
+      inRoom = isInRoom(fresh, playersProgress, player.id)
+      if (!inRoom) return false
       if (!playersProgress[player.id]) playersProgress[player.id] = { name: player.name }
       playersProgress[player.id].progress = progress
       if (sentScore !== null) {
@@ -2326,6 +2342,7 @@ async function handleSubmitProgress(req: VercelRequest, res: VercelResponse) {
       ...(finishedNow ? { status: 'FINISHED' } : {}),
       ...(winner ? { winnerId: winner } : {})
     }))
+    if (!inRoom) return res.status(403).json(NOT_IN_ROOM)
     if (saved && finishedNow) {
       await applyRoomTrophies(null, saved.room, saved.progress, leaderboard)
     }
@@ -2481,12 +2498,10 @@ async function handlePresence(req: VercelRequest, res: VercelResponse) {
 
     const pIdStr = String(player.id)
     const onlineStatus = isOnline !== false
-    // Only who is in the room is present in it: entering is join's, with its password, invite and
-    // kick rules. The room's leader always belongs to it.
     let inRoom = true
     // Safe read-modify-write: never erases other keys written meanwhile (__rematch, answers...).
     await updatePlayersProgress(room.id, (playersProgress, fresh) => {
-      inRoom = Boolean(playersProgress[pIdStr]) || String(fresh.player1Id) === pIdStr
+      inRoom = isInRoom(fresh, playersProgress, pIdStr)
       if (!inRoom) return false
       if (!playersProgress[pIdStr]) {
         playersProgress[pIdStr] = { name: player.name }
@@ -2497,7 +2512,7 @@ async function handlePresence(req: VercelRequest, res: VercelResponse) {
       playersProgress[pIdStr].isOnline = onlineStatus
       playersProgress[pIdStr].lastSeen = Date.now()
     })
-    if (!inRoom) return res.status(403).json({ message: 'لست في هذه الغرفة' })
+    if (!inRoom) return res.status(403).json(NOT_IN_ROOM)
 
     // Note: Do NOT cancel WAITING rooms if the host goes offline!
     // Rooms are only cancelled when the host explicitly clicks "إلغاء الغرفة"
@@ -3628,7 +3643,8 @@ async function handlePurchasePowerup(req: VercelRequest, res: VercelResponse) {
 
         if (room && room.playersProgress) {
           // Safe read-modify-write: never erases other keys written meanwhile.
-          await updatePlayersProgress(room.id, (progress) => {
+          await updatePlayersProgress(room.id, (progress, fresh) => {
+            if (!isInRoom(fresh, progress, player.id)) return false;
             const pProg = progress[player.id] || progress[String(player.id)] || {};
             pProg.spentPoints = (pProg.spentPoints || 0) + cost;
             progress[player.id] = pProg;

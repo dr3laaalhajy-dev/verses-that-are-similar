@@ -5,6 +5,7 @@
  *    question erases nothing, and nothing erases it
  *  - leaving and kicks at the same moment are both kept; a kicked player never comes back by themselves
  *  - presence (join's back door before): only who is in the room; a player who comes back is accepted
+ *  - answers and progress: only from who is in the room, away or not; a whole game still works
  *  - a finished room is not entered, whatever way it ended; "play again" and coming back still work
  *   node --import tsx --experimental-test-module-mocks --test tests/room-join-race.test.ts
  */
@@ -280,6 +281,104 @@ describe('presence', () => {
     await Promise.all([kick(2), presence(2, false), presence(2)]);
     assert.deepEqual(inside(), [1]);
   }));
+});
+
+describe('answers and progress', () => {
+  const sendProgress = (pid: number, extra: Row = {}) => call({ action: 'submit-progress', roomId: 'r', playerId: pid, progress: 50, ...extra });
+  const buy = (pid: number) => call({ action: 'purchase-powerup', roomId: 'r', playerId: pid, powerupType: 'freeze' });
+  const modes = ['SYNC', 'ASYNC'];
+  /** Refused, and the room is exactly as it was. */
+  const refused = async (send: () => any) => {
+    const before = JSON.stringify(room());
+    const r = await send();
+    assert.equal(r.statusCode, 403, JSON.stringify(r.body));
+    assert.equal(r.body.code, 'NOT_IN_ROOM');
+    assert.equal(JSON.stringify(room()), before);
+  };
+
+  for (const transitionMode of modes) {
+    it(`${transitionMode}: a stranger is refused and not added, and the game goes on for the others`, async () => {
+      seed([1, 2], { status: 'PLAYING', transitionMode });
+      await refused(() => answer(9));
+      await refused(() => sendProgress(9));
+      await refused(() => sendProgress(9, { isFinished: true, score: 99 }));
+      ok(await answer(1), await answer(2));
+      assert.deepEqual(inside(), [1, 2]);
+    });
+    it(`${transitionMode}: a kicked player whose screen is still open is refused`, async () => {
+      seed([1, 2, 3], { transitionMode });
+      ok(await kick(3), await start());
+      await refused(() => answer(3));
+      await refused(() => sendProgress(3, { isFinished: true }));
+      assert.deepEqual(inside(), [1, 2]);
+    });
+    it(`${transitionMode}: a player who was away or cut off answers as before, also after coming back`, async () => {
+      for (const back of [false, true]) {
+        seed([1, 2, 3], { status: 'PLAYING', transitionMode });
+        ok(await presence(2, false));
+        if (back) ok(await presence(2));
+        ok(await answer(2), await sendProgress(2));
+        assert.equal(progress()['2'].score, 1);
+        assert.equal(progress()['2'].isOnline, true);
+        assert.equal(progress()['2'].progress, 50);
+      }
+    });
+    it(`${transitionMode}: a player who enters during the game answers`, async () => {
+      seed([1, 2], { status: 'PLAYING', transitionMode });
+      ok(await join(3), await answer(3));
+      assert.equal(progress()['3'].score, 1);
+    });
+  }
+  it('an answer sent at the moment of the kick never brings the player back', () => many(async () => {
+    seed([1, 2, 3], { status: 'PLAYING' });
+    const [k, a] = await Promise.all([kick(3), answer(3)]);
+    ok(k);
+    assert.ok([200, 403].includes(a.statusCode));
+    assert.deepEqual(inside(), [1, 2]);
+  }));
+  it('the leader always belongs to the room', async () => {
+    seed([2], { status: 'PLAYING' });
+    ok(await answer(HOST));
+    assert.equal(progress()['1'].score, 1);
+  });
+  it('a finished room is not entered by a late progress', async () => {
+    seed([1, 2], { status: 'completed' });
+    await refused(() => sendProgress(9, { isFinished: true }));
+    ok(await sendProgress(2, { isFinished: true }));
+  });
+  it('a power-up bought with the number of a room the player is not in is not written in it', async () => {
+    seed([1, 2], { status: 'PLAYING' });
+    for (const p of db.rows('players')) p.points = 1000;
+    const r = await buy(9);
+    assert.equal(r.body.success, true, JSON.stringify(r.body));
+    assert.deepEqual(inside(), [1, 2]);
+    await buy(2);
+    assert.ok(progress()['2'].spentPoints > 0);
+  });
+});
+
+describe('a whole game', () => {
+  for (const transitionMode of ['SYNC', 'ASYNC']) {
+    it(`${transitionMode}: enter, start, leave the app and return, answer all, results, "play again"`, async () => {
+      seed([1], { transitionMode });
+      ok(...await Promise.all([join(2), join(3)]), await start());
+      for (const q of [0, 1]) {
+        ok(await presence(2, false), await presence(2));
+        const rs = await Promise.all([1, 2, 3].map((p) => call({ action: 'submit-answer', roomId: 'r', playerId: p, questionIndex: q, isCorrect: true })));
+        ok(...rs);
+        if (transitionMode === 'SYNC') {
+          assert.equal(progress().__roundState.phase, 'REVEAL');
+          ok(...await Promise.all([1, 2, 3].map((p) => call({ action: 'reveal-ready', roomId: 'r', playerId: p, questionIndex: q }))));
+        }
+      }
+      assert.equal(room().status, transitionMode === 'SYNC' ? 'completed' : 'FINISHED');
+      for (const p of ['1', '2', '3']) assert.equal(progress()[p].score, 2);
+      const again = await Promise.all([1, 2, 3].map((p) => call({ action: 'rematch', roomId: 'r', playerId: p })));
+      ok(...again);
+      assert.deepEqual(inside(again[0].body.nextRoomId), [1, 2, 3]);
+      assert.equal(room(again[0].body.nextRoomId).player1Id, HOST);
+    });
+  }
 });
 
 describe('who may enter', () => {
