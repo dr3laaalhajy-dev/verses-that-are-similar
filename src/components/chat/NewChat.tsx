@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Copy, Loader2, Search, X } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { chatStore } from '../../lib/chatStore';
@@ -21,6 +21,39 @@ export const NewChatIcon: React.FC<{ className?: string }> = ({ className = 'w-7
     {[16, 18, 20].map((x) => <circle key={x} cx={x} cy="16" r="0.9" className="fill-white dark:fill-obsidian-900" />)}
   </svg>
 );
+
+const TIP_SEEN = 'matin_chat_add_friend_tip';
+const tipSeen = () => { try { return localStorage.getItem(TIP_SEEN) === '1'; } catch { return false; } };
+
+/** Floats over the chats. Until it is pressed once on this device, a note over it says what it is for. */
+export const NewChatButton: React.FC = () => {
+  const [tip, setTip] = useState(() => !tipSeen());
+  const hideTip = () => {
+    setTip(false);
+    try { localStorage.setItem(TIP_SEEN, '1'); } catch { /* shown again next time */ }
+  };
+  return (
+    <div className="absolute z-10 left-4 bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] flex flex-col items-end gap-3">
+      {tip && (
+        <div data-new-chat-tip className="relative w-60 pr-3.5 pl-1 py-2 rounded-[14px] bg-[#064e3b] text-white shadow-lg flex items-start gap-1">
+          <p id="new-chat-tip" className="flex-1 py-1 text-xs leading-relaxed"><b className="block text-[13px]">أضف أصدقاءك من هنا</b>ابحث عن لاعب وأضفه، أو راسل صديقاً.</p>
+          <button type="button" onClick={hideTip} aria-label="إخفاء التلميح" className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white/80 hover:text-white cursor-pointer"><X className="w-4 h-4" aria-hidden="true" /></button>
+          <span aria-hidden="true" className="absolute -bottom-1.5 left-5 w-4 h-4 rotate-45 rounded-[3px] bg-[#064e3b]" />
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={() => { hideTip(); chatStore.openPanel('new'); }}
+        aria-label="محادثة جديدة أو إضافة صديق"
+        aria-describedby={tip ? 'new-chat-tip' : undefined}
+        title="محادثة جديدة أو إضافة صديق"
+        className="w-14 h-14 rounded-2xl bg-[#d1fae5] hover:brightness-95 dark:bg-[#0f3d33] shadow-[0_2px_6px_rgba(0,0,0,0.12),0_8px_20px_-4px_rgba(0,0,0,0.3)] flex items-center justify-center transition active:scale-95 cursor-pointer"
+      >
+        <NewChatIcon className="w-8 h-8" />
+      </button>
+    </div>
+  );
+};
 
 export const PlayerRow: React.FC<{ player: any; online?: boolean; onClick: () => void; children?: React.ReactNode }> = ({ player, online, onClick, children }) => (
   <li className="flex items-center gap-2 pl-3 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors">
@@ -86,7 +119,7 @@ export const NewChat: React.FC = () => {
 
   return (
     <>
-      <ScreenHeader title="محادثة جديدة" />
+      <ScreenHeader title="محادثة جديدة أو إضافة صديق" />
       <div className="shrink-0 p-3">
         <div className="relative flex items-center bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-[12px] focus-within:border-[#065f46] dark:focus-within:border-holyEmerald-400">
           <Search className="w-4 h-4 text-[#78716c] dark:text-regalGold-300/70 absolute right-3 pointer-events-none" aria-hidden="true" />
@@ -94,7 +127,7 @@ export const NewChat: React.FC = () => {
             type="text"
             value={searchQuery}
             onChange={(e) => void handleSearch(e.target.value)}
-            placeholder="ابحث عن لاعب بالاسم أو المعرّف"
+            placeholder="ابحث عن لاعب لتضيفه أو تراسله"
             aria-label="ابحث عن لاعب"
             className="w-full pr-9 pl-10 py-2.5 bg-transparent text-sm text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#a8a29e] focus:outline-none"
           />

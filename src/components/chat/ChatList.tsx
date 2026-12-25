@@ -108,7 +108,7 @@ export const ChatList: React.FC<{ state: ChatState }> = ({ state }) => {
       return <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل المحادثات"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>;
     }
     if (listStatus === 'error') return <EmptyChat title="تعذر تحميل المحادثات" hint={state.listError}><RetryButton onClick={() => chatStore.openList()} /></EmptyChat>;
-    return <EmptyChat title="لا توجد محادثات بعد" hint="اضغط الزر في الزاوية السفلية واختر صديقاً." />;
+    return <EmptyChat title="لا توجد محادثات بعد" hint="اضغط الزر في الزاوية السفلية لتضيف صديقاً أو تراسله." />;
   }
   return (
     <>
