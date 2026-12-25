@@ -79,7 +79,12 @@ class Query {
   update(p: any) { this.op = 'update'; this.payload = p; return this; }
   delete() { this.op = 'delete'; return this; }
   upsert(p: any, o: { onConflict: string }) { this.op = 'upsert'; this.payload = p; this.conflict = o.onConflict; return this; }
-  eq(c: string, v: any) { this.columns += ` ${c}`; return this.on((r) => String(valueAt(r, c)) === String(v)); }
+  eq(c: string, v: any) {
+    this.columns += ` ${c}`;
+    // jsonb is compared by what it holds, not by how it is written
+    const plain = (x: any) => JSON.stringify(Object.entries(x).sort());
+    return this.on((r) => { const x = valueAt(r, c); return x && typeof x === 'object' ? plain(x) === plain(JSON.parse(v)) : String(x) === String(v); });
+  }
   neq(c: string, v: any) { return this.on((r) => String(r[c]) !== String(v)); }
   is(c: string, v: any) { return this.on((r) => (valueAt(r, c) ?? null) === v); }
   ilike(c: string, v: any) { return this.on((r) => String(r[c] ?? '').toLowerCase() === String(v).toLowerCase()); }

@@ -1,7 +1,8 @@
 /**
  * The invitation link of a group, and the requests that come from it (SQL 44). See groups.ts.
- * Only while row 15 (groupInviteLinks) says so. A link lets in at once, unless the group asks for approval (its setting
- * join): then it makes a request that the leader or an admin answers. Who was removed always needs that answer.
+ * Only while row 15 (groupInviteLinks) says so. A link lets nobody in: it makes a request that the leader or an admin
+ * answers. group_link_use would let in at once in a group whose saved settings do not say join: approve, so that is
+ * written before it is called (approvalOnly), and no route can change it (groupRoles.ts).
  * The token is 24 random bytes. Saved: its SHA-256, to find it, and a copy sealed with the key of the server, so an
  * admin can see the link again. A link that is wrong, stopped, old or of a group that was deleted or stopped, and one
  * used by who was banned, refused or blocked: the same answer. The token is never logged; it travels in the body of a
@@ -59,17 +60,33 @@ export async function stopLink(me: number, input: any, res: VercelResponse) {
   return res.status(200).json({ success: true });
 }
 
-/** join false: what the link is for, before joining. true: in at once, or the request. */
+/**
+ * The group of this link asks for approval, from now on. Written only over the settings that were read, so a change made
+ * at the same moment is not lost. Throws when it could not be written: then the link is not used at all.
+ */
+async function approvalOnly(hash: string): Promise<void> {
+  const link = await must<any>(supabaseAdmin.from('group_links').select('group_id').eq('token_hash', hash).maybeSingle());
+  if (!link) return;
+  for (let i = 0; i < 5; i++) {
+    const group = await must<any>(supabaseAdmin.from('groups').select('settings').eq('id', link.group_id).maybeSingle());
+    if (!group || group.settings?.join === 'approve') return;
+    await must(supabaseAdmin.from('groups').update({ settings: { ...group.settings, join: 'approve' } })
+      .eq('id', link.group_id).eq('settings', JSON.stringify(group.settings)));
+  }
+  throw new Error('the group could not be made to ask for approval');
+}
+
+/** join false: what the link is for, before asking. true: the request. */
 export async function useLink(me: number, input: any, join: boolean, res: VercelResponse) {
   const token = typeof input?.token === 'string' ? input.token : '';
   // One that cannot be a token is a wrong link like any other, and is counted like one
   const hash = hashOf(TOKEN.test(token) ? token : `not a token ${me}`);
+  await approvalOnly(hash);
   const result = await callGroup('group_link_use', { p_player: me, p_hash: hash, p_join: join, p_limits: GROUP_LIMITS });
-  if (result?.status === 'joined') await signalGroup(Number(result.group_id));
   if (join && result?.status === 'requested') await notifyJoinRequest(hash, me);
-  if (result?.status === 'already_member' || result?.status === 'joined') return res.status(200).json({ status: 'member', groupId: Number(result.group_id) });
+  if (result?.status === 'already_member') return res.status(200).json({ status: 'member', groupId: Number(result.group_id) });
   if (result?.status === 'ok' || result?.status === 'requested') {
-    return res.status(200).json({ status: result.status === 'ok' ? 'open' : 'requested', group: result.group, ...(result.direct ? { direct: true } : {}) });
+    return res.status(200).json({ status: result.status === 'ok' ? 'open' : 'requested', group: result.group });
   }
   return refuse(res, result, { rate_limited: GROUP_MSG.linkTries });
 }

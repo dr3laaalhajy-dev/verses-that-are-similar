@@ -28,20 +28,19 @@ export async function updateGroup(me: number, input: any, res: VercelResponse) {
   return res.status(200).json({ success: true });
 }
 
-/** The settings a group can have, the first of each being the one of a group that never changed it. The same as in group_settings_set. */
-export const GROUP_SETTINGS = { write: ['all', 'admins'], add: ['admins', 'all'], slow: [0, 10, 30, 60], join: ['direct', 'approve'], edit: ['admins', 'leader'], link: ['admins', 'leader'] } as const;
+/** The settings a group can have, the first of each being the one of a group that never changed it. The same as in
+ * group_settings_set, without join: a link always asks for approval (groupLinks.ts), and nobody chooses otherwise. */
+export const GROUP_SETTINGS = { write: ['all', 'admins'], add: ['admins', 'all'], slow: [0, 10, 30, 60], edit: ['admins', 'leader'], link: ['admins', 'leader'] } as const;
 type SettingName = keyof typeof GROUP_SETTINGS;
 const NAMES = Object.keys(GROUP_SETTINGS) as SettingName[];
 const allowed = (name: SettingName, value: unknown) => (GROUP_SETTINGS[name] as readonly unknown[]).includes(value);
 export const settingsOf = (saved: any): Record<SettingName, string | number> =>
   Object.fromEntries(NAMES.map((name) => [name, allowed(name, saved?.[name]) ? saved[name] : GROUP_SETTINGS[name][0]])) as Record<SettingName, string | number>;
 
-/** join: how a link lets in, for who may have the link. */
-export async function saveGroupSettings(me: number, input: any, links: boolean, res: VercelResponse) {
+export async function saveGroupSettings(me: number, input: any, res: VercelResponse) {
   const groupId = positive(input?.groupId);
   const sent = NAMES.filter((name) => input?.[name] !== undefined);
-  if (!groupId || sent.length === 0 || sent.some((name) => !allowed(name, input[name]))) return bad(res);
-  if (sent.includes('join') && !links) return res.status(403).json({ code: 'GROUP_LINKS_OFF', error: GROUP_MSG.linksOff });
+  if (!groupId || sent.length === 0 || input.join !== undefined || sent.some((name) => !allowed(name, input[name]))) return bad(res);
   const result = await callGroup('group_settings_set', {
     p_group: groupId, p_actor: me, p_patch: Object.fromEntries(sent.map((name) => [name, input[name]])), p_limits: GROUP_LIMITS,
   });
