@@ -4,6 +4,7 @@ import { useApp } from '../../contexts/AppContext';
 import { chatStore, liveChannels, useChat } from '../../lib/chatStore';
 import { MatinChatLogo } from './MatinChatLogo';
 import { ChatList, EmptyChat } from './ChatList';
+import { AddFriend } from './AddFriend';
 import { NewChat, NewChatButton } from './NewChat';
 import { FriendRequests, RequestsButton } from './FriendRequests';
 import { ChatThread } from './ChatThread';
@@ -88,7 +89,7 @@ export const ChatWindow: React.FC = () => {
         )}
         <div className="relative flex flex-1 min-h-0">
           <div className={`${thread ? 'hidden md:flex' : 'flex'} relative w-full md:w-[320px] shrink-0 flex-col min-h-0 bg-white dark:bg-obsidian-900 md:border-l-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20`}>
-            {state.panel === 'new' ? <NewChat /> : state.panel === 'requests' ? <FriendRequests /> : (
+            {state.panel === 'new' ? <NewChat /> : state.panel === 'add' ? <AddFriend /> : state.panel === 'requests' ? <FriendRequests /> : (
               <>
                 <header className="shrink-0 h-[60px] pr-3.5 pl-14 md:pl-3.5 flex items-center gap-2.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
                   <MatinChatLogo />

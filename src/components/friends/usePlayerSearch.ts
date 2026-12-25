@@ -18,6 +18,8 @@ export function usePlayerSearch(currentPlayer: SearchingPlayer | null, onAnswere
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [sendingId, setSendingId] = useState<string | number | null>(null);
+  /** What became of each request sent from here, by player: PENDING_SENT, or ACCEPTED when they had asked first. */
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   // An answer to what was written before does not replace a newer one
   const asked = useRef(0);
 
@@ -64,6 +66,7 @@ export function usePlayerSearch(currentPlayer: SearchingPlayer | null, onAnswere
       });
       const data = await res.json();
       if (res.ok) {
+        setAnswers(prev => ({ ...prev, [target.id]: data.status || 'PENDING_SENT' }));
         // Optimistically update the button state
         setSearchResults(prev =>
           prev.map(p => p.id === target.id ? { ...p, status: data.status || 'PENDING_SENT' } : p)
@@ -79,5 +82,5 @@ export function usePlayerSearch(currentPlayer: SearchingPlayer | null, onAnswere
     }
   };
 
-  return { searchQuery, searchResults, isSearching, sendingId, handleSearch, handleSendRequest };
+  return { searchQuery, searchResults, isSearching, sendingId, answers, handleSearch, handleSendRequest };
 }
