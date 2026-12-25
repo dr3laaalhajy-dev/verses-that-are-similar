@@ -6,6 +6,7 @@ import { groupLinkIn } from '../../lib/groupStore';
 import { readAyahRef, type AyahRef } from '../../lib/chatAyah';
 import type { ChatTheme } from '../../lib/chatStore';
 import { AyahCard } from './AyahCard';
+import { RoomCard } from './RoomCard';
 import { CHAT_THEMES, verseTone } from './chatTheme';
 import { useLongPress, type MenuPoint } from './ChatMenu';
 import { useSwipeReply } from './useSwipeReply';
@@ -64,6 +65,13 @@ export interface MessageBubbleProps {
   ayah?: AyahRef;
   onAyah?: (ayah: AyahRef) => void;
   forwarded?: boolean;
+  /** A challenge card: its number, who sent it and when. */
+  card?: string;
+  cardHost?: string;
+  sentAt?: string;
+  onCard?: (cardId: string) => Promise<void>;
+  /** The player is in a room now. */
+  inRoom?: boolean;
   theme?: ChatTheme;
   /** Pulled to either side. undefined: it cannot be answered. */
   onReply?: (id: string) => void;
@@ -72,10 +80,13 @@ export interface MessageBubbleProps {
   onSender?: (id: string) => void;
 }
 
-export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, reactions, deletedByAdmin, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, onGroup, ayah, onAyah, forwarded, theme = 'mint', onReply, sender, onSender }) => {
+export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, reactions, deletedByAdmin, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, onGroup, ayah, onAyah, forwarded, card, cardHost = '', sentAt = '', onCard, inRoom, theme = 'mint', onReply, sender, onSender }) => {
   const verse = deleted ? null : readAyahRef(ayah);
-  /** White on the dark colour of the theme: mine, but for a verse, which has light colours of its own. */
-  const onDark = mine && !verse;
+  const roomCard = deleted ? undefined : card;
+  /** A verse and a challenge card have light colours of their own. */
+  const light = Boolean(verse || roomCard);
+  /** White on the dark colour of the theme: mine, but for those. */
+  const onDark = mine && !light;
   const code = deleted ? null : readChallenge(body);
   const invite = deleted || !onGroup ? null : groupLinkIn(body);
   const press = useLongPress((at) => onMenu(id, at));
@@ -115,11 +126,11 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
       {sender && (
         <button type="button" data-group-sender onClick={() => onSender?.(id)} className="mb-0.5 max-w-[84%] px-1 truncate text-[11px] leading-5 font-bold text-[#065f46] dark:text-holyEmerald-300 cursor-pointer"><bdi>{sender}</bdi></button>
       )}
-      <div className={`[transform:translateX(var(--pull,0px))] transition-transform duration-200 group-data-[pulling]:transition-none flex items-center gap-1 ${verse ? 'w-[420px] max-w-[92%] sm:max-w-[80%]' : 'max-w-[84%] sm:max-w-[74%]'} ${mine ? 'flex-row-reverse' : ''}`}>
+      <div className={`[transform:translateX(var(--pull,0px))] transition-transform duration-200 group-data-[pulling]:transition-none flex items-center gap-1 ${verse ? 'w-[420px] max-w-[92%] sm:max-w-[80%]' : roomCard ? 'w-[290px] max-w-[92%]' : 'max-w-[84%] sm:max-w-[74%]'} ${mine ? 'flex-row-reverse' : ''}`}>
         <div
           {...(choosing ? {} : press)}
-          className={`min-w-0 ${verse ? 'flex-1' : ''} px-3 py-2 rounded-[16px] shadow-xs transition-shadow duration-500 ${found ? 'ring-3 ring-regalGold-400' : ''} ${
-            verse
+          className={`min-w-0 ${light ? 'flex-1' : ''} px-3 py-2 rounded-[16px] shadow-xs transition-shadow duration-500 ${found ? 'ring-3 ring-regalGold-400' : ''} ${
+            light
               ? `border-[0.5px] ${verseTone(theme, mine)} ${joined ? '' : mine ? 'rounded-tl-[5px]' : 'rounded-tr-[5px]'} ${status === 'failed' ? 'opacity-85' : ''}`
               : mine
               ? `${CHAT_THEMES[theme].bubble} text-white ${joined ? '' : 'rounded-tl-[5px]'} ${status === 'failed' ? 'opacity-85' : ''}`
@@ -148,6 +159,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
             <p className="flex items-center gap-1.5 text-[13px] italic opacity-75"><Ban className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>{deletedByAdmin ? 'حذف أحد المشرفين هذه الرسالة' : 'حُذفت هذه الرسالة'}</span></p>
           ) : verse ? (
             <AyahCard ayah={verse} theme={theme} onOpen={choosing || !onAyah ? undefined : () => onAyah(verse)} />
+          ) : roomCard ? (
+            <RoomCard id={roomCard} host={cardHost} mine={mine} sentAt={sentAt} inRoom={inRoom} onJoin={choosing ? undefined : onCard} />
           ) : code ? (
             <div data-chat-challenge className="w-[210px] max-w-full py-1 flex flex-col items-center gap-2 text-center">
               <span className="w-11 h-11 rounded-full bg-regalGold-400 text-[#064e3b] flex items-center justify-center"><Swords className="w-6 h-6" aria-hidden="true" /></span>
@@ -167,8 +180,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
           )}
           <span className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] tabular-nums ${onDark ? 'text-white/70' : 'text-[#78716c] dark:text-regalGold-300/70'}`}>
             <span>{time}</span>
-            {status && (verse
-              // The icons are white, for a dark bubble. On the light one of a verse they take the colour of the time
+            {status && (light
+              // The icons are white, for a dark bubble. On a light one they take the colour of the time
               ? <span className={`inline-flex ${status === 'read' ? '[&_svg]:text-[#b45309] dark:[&_svg]:text-regalGold-400' : '[&_svg]:text-current'}`}><StatusIcon status={status} /></span>
               : <StatusIcon status={status} />)}
           </span>

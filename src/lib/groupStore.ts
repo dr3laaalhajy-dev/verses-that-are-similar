@@ -33,6 +33,8 @@ export interface GroupShape { name: string; icon: number; color: number }
 export interface GroupMessage {
   seq: number; kind: string; createdAt: string;
   senderId?: number; mine?: boolean; body?: string; deleted?: boolean; ayah?: AyahRef; forwarded?: boolean;
+  /** A challenge card (roomCards.ts). */
+  card?: string;
   /** For the leader and the admins: one of a player they blocked, without its text. */
   fromBlocked?: boolean;
   /** Deleted by the leader or an admin, not by who wrote it. */

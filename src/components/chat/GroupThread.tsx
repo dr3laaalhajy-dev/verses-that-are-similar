@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { ArrowRight, Ban, ChevronDown, Copy, Eye, Flag, Forward, Info, Loader2, Lock, Pin, PinOff, Reply, RotateCw, Trash2, UserPlus, X } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
-import { readChallenge, shortText } from '../../lib/chatChallenge';
+import { inRoom, joinByCard, readChallenge, shortText } from '../../lib/chatChallenge';
 import { copyTextToClipboard } from '../../lib/userPreferences';
 import { ayahToCopy, openAyah, readAyahRef, type AyahRef } from '../../lib/chatAyah';
 import { CHAT_DELETED_REPORT_MS, CHAT_DELETE_FOR_ALL_MS, chatStore, panelBefore, useChat, type ChatPanel, type ChatQuote, type OutgoingMessage } from '../../lib/chatStore';
@@ -34,7 +34,7 @@ const NEAR_TOP = 160;
 
 interface Item {
   id: string; seq: number | null; kind: string; createdAt: string; senderId?: number; mine: boolean; body: string;
-  status?: BubbleStatus; error?: string; deleted?: boolean; fromBlocked?: boolean; ayah?: AyahRef; forwarded?: boolean;
+  status?: BubbleStatus; error?: string; deleted?: boolean; fromBlocked?: boolean; ayah?: AyahRef; forwarded?: boolean; card?: string;
   deletedByAdmin?: boolean; replyTo?: ChatQuote; reaction?: number; reactions?: { n: number; count: number }[];
   event?: string; actorId?: number | null; targetId?: number | null;
 }
@@ -179,6 +179,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   const appRef = useRef(app);
   appRef.current = app;
   const showAyah = useCallback((ayah: AyahRef) => openAyah(appRef.current, ayah), []);
+  const pressCard = useCallback((cardId: string) => joinByCard(() => appRef.current, cardId), []);
   const openPlayer = useCallback((id: number | undefined) => {
     const player = id ? groupStore.getState().players[id] : undefined;
     if (player) appRef.current.handleOpenPlayerProfile(player);
@@ -221,8 +222,8 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   const menuItems = (item: Item): MenuItem[] => [
     ...(canAnswer && item.seq !== null && !item.deleted ? [{ label: 'رد', icon: <Reply className="w-4 h-4" aria-hidden="true" />, onSelect: () => answer(item.id) }] : []),
     ...(!item.deleted ? [{ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(item) }] : []),
-    // Also from a group where I may not write: it goes elsewhere. An invitation to a challenge is for one player
-    ...(canReact && item.seq !== null && !item.deleted && !readChallenge(item.body) ? [{ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) }] : []),
+    // Also from a group where I may not write: it goes elsewhere. An invitation to a challenge is for one player, and a card for where it was sent
+    ...(!item.card && canReact && item.seq !== null && !item.deleted && !readChallenge(item.body) ? [{ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) }] : []),
     ...(canReact && info?.role !== 'member' && item.seq !== null && !item.deleted ? [isPinned(item.seq)
       ? { label: 'إلغاء التثبيت', icon: <PinOff className="w-4 h-4" aria-hidden="true" />, onSelect: () => void tell(groupStore.pin(groupId, item.seq!, false)) }
       : { label: 'تثبيت للجميع', icon: <Pin className="w-4 h-4" aria-hidden="true" />, onSelect: () => void tell(groupStore.pin(groupId, item.seq!, true)) }] : []),
@@ -300,6 +301,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
                 /** The same for mine and for theirs. */
                 const more = {
                   onMenu: openMenu, deleted: item.deleted, deletedByAdmin: item.deletedByAdmin, onGroup: links ? groupStore.openLink : undefined, ayah: item.ayah, onAyah: showAyah, forwarded: item.forwarded,
+                  card: item.card, cardHost: item.mine ? 'أنت' : nameOf(players, item.senderId), sentAt: item.createdAt, onCard: pressCard, inRoom: inRoom(app),
                   reaction: item.reaction, reactions: item.reactions, found: found !== null && item.seq === found,
                   quoteSeq: quote?.seq, quoteName: quote && (quote.missing ? 'رد على رسالة' : quote.mine ? 'أنت' : nameOf(players, quote.senderId)),
                   quoteText: quote && (quote.missing ? 'الرسالة غير متاحة' : shortText(quote.body)), onQuote: goTo,

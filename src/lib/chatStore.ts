@@ -44,6 +44,8 @@ export interface ChatMessage { seq: number; mine: boolean; body: string; created
   /** A verse. `body` says the same in words. */
   ayah?: AyahRef;
   forwarded?: boolean;
+  /** A challenge card: its number (roomCards.ts). `body` says it in words. */
+  card?: string;
 }
 /** The answered message as it is now. missing: deleted, or not mine to see. */
 export interface ChatQuote { seq: number; mine: boolean; body: string; missing?: boolean; /** In a group. */ senderId?: number }
@@ -361,6 +363,13 @@ export function createChatStore(deps: ChatDeps = browser) {
       if (before === epoch) return answer;
     }
     return null;
+  }
+
+  /** The requests of the challenge cards (roomCards.ts). One that was sent is a message: the lists are read again. */
+  async function askCard(action: 'card-send' | 'card-press' | 'card-state', input: Record<string, any>, method: 'GET' | 'POST' = 'POST'): Promise<Answer> {
+    const answer = await ask(action, input, method);
+    if (action === 'card-send' && answer.ok) { epoch += 1; void refreshList(); }
+    return answer;
   }
 
   /** True when the server answered with the list. */
@@ -836,7 +845,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
     ride: (r: ListRider | null) => { rider = r; },
     allow, start, poll, changed, setLive, setOnline, openList, openScreen, openThread, openMessage, targetReached, openFromLink, openPanel, closeThread, close,
-    send, sendAyah, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, searchAll, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
+    askCard, send, sendAyah, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, searchAll, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
   };
 }
 

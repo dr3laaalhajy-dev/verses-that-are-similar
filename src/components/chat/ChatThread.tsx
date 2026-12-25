@@ -3,7 +3,7 @@ import { ArrowRight, Ban, Bell, BellOff, CheckCheck, ChevronDown, CircleCheck, C
 import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { copyTextToClipboard, shouldBroadcastPresence } from '../../lib/userPreferences';
-import { readChallenge, joinChallenge, shortText, startChallenge } from '../../lib/chatChallenge';
+import { inRoom, joinByCard, readChallenge, joinChallenge, shortText, startChallenge } from '../../lib/chatChallenge';
 import { ayahToCopy, openAyah, readAyahRef, type AyahRef } from '../../lib/chatAyah';
 import { CHAT_DELETE_FOR_ALL_MS, CHAT_DELETED_REPORT_MS, chatStore, isMuted, messageStatus, useChat, type ChatMessage, type ChatQuote, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
 import { groupStore, useGroups } from '../../lib/groupStore';
@@ -263,6 +263,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const appRef = useRef(app);
   appRef.current = app;
   const join = useCallback((code: string) => joinChallenge(appRef.current, code), []);
+  const pressCard = useCallback((cardId: string) => joinByCard(() => appRef.current, cardId), []);
   const showAyah = useCallback((ayah: AyahRef) => openAyah(appRef.current, ayah), []);
 
   const menuItems = (item: Item | null): MenuItem[] => {
@@ -288,8 +289,8 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     const list: MenuItem[] = [];
     if (extras && !readOnly && item.seq !== null && !item.deleted) list.push({ label: 'رد', icon: <Reply className="w-4 h-4" aria-hidden="true" />, onSelect: () => setReply({ seq: item.seq!, mine: item.mine, body: item.body }) });
     if (!item.deleted) list.push({ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(textToCopy(item)) });
-    // Also from a conversation that can only be read: it goes to other friends. An invitation is for one player
-    if (item.seq !== null && !item.deleted && !readChallenge(item.body)) list.push({ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) });
+    // Also from a conversation that can only be read: it goes to other friends. An invitation is for one player, and a card for where it was sent
+    if (!item.card && item.seq !== null && !item.deleted && !readChallenge(item.body)) list.push({ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) });
     if (item.seq !== null) list.push({ label: 'تحديد', icon: select, onSelect: () => setChosen(new Set([item.seq!])) });
     if (item.status === 'failed') list.push({ label: 'إعادة المحاولة', icon: <RotateCw className="w-4 h-4" aria-hidden="true" />, onSelect: () => retry(item.id) });
     if (item.seq !== null && !item.mine && (!item.deleted || Date.now() - Date.parse(item.createdAt) < CHAT_DELETED_REPORT_MS)) {
@@ -395,6 +396,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
                       quoteText={item.replyTo && (item.replyTo.missing ? 'الرسالة غير متاحة' : shortText(item.replyTo.body))}
                       onQuote={goTo} found={found !== null && item.seq === found} onJoin={canChallenge ? join : undefined} onGroup={links ? groupStore.openLink : undefined}
                       ayah={item.ayah} onAyah={showAyah} forwarded={item.forwarded} theme={theme}
+                      card={item.card} cardHost={item.mine ? 'أنت' : player.name} sentAt={item.createdAt} onCard={pressCard} inRoom={inRoom(app)}
                       onReply={extras && !readOnly && item.seq !== null ? answer : undefined}
                     />
                   </React.Fragment>

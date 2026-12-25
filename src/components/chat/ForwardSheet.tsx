@@ -16,7 +16,7 @@ import { membersLabel } from './groupFormat';
 export const forwardable = (friends: ChatPlayer[], blocked: BlockedPlayer[], chatBlockedIds: number[]): ChatPlayer[] =>
   withoutBlocked(friends, blocked).filter((f) => !chatBlockedIds.includes(Number(f.id)));
 
-async function readFriends(viewerId: string): Promise<ChatPlayer[] | null> {
+export async function readFriends(viewerId: string): Promise<ChatPlayer[] | null> {
   try {
     const res = await fetch(`/api/friends?action=list&viewerId=${encodeURIComponent(viewerId)}`);
     const data = res.ok ? await res.json() : null;

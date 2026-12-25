@@ -3,9 +3,11 @@
  * fixed form, so a friend who is away finds it when they come back. The room itself is asked first
  * (send-invite of api/1v1.ts, like the waiting page): a refusal there and nothing is written.
  * The bubble shows it as a card with a button to join.
+ * The card sent from the waiting room is another one, for friends and groups (roomCards.ts): `joinByCard`.
  */
 import { toast } from '../contexts/AppContext';
 import { chatStore, type ChatPlayer } from './chatStore';
+import { roomCards } from './roomCards';
 
 const INTRO = 'أدعوك إلى تحدٍّ جماعي في متين';
 const FORM = new RegExp(`^${INTRO}\\nرمز الغرفة: ([A-Za-z0-9]{4,12})$`);
@@ -66,4 +68,17 @@ export function joinChallenge(app: any, code: string): void {
   if (inRoom(app)) { toast.error('اخرج من غرفتك الحالية أولاً'); return; }
   leaveChat(app);
   void app.handleJoinV1(code, undefined, { byCode: true, viaInvite: true });
+}
+
+/** A card pressed: the server says which room, then the app enters it as always. getApp: the app may change while the server is asked. */
+export async function joinByCard(getApp: () => any, cardId: string): Promise<void> {
+  const busy = () => { if (!inRoom(getApp())) return false; toast.error('اخرج من غرفتك الحالية أولاً'); return true; };
+  if (busy()) return;
+  const pressed = await roomCards.press(cardId);
+  if (!pressed) return;
+  if ('error' in pressed) { toast.error(pressed.error); return; }
+  if (busy()) return;
+  const app = getApp();
+  leaveChat(app);
+  void app.handleJoinV1(pressed.roomId, undefined, { viaInvite: true });
 }
