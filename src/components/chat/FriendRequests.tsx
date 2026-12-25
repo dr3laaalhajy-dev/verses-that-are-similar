@@ -60,7 +60,7 @@ export const FriendRequests: React.FC = () => {
     <>
       <ScreenHeader title="طلبات الصداقة" />
       {shown.length > 0 ? (
-        <ul className={`custom-scrollbar flex-1 min-h-0 overflow-y-auto pb-[env(safe-area-inset-bottom,0px)] ${ROWS}`}>
+        <ul className={`custom-scrollbar flex-1 min-h-0 overflow-y-auto ${ROWS}`}>
           {shown.map((r) => (
             <PlayerRow key={r.id} player={r} onClick={() => app.handleOpenPlayerProfile(r)}>
               {answers[r.id] === 'ACCEPT' ? (
@@ -94,6 +94,12 @@ export const FriendRequests: React.FC = () => {
       ) : (
         <EmptyChat title="لا توجد طلبات صداقة" hint="حين يرسل لك لاعب طلباً تجده هنا." />
       )}
+      <div className="shrink-0 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+        <button type="button" onClick={() => chatStore.openPanel('add')} className="w-full min-h-12 rounded-[14px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer">
+          <UserPlus className="w-5 h-5" aria-hidden="true" />
+          <span>إضافة صديق</span>
+        </button>
+      </div>
     </>
   );
 };
