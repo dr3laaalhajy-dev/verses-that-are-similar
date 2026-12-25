@@ -2,10 +2,12 @@ import React, { memo } from 'react';
 import { AlertCircle, Ban, Check, CheckCheck, Clock, Forward, MoreVertical, Reply, RotateCw, Swords, Users } from 'lucide-react';
 import type { MessageStatus } from '../../lib/chatStore';
 import { readChallenge } from '../../lib/chatChallenge';
-import { groupLinkIn } from '../../lib/groupStore';
+import { groupLinkIn, type PollResult } from '../../lib/groupStore';
 import { readAyahRef, type AyahRef } from '../../lib/chatAyah';
+import type { PollText } from '../../../api/_lib/chatContent';
 import type { ChatTheme } from '../../lib/chatStore';
 import { AyahCard } from './AyahCard';
+import { PollCard } from './PollCard';
 import { RoomCard } from './RoomCard';
 import { CHAT_THEMES, verseTone } from './chatTheme';
 import { useLongPress, type MenuPoint } from './ChatMenu';
@@ -72,6 +74,12 @@ export interface MessageBubbleProps {
   onCard?: (cardId: string) => Promise<void>;
   /** The player is in a room now. */
   inRoom?: boolean;
+  /** A poll of a group: its words, and how it stands. */
+  poll?: PollText;
+  pollResult?: PollResult;
+  /** undefined: this player may not. */
+  onVote?: (id: string, choices: number[]) => Promise<boolean>;
+  onClosePoll?: (id: string) => Promise<void>;
   theme?: ChatTheme;
   /** Pulled to either side. undefined: it cannot be answered. */
   onReply?: (id: string) => void;
@@ -80,11 +88,12 @@ export interface MessageBubbleProps {
   onSender?: (id: string) => void;
 }
 
-export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, reactions, deletedByAdmin, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, onGroup, ayah, onAyah, forwarded, card, cardHost = '', sentAt = '', onCard, inRoom, theme = 'mint', onReply, sender, onSender }) => {
+export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, reactions, deletedByAdmin, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, onGroup, ayah, onAyah, forwarded, card, cardHost = '', sentAt = '', onCard, inRoom, poll, pollResult, onVote, onClosePoll, theme = 'mint', onReply, sender, onSender }) => {
   const verse = deleted ? null : readAyahRef(ayah);
   const roomCard = deleted ? undefined : card;
-  /** A verse and a challenge card have light colours of their own. */
-  const light = Boolean(verse || roomCard);
+  const ballot = deleted ? undefined : poll;
+  /** A verse, a challenge card and a poll have light colours of their own. */
+  const light = Boolean(verse || roomCard || ballot);
   /** White on the dark colour of the theme: mine, but for those. */
   const onDark = mine && !light;
   const code = deleted ? null : readChallenge(body);
@@ -126,7 +135,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
       {sender && (
         <button type="button" data-group-sender onClick={() => onSender?.(id)} className="mb-0.5 max-w-[84%] px-1 truncate text-[11px] leading-5 font-bold text-[#065f46] dark:text-holyEmerald-300 cursor-pointer"><bdi>{sender}</bdi></button>
       )}
-      <div className={`[transform:translateX(var(--pull,0px))] transition-transform duration-200 group-data-[pulling]:transition-none flex items-center gap-1 ${verse ? 'w-[420px] max-w-[92%] sm:max-w-[80%]' : roomCard ? 'w-[290px] max-w-[92%]' : 'max-w-[84%] sm:max-w-[74%]'} ${mine ? 'flex-row-reverse' : ''}`}>
+      <div className={`[transform:translateX(var(--pull,0px))] transition-transform duration-200 group-data-[pulling]:transition-none flex items-center gap-1 ${verse ? 'w-[420px] max-w-[92%] sm:max-w-[80%]' : roomCard ? 'w-[290px] max-w-[92%]' : ballot ? 'w-[330px] max-w-[92%]' : 'max-w-[84%] sm:max-w-[74%]'} ${mine ? 'flex-row-reverse' : ''}`}>
         <div
           {...(choosing ? {} : press)}
           className={`min-w-0 ${light ? 'flex-1' : ''} px-3 py-2 rounded-[16px] shadow-xs transition-shadow duration-500 ${found ? 'ring-3 ring-regalGold-400' : ''} ${
@@ -161,6 +170,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
             <AyahCard ayah={verse} theme={theme} onOpen={choosing || !onAyah ? undefined : () => onAyah(verse)} />
           ) : roomCard ? (
             <RoomCard id={roomCard} host={cardHost} mine={mine} sentAt={sentAt} inRoom={inRoom} onJoin={choosing ? undefined : onCard} />
+          ) : ballot ? (
+            <PollCard id={id} poll={ballot} result={pollResult} onVote={choosing ? undefined : onVote} onClose={choosing ? undefined : onClosePoll} />
           ) : code ? (
             <div data-chat-challenge className="w-[210px] max-w-full py-1 flex flex-col items-center gap-2 text-center">
               <span className="w-11 h-11 rounded-full bg-regalGold-400 text-[#064e3b] flex items-center justify-center"><Swords className="w-6 h-6" aria-hidden="true" /></span>

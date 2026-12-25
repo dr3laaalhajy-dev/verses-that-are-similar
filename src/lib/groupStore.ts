@@ -9,6 +9,8 @@
  *   in the background.
  * - Only the open group has a channel (a signal reaches every member). Its name changes when somebody leaves:
  *   the last signal comes on the old one, and the answer brings the new one.
+ * - How the open polls stand comes with each answer of the open group, also for those above its newest page: a vote
+ *   makes the same empty signal as a message.
  * - The invitation links have a switch of their own (groupLinks), and it comes the same way.
  * - Who is not in the group any more gets a 404: the group closes here, with its outbox and its draft.
  */
@@ -19,13 +21,16 @@ import {
   CHAT_BODY_MAX, CHAT_TEXT, LIST_POLL_MS, THREAD_POLL_MS, browser, chatErrorText, chatStore, keptMessages, mergeNewestPage, newClientId, noneForwarded, readForwarded,
   type ChatDeps, type ChatPlayer, type ChatQuote, type ChatState, type ForwardTarget, type Forwarded, type MuteFor, type OutgoingMessage,
 } from './chatStore';
-import { CHAT_FORWARD_MAX, ayahLabel, readAyahRef, type AyahRef } from '../../api/_lib/chatContent';
+import { CHAT_FORWARD_MAX, ayahLabel, readAyahRef, type AyahRef, type PollDuration, type PollText } from '../../api/_lib/chatContent';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 /** However many signals come, one group is not asked for more often. */
 export const GROUP_SIGNAL_GAP_MS = 2000;
 /** The members do not all ask in the same moment. */
 export const GROUP_SIGNAL_SPREAD_MS = 1000;
+
+/** Older open polls asked about with each refresh. The server takes as many. */
+const OPEN_POLLS_ASKED = 20;
 
 export type GroupRole = 'leader' | 'admin' | 'member';
 export type WhoCanAdd = 'ask' | 'friends' | 'anyone' | 'nobody';
@@ -35,6 +40,8 @@ export interface GroupMessage {
   senderId?: number; mine?: boolean; body?: string; deleted?: boolean; ayah?: AyahRef; forwarded?: boolean;
   /** A challenge card (roomCards.ts). */
   card?: string;
+  /** The words of a poll. How it stands is in GroupThreadState.polls. */
+  poll?: PollText;
   /** For the leader and the admins: one of a player they blocked, without its text. */
   fromBlocked?: boolean;
   /** Deleted by the leader or an admin, not by who wrote it. */
@@ -60,6 +67,8 @@ export interface GroupInfo extends GroupShape {
   canEdit: boolean;
   /** The link and the requests: not there while their switch is off. */
   canLink?: boolean; requests?: number;
+  /** The leader and the admins, from a server that has polls. */
+  canPoll?: boolean;
   /** For the leader and the admins. */
   settings?: GroupSettings;
 }
@@ -73,6 +82,9 @@ export type ReportAbout = { kind: 'message'; seq: number } | { kind: 'member'; p
 /** A group the player left, was removed from, or that was deleted, less than 72 hours ago: it can be reported until then. */
 export interface PastGroup extends GroupShape { groupId: number; how: 'left' | 'removed' | 'deleted'; until: string }
 export interface PastGroupPage extends PastGroup { messages: { seq: number; senderId: number; createdAt: string; body: string; deleted?: boolean }[]; players: Record<number, ChatPlayer> }
+/** How a poll stands: numbers only, and my own choices (from 1). */
+export interface PollResult { seq: number; multiple: boolean; closesAt: string | null; closed: boolean; voters: number; counts: number[]; mine: number[] }
+export interface NewPoll extends PollText { clientId: string; multiple: boolean; duration: PollDuration }
 export interface GroupThreadState {
   groupId: number;
   /** gone: deleted, or not a member any more. */
@@ -88,6 +100,8 @@ export interface GroupThreadState {
   warned: boolean;
   /** For everyone, the newest first. */
   pinned: GroupMessage[];
+  /** By the number of the message. Not there: the server did not say. */
+  polls?: Record<number, PollResult>;
   /** The server has answers, reactions, pins and deletions (SQL 46). */
   extras: boolean;
 }
@@ -361,6 +375,20 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     (m.replyTo && !m.replyTo.missing && isGone(m.replyTo.seq) ? { ...m, replyTo: { seq: m.replyTo.seq, mine: false, body: '', missing: true } } : m);
   const shown = (id: number, messages: GroupMessage[]) => messages.map((m) => (m.fromBlocked && revealed.get(id)?.get(m.seq)) || m);
 
+  /** One that did not change keeps its object: its bubble is not drawn again. */
+  function putPolls(id: number, polls: PollResult[] | undefined) {
+    if (!polls?.length) return;
+    const old = state.threads[id]?.polls ?? {};
+    const news = polls.filter((p) => JSON.stringify(p) !== JSON.stringify(old[p.seq]));
+    if (news.length) setThread(id, { polls: { ...old, ...Object.fromEntries(news.map((p) => [p.seq, p])) } });
+  }
+  /** Loaded and still open: asked about again, wherever they are in the conversation. */
+  function openPolls(id: number): Record<string, string> {
+    const thread = state.threads[id];
+    const seqs = (thread?.messages ?? []).filter((m) => m.poll && !thread!.polls?.[m.seq]?.closed).map((m) => m.seq).slice(-OPEN_POLLS_ASKED);
+    return seqs.length ? { polls: seqs.join(',') } : {};
+  }
+
   function refreshThread(id: number): Promise<void> {
     const running = refreshing.get(id);
     if (running) return running;
@@ -369,7 +397,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       const answer = await fresh(() => {
         const inFront = state.openId === id && deps.isActive();
         if (inFront) shownOpen = id;
-        return ask('group-messages', { groupId: String(id), ...(inFront ? { open: '1' } : {}) }, 'GET');
+        return ask('group-messages', { groupId: String(id), ...(inFront ? { open: '1' } : {}), ...openPolls(id) }, 'GET');
       });
       const thread = state.threads[id];
       // While a message is on its way the page may already hold it: it would be shown twice
@@ -393,6 +421,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
         status: 'ready', error: undefined, myReadSeq: page.myReadSeq, channel: page.channel || null,
         newFrom: thread.newFrom ?? (page.messages.find((m: GroupMessage) => m.kind !== 'system' && !m.mine && m.seq > page.myReadSeq)?.seq ?? 0),
       });
+      putPolls(id, page.polls);
       putInList(id);
       if (news || !thread.info) void refreshInfo(id);
     })().finally(() => { if (refreshing.get(id) === work) refreshing.delete(id); });
@@ -476,6 +505,10 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   }
 
   // --- sending ------------------------------------------------------------
+  function putSent(id: number, message: GroupMessage, warning: unknown) {
+    const thread = state.threads[id];
+    if (thread) setThread(id, { warned: Boolean(warning), messages: [...thread.messages.filter((m) => m.seq !== message.seq), message].sort((a, b) => a.seq - b.seq) });
+  }
   /** One message at a time to each group, so they arrive in the order they were written. */
   function pump(id: number): Promise<void> {
     const running = pumping.get(id);
@@ -496,13 +529,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
           continue;
         }
         epoch += 1;
-        const { message, warning } = answer.body;
-        const thread = state.threads[id];
-        if (thread) {
-          setThread(id, {
-            warned: Boolean(warning), messages: [...thread.messages.filter((m) => m.seq !== message.seq), message].sort((a, b) => a.seq - b.seq),
-          });
-        }
+        putSent(id, answer.body.message, answer.body.warning);
         setOutbox(id, (state.outbox[id] ?? []).filter((m) => m.clientId !== next.clientId));
         putInList(id);
       }
@@ -564,6 +591,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       if (!answer.ok || now.messages[0]?.seq !== before) { setThread(id, { loadingOlder: false }); return; }
       set({ players: { ...state.players, ...answer.body.players } });
       setThread(id, { loadingOlder: false, messages: [...shown(id, answer.body.messages), ...now.messages], hasMore: answer.body.hasMore });
+      putPolls(id, answer.body.polls);
     })().finally(() => { if (olderWork.get(id) === work) olderWork.delete(id); });
     olderWork.set(id, work);
     return work;
@@ -605,15 +633,17 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     revealed.set(id, (revealed.get(id) ?? new Map()).set(seq, message));
     set({ players: { ...state.players, ...answer.body.players } });
     setThread(id, { messages: shown(id, state.threads[id].messages) });
+    putPolls(id, answer.body.polls);
     return null;
   }
 
   // --- one message. Each answers null, or what to tell the player --------------
-  async function act(id: number, action: string, input: Record<string, any>): Promise<string | null> {
+  async function act(id: number, action: string, input: Record<string, any>, done?: (body: any) => void): Promise<string | null> {
+    const asker = playerId;
     epoch += 1;
     const answer = await ask(action, { groupId: id, ...input });
     epoch += 1;
-    if (answer.ok) return null;
+    if (answer.ok) { if (asker === playerId) done?.(answer.body); return null; }
     if (answer.code === 'GROUP_NOT_FOUND') lose(id);
     // My role, the suspension, or the message itself is not what this screen still shows
     else if (answer.status === 403) void refreshInfo(id);
@@ -657,6 +687,11 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     void refreshList();
     return null;
   }
+  /** All my choices now, not what was added. []: takes the vote back. */
+  const vote = (id: number, seq: number, choices: number[]) => act(id, 'group-vote', { seq, choices }, (body) => putPolls(id, body.polls));
+  const closePoll = (id: number, seq: number) => act(id, 'group-poll-close', { seq }, (body) => putPolls(id, body.polls));
+  /** The same clientId when it is tried again: one poll, not two. */
+  const createPoll = (id: number, poll: NewPoll) => act(id, 'group-poll-create', poll, ({ message, polls, warning }) => { putSent(id, message, warning); putPolls(id, polls); putInList(id); });
   /** A copy of a message of this group, to friends and to groups. The server reads the message itself. */
   async function forward(id: number, seq: number, to: ForwardTarget[]): Promise<Forwarded> {
     if (to.length === 0 || to.length > CHAT_FORWARD_MAX) return noneForwarded(to, CHAT_TEXT.failed);
@@ -872,7 +907,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
     start, poll, changed, setLive, setOnline, refreshList, refreshInfo, open, close, send, sendAyah, retry, discard, loadOlder, loadUntil, markRead, reveal,
-    react, pin, deleteForMe, deleteForAll, forward,
+    vote, closePoll, createPoll, react, pin, deleteForMe, deleteForAll, forward,
     create, setPrefs, leave, transfer, invite, loadInvites, answerInvite, setWhoCanAdd, setNotify, closeWarning, getDraft, setDraft,
     update, saveSettings, setRole, muteMember, remove, unban, destroy, loadLink, newLink, stopLink, loadRequests, answerRequest, loadBanned,
     report, loadPast, loadPastGroup, blocksChanged,

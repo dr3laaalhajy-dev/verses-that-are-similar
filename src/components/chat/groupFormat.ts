@@ -17,6 +17,13 @@ export function membersLabel(n: number): string {
   return n <= 10 ? `${n} أعضاء` : `${n} عضواً`;
 }
 
+export function votersLabel(n: number): string {
+  if (n === 0) return 'لم يصوّت أحد بعد';
+  if (n === 1) return 'صوّت لاعب واحد';
+  if (n === 2) return 'صوّت لاعبان';
+  return n <= 10 ? `صوّت ${n} لاعبين` : `صوّت ${n} لاعباً`;
+}
+
 /** The name of today. Who deleted their account is not in the list of players. */
 export const nameOf = (players: Record<number, ChatPlayer>, id: number | null | undefined): string =>
   (id && players[id]?.name) || 'لاعب محذوف';

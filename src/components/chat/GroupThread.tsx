@@ -12,6 +12,8 @@ import { PlayerAvatar } from '../common/PlayerAvatar';
 import { BlockSheet } from '../profile/PlayerSafetySheets';
 import { ChatMenu, type MenuItem, type MenuPoint } from './ChatMenu';
 import { EmptyChat, RetryButton } from './ChatList';
+import type { PollText } from '../../../api/_lib/chatContent';
+import { PollSheet } from './PollSheet';
 import { AyahPicker } from './AyahPicker';
 import { Composer } from './Composer';
 import { ForwardSheet } from './ForwardSheet';
@@ -34,7 +36,7 @@ const NEAR_TOP = 160;
 
 interface Item {
   id: string; seq: number | null; kind: string; createdAt: string; senderId?: number; mine: boolean; body: string;
-  status?: BubbleStatus; error?: string; deleted?: boolean; fromBlocked?: boolean; ayah?: AyahRef; forwarded?: boolean; card?: string;
+  status?: BubbleStatus; error?: string; deleted?: boolean; fromBlocked?: boolean; ayah?: AyahRef; forwarded?: boolean; card?: string; poll?: PollText;
   deletedByAdmin?: boolean; replyTo?: ChatQuote; reaction?: number; reactions?: { n: number; count: number }[];
   event?: string; actorId?: number | null; targetId?: number | null;
 }
@@ -69,13 +71,14 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   const app = useApp();
   const { panel, blockedIds } = useChat();
   const { groups, players, links } = useGroups();
-  const { groupId, messages, hasMore, loadingOlder, info, extras, pinned } = thread;
+  const { groupId, messages, hasMore, loadingOlder, info, extras, pinned, polls } = thread;
   const me = Number(app.playerId);
   const group = groups.find((g) => g.groupId === groupId);
   const shape = info ?? group;
   const [menu, setMenu] = useState<{ item: Item; at: MenuPoint } | null>(null);
   const [muting, setMuting] = useState(false);
   const [reply, setReply] = useState<ChatQuote | null>(null);
+  const [makingPoll, setMakingPoll] = useState(false);
   const [choosingAyah, setChoosingAyah] = useState(false);
   /** The message being forwarded. */
   const [forwarding, setForwarding] = useState<{ seq: number; body: string } | null>(null);
@@ -205,8 +208,21 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
     const sure = await appConfirm(`تُحذف ${whose} من عند كل الأعضاء، ويظهر مكانها أنها حُذفت.`, { title: 'حذف عند الجميع', tone: 'danger', confirmLabel: 'حذف عند الجميع', cancelLabel: 'إلغاء' });
     if (sure) await tell(groupStore.deleteForAll(groupId, item.seq!));
   };
+  const vote = useCallback(async (id: string, choices: number[]) => {
+    const error = await groupStore.vote(groupId, Number(id), choices);
+    if (error) toast.error(error);
+    return !error;
+  }, [groupId]);
+  const closePoll = useCallback(async (id: string) => {
+    const sure = await appConfirm('يتوقف التصويت وتبقى النتيجة ظاهرة للأعضاء. لا يمكن فتحه من جديد.', { title: 'إغلاق الاستطلاع', confirmLabel: 'إغلاق', cancelLabel: 'إلغاء' });
+    if (!sure) return;
+    const error = await groupStore.closePoll(groupId, Number(id));
+    if (error) toast.error(error);
+  }, [groupId]);
   const canAnswer = extras && info?.canWrite === true;
   const canReact = extras && info !== null && !info.suspended;
+  /** Also who is muted, and where only the admins write. */
+  const canVote = info !== null && !info.suspended;
   const isBlocked = (id: number | undefined) => (app.blockedPlayers || []).some((b: BlockedPlayer) => b.id === id);
   const onBlockChanged = (id: number, blocked: boolean) => {
     const player = players[id];
@@ -222,8 +238,8 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   const menuItems = (item: Item): MenuItem[] => [
     ...(canAnswer && item.seq !== null && !item.deleted ? [{ label: 'رد', icon: <Reply className="w-4 h-4" aria-hidden="true" />, onSelect: () => answer(item.id) }] : []),
     ...(!item.deleted ? [{ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(item) }] : []),
-    // Also from a group where I may not write: it goes elsewhere. An invitation to a challenge is for one player, and a card for where it was sent
-    ...(!item.card && canReact && item.seq !== null && !item.deleted && !readChallenge(item.body) ? [{ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) }] : []),
+    // Also from a group where I may not write: it goes elsewhere. An invitation to a challenge is for one player, and a card or a poll for where it was sent
+    ...(!item.card && canReact && !item.poll && item.seq !== null && !item.deleted && !readChallenge(item.body) ? [{ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) }] : []),
     ...(canReact && info?.role !== 'member' && item.seq !== null && !item.deleted ? [isPinned(item.seq)
       ? { label: 'إلغاء التثبيت', icon: <PinOff className="w-4 h-4" aria-hidden="true" />, onSelect: () => void tell(groupStore.pin(groupId, item.seq!, false)) }
       : { label: 'تثبيت للجميع', icon: <Pin className="w-4 h-4" aria-hidden="true" />, onSelect: () => void tell(groupStore.pin(groupId, item.seq!, true)) }] : []),
@@ -302,6 +318,8 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
                 const more = {
                   onMenu: openMenu, deleted: item.deleted, deletedByAdmin: item.deletedByAdmin, onGroup: links ? groupStore.openLink : undefined, ayah: item.ayah, onAyah: showAyah, forwarded: item.forwarded,
                   card: item.card, cardHost: item.mine ? 'أنت' : nameOf(players, item.senderId), sentAt: item.createdAt, onCard: pressCard, inRoom: inRoom(app),
+                  poll: item.poll, pollResult: item.poll && item.seq !== null ? polls?.[item.seq] : undefined, onVote: item.poll && canVote ? vote : undefined,
+                  onClosePoll: item.poll && canVote && (item.mine || info?.role !== 'member') ? closePoll : undefined,
                   reaction: item.reaction, reactions: item.reactions, found: found !== null && item.seq === found,
                   quoteSeq: quote?.seq, quoteName: quote && (quote.missing ? 'رد على رسالة' : quote.mine ? 'أنت' : nameOf(players, quote.senderId)),
                   quoteText: quote && (quote.missing ? 'الرسالة غير متاحة' : shortText(quote.body)), onQuote: goTo,
@@ -372,7 +390,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
       )}
       {readOnly ? (
         <p role="status" data-group-read-only className="shrink-0 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-xs font-bold text-[#78716c] dark:text-regalGold-300/75">{readOnly}</p>
-      ) : <Composer friendId={groupId} name={shape.name} store={groupStore} onSent={() => { setReply(null); toEnd(); }} reply={reply} replyName={nameOf(players, reply?.senderId)} onCancelReply={() => setReply(null)} onAyah={() => setChoosingAyah(true)} />}
+      ) : <Composer friendId={groupId} name={shape.name} store={groupStore} onSent={() => { setReply(null); toEnd(); }} reply={reply} replyName={nameOf(players, reply?.senderId)} onCancelReply={() => setReply(null)} onAyah={() => setChoosingAyah(true)} onPoll={info?.canPoll ? () => setMakingPoll(true) : undefined} />}
 
       {menu && <ChatMenu at={menu.at} items={menuItems(menu.item)} onClose={() => setMenu(null)}>
         {canReact && menu.item.seq !== null && !menu.item.deleted
@@ -381,6 +399,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
       {choosingAyah && !readOnly && (
         <AyahPicker name={shape.name} onClose={() => setChoosingAyah(false)} onSend={(ayah) => { void groupStore.sendAyah(groupId, ayah, reply ?? undefined); setChoosingAyah(false); setReply(null); toEnd(); }} />
       )}
+      {makingPoll && info?.canPoll && !readOnly && <PollSheet create={(poll) => groupStore.createPoll(groupId, poll)} onClose={() => setMakingPoll(false)} onDone={() => { setMakingPoll(false); toEnd(); }} />}
       {forwarding && (
         <ForwardSheet
           text={shortText(forwarding.body)} forward={(to) => groupStore.forward(groupId, forwarding.seq, to)} groups={groups} viewerId={String(app.playerId || '')}

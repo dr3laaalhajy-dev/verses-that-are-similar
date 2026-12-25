@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { BookOpen, Reply, SendHorizontal, X } from 'lucide-react';
+import { BookOpen, ListChecks, Reply, SendHorizontal, X } from 'lucide-react';
 import { CHAT_BODY_MAX, chatStore, type ChatQuote } from '../../lib/chatStore';
 import { shortText } from '../../lib/chatChallenge';
 
@@ -22,7 +22,9 @@ export const Composer: React.FC<{
   onTyping?: () => void;
   /** Opens the chooser of a verse. undefined: no button. */
   onAyah?: () => void;
-}> = ({ friendId, name, onSent, store = chatStore, reply, replyName = name, onCancelReply, onTyping, onAyah }) => {
+  /** Opens the making of a poll. undefined: no button. */
+  onPoll?: () => void;
+}> = ({ friendId, name, onSent, store = chatStore, reply, replyName = name, onCancelReply, onTyping, onAyah, onPoll }) => {
   const [text, setText] = useState(() => store.getDraft(friendId));
   const field = useRef<HTMLTextAreaElement>(null);
   const length = [...text.trim()].length;
@@ -78,6 +80,16 @@ export const Composer: React.FC<{
           className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
         >
           <BookOpen className="w-5 h-5" aria-hidden="true" />
+        </button>}
+        {onPoll && <button
+          type="button"
+          onClick={onPoll}
+          aria-label="استطلاع"
+          title="استطلاع"
+          aria-haspopup="dialog"
+          className="w-11 h-11 -mr-2 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
+        >
+          <ListChecks className="w-5 h-5" aria-hidden="true" />
         </button>}
         <textarea
           ref={field}
