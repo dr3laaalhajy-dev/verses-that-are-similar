@@ -8,6 +8,8 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { must, positive } from './support.js';
 import { GROUP_LIMITS } from './groupLimits.js';
+import { isNotThereYet } from './chatSwitches.js';
+import { notifyInvited } from './groupNotifications.js';
 import { GROUP_MSG, blockedBy, callGroup, people, playerId, refuse, signalGroup } from './groupCommon.js';
 
 /** ask: an invitation. friends: a friend adds me at once. anyone: any player does (SQL 45). nobody: no invitations. */
@@ -22,9 +24,12 @@ export async function inviteToGroup(me: number, input: any, res: VercelResponse)
   const result = leaving && (await isMember(groupId, me))
     ? { status: 'not_allowed' }
     : await callGroup('group_invite', { p_group: groupId, p_actor: me, p_target: target, p_limits: GROUP_LIMITS });
-  if (result?.status === 'invited') return res.status(200).json({ success: true, invited: true });
+  if (result?.status === 'invited') {
+    await notifyInvited(groupId, me, target, false);
+    return res.status(200).json({ success: true, invited: true });
+  }
   if (result?.status === 'joined') {
-    await signalGroup(groupId);
+    await Promise.all([signalGroup(groupId), notifyInvited(groupId, me, target, true)]);
     return res.status(200).json({ success: true, added: true });
   }
   return refuse(res, result, { rate_limited: GROUP_MSG.inviteRate });
@@ -56,12 +61,18 @@ async function waitingFor(me: number): Promise<any[]> {
 }
 export const invitesWaiting = async (me: number): Promise<number> => (await waitingFor(me)).length;
 
-/** The invitations that wait for me, and who may add me. */
+/** Who may add me and, once SQL 50 has run, whether I want the notifications of the groups. */
+async function settingsOf(me: number): Promise<{ whoCanAdd: string; notify?: boolean }> {
+  const read = (columns: string) => supabaseAdmin.from('group_player_settings').select(columns).eq('player_id', me).maybeSingle();
+  const { data, error } = await read('who_can_add, notify') as { data: any; error: any };
+  if (!error) return { whoCanAdd: data?.who_can_add ?? 'ask', notify: data?.notify !== false };
+  if (!isNotThereYet(error.code)) throw new Error(String(error.code || 'db'));
+  return { whoCanAdd: (await must<any>(read('who_can_add')))?.who_can_add ?? 'ask' };
+}
+
+/** The invitations that wait for me, and my settings. */
 export async function myInvites(me: number, res: VercelResponse) {
-  const [setting, waiting] = await Promise.all([
-    must<any>(supabaseAdmin.from('group_player_settings').select('who_can_add').eq('player_id', me).maybeSingle()),
-    waitingFor(me),
-  ]);
+  const [settings, waiting] = await Promise.all([settingsOf(me), waitingFor(me)]);
   const ids = waiting.map((r) => r.group_id);
   const [groups, members, inviters] = ids.length ? await Promise.all([
     must<any[]>(supabaseAdmin.from('groups').select('*').in('id', ids).is('deleted_at', null)),
@@ -69,7 +80,7 @@ export async function myInvites(me: number, res: VercelResponse) {
     people(waiting.map((r) => r.inviter_id)),
   ]) : [[], [], {}];
   return res.status(200).json({
-    whoCanAdd: setting?.who_can_add ?? 'ask',
+    ...settings,
     invites: waiting.flatMap((r) => {
       const group = groups.find((g) => Number(g.id) === Number(r.group_id));
       const inviter = inviters[Number(r.inviter_id)];
@@ -81,9 +92,15 @@ export async function myInvites(me: number, res: VercelResponse) {
   });
 }
 
-export async function saveWhoCanAdd(me: number, input: any, res: VercelResponse) {
-  if (!WHO_CAN_ADD.includes(input?.whoCanAdd)) return res.status(400).json({ error: GROUP_MSG.badRequest });
-  await must(supabaseAdmin.from('group_player_settings')
-    .upsert({ player_id: me, who_can_add: input.whoCanAdd, updated_at: new Date().toISOString() }, { onConflict: 'player_id' }));
-  return res.status(200).json({ success: true, whoCanAdd: input.whoCanAdd });
+/** One of the two, or both. What is not sent stays as it was. */
+export async function saveAddSetting(me: number, input: any, res: VercelResponse) {
+  const { whoCanAdd, notify } = input ?? {};
+  const known = (whoCanAdd === undefined || WHO_CAN_ADD.includes(whoCanAdd)) && (notify === undefined || typeof notify === 'boolean');
+  if (!known || (whoCanAdd === undefined && notify === undefined)) return res.status(400).json({ error: GROUP_MSG.badRequest });
+  const { error } = await supabaseAdmin.from('group_player_settings').upsert({
+    player_id: me, ...(whoCanAdd !== undefined ? { who_can_add: whoCanAdd } : {}), ...(notify !== undefined ? { notify } : {}), updated_at: new Date().toISOString(),
+  }, { onConflict: 'player_id' });
+  // Before SQL 50 only this setting is not there, not the groups
+  if (error) throw new Error(notify !== undefined ? `setting ${error.code || 'db'}` : String(error.code || 'db'));
+  return res.status(200).json({ success: true, ...(whoCanAdd !== undefined ? { whoCanAdd } : {}), ...(notify !== undefined ? { notify } : {}) });
 }

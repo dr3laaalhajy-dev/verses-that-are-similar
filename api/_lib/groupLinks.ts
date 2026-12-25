@@ -15,6 +15,7 @@ import { openChat, sealChat } from './chatCrypto.js';
 import { isNotThereYet } from './chatSwitches.js';
 import { must, positive } from './support.js';
 import { GROUP_LIMITS } from './groupLimits.js';
+import { notifyJoinRequest } from './groupNotifications.js';
 import { GROUP_MSG, blockedBy, callGroup, people, refuse, signalGroup, type Place } from './groupCommon.js';
 
 const TOKEN = /^[A-Za-z0-9_-]{32}$/;
@@ -62,8 +63,10 @@ export async function stopLink(me: number, input: any, res: VercelResponse) {
 export async function useLink(me: number, input: any, join: boolean, res: VercelResponse) {
   const token = typeof input?.token === 'string' ? input.token : '';
   // One that cannot be a token is a wrong link like any other, and is counted like one
-  const result = await callGroup('group_link_use', { p_player: me, p_hash: hashOf(TOKEN.test(token) ? token : `not a token ${me}`), p_join: join, p_limits: GROUP_LIMITS });
+  const hash = hashOf(TOKEN.test(token) ? token : `not a token ${me}`);
+  const result = await callGroup('group_link_use', { p_player: me, p_hash: hash, p_join: join, p_limits: GROUP_LIMITS });
   if (result?.status === 'joined') await signalGroup(Number(result.group_id));
+  if (join && result?.status === 'requested') await notifyJoinRequest(hash, me);
   if (result?.status === 'already_member' || result?.status === 'joined') return res.status(200).json({ status: 'member', groupId: Number(result.group_id) });
   if (result?.status === 'ok' || result?.status === 'requested') {
     return res.status(200).json({ status: result.status === 'ok' ? 'open' : 'requested', group: result.group, ...(result.direct ? { direct: true } : {}) });

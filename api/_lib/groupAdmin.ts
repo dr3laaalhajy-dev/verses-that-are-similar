@@ -20,6 +20,7 @@ import { isNotThereYet } from './chatSwitches.js';
 import { must, positive } from './support.js';
 import { callGroup, channelOf, signalGroup } from './groupCommon.js';
 import { openGroup } from './groupMessages.js';
+import { notifySuspended } from './groupNotifications.js';
 import { notifyReporterOfReply, replyPatch } from './reportReplies.js';
 import { parseReply } from './reportReplyRules.js';
 
@@ -187,7 +188,7 @@ async function suspend(admin: CurrentAdmin, body: any, res: VercelResponse) {
       summary: body.suspended ? `أوقف ${formatActorPhrase(admin)} المجموعة: ${name}` : `رفع ${formatActorPhrase(admin)} الإيقاف عن المجموعة: ${name}`,
       targetType: 'group', targetId: String(groupId), targetName: name,
     });
-    await signalGroup(groupId);
+    await Promise.all([signalGroup(groupId), body.suspended ? notifySuspended(groupId) : null]);
   }
   return res.status(200).json({ success: true, suspended: body.suspended });
 }

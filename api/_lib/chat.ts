@@ -83,7 +83,7 @@ export const MUTE_FOR: Record<string, () => string | null> = {
   off: () => null,
 };
 /** An open conversation is asked for once a minute at least: a little longer than that. */
-const OPEN_MS = 75_000;
+export const OPEN_MS = 75_000;
 const openNow = (place: any): boolean => Boolean(place?.open_until) && Date.parse(place.open_until) > Date.now();
 const mutedNow = (place: any): boolean => Boolean(place?.muted_until) && Date.parse(place.muted_until) > Date.now();
 const RANGE_MAX = 1000;

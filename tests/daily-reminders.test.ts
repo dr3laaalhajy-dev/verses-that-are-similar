@@ -13,6 +13,7 @@ import {
 import { formatOccasionReminderNotification } from '../api/_lib/islamicOccasions.ts';
 import { NOTIFICATION_TEMPLATES } from '../src/components/Admin/NotificationAdmin.tsx';
 import { shownInBell } from '../src/lib/bellNotifications.ts';
+import { GROUP_INVITE_TITLE, groupAddedText, groupInviteText, groupMessagesText, groupRemovedText, groupRequestsText, groupSuspendedText } from '../api/_lib/groupNotificationText.ts';
 import { STREAK_GIFT_TITLE, streakGiftCopy } from '../api/_lib/streakGift.ts';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -21,9 +22,9 @@ const NOON = '2026-12-24T09:00:00+00:00';
 /** NOON is Thursday in Makkah. The first moment after each kind created then; at OVER all are over. */
 const OVER = at('2026-12-26T09:00:00Z');
 const ENDS: Record<string, number> = {
-  streak: at('2026-12-24T21:00:00Z'), occasion: at('2026-12-25T21:00:00Z'), text: OVER, invite: OVER,
+  streak: at('2026-12-24T21:00:00Z'), occasion: at('2026-12-25T21:00:00Z'), text: OVER, invite: OVER, group: OVER,
 };
-const kindOf = (name: string) => (/^(streak|occasion)/.exec(name)?.[1] ?? (name.startsWith('room') ? 'invite' : 'text'));
+const kindOf = (name: string) => (/^(streak|occasion)/.exec(name)?.[1] ?? (name.startsWith('room') ? 'invite' : name.startsWith('group') ? 'group' : 'text'));
 
 let formatStreak: (days: number) => { title: string; body: string };
 let handler: any;
@@ -104,6 +105,8 @@ const reminders = (): [string, any][] => [
   ['room invitation', row({ ...roomInviteText('خالد', 'غرفة الأصدقاء'), receiver_id: 5 })],
   ['room invitation, written by the app before', row({ title: 'دعوة تحدي من صديق', body: 'أرسل لك دعوة للانضمام إلى: غرفة التحدي', receiver_id: 5, user_id: 'some-uuid' })],
   ['room invitation, names of pictures', row({ ...roomInviteText('\u2600\uFE0F', '\u2600\uFE0F'), receiver_id: 5 })],
+  ['group messages', row({ ...groupMessagesText('حلقة الفجر'), receiver_id: 5 })],
+  ['group requests', row({ ...groupRequestsText('حلقة الفجر'), receiver_id: 5, sender_role: 'SYSTEM' })],
   // As they were saved before the pictures were taken out of the texts
   ['with a picture', row({ ...MORNING_ADHKAR_TEMPLATES[0], title: `\u2600\uFE0F ${MORNING_ADHKAR_TEMPLATES[0].title}` })],
 ];
@@ -120,6 +123,15 @@ const personal = (): [string, any][] => [
   ['invitation text by an admin', row({ ...roomInviteText('خالد', 'غرفة'), receiver_id: 5, sender_role: 'FOUNDER' })],
   ['invitation text by an admin (number)', row({ ...roomInviteText('خالد', 'غرفة'), receiver_id: 5, sender_admin_id: 2 })],
   ['a friend named as an invitation', row({ title: 'طلب صداقة جديد', body: 'أرسل لك دعوة تحدي من طلب صداقة في متين', receiver_id: 5 })],
+  ['group invitation', row({ ...groupInviteText('خالد', 'حلقة الفجر'), receiver_id: 5, sender_role: 'SYSTEM' })],
+  ['invited to a group named as its messages', row({ ...groupInviteText('خالد', groupMessagesText('x').body), receiver_id: 5 })],
+  ['added to a group', row({ ...groupAddedText('خالد', 'حلقة الفجر'), receiver_id: 5 })],
+  ['removed from a group', row({ ...groupRemovedText('حلقة الفجر'), receiver_id: 5 })],
+  ['group stopped', row({ ...groupSuspendedText('حلقة الفجر'), receiver_id: 5 })],
+  ['group messages to everyone', row(groupMessagesText('حلقة الفجر'))],
+  ['group messages by an admin', row({ ...groupMessagesText('حلقة الفجر'), receiver_id: 5, sender_role: 'FOUNDER' })],
+  ['group messages title only', row({ title: groupMessagesText('').title, body: 'تعرّف على المجموعات', receiver_id: 5 })],
+  ['the invitation title with the text of messages', row({ title: GROUP_INVITE_TITLE, body: groupMessagesText('x').body, receiver_id: 5 })],
   ['reply to a report', row({ title: 'رد على بلاغك', body: 'شكراً لك', receiver_id: 5 })],
   ['streak given back', row({ ...streakGiftCopy(9), receiver_id: 5 })],
   ['lost streaks, for admins', row({ title: 'لاعبون فقدوا سلسلتهم', body: 'ثلاثة لاعبين', receiver_id: 5 })],
@@ -167,7 +179,7 @@ describe('which ones, and until when', () => {
       assert.equal(isExpiredReminder(r, ENDS[kind] - 1), false, name);
       assert.equal(isExpiredReminder(r, ENDS[kind]), true, name);
     }
-    assert.equal(seen.size, 4);
+    assert.equal(seen.size, 5);
   });
   test('the streak and the occasions end at midnight in Makkah, whatever the hour they were sent', () => {
     const streak = (created_at: string) => expiresAt(row({ ...formatStreak(3), receiver_id: 5, created_at }));
@@ -250,7 +262,7 @@ describe('the daily job', () => {
     const reminding = reminders().length;
     db.tables.notifications = named.map(([, r]) => r);
     let left = named.length;
-    for (const [end, kinds] of [[ENDS.streak, ['streak']], [ENDS.occasion, ['occasion']], [OVER, ['text', 'invite']]] as [number, string[]][]) {
+    for (const [end, kinds] of [[ENDS.streak, ['streak']], [ENDS.occasion, ['occasion']], [OVER, ['text', 'invite', 'group']]] as [number, string[]][]) {
       assert.deepEqual(await purge(db, end - 1), { deleted: 0, failed: false });
       assert.equal(db.rows('notifications').length, left);
       const gone = reminders().filter(([name]) => kinds.includes(kindOf(name))).length;

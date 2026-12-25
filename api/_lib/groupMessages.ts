@@ -5,13 +5,14 @@
  */
 import type { VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
-import { CHAT_BODY_MAX, CHAT_MSG, CHAT_PAGE_SIZE, CHAT_RETENTION_DAYS, cleanChatBody, type Answer, type GroupTarget } from './chat.js';
+import { CHAT_BODY_MAX, CHAT_MSG, CHAT_PAGE_SIZE, CHAT_RETENTION_DAYS, OPEN_MS, cleanChatBody, type Answer, type GroupTarget } from './chat.js';
 import { ayahLabel, packContent, readAyahRef, readContent, type ChatContent } from './chatContent.js';
 import { UNREADABLE_TEXT, openChat, sealChat } from './chatCrypto.js';
 import { isNotThereYet } from './chatSwitches.js';
 import { chatWordKind } from './chatWords.js';
 import { cleanUuid, must, positive } from './support.js';
 import { GROUP_LIMITS } from './groupLimits.js';
+import { forgetGroupMessages, notifyGroupMessage } from './groupNotifications.js';
 import { keepWordWarning } from './groupSafety.js';
 import { GROUP_MSG, blockedBy, callGroup, groupChannel, people, refusal, signalGroup, type Place } from './groupCommon.js';
 
@@ -103,9 +104,10 @@ export async function deliverToGroup(me: number, { groupId, clientId }: GroupTar
     p_group: groupId, p_sender: me, p_client_id: clientId, p_body: sealGroup(packContent(content), groupId, me), p_limits: GROUP_LIMITS, ...(answered ? { p_reply_to: answered } : {}),
   });
   if (result?.status !== 'sent' && result?.status !== 'duplicate') return refusal(result, { rate_limited: GROUP_MSG.sendRate });
-  if (result.status === 'sent') await signalGroup(groupId);
   // With its quote. It is saved already: a failure here is only a quote that comes with the next page
-  const row = answered ? await oneMessage(me, groupId, Number(result.seq)).catch(() => null) : null;
+  const quoted = answered ? oneMessage(me, groupId, Number(result.seq)).catch(() => null) : null;
+  if (result.status === 'sent') await Promise.all([signalGroup(groupId), notifyGroupMessage(groupId, me, Number((await quoted)?.quote_sender) || null)]);
+  const row = await quoted;
   // A warning only, like the private chat. Recorded once, without the text
   const warning = chatWordKind(content.text);
   if (warning && result.status === 'sent') await keepWordWarning(me, groupId, warning);
@@ -147,6 +149,14 @@ export async function readGroupMessages(me: number, place: Place, input: any, re
     if (!isNotThereYet(e?.message)) throw e;
     extras = false;
     found = await pageBefore46(place, await blockedBy(me), before);
+  }
+  // In front of the player: no notifications of it, and the first message after they leave gives one at once
+  const wasOpen = Date.parse(mine.open_until);
+  if (input.open === '1' && !before && !(wasOpen > Date.now() + OPEN_MS - 15_000)) {
+    await Promise.all([
+      must(supabaseAdmin.from('group_members').update({ open_until: new Date(Date.now() + OPEN_MS).toISOString(), notified_at: null }).eq('group_id', groupId).eq('player_id', me).eq('status', 'active')),
+      wasOpen > Date.now() ? null : forgetGroupMessages(me, group.name),
+    ]);
   }
   const page = found.slice(0, size).reverse();
   const first = Number(page[0]?.seq) || 0;

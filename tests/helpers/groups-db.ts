@@ -1,7 +1,7 @@
 /**
  * A database in memory for tests/groups.test.ts. Its group_* functions follow
- * supabase/hotfix/43-groups-core.sql, 44-groups-roles.sql, 45-groups-add-anyone.sql, 46-groups-messages.sql
- * and 47-groups-safety.sql in plain JavaScript. The same tests can run against a real Postgres that holds the SQL files: GROUPS_TEST_DB is
+ * supabase/hotfix/43-groups-core.sql, 44-groups-roles.sql, 45-groups-add-anyone.sql, 46-groups-messages.sql,
+ * 47-groups-safety.sql and 50-groups-notifications.sql in plain JavaScript. The same tests can run against a real Postgres that holds the SQL files: GROUPS_TEST_DB is
  * the path of a module whose openGroupsDb() gives another GroupsDb. Nothing in the project needs it.
  */
 import { randomUUID } from 'node:crypto';
@@ -20,6 +20,8 @@ export interface GroupsDb {
   without46(): Promise<void>;
   /** 47 has not run. */
   without47(): Promise<void>;
+  /** 50 has not run. */
+  without50(): Promise<void>;
 }
 
 const MIN = 60_000;
@@ -43,6 +45,7 @@ const DEFAULTS: Record<string, () => Row> = {
   group_invites: () => ({ status: 'pending', created_at: at(), answered_at: null }),
   group_links: () => ({ token_sealed: null, created_at: at(), expires_at: null, revoked_at: null }),
   group_join_requests: () => ({ status: 'pending', created_at: at(), answered_at: null, answered_by: null }),
+  notifications: () => ({ created_at: at() }),
   group_events: () => ({ group_id: null, actor_id: null, target_id: null, created_at: at() }),
   group_deleted_texts: () => ({ deleted_at: at() }),
   group_reports: () => ({
@@ -63,12 +66,13 @@ class Query {
   private op = 'select'; private payload: any; private max = Infinity; private sort: [string, number] | null = null; private conflict = '';
   constructor(private db: FakeGroupsDb, private table: string) {}
   private on(f: (r: Row) => boolean) { this.filters.push(f); return this; }
-  select() { return this; }
+  private columns = '';
+  select(columns = '') { this.columns = columns; return this; }
   insert(p: any) { this.op = 'insert'; this.payload = p; return this; }
   update(p: any) { this.op = 'update'; this.payload = p; return this; }
   delete() { this.op = 'delete'; return this; }
   upsert(p: any, o: { onConflict: string }) { this.op = 'upsert'; this.payload = p; this.conflict = o.onConflict; return this; }
-  eq(c: string, v: any) { return this.on((r) => String(r[c]) === String(v)); }
+  eq(c: string, v: any) { this.columns += ` ${c}`; return this.on((r) => String(r[c]) === String(v)); }
   neq(c: string, v: any) { return this.on((r) => String(r[c]) !== String(v)); }
   is(c: string, v: any) { return this.on((r) => (r[c] ?? null) === v); }
   not(c: string, _op: string, v: any) { return this.on((r) => (r[c] ?? null) !== v); }
@@ -85,12 +89,13 @@ class Query {
   limit(n: number) { this.max = n; return this; }
   private run(): { data: any; error: any } {
     if ((this.db.missing && TABLES.includes(this.table)) || (this.db.missing44 && TABLES_44.includes(this.table)) || (this.db.missing46 && TABLES_46.includes(this.table)) || (this.db.missing47 && TABLES_47.includes(this.table))) return { data: null, error: { code: 'PGRST205' } };
+    if (this.db.missing50 && this.table === 'group_player_settings' && (/\bnotify\b/.test(this.columns) || (this.payload && 'notify' in this.payload))) return { data: null, error: { code: '42703' } };
     const rows = this.db.rows(this.table);
     if (this.op === 'upsert') {
       const same = rows.find((r) => String(r[this.conflict]) === String(this.payload[this.conflict]));
       if (same) { Object.assign(same, this.payload); return { data: null, error: null }; }
     }
-    if (this.op === 'insert' || this.op === 'upsert') return { data: [structuredClone(this.db.add(this.table, this.payload))], error: null };
+    if (this.op === 'insert' || this.op === 'upsert') return { data: structuredClone([this.payload].flat().map((p: Row) => this.db.add(this.table, p))), error: null };
     let found = rows.filter((r) => this.filters.every((f) => f(r)));
     if (this.op === 'update') found.forEach((r) => Object.assign(r, this.payload));
     if (this.op === 'delete') found.forEach((r) => this.db.remove(this.table, r));
@@ -108,6 +113,7 @@ export class FakeGroupsDb implements GroupsDb {
   missing44 = false;
   missing46 = false;
   missing47 = false;
+  missing50 = false;
   private ids = 0;
   client = {
     from: (t: string) => new Query(this, t),
@@ -147,6 +153,7 @@ export class FakeGroupsDb implements GroupsDb {
   async without44() { this.missing44 = true; this.missing46 = true; this.missing47 = true; }
   async without46() { this.missing46 = true; this.missing47 = true; }
   async without47() { this.missing47 = true; }
+  async without50() { this.missing50 = true; }
 
   // --- 43 ---------------------------------------------------------------------
   private alive(id: number) { return this.rows('groups').find((g) => g.id === id && !g.deleted_at); }
@@ -453,6 +460,16 @@ export class FakeGroupsDb implements GroupsDb {
     if (check !== 'ok' && check !== 'suspended') return { status: check };
     if (this.endLinks(p_group)) this.log(p_group, 'link_stop', p_actor);
     return { status: 'ok' };
+  }
+  group_claim_notifications({ p_group, p_sender, p_reply_to }: any) {
+    const g = this.alive(p_group);
+    if (!g || g.suspended_at) return [];
+    const now = at();
+    const talks = this.rows('chat_members');
+    const blockedChat = (me: number) => talks.some((m) => m.player_id === me && m.chat_blocked && talks.some((o) => o.conversation_id === m.conversation_id && o.player_id === p_sender));
+    return this.active(p_group).filter((m) => m.player_id !== p_sender && !m.hidden && !(m.muted_until > now) && !(m.open_until > now)
+      && !(m.notified_at > at(m.player_id === p_reply_to ? MIN : 5 * MIN)) && this.ok(m.player_id) && !this.hates(m.player_id, p_sender) && !blockedChat(m.player_id))
+      .map((m) => { m.notified_at = now; return m.player_id; });
   }
   group_link_use({ p_player, p_hash, p_join, p_limits: l }: any) {
     if (this.did(p_player, ['link_try'], 10 * MIN) >= l.linkTries || this.did(p_player, ['link_try'], DAY) >= l.linkTriesPerDay) return { status: 'rate_limited' };

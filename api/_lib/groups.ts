@@ -62,9 +62,10 @@ import { GROUP_COLORS, GROUP_ICONS, GROUP_LIMITS } from './groupLimits.js';
 import { GROUP_MSG, callGroup, channelOf, cleanDescription, cleanName, people, placeIn, playerId, refuse, signalGroup, type Place } from './groupCommon.js';
 import { deleteInGroup, forwardFromGroup, hideInGroup, pinInGroup, reactInGroup } from './groupMessageActions.js';
 import { markGroupRead, pageOf, playersOf, readGroupMessages, readableSince, sendToGroup, shownMessages } from './groupMessages.js';
-import { answerInvite, invitesWaiting, inviteToGroup, myInvites, saveWhoCanAdd } from './groupInvites.js';
+import { answerInvite, invitesWaiting, inviteToGroup, myInvites, saveAddSetting } from './groupInvites.js';
 import { bannedFrom, muteMember, saveGroupSettings, setRole, settingsOf, unban, updateGroup } from './groupRoles.js';
 import { pastGroups, reportInGroup } from './groupReports.js';
+import { notifyRemoved } from './groupNotifications.js';
 import { answerRequest, mayLink, newLink, readLink, readRequests, requestCounts, stopLink, useLink } from './groupLinks.js';
 
 const READS: ReadonlySet<string> = new Set(['group-list', 'group-info', 'group-messages', 'group-invites', 'group-banned', 'group-link', 'group-requests', 'group-past']);
@@ -109,7 +110,7 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
       case 'group-invite': return await inviteToGroup(me, input, res);
       case 'group-invites': return await myInvites(me, res);
       case 'group-invite-answer': return await answerInvite(me, input, res);
-      case 'group-add-setting': return await saveWhoCanAdd(me, input, res);
+      case 'group-add-setting': return await saveAddSetting(me, input, res);
       case 'group-leave': return await endMembership(me, input?.groupId, me, 'left', res);
       case 'group-ban': return await endMembership(me, input?.groupId, playerId(input?.playerId), 'banned', res);
       case 'group-remove': return await endMembership(me, input?.groupId, playerId(input?.playerId), 'removed', res);
@@ -172,6 +173,8 @@ async function savePrefs(me: number, { group }: Place, input: any, res: VercelRe
     ...(mute !== undefined ? { muted_until: mute } : {}),
     ...(typeof input.pinned === 'boolean' ? { pinned: input.pinned } : {}),
     ...(typeof input.hidden === 'boolean' ? { hidden: input.hidden } : {}),
+    // The player left it: notifications from now on
+    ...(input.open === false ? { open_until: null } : {}),
   };
   if (Object.keys(patch).length === 0) return res.status(400).json({ error: GROUP_MSG.badRequest });
   await must(supabaseAdmin.from('group_members').update(patch).eq('group_id', group.id).eq('player_id', me).eq('status', 'active'));
@@ -300,7 +303,7 @@ async function endMembership(me: number, group: unknown, target: number | null, 
   const before = await channelOf(groupId);
   const result = await callGroup('group_end_membership', { p_group: groupId, p_actor: me, p_target: target, p_how: how });
   if (result?.status !== 'ok') return refuse(res, result);
-  await signalGroup(groupId, before);
+  await Promise.all([signalGroup(groupId, before), how === 'left' ? null : notifyRemoved(groupId, target)]);
   return res.status(200).json({ success: true, ...(result.closed ? { closed: true } : {}) });
 }
 
