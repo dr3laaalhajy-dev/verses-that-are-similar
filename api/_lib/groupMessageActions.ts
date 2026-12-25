@@ -4,7 +4,7 @@
  */
 import type { VercelResponse } from '@vercel/node';
 import { CHAT_REACTIONS, forwardTo, readTargets, type Answer, type GroupTarget } from './chat.js';
-import { CARD_NOT_FORWARDED, readContent, type ChatContent } from './chatContent.js';
+import { CARD_NOT_FORWARDED, POLL_NOT_FORWARDED, readContent, type ChatContent } from './chatContent.js';
 import { isNotThereYet, readGroupSwitches } from './chatSwitches.js';
 import { positive } from './support.js';
 import { GROUP_LIMITS } from './groupLimits.js';
@@ -47,6 +47,7 @@ export async function forwardFromGroup(me: number, { group }: Place, input: any,
   // What the administration stopped is not spread from here
   if (group.suspended_at) return refuse(res, { status: 'suspended' });
   const row = await oneMessage(me, Number(group.id), seq);
+  if (row?.kind === 'poll' && !row.deleted_at) return res.status(403).json(POLL_NOT_FORWARDED);
   if (!row || row.kind !== 'text' || row.deleted_at) return refuse(res, { status: 'no_message' });
   const opened = openGroup(row.body, Number(group.id), Number(row.sender_id));
   const content = opened === null ? null : readContent(opened);

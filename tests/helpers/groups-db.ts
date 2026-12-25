@@ -1,7 +1,7 @@
 /**
  * A database in memory for tests/groups.test.ts. Its group_* functions follow
  * supabase/hotfix/43-groups-core.sql, 44-groups-roles.sql, 45-groups-add-anyone.sql, 46-groups-messages.sql,
- * 47-groups-safety.sql, 49-groups-polls-cards.sql (the cards) and 50-groups-notifications.sql in plain JavaScript. The same tests can run against a real Postgres that holds the SQL files: GROUPS_TEST_DB is
+ * 47-groups-safety.sql, 49-groups-polls-cards.sql and 50-groups-notifications.sql in plain JavaScript. The same tests can run against a real Postgres that holds the SQL files: GROUPS_TEST_DB is
  * the path of a module whose openGroupsDb() gives another GroupsDb. Nothing in the project needs it.
  */
 import { randomUUID } from 'node:crypto';
@@ -35,7 +35,7 @@ const TABLES = ['groups', 'group_members', 'group_messages', 'group_deleted_text
 const TABLES_44 = ['group_links', 'group_join_requests'];
 const TABLES_46 = ['group_reactions', 'group_hidden_messages'];
 const TABLES_47 = ['group_reports', 'group_report_messages', 'group_word_warnings'];
-const TABLES_49 = ['room_cards', 'room_card_invites'];
+const TABLES_49 = ['room_cards', 'room_card_invites', 'group_polls', 'group_poll_votes'];
 /** "playersProgress->>__v": the value in the row. */
 const valueAt = (r: Row, c: string) => c.split(/->>?/).reduce((v: any, k) => v?.[k], r);
 const DEFAULTS: Record<string, () => Row> = {
@@ -51,6 +51,7 @@ const DEFAULTS: Record<string, () => Row> = {
   group_links: () => ({ token_sealed: null, created_at: at(), expires_at: null, revoked_at: null }),
   group_join_requests: () => ({ status: 'pending', created_at: at(), answered_at: null, answered_by: null }),
   notifications: () => ({ created_at: at() }),
+  group_polls: () => ({ multiple: false, closes_at: null, closed_at: null, closed_by: null, created_at: at() }),
   group_events: () => ({ group_id: null, actor_id: null, target_id: null, created_at: at() }),
   group_deleted_texts: () => ({ deleted_at: at() }),
   group_reports: () => ({
@@ -63,7 +64,7 @@ const DEFAULTS: Record<string, () => Row> = {
 const IN_44 = new Set(['group_update', 'group_settings_set', 'group_set_role', 'group_member_mute', 'group_unban', 'group_link_set', 'group_link_stop', 'group_link_use', 'group_request_answer']);
 const IN_46 = new Set(['group_page', 'group_send_reply', 'group_react', 'group_hide_message', 'group_delete_message', 'group_pin_message']);
 const IN_47 = new Set(['group_report', 'group_admin_suspend', 'group_admin_delete', 'group_purge_reports']);
-const IN_49 = new Set(['room_card_create', 'room_card_check', 'room_card_press', 'group_purge_polls_cards']);
+const IN_49 = new Set(['room_card_create', 'room_card_check', 'room_card_press', 'group_purge_polls_cards', 'group_poll_create', 'group_vote', 'group_poll_close', 'group_poll_results']);
 let keys = 0;
 const key = () => (keys += 1).toString(16).padStart(64, '0');
 
@@ -148,12 +149,13 @@ export class FakeGroupsDb implements GroupsDb {
     const forget = (table: string, column: string, id: any) => this.rows(table).forEach((r) => { if (r[column] === id) r[column] = null; });
     if (t === 'groups') { for (const x of ['group_members', 'group_messages', 'group_deleted_texts', 'group_invites', ...TABLES_44, ...TABLES_46]) cascade(x, 'group_id', row.id); forget('group_events', 'group_id', row.id); forget('group_word_warnings', 'group_id', row.id); }
     if (t === 'group_reports') cascade('group_report_messages', 'report_id', row.id);
-    if (t === 'group_messages') for (const x of ['group_deleted_texts', ...TABLES_46]) this.rows(x).filter((r) => r.group_id === row.group_id && r.seq === row.seq).forEach((r) => this.remove(x, r));
+    if (t === 'group_messages') for (const x of ['group_deleted_texts', 'group_polls', ...TABLES_46]) this.rows(x).filter((r) => r.group_id === row.group_id && r.seq === row.seq).forEach((r) => this.remove(x, r));
+    if (t === 'group_polls') this.rows('group_poll_votes').filter((r) => r.group_id === row.group_id && r.seq === row.seq).forEach((r) => this.remove('group_poll_votes', r));
     if (t === 'players') {
-      for (const x of ['group_members', 'group_invites', 'group_player_settings', 'group_join_requests', ...TABLES_46]) cascade(x, 'player_id', row.id);
+      for (const x of ['group_members', 'group_invites', 'group_player_settings', 'group_join_requests', 'group_poll_votes', ...TABLES_46]) cascade(x, 'player_id', row.id);
       for (const x of ['group_messages', 'group_report_messages', 'group_word_warnings']) cascade(x, 'sender_id', row.id);
       for (const c of ['reporter_id', 'reported_id', 'leader_id']) forget('group_reports', c, row.id);
-      cascade('group_invites', 'inviter_id', row.id); forget('groups', 'created_by', row.id);
+      cascade('group_invites', 'inviter_id', row.id); forget('groups', 'created_by', row.id); forget('group_polls', 'closed_by', row.id);
       for (const x of ['group_messages', 'group_events']) { forget(x, 'actor_id', row.id); forget(x, 'target_id', row.id); }
     }
   }
@@ -605,6 +607,66 @@ export class FakeGroupsDb implements GroupsDb {
     return { status: 'ok', changed: true };
   }
 
+  // --- 49, the polls ------------------------------------------------------------
+  private over(p: Row) { return Boolean(p.closed_at || (p.closes_at && p.closes_at <= at())); }
+  private poll(group: number, seq: number) { const m = this.message(group, seq); return m && !m.deleted_at ? this.rows('group_polls').find((p) => p.group_id === group && p.seq === seq) : undefined; }
+  group_poll_create({ p_group, p_player, p_client_id, p_body, p_options, p_multiple, p_duration, p_limits: l }: any) {
+    if (!(p_options >= 2 && p_options <= 6) || !['hour', 'day', 'week', 'none'].includes(p_duration)) return { status: 'invalid' };
+    const send = () => this.group_send({ p_group, p_sender: p_player, p_client_id, p_body, p_limits: l }) as any;
+    const again = this.rows('group_messages').find((m) => m.sender_id === p_player && m.client_id === p_client_id);
+    if (again) return again.kind === 'poll' ? send() : { status: 'invalid' };
+    const check = this.may(p_group, p_player, 'staff');
+    if (check !== 'ok') return { status: check };
+    if (this.rows('group_polls').filter((p) => p.group_id === p_group && !this.over(p) && !this.message(p_group, p.seq)!.deleted_at && this.message(p_group, p.seq)!.created_at >= at(60 * DAY)).length >= l.openPolls) return { status: 'polls_full' };
+    const result = send();
+    if (result.status !== 'sent') return result;
+    const life = ({ hour: HOUR, day: DAY, week: 7 * DAY } as Record<string, number>)[p_duration];
+    const closes_at = life ? new Date(Date.parse(result.created_at) + life).toISOString() : null;
+    this.message(p_group, result.seq)!.kind = 'poll';
+    this.add('group_polls', { group_id: p_group, seq: result.seq, options: p_options, multiple: p_multiple, closes_at });
+    this.log(p_group, 'poll', p_player);
+    return { ...result, closes_at };
+  }
+  group_vote({ p_group, p_player, p_seq, p_choices }: any) {
+    const g = this.alive(p_group);
+    if (!g || !this.member(p_group, p_player)) return { status: 'not_found' };
+    if (g.suspended_at) return { status: 'suspended' };
+    const p = this.poll(p_group, p_seq);
+    if (!p || !this.sees(p_group, p_player, p_seq)) return { status: 'no_message' };
+    if (this.over(p)) return { status: 'closed' };
+    if ((!p.multiple && p_choices.length > 1) || p_choices.some((c: number) => c > p.options)) return { status: 'invalid' };
+    const mine = this.rows('group_poll_votes').filter((v) => v.group_id === p_group && v.seq === p_seq && v.player_id === p_player);
+    const gone = mine.filter((v) => !p_choices.includes(v.choice));
+    const added = p_choices.filter((c: number) => !mine.some((v) => v.choice === c));
+    gone.forEach((v) => this.remove('group_poll_votes', v));
+    added.forEach((choice: number) => this.add('group_poll_votes', { group_id: p_group, seq: p_seq, player_id: p_player, choice }));
+    return { status: 'ok', changed: gone.length + added.length > 0 };
+  }
+  group_poll_close({ p_group, p_actor, p_seq }: any) {
+    const g = this.alive(p_group);
+    const me = g && this.member(p_group, p_actor);
+    if (!me) return { status: 'not_found' };
+    if (g.suspended_at) return { status: 'suspended' };
+    const p = this.poll(p_group, p_seq);
+    if (!p || !this.sees(p_group, p_actor, p_seq)) return { status: 'no_message' };
+    const author = this.message(p_group, p_seq)!.sender_id;
+    if (me.role === 'member' && author !== p_actor) return { status: 'forbidden' };
+    if (this.over(p)) return { status: 'ok', changed: false };
+    Object.assign(p, { closed_at: at(), closed_by: p_actor });
+    this.log(p_group, 'poll_close', p_actor, author);
+    return { status: 'ok', changed: true };
+  }
+  group_poll_results({ p_group, p_player, p_seqs }: any) {
+    return p_seqs.filter((seq: number) => this.alive(p_group) && this.poll(p_group, seq) && this.sees(p_group, p_player, seq)).sort((a: number, b: number) => b - a).map((seq: number) => {
+      const p = this.poll(p_group, seq)!;
+      const votes = this.rows('group_poll_votes').filter((v) => v.group_id === p_group && v.seq === seq);
+      return {
+        seq, options: p.options, multiple: p.multiple, closes_at: p.closes_at, closed: this.over(p), voters: new Set(votes.map((v) => v.player_id)).size,
+        counts: Array.from({ length: p.options }, (_, i) => votes.filter((v) => v.choice === i + 1).length), mine: votes.filter((v) => v.player_id === p_player).map((v) => v.choice).sort(),
+      };
+    });
+  }
+
   // --- 49, the cards ------------------------------------------------------------
   private friends(a: number, b: number) { return this.rows('friendships').some((f) => f.status === 'ACCEPTED' && [`${a},${b}`, `${b},${a}`].includes(`${f.user_id},${f.friend_id}`)); }
   room_card_create({ p_host, p_room, p_recipient, p_group, p_client_id, p_limits: l }: any) {
@@ -644,7 +706,7 @@ export class FakeGroupsDb implements GroupsDb {
     if (known) known.pressed_at = at(); else if (p_player !== c.host_id) this.add('room_card_invites', { card_id: p_card, player_id: p_player, pressed_at: at() });
     return { status, room_id: c.room_id, host_id: c.host_id, group_id: c.group_id, expires_at: c.expires_at };
   }
-  group_purge_polls_cards() { return this.purge('room_cards', (c) => c.expires_at < at(DAY)); }
+  group_purge_polls_cards() { return this.purge('group_polls', (p) => Boolean(this.message(p.group_id, p.seq)?.deleted_at)) + this.purge('room_cards', (c) => c.expires_at < at(DAY)); }
 
   /** Of the private chat (SQL 39), only what a forwarded message needs: a friend, and a place for the message. */
   chat_send({ p_sender, p_recipient, p_client_id, p_body }: any) {

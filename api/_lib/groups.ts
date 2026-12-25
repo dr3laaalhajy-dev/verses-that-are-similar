@@ -3,7 +3,7 @@
  * Served by api/friends.ts (no new top-level function):
  *   GET  group-list                                          my groups: last message, unread, my role
  *   GET  group-info      groupId                             one group: its members and what I may do
- *   GET  group-messages  groupId, before?, until?, reveal?   one page, oldest first (groupMessages.ts)
+ *   GET  group-messages  groupId, before?, until?, reveal?, polls?   one page, oldest first (groupMessages.ts)
  *   GET  group-invites                                       the invitations that wait for me, and who may add me
  *   POST group-create    { clientId, name, description?, icon?, color? }
  *   POST group-send      { groupId, clientId, body, replyTo? }   clientId: a uuid made on the device
@@ -21,6 +21,10 @@
  *   POST group-delete-for-all { groupId, seq }               mine within an hour; the leader any, an admin those of members, always
  *   POST group-pin-message    { groupId, seq, pinned }       the leader and the admins, three at most
  *   POST group-forward        { groupId, seq, to: [{ friendId | groupId, clientId }] }   to 1 to 5 friends and groups
+ * Polls (groupPolls.ts, SQL 49). How they stand comes with group-messages, in `polls`: numbers, never who:
+ *   POST group-poll-create { groupId, clientId, question, options, multiple, duration }   the leader and the admins; hour, day, week or none
+ *   POST group-vote        { groupId, seq, choices }         all my choices now, from 1; [] takes the vote back; also who is muted
+ *   POST group-poll-close  { groupId, seq }                  who made it, the leader or an admin; for good
  * Roles and settings (groupRoles.ts, SQL 44):
  *   POST group-update    { groupId, name?, description?, icon?, color? }
  *   POST group-settings  { groupId, write?, add?, slow?, join?, edit?, link? }   edit and link: the leader only
@@ -62,6 +66,7 @@ import { GROUP_COLORS, GROUP_ICONS, GROUP_LIMITS } from './groupLimits.js';
 import { GROUP_MSG, callGroup, channelOf, cleanDescription, cleanName, people, placeIn, playerId, refuse, signalGroup, type Place } from './groupCommon.js';
 import { deleteInGroup, forwardFromGroup, hideInGroup, pinInGroup, reactInGroup } from './groupMessageActions.js';
 import { markGroupRead, pageOf, playersOf, readGroupMessages, readableSince, sendToGroup, shownMessages } from './groupMessages.js';
+import { closePoll, createPoll, voteInPoll } from './groupPolls.js';
 import { answerInvite, invitesWaiting, inviteToGroup, myInvites, saveAddSetting } from './groupInvites.js';
 import { bannedFrom, muteMember, saveGroupSettings, setRole, settingsOf, unban, updateGroup } from './groupRoles.js';
 import { pastGroups, reportInGroup } from './groupReports.js';
@@ -79,8 +84,10 @@ const ACTIONS_44: ReadonlySet<string> = new Set([...LINK_ACTIONS, 'group-update'
 const ACTIONS_46: ReadonlySet<string> = new Set(['group-react', 'group-pin-message', 'group-delete-for-me', 'group-delete-for-all', 'group-forward']);
 /** The same for SQL 47. */
 const ACTIONS_47: ReadonlySet<string> = new Set(['group-report']);
+/** The same for SQL 49. */
+const ACTIONS_49: ReadonlySet<string> = new Set(['group-poll-create', 'group-vote', 'group-poll-close']);
 export const GROUP_ACTIONS: ReadonlySet<string> = new Set([
-  ...READS, ...ACTIONS_44, ...ACTIONS_46, ...ACTIONS_47, 'group-create', 'group-send', 'group-read', 'group-prefs', 'group-leave', 'group-transfer', 'group-delete', 'group-ban', 'group-remove',
+  ...READS, ...ACTIONS_44, ...ACTIONS_46, ...ACTIONS_47, ...ACTIONS_49, 'group-create', 'group-send', 'group-read', 'group-prefs', 'group-leave', 'group-transfer', 'group-delete', 'group-ban', 'group-remove',
   'group-invite', 'group-invite-answer', 'group-add-setting',
 ]);
 
@@ -128,6 +135,9 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
       case 'group-pin-message': return await pinInGroup(me, input, res);
       case 'group-delete-for-me': return await hideInGroup(me, input, res);
       case 'group-delete-for-all': return await deleteInGroup(me, input, res);
+      case 'group-poll-create': return await createPoll(me, input, res);
+      case 'group-vote': return await voteInPoll(me, input, res);
+      case 'group-poll-close': return await closePoll(me, input, res);
       case 'group-report': return await reportInGroup(me, input, res);
       case 'group-past': return await pastGroups(me, input, res);
       case 'group-transfer': return await transferGroup(me, input, res);
@@ -144,7 +154,7 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
     if (action === 'group-prefs') return await savePrefs(me, place, input, res);
     return await markGroupRead(me, place, input.seq, res);
   } catch (e: any) {
-    if (isNotThereYet(e?.message) && !ACTIONS_44.has(action) && !ACTIONS_46.has(action) && !ACTIONS_47.has(action) && !(action === 'group-send' && input?.replyTo)) return hidden();
+    if (isNotThereYet(e?.message) && !ACTIONS_44.has(action) && !ACTIONS_46.has(action) && !ACTIONS_47.has(action) && !ACTIONS_49.has(action) && !(action === 'group-send' && input?.replyTo)) return hidden();
     console.error(`[groups] ${action} failed: ${e?.message}`);
     return res.status(503).json({ code: 'GROUPS_UNAVAILABLE', error: GROUP_MSG.failed });
   }
@@ -272,13 +282,15 @@ async function groupInfo(me: number, { group }: Place, { links }: GroupSwitches,
   const staff = mine.role !== 'member';
   const mutedUntil = Date.parse(mine.write_muted_until) > Date.now() ? mine.write_muted_until : null;
   const running = !group.suspended_at;
+  const canWrite = running && !mutedUntil && (staff || group.settings?.write !== 'admins');
   const canLink = links && mayLink({ group, mine });
   return res.status(200).json({
     groupId, name: group.name, description: group.description, icon: group.icon, color: group.color, createdAt: group.created_at,
     ...(running ? {} : { suspended: true }),
     role: mine.role,
     // To show or hide the buttons: the database checks again
-    canWrite: running && !mutedUntil && (staff || group.settings?.write !== 'admins'),
+    canWrite,
+    ...(staff && canWrite ? { canPoll: true } : {}),
     canAdd: running && (staff || group.settings?.add === 'all'),
     canEdit: running && (mine.role === 'leader' || (staff && group.settings?.edit !== 'leader')),
     ...(canLink ? { canLink: true, requests: (await requestCounts([groupId], me))[groupId] ?? 0 } : {}),

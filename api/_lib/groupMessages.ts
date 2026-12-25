@@ -61,7 +61,7 @@ export function shownMessages(rows: any[], me: number) {
     const content = text === null ? null : readContent(text);
     return {
       ...mine, body: content?.text ?? UNREADABLE_TEXT,
-      ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}),
+      ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}), ...(content?.poll ? { poll: content.poll } : {}),
       ...reactionsOf(row), ...quoteOf(row, me),
     };
   });
@@ -75,6 +75,26 @@ export const playersOf = (rows: any[]): Promise<Record<number, any>> => people(r
 export const pageOf = async (me: number, groupId: number, limit: number, { before = null, until = null, pinned = false }: { before?: number | null; until?: number | null; pinned?: boolean } = {}): Promise<any[]> =>
   (await callGroup('group_page', { p_group: groupId, p_player: me, p_since: readableSince(), p_before: before, p_until: until, p_limit: limit, p_pinned: pinned })) || [];
 export const oneMessage = async (me: number, groupId: number, seq: number): Promise<any | null> => (await pageOf(me, groupId, 1, { before: seq + 1, until: seq }))[0] ?? null;
+
+export interface PollResult { seq: number; multiple: boolean; closesAt: string | null; closed: boolean; voters: number; counts: number[]; mine: number[] }
+/**
+ * How the polls stand, for this player: numbers only, and their own choices. No other player is in the answer, nor who closed it.
+ * A failure is only a poll without its numbers: the messages are still read.
+ */
+export async function pollResults(me: number, groupId: number, seqs: number[]): Promise<PollResult[]> {
+  if (!seqs.length) return [];
+  try {
+    const rows: any[] = (await callGroup('group_poll_results', { p_group: groupId, p_player: me, p_seqs: [...new Set(seqs)] })) || [];
+    return rows.map((r) => ({ seq: Number(r.seq), multiple: r.multiple, closesAt: r.closes_at ?? null, closed: r.closed, voters: Number(r.voters), counts: r.counts.map(Number), mine: r.mine.map(Number) }));
+  } catch (e: any) {
+    console.error(`[groups] poll results failed: ${e?.message}`);
+    return [];
+  }
+}
+/** Older polls the app still shows, above the newest page: "12,40". */
+const ASKED_POLLS_MAX = 20;
+const askedPolls = (value: unknown): number[] =>
+  (typeof value === 'string' ? value.split(',', ASKED_POLLS_MAX).map(positive).filter((n): n is number => n !== null) : []);
 
 export async function sendToGroup(me: number, input: any, res: VercelResponse) {
   const groupId = positive(input?.groupId);
@@ -96,13 +116,17 @@ export async function sendToGroup(me: number, input: any, res: VercelResponse) {
   return res.status(answer.status).json(answer.body);
 }
 
-/** The only way a message comes into a group: written, a verse, a card, an answer or forwarded. notify: another notification than "new messages". */
-export async function deliverToGroup(me: number, { groupId, clientId }: GroupTarget, content: ChatContent, replyTo?: unknown, notify?: () => Promise<void>): Promise<Answer> {
-  const answered = positive(replyTo);
+/**
+ * The only way a message comes into a group: written, a verse, a card, a poll, an answer or forwarded. notify: another notification than "new messages".
+ * poll: what the database keeps of a poll beside its text. It is never an answer to a message.
+ */
+export async function deliverToGroup(me: number, { groupId, clientId }: GroupTarget, content: ChatContent, replyTo?: unknown, notify?: () => Promise<void>, poll?: Record<string, unknown>): Promise<Answer> {
+  const answered = poll ? null : positive(replyTo);
   // The place, the role, the mute, the rate and a repeat are checked there, in one transaction with the saving
-  const result = await callGroup(answered ? 'group_send_reply' : 'group_send', {
-    p_group: groupId, p_sender: me, p_client_id: clientId, p_body: sealGroup(packContent(content), groupId, me), p_limits: GROUP_LIMITS, ...(answered ? { p_reply_to: answered } : {}),
-  });
+  const saved = { p_group: groupId, p_client_id: clientId, p_body: sealGroup(packContent(content), groupId, me), p_limits: GROUP_LIMITS };
+  const result = await (poll
+    ? callGroup('group_poll_create', { ...saved, p_player: me, ...poll })
+    : callGroup(answered ? 'group_send_reply' : 'group_send', { ...saved, p_sender: me, ...(answered ? { p_reply_to: answered } : {}) }));
   if (result?.status !== 'sent' && result?.status !== 'duplicate') return refusal(result, { rate_limited: GROUP_MSG.sendRate });
   // With its quote. It is saved already: a failure here is only a quote that comes with the next page
   const quoted = answered ? oneMessage(me, groupId, Number(result.seq)).catch(() => null) : null;
@@ -111,7 +135,7 @@ export async function deliverToGroup(me: number, { groupId, clientId }: GroupTar
   // A warning only, like the private chat. Recorded once, without the text
   const warning = chatWordKind(content.text);
   if (warning && result.status === 'sent') await keepWordWarning(me, groupId, warning);
-  const [message] = shownMessages([row ?? { ...result, kind: 'text', group_id: groupId, sender_id: me, deleted: result.body === null }], me);
+  const [message] = shownMessages([row ?? { ...result, kind: poll ? 'poll' : 'text', group_id: groupId, sender_id: me, deleted: result.body === null }], me);
   return { status: 200, body: { groupId, message, duplicate: result.status === 'duplicate', ...(warning ? { warning } : {}) } };
 }
 
@@ -128,6 +152,7 @@ async function pageBefore46({ group, mine }: Place, blocked: number[], before: n
 /**
  * One page, oldest first: only since this player joined. Nothing from the players they blocked; the leader and
  * the admins see that there was one, and its text when they ask for it (reveal), or they could not look after the group.
+ * polls: how the polls of the page stand now, and of older ones the app still shows (input.polls).
  * until: from `before` back to this message, to show it in its place.
  * The newest page also brings the pinned messages, and which older ones were deleted for all (gone): a device that
  * still shows them has no other way to hear of it.
@@ -163,6 +188,7 @@ export async function readGroupMessages(me: number, place: Place, input: any, re
   const gone = extras && !before && first ? await must<any[]>(supabaseAdmin.from('group_messages').select('seq, deleted_by_admin').eq('group_id', groupId)
     .gt('deleted_at', new Date(Date.now() - JUST_DELETED_MS).toISOString()).lt('seq', first).order('seq', { ascending: false }).limit(RANGE_MAX)) || [] : [];
   const hide = input.reveal !== '1';
+  const polls = await pollResults(me, groupId, [...[...page, ...pinned].filter((r) => r.kind === 'poll' && !r.deleted_at).map((r) => Number(r.seq)), ...askedPolls(input.polls)]);
   const shown = shownMessages([...page, ...pinned].map((r) => ({ ...r, fromBlocked: hide && r.from_blocked })), me);
   return res.status(200).json({
     groupId,
@@ -173,6 +199,7 @@ export async function readGroupMessages(me: number, place: Place, input: any, re
     myReadSeq: Number(mine.read_seq),
     channel: groupChannel(group),
     ...(extras ? { extras: true } : {}),
+    ...(polls.length ? { polls } : {}),
     ...(before ? {} : { pinned: shown.slice(page.length) }),
     ...(gone.length ? { gone: gone.map((r) => ({ seq: Number(r.seq), ...(r.deleted_by_admin ? { byAdmin: true } : {}) })) } : {}),
   });
