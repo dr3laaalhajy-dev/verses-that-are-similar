@@ -27,7 +27,7 @@
  *   POST group-poll-close  { groupId, seq }                  who made it, the leader or an admin; for good
  * Roles and settings (groupRoles.ts, SQL 44):
  *   POST group-update    { groupId, name?, description?, icon?, color? }
- *   POST group-settings  { groupId, write?, add?, slow?, edit?, link? }   edit and link: the leader only
+ *   POST group-settings  { groupId, write?, add?, slow?, join?, edit?, link? }   edit and link: the leader only
  *   POST group-role      { groupId, playerId, role }         admin or member; the leader only
  *   POST group-mute-member { groupId, playerId, hours }      0, 1, 8, 24 or 168
  *   GET  group-banned    groupId                             the leader and the admins
@@ -37,7 +37,7 @@
  *   POST group-link-new  { groupId, days? }                  1, 7, 30 or null; the old one dies
  *   POST group-link-stop { groupId }
  *   POST group-link-preview { token }                        a POST, so the token is in no address
- *   POST group-join      { token }                           a request, which the leader or an admin answers
+ *   POST group-join      { token }                           at once, or a request when the group asks for approval
  *   GET  group-requests  groupId
  *   POST group-request-answer { requestId, accept }
  *   POST group-invite    { groupId, playerId }               a friend of mine (groupInvites.ts)
@@ -122,7 +122,7 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
       case 'group-ban': return await endMembership(me, input?.groupId, playerId(input?.playerId), 'banned', res);
       case 'group-remove': return await endMembership(me, input?.groupId, playerId(input?.playerId), 'removed', res);
       case 'group-update': return await updateGroup(me, input, res);
-      case 'group-settings': return await saveGroupSettings(me, input, res);
+      case 'group-settings': return await saveGroupSettings(me, input, switches.links, res);
       case 'group-role': return await setRole(me, input, res);
       case 'group-mute-member': return await muteMember(me, input, res);
       case 'group-unban': return await unban(me, input, res);

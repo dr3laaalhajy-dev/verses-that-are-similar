@@ -60,7 +60,7 @@ export interface GroupSummary extends GroupShape {
 }
 /** mutedUntil: for the leader and the admins only. */
 export interface GroupMember { player: ChatPlayer; role: GroupRole; joinedAt: string; mutedUntil?: string }
-export interface GroupSettings { write: 'all' | 'admins'; add: 'admins' | 'all'; slow: 0 | 10 | 30 | 60; edit: 'admins' | 'leader'; link: 'admins' | 'leader' }
+export interface GroupSettings { write: 'all' | 'admins'; add: 'admins' | 'all'; slow: 0 | 10 | 30 | 60; join: 'direct' | 'approve'; edit: 'admins' | 'leader'; link: 'admins' | 'leader' }
 export interface GroupInfo extends GroupShape {
   groupId: number; description: string; createdAt: string; role: GroupRole; canWrite: boolean; canAdd: boolean; suspended?: boolean;
   writeMutedUntil?: string; maxMembers: number; members: GroupMember[];
@@ -74,7 +74,8 @@ export interface GroupInfo extends GroupShape {
 }
 export interface GroupLink { token: string; expiresAt: string | null }
 export interface JoinRequest { requestId: number; createdAt: string; player: ChatPlayer; wasRemoved?: boolean }
-export interface LinkLook { status: 'open' | 'requested' | 'member'; groupId?: number; group?: GroupShape & { description: string; members: number } }
+/** direct: joining is at once. Without it, a request. */
+export interface LinkLook { status: 'open' | 'requested' | 'member'; direct?: boolean; groupId?: number; group?: GroupShape & { description: string; members: number } }
 export interface GroupInvite { inviteId: number; createdAt: string; inviter: ChatPlayer; group: GroupShape & { description: string; members: number } }
 /** What a report is about. */
 export type ReportAbout = { kind: 'message'; seq: number } | { kind: 'member'; playerId: number } | { kind: 'group' };
@@ -812,7 +813,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     if (chat.getState().isOpen) void refreshList();
   }
 
-  /** join false: what the link is for. true: a request that the leader or an admin answers. */
+  /** join false: what the link is for. true: in at once, or a request that an admin answers. */
   async function followLink(token: string, join: boolean): Promise<LinkLook | { error: string }> {
     const answer = await ask(join ? 'group-join' : 'group-link-preview', { token });
     // In: the list has it before it opens

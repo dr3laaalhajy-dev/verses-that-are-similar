@@ -6,7 +6,7 @@ import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { NATIVE_API_ORIGIN } from '../../lib/playerSession';
 import { copyTextToClipboard } from '../../lib/userPreferences';
-import { groupLinkUrl, groupStore, readGroupLink, useGroups, type GroupInfo, type GroupLink, type JoinRequest, type LinkLook } from '../../lib/groupStore';
+import { groupLinkUrl, groupStore, readGroupLink, useGroups, type GroupInfo, type GroupLink, type GroupSettings, type JoinRequest, type LinkLook } from '../../lib/groupStore';
 import { EmptyChat, RetryButton } from './ChatList';
 import { untilLabel } from './chatFormat';
 import { GroupIcon } from './GroupIcon';
@@ -29,11 +29,31 @@ export const LinkCard: React.FC<{ link: GroupLink; url: string; busy: boolean; o
   </div>
 );
 
+/** How the link lets in. */
+export const JoinMode: React.FC<{ value: GroupSettings['join']; busy: GroupSettings['join'] | null; onPick: (join: GroupSettings['join']) => void }> = ({ value, busy, onPick }) => (
+  <div role="radiogroup" aria-label="الدخول عن طريق الرابط" data-group-join-mode={value}>
+    <h3 className="text-sm font-bold text-[#1c1917] dark:text-regalGold-100">الدخول عن طريق الرابط</h3>
+    <p className={`mt-0.5 mb-2 ${NOTE}`}>{value === 'direct' ? 'كل من يصله الرابط يدخل فوراً. أوقفه أو جدّده إن انتشر.' : 'يرسل طلباً، ولا يدخل حتى يقبله أحد المشرفين.'}</p>
+    <div className="grid grid-cols-2 gap-2">
+      <Pick on={value === 'direct'} busy={busy === 'direct'} label="فوراً" onClick={() => onPick('direct')} />
+      <Pick on={value === 'approve'} busy={busy === 'approve'} label="بعد الموافقة" onClick={() => onPick('approve')} />
+    </div>
+  </div>
+);
+
 export const GroupLinkScreen: React.FC<{ info: GroupInfo }> = ({ info }) => {
   const id = info.groupId;
   const { found: link, error, reload, put } = useLoaded<GroupLink | null>(() => groupStore.loadLink(id), id);
   const [days, setDays] = useState<number | null>(7);
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<GroupSettings['join'] | null>(null);
+  const setJoin = async (join: GroupSettings['join']) => {
+    if (mode || info.settings?.join === join) return;
+    setMode(join);
+    const failed = await groupStore.saveSettings(id, { join });
+    setMode(null);
+    if (failed) toast.error(failed);
+  };
   const copy = async (token: string) => { if (await copyTextToClipboard(urlOf(token))) toast.success('نُسخ الرابط'); else toast.error('تعذر النسخ. اضغط على الرابط مطولاً لنسخه.'); };
   const make = async () => {
     if (link && !(await appConfirm('يتوقف الرابط الحالي فوراً، ولا يعمل عند من أرسلته إليهم. الطلبات التي وصلت تبقى.', { title: 'تجديد الرابط', confirmLabel: 'تجديد', cancelLabel: 'إلغاء' }))) return;
@@ -56,7 +76,8 @@ export const GroupLinkScreen: React.FC<{ info: GroupInfo }> = ({ info }) => {
       {error ? <EmptyChat title="تعذر تحميل الرابط" hint={error}><RetryButton onClick={reload} /></EmptyChat> : link === undefined ? <PanelWait label="جاري تحميل الرابط" /> : (
         <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           <div className="max-w-lg mx-auto space-y-5">
-            <p className="text-xs leading-relaxed text-[#57534e] dark:text-regalGold-200">من يفتح الرابط يرى اسم المجموعة وشكلها ووصفها وعدد أعضائها، ثم يرسل طلب انضمام. لا يدخل أحد حتى يقبله القائد أو أحد المشرفين.</p>
+            <p className="text-xs leading-relaxed text-[#57534e] dark:text-regalGold-200">من يفتح الرابط يرى اسم المجموعة وشكلها ووصفها وعدد أعضائها، ثم ينضم. من أزلته سابقاً يحتاج موافقة دائماً.</p>
+            {info.settings && <JoinMode value={info.settings.join} busy={mode} onPick={(join) => void setJoin(join)} />}
             {link && <LinkCard link={link} url={urlOf(link.token)} busy={busy} onCopy={() => void copy(link.token)} onStop={() => void stop()} />}
             <div role="radiogroup" aria-label="مدة الرابط الجديد">
               <h3 className="mb-2 text-sm font-bold text-[#1c1917] dark:text-regalGold-100">{link ? 'مدة الرابط الجديد' : 'مدة الرابط'}</h3>
@@ -126,7 +147,7 @@ export const JoinByLink: React.FC = () => {
     const answer = await groupStore.followLink(t, join);
     setBusy(false);
     if ('error' in answer) { setError(answer.error); if (!join) setLook(null); return; }
-    if (join && answer.status === 'member' && answer.groupId) { groupStore.open(answer.groupId); return; }
+    if (join && answer.status === 'member' && answer.groupId) { toast.success('انضممت إلى المجموعة'); groupStore.open(answer.groupId); return; }
     setToken(t);
     setLook(answer);
   };
@@ -150,7 +171,7 @@ export const JoinByLink: React.FC = () => {
             <label htmlFor="group-link-field" className="block text-xs font-bold text-[#1c1917] dark:text-regalGold-100">الصق رابط الدعوة</label>
             <input id="group-link-field" dir="ltr" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} value={text} onChange={(e) => { setText(e.target.value); setError(null); }} className="w-full px-3.5 py-3 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-sm text-left text-[#1c1917] dark:text-regalGold-100 focus:outline-none focus:border-[#065f46] dark:focus:border-holyEmerald-400" />
             <button type="submit" disabled={busy || !text.trim()} className={`w-full ${PRIMARY}`}>{busy ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <Link2 className="w-5 h-5" aria-hidden="true" />}<span>عرض المجموعة</span></button>
-            <p className={NOTE}>ترى المجموعة أولاً، ثم تختار أن ترسل طلب انضمام أو لا.</p>
+            <p className={NOTE}>ترى المجموعة أولاً، ثم تختار أن تنضم أو لا.</p>
           </form>
         )}
         {error && (look || !opened) && <p role="alert" className="px-3 py-2 rounded-[10px] bg-[#fee2e2] dark:bg-rose-500/15 text-xs font-bold leading-relaxed text-[#b91c1c] dark:text-rose-300">{error}</p>}
@@ -165,7 +186,7 @@ export const OpenedLink: React.FC<{ error: string | null; onRetry: () => void; o
     <button type="button" onClick={onPaste} className="mt-2 min-h-11 px-4 text-xs font-bold underline underline-offset-4 text-[#57534e] dark:text-regalGold-200 cursor-pointer">لصق رابط آخر</button>
   </EmptyChat>
 ) : <div className="py-16 flex justify-center" role="status" aria-label="جاري فتح رابط الدعوة"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>);
-export const LinkPreview: React.FC<{ look: LinkLook; busy: boolean; onJoin: () => void; onOpen: (groupId: number) => void }> = ({ look: { status, group, groupId }, busy, onJoin, onOpen }) => (
+export const LinkPreview: React.FC<{ look: LinkLook; busy: boolean; onJoin: () => void; onOpen: (groupId: number) => void }> = ({ look: { status, group, groupId, direct }, busy, onJoin, onOpen }) => (
   <div data-link-look={status} className="p-4 rounded-[18px] bg-white dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 flex flex-col items-center text-center">
     {group && (
       <>
@@ -178,11 +199,11 @@ export const LinkPreview: React.FC<{ look: LinkLook; busy: boolean; onJoin: () =
     {status === 'member' ? (
       <><p className="text-sm font-bold text-[#1c1917] dark:text-regalGold-100">أنت عضو في هذه المجموعة</p><button type="button" onClick={() => groupId && onOpen(groupId)} className={`mt-4 w-full ${PRIMARY}`}>فتح المجموعة</button></>
     ) : status === 'requested' ? (
-      <p role="status" className="mt-4 w-full px-3 py-3 rounded-[12px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-xs font-bold leading-relaxed text-[#065f46] dark:text-holyEmerald-200">وصل طلبك. حين يقبله القائد أو أحد المشرفين تظهر المجموعة في قائمة الشات.</p>
+      <p role="status" className="mt-4 w-full px-3 py-3 rounded-[12px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-xs font-bold leading-relaxed text-[#065f46] dark:text-holyEmerald-200">وصل طلبك. حين يقبله أحد المشرفين تظهر المجموعة في قائمة الشات.</p>
     ) : (
       <>
-        <p className={`mt-4 ${NOTE}`}>يقرأ الأعضاء رسائل بعضهم ولو لم يكونوا أصدقاء. ينتظر طلبك موافقة القائد أو أحد المشرفين.</p>
-        <button type="button" disabled={busy} onClick={onJoin} className={`mt-3 w-full ${PRIMARY}`}>{busy ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <LogIn className="w-5 h-5" aria-hidden="true" />}<span>طلب الانضمام</span></button>
+        <p className={`mt-4 ${NOTE}`}>يقرأ الأعضاء رسائل بعضهم ولو لم يكونوا أصدقاء.{direct ? '' : ' ينتظر طلبك موافقة أحد المشرفين.'}</p>
+        <button type="button" disabled={busy} onClick={onJoin} className={`mt-3 w-full ${PRIMARY}`}>{busy ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <LogIn className="w-5 h-5" aria-hidden="true" />}<span>{direct ? 'انضمام' : 'طلب الانضمام'}</span></button>
       </>
     )}
   </div>

@@ -689,7 +689,7 @@ describe('what the screens show', () => {
     assert.match(html, /المجموعات[\s\S]*حلقة الفجر[\s\S]*الأصدقاء[\s\S]*سعد/); assert.doesNotMatch(html, /موقوفة|مخفية/);
     assert.doesNotMatch(sheet([]), /مجموعة|المجموعات/);
   });
-  const SETTINGS = { write: 'all', add: 'admins', slow: 0, edit: 'admins', link: 'admins' };
+  const SETTINGS = { write: 'all', add: 'admins', slow: 0, join: 'direct', edit: 'admins', link: 'admins' };
   test('what each may do to each member', () => {
     const m = (id: number, role: string, over: any = {}) => ({ player: PLAYERS[id], role, joinedAt: at(1), ...over });
     const may = M.memberActions;
@@ -731,10 +731,11 @@ describe('what the screens show', () => {
     assert.doesNotMatch(show(W.ChatWindow, {}, { on: true, links: false }, { panel: 'group-join' }), /الصق رابط الدعوة/);
     const shape = { name: 'حلقة الفجر', description: 'وصف', icon: 1, color: 1, members: 4 };
     const look = (over: any) => show(K.LinkPreview, { look: { status: 'open', group: shape, ...over }, busy: false, onJoin() {}, onOpen() {} });
-    assert.match(look({}), /حلقة الفجر[\s\S]*4 أعضاء[\s\S]*موافقة القائد أو أحد المشرفين[\s\S]*طلب الانضمام/);
-    // A server from before says direct: still a request
-    assert.match(look({ direct: true }), /<span>طلب الانضمام<\/span>/);
-    assert.doesNotMatch(read('src/components/chat/GroupLinks.tsx') + read('src/components/chat/ChatSettings.tsx'), /يدخل فوراً|ينضم فوراً|دائماً|'direct'/);
+    assert.match(look({}), /حلقة الفجر[\s\S]*4 أعضاء[\s\S]*موافقة أحد المشرفين[\s\S]*طلب الانضمام/);
+    const direct = look({ direct: true });
+    assert.match(direct, /<span>انضمام<\/span>/); assert.doesNotMatch(direct, /موافقة|طلب/);
+    const mode = (value: string) => show(K.JoinMode, { value, busy: null, onPick() {} });
+    assert.match(mode('direct'), /aria-checked="true"[\s\S]*فوراً[\s\S]*aria-checked="false"[\s\S]*بعد الموافقة/); assert.match(mode('approve'), /حتى يقبله أحد المشرفين/);
     assert.match(look({ status: 'requested' }), /وصل طلبك/); assert.doesNotMatch(look({ status: 'requested' }), /<button/);
     assert.match(look({ status: 'member', group: undefined, groupId: 5 }), /فتح المجموعة/);
     const said = (links: boolean) => show(T.GroupThread, { thread: thread({ messages: [text(2, 2, `انضم: https://s.example/group#${'A'.repeat(32)}`), text(3, 2, 'سلام')] }), outgoing: [], onBack() {} }, { on: true, links });
