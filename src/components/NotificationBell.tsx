@@ -18,6 +18,8 @@ import {
 } from '../lib/adminInviteMessage';
 import { copyTextToClipboard } from '../lib/userPreferences';
 import { AdminInviteMessageModal } from './AdminInviteMessageModal';
+import { shownInBell } from '../lib/bellNotifications';
+import { streakDayOf } from '../utils/streakDay';
 
 export { getNotificationTargetRoute, isNotificationAllowedByPreferences, type NotificationItem };
 
@@ -157,9 +159,18 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
     return effectiveTime > readTime;
   };
 
+  // The day in Makkah: at midnight the reminders of the day before leave the list and the counter
+  const [day, setDay] = useState<string>(() => streakDayOf());
+  useEffect(() => {
+    const look = () => setDay(streakDayOf());
+    const timer = setInterval(look, 30_000);
+    document.addEventListener('visibilitychange', look);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', look); };
+  }, []);
+
   const visibleNotifications = useMemo(
-    () => notifications.filter((item) => isNotificationAllowedByPreferences(item, app?.librarySettings)),
-    [notifications, app?.librarySettings]
+    () => shownInBell(notifications, app?.librarySettings),
+    [notifications, app?.librarySettings, day]
   );
   const visibleUnreadCount = useMemo(
     () => visibleNotifications.filter((n) => isItemUnread(n, readMap)).length,

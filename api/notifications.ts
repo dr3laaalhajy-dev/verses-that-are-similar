@@ -28,6 +28,8 @@ import {
 } from './_lib/playerDeviceTokens.js';
 import { purgeOldChat } from './_lib/chatSafety.js';
 import { purgeOldSupport } from './_lib/support.js';
+import { purgeExpiredReminders } from './_lib/reminderCleanup.js';
+import { isExpiredReminder } from './_lib/dailyReminders.js';
 import { purgeTokenWarnings } from './_lib/playerTokenWarnings.js';
 import { requirePlayer } from './_lib/playerSession.js';
 import { identifierMatchesPlayer, isEmptyClaim } from './_lib/playerAuth.js';
@@ -165,15 +167,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (cronSecret && !secretOk && !(await isAdminRequest(req))) {
         return res.status(401).json({ success: false, message: 'غير مصرح: مفتاح CRON_SECRET غير صحيح أو مفقود' });
       }
-      // Beside the rest: a failure of either does not stop the other (these two never throw)
+      // Beside the rest: a failure of one does not stop the others (these three never throw)
       const oldChat = purgeOldChat(supabaseAdmin);
       const oldSupport = purgeOldSupport(supabaseAdmin);
+      const oldReminders = purgeExpiredReminders(supabaseAdmin);
       try {
         const result = await purgeExpiredPendingDeletions(supabaseAdmin);
         await purgeTokenWarnings(supabaseAdmin);
-        return res.status(200).json({ success: true, ...result, chat: await oldChat, support: await oldSupport });
+        return res.status(200).json({ success: true, ...result, chat: await oldChat, support: await oldSupport, reminders: await oldReminders });
       } finally {
-        await Promise.all([oldChat, oldSupport]);
+        await Promise.all([oldChat, oldSupport, oldReminders]);
       }
     }
 
@@ -439,7 +442,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           console.warn('[Notifications] Supabase fetch warning:', error.message);
         }
 
-        let notificationsList: any[] = Array.isArray(data) ? data : [];
+        // A reminder is over with its day in Makkah (also for an installed app from before this rule)
+        let notificationsList: any[] = (Array.isArray(data) ? data : []).filter((n: any) => !isExpiredReminder(n));
         const numericReceiverId = cleanReceiver && /^\d+$/.test(cleanReceiver) ? Number(cleanReceiver) : null;
         if (numericReceiverId && notificationsList.length > 0) {
           const broadcastIds = notificationsList
