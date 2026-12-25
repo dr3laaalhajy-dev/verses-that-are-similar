@@ -1,0 +1,121 @@
+/**
+ * The automatic reminders that are only true on the day they are sent, and when they expire: at the end of
+ * that day in Makkah (streakDayOf, the day of the streak). The bell stops showing them, and the daily job
+ * (cleanup-deleted) deletes them.
+ *
+ * The notifications table keeps no type, so a reminder is known by its whole text: exactly a title and a body
+ * that the jobs below send, to everyone (the streak reminder: to one player). Anything else is not a reminder:
+ * a text that is nearly the same, one an admin sent, a friend request, a reply to a report, an invitation.
+ * The texts are here, and the jobs send them from here. The last two are repeated from their own files, and
+ * tests/daily-reminders.test.ts fails when they differ.
+ *
+ * Pure: the app uses it too.
+ */
+import { streakDayOf } from './streakDay.js';
+
+// نماذج أذكار الصباح مع الفضائل
+export const MORNING_ADHKAR_TEMPLATES = [
+  {
+    title: 'أذكار الصباح | ابدأ يومك بحفظ الله',
+    body: '«أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ» • أذكار الصباح حصنك الحصين وسبب لانشراح صدرك وتيسير يومك.'
+  },
+  {
+    title: 'أشرقت أنوار الصباح | أذكار الصباح',
+    body: '«اللَّهُمَّ بِكَ أَصْبَحْنَا وَبِكَ أَمْسَيْنَا» • من قالها حين يصبح كفاه الله ما أهمه وبارَك في رزقه.'
+  },
+  {
+    title: 'حرز وبركة | أذكار الصباح',
+    body: '«بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ» • من قالها ثلاثاً حين يصبح لم يضره شيء حتى يمسي.'
+  },
+  {
+    title: 'سيد الاستغفار | أذكار الصباح',
+    body: '«اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَهَ إِلَّا أَنْتَ» • من قالها موقناً بها حين يصبح فمات من يومه دخل الجنة.'
+  }
+];
+
+// نماذج أذكار المساء مع الفضائل
+export const EVENING_ADHKAR_TEMPLATES = [
+  {
+    title: 'أذكار المساء | حصنك ليلتك',
+    body: '«أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ» • أقبل الليل فحصّن نفسك وأهلك بأذكار المساء لتنعم بالسكينة والأمان.'
+  },
+  {
+    title: 'سكينة وطمأنينة | أذكار المساء',
+    body: '«أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ» • من قالها ثلاثاً حين يمسي لم يضره مكروه في ليلته.'
+  },
+  {
+    title: 'ختام اليوم بطاعة | أذكار المساء',
+    body: '«اللَّهُمَّ مَا أَمْسَى بِي مِنْ نِعْمَةٍ فَمِنْكَ وَحْدَكَ» • من قالها حين يمسي فقد أدّى شكر ليلته.'
+  },
+  {
+    title: 'أذكار المساء | حرز وأمان',
+    body: '«حَسْبِيَ اللَّهُ لَا إِلَهَ إِلَّا هُوَ عَلَيْهِ تَوَكَّلْتُ» • من قالها سبع مرات حين يمسي كفاه الله ما أهمه.'
+  }
+];
+
+// القالب الثابت ليوم الجمعة المبارك
+export const FRIDAY_TEMPLATE = {
+  title: 'يوم الجمعة المبارك',
+  body: 'لا تنسَ قراءة سورة الكهف، والإكثار من الصلاة على النبي ﷺ، والدعاء في ساعة الاستجابة.'
+};
+
+export const WIRD_TITLE = 'حان وقت وردك القرآني اليومي';
+export const wirdBody = (page: number | string, pages: number | string): string =>
+  `وردك اليوم يبدأ من الصفحة ${page} (${pages} صفحات). انقر لفتح المصحف مباشرة والبدء في القراءة.`;
+const WIRD_BODY = /^وردك اليوم يبدأ من الصفحة \d+ \(\d+ صفحات\)\. انقر لفتح المصحف مباشرة والبدء في القراءة\.$/;
+
+/** formatStreakReminderCopy (cronStreak.ts). */
+const STREAK_TITLE = 'لا تدع سلسلتك اليومية تنقطع';
+const STREAK_BODY = /^لديك سلسلة (نشطة ليوم واحد، شارك في تحدي اليوم قبل منتصف الليل لتصل إلى يومين|مستمرة من \d+ (يومان|أيام|يوماً)، شارك في تحدي اليوم قبل منتصف الليل للحفاظ عليها)!$/;
+
+/** "غداً: ..." of cronOccasions.ts: the title and the virtue of each occasion of islamicOccasions.ts. */
+const TOMORROW = 'غداً: ';
+const OCCASIONS: ReadonlyArray<readonly [string, string]> = [
+  ['صيام يوم الإثنين', 'كان النبي ﷺ يتحرى صيام الإثنين ويقول: «تُعرَضُ الأعمالُ يومَ الإثنين والخميسِ، فأُحِبُّ أن يُعرَضَ عملي وأنا صائمٌ».'],
+  ['صيام يوم الخميس', 'يوم مبارك تُرفع فيه صحائف الأعمال الأسبوعية إلى رب العالمين، والصيام خير ما تُختم به الأعمال وتُعرض به.'],
+  ['سُنن وفضائل يوم الجمعة', 'خير يوم طلعت عليه الشمس؛ فيه خُلق آدم وفيه أُدخل الجنة وفيه أُخرج منها، وفيه ساعة لا يوافقها عبد مسلم يسأل الله خيراً إلا أعطاه إياه.'],
+  ['صيام الأيام البيض', 'وصية رسول الله ﷺ لأصحابه، والحسنة بعشر أمثالها؛ فصيام ثلاثة أيام من كل شهر يعادل صيام الشهر كله (30 يوماً)، فمن داوم عليها فكأنما صام الدهر كله.'],
+  ['شهر رمضان المبارك', 'تُفتح فيه أبواب الجنان، وتُغلق أبواب النيران، وتُصفد الشياطين، وفيه ليلة القدر التي هي خير من ألف شهر.'],
+  ['العشر الأواخر وليلة القدر', 'كان النبي ﷺ إذا دخلت العشر شد مئزره وأحيا ليله وأيقظ أهله طلباً لليلة القدر وغفراناً للذنوب.'],
+  ['عيد الفطر المبارك', 'يوم شكره تعالى وإظهار الفرح بالهداية وإتمام الصيام: ﴿وَلِتُكْمِلُوا الْعِدَّةَ وَلِتُكَبِّرُوا اللَّهَ عَلَىٰ مَا هَدَاكُمْ﴾.'],
+  ['صيام الست من شوال', 'رمضان بعشرة أشهر، وصيام ستة أيام بشهرين، فذلك صيام سنة كاملة، فمن حافظ عليها كُتب له صيام الدهر.'],
+  ['عشر ذي الحجة', 'أقسم الله تعالى بها في سورة الفجر، والعمل فيها أعظم عند الله من الجهاد إلا من استُشهد ونفد ماله.'],
+  ['صيام يوم عرفة', 'يوم مغفرة الذنوب والعتق من النيران وإجابة الدعاء؛ صيامه لغير الحاج يكفر خطايا عامين كاملين.'],
+  ['عيد الأضحى المبارك (يوم النحر)', 'أعظم الأيام عند الله تعالى، فيه تُذبح الهدايا والأضاحي تقرباً إلى الله اقتداءً بسيدنا إبراهيم ومحمد عليهما الصلاة والسلام.'],
+  ['أيام التشريق والذكر', 'أيام أكل وشرب وذكر لله تعالى؛ وهي الأيام المعدودات المذكورة في القرآن: ﴿وَاذْكُرُوا اللَّهَ فِي أَيَّامٍ مَّعْدُودَاتٍ﴾.'],
+  ['صيام يوم عاشوراء وتاسوعاء', 'يوم عظيم ونافلة جليلة، يكفّر الله بصيامه ذنوب السنة الماضية كلها فضلاً منه وكرماً، ويُسن صيام تاسوعاء معه لمخالفة أهل الكتاب.'],
+  ['شهر شعبان ورفع الأعمال', 'كان النبي ﷺ يكثر من صيام شعبان حتى قيل لا يفطر، وسُئل فقال: «ذاك شهر يغفل الناس عنه... وأحب أن يُرفع عملي وأنا صائم».'],
+  ['شهر الله المحرم وبداية العام الهجري', 'شهر عظيم نسبه النبي ﷺ إلى الله تشريفاً له، وأخبر أن صيام التطوع فيه أفضل الصيام بعد شهر رمضان المبارك.'],
+];
+
+const key = (title: string, body: string): string => `${title}\n${body}`;
+const FOR_EVERYONE: ReadonlySet<string> = new Set([
+  ...[...MORNING_ADHKAR_TEMPLATES, ...EVENING_ADHKAR_TEMPLATES, FRIDAY_TEMPLATE].map((t) => key(t.title, t.body)),
+  ...OCCASIONS.map(([title, virtue]) => key(TOMORROW + title, virtue)),
+]);
+
+/** Finds every reminder title in the database, and some others: isDailyReminder decides. */
+export const REMINDER_TITLE_FILTER = ['أذكار الصباح', 'أذكار المساء', FRIDAY_TEMPLATE.title, WIRD_TITLE, STREAK_TITLE, 'غداً']
+  .map((part) => `title.like.*${part}*`).join(',');
+
+/** The same texts were once sent with a small picture before or after them. */
+const words = (value: unknown): string =>
+  typeof value === 'string' ? value.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').trim() : '';
+const empty = (value: unknown): boolean => value === null || value === undefined || String(value).trim() === '';
+
+export function isDailyReminder(row: any): boolean {
+  if (!row) return false;
+  // Columns that not every database has. A person sent it: never a reminder.
+  if (!empty(row.sender_admin_id) || (!empty(row.sender_role) && !String(row.sender_role).startsWith('SYSTEM'))) return false;
+  const title = words(row.title);
+  const body = words(row.body);
+  if (title === STREAK_TITLE) return !empty(row.receiver_id) && STREAK_BODY.test(body);
+  if (!empty(row.receiver_id) || !empty(row.user_id)) return false;
+  return FOR_EVERYONE.has(key(title, body)) || (title === WIRD_TITLE && WIRD_BODY.test(body));
+}
+
+/** A reminder sent on an earlier day in Makkah. One without a readable date is kept. */
+export function isExpiredReminder(row: any, now: number = Date.now()): boolean {
+  const sentAt = Date.parse(String(row?.created_at ?? ''));
+  return Number.isFinite(sentAt) && streakDayOf(sentAt) < streakDayOf(now) && isDailyReminder(row);
+}
