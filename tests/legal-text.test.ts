@@ -196,6 +196,11 @@ describe('legal-text: the groups in the other texts', () => {
     assert.equal(win.length, 7);
     assert.deepEqual(pg, win);
   });
+  test('a link needs an answer, in every text; nothing says it lets in at once', () => {
+    const guide = read('src/components/chat/GroupGuide.tsx');
+    for (const src of [SOURCES.privacy.window, SOURCES.privacy.page, SOURCES.terms.window, SOURCES.terms.page, guide]) assert.match(src, /[وي]?ينضم بعد موافقة القائد أو أحد المشرفين/);
+    for (const src of [page, SOURCES.privacy.window, SOURCES.terms.window, guide]) assert.doesNotMatch(src, /ينضم فوراً|then join at once/);
+  });
   test('the English tab has the 18 paragraphs of the groups', () => {
     const en = page.slice(page.indexOf('<div id="tab-en-policy"'));
     for (const t of ['Groups', 'Group Messages', 'Who Can Add You to a Group', 'Group Invitation Link', 'Who Sees Groups and Their Messages', 'The Leader and Admins of a Group', 'Polls in Groups', 'Challenge Cards',
