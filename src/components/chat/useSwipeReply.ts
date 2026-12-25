@@ -7,20 +7,23 @@ const FAR = 72;
 const ENOUGH = 48;
 
 /**
- * Pulling a message toward the middle of the screen answers it. The element moves by two CSS variables, so
+ * Pulling a message to either side answers it, whoever wrote it: many pull every message to the right, and a pull
+ * to the left from the edge of the screen is the phone's own "back". The element moves by two CSS variables, so
  * nothing is drawn again while the finger is on it. Up and down stays scrolling; a long press stays the menu.
- * way: 1 to the right, -1 to the left. onReply: undefined when it cannot be answered.
+ * data-side says which side it went to. onReply: undefined when it cannot be answered.
  */
-export function useSwipeReply(way: 1 | -1, onReply?: () => void) {
+export function useSwipeReply(onReply?: () => void) {
   const box = useRef<HTMLDivElement>(null);
   const from = useRef<{ id: number; x: number; y: number; at: number } | null>(null);
   const pulling = useRef(false);
+  /** 1 to the right, -1 to the left. Set when the pull starts. */
+  const way = useRef<1 | -1>(1);
   const enough = useRef(false);
   /** The click that follows the pull is not a tap on what is under it. */
   const pulled = useRef(false);
 
   const show = (px: number) => {
-    box.current?.style.setProperty('--pull', `${px * way}px`);
+    box.current?.style.setProperty('--pull', `${px * way.current}px`);
     box.current?.style.setProperty('--pulled', String(Math.min(1, px / ENOUGH)));
   };
   const end = (reply: boolean) => {
@@ -40,18 +43,19 @@ export function useSwipeReply(way: 1 | -1, onReply?: () => void) {
     onPointerMove: (e: React.PointerEvent) => {
       const start = from.current;
       if (!start || start.id !== e.pointerId) return;
-      const x = (e.clientX - start.x) * way;
+      const moved = e.clientX - start.x;
       if (!pulling.current) {
         const y = Math.abs(e.clientY - start.y);
-        if (Math.max(Math.abs(x), y) < 10) return;
-        // Up or down, outward, or after the menu opened: not a pull
-        if (x < y * 1.5 || e.timeStamp - start.at > LONG_PRESS_MS) { from.current = null; return; }
+        if (Math.max(Math.abs(moved), y) < 10) return;
+        // Up or down, or after the menu opened: not a pull
+        if (Math.abs(moved) < y * 1.5 || e.timeStamp - start.at > LONG_PRESS_MS) { from.current = null; return; }
         pulling.current = true; pulled.current = true; enough.current = false;
-        if (box.current) box.current.dataset.pulling = '';
+        way.current = moved > 0 ? 1 : -1;
+        if (box.current) { box.current.dataset.pulling = ''; box.current.dataset.side = moved > 0 ? 'right' : 'left'; }
         e.currentTarget.setPointerCapture(e.pointerId);
         window.getSelection()?.removeAllRanges();
       }
-      const px = Math.max(0, Math.min(FAR, x));
+      const px = Math.max(0, Math.min(FAR, moved * way.current));
       if (!enough.current && px >= ENOUGH) navigator.vibrate?.(10);
       enough.current = px >= ENOUGH;
       show(px);

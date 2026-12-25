@@ -898,3 +898,35 @@ describe('the search over all the chats', () => {
     assert.match(src, /const all = mine\.filter\(\(f: any\) => !inList\(f\)\);/);
   });
 });
+
+describe('pulling a message to answer it', () => {
+  test('to either side; not a short pull, not up and down, not when it cannot be answered', async () => {
+    const { useSwipeReply } = await import('../src/components/chat/useSwipeReply.ts');
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { getSelection: () => null } });
+    try {
+      const pull = (dx: number, dy = 0, can = true) => {
+        let replies = 0;
+        let swipe: any;
+        const css: Record<string, string> = {};
+        const Probe = () => { swipe = useSwipeReply(can ? () => { replies += 1; } : undefined); return null; };
+        renderToStaticMarkup(React.createElement(Probe));
+        const box = { dataset: {} as Record<string, string>, style: { setProperty: (k: string, v: string) => { css[k] = v; } } };
+        swipe.box.current = box;
+        const e = (x: number, y: number, at: number) => ({ isPrimary: true, button: 0, pointerId: 1, clientX: x, clientY: y, timeStamp: at, currentTarget: { setPointerCapture() {} } });
+        swipe.handlers.onPointerDown?.(e(200, 200, 0));
+        swipe.handlers.onPointerMove?.(e(200 + dx / 2, 200 + dy / 2, 50));
+        swipe.handlers.onPointerMove?.(e(200 + dx, 200 + dy, 100));
+        const during = css['--pull'];
+        swipe.handlers.onPointerUp?.();
+        return [replies, box.dataset.side, during];
+      };
+      assert.deepEqual(pull(60), [1, 'right', '60px']);
+      assert.deepEqual(pull(-60), [1, 'left', '-60px']);
+      assert.equal(pull(-300)[2], '-72px');
+      assert.equal(pull(30)[0], 0);
+      assert.deepEqual(pull(40, 200), [0, undefined, undefined]);
+      assert.equal(pull(60, 0, false)[0], 0);
+    } finally { if (had) Object.defineProperty(globalThis, 'window', had); else delete (globalThis as any).window; }
+  });
+});

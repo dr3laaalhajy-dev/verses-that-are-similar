@@ -59,7 +59,7 @@ export interface MessageBubbleProps {
   onAyah?: (ayah: AyahRef) => void;
   forwarded?: boolean;
   theme?: ChatTheme;
-  /** Pulled toward the middle. undefined: it cannot be answered. */
+  /** Pulled to either side. undefined: it cannot be answered. */
   onReply?: (id: string) => void;
 }
 
@@ -70,8 +70,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
   const code = deleted ? null : readChallenge(body);
   const press = useLongPress((at) => onMenu(id, at));
   const choosing = selected !== undefined;
-  // Mine are on the left, so the middle is to the right
-  const { box, handlers } = useSwipeReply(mine ? 1 : -1, onReply && !choosing && !deleted ? () => onReply(id) : undefined);
+  const { box, handlers } = useSwipeReply(onReply && !choosing && !deleted ? () => onReply(id) : undefined);
   const choose = choosing ? {
     role: 'checkbox', 'aria-checked': selected, tabIndex: 0,
     onClick: () => onToggle?.(id),
@@ -84,7 +83,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
       data-message={mine ? 'mine' : 'theirs'}
       data-id={id}
       {...choose}
-      className={`group relative flex flex-col ${mine ? 'items-end' : 'items-start'} ${joined ? 'mt-0.5' : 'mt-2.5'} ${
+      className={`group relative touch-pan-y flex flex-col ${mine ? 'items-end' : 'items-start'} ${joined ? 'mt-0.5' : 'mt-2.5'} ${
         choosing ? `pr-9 py-0.5 rounded-[12px] select-none cursor-pointer ${selected ? 'bg-[#d1fae5]/60 dark:bg-holyEmerald-500/15' : ''}` : ''
       }`}
     >
@@ -98,7 +97,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
       {onReply && !choosing && !deleted && (
         <span
           aria-hidden="true"
-          className={`absolute top-1/2 ${mine ? 'left-2' : 'right-2'} w-9 h-9 -mt-[18px] rounded-full flex items-center justify-center bg-[#d1fae5] dark:bg-holyEmerald-500/20 text-[#065f46] dark:text-holyEmerald-300 pointer-events-none opacity-[var(--pulled,0)] transition-opacity`}
+          className="absolute top-1/2 group-data-[side=right]:left-2 group-data-[side=left]:right-2 w-9 h-9 -mt-[18px] rounded-full flex items-center justify-center bg-[#d1fae5] dark:bg-holyEmerald-500/20 text-[#065f46] dark:text-holyEmerald-300 pointer-events-none opacity-[var(--pulled,0)] transition-opacity"
         >
           <Reply className="w-4 h-4" />
         </span>
