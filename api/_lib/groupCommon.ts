@@ -23,7 +23,6 @@ export const GROUP_MSG = {
   tooManyGroups: `يمكنك الاشتراك في ${GROUP_LIMITS.maxJoined} مجموعة على الأكثر`,
   rate: 'حاولت كثيراً، انتظر ثم حاول مرة أخرى',
   createRate: `يمكنك إنشاء ${GROUP_LIMITS.createsPerDay} مجموعات في اليوم على الأكثر، حاول غداً`,
-  inviteRate: 'أرسلت دعوات كثيرة اليوم، حاول غداً',
   sendRate: 'الرسائل كثيرة الآن، انتظر قليلاً ثم حاول مرة أخرى',
   forbidden: 'ليس لديك صلاحية لهذا الإجراء',
   suspended: 'أوقفت الإدارة هذه المجموعة',

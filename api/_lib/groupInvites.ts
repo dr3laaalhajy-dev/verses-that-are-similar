@@ -27,7 +27,7 @@ export async function inviteToGroup(me: number, input: any, res: VercelResponse)
     await signalGroup(groupId);
     return res.status(200).json({ success: true, added: true });
   }
-  return refuse(res, result, { rate_limited: GROUP_MSG.inviteRate });
+  return refuse(res, result);
 }
 const isMember = async (groupId: number, me: number): Promise<boolean> => Boolean(await must(
   supabaseAdmin.from('group_members').select('player_id').eq('group_id', groupId).eq('player_id', me).eq('status', 'active').maybeSingle()
