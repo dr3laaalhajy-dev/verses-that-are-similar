@@ -364,9 +364,10 @@ export class FakeGroupsDb implements GroupsDb {
     return { status: 'ok' };
   }
   group_settings_set({ p_group, p_actor, p_patch, p_limits: l }: any) {
-    const good: Record<string, any[]> = { write: ['all', 'admins'], add: ['all', 'admins'], edit: ['admins', 'leader'], link: ['admins', 'leader'], slow: [0, 10, 30, 60] };
+    const good: Record<string, any[]> = { write: ['all', 'admins'], add: ['all', 'admins'], edit: ['admins', 'leader'], link: ['admins', 'leader'], slow: [0, 10, 30, 60], join: ['direct', 'approve'] };
     if (!Object.keys(p_patch).length || Object.entries(p_patch).some(([k, v]) => !good[k]?.includes(v))) return { status: 'invalid' };
-    const check = this.may(p_group, p_actor, 'edit' in p_patch || 'link' in p_patch ? 'lead' : 'edit');
+    let check = this.may(p_group, p_actor, 'edit' in p_patch || 'link' in p_patch ? 'lead' : Object.keys(p_patch).every((k) => k === 'join') ? 'link' : 'edit');
+    if (check === 'ok' && 'join' in p_patch) check = this.may(p_group, p_actor, 'link');
     if (check !== 'ok') return { status: check };
     const g = this.alive(p_group)!;
     const settings = { ...g.settings, ...p_patch };
@@ -441,9 +442,15 @@ export class FakeGroupsDb implements GroupsDb {
     const members = this.active(g.id).length;
     const group = { name: g.name, description: g.description, icon: g.icon, color: g.color, members };
     const live = mine.filter((r) => r.status === 'pending' && r.expires_at > at());
-    if (live.some((r) => r.group_id === g.id)) return { status: 'requested', group };
+    const direct = (g.settings.join ?? 'direct') === 'direct' && this.member(g.id, p_player, false)?.status !== 'removed';
+    if (!direct && live.some((r) => r.group_id === g.id)) return { status: 'requested', group };
     if (members >= l.maxMembers) return { status: 'full' };
-    if (!p_join) return { status: 'ok', group };
+    if (!p_join) return { status: 'ok', group, direct };
+    if (direct) {
+      const status = this.join(g.id, p_player, null as any, 'link', l);
+      if (status === 'joined') live.filter((r) => r.group_id === g.id).forEach((r) => Object.assign(r, { status: 'accepted', answered_at: at() }));
+      return { status, group_id: g.id };
+    }
     if (this.count(p_player, false) >= l.maxJoined) return { status: 'too_many_groups' };
     if (live.length >= l.pendingInvites) return { status: 'rate_limited' };
     mine.filter((r) => r.group_id === g.id && r.status === 'pending').forEach((r) => Object.assign(r, { status: 'canceled', answered_at: at() }));
