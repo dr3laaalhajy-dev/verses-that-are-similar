@@ -13,6 +13,7 @@ import { scoreAnswer, answerFormatLogLine, roomAudioCap } from './_lib/answerJud
 import { keepAnswer } from './_lib/roomAnswers.js'
 import { isBlockedBetween, MSG as BLOCK_MSG } from './_lib/playerSafety.js'
 import { notifyInApp } from './_lib/inAppNotification.js'
+import { roomInviteText } from './_lib/dailyReminders.js'
 import { readHideGroupChallenge } from './_lib/groupChallengeVisibility.js'
 import { AUDIO_HIDDEN, includesAudio, isAudioType, readHideAudioChallenge } from './_lib/audioChallengeVisibility.js'
 import {
@@ -3127,10 +3128,8 @@ async function handleSendInviteAPI(req: VercelRequest, res: VercelResponse) {
           })
           // In the friend's bell. Only when asked: an app from before this writes the row by itself.
           if (req.body?.notify === true) {
-            await notifyInApp(Number(receiverPlayer.id), {
-              title: `دعوة تحدي من ${senderPlayer.name || senderPlayer.username || 'صديق'}`,
-              body: `أرسل لك دعوة للانضمام إلى: ${room.name || 'غرفة التحدي'}`,
-            }, null, null)
+            const text = roomInviteText(senderPlayer.name || senderPlayer.username || 'صديق', room.name || 'غرفة التحدي')
+            await notifyInApp(Number(receiverPlayer.id), text, null, null)
           }
         }
       }

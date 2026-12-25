@@ -1,4 +1,4 @@
-/** The daily deletion of the reminders whose day is over (dailyReminders.ts), part of cleanup-deleted. */
+/** The daily deletion of the reminders and room invitations that have expired (dailyReminders.ts), part of cleanup-deleted. */
 import { fetchAdminActivityLogs } from './adminActivity.js';
 import { isNotThereYet } from './chatSwitches.js';
 import { REMINDER_TITLE_FILTER, isExpiredReminder } from './dailyReminders.js';
@@ -22,6 +22,7 @@ async function sentByAdmins(db: any, ids: string[]): Promise<Set<string>> {
 export async function purgeExpiredReminders(db: any, now = Date.now()): Promise<{ deleted: number; failed: boolean }> {
   let deleted = 0;
   try {
+    // Nothing expires on the day it was sent; of the days before, isExpiredReminder decides
     const today = new Date(streakDayStart(streakDayOf(now))).toISOString();
     const until = Date.now() + TIME_MS;
     // Rows that stay are passed over by the next batch
