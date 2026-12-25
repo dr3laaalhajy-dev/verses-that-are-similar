@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Users, Lock, Globe, Loader2, Trash2, ArrowRight, LogOut,
   UserPlus, ChevronDown, ChevronUp, Check, Swords, Sparkles, Clock, X, UserX,
-  Info, Settings, BookOpen, Layers, Zap, Hash, Crown, Play
+  Info, Settings, BookOpen, Layers, Zap, Hash, Crown, Play, Send
 } from 'lucide-react';
 import { HubHeader, HubBadge } from '../components/hub/HubList';
 import { View } from '../types/challenges';
@@ -21,6 +21,8 @@ import { shouldBroadcastPresence } from '../lib/userPreferences';
 import { RoomPasswordChip } from '../components/room/RoomPassword';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
 import { appConfirm } from '../lib/appDialog';
+import { useChatOn } from '../lib/chatStore';
+import { SendCardSheet } from '../components/room/SendCardSheet';
 
 export interface FriendInviteStateItem {
   status: 'idle' | 'sent' | 'declined' | 'accepted';
@@ -61,6 +63,9 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
 }) => {
   const app = useApp();
   const [isInviteDropdownOpen, setIsInviteDropdownOpen] = useState(false);
+  // The challenge card goes through the chat: not there while the chat is hidden
+  const chatVisible = useChatOn();
+  const [isCardSheetOpen, setIsCardSheetOpen] = useState(false);
   const [friendsList, setFriendsList] = useState<any[]>([]);
   const [isLoadingFriends, setIsLoadingFriends] = useState(false);
   const [sendingInviteId, setSendingInviteId] = useState<string | number | null>(null);
@@ -92,7 +97,7 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
 
   // Body scroll lock when modals are open
   useEffect(() => {
-    if (isInfoModalOpen || isEditModalOpen) {
+    if (isInfoModalOpen || isEditModalOpen || isCardSheetOpen) {
       document.body.classList.add('overflow-hidden');
     } else {
       document.body.classList.remove('overflow-hidden');
@@ -100,7 +105,7 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
     return () => {
       document.body.classList.remove('overflow-hidden');
     };
-  }, [isInfoModalOpen, isEditModalOpen]);
+  }, [isInfoModalOpen, isEditModalOpen, isCardSheetOpen]);
 
   const formatGameModeName = (mode: string) => {
     switch (String(mode || '').toUpperCase()) {
@@ -814,6 +819,20 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
           )}
         </div>
 
+        {isCreator && chatVisible && room?.id && !app?.systemSettings?.hideGroupChallenge && (
+          <div className="px-3.5 pb-3">
+            <button
+              type="button"
+              data-waiting-action="card"
+              onClick={() => setIsCardSheetOpen(true)}
+              className="w-full min-h-11 px-3 inline-flex items-center justify-center gap-2 rounded-xl bg-[#d1fae5] dark:bg-holyEmerald-500/15 border-[0.5px] border-[#065f46]/30 dark:border-holyEmerald-500/30 text-xs font-bold text-[#065f46] dark:text-holyEmerald-300 active:scale-[0.99] transition-all cursor-pointer"
+            >
+              <Send className="w-4 h-4 -scale-x-100" aria-hidden="true" />
+              <span>دعوة إلى التحدي</span>
+            </button>
+          </div>
+        )}
+
         {/* Friends Invite Dropdown (Host only - Online friends exclusively) */}
         <AnimatePresence>
           {isCreator && isInviteDropdownOpen && (
@@ -1053,6 +1072,11 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
             align="left"
           />
         </div>,
+        document.body
+      )}
+
+      {isCardSheetOpen && isCreator && room?.id && createPortal(
+        <SendCardSheet key={room.id} roomId={String(room.id)} insideIds={participantsIds} onClose={() => setIsCardSheetOpen(false)} />,
         document.body
       )}
 

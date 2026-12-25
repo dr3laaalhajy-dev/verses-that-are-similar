@@ -151,7 +151,7 @@ export function ReportMessageSheet({ target, text, submit, onClose }: {
     </Sheet>
   );
 }
-const MESSAGE_REASONS: ReadonlyArray<{ value: ReportReason; label: string }> = [
+export const MESSAGE_REASONS: ReadonlyArray<{ value: ReportReason; label: string }> = [
   { value: 'offensive_behavior', label: 'كلام مسيء' },
   { value: 'other', label: 'أخرى' },
 ];
@@ -165,9 +165,11 @@ export function ReportSheet({ target, onClose }: { target: SafetyTarget; onClose
 }
 
 /** Block (with the confirmation text) or unblock. onChanged runs once the server agreed. */
-export function BlockSheet({ target, isBlocked, onClose, onChanged }: {
+export function BlockSheet({ target, isBlocked, note, onClose, onChanged }: {
   target: SafetyTarget;
   isBlocked: boolean;
+  /** What else it does, where it is opened from. */
+  note?: string;
   onClose: () => void;
   onChanged: (blocked: boolean) => void;
 }) {
@@ -197,6 +199,7 @@ export function BlockSheet({ target, isBlocked, onClose, onChanged }: {
           <p className="text-sm font-bold text-[#1c1917] dark:text-regalGold-100 leading-relaxed mb-4">
             {isBlocked ? `إلغاء حظر ${who}؟ سيتمكن من إرسال طلبات صداقة ودعوات لك من جديد.` : blockConfirmText(target.username, target.name)}
           </p>
+          {note && <p className="-mt-2 mb-4 text-xs leading-relaxed text-[#78716c] dark:text-regalGold-300/75">{note}</p>}
           {error && <p className="text-xs font-bold text-[#b91c1c] mb-2" data-safety-error>{error}</p>}
           <div className="flex items-center gap-2">
             <button

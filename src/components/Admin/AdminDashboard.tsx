@@ -30,6 +30,7 @@ import ReportsPanel from './ReportsPanel';
 import QuestionReportsPanel, { type AdminQuestionReport } from './QuestionReportsPanel';
 import RatingsPanel from './RatingsPanel';
 import SupportPanel from './SupportPanel';
+import GroupReportsPanel from './GroupReportsPanel';
 import { useSupportOn } from '../../lib/supportStore';
 import { forgetAdminSection, wantedAdminSection } from '../../lib/adminSection';
 import StatsPanel from './StatsPanel';
@@ -652,9 +653,11 @@ export default function AdminDashboard({
   onBackHome 
 }: AdminDashboardProps) {
   const [challenges, setChallenges] = useState<Challenge[]>([]);
-  const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'whats_new' | 'notifications' | 'reports' | 'question_reports' | 'ratings' | 'activity' | 'stats' | 'support'>('STANDARD');
+  const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'whats_new' | 'notifications' | 'reports' | 'question_reports' | 'ratings' | 'activity' | 'stats' | 'support' | 'groups'>('STANDARD');
   /** Requests that wait and unread conversations of mine (badge on the support tab). */
   const [supportCount, setSupportCount] = useState(0);
+  /** Open reports about groups. null: not asked yet, or their tables are not there (SQL 47), and then the section is not shown. */
+  const [groupReportsCount, setGroupReportsCount] = useState<number | null>(null);
   /** Asked for by a notification: opened once the permissions are known. */
   const [wantedTab, setWantedTab] = useState(wantedAdminSection);
   const [permissionsKnown, setPermissionsKnown] = useState(false);
@@ -833,6 +836,8 @@ export default function AdminDashboard({
   // Not before the service is shown (system_settings row 13)
   const supportOn = useSupportOn();
   const canSeeSupportTab = supportOn && allows('support', 'view');
+  const mayReadGroups = canSeeSystemSection && allows('groups', 'view');
+  const canSeeGroupsTab = mayReadGroups && groupReportsCount !== null;
   const canSeeNotificationsTab = canSeeSystemSection && allows('notifications', 'send');
 
   // Founder-only controls (challenge visibility): the FOUNDER role, not a name or an id.
@@ -1112,6 +1117,7 @@ export default function AdminDashboard({
       case 'question_reports': return canSeeQuestionReportsTab;
       case 'ratings': return canSeeRatingsTab;
       case 'support': return canSeeSupportTab;
+      case 'groups': return canSeeGroupsTab;
       case 'notifications': return canSeeNotificationsTab;
       default: return true; // the others have their own check above
     }
@@ -1120,7 +1126,7 @@ export default function AdminDashboard({
   const activeTabAllowed = tabAllowed(activeTab);
   useEffect(() => {
     if (activeTabAllowed) return;
-    const first = (['STANDARD', 'COMPLETION', 'SURAH', 'videos', 'who_am_i', 'stats', 'reports', 'question_reports', 'ratings', 'support', 'notifications'] as const).find(tabAllowed);
+    const first = (['STANDARD', 'COMPLETION', 'SURAH', 'videos', 'who_am_i', 'stats', 'reports', 'question_reports', 'ratings', 'support', 'groups', 'notifications'] as const).find(tabAllowed);
     if (first) setActiveTab(first);
     else if (canManageUsersTab) setActiveTab('users');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1412,6 +1418,16 @@ export default function AdminDashboard({
       fetchUsers();
     }
   }, [canManageUsersTab]);
+
+  useEffect(() => {
+    if (!token || !mayReadGroups) { setGroupReportsCount(null); return; }
+    let alive = true;
+    fetch('/api/admin?action=groups&view=count', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (alive && d?.available) setGroupReportsCount(Number(d.open) || 0); })
+      .catch(() => { /* the section stays as it is */ });
+    return () => { alive = false; };
+  }, [token, mayReadGroups]);
 
   // Badges of the reports and ratings tabs: only for Founder and Co-Founder (plain ADMIN sees challenges only).
   useEffect(() => {
@@ -1993,7 +2009,7 @@ export default function AdminDashboard({
     setLevel('');
     setVerses([]);
     setSuggestions([]);
-    setType(activeTab === 'admins' || activeTab === 'users' || activeTab === 'testers' || activeTab === 'reports' || activeTab === 'question_reports' || activeTab === 'ratings' || activeTab === 'videos' || activeTab === 'app_update' || activeTab === 'whats_new' || activeTab === 'who_am_i' || activeTab === 'notifications' || activeTab === 'activity' || activeTab === 'stats' || activeTab === 'support' ? 'STANDARD' : activeTab);
+    setType(activeTab === 'admins' || activeTab === 'users' || activeTab === 'testers' || activeTab === 'reports' || activeTab === 'question_reports' || activeTab === 'ratings' || activeTab === 'videos' || activeTab === 'app_update' || activeTab === 'whats_new' || activeTab === 'who_am_i' || activeTab === 'notifications' || activeTab === 'activity' || activeTab === 'stats' || activeTab === 'support' || activeTab === 'groups' ? 'STANDARD' : activeTab);
     setAudioUrl('');
     setOptions(['', '', '', '']);
     setCorrectIndex(null);
@@ -2202,7 +2218,7 @@ export default function AdminDashboard({
             <div className="min-w-0">
               <h1 className="text-xs font-bold text-[#1c1917] dark:text-regalGold-100 leading-tight truncate">لوحة الإدارة</h1>
               <span className="text-[11px] text-[#065f46] dark:text-holyEmerald-400 font-medium block truncate">
-                {activeTab === 'STANDARD' ? 'المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : activeTab === 'SURAH' ? 'اسم السورة' : activeTab === 'videos' ? 'المكتبة المرئية' : activeTab === 'who_am_i' ? 'تحدي من أنا؟' : activeTab === 'users' ? 'إدارة المستخدمين' : activeTab === 'testers' ? 'طلبات Google Play' : activeTab === 'reports' ? 'البلاغات' : activeTab === 'question_reports' ? 'بلاغات الأسئلة' : activeTab === 'ratings' ? 'التقييم والملاحظات' : activeTab === 'app_update' ? 'نظام تحديث التطبيق' : activeTab === 'whats_new' ? 'التحديثات الجديدة' : activeTab === 'notifications' ? 'نظام إرسال التنبيهات' : activeTab === 'activity' ? 'سجل نشاط الإدارة' : activeTab === 'stats' ? 'الإحصائيات' : activeTab === 'support' ? 'محادثات الدعم' : 'المشرفين'}
+                {activeTab === 'STANDARD' ? 'المتشابهات' : activeTab === 'COMPLETION' ? 'تكملة الآية' : activeTab === 'SURAH' ? 'اسم السورة' : activeTab === 'videos' ? 'المكتبة المرئية' : activeTab === 'who_am_i' ? 'تحدي من أنا؟' : activeTab === 'users' ? 'إدارة المستخدمين' : activeTab === 'testers' ? 'طلبات Google Play' : activeTab === 'reports' ? 'البلاغات' : activeTab === 'question_reports' ? 'بلاغات الأسئلة' : activeTab === 'ratings' ? 'التقييم والملاحظات' : activeTab === 'app_update' ? 'نظام تحديث التطبيق' : activeTab === 'whats_new' ? 'التحديثات الجديدة' : activeTab === 'notifications' ? 'نظام إرسال التنبيهات' : activeTab === 'activity' ? 'سجل نشاط الإدارة' : activeTab === 'stats' ? 'الإحصائيات' : activeTab === 'support' ? 'محادثات الدعم' : activeTab === 'groups' ? 'بلاغات المجموعات' : 'المشرفين'}
               </span>
             </div>
           </div>
@@ -2623,6 +2639,36 @@ export default function AdminDashboard({
                 )}
               </button>}
 
+              {/* بلاغات المجموعات: لمن أعطاه المؤسس الصلاحية فقط */}
+              {canSeeGroupsTab && <button
+                type="button"
+                data-admin-tab="groups"
+                onClick={() => {
+                  resetForm();
+                  setActiveTab('groups');
+                  setIsMobileSidebarOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2.5 text-[13px] transition-colors cursor-pointer ${
+                  activeTab === 'groups'
+                    ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold'
+                    : 'text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 font-medium'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+                    activeTab === 'groups' ? 'bg-white/15 text-white' : 'bg-[#fee2e2] dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-400'
+                  }`}>
+                    <Users className="w-3.5 h-3.5" />
+                  </span>
+                  <span>بلاغات المجموعات</span>
+                </div>
+                {(groupReportsCount ?? 0) > 0 && (
+                  <span data-group-reports-badge className="text-[10px] px-1.5 py-0.5 rounded-md font-bold bg-[#b91c1c] text-white tabular-nums">
+                    {groupReportsCount}
+                  </span>
+                )}
+              </button>}
+
               {/* بلاغات اللاعبين عن أخطاء الأسئلة: بنفس صلاحية البلاغات */}
               {canSeeQuestionReportsTab && <button
                 type="button"
@@ -2866,7 +2912,7 @@ export default function AdminDashboard({
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 min-h-screen p-3 sm:p-4 lg:p-6 overflow-x-hidden">
         {/* Top Action Bar in Main Area (when viewing Questions tabs) */}
-        {activeTabAllowed && activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'reports' && activeTab !== 'question_reports' && activeTab !== 'ratings' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'whats_new' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && activeTab !== 'activity' && activeTab !== 'stats' && activeTab !== 'support' && (
+        {activeTabAllowed && activeTab !== 'admins' && activeTab !== 'users' && activeTab !== 'testers' && activeTab !== 'reports' && activeTab !== 'question_reports' && activeTab !== 'ratings' && activeTab !== 'videos' && activeTab !== 'app_update' && activeTab !== 'whats_new' && activeTab !== 'who_am_i' && activeTab !== 'notifications' && activeTab !== 'activity' && activeTab !== 'stats' && activeTab !== 'support' && activeTab !== 'groups' && (
           <div className="max-w-5xl mx-auto mb-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-[36px] h-[36px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
@@ -4222,6 +4268,8 @@ export default function AdminDashboard({
           ) : null
         ) : activeTab === 'support' ? (
           <SupportPanel token={token} isFounder={isCurrentUserFounder} canHandle={allows('support', 'handle')} onCount={setSupportCount} />
+        ) : activeTab === 'groups' ? (
+          <GroupReportsPanel token={token} isFounder={isCurrentUserFounder} canHandle={allows('groups', 'handle')} canBlock={canManageUsersTab && allows('users', 'block')} askConfirm={showConfirm} onCount={setGroupReportsCount} />
         ) : activeTab === 'stats' ? (
           canSeeSystemSection ? <StatsPanel token={token} isFounder={isCurrentUserFounder} canEditPlayers={canManageUsersTab && allows('users', 'streak')} seesRoomDetails={allows('room_details', 'view')} sees={sees} onGo={openFromRoom} /> : null
         ) : activeTab === 'activity' ? (

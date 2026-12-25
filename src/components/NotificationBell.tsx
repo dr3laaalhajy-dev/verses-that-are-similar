@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { openFriends } from '../lib/openFriends';
+import { groupStore } from '../lib/groupStore';
+import { readGroupRoute } from '../../api/_lib/groupNotificationText';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Bell, Check, X, Smartphone, CheckCheck, Clock, User, ChevronLeft, ShieldCheck } from 'lucide-react';
 import { supabase } from '../services/supabase';
@@ -265,6 +267,14 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
     // 1. Mark as read immediately in DB & State
     if (isItemUnread(item)) {
       markAsRead(item.id);
+    }
+
+    // A group opens in the chat, over the page that is shown. First: its name can hold any words
+    const groupTarget = getNotificationTargetRoute(item);
+    if (groupTarget && readGroupRoute(groupTarget)) {
+      closeModal();
+      groupStore.openRoute(groupTarget);
+      return;
     }
 
     // Check if this is an admin-grant / reactivation message with activation code

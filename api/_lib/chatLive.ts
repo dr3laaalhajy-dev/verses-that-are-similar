@@ -32,14 +32,17 @@ export const channelName = (conversation: any): string | undefined =>
 export const signalChange = (conversationId: number): Promise<void> => quietly('signal', async () => {
   const { data } = await supabaseAdmin.from('chat_conversations').select('*').eq('id', conversationId).maybeSingle();
   const name = channelName(data);
-  if (!name) return;
+  if (name) await sendChanged(name);
+});
+/** The empty signal on a channel, by its secret name. */
+export async function sendChanged(name: string): Promise<void> {
   const channel = supabaseAdmin.channel(name);
   try {
     await channel.send({ type: 'broadcast', event: 'changed', payload: {} });
   } finally {
     void supabaseAdmin.removeChannel(channel);
   }
-});
+}
 
 /** Says who wrote, never what. A new one takes the place of the last one of the same friend. */
 export const notifyNewMessage = (senderId: number, recipientId: number): Promise<void> => quietly('notification', async () => {

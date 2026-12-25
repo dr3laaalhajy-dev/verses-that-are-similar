@@ -6,7 +6,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import supabase from '../../services/supabase';
 import { chatStore } from '../../lib/chatStore';
+import { groupStore } from '../../lib/groupStore';
 
+/** Whose channel it is, by the name the server gave it. */
+const owner = (name: string) => (name.startsWith('group-') ? groupStore : chatStore);
 const open = new Map<string, any>();
 /** The same name is joined again only after the last one closed: supabase-js would give back the dying one. */
 const closing = new Map<string, Promise<unknown>>();
@@ -20,14 +23,14 @@ async function join(name: string) {
   const channel = supabase.channel(name);
   open.set(name, channel);
   channel
-    .on('broadcast', { event: 'changed' }, () => void chatStore.changed(name))
+    .on('broadcast', { event: 'changed' }, () => void owner(name).changed(name))
     .on('broadcast', { event: 'typing' }, () => typists.get(name)?.())
-    .subscribe((status: string) => { if (open.get(name) === channel) chatStore.setLive(name, status === 'SUBSCRIBED'); });
+    .subscribe((status: string) => { if (open.get(name) === channel) owner(name).setLive(name, status === 'SUBSCRIBED'); });
 }
 function leave(name: string) {
   const channel = open.get(name);
   open.delete(name);
-  chatStore.setLive(name, false);
+  owner(name).setLive(name, false);
   if (!channel?.topic) return;
   const done: Promise<unknown> = Promise.resolve(supabase.removeChannel(channel)).catch(() => undefined)
     .finally(() => { if (closing.get(name) === done) closing.delete(name); });

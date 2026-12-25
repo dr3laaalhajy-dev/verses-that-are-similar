@@ -35,6 +35,9 @@ const NOTHING_THERE = new Set([
   'PGRST205', // table not found in the schema cache
 ]);
 
+/** SQL 43 has not run: the function is not there. */
+const NO_FUNCTION = new Set(['42883', 'PGRST202']);
+
 export interface DeletablePlayer {
   id: number | string;
   uniquePlayerId?: string | null;
@@ -154,6 +157,12 @@ export async function cleanupPlayerData(db: any, player: DeletablePlayer, option
   const tokenValues = deviceToken ? [deviceToken] : [];
 
   const steps: [string, () => Promise<void>][] = [
+    // Before the row goes: the player leaves every group, so its lead passes on. The rest goes with the row (SQL 43)
+    ['groups', async () => {
+      if (!Number.isFinite(idNum)) return;
+      const { error } = await db.rpc('group_remove_player', { p_player: idNum });
+      if (error && !NO_FUNCTION.has(String(error.code ?? ''))) throw new TableFailure(String(error.code ?? 'unknown'));
+    }],
     ['friendships', async () => {
       await deleteEach(db, 'friendships', 'user_id', [idStr]);
       await deleteEach(db, 'friendships', 'friend_id', [idStr]);

@@ -3,11 +3,11 @@
  * Pure: the server decides with it, and the dashboard draws with it.
  *   { stats: ['rooms'], users: ['points'] }: only these of the two sections; a section not named: all of it.
  *   null: all of every section the role has, as before SQL 28.
- *   room_details and support are the exceptions: they show what players answered or wrote, so only a tick
+ *   room_details, support and groups are the exceptions: they show what players answered or wrote, so only a tick
  *   gives them. support is also the one section beside the questions that a plain ADMIN can be given.
  * The role comes first, as before: this only takes away. "إدارة المستخدمين" also needs canManageUsers.
  */
-export type PermissionSection = 'users' | 'stats' | 'room_details' | 'reports' | 'question_reports' | 'ratings' | 'support' | 'notifications' | 'questions';
+export type PermissionSection = 'users' | 'stats' | 'room_details' | 'reports' | 'question_reports' | 'ratings' | 'support' | 'groups' | 'notifications' | 'questions';
 
 export const PERMISSION_SECTIONS: ReadonlyArray<{ id: PermissionSection; title: string; items: ReadonlyArray<readonly [string, string]> }> = [
   { id: 'users', title: 'إدارة المستخدمين', items: [
@@ -23,6 +23,7 @@ export const PERMISSION_SECTIONS: ReadonlyArray<{ id: PermissionSection; title: 
   { id: 'question_reports', title: 'بلاغات الأسئلة', items: [['view', 'مشاهدة البلاغات'], ['handle', 'المراجعة والرد']] },
   { id: 'ratings', title: 'التقييم والملاحظات', items: [['view', 'مشاهدة التقييمات'], ['handle', 'تعليمها كمُراجعة']] },
   { id: 'support', title: 'محادثات الدعم', items: [['view', 'مشاهدة الطلبات ومحادثاته'], ['handle', 'القبول والرد والإغلاق']] },
+  { id: 'groups', title: 'المجموعات وبلاغاتها', items: [['view', 'مشاهدة البلاغات والدليل'], ['handle', 'الرد والإغلاق وإيقاف المجموعة']] },
   { id: 'notifications', title: 'إرسال التنبيهات', items: [['send', 'إرسال التنبيهات وإدارة ما أرسله']] },
   { id: 'questions', title: 'الأسئلة والتحديات', items: [
     ['STANDARD', 'قسم المتشابهات'], ['COMPLETION', 'قسم تكملة الآية'], ['SURAH', 'قسم اسم السورة'], ['videos', 'المكتبة المرئية'], ['who_am_i', 'تحدي من أنا؟'],
@@ -45,7 +46,7 @@ export const PERMISSIONS_NEED_SQL = 'تخصيص الصلاحيات يحتاج ت
 const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Given only by a tick: nothing chosen means no. */
-export const TICK_ONLY: ReadonlySet<PermissionSection> = new Set(['room_details', 'support']);
+export const TICK_ONLY: ReadonlySet<PermissionSection> = new Set(['room_details', 'support', 'groups']);
 
 /** The sections a role has: a plain ADMIN only works on the questions, and on the support when it is given. */
 export function sectionsOf(role: string) {
@@ -62,6 +63,10 @@ export function can(admin: PermissionHolder, section: PermissionSection, item: s
   }
   if (section === 'support') {
     return (admin.role === 'CO_FOUNDER' || admin.role === 'ADMIN') && isPlainObject(all) && Array.isArray(all.support) && all.support.includes(item);
+  }
+  // The messages of a group: never a plain ADMIN, like the reported messages of the private chat
+  if (section === 'groups') {
+    return admin.role === 'CO_FOUNDER' && isPlainObject(all) && Array.isArray(all.groups) && all.groups.includes(item);
   }
   if (all === null || all === undefined) return true;
   if (!isPlainObject(all)) return false; // not something this file wrote

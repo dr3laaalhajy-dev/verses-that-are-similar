@@ -64,7 +64,9 @@ function fakeDb(tables: Record<string, any[]>, opts: { uuidColumns?: string[]; f
     };
     return builder;
   };
-  return { db: { from }, tables, calls };
+  // A database without the groups (SQL 43): what PostgREST answers for a function that is not there
+  const rpc = async () => ({ data: null, error: { code: 'PGRST202', message: 'function not found' } });
+  return { db: { from, rpc }, tables, calls };
 }
 
 const ME = { id: 12, uniquePlayerId: 'MAT-ABC123', username: 'ali', name: 'علي' };

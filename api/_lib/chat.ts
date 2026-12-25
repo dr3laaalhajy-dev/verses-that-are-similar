@@ -9,7 +9,8 @@
  *   POST chat-send      { friendId, clientId, body, replyTo? }   clientId: a uuid made on the device
  *                       { friendId, clientId, ayah: { surah, ayah }, replyTo? }   a verse, by its numbers only
  *   POST chat-forward   { conversationId, seq, to: [{ friendId, clientId }] }   a copy of a message I can see, to 1 to 5
- *                                                           friends. Each one is sent like any message of mine
+ *                                                           friends. Each one is sent like any message of mine.
+ *                                                           Also { groupId, clientId }: a group of mine (groupMessageActions.ts)
  *   POST chat-read      { conversationId, seq }             I read up to this message
  *   POST chat-delete-for-me       { conversationId, seq | seqs }   hides one message or several, for me only
  *   POST chat-delete-for-all      { conversationId, seq }   my message, for both, within an hour: its text is
@@ -41,7 +42,7 @@ import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isReportReason } from './playerSafety.js';
 import { deletedText, keepDeletedText, saveMessageReport, warnAboutWords } from './chatSafety.js';
 import { UNREADABLE_TEXT, chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
-import { CHAT_FORWARD_MAX, ayahLabel, packContent, readAyahRef, readContent, type ChatContent } from './chatContent.js';
+import { CARD_NOT_FORWARDED, CHAT_FORWARD_MAX, ayahLabel, packContent, readAyahRef, readContent, type ChatContent } from './chatContent.js';
 import { getHiddenPresencePlayerIds } from './notificationPrefs.js';
 import { channelName, notifyNewMessage, signalChange } from './chatLive.js';
 import { CHAT_SETTINGS_ROW_ID } from './chatSwitches.js';
@@ -75,14 +76,14 @@ export const DELETED_BODY = 'v0:deleted';
 /** Reactions are numbers, 1 to 6: src/components/chat/reactions.tsx draws them. */
 export const CHAT_REACTIONS = 6;
 /** How long a conversation is muted. "always" is a date nobody reaches. */
-const MUTE_FOR: Record<string, () => string | null> = {
+export const MUTE_FOR: Record<string, () => string | null> = {
   '8h': () => new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString(),
   week: () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
   always: () => '9999-12-31T00:00:00.000Z',
   off: () => null,
 };
 /** An open conversation is asked for once a minute at least: a little longer than that. */
-const OPEN_MS = 75_000;
+export const OPEN_MS = 75_000;
 const openNow = (place: any): boolean => Boolean(place?.open_until) && Date.parse(place.open_until) > Date.now();
 const mutedNow = (place: any): boolean => Boolean(place?.muted_until) && Date.parse(place.muted_until) > Date.now();
 const RANGE_MAX = 1000;
@@ -203,7 +204,7 @@ async function readReceiptHiders(ids: number[]): Promise<Set<number>> {
 const wordsOf = (opened: string): string => readContent(opened)?.text ?? UNREADABLE_TEXT;
 const shownContent = (opened: string) => {
   const content = readContent(opened);
-  return { body: content?.text ?? UNREADABLE_TEXT, ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.forwarded ? { forwarded: true } : {}) };
+  return { body: content?.text ?? UNREADABLE_TEXT, ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}) };
 };
 
 const shownMessage = (row: any, me: number) => ({
@@ -250,7 +251,8 @@ const withDelivered = (row: any, me: number, otherDeliveredSeq: number) => ({
   ...(Number(row.sender_id) === me ? { delivered: !row.silent_blocked && Number(row.seq) <= otherDeliveredSeq } : {}),
 });
 
-export async function handleChatAction(action: string, req: VercelRequest, res: VercelResponse) {
+/** beside: what else goes with the list of the conversations, and with no other action (api/friends.ts). It never throws, and changes nothing of them. */
+export async function handleChatAction(action: string, req: VercelRequest, res: VercelResponse, beside?: (me: number) => Promise<Record<string, unknown>>, toGroup?: ToGroup) {
   const isRead = action === 'chat-list' || action === 'chat-messages';
   if (req.method !== (isRead ? 'GET' : 'POST')) return res.status(405).json({ error: 'Method not allowed' });
   if (!(await readChatVisible())) return res.status(403).json({ code: 'CHAT_HIDDEN', error: CHAT_MSG.hidden });
@@ -265,7 +267,7 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
   }
 
   try {
-    if (action === 'chat-list') return await listConversations(me, res);
+    if (action === 'chat-list') return await listConversations(me, res, beside?.(me));
     if (action === 'chat-send') return await sendMessage(me, req.body, res);
     if (action === 'chat-block') return await setBlock(me, req.body, res);
 
@@ -276,7 +278,7 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
     if (!conversationId || !mine) return res.status(404).json({ error: CHAT_MSG.notFound });
 
     if (action === 'chat-messages') return await readMessages(me, mine, conversationId, input, res);
-    if (action === 'chat-forward') return await forwardMessage(me, mine, conversationId, input, res);
+    if (action === 'chat-forward') return await forwardMessage(me, mine, conversationId, input, res, toGroup);
     if (action === 'chat-read') return await markRead(me, conversationId, input.seq, res);
     if (action === 'chat-delete-for-me') return await deleteForMe(me, mine, conversationId, input, res);
     if (action === 'chat-delete-for-all') return await deleteForAll(me, mine, conversationId, input.seq, res);
@@ -312,7 +314,7 @@ async function setBlock(me: number, body: any, res: VercelResponse) {
   return res.status(200).json({ success: true, blocked: body.blocked });
 }
 
-async function listConversations(me: number, res: VercelResponse) {
+async function listConversations(me: number, res: VercelResponse, beside?: Promise<Record<string, unknown>>) {
   const places = await must<any[]>(supabaseAdmin.from('chat_members').select('*').eq('player_id', me)) || [];
   const placeOf = new Map(places.map((p) => [Number(p.conversation_id), p]));
   const blockedIds = await othersIn(me, places.filter((p) => p.chat_blocked).map((p) => p.conversation_id));
@@ -324,7 +326,7 @@ async function listConversations(me: number, res: VercelResponse) {
   const rows = openRows((await must<any[]>(
     supabaseAdmin.rpc('chat_list', { p_player: me, p_since: readableSince(), p_limit: CHAT_LIST_LIMIT })
   )) || []);
-  if (rows.length === 0) return res.status(200).json({ conversations: [], ...blocks });
+  if (rows.length === 0) return res.status(200).json({ conversations: [], ...blocks, ...(await beside) });
 
   const arrived = rows.filter((r) => Number(r.delivered_seq) < Number(r.seq));
   const tellsArrival = arrived.length > 0 && !(await hidesPresence(me));
@@ -361,7 +363,7 @@ async function listConversations(me: number, res: VercelResponse) {
       otherReadSeq: receipts ? Number(r.other_read_seq) : null,
     }];
   });
-  return res.status(200).json({ conversations, ...blocks });
+  return res.status(200).json({ conversations, ...blocks, ...(await beside) });
 }
 
 /** Only to show or hide the writing box: chat_send checks the friendship and the block itself. */
@@ -436,10 +438,14 @@ async function readMessages(me: number, mine: any, conversationId: number, input
   });
 }
 
-interface Answer { status: number; body: any }
+export interface Answer { status: number; body: any }
+export interface FriendTarget { friendId: number; clientId: string }
+export interface GroupTarget { groupId: number; clientId: string }
+/** How a message goes to a group. Given by api/friends.ts: this file knows nothing of the groups. */
+export type ToGroup = (me: number, target: GroupTarget, content: ChatContent) => Promise<Answer>;
 
 /** The friend and the number made on the device, or null. */
-function readTarget(me: number, value: any): { friendId: number; clientId: string } | null {
+function readTarget(me: number, value: any): FriendTarget | null {
   const friendId = positive(value?.friendId);
   const clientId = typeof value?.clientId === 'string' && UUID.test(value.clientId) ? value.clientId.toLowerCase() : null;
   return friendId && friendId <= MAX_PLAYER_ID && friendId !== me && clientId ? { friendId, clientId } : null;
@@ -460,12 +466,12 @@ async function sendMessage(me: number, body: any, res: VercelResponse) {
     // By character, not by UTF-16 unit
     if ([...content.text].length > CHAT_BODY_MAX) return res.status(400).json({ error: CHAT_MSG.tooLong });
   }
-  const answer = await deliver(me, target, content, body.replyTo);
+  const answer = await deliverToFriend(me, target, content, body.replyTo);
   return res.status(answer.status).json(answer.body);
 }
 
-/** The only way a message is sent: friendship, block, rate, encryption, filter, signal and notification. */
-async function deliver(me: number, { friendId, clientId }: { friendId: number; clientId: string }, content: ChatContent, replyTo?: unknown): Promise<Answer> {
+/** The only way a message is sent: friendship, block, rate, encryption, filter, signal and notification. notify: another notification than "a new message". */
+export async function deliverToFriend(me: number, { friendId, clientId }: FriendTarget, content: ChatContent, replyTo?: unknown, notify = () => notifyNewMessage(me, friendId)): Promise<Answer> {
   const notAllowed = { status: 403, body: { code: 'CHAT_NOT_ALLOWED', error: CHAT_MSG.notAllowed } };
   if ((await getPendingDeletionPlayerIds(supabaseAdmin)).has(friendId)) return notAllowed;
 
@@ -482,7 +488,7 @@ async function deliver(me: number, { friendId, clientId }: { friendId: number; c
       const quote = await saveReply(me, conversationId, Number(result.seq), replyTo);
       const [warning] = await Promise.all([
         warnAboutWords(me, friendId, content.text, result.status === 'sent'),
-        result.status === 'sent' ? tellFriend(me, friendId, conversationId) : null,
+        result.status === 'sent' ? tellFriend(me, friendId, conversationId, notify) : null,
       ]);
       return {
         status: 200,
@@ -508,32 +514,47 @@ async function deliver(me: number, { friendId, clientId }: { friendId: number; c
   }
 }
 
+/** One to five friends and groups together, none twice, or null. Groups only when `groups` says so. */
+export function readTargets(me: number, value: unknown, groups: boolean): (FriendTarget | GroupTarget)[] | null {
+  const asked: any[] = Array.isArray(value) ? value : [];
+  if (asked.length === 0 || asked.length > CHAT_FORWARD_MAX) return null;
+  const targets = asked.flatMap((t): (FriendTarget | GroupTarget)[] => {
+    if (!groups || t?.groupId === undefined) { const friend = readTarget(me, t); return friend ? [friend] : []; }
+    const groupId = positive(t.groupId);
+    return groupId && t.friendId === undefined && typeof t.clientId === 'string' && UUID.test(t.clientId) ? [{ groupId, clientId: t.clientId.toLowerCase() }] : [];
+  });
+  const distinct = (key: (t: FriendTarget | GroupTarget) => string) => new Set(targets.map(key)).size === asked.length;
+  return distinct((t) => ('groupId' in t ? `g${t.groupId}` : `f${t.friendId}`)) && distinct((t) => t.clientId) ? targets : null;
+}
+/** One refused does not stop the others: each has its own answer, the one chat-send (or group-send) would give. */
+export const forwardTo = (me: number, targets: (FriendTarget | GroupTarget)[], content: ChatContent, toGroup?: ToGroup): Promise<any[]> =>
+  Promise.all(targets.map(async (target) => {
+    const copy = { ...content, forwarded: true };
+    const { clientId: _clientId, ...where } = target;
+    const answer = await ('groupId' in target ? toGroup!(me, target, copy) : deliverToFriend(me, target, copy)).catch((e: any): Answer => {
+      console.error(`[chat] chat-forward failed for one ${'groupId' in target ? 'group' : 'friend'}: ${e?.message}`);
+      return { status: 503, body: { code: 'CHAT_UNAVAILABLE', error: CHAT_MSG.failed } };
+    });
+    return { ...where, ok: answer.status === 200, ...answer.body };
+  }));
+
 /**
  * The text comes from the database, never from the device. Only a message this player can see: a member,
- * and not deleted, hidden, cleared, silent or old. One friend refused does not stop the others:
- * each has its own answer, the one chat-send would give.
+ * and not deleted, hidden, cleared, silent or old.
  */
-async function forwardMessage(me: number, mine: any, conversationId: number, input: any, res: VercelResponse) {
+async function forwardMessage(me: number, mine: any, conversationId: number, input: any, res: VercelResponse, toGroup?: ToGroup) {
   const seq = positive(input?.seq);
-  const asked: unknown[] = Array.isArray(input?.to) ? input.to : [];
-  const targets = asked.length <= CHAT_FORWARD_MAX ? asked.flatMap((t) => readTarget(me, t) ?? []) : [];
-  const distinct = (key: 'friendId' | 'clientId') => new Set(targets.map((t) => t[key])).size === asked.length;
-  if (!seq || targets.length === 0 || !distinct('friendId') || !distinct('clientId')) return res.status(400).json({ error: CHAT_MSG.badRequest });
+  const targets = readTargets(me, input?.to, Boolean(toGroup));
+  if (!seq || !targets) return res.status(400).json({ error: CHAT_MSG.badRequest });
 
   const message = await visibleMessage(me, mine, conversationId, seq);
   if (!message) return res.status(404).json({ error: CHAT_MSG.messageNotFound });
   const opened = openChat(message.body, Number(message.sender_id));
   const content = opened === null ? null : readContent(opened);
   if (!content) throw new Error('the forwarded message did not open');
+  if (content.card) return res.status(403).json(CARD_NOT_FORWARDED);
 
-  const results = await Promise.all(targets.map(async (target) => {
-    const answer = await deliver(me, target, { ...content, forwarded: true }).catch((e: any): Answer => {
-      console.error(`[chat] chat-forward failed for one friend: ${e?.message}`);
-      return { status: 503, body: { code: 'CHAT_UNAVAILABLE', error: CHAT_MSG.failed } };
-    });
-    return { friendId: target.friendId, ok: answer.status === 200, ...answer.body };
-  }));
-  return res.status(200).json({ results });
+  return res.status(200).json({ results: await forwardTo(me, targets, content, toGroup) });
 }
 
 /**
@@ -553,10 +574,10 @@ async function saveReply(me: number, conversationId: number, seq: number, value:
 }
 
 /** Nothing to a friend who blocked this player in the chat. The answer to the sender never says so. */
-async function tellFriend(me: number, friendId: number, conversationId: number): Promise<void> {
+async function tellFriend(me: number, friendId: number, conversationId: number, notify: () => Promise<void>): Promise<void> {
   const place = await membership(conversationId, friendId).catch(() => null);
   if (!place || place.chat_blocked) return;
-  await Promise.all([signalChange(conversationId), mutedNow(place) || openNow(place) ? null : notifyNewMessage(me, friendId)]);
+  await Promise.all([signalChange(conversationId), mutedNow(place) || openNow(place) ? null : notify()]);
 }
 
 /** The columns of SQL 40 are there. */

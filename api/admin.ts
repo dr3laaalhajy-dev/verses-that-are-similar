@@ -53,6 +53,7 @@ import { handleAdminStats } from './_lib/adminStats.js';
 import { handleAdminStatsDetails } from './_lib/adminStatsDetails.js';
 import { handleAdminStatsRoom, handleAdminStatsRooms } from './_lib/adminStatsRooms.js';
 import { handleAdminSupport } from './_lib/supportAdmin.js';
+import { handleAdminGroups } from './_lib/groupAdmin.js';
 import { handleAdminStreakRestore, handleAdminStreakView } from './_lib/adminStreak.js';
 import { handleLostStreaks } from './_lib/lostStreaks.js';
 import { BAD_CODE_HOURS, DEFAULT_CODE_HOURS, NOT_ALLOWED, PERMISSIONS_NEED_SQL, can, cleanPermissions, isCodeHours, isNoPermissionsColumn, withPermissions, withoutTickOnly, type AdminPermissions } from './_lib/adminPermissions.js';
@@ -69,6 +70,8 @@ export const ADMIN_ACTIONS: ReadonlySet<string> = new Set([
   'stats-rooms', 'stats-room',
   // the founder, or an admin the founder gave 'support'
   'support',
+  // the founder, or a co-founder the founder gave 'groups'
+  'groups',
 ]);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -143,7 +146,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if ((action === 'reports' && !can(currentAdmin, 'reports', reading))
     || (action === 'question-reports' && !can(currentAdmin, 'question_reports', reading))
     || (action === 'ratings' && !can(currentAdmin, 'ratings', reading))
-    || (action === 'support' && !can(currentAdmin, 'support', reading))) {
+    || (action === 'support' && !can(currentAdmin, 'support', reading))
+    || (action === 'groups' && !can(currentAdmin, 'groups', reading))) {
     return res.status(403).json({ message: NOT_ALLOWED });
   }
 
@@ -173,6 +177,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return handleRatings(req, res, currentAdmin);
     case 'support':
       return handleAdminSupport(req, res, currentAdmin);
+    case 'groups':
+      return handleAdminGroups(req, res, currentAdmin);
     case 'stats':
       return handleAdminStats(req, res, currentAdmin);
     case 'stats-details':

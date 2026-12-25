@@ -1,6 +1,6 @@
 /**
- * Settings -> "بلاغاتي": the reports this player sent, about players and
- * about questions, with their status and the admins' reply. Opening it marks the replies as read.
+ * Settings -> "بلاغاتي": the reports this player sent, about players,
+ * questions and groups, with their status and the admins' reply. Opening it marks the replies as read.
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock, FileWarning, Flag, Hash, Loader2, MessageSquareReply, RefreshCw } from 'lucide-react';
@@ -19,12 +19,15 @@ const REASON_LABELS: Record<string, string> = Object.fromEntries(
   REPORT_REASON_OPTIONS.map((o) => [o.value, o.label])
 );
 
-type TypeFilter = 'ALL' | 'question' | 'player';
+type TypeFilter = 'ALL' | 'question' | 'player' | 'group';
 const TYPE_FILTERS: ReadonlyArray<{ id: TypeFilter; label: string }> = [
   { id: 'ALL', label: 'الكل' },
   { id: 'question', label: 'الأسئلة' },
   { id: 'player', label: 'اللاعبون' },
+  { id: 'group', label: 'المجموعات' },
 ];
+const typeOf = (r: MyReportItem) => r.type ?? 'player';
+const ABOUT = { message: 'رسالة من:', member: 'بلاغ بحق:', group: '' } as const;
 const isQuestionReport = (r: MyReportItem) => r.type === 'question';
 
 function reasonLabel(r: MyReportItem): string {
@@ -66,7 +69,9 @@ export function MyReportsList({
   onRefresh?: () => void;
 }) {
   const [filter, setFilter] = useState<TypeFilter>('ALL');
-  const shown = filter === 'ALL' ? reports : reports.filter((r) => isQuestionReport(r) === (filter === 'question'));
+  const shown = filter === 'ALL' ? reports : reports.filter((r) => typeOf(r) === filter);
+  // The word "groups" only for who has a report from one
+  const filters = TYPE_FILTERS.filter((f) => f.id !== 'group' || reports.some((r) => r.type === 'group'));
 
   if (loading && reports.length === 0) {
     return (
@@ -123,7 +128,7 @@ export function MyReportsList({
 
       {reports.length > 0 && (
         <div className="flex items-center gap-1.5" role="group" aria-label="نوع البلاغ">
-          {TYPE_FILTERS.map((f) => (
+          {filters.map((f) => (
             <button
               key={f.id}
               type="button"
@@ -174,11 +179,11 @@ export function MyReportsList({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      data-my-report-type={isQuestion ? 'question' : 'player'}
+                      data-my-report-type={typeOf(r)}
                       className="inline-flex items-center gap-1 text-[11px] font-bold text-[#9a3412] dark:text-amber-300 shrink-0"
                     >
                       {isQuestion ? <FileWarning className="w-3.5 h-3.5" /> : <Flag className="w-3.5 h-3.5" />}
-                      {isQuestion ? 'سؤال' : 'لاعب'}
+                      {isQuestion ? 'سؤال' : r.type === 'group' ? 'مجموعة' : 'لاعب'}
                     </span>
                     {r.reportNumber != null && (
                       <span
@@ -207,15 +212,18 @@ export function MyReportsList({
                   >
                     {isQuran ? quranDisplay(r.question!.text) : r.question?.text || `سؤال رقم ${r.question?.id || ''}`}
                   </p>
+                ) : r.type === 'group' && r.about === 'group' ? (
+                  <p className="text-xs text-[#78716c] dark:text-zinc-400 break-words">المجموعة: <span className="font-bold text-[#1c1917] dark:text-zinc-100">{r.groupName}</span></p>
                 ) : (
                   <div className="text-xs text-[#78716c] dark:text-zinc-400 flex flex-wrap items-center gap-1.5">
-                    <span>{r.aboutMessage ? 'رسالة من:' : 'بلاغ بحق:'}</span>
+                    <span>{r.type === 'group' ? ABOUT[r.about ?? 'group'] : r.aboutMessage ? 'رسالة من:' : 'بلاغ بحق:'}</span>
                     <span className="font-bold text-[#1c1917] dark:text-zinc-100" dir="ltr">
                       {reportedLabel}
                     </span>
                     {r.reported?.name && r.reported?.username && (
                       <span className="text-[#78716c] dark:text-zinc-400">({r.reported.name})</span>
                     )}
+                    {r.type === 'group' && <span className="break-words">في مجموعة {r.groupName}</span>}
                   </div>
                 )}
 

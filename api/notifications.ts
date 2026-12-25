@@ -28,6 +28,7 @@ import {
 } from './_lib/playerDeviceTokens.js';
 import { purgeOldChat } from './_lib/chatSafety.js';
 import { purgeOldSupport } from './_lib/support.js';
+import { purgeOldGroups } from './_lib/groupSafety.js';
 import { purgeExpiredReminders } from './_lib/reminderCleanup.js';
 import { isExpiredReminder } from './_lib/dailyReminders.js';
 import { purgeTokenWarnings } from './_lib/playerTokenWarnings.js';
@@ -174,16 +175,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (cronSecret && !secretOk && !(await isAdminRequest(req))) {
         return res.status(401).json({ success: false, message: 'غير مصرح: مفتاح CRON_SECRET غير صحيح أو مفقود' });
       }
-      // Beside the rest: a failure of one does not stop the others (these three never throw)
+      // Beside the rest: a failure of one does not stop the others (the purges never throw)
       const oldChat = purgeOldChat(supabaseAdmin);
       const oldSupport = purgeOldSupport(supabaseAdmin);
       const oldReminders = purgeExpiredReminders(supabaseAdmin);
+      const deletions = purgeExpiredPendingDeletions(supabaseAdmin);
+      // After the accounts: it also puts right a group that a deletion left without a leader
+      const oldGroups = deletions.then(() => {}, () => {}).then(() => purgeOldGroups(supabaseAdmin));
       try {
-        const result = await purgeExpiredPendingDeletions(supabaseAdmin);
+        const result = await deletions;
         await purgeTokenWarnings(supabaseAdmin);
-        return res.status(200).json({ success: true, ...result, chat: await oldChat, support: await oldSupport, reminders: await oldReminders });
+        return res.status(200).json({ success: true, ...result, chat: await oldChat, support: await oldSupport, groups: await oldGroups, reminders: await oldReminders });
       } finally {
-        await Promise.all([oldChat, oldSupport, oldReminders]);
+        await Promise.all([oldChat, oldSupport, oldReminders, oldGroups]);
       }
     }
 

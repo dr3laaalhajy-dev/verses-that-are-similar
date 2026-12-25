@@ -8,9 +8,9 @@ import { muteLabel } from './chatFormat';
 import { showPrivacy } from './PrivacyNote';
 import { CHAT_THEMES } from './chatTheme';
 
-const CARD = 'rounded-[18px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15';
+export const CARD = 'rounded-[18px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15';
 
-const Quick: React.FC<{ icon: React.ReactNode; label: string; on?: boolean; onClick: () => void }> = ({ icon, label, on, onClick }) => (
+export const Quick: React.FC<{ icon: React.ReactNode; label: string; on?: boolean; onClick: () => void }> = ({ icon, label, on, onClick }) => (
   <button
     type="button"
     onClick={onClick}
@@ -26,7 +26,7 @@ const Quick: React.FC<{ icon: React.ReactNode; label: string; on?: boolean; onCl
   </button>
 );
 
-const Line: React.FC<{ icon: React.ReactNode; title: string; hint?: string; danger?: boolean; onClick?: () => void }> = ({ icon, title, hint, danger, onClick }) => {
+export const Line: React.FC<{ icon: React.ReactNode; title: string; hint?: string; danger?: boolean; onClick?: () => void }> = ({ icon, title, hint, danger, onClick }) => {
   const inside = (
     <>
       <span className={`w-9 h-9 shrink-0 rounded-[12px] flex items-center justify-center ${danger ? 'bg-[#fee2e2] dark:bg-rose-500/15' : 'bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300'}`}>{icon}</span>

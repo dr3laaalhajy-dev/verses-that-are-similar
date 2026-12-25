@@ -1,19 +1,21 @@
 /**
  * The notifications that are only of use for a while, the automatic reminders and the room invitations, and
  * when they expire (expiresAt). The bell stops showing them, and the daily job (cleanup-deleted) deletes them.
- *  - adhkar, wird, Friday, room invitations: 48 hours after they were created
+ *  - adhkar, wird, Friday, room invitations, new messages in a group, a challenge card in it and requests to join it: 48 hours after they were created
  *  - an occasion ("tomorrow: ..."): at the end of the next day in Makkah, the day of the occasion
  *  - the streak ("before midnight"): at the end of the day it was sent, in Makkah
  *
  * The notifications table keeps no type, so a reminder is known by its whole text: exactly a title and a body
  * that the jobs below send, to everyone (the streak reminder: to one player). A room invitation holds two free
- * names, so it is known by the fixed start of both its title and its body, to one player. Anything else never
+ * names, so it is known by the fixed start of both its title and its body, to one player; the three of the groups by
+ * their exact title and the fixed words of the body (groupNotificationText.ts), to one player. Anything else never
  * expires: a text that is nearly the same, one an admin sent, a friend request, a reply to a report.
  * The texts are here, and the jobs send them from here. The last two are repeated from their own files, and
  * tests/daily-reminders.test.ts fails when they differ.
  *
  * Pure: the app uses it too.
  */
+import { GROUP_CARD_TITLE, GROUP_MESSAGES_TITLE, GROUP_REQUESTS_TITLE, groupNamedIn } from './groupNotificationText.js';
 import { addDays, streakDayOf, streakDayStart } from './streakDay.js';
 
 export const REMINDER_LIFE_MS = 48 * 3600_000;
@@ -105,7 +107,7 @@ const TEXTS: ReadonlySet<string> = new Set(
 const OCCASION_TEXTS: ReadonlySet<string> = new Set(OCCASIONS.map(([title, virtue]) => key(TOMORROW + title, virtue)));
 
 /** Finds every title that can expire in the database, and some others: isExpiredReminder decides. */
-export const REMINDER_TITLE_FILTER = ['أذكار الصباح', 'أذكار المساء', FRIDAY_TEMPLATE.title, WIRD_TITLE, STREAK_TITLE, 'غداً', INVITE_TITLE.trim()]
+export const REMINDER_TITLE_FILTER = ['أذكار الصباح', 'أذكار المساء', FRIDAY_TEMPLATE.title, WIRD_TITLE, STREAK_TITLE, 'غداً', INVITE_TITLE.trim(), GROUP_MESSAGES_TITLE, GROUP_REQUESTS_TITLE, GROUP_CARD_TITLE]
   .map((part) => `title.like.*${part}*`).join(',');
 
 /** The same texts were once sent with a small picture before or after them. */
@@ -117,13 +119,14 @@ const empty = (value: unknown): boolean => value === null || value === undefined
 const fromAdmin = (row: any): boolean =>
   !empty(row.sender_admin_id) || (!empty(row.sender_role) && !String(row.sender_role).startsWith('SYSTEM'));
 
-type Kind = 'streak' | 'occasion' | 'text' | 'invite';
+type Kind = 'streak' | 'occasion' | 'text' | 'invite' | 'group';
 
 /** Which of these a notification is; null for any other, which never expires. */
 export function reminderKind(row: any): Kind | null {
   if (!row || fromAdmin(row)) return null;
   const toOne = !empty(row.receiver_id);
   if (toOne && String(row.title ?? '').startsWith(INVITE_TITLE) && String(row.body ?? '').startsWith(INVITE_BODY)) return 'invite';
+  if (toOne && groupNamedIn(row.title, row.body)) return 'group';
   const title = words(row.title);
   const body = words(row.body);
   if (title === STREAK_TITLE) return toOne && STREAK_BODY.test(body) ? 'streak' : null;
@@ -137,7 +140,7 @@ export function expiresAt(row: any): number | null {
   const sentAt = Date.parse(String(row?.created_at ?? ''));
   const kind = Number.isFinite(sentAt) ? reminderKind(row) : null;
   if (!kind) return null;
-  if (kind === 'text' || kind === 'invite') return sentAt + REMINDER_LIFE_MS;
+  if (kind === 'text' || kind === 'invite' || kind === 'group') return sentAt + REMINDER_LIFE_MS;
   return streakDayStart(addDays(streakDayOf(sentAt), kind === 'occasion' ? 2 : 1));
 }
 

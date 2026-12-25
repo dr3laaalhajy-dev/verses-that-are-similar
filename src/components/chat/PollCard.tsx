@@ -1,0 +1,140 @@
+import React, { useEffect, useState } from 'react';
+import { Check, CircleStop, ListChecks, Loader2, Lock, Pencil, Undo2 } from 'lucide-react';
+import type { PollText } from '../../../api/_lib/chatContent';
+import type { PollResult } from '../../lib/groupStore';
+import { dayLabel, timeLabel, untilLabel } from './chatFormat';
+import { votersLabel } from './groupFormat';
+
+const MAIN = 'min-h-11 px-3 rounded-[12px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-default';
+const OTHER = 'min-h-11 px-2 rounded-[12px] bg-white dark:bg-obsidian-800 border-[0.5px] border-[#cfc6ae] dark:border-regalGold-500/30 text-[#1c1917] dark:text-regalGold-100 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-default';
+/** A longer timer than this fires at once. */
+const TIMER_MAX = 2 ** 31 - 1;
+
+/** True from the moment of its date, also while the card is on the screen and nothing is asked. */
+function useEnded(closesAt: string | null | undefined): boolean {
+  const left = () => (closesAt ? Date.parse(closesAt) - Date.now() : Infinity);
+  const [, again] = useState(0);
+  useEffect(() => {
+    const ms = left();
+    if (ms <= 0 || ms === Infinity) return undefined;
+    const timer = setTimeout(() => again((n) => n + 1), Math.min(ms + 50, TIMER_MAX));
+    return () => clearTimeout(timer);
+  });
+  return left() <= 0;
+}
+
+/** Of the players who voted: with several choices the parts are more than the whole. */
+export const pollShare = (count: number, voters: number): number => (voters > 0 ? Math.round((count / voters) * 100) : 0);
+
+export function pollState(r: PollResult, ended: boolean): string {
+  // Closed early or by its date: the server does not say which
+  if (ended || r.closed) return r.closesAt ? `مغلق، وموعد انتهائه ${ended ? `${dayLabel(r.closesAt)} ${timeLabel(r.closesAt)}` : untilLabel(r.closesAt)}` : 'مغلق';
+  return r.closesAt ? `مفتوح حتى ${untilLabel(r.closesAt)}` : 'مفتوح بلا موعد';
+}
+
+export interface PollCardProps {
+  id: string;
+  poll: PollText;
+  /** undefined: the server did not say how it stands. The words are still read. */
+  result?: PollResult;
+  /** All the choices now; [] takes the vote back. False: refused. undefined: this player may not vote. */
+  onVote?: (id: string, choices: number[]) => Promise<boolean>;
+  /** undefined: this player may not close it. */
+  onClose?: (id: string) => Promise<void>;
+}
+
+/** A poll inside its bubble. Numbers only: who voted is told to nobody. */
+export const PollCard: React.FC<PollCardProps> = ({ id, poll, result, onVote, onClose }) => {
+  const ended = useEnded(result?.closesAt);
+  const closed = ended || result?.closed === true;
+  const mine = result?.mine ?? [];
+  const [picked, setPicked] = useState<number[]>([]);
+  const [changing, setChanging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const canVote = Boolean(result && onVote && !closed);
+  /** The choices are fields now: not voted yet, or changing it. */
+  const picking = canVote && (changing || mine.length === 0);
+  const send = async (choices: number[]) => {
+    if (busy || !onVote) return;
+    setBusy(true);
+    try { if (await onVote(id, choices)) { setChanging(false); setPicked([]); } } finally { setBusy(false); }
+  };
+  const close = async () => {
+    if (busy || !onClose) return;
+    setBusy(true);
+    try { await onClose(id); } finally { setBusy(false); }
+  };
+  const pick = (n: number, on: boolean) => setPicked((now) => (result?.multiple ? (on ? [...now, n] : now.filter((x) => x !== n)) : [n]));
+  const same = picked.length === mine.length && picked.every((n) => mine.includes(n));
+
+  return (
+    <div data-poll={!result ? 'unknown' : closed ? 'closed' : 'open'} role="group" aria-label={`استطلاع: ${poll.question}`} dir="rtl" className="py-0.5 text-right text-[#1c1917] dark:text-regalGold-100">
+      <div className="flex items-start gap-2.5">
+        <span aria-hidden="true" className={`w-10 h-10 shrink-0 rounded-[12px] flex items-center justify-center ${closed ? 'bg-[#efeae0] dark:bg-obsidian-800 text-[#78716c] dark:text-regalGold-300/75' : 'bg-[#064e3b] dark:bg-holyEmerald-600 text-regalGold-300'}`}>
+          <ListChecks className="w-5 h-5" />
+        </span>
+        <div className="flex-1 min-w-0">
+          <p className="text-[11px] leading-4 text-[#57534e] dark:text-regalGold-300/80">{result?.multiple ? 'استطلاع، يمكن اختيار أكثر من خيار' : 'استطلاع'}</p>
+          <p dir="auto" className="text-right text-sm font-bold leading-relaxed [overflow-wrap:anywhere]">{poll.question}</p>
+        </div>
+      </div>
+      <div role={picking && !result?.multiple ? 'radiogroup' : 'group'} aria-label="الخيارات" className="mt-2 pt-1 border-t-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+        {poll.options.map((option, i) => {
+          const n = i + 1;
+          const on = picking ? picked.includes(n) : mine.includes(n);
+          const count = result?.counts[i] ?? 0;
+          const share = pollShare(count, result?.voters ?? 0);
+          const body = (
+            <>
+              <span className="flex items-start gap-2">
+                {(picking || mine.length > 0) && (
+                  <span aria-hidden="true" className={`mt-0.5 w-5 h-5 shrink-0 flex items-center justify-center border-[1.5px] ${result?.multiple ? 'rounded-[6px]' : 'rounded-full'} ${
+                    on ? 'bg-[#064e3b] dark:bg-holyEmerald-600 border-transparent text-white' : picking ? 'border-[#a8a29e] dark:border-regalGold-300/50' : 'border-transparent'
+                  }`}>{on && <Check className="w-3.5 h-3.5" />}</span>
+                )}
+                <span dir="auto" className={`flex-1 min-w-0 text-right text-[13px] leading-6 [overflow-wrap:anywhere] ${on ? 'font-bold' : ''}`}>{option}</span>
+                {!picking && on && <span className="sr-only">، خيارك</span>}
+                {result && <span className="shrink-0 text-[11px] leading-6 tabular-nums text-[#57534e] dark:text-regalGold-300/80"><span className="sr-only">، الأصوات: </span><b className="text-[#1c1917] dark:text-regalGold-100">{count}</b> <bdi>({share}%)</bdi></span>}
+              </span>
+              {result && (
+                <span aria-hidden="true" className="mt-1 block h-1.5 rounded-full overflow-hidden bg-[#e7e0cc] dark:bg-obsidian-700">
+                  <span data-poll-bar={n} style={{ width: `${share}%` }} className={`block h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none ${mine.includes(n) ? 'bg-[#064e3b] dark:bg-holyEmerald-400' : 'bg-[#8aa79a] dark:bg-holyEmerald-400/50'}`} />
+                </span>
+              )}
+            </>
+          );
+          return picking ? (
+            <label key={n} className="relative block min-h-11 px-1.5 py-1.5 -mx-1.5 rounded-[10px] cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#065f46] dark:has-[:focus-visible]:ring-holyEmerald-400">
+              <input type={result?.multiple ? 'checkbox' : 'radio'} name={`poll-${id}`} checked={on} disabled={busy} onChange={(e) => pick(n, e.target.checked)} className="absolute top-2 right-2 w-5 h-5 opacity-0 cursor-pointer" />
+              {body}
+            </label>
+          ) : <div key={n} data-poll-mine={on ? n : undefined} className="min-h-11 py-1.5">{body}</div>;
+        })}
+      </div>
+      {picking ? (
+        <div className="mt-2 flex gap-2">
+          <button type="button" onClick={() => void send(picked)} disabled={busy || picked.length === 0 || (changing && same)} className={`flex-1 ${MAIN}`}>
+            {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Check className="w-4 h-4" aria-hidden="true" />}<span>{changing ? 'حفظ' : 'تصويت'}</span>
+          </button>
+          {changing && <button type="button" onClick={() => { setChanging(false); setPicked([]); }} disabled={busy} className={`flex-1 ${OTHER}`}>إلغاء</button>}
+        </div>
+      ) : canVote && (
+        <div className="mt-2 flex gap-2">
+          <button type="button" onClick={() => { setPicked(mine); setChanging(true); }} disabled={busy} className={`flex-1 ${OTHER}`}><Pencil className="w-4 h-4 shrink-0" aria-hidden="true" />تغيير الصوت</button>
+          <button type="button" onClick={() => void send([])} disabled={busy} className={`flex-1 ${OTHER}`}>{busy ? <Loader2 className="w-4 h-4 shrink-0 animate-spin" aria-hidden="true" /> : <Undo2 className="w-4 h-4 shrink-0" aria-hidden="true" />}سحب الصوت</button>
+        </div>
+      )}
+      {result ? (
+        <div className="mt-2 text-[11px] leading-[18px] text-[#57534e] dark:text-regalGold-300/80">
+          <p role="status" className={`flex items-center gap-1.5 ${closed ? 'font-bold' : ''}`}>{closed && <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}<span>{pollState(result, ended)}</span></p>
+          <p>{closed && result.voters === 0 ? 'لم يصوّت أحد' : votersLabel(result.voters)}. لا تظهر أسماء المصوّتين.</p>
+        </div>
+      ) : <p className="mt-2 text-[11px] leading-[18px] text-[#57534e] dark:text-regalGold-300/80">تعذر عرض النتيجة الآن.</p>}
+      {result && onClose && !closed && (
+        <button type="button" onClick={() => void close()} disabled={busy} className="mt-1 w-full min-h-11 rounded-[12px] text-xs font-bold text-[#b91c1c] dark:text-rose-300 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-default">
+          <CircleStop className="w-4 h-4" aria-hidden="true" />إغلاق الاستطلاع
+        </button>
+      )}
+    </div>
+  );
+};

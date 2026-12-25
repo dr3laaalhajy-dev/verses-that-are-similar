@@ -83,7 +83,7 @@ describe('old server routes: gone (404), with or without an admin token', () => 
   test('the action list is exactly the new system', async () => {
     const { ADMIN_ACTIONS } = await import('../api/admin.ts');
     assert.deepEqual([...ADMIN_ACTIONS].sort(), [
-      'activate', 'activity-log', 'change-pin', 'grant-admin', 'linked-admins', 'me', 'pause-admin', 'player-login',
+      'activate', 'activity-log', 'change-pin', 'grant-admin', 'groups', 'linked-admins', 'me', 'pause-admin', 'player-login',
       'question-reports', 'ratings', 'reactivate-admin', 'reports', 'revoke-admin', 'set-admin-permissions', 'stats',
       'stats-details', 'stats-room', 'stats-rooms', 'status', 'support', 'testers', 'users',
     ]);

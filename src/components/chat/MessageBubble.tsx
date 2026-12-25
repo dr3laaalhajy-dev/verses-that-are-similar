@@ -1,10 +1,14 @@
 import React, { memo } from 'react';
-import { AlertCircle, Ban, Check, CheckCheck, Clock, Forward, MoreVertical, Reply, RotateCw, Swords } from 'lucide-react';
+import { AlertCircle, Ban, Check, CheckCheck, Clock, Forward, MoreVertical, Reply, RotateCw, Swords, Users } from 'lucide-react';
 import type { MessageStatus } from '../../lib/chatStore';
 import { readChallenge } from '../../lib/chatChallenge';
+import { groupLinkIn, type PollResult } from '../../lib/groupStore';
 import { readAyahRef, type AyahRef } from '../../lib/chatAyah';
+import type { PollText } from '../../../api/_lib/chatContent';
 import type { ChatTheme } from '../../lib/chatStore';
 import { AyahCard } from './AyahCard';
+import { PollCard } from './PollCard';
+import { RoomCard } from './RoomCard';
 import { CHAT_THEMES, verseTone } from './chatTheme';
 import { useLongPress, type MenuPoint } from './ChatMenu';
 import { useSwipeReply } from './useSwipeReply';
@@ -45,6 +49,9 @@ export interface MessageBubbleProps {
   deleted?: boolean;
   reaction?: number;
   otherReaction?: number;
+  /** In a group: all of them counted. `reaction` is then mine among them. */
+  reactions?: { n: number; count: number }[];
+  deletedByAdmin?: boolean;
   /** The answered message: its number, who wrote it, and its text. */
   quoteSeq?: number;
   quoteName?: string;
@@ -54,20 +61,43 @@ export interface MessageBubbleProps {
   found?: boolean;
   /** undefined: challenges are closed. */
   onJoin?: (code: string) => void;
+  /** undefined: the invitation links of the groups are off. */
+  onGroup?: (token: string) => void;
   /** A verse. One that does not exist is shown as the words of `body`. */
   ayah?: AyahRef;
   onAyah?: (ayah: AyahRef) => void;
   forwarded?: boolean;
+  /** A challenge card: its number, who sent it and when. */
+  card?: string;
+  cardHost?: string;
+  sentAt?: string;
+  onCard?: (cardId: string) => Promise<void>;
+  /** The player is in a room now. */
+  inRoom?: boolean;
+  /** A poll of a group: its words, and how it stands. */
+  poll?: PollText;
+  pollResult?: PollResult;
+  /** undefined: this player may not. */
+  onVote?: (id: string, choices: number[]) => Promise<boolean>;
+  onClosePoll?: (id: string) => Promise<void>;
   theme?: ChatTheme;
   /** Pulled to either side. undefined: it cannot be answered. */
   onReply?: (id: string) => void;
+  /** In a group: the name over the first message of a run. */
+  sender?: string;
+  onSender?: (id: string) => void;
 }
 
-export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, ayah, onAyah, forwarded, theme = 'mint', onReply }) => {
+export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, reactions, deletedByAdmin, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, onGroup, ayah, onAyah, forwarded, card, cardHost = '', sentAt = '', onCard, inRoom, poll, pollResult, onVote, onClosePoll, theme = 'mint', onReply, sender, onSender }) => {
   const verse = deleted ? null : readAyahRef(ayah);
-  /** White on the dark colour of the theme: mine, but for a verse, which has light colours of its own. */
-  const onDark = mine && !verse;
+  const roomCard = deleted ? undefined : card;
+  const ballot = deleted ? undefined : poll;
+  /** A verse, a challenge card and a poll have light colours of their own. */
+  const light = Boolean(verse || roomCard || ballot);
+  /** White on the dark colour of the theme: mine, but for those. */
+  const onDark = mine && !light;
   const code = deleted ? null : readChallenge(body);
+  const invite = deleted || !onGroup ? null : groupLinkIn(body);
   const press = useLongPress((at) => onMenu(id, at));
   const choosing = selected !== undefined;
   const { box, handlers } = useSwipeReply(onReply && !choosing && !deleted ? () => onReply(id) : undefined);
@@ -102,11 +132,14 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
           <Reply className="w-4 h-4" />
         </span>
       )}
-      <div className={`[transform:translateX(var(--pull,0px))] transition-transform duration-200 group-data-[pulling]:transition-none flex items-center gap-1 ${verse ? 'w-[420px] max-w-[92%] sm:max-w-[80%]' : 'max-w-[84%] sm:max-w-[74%]'} ${mine ? 'flex-row-reverse' : ''}`}>
+      {sender && (
+        <button type="button" data-group-sender onClick={() => onSender?.(id)} className="mb-0.5 max-w-[84%] px-1 truncate text-[11px] leading-5 font-bold text-[#065f46] dark:text-holyEmerald-300 cursor-pointer"><bdi>{sender}</bdi></button>
+      )}
+      <div className={`[transform:translateX(var(--pull,0px))] transition-transform duration-200 group-data-[pulling]:transition-none flex items-center gap-1 ${verse ? 'w-[420px] max-w-[92%] sm:max-w-[80%]' : roomCard ? 'w-[290px] max-w-[92%]' : ballot ? 'w-[330px] max-w-[92%]' : 'max-w-[84%] sm:max-w-[74%]'} ${mine ? 'flex-row-reverse' : ''}`}>
         <div
           {...(choosing ? {} : press)}
-          className={`min-w-0 ${verse ? 'flex-1' : ''} px-3 py-2 rounded-[16px] shadow-xs transition-shadow duration-500 ${found ? 'ring-3 ring-regalGold-400' : ''} ${
-            verse
+          className={`min-w-0 ${light ? 'flex-1' : ''} px-3 py-2 rounded-[16px] shadow-xs transition-shadow duration-500 ${found ? 'ring-3 ring-regalGold-400' : ''} ${
+            light
               ? `border-[0.5px] ${verseTone(theme, mine)} ${joined ? '' : mine ? 'rounded-tl-[5px]' : 'rounded-tr-[5px]'} ${status === 'failed' ? 'opacity-85' : ''}`
               : mine
               ? `${CHAT_THEMES[theme].bubble} text-white ${joined ? '' : 'rounded-tl-[5px]'} ${status === 'failed' ? 'opacity-85' : ''}`
@@ -132,9 +165,13 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
             </button>
           )}
           {deleted ? (
-            <p className="flex items-center gap-1.5 text-[13px] italic opacity-75"><Ban className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>حُذفت هذه الرسالة</span></p>
+            <p className="flex items-center gap-1.5 text-[13px] italic opacity-75"><Ban className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>{deletedByAdmin ? 'حذف أحد المشرفين هذه الرسالة' : 'حُذفت هذه الرسالة'}</span></p>
           ) : verse ? (
             <AyahCard ayah={verse} theme={theme} onOpen={choosing || !onAyah ? undefined : () => onAyah(verse)} />
+          ) : roomCard ? (
+            <RoomCard id={roomCard} host={cardHost} mine={mine} sentAt={sentAt} inRoom={inRoom} onJoin={choosing ? undefined : onCard} />
+          ) : ballot ? (
+            <PollCard id={id} poll={ballot} result={pollResult} onVote={choosing ? undefined : onVote} onClose={choosing ? undefined : onClosePoll} />
           ) : code ? (
             <div data-chat-challenge className="w-[210px] max-w-full py-1 flex flex-col items-center gap-2 text-center">
               <span className="w-11 h-11 rounded-full bg-regalGold-400 text-[#064e3b] flex items-center justify-center"><Swords className="w-6 h-6" aria-hidden="true" /></span>
@@ -144,11 +181,18 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
                 <button type="button" onClick={() => onJoin(code)} className="w-full min-h-10 rounded-[12px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-xs font-bold cursor-pointer">انضم إلى التحدي</button>
               )}
             </div>
-          ) : <p dir="auto" className="text-[14.5px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{body}</p>}
+          ) : (
+            <>
+              <p dir="auto" className="text-[14.5px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{body}</p>
+              {invite && !choosing && (
+                <button type="button" data-chat-group-link onClick={() => onGroup!(invite)} className={`my-1.5 w-full min-h-11 px-4 rounded-[12px] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer ${mine ? 'bg-white/15 text-white' : 'bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white'}`}><Users className="w-4 h-4" aria-hidden="true" /><span>عرض المجموعة</span></button>
+              )}
+            </>
+          )}
           <span className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] tabular-nums ${onDark ? 'text-white/70' : 'text-[#78716c] dark:text-regalGold-300/70'}`}>
             <span>{time}</span>
-            {status && (verse
-              // The icons are white, for a dark bubble. On the light one of a verse they take the colour of the time
+            {status && (light
+              // The icons are white, for a dark bubble. On a light one they take the colour of the time
               ? <span className={`inline-flex ${status === 'read' ? '[&_svg]:text-[#b45309] dark:[&_svg]:text-regalGold-400' : '[&_svg]:text-current'}`}><StatusIcon status={status} /></span>
               : <StatusIcon status={status} />)}
           </span>
@@ -163,7 +207,20 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
           <MoreVertical className="w-4 h-4" aria-hidden="true" />
         </button>}
       </div>
-      {(reaction || otherReaction) && !deleted ? (
+      {reactions && !deleted ? (
+        <span
+          role="img"
+          data-group-reactions
+          aria-label={`التفاعلات: ${reactions.map((r) => `${reactionLabel(r.n)} ${r.count}${r.n === reaction ? ' (منها تفاعلك)' : ''}`).join('، ')}`}
+          className="[transform:translateX(var(--pull,0px))] transition-transform duration-200 group-data-[pulling]:transition-none relative -mt-1.5 mx-2 max-w-[84%] flex flex-wrap gap-1"
+        >
+          {reactions.map((r) => (
+            <span key={r.n} className={`h-6 px-1.5 flex items-center gap-1 rounded-full border-[0.5px] shadow-xs text-[11px] font-bold tabular-nums text-[#1c1917] dark:text-regalGold-100 ${
+              r.n === reaction ? 'bg-[#d1fae5] dark:bg-obsidian-800 border-[#065f46] dark:border-holyEmerald-400' : 'bg-white dark:bg-obsidian-800 border-[#e7e0cc] dark:border-regalGold-500/25'
+            }`}><ReactionIcon n={r.n} className="w-3.5 h-3.5" />{r.count > 1 && r.count}</span>
+          ))}
+        </span>
+      ) : (reaction || otherReaction) && !deleted ? (
         <span
           role="img"
           aria-label={[reaction && `تفاعلك: ${reactionLabel(reaction)}`, otherReaction && `تفاعل صديقك: ${reactionLabel(otherReaction)}`].filter(Boolean).join('، ')}

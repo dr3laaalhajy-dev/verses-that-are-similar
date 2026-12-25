@@ -1,15 +1,17 @@
 import React from 'react';
 import { useApp } from '../../contexts/AppContext';
 import { chatStore, unreadTotal, useChat } from '../../lib/chatStore';
+import { groupsWaiting, useGroups } from '../../lib/groupStore';
 import { MatinChatLogo } from './MatinChatLogo';
 
 /** In the top bar, in the place of the friends button, once the server has said the chat is shown. Asks the server nothing of its own. */
 export const ChatButton: React.FC = () => {
   const app = useApp();
   const chat = useChat();
+  const groups = useGroups();
   if (!chat.visible) return null;
-  // Friend requests are answered in there too
-  const waiting = unreadTotal(chat) + (app.pendingFriendRequestsCount || 0);
+  // Friend requests are answered in there too, and the invitations to groups
+  const waiting = unreadTotal(chat) + (app.pendingFriendRequestsCount || 0) + groupsWaiting(groups);
   return (
     <button
       type="button"

@@ -44,9 +44,11 @@ export interface ChatMessage { seq: number; mine: boolean; body: string; created
   /** A verse. `body` says the same in words. */
   ayah?: AyahRef;
   forwarded?: boolean;
+  /** A challenge card: its number (roomCards.ts). `body` says it in words. */
+  card?: string;
 }
 /** The answered message as it is now. missing: deleted, or not mine to see. */
-export interface ChatQuote { seq: number; mine: boolean; body: string; missing?: boolean }
+export interface ChatQuote { seq: number; mine: boolean; body: string; missing?: boolean; /** In a group. */ senderId?: number }
 export interface ChatConversation {
   conversationId: number;
   player: ChatPlayer;
@@ -65,8 +67,31 @@ export type MuteFor = '8h' | 'week' | 'always' | 'off';
 export const isMuted = (c?: Pick<ChatConversation, 'mutedUntil'>, now = Date.now()): boolean => Boolean(c?.mutedUntil) && Date.parse(c!.mutedUntil!) > now;
 /** waiting: no connection, sent by itself when it is back. failed: waits for the player. */
 export interface OutgoingMessage { clientId: string; body: string; createdAt: string; state: 'sending' | 'waiting' | 'failed'; error?: string; replyTo?: ChatQuote; ayah?: AyahRef }
-/** One friend a message is forwarded to. The number stays the same when it is tried again. */
-export interface ForwardTarget { friendId: number; clientId: string }
+/** One friend or group a message is forwarded to. The number stays the same when it is tried again. */
+export type ForwardTarget = { friendId: number; clientId: string } | { groupId: number; clientId: string };
+/** One number for both kinds: a group is below zero. */
+export const targetKey = (t: { friendId: number } | { groupId: number }): number => ('groupId' in t ? -t.groupId : t.friendId);
+/** failed: what to tell the player about each target it did not reach (by targetKey). warned: the word filter spoke. */
+export interface Forwarded { failed: Map<number, string>; warned: boolean }
+export const noneForwarded = (to: ForwardTarget[], error: string): Forwarded => ({ failed: new Map(to.map((t) => [targetKey(t), error])), warned: false });
+export function readForwarded(to: ForwardTarget[], results: any[]): Forwarded {
+  const found = new Map(results.filter((r) => r?.ok).map((r) => [targetKey(r), r]));
+  const refused = new Map(results.filter((r) => r && !r.ok).map((r) => [targetKey(r), r]));
+  return {
+    failed: new Map(to.map(targetKey).filter((key) => !found.has(key)).map((key) => [key, chatErrorText(0, refused.get(key) ?? { error: CHAT_TEXT.failed })])),
+    warned: [...found.values()].some((r) => r.warning),
+  };
+}
+/** From the device, when the app opens again: shown as not sent, never sent by itself later. */
+export const keptMessages = (items: unknown): OutgoingMessage[] =>
+  (Array.isArray(items) ? items : []).filter((m) => typeof m?.body === 'string' && typeof m?.clientId === 'string').map((m) => {
+    const ayah = readAyahRef(m.ayah);
+    return {
+      clientId: m.clientId, body: m.body, createdAt: String(m.createdAt), state: 'failed' as const, error: CHAT_TEXT.notSent,
+      ...(Number(m.replyTo?.seq) > 0 ? { replyTo: { seq: Number(m.replyTo.seq), mine: m.replyTo.mine === true, body: String(m.replyTo.body ?? ''), ...(Number(m.replyTo.senderId) > 0 ? { senderId: Number(m.replyTo.senderId) } : {}) } } : {}),
+      ...(ayah ? { ayah } : {}),
+    };
+  });
 export interface ChatThreadState {
   player: ChatPlayer;
   conversationId: number | null;
@@ -89,7 +114,12 @@ export interface ChatThreadState {
 }
 /** What is open over the conversation. */
 /** Over the open conversation, or in place of the list (`new`, `add`, `requests`). */
-export type ChatPanel = 'profile' | 'search' | 'new' | 'add' | 'requests' | null;
+/** From `new-group` on they are of the groups (groupStore.ts): nothing opens them while the groups are hidden. */
+export type ChatPanel = 'profile' | 'search' | 'new' | 'add' | 'requests' | 'new-group' | 'group-join' | 'settings' | 'group-info' | 'group-invite'
+  | 'group-edit' | 'group-settings' | 'group-link' | 'group-requests' | 'group-banned' | 'blocked' | 'group-past' | null;
+/** Where back goes from a panel: five were opened from the information of the group, and two from the settings of the chat. */
+export const panelBefore = (panel: ChatPanel): ChatPanel =>
+  (['blocked', 'group-past'].includes(panel ?? '') ? 'settings' : ['group-edit', 'group-settings', 'group-link', 'group-requests', 'group-banned'].includes(panel ?? '') ? 'group-info' : null);
 /** The colours of a conversation. Only for the player who chose them, on this device. */
 export type ChatTheme = 'mint' | 'sand';
 
@@ -161,9 +191,9 @@ export function messageStatus(seq: number, deliveredSeq: number, readSeq: number
  * (a message deleted on another device goes away). Older loaded messages stay, unless there may be a
  * gap between them and the page: then the page starts again.
  */
-export function mergeNewestPage(
-  loaded: ChatMessage[], hadMore: boolean, page: ChatMessage[], pageHasMore: boolean
-): { messages: ChatMessage[]; hasMore: boolean } {
+export function mergeNewestPage<T extends { seq: number }>(
+  loaded: T[], hadMore: boolean, page: T[], pageHasMore: boolean
+): { messages: T[]; hasMore: boolean } {
   const newest = loaded.at(-1)?.seq ?? 0;
   if (!pageHasMore || page.length === 0 || newest < page[0].seq) return { messages: page, hasMore: pageHasMore };
   const older = loaded.filter((m) => m.seq < page[0].seq);
@@ -206,7 +236,10 @@ export interface ChatDeps {
   isOnline: () => boolean;
 }
 
-const browser: ChatDeps = {
+/** What travels with the list of the chats (groupStore.ts): more to ask in the same request, and who hears the answer. */
+export interface ListRider { ask: () => Record<string, string>; heard: (body: any) => void }
+
+export const browser: ChatDeps = {
   fetch: (url, init) => window.fetch(url, init),
   storage: () => { try { return window.localStorage; } catch { return null; } },
   hasToken: () => hasPlayerToken(),
@@ -223,6 +256,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   /** Grows with every change made here: an answer asked for before the change is out of date. */
   let epoch = 0;
   let listing: Promise<boolean> | null = null;
+  let rider: ListRider | null = null;
   const refreshing = new Map<number, Promise<void>>();
   const pumping = new Map<number, Promise<void>>();
   const olderWork = new Map<number, Promise<void>>();
@@ -271,10 +305,8 @@ export function createChatStore(deps: ChatDeps = browser) {
       const saved = JSON.parse(kept(outboxKey()) || '{}');
       const out: Record<number, OutgoingMessage[]> = {};
       for (const [friendId, items] of Object.entries<any>(saved)) {
-        const good = (Array.isArray(items) ? items : []).filter((m) => typeof m?.body === 'string' && typeof m?.clientId === 'string');
-        if (good.length) out[Number(friendId)] = good.map((m) => ({ clientId: m.clientId, body: m.body, createdAt: String(m.createdAt), state: 'failed', error: CHAT_TEXT.notSent,
-          ...(Number(m.replyTo?.seq) > 0 ? { replyTo: { seq: Number(m.replyTo.seq), mine: m.replyTo.mine === true, body: String(m.replyTo.body ?? '') } } : {}),
-          ...(readAyahRef(m.ayah) ? { ayah: readAyahRef(m.ayah)! } : {}) }));
+        const good = keptMessages(items);
+        if (good.length) out[Number(friendId)] = good;
       }
       return out;
     } catch { return {}; }
@@ -333,10 +365,17 @@ export function createChatStore(deps: ChatDeps = browser) {
     return null;
   }
 
+  /** The requests of the challenge cards (roomCards.ts). One that was sent is a message: the lists are read again. */
+  async function askCard(action: 'card-send' | 'card-press' | 'card-state', input: Record<string, any>, method: 'GET' | 'POST' = 'POST'): Promise<Answer> {
+    const answer = await ask(action, input, method);
+    if (action === 'card-send' && answer.ok) { epoch += 1; void refreshList(); }
+    return answer;
+  }
+
   /** True when the server answered with the list. */
   function refreshList(): Promise<boolean> {
     listing ??= (async () => {
-      const answer = await fresh(() => ask('chat-list', {}, 'GET'));
+      const answer = await fresh(() => ask('chat-list', rider?.ask() ?? {}, 'GET'));
       if (!answer) return false;
       if (!answer.ok) {
         if (state.visible) set(state.listStatus === 'ready' ? {} : { listStatus: 'error', listError: answer.error });
@@ -355,6 +394,7 @@ export function createChatStore(deps: ChatDeps = browser) {
         extras: state.extras || answer.body.extras === true,
         conversations: inOrder(conversations.map((c) => ((reported.get(c.conversationId) ?? 0) >= c.lastMessage.seq ? { ...c, unread: 0 } : c))),
       });
+      rider?.heard(answer.body);
       const friend = wanted && conversations.find((c) => c.player.id === wanted);
       wanted = null;
       if (friend) openThread(friend.player);
@@ -514,11 +554,10 @@ export function createChatStore(deps: ChatDeps = browser) {
     return pump(friendId);
   }
   /**
-   * A copy of a message of this conversation, to other friends. The server reads the message itself.
-   * failed: what to tell the player about each friend it did not reach. warned: the word filter spoke.
+   * A copy of a message of this conversation, to other friends and to groups. The server reads the message itself.
    */
-  async function forward(friendId: number, seq: number, to: ForwardTarget[]): Promise<{ failed: Map<number, string>; warned: boolean }> {
-    const all = (error: string) => ({ failed: new Map(to.map((t) => [t.friendId, error])), warned: false });
+  async function forward(friendId: number, seq: number, to: ForwardTarget[]): Promise<Forwarded> {
+    const all = (error: string) => noneForwarded(to, error);
     const conversationId = state.threads[friendId]?.conversationId;
     if (!conversationId || to.length === 0 || to.length > CHAT_FORWARD_MAX) return all(CHAT_TEXT.failed);
     const asker = playerId;
@@ -526,15 +565,12 @@ export function createChatStore(deps: ChatDeps = browser) {
     if (!answer.ok || asker !== playerId) return all(answer.error || CHAT_TEXT.failed);
     epoch += 1;
     const results: any[] = Array.isArray(answer.body.results) ? answer.body.results : [];
-    const failed = new Map<number, string>();
-    for (const { friendId: id } of to) {
-      const result = results.find((r) => r?.friendId === id);
-      if (!result?.ok) { failed.set(id, chatErrorText(0, result ?? { error: CHAT_TEXT.failed })); continue; }
-      // Only the open conversation is up to date: put into another one, it could follow messages not loaded yet
-      if (id === state.openFriendId) { putSent(id, result); putInList(id); }
-    }
+    // Only the open conversation is up to date: put into another one, it could follow messages not loaded yet
+    const here = results.find((r) => r?.ok && r.friendId !== undefined && r.friendId === state.openFriendId);
+    if (here) { putSent(here.friendId, here); putInList(here.friendId); }
+    // The groups come with it
     void refreshList();
-    return { failed, warned: results.some((r) => r?.ok && r.warning) };
+    return readForwarded(to, results);
   }
   function retry(friendId: number, clientId: string): Promise<void> {
     patchOutgoing(friendId, clientId, { state: deps.isOnline() ? 'sending' : 'waiting', error: undefined });
@@ -807,8 +843,9 @@ export function createChatStore(deps: ChatDeps = browser) {
   return {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
+    ride: (r: ListRider | null) => { rider = r; },
     allow, start, poll, changed, setLive, setOnline, openList, openScreen, openThread, openMessage, targetReached, openFromLink, openPanel, closeThread, close,
-    send, sendAyah, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, searchAll, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
+    askCard, send, sendAyah, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, searchAll, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
   };
 }
 
