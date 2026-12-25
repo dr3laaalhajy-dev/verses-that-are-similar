@@ -280,6 +280,30 @@ async function provenPlayerId(req: VercelRequest): Promise<string | null> {
   return check.ok ? String(check.session.playerId) : null
 }
 
+/** A room can be entered while it waits or plays only; it ends as FINISHED, completed, CANCELLED or EXPIRED. */
+function closedRoom(status: any): { status: number; message: string } | null {
+  if (status === 'WAITING' || status === 'PLAYING') return null
+  if (status === 'CANCELLED') return { status: 410, message: 'تم إلغاء هذه الغرفة من قبل المضيف' }
+  if (status === 'EXPIRED') return { status: 410, message: 'انتهت صلاحية هذه الغرفة' }
+  return { status: 400, message: 'هذا التحدي انتهى بالفعل' }
+}
+
+/**
+ * Entering, leaving, a kick and the start are never given up for being many at once: one writer wins
+ * each turn, so a full room pressing together needs more turns than updatePlayersProgress has by default.
+ */
+export const ROOM_WRITE_TRIES = 40
+const ROOM_BUSY = 'الغرفة مشغولة الآن، حاول مرة أخرى'
+
+/**
+ * In the room: they entered it (join) and were not taken off it. The leader always belongs to it. Being
+ * away or offline takes nobody off. Only who is in the room writes in it: entering is join's, with its
+ * password, invite and kick rules.
+ */
+const isInRoom = (room: any, progress: any, playerId: string | number) =>
+  Boolean(progress?.[playerId]) || String(room?.player1Id) === String(playerId)
+const NOT_IN_ROOM = { message: 'لست في هذه الغرفة', code: 'NOT_IN_ROOM' }
+
 /** The players of playersProgress (metadata removed). */
 export function roomPlayerEntries(progress: any): [string, any][] {
   return Object.entries(progress || {}).filter(([k, v]) => isRoomPlayerKey(k) && v && typeof v === 'object' && !Array.isArray(v))
@@ -762,9 +786,9 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
       
       if (!room) return res.status(404).json({ message: 'الغرفة غير موجودة' })
       
-      // Status can be WAITING or PLAYING (allow late join if within maxPlayers)
-      if (room.status === 'FINISHED') return res.status(400).json({ message: 'هذا التحدي انتهى بالفعل' })
-      if (room.status === 'CANCELLED') return res.status(410).json({ message: 'تم إلغاء هذه الغرفة من قبل المضيف' })
+      // Status can be WAITING or PLAYING (allow late join)
+      const closed = closedRoom(room.status)
+      if (closed) return res.status(closed.status).json({ message: closed.message })
 
       // Check 10-minute TTL for WAITING rooms
       const tenMinutesAgoMs = Date.now() - 10 * 60 * 1000
@@ -772,9 +796,6 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
       if (room.status === 'WAITING' && roomCreatedMs < tenMinutesAgoMs) {
         await supabaseAdmin.from('rooms').update({ status: 'EXPIRED' }).eq('id', room.id)
         return res.status(410).json({ message: 'انتهت صلاحية هذه الغرفة (تجاوزت 10 دقائق دون بدء)' })
-      }
-      if (room.status === 'EXPIRED') {
-        return res.status(410).json({ message: 'انتهت صلاحية هذه الغرفة' })
       }
 
       const acting = getActingPlayer(req)
@@ -790,10 +811,7 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
       }
       // An existing player joins under the saved name: a name sent here never renames an account.
 
-      const isHost = String(player.id) === String(room.player1Id)
-
       // Build player identifiers for the kick check
-      let playersProgress = (room.playersProgress as any) || {}
       const myIdentifiers = [
         String(player.id),
         String(player.name || '').trim().toLowerCase(),
@@ -801,17 +819,7 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
         player.uniquePlayerId ? String(player.uniquePlayerId).toUpperCase() : null
       ].filter(Boolean) as string[]
 
-      // 1. Check if the player has been kicked from this room:
-      const kickedList: string[] = Array.isArray(playersProgress.__kicked) ? playersProgress.__kicked : []
-      const isKicked = myIdentifiers.some(ident => kickedList.includes(ident))
-
-      // A new invite from the host takes the player off this list when it is sent (send-invite).
-      if (isKicked && !isHost) {
-        return res.status(403).json({ message: 'تم إخراجك من هذه الغرفة من قِبل المنشئ ولا يمكنك الانضمام إليها مجدداً' })
-      }
-
-      // 2. Check if the player is friend with the host:
-      // 2. Check if the player is friend with the host:
+      // Check if the player is friend with the host:
       let isFriendWithHost = false
       try {
         const { data: friendship } = await supabaseAdmin
@@ -823,55 +831,61 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
         if (friendship) isFriendWithHost = true
       } catch (_) {}
 
-      // Private room: the host and the host's friends enter freely; anyone else needs the right
-      // password, or an open invite from the host and their own session token.
-      // viaInvite (the card of the chat) only asks for more: a friend needs the invite too, unless
-      // they are in the room already.
-      const byInviteOnly = req.body?.viaInvite === true && !playersProgress[player.id]
-      if (room.isPrivate && !isHost && (!isFriendWithHost || byInviteOnly)) {
-        const enteredPass = password ? String(password).trim() : ''
-        const actualPass = room.password ? String(room.password).trim() : ''
-        const rightPassword = Boolean(enteredPass) && enteredPass === actualPass
-        const invited = !rightPassword && String(player.id) in openInvites(playersProgress)
-        if (!rightPassword && !(invited && await provenPlayerId(req) === String(player.id))) {
-          return res.status(403).json({ message: 'غير مصرح لك بالدخول أو الدعوة غير صالحة' })
-        }
-      }
+      // An invite counts only with the invited player's own session token.
+      const provenInvite = Boolean(room.isPrivate) && String(player.id) in openInvites(room.playersProgress)
+        && await provenPlayerId(req) === String(player.id)
 
-      // Requirement 3: Backend Re-join Logic
-      const existingParticipant = playersProgress[player.id]
-      if (!existingParticipant) {
-        playersProgress[player.id] = { 
-          progress: 0, 
-          joinedAt: Date.now(),
-          name: player.name,
-          status: 'joined',
-          isAbandoned: false,
-          isResigned: false,
-          isDisqualified: false,
-          hasLeft: false,
-          isOnline: true
+      // Who may enter is decided on the copy that is written: a kick, a start or another player
+      // entering at the same moment is seen, and never erased.
+      let refused: { status: number; message: string } | null = null
+      const joined = await updatePlayersProgress(room.id, (playersProgress, fresh) => {
+        refused = closedRoom(fresh.status)
+        if (refused) return false
+        const isHost = String(player.id) === String(fresh.player1Id)
+
+        // A new invite from the host takes the player off this list when it is sent (send-invite).
+        const kickedList: string[] = Array.isArray(playersProgress.__kicked) ? playersProgress.__kicked : []
+        if (!isHost && myIdentifiers.some(ident => kickedList.includes(ident))) {
+          refused = { status: 403, message: 'تم إخراجك من هذه الغرفة من قِبل المنشئ ولا يمكنك الانضمام إليها مجدداً' }
+          return false
         }
-      } else {
-        // Re-activate existing record without creating duplicate entries
+
+        // Private room: the host and the host's friends enter freely; anyone else needs the right
+        // password, or an open invite from the host and their own session token.
+        // viaInvite (the card of the chat) only asks for more: a friend needs the invite too, unless
+        // they are in the room already.
+        const byInviteOnly = req.body?.viaInvite === true && !playersProgress[player.id]
+        if (fresh.isPrivate && !isHost && (!isFriendWithHost || byInviteOnly)) {
+          const enteredPass = password ? String(password).trim() : ''
+          const actualPass = fresh.password ? String(fresh.password).trim() : ''
+          const rightPassword = Boolean(enteredPass) && enteredPass === actualPass
+          const invited = provenInvite && String(player.id) in openInvites(playersProgress)
+          if (!rightPassword && !invited) {
+            refused = { status: 403, message: 'غير مصرح لك بالدخول أو الدعوة غير صالحة' }
+            return false
+          }
+        }
+
+        const existingParticipant = playersProgress[player.id]
+        // A player who is in the room already comes back to the same entry, never a second one.
         playersProgress[player.id] = {
-          ...existingParticipant,
-          name: player.name || existingParticipant.name,
+          ...(existingParticipant || { progress: 0, joinedAt: Date.now() }),
+          name: player.name || existingParticipant?.name,
           status: 'joined',
           isAbandoned: false,
           isResigned: false,
           isDisqualified: false,
           hasLeft: false,
           isOnline: true,
-          rejoinedAt: Date.now()
+          ...(existingParticipant ? { rejoinedAt: Date.now() } : {})
         }
-      }
-
-      await supabaseAdmin.from('rooms').update({
-        playersProgress,
+      }, (fresh) => ({
         // Keep player2Id compatibility for 1v1 if needed, but primary is playersProgress
-        player2Id: room.player2Id || (room.player1Id !== player.id ? player.id : room.player2Id)
-      }).eq('id', room.id)
+        player2Id: fresh.player2Id || (fresh.player1Id !== player.id ? player.id : fresh.player2Id)
+      }), ROOM_WRITE_TRIES)
+      const refusal = refused as { status: number; message: string } | null
+      if (refusal) return res.status(refusal.status).json({ message: refusal.message })
+      if (!joined) return res.status(503).json({ message: ROOM_BUSY })
 
       // Broadcast player_joined so all waiting clients update their participants list immediately
       supabaseAdmin.channel(`room_sync_${room.id}`).send({
@@ -887,7 +901,7 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
       }).catch(e => console.warn('[Join] Broadcast player_joined error:', e))
 
       // Play again: the finished room's leader entering its play-again room takes the lead back.
-      if (room.status === 'WAITING' && String(room.player1Id) !== String(player.id)) {
+      if (joined.room.status === 'WAITING' && String(joined.room.player1Id) !== String(player.id)) {
         const parent = await findRematchParent(room.id)
         if (parent) await restoreRematchHost(room, player, rematchOriginalHostId(parent))
       }
@@ -1338,69 +1352,71 @@ function evaluateQuestionScores(
 }
 
 async function advanceRoomToNextQuestionTx(_tx: any, room: any, currentAnswers: Record<string, any>) {
-  const playersProgress = (room.playersProgress as any) || {}
-  const now = Date.now()
-
-  // Requirement 3: Default Wrong Answer for all registered participants without an answer
-  // (including disconnected/offline players) so their records remain synchronized.
-  const completeAnswers: Record<string, any> = { ...currentAnswers }
-  for (const [pIdStr, pData] of roomPlayerEntries(playersProgress)) {
-    if (!completeAnswers[pIdStr]) {
-      completeAnswers[pIdStr] = {
-        playerId: parseInt(pIdStr),
-        name: (pData as any)?.name || 'متسابق',
-        isCorrect: false,
-        timestamp: now,
-        questionIndex: room.currentQuestionIndex || 0,
-        isDefaulted: true
-      }
-    }
-    // Update playerCurrentQuestionIndex so when they reconnect, they resume on the new question
-    if (pData) {
-      (pData as any).playerCurrentQuestionIndex = (room.currentQuestionIndex || 0) + 1
-    }
-  }
-
-  const firstCorrectId = (room.currentAnswers as any)?._firstCorrectUserId || (completeAnswers as any)?._firstCorrectUserId;
-  const updatedProgress = evaluateQuestionScores(playersProgress, completeAnswers, firstCorrectId)
-
-  const nextIndex = (room.currentQuestionIndex || 0) + 1
+  const curQ = room.currentQuestionIndex || 0
+  const nextIndex = curQ + 1
   const isFinished = nextIndex >= room.questionCount
+  // Read before the write: the mutator below cannot wait for the database.
+  const leaderboard = isFinished ? await loadRoomLeaderboard(room.playersProgress) : undefined
 
-  let finalProgress = updatedProgress
-  let winnerId = room.winnerId
+  let advanced = false
+  let winnerId: any = null
+  // A player entering or leaving at the same moment is kept, and an answer that read the room before
+  // this write cannot be saved over it. Only from the question it read: two requests advancing at
+  // once move the room one question, not two.
+  const saved = await updatePlayersProgress(String(room.id), (progress, fresh) => {
+    advanced = false
+    winnerId = fresh.winnerId
+    if (fresh.status !== 'PLAYING' || (fresh.currentQuestionIndex || 0) !== curQ) return false
+    const now = Date.now()
 
-  if (isFinished) {
-    for (const [pIdStr, ans] of Object.entries(completeAnswers)) {
-      if (isRoomPlayerKey(pIdStr) && finalProgress[pIdStr]) {
-        // Server clock (when the server saved the answer), never the app's timestamp
-        finalProgress[pIdStr].finishTime = Number(ans?.serverTime) || now
-        finalProgress[pIdStr].progress = 100
+    // Requirement 3: Default Wrong Answer for all registered participants without an answer
+    // (including disconnected/offline players) so their records remain synchronized.
+    const completeAnswers: Record<string, any> = { ...currentAnswers, ...((fresh.currentAnswers as any) || {}) }
+    for (const [pIdStr, pData] of roomPlayerEntries(progress)) {
+      if (!completeAnswers[pIdStr]) {
+        completeAnswers[pIdStr] = {
+          playerId: parseInt(pIdStr),
+          name: (pData as any)?.name || 'متسابق',
+          isCorrect: false,
+          timestamp: now,
+          questionIndex: curQ,
+          isDefaulted: true
+        }
+      }
+      // Update playerCurrentQuestionIndex so when they reconnect, they resume on the new question
+      if (pData) {
+        (pData as any).playerCurrentQuestionIndex = nextIndex
       }
     }
-    const leaderboard = await loadRoomLeaderboard(finalProgress)
-    const finalized = finalizeRoomScores(room, finalProgress, leaderboard)
-    finalProgress = finalized.updatedProgress
-    winnerId = finalized.winnerId
 
-    await applyRoomTrophies(null, room, finalProgress, leaderboard)
-  }
+    Object.assign(progress, evaluateQuestionScores(progress, completeAnswers, completeAnswers._firstCorrectUserId))
 
-  // A new __v: an answer that read the room before this write cannot be saved over it (its
-  // versioned write fails, re-reads and finds the next question). Only from the question it read:
-  // two requests advancing at once move the room one question, not two.
-  finalProgress.__v = randomUUID()
-  let advanceWrite = supabaseAdmin.from('rooms').update({
+    if (isFinished) {
+      for (const [pIdStr, ans] of Object.entries(completeAnswers)) {
+        if (isRoomPlayerKey(pIdStr) && progress[pIdStr]) {
+          // Server clock (when the server saved the answer), never the app's timestamp
+          progress[pIdStr].finishTime = Number(ans?.serverTime) || now
+          progress[pIdStr].progress = 100
+        }
+      }
+      const finalized = finalizeRoomScores(fresh, progress, leaderboard)
+      Object.assign(progress, finalized.updatedProgress)
+      winnerId = finalized.winnerId
+      // Saved with this write: the results screen reads the places from here.
+      markRoomRanks(fresh, progress, leaderboard || new Map())
+    }
+    advanced = true
+  }, () => ({
     currentQuestionIndex: nextIndex,
     questionStartTime: Date.now(),
     currentAnswers: {}, // Clear answers for new question
-    playersProgress: finalProgress,
     status: isFinished ? 'completed' : 'PLAYING',
     winnerId
-  }).eq('id', room.id)
-  if (typeof room.currentQuestionIndex === 'number') advanceWrite = advanceWrite.eq('currentQuestionIndex', room.currentQuestionIndex)
-  const { data: updatedRoom } = await advanceWrite.select().maybeSingle()
-  if (!updatedRoom) return room // another request already moved the room on
+  }), ROOM_WRITE_TRIES)
+  if (!advanced || !saved) return room // another request already moved the room on
+
+  if (isFinished) await applyRoomTrophies(null, saved.room, saved.progress, leaderboard)
+  const { data: updatedRoom } = await supabaseAdmin.from('rooms').select('*').eq('id', room.id).maybeSingle()
 
   // Broadcast question_advanced to all players in the room immediately
   try {
@@ -1694,19 +1710,18 @@ async function handleStart(req: VercelRequest, res: VercelResponse) {
       includesAudio(room.gameMode, null, await loadRoomQuestions(room))) {
       return res.status(403).json(AUDIO_HIDDEN)
     }
-    const updatePatch: any = {
+    // Everyone who is in the room at the moment it starts plays: a player entering then is not lost.
+    const started = await updatePlayersProgress(roomId as string, (progress, fresh) => {
+      if ((fresh.transitionMode || 'SYNC') !== 'ASYNC' && !isWhoAmIRoom(fresh)) {
+        progress.__roundState = { phase: 'QUESTION', questionIndex: 0 }
+      }
+    }, () => ({
       status: 'PLAYING',
       currentQuestionIndex: 0,
       questionStartTime: Date.now(),
       currentAnswers: {},
-    }
-    if (room && (room.transitionMode || 'SYNC') !== 'ASYNC' && !isWhoAmIRoom(room)) {
-      const nextProgress = JSON.parse(JSON.stringify((room.playersProgress as any) || {}))
-      nextProgress.__roundState = { phase: 'QUESTION', questionIndex: 0 }
-      nextProgress.__v = randomUUID()
-      updatePatch.playersProgress = nextProgress
-    }
-    await supabaseAdmin.from('rooms').update(updatePatch).eq('id', roomId as string)
+    }), ROOM_WRITE_TRIES)
+    if (room && !started) return res.status(503).json({ message: ROOM_BUSY })
     const fullRoom = await getFullRoom(roomId as string)
     return res.status(200).json(fullRoom)
   } catch (err: any) {
@@ -1803,7 +1818,7 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
       const mayFinish = qIndex + 1 >= total || Boolean(before.finishTime)
       const leaderboard = mayFinish ? await loadRoomLeaderboard({ ...((room.playersProgress as any) || {}), [pIdStr]: {} }) : undefined
 
-      let outcome = 'ok' as 'ok' | 'duplicate' | 'order' | 'ended' // set inside the write
+      let outcome = 'ok' as 'ok' | 'duplicate' | 'order' | 'ended' | 'outside' // set inside the write
       let nextAnswers: any = null
       let finishedNow = false
       let winner: any = null
@@ -1813,6 +1828,7 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
         finishedNow = false
         winner = null
         if (fresh.status !== 'PLAYING') { outcome = 'ended'; return false }
+        if (!isInRoom(fresh, progress, pIdStr)) { outcome = 'outside'; return false }
         const answers = JSON.parse(JSON.stringify(fresh.currentAnswers || {}))
         const qKey = String(qIndex)
         if (answers[qKey] && answers[qKey][pIdStr]) { outcome = 'duplicate'; return false }
@@ -1867,6 +1883,7 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
       }))
 
       if (!saved) return res.status(503).json({ message: 'Room busy, try again' })
+      if (outcome === 'outside') return res.status(403).json(NOT_IN_ROOM)
       if (outcome === 'order') return refuse('OUT_OF_ORDER')
       if (outcome === 'ok') kept = keep(false)
       if (outcome === 'ok' && finishedNow) {
@@ -1874,12 +1891,13 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
       }
     } else {
       // SYNC MODE
-      let outcome = 'ok' as 'ok' | 'duplicate' | 'stale' | 'timeup' | 'in_reveal' | 'ended' // set inside the write
+      let outcome = 'ok' as 'ok' | 'duplicate' | 'stale' | 'timeup' | 'in_reveal' | 'ended' | 'outside' // set inside the write
       let nextAnswers: any = null
       const saved = await updatePlayersProgress(room.id, (progress, fresh) => {
         outcome = 'ok'
         nextAnswers = null
         if (fresh.status !== 'PLAYING') { outcome = 'ended'; return false }
+        if (!isInRoom(fresh, progress, pIdStr)) { outcome = 'outside'; return false }
         if (isRevealPhaseActive(fresh)) { outcome = 'in_reveal'; return false }
         if (qIndex !== (fresh.currentQuestionIndex ?? 0)) { outcome = 'stale'; return false }
         const now = Date.now()
@@ -1902,6 +1920,7 @@ async function handleSubmitAnswer(req: VercelRequest, res: VercelResponse) {
       }, () => ({ currentAnswers: nextAnswers }))
 
       if (!saved) return res.status(503).json({ message: 'Room busy, try again' })
+      if (outcome === 'outside') return res.status(403).json(NOT_IN_ROOM)
       if ((outcome === 'in_reveal' || outcome === 'timeup') && qIndex === (saved.room.currentQuestionIndex ?? 0) && saved.progress[pIdStr]) await keep(true)
       // A late answer is refused explicitly so the app re-syncs to the room's real question.
       if (outcome === 'in_reveal') return refuse('STALE_QUESTION', 'IN_REVEAL')
@@ -2294,7 +2313,10 @@ async function handleSubmitProgress(req: VercelRequest, res: VercelResponse) {
     // verses the app checks) to the points the server judged, up to their verses.
     const sentScore = typeof score === 'number' && Number.isFinite(score) ? Math.floor(score) : null
     const audioCap = sentScore !== null ? roomAudioCap(await loadRoomQuestions(room), room) : 0
+    let inRoom = true
     const saved = await updatePlayersProgress(room.id, (playersProgress, fresh) => {
+      inRoom = isInRoom(fresh, playersProgress, player.id)
+      if (!inRoom) return false
       if (!playersProgress[player.id]) playersProgress[player.id] = { name: player.name }
       playersProgress[player.id].progress = progress
       if (sentScore !== null) {
@@ -2320,6 +2342,7 @@ async function handleSubmitProgress(req: VercelRequest, res: VercelResponse) {
       ...(finishedNow ? { status: 'FINISHED' } : {}),
       ...(winner ? { winnerId: winner } : {})
     }))
+    if (!inRoom) return res.status(403).json(NOT_IN_ROOM)
     if (saved && finishedNow) {
       await applyRoomTrophies(null, saved.room, saved.progress, leaderboard)
     }
@@ -2475,8 +2498,11 @@ async function handlePresence(req: VercelRequest, res: VercelResponse) {
 
     const pIdStr = String(player.id)
     const onlineStatus = isOnline !== false
+    let inRoom = true
     // Safe read-modify-write: never erases other keys written meanwhile (__rematch, answers...).
-    await updatePlayersProgress(room.id, (playersProgress) => {
+    await updatePlayersProgress(room.id, (playersProgress, fresh) => {
+      inRoom = isInRoom(fresh, playersProgress, pIdStr)
+      if (!inRoom) return false
       if (!playersProgress[pIdStr]) {
         playersProgress[pIdStr] = { name: player.name }
       }
@@ -2486,6 +2512,7 @@ async function handlePresence(req: VercelRequest, res: VercelResponse) {
       playersProgress[pIdStr].isOnline = onlineStatus
       playersProgress[pIdStr].lastSeen = Date.now()
     })
+    if (!inRoom) return res.status(403).json(NOT_IN_ROOM)
 
     // Note: Do NOT cancel WAITING rooms if the host goes offline!
     // Rooms are only cancelled when the host explicitly clicks "إلغاء الغرفة"
@@ -2550,70 +2577,38 @@ async function handleResign(req: VercelRequest, res: VercelResponse) {
     const { data: room } = await supabaseAdmin.from('rooms').select('*').eq('id', targetRoomId).maybeSingle()
     if (!room) return res.status(404).json({ error: 'Room not found' })
 
-    // If room is already over (FINISHED / completed / CANCELLED), change nothing: return current state
-    if (room.status === 'FINISHED' || room.status === 'CANCELLED' || String(room.status).toLowerCase() === 'completed') {
-      const fullRoom = await getFullRoom(room.id)
-      return res.status(200).json(fullRoom)
-    }
+    // Decided on the copy that is written: a player entering, a kick or an answer at the same moment
+    // is seen, and never erased.
+    let patch: any = {}
+    let advanceAfter = false
+    let over = false
+    const saved = await updatePlayersProgress(room.id, (playersProgress, fresh) => {
+      patch = {}
+      advanceAfter = false
+      // If room is already over (FINISHED / completed / CANCELLED), change nothing: return current state
+      over = fresh.status === 'FINISHED' || fresh.status === 'CANCELLED' || String(fresh.status).toLowerCase() === 'completed'
+      if (over) return false
+      const isHost = player.id === fresh.player1Id
 
-    let playersProgress = (room.playersProgress as any) || {}
-    const isHost = player.id === room.player1Id
+      // -------------------------------------------------------------------------
+      // 1. قبل بدء التحدي (status === 'WAITING'):
+      // إذا انسحب المالك، يتم نقل القيادة (Host Migration) لأول متسابق متبقٍ
+      // وتظل الغرفة في حالة WAITING لتستمر قاعة الانتظار بدون توقف.
+      // إذا لم يتبق أي متسابق آخر في الغرفة، يتم إلغاؤها.
+      // -------------------------------------------------------------------------
+      if (fresh.status === 'WAITING') {
+        const remainingGuestIds = Object.keys(playersProgress)
+          .filter(isRoomPlayerKey)
+          .map(gid => parseInt(gid))
+          .filter(gid => !isNaN(gid) && gid !== player.id)
 
-    // -------------------------------------------------------------------------
-    // 1. قبل بدء التحدي (status === 'WAITING'):
-    // إذا انسحب المالك، يتم نقل القيادة (Host Migration) لأول متسابق متبقٍ
-    // وتظل الغرفة في حالة WAITING لتستمر قاعة الانتظار بدون توقف.
-    // إذا لم يتبق أي متسابق آخر في الغرفة، يتم إلغاؤها.
-    // -------------------------------------------------------------------------
-    if (room.status === 'WAITING') {
-      // حذف اللاعب المنسحب من مصفوفة التقدم والمشاركين
-      delete playersProgress[String(player.id)]
-      delete playersProgress[player.id]
-
-      await supabaseAdmin.from('room_participants').delete().match({ room_id: room.id, user_id: player.id })
-      await supabaseAdmin.from('room_participants').delete().match({ room_id: room.id, name: player.name })
-
-      const remainingGuestIds = Object.keys(playersProgress)
-        .filter(isRoomPlayerKey)
-        .map(gid => parseInt(gid))
-        .filter(gid => !isNaN(gid) && gid !== player.id)
-
-      if (isHost) {
-        if (remainingGuestIds.length === 0) {
-          await supabaseAdmin.from('rooms').update({ status: 'CANCELLED' }).eq('id', room.id)
-          const fullRoom = await getFullRoom(room.id)
-          return res.status(200).json(fullRoom)
+        if (isHost && remainingGuestIds.length === 0) {
+          patch = { status: 'CANCELLED' }
+          return
         }
 
-        // تدوير القيادة (Host Migration): نقل قيادة الغرفة إلى اللاعب التالي
-        const newHostId = remainingGuestIds[0]
-        const newPlayer2Id = remainingGuestIds.length > 1 ? remainingGuestIds[1] : null
-
-        const leaveNotification = {
-          type: 'LEAVE',
-          action: 'player_left',
-          playerId: player.id,
-          playerName: player.name,
-          timestamp: Date.now()
-        }
-        playersProgress.__lastReaction = leaveNotification
-
-        await supabaseAdmin.from('rooms').update({
-          playersProgress,
-          player1Id: newHostId,
-          player2Id: newPlayer2Id,
-          status: 'WAITING',
-          lastReaction: leaveNotification
-        }).eq('id', room.id)
-
-        const fullRoom = await getFullRoom(room.id)
-        return res.status(200).json(fullRoom)
-      } else {
-        // إعادة ضبط player2Id إذا كان الضيف هو player2
-        let newPlayer2Id = room.player2Id
-        if (room.player2Id === player.id) {
-          newPlayer2Id = remainingGuestIds.length > 0 ? remainingGuestIds[0] : null
-        }
+        // حذف اللاعب المنسحب من مصفوفة التقدم والمشاركين
+        delete playersProgress[String(player.id)]
 
         // إشعار المتواجدين بحدث خروج المتسابق (Socket/Realtime Event)
         const leaveNotification = {
@@ -2626,120 +2621,111 @@ async function handleResign(req: VercelRequest, res: VercelResponse) {
         playersProgress.__lastReaction = leaveNotification
 
         // الحفاظ على حالة الغرفة كـ WAITING حصراً وعدم إنهائها أبداً
-        await supabaseAdmin.from('rooms').update({
-          playersProgress,
-          player2Id: newPlayer2Id,
-          status: 'WAITING',
-          lastReaction: leaveNotification
-        }).eq('id', room.id)
-
-        const fullRoom = await getFullRoom(room.id)
-        return res.status(200).json(fullRoom)
+        patch = { status: 'WAITING', lastReaction: leaveNotification }
+        if (isHost) {
+          // تدوير القيادة (Host Migration): نقل قيادة الغرفة إلى اللاعب التالي
+          patch.player1Id = remainingGuestIds[0]
+          patch.player2Id = remainingGuestIds.length > 1 ? remainingGuestIds[1] : null
+        } else if (fresh.player2Id === player.id) {
+          // إعادة ضبط player2Id إذا كان الضيف هو player2
+          patch.player2Id = remainingGuestIds.length > 0 ? remainingGuestIds[0] : null
+        }
+        return
       }
-    }
 
-    // -------------------------------------------------------------------------
-    // 2. أثناء التحدي (status === 'PLAYING'):
-    // إذا انسحب أي لاعب، يُحوّل إلى abandoned (منسحب) ولا يُنهى التحدي للبقية.
-    // قانون الحرمان الصارم من الجوائز (Zero Reward Policy):
-    // 0 كؤوس و 0 نقاط واستبعاد تام من الترتيب، ومنع ثغرة تجميع النقاط والهروب.
-    // التحدي ينتهي فقط عندما ينهي اللاعبون المتبقون جميع الأسئلة.
-    // -------------------------------------------------------------------------
-    const abandonTime = Date.now()
-    playersProgress[player.id] = {
-      ...(playersProgress[player.id] || {}),
-      name: player.name,
-      isAbandoned: true,
-      status: 'abandoned',
-      isResigned: true,
-      hasLeft: true,
-      isOnline: false,
-      isDisqualified: true,
-      finishTime: abandonTime,
-      score: 0,
-      finalTotalScore: 0,
-      basePoints: 0,
-      speedBonusCount: 0,
-      accuracyBonus: 0,
-      completionBonus: 0,
-      trophiesAwarded: 0
-    }
+      // -------------------------------------------------------------------------
+      // 2. أثناء التحدي (status === 'PLAYING'):
+      // إذا انسحب أي لاعب، يُحوّل إلى abandoned (منسحب) ولا يُنهى التحدي للبقية.
+      // قانون الحرمان الصارم من الجوائز (Zero Reward Policy):
+      // 0 كؤوس و 0 نقاط واستبعاد تام من الترتيب، ومنع ثغرة تجميع النقاط والهروب.
+      // التحدي ينتهي فقط عندما ينهي اللاعبون المتبقون جميع الأسئلة.
+      // -------------------------------------------------------------------------
+      const abandonTime = Date.now()
+      playersProgress[player.id] = {
+        ...(playersProgress[player.id] || {}),
+        name: player.name,
+        isAbandoned: true,
+        status: 'abandoned',
+        isResigned: true,
+        hasLeft: true,
+        isOnline: false,
+        isDisqualified: true,
+        finishTime: abandonTime,
+        score: 0,
+        finalTotalScore: 0,
+        basePoints: 0,
+        speedBonusCount: 0,
+        accuracyBonus: 0,
+        completionBonus: 0,
+        trophiesAwarded: 0
+      }
 
-    // إشعار المتواجدين بانسحاب اللاعب أثناء اللعب
-    const abandonNotification = {
-      type: 'ABANDON',
-      action: 'player_abandoned',
-      playerId: player.id,
-      playerName: player.name,
-      timestamp: abandonTime
-    }
-    playersProgress.__lastReaction = abandonNotification
+      // إشعار المتواجدين بانسحاب اللاعب أثناء اللعب
+      const abandonNotification = {
+        type: 'ABANDON',
+        action: 'player_abandoned',
+        playerId: player.id,
+        playerName: player.name,
+        timestamp: abandonTime
+      }
+      playersProgress.__lastReaction = abandonNotification
+      patch = { lastReaction: abandonNotification }
 
-    // حذف السجل من جدول room_participants
-    await supabaseAdmin.from('room_participants').delete().match({ room_id: room.id, user_id: player.id })
-    await supabaseAdmin.from('room_participants').delete().match({ room_id: room.id, name: player.name })
+      // فحص اللاعبين النشطين المتبقين (الذين لم ينسحبوا)
+      const remainingActivePlayers = roomPlayerEntries(playersProgress).filter(([id, p]: [string, any]) => {
+        if (id === String(player.id)) return false
+        const isPlayerAbandoned = Boolean(
+          p?.isAbandoned ||
+          p?.status === 'abandoned' ||
+          p?.isResigned ||
+          p?.hasLeft
+        )
+        return !isPlayerAbandoned
+      })
 
-    // فحص اللاعبين النشطين المتبقين (الذين لم ينسحبوا)
-    const remainingActivePlayers = roomPlayerEntries(playersProgress).filter(([id, p]: [string, any]) => {
-      if (id === String(player.id)) return false
-      const isPlayerAbandoned = Boolean(
-        p?.isAbandoned ||
-        p?.status === 'abandoned' ||
-        p?.isResigned ||
-        p?.hasLeft
-      )
-      return !isPlayerAbandoned
-    })
+      // التحدي ينتهي فقط إذا لم يتبق أي لاعب نشط
+      if (remainingActivePlayers.length === 0) {
+        patch.status = 'FINISHED'
+        const finalized = calculateResults(fresh, playersProgress)
+        Object.assign(playersProgress, finalized.updatedProgress)
+        patch.winnerId = finalized.winnerId
+        return
+      }
 
-    const updateData: any = {
-      playersProgress,
-      lastReaction: abandonNotification
-    }
-
-    // التحدي ينتهي فقط إذا لم يتبق أي لاعب نشط
-    if (remainingActivePlayers.length === 0) {
-      updateData.status = 'FINISHED'
-      const finalized = calculateResults(room, playersProgress)
-      updateData.playersProgress = finalized.updatedProgress
-      updateData.winnerId = finalized.winnerId
-    } else {
       // لا ننهي التحدي للبقية أبداً ويستمر اللعب
-      updateData.status = 'PLAYING'
+      patch.status = 'PLAYING'
 
       // تدوير القيادة (Host Migration): إذا كان المنسحب هو المضيف، نقل القيادة لأول لاعب نشط متبقٍ
-      if (isHost && remainingActivePlayers.length > 0) {
+      if (isHost) {
         const firstActiveId = parseInt(remainingActivePlayers[0][0])
-        if (!isNaN(firstActiveId)) {
-          updateData.player1Id = firstActiveId
-        }
+        if (!isNaN(firstActiveId)) patch.player1Id = firstActiveId
       }
 
       // في وضع التزامن SYNC: إذا كان باقي اللاعبين النشطين قد أجابوا بالفعل على السؤال الحالي،
       // ننتقل فوراً للسؤال التالي دون تركهم معلقين بانتظار المنسحب
-      if ((room as any).transitionMode !== 'ASYNC') {
-        const curQ = room.currentQuestionIndex || 0
-        const totalQ = room.questionCount || 5
-        const isLastQuestion = curQ >= totalQ - 1
-        const curAnswers: Record<string, any> = (room.currentAnswers as any) || {}
-
-        const allRemainingAnswered = remainingActivePlayers.length > 0 && remainingActivePlayers.every(([id]) => {
+      if (fresh.transitionMode !== 'ASYNC') {
+        const curQ = fresh.currentQuestionIndex || 0
+        const curAnswers: Record<string, any> = (fresh.currentAnswers as any) || {}
+        advanceAfter = remainingActivePlayers.every(([id]) => {
           const a = curAnswers[id]
           return a && (a.questionIndex === undefined || a.questionIndex === curQ)
         })
-
-        if (allRemainingAnswered) {
-          await supabaseAdmin.from('rooms').update(updateData).eq('id', room.id)
-          const { data: freshRoom } = await supabaseAdmin.from('rooms').select('*').eq('id', room.id).maybeSingle()
-          if (freshRoom && freshRoom.status === 'PLAYING') {
-            await advanceRoomToNextQuestionTx(null, freshRoom, curAnswers)
-          }
-          const fullRoom = await getFullRoom(room.id)
-          return res.status(200).json(fullRoom)
-        }
       }
+    }, () => patch, ROOM_WRITE_TRIES)
+    if (!saved) return res.status(503).json({ error: ROOM_BUSY, message: ROOM_BUSY })
+
+    if (!over) {
+      // حذف السجل من جدول room_participants
+      await supabaseAdmin.from('room_participants').delete().match({ room_id: room.id, user_id: player.id })
+      await supabaseAdmin.from('room_participants').delete().match({ room_id: room.id, name: player.name })
     }
 
-    await supabaseAdmin.from('rooms').update(updateData).eq('id', room.id)
+    if (advanceAfter) {
+      const { data: freshRoom } = await supabaseAdmin.from('rooms').select('*').eq('id', room.id).maybeSingle()
+      if (freshRoom && freshRoom.status === 'PLAYING') {
+        await advanceRoomToNextQuestionTx(null, freshRoom, (saved.room.currentAnswers as any) || {})
+      }
+    }
 
     const fullRoom = await getFullRoom(room.id)
     return res.status(200).json(fullRoom)
@@ -2789,35 +2775,12 @@ async function handleKickPlayer(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: 'لا يمكن طرد منشئ الغرفة' })
     }
 
-    let playersProgress = (room.playersProgress as any) || {}
-
-    // 1. Remove kicked player from active progress entries
-    delete playersProgress[String(targetPlayer.id)]
-    delete playersProgress[targetPlayer.id]
-    if (targetPlayer.name) delete playersProgress[targetPlayer.name]
-
-    // 2. Add all identifiers to __kicked ban-list so they can never rejoin
-    const kickedList: string[] = Array.isArray(playersProgress.__kicked) ? playersProgress.__kicked : []
     const newIdentifiers: string[] = [
       String(targetPlayer.id),
       String(targetPlayer.name || '').trim().toLowerCase(),
       targetPlayer.username ? String(targetPlayer.username).trim().toLowerCase().replace(/^@+/, '') : null,
       targetPlayer.uniquePlayerId ? String(targetPlayer.uniquePlayerId).toUpperCase() : null
     ].filter(Boolean) as string[]
-    playersProgress.__kicked = Array.from(new Set([...kickedList, ...newIdentifiers]))
-    // An invite sent before the kick no longer opens the room.
-    if (playersProgress.__invited) delete playersProgress.__invited[String(targetPlayer.id)]
-
-    // 3. Reassign player2Id if the kicked player was occupying that slot
-    let newPlayer2Id = room.player2Id
-    if (room.player2Id != null && String(room.player2Id) === String(targetPlayer.id)) {
-      const remainingGuestIds = Object.keys(playersProgress)
-        .filter(isRoomPlayerKey)
-        .map(gid => parseInt(gid))
-        .filter(gid => !isNaN(gid) && String(gid) !== String(room.player1Id))
-      newPlayer2Id = remainingGuestIds.length > 0 ? remainingGuestIds[0] : null
-    }
-
     const kickEventPayload = {
       type: 'KICK',
       action: 'player_kicked',
@@ -2829,17 +2792,41 @@ async function handleKickPlayer(req: VercelRequest, res: VercelResponse) {
       playerUsername: targetPlayer.username,
       timestamp: Date.now()
     }
-    playersProgress.__lastReaction = kickEventPayload
 
-    // 4. Persist updated room state
-    const { error: updateError } = await supabaseAdmin
-      .from('rooms')
-      .update({ playersProgress, player2Id: newPlayer2Id, lastReaction: kickEventPayload })
-      .eq('id', room.id)
+    // The copy that is written is the one read here: a player leaving or entering at the same moment is kept.
+    let stillHost = true
+    let newPlayer2Id: any = null
+    const saved = await updatePlayersProgress(room.id, (playersProgress, fresh) => {
+      // The lead may have moved since the check above.
+      stillHost = String(host.id) === String(fresh.player1Id)
+      if (!stillHost) return false
 
-    if (updateError) {
-      console.error('[Kick] Failed to update room:', updateError.message)
-      return res.status(500).json({ error: 'فشل تحديث بيانات الغرفة', message: updateError.message })
+      // 1. Remove kicked player from active progress entries
+      delete playersProgress[String(targetPlayer.id)]
+      if (targetPlayer.name) delete playersProgress[targetPlayer.name]
+
+      // 2. Add all identifiers to __kicked ban-list so they can never rejoin
+      const kickedList: string[] = Array.isArray(playersProgress.__kicked) ? playersProgress.__kicked : []
+      playersProgress.__kicked = Array.from(new Set([...kickedList, ...newIdentifiers]))
+      // An invite sent before the kick no longer opens the room.
+      if (playersProgress.__invited) delete playersProgress.__invited[String(targetPlayer.id)]
+
+      // 3. Reassign player2Id if the kicked player was occupying that slot
+      newPlayer2Id = fresh.player2Id
+      if (fresh.player2Id != null && String(fresh.player2Id) === String(targetPlayer.id)) {
+        const remainingGuestIds = Object.keys(playersProgress)
+          .filter(isRoomPlayerKey)
+          .map(gid => parseInt(gid))
+          .filter(gid => !isNaN(gid) && String(gid) !== String(fresh.player1Id))
+        newPlayer2Id = remainingGuestIds.length > 0 ? remainingGuestIds[0] : null
+      }
+      playersProgress.__lastReaction = kickEventPayload
+    }, () => ({ player2Id: newPlayer2Id, lastReaction: kickEventPayload }), ROOM_WRITE_TRIES)
+
+    if (!stillHost) return res.status(403).json({ error: 'فقط منشئ الغرفة يمتلك صلاحية طرد اللاعبين' })
+    if (!saved) {
+      console.error('[Kick] Failed to update room')
+      return res.status(503).json({ error: ROOM_BUSY, message: ROOM_BUSY })
     }
 
     // 5a. Clean up auxiliary tables — errors here are non-fatal
@@ -3378,15 +3365,17 @@ export async function findOrphanRematchRooms(waitingRooms: any[], now: number = 
 /**
  * Read-modify-write of rooms.playersProgress that never erases another writer's change (for example
  * __rematch, the play-again link): compare-and-set on playersProgress.__v (metadata), re-read and
- * re-apply on conflict. `mutate` changes the fresh copy (return false to write nothing); `extra`
- * adds other columns to the same update. Returns the written progress, or null.
+ * re-apply on conflict. `mutate` changes the fresh copy (return false to write nothing) and may run
+ * again: whatever it decides, it decides from that copy. `extra` adds other columns to the same
+ * update. Returns the written progress (and the room as it was read), or null.
  */
 export async function updatePlayersProgress(
   roomId: string,
   mutate: (progress: any, room: any) => void | false,
-  extra?: (room: any, progress: any) => Record<string, any>
+  extra?: (room: any, progress: any) => Record<string, any>,
+  tries = 8
 ): Promise<{ room: any; progress: any } | null> {
-  for (let attempt = 0; attempt < 8; attempt++) {
+  for (let attempt = 0; attempt < tries; attempt++) {
     const { data: room } = await supabaseAdmin.from('rooms').select('*').eq('id', String(roomId)).maybeSingle()
     if (!room) return null
     const current = (room.playersProgress as any) || {}
@@ -3541,10 +3530,11 @@ async function joinExistingRematchRoom(
   // never a player): players joining at the same moment would otherwise each write the whole
   // playersProgress and drop one another. A write that lost the race matches no row: re-read, retry.
   let joinedNow = false;
+  let inRoom = false;
   let current: any = existingNextRoom;
-  for (let attempt = 0; attempt < 8; attempt++) {
+  for (let attempt = 0; attempt < ROOM_WRITE_TRIES; attempt++) {
     const prog = { ...((current?.playersProgress as any) || {}) };
-    if (prog[player.id]) break;
+    if (prog[player.id]) { inRoom = true; break; }
     const version = prog.__v ?? null;
     prog[player.id] = {
       progress: 0,
@@ -3568,6 +3558,7 @@ async function joinExistingRematchRoom(
     const { data: reread } = await supabaseAdmin.from('rooms').select('*').eq('id', existingNextRoom.id).maybeSingle();
     current = reread || current;
   }
+  if (!joinedNow && !inRoom) return res.status(409).json({ success: false, message: 'حاول مرة أخرى' });
   if (joinedNow) {
     try {
       supabaseAdmin.channel(`room_sync_${existingNextRoom.id}`).send({
@@ -3652,7 +3643,8 @@ async function handlePurchasePowerup(req: VercelRequest, res: VercelResponse) {
 
         if (room && room.playersProgress) {
           // Safe read-modify-write: never erases other keys written meanwhile.
-          await updatePlayersProgress(room.id, (progress) => {
+          await updatePlayersProgress(room.id, (progress, fresh) => {
+            if (!isInRoom(fresh, progress, player.id)) return false;
             const pProg = progress[player.id] || progress[String(player.id)] || {};
             pProg.spentPoints = (pProg.spentPoints || 0) + cost;
             progress[player.id] = pProg;
