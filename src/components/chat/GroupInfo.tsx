@@ -118,7 +118,7 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
       </header>
       <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <div className="pt-1 px-4 flex flex-col items-center text-center">
-          <GroupIcon icon={info.icon} color={info.color} className="w-24 h-24 shadow-lg" iconClass="w-11 h-11" />
+          <GroupIcon icon={info.icon} color={info.color} className="w-24 h-24 shadow-lg" />
           <h3 className="mt-3 max-w-full text-xl font-bold [overflow-wrap:anywhere] text-[#1c1917] dark:text-regalGold-100">{info.name}</h3>
           <p className="mt-0.5 text-xs text-[#78716c] dark:text-regalGold-300/75">{membersLabel(info.members.length)}</p>
           {info.description && <p dir="auto" className="mt-3 max-w-lg text-sm leading-relaxed whitespace-pre-line [overflow-wrap:anywhere] text-[#57534e] dark:text-regalGold-200">{info.description}</p>}

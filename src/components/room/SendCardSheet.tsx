@@ -124,7 +124,7 @@ export const SendCardSheet: React.FC<{
             <>
               <p className={heading}>المجموعات</p>
               <ul aria-label="المجموعات" className={list}>
-                {shownGroups.map((g) => row({ groupId: g.groupId }, g.name, <GroupIcon icon={g.icon} color={g.color} className="w-10 h-10" iconClass="w-5 h-5" />, membersLabel(g.members)))}
+                {shownGroups.map((g) => row({ groupId: g.groupId }, g.name, <GroupIcon icon={g.icon} color={g.color} className="w-10 h-10" />, membersLabel(g.members)))}
               </ul>
               <p className={heading}>الأصدقاء</p>
             </>

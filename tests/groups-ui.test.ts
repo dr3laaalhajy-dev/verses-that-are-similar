@@ -668,6 +668,9 @@ describe('what the screens show', () => {
   });
   test('a new group: 12 shapes and 8 colours, no pictures; the settings: four choices, one chosen', () => {
     assert.deepEqual([G.GROUP_SHAPES.length, G.GROUP_TINTS.length], [GROUP_ICONS, GROUP_COLORS]);
+    for (let i = 1; i <= GROUP_ICONS; i++) assert.ok(readFileSync(new URL(`../public/group-icons/${i}.webp`, import.meta.url)).length < 30_000, `picture ${i}`);
+    assert.match(show(G.GroupIcon, { icon: 12, color: 1 }), /src="\/group-icons\/12\.webp"/);
+    assert.match(show(G.GroupIcon, { icon: 99, color: 99 }), /src="\/group-icons\/1\.webp"/, 'unknown: the first');
     const html = show(N.NewGroup, {}, { on: true });
     assert.equal((html.match(/role="radio"/g) || []).length, 20);
     assert.doesNotMatch(html, /type="file"/);

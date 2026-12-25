@@ -190,7 +190,7 @@ export const LinkPreview: React.FC<{ look: LinkLook; busy: boolean; onJoin: () =
   <div data-link-look={status} className="p-4 rounded-[18px] bg-white dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 flex flex-col items-center text-center">
     {group && (
       <>
-        <GroupIcon icon={group.icon} color={group.color} className="w-20 h-20" iconClass="w-10 h-10" />
+        <GroupIcon icon={group.icon} color={group.color} className="w-20 h-20" />
         <h3 className="mt-3 max-w-full text-lg font-bold [overflow-wrap:anywhere] text-[#1c1917] dark:text-regalGold-100">{group.name}</h3>
         <p className="mt-0.5 text-xs text-[#78716c] dark:text-regalGold-300/75">{membersLabel(group.members)}</p>
         {group.description && <p dir="auto" className="mt-3 text-sm leading-relaxed whitespace-pre-line [overflow-wrap:anywhere] text-[#57534e] dark:text-regalGold-200">{group.description}</p>}

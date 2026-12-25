@@ -4,7 +4,7 @@ import { chatStore, newClientId } from '../../lib/chatStore';
 import { groupStore } from '../../lib/groupStore';
 import { GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX, GROUP_NAME_MIN } from '../../../api/_lib/groupLimits';
 import { ScreenHeader } from './NewChat';
-import { GROUP_SHAPES, GROUP_TINTS, GroupIcon } from './GroupIcon';
+import { GROUP_SHAPES, GROUP_TINTS, GroupIcon, GroupShape } from './GroupIcon';
 
 const FIELD = 'w-full px-3.5 py-2.5 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-sm leading-relaxed text-right text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#a8a29e] focus:outline-none focus:border-[#065f46] dark:focus:border-holyEmerald-400 focus:ring-2 focus:ring-[#064e3b]/10';
 const LABEL = 'flex items-baseline justify-between gap-2 mb-1.5 text-xs font-bold text-[#1c1917] dark:text-regalGold-100';
@@ -24,7 +24,7 @@ export const GroupFields: React.FC<{ draft: GroupDraft; onChange: (draft: GroupD
   const { name, description, icon, color } = draft;
   return (
     <>
-      <div className="flex justify-center"><GroupIcon icon={icon} color={color} className="w-20 h-20" iconClass="w-10 h-10" /></div>
+      <div className="flex justify-center"><GroupIcon icon={icon} color={color} className="w-20 h-20" /></div>
       <div>
         <label htmlFor="group-name" className={LABEL}><span>اسم المجموعة</span><span className={COUNT}>{[...name].length} من {GROUP_NAME_MAX}</span></label>
         <input id="group-name" type="text" autoComplete="off" value={name} onChange={(e) => { onChange({ ...draft, name: cut(e.target.value, GROUP_NAME_MAX) }); }} placeholder="مثل: حلقة الفجر" className={FIELD} />
@@ -35,16 +35,16 @@ export const GroupFields: React.FC<{ draft: GroupDraft; onChange: (draft: GroupD
       </div>
       <div role="radiogroup" aria-label="شكل المجموعة">
         <p className={LABEL}>الشكل</p>
-        <div className="grid grid-cols-6 gap-2">
-          {GROUP_SHAPES.map(({ name: label, Icon }, i) => (
+        <div className="grid grid-cols-4 min-[380px]:grid-cols-6 gap-2">
+          {GROUP_SHAPES.map(({ name: label }, i) => (
             <button
               key={label} type="button" role="radio" aria-checked={icon === i + 1} aria-label={label} title={label} onClick={() => onChange({ ...draft, icon: i + 1 })}
-              className={`h-11 rounded-[12px] border-[1.5px] flex items-center justify-center cursor-pointer transition-colors ${
-                icon === i + 1 ? 'bg-[#d1fae5] dark:bg-holyEmerald-500/20 border-[#065f46] dark:border-holyEmerald-400 text-[#065f46] dark:text-holyEmerald-200'
-                  : 'bg-[#faf8f2] dark:bg-obsidian-850 border-transparent text-[#57534e] dark:text-regalGold-200'
+              className={`min-h-14 p-1 rounded-[14px] border-2 flex items-center justify-center cursor-pointer transition-colors ${
+                icon === i + 1 ? 'bg-[#d1fae5] dark:bg-holyEmerald-500/20 border-[#065f46] dark:border-holyEmerald-400'
+                  : 'bg-[#faf8f2] dark:bg-obsidian-850 border-transparent'
               }`}
             >
-              <Icon className="w-5 h-5" />
+              <GroupShape icon={i + 1} className="w-full max-w-14 h-auto aspect-square" />
             </button>
           ))}
         </div>

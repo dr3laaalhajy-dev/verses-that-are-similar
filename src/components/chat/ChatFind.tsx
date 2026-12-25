@@ -51,7 +51,7 @@ const Found: React.FC<{ state: ChatState; wanted: string }> = ({ state, wanted }
             {groups.map((g) => (
               <li key={g.groupId}>
                 <button type="button" onClick={() => groupStore.open(g.groupId)} className="w-full px-3.5 py-2.5 flex items-center gap-3 text-right cursor-pointer hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors">
-                  <GroupIcon icon={g.icon} color={g.color} className="w-11 h-11" iconClass="w-5 h-5" />
+                  <GroupIcon icon={g.icon} color={g.color} className="w-11 h-11" />
                   <span className="min-w-0">
                     <span className="block font-bold text-sm text-[#1c1917] dark:text-regalGold-100 truncate">{g.name}</span>
                     <span className="mt-0.5 block text-[10px] text-[#78716c] dark:text-regalGold-300/75">{membersLabel(g.members)}</span>

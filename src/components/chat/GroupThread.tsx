@@ -278,7 +278,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
       <header className="shrink-0 h-[60px] pr-3 pl-14 flex items-center gap-2.5 bg-white dark:bg-obsidian-900 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
         <button type="button" onClick={onBack} aria-label="رجوع إلى المحادثات" className="md:hidden w-10 h-10 -mr-1 shrink-0 rounded-full flex items-center justify-center text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"><ArrowRight className="w-5 h-5" aria-hidden="true" /></button>
         <button type="button" disabled={!info} onClick={() => chatStore.openPanel('group-info')} aria-label={`معلومات مجموعة ${shape.name}`} className="flex-1 min-w-0 h-12 px-1 -mx-1 flex items-center gap-2.5 text-right rounded-[12px] hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer">
-          <GroupIcon icon={shape.icon} color={shape.color} className="w-10 h-10" iconClass="w-5 h-5" />
+          <GroupIcon icon={shape.icon} color={shape.color} className="w-10 h-10" />
           <span className="flex-1 min-w-0">
             <span className="block text-sm sm:text-base font-bold truncate text-[#1c1917] dark:text-regalGold-100">{shape.name}</span>
             <span className="block text-[11px] leading-tight text-[#78716c] dark:text-regalGold-300/75">{membersLabel(count)}</span>
