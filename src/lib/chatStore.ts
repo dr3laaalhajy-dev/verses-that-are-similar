@@ -46,7 +46,7 @@ export interface ChatMessage { seq: number; mine: boolean; body: string; created
   forwarded?: boolean;
 }
 /** The answered message as it is now. missing: deleted, or not mine to see. */
-export interface ChatQuote { seq: number; mine: boolean; body: string; missing?: boolean }
+export interface ChatQuote { seq: number; mine: boolean; body: string; missing?: boolean; /** In a group. */ senderId?: number }
 export interface ChatConversation {
   conversationId: number;
   player: ChatPlayer;
@@ -65,8 +65,31 @@ export type MuteFor = '8h' | 'week' | 'always' | 'off';
 export const isMuted = (c?: Pick<ChatConversation, 'mutedUntil'>, now = Date.now()): boolean => Boolean(c?.mutedUntil) && Date.parse(c!.mutedUntil!) > now;
 /** waiting: no connection, sent by itself when it is back. failed: waits for the player. */
 export interface OutgoingMessage { clientId: string; body: string; createdAt: string; state: 'sending' | 'waiting' | 'failed'; error?: string; replyTo?: ChatQuote; ayah?: AyahRef }
-/** One friend a message is forwarded to. The number stays the same when it is tried again. */
-export interface ForwardTarget { friendId: number; clientId: string }
+/** One friend or group a message is forwarded to. The number stays the same when it is tried again. */
+export type ForwardTarget = { friendId: number; clientId: string } | { groupId: number; clientId: string };
+/** One number for both kinds: a group is below zero. */
+export const targetKey = (t: { friendId: number } | { groupId: number }): number => ('groupId' in t ? -t.groupId : t.friendId);
+/** failed: what to tell the player about each target it did not reach (by targetKey). warned: the word filter spoke. */
+export interface Forwarded { failed: Map<number, string>; warned: boolean }
+export const noneForwarded = (to: ForwardTarget[], error: string): Forwarded => ({ failed: new Map(to.map((t) => [targetKey(t), error])), warned: false });
+export function readForwarded(to: ForwardTarget[], results: any[]): Forwarded {
+  const found = new Map(results.filter((r) => r?.ok).map((r) => [targetKey(r), r]));
+  const refused = new Map(results.filter((r) => r && !r.ok).map((r) => [targetKey(r), r]));
+  return {
+    failed: new Map(to.map(targetKey).filter((key) => !found.has(key)).map((key) => [key, chatErrorText(0, refused.get(key) ?? { error: CHAT_TEXT.failed })])),
+    warned: [...found.values()].some((r) => r.warning),
+  };
+}
+/** From the device, when the app opens again: shown as not sent, never sent by itself later. */
+export const keptMessages = (items: unknown): OutgoingMessage[] =>
+  (Array.isArray(items) ? items : []).filter((m) => typeof m?.body === 'string' && typeof m?.clientId === 'string').map((m) => {
+    const ayah = readAyahRef(m.ayah);
+    return {
+      clientId: m.clientId, body: m.body, createdAt: String(m.createdAt), state: 'failed' as const, error: CHAT_TEXT.notSent,
+      ...(Number(m.replyTo?.seq) > 0 ? { replyTo: { seq: Number(m.replyTo.seq), mine: m.replyTo.mine === true, body: String(m.replyTo.body ?? ''), ...(Number(m.replyTo.senderId) > 0 ? { senderId: Number(m.replyTo.senderId) } : {}) } } : {}),
+      ...(ayah ? { ayah } : {}),
+    };
+  });
 export interface ChatThreadState {
   player: ChatPlayer;
   conversationId: number | null;
@@ -280,10 +303,8 @@ export function createChatStore(deps: ChatDeps = browser) {
       const saved = JSON.parse(kept(outboxKey()) || '{}');
       const out: Record<number, OutgoingMessage[]> = {};
       for (const [friendId, items] of Object.entries<any>(saved)) {
-        const good = (Array.isArray(items) ? items : []).filter((m) => typeof m?.body === 'string' && typeof m?.clientId === 'string');
-        if (good.length) out[Number(friendId)] = good.map((m) => ({ clientId: m.clientId, body: m.body, createdAt: String(m.createdAt), state: 'failed', error: CHAT_TEXT.notSent,
-          ...(Number(m.replyTo?.seq) > 0 ? { replyTo: { seq: Number(m.replyTo.seq), mine: m.replyTo.mine === true, body: String(m.replyTo.body ?? '') } } : {}),
-          ...(readAyahRef(m.ayah) ? { ayah: readAyahRef(m.ayah)! } : {}) }));
+        const good = keptMessages(items);
+        if (good.length) out[Number(friendId)] = good;
       }
       return out;
     } catch { return {}; }
@@ -524,11 +545,10 @@ export function createChatStore(deps: ChatDeps = browser) {
     return pump(friendId);
   }
   /**
-   * A copy of a message of this conversation, to other friends. The server reads the message itself.
-   * failed: what to tell the player about each friend it did not reach. warned: the word filter spoke.
+   * A copy of a message of this conversation, to other friends and to groups. The server reads the message itself.
    */
-  async function forward(friendId: number, seq: number, to: ForwardTarget[]): Promise<{ failed: Map<number, string>; warned: boolean }> {
-    const all = (error: string) => ({ failed: new Map(to.map((t) => [t.friendId, error])), warned: false });
+  async function forward(friendId: number, seq: number, to: ForwardTarget[]): Promise<Forwarded> {
+    const all = (error: string) => noneForwarded(to, error);
     const conversationId = state.threads[friendId]?.conversationId;
     if (!conversationId || to.length === 0 || to.length > CHAT_FORWARD_MAX) return all(CHAT_TEXT.failed);
     const asker = playerId;
@@ -536,15 +556,12 @@ export function createChatStore(deps: ChatDeps = browser) {
     if (!answer.ok || asker !== playerId) return all(answer.error || CHAT_TEXT.failed);
     epoch += 1;
     const results: any[] = Array.isArray(answer.body.results) ? answer.body.results : [];
-    const failed = new Map<number, string>();
-    for (const { friendId: id } of to) {
-      const result = results.find((r) => r?.friendId === id);
-      if (!result?.ok) { failed.set(id, chatErrorText(0, result ?? { error: CHAT_TEXT.failed })); continue; }
-      // Only the open conversation is up to date: put into another one, it could follow messages not loaded yet
-      if (id === state.openFriendId) { putSent(id, result); putInList(id); }
-    }
+    // Only the open conversation is up to date: put into another one, it could follow messages not loaded yet
+    const here = results.find((r) => r?.ok && r.friendId !== undefined && r.friendId === state.openFriendId);
+    if (here) { putSent(here.friendId, here); putInList(here.friendId); }
+    // The groups come with it
     void refreshList();
-    return { failed, warned: results.some((r) => r?.ok && r.warning) };
+    return readForwarded(to, results);
   }
   function retry(friendId: number, clientId: string): Promise<void> {
     patchOutgoing(friendId, clientId, { state: deps.isOnline() ? 'sending' : 'waiting', error: undefined });

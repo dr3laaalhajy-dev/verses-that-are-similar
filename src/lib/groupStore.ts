@@ -14,10 +14,10 @@
  */
 import { useSyncExternalStore } from 'react';
 import {
-  CHAT_BODY_MAX, CHAT_TEXT, LIST_POLL_MS, THREAD_POLL_MS, browser, chatErrorText, chatStore, mergeNewestPage, newClientId,
-  type ChatDeps, type ChatPlayer, type ChatState, type MuteFor, type OutgoingMessage,
+  CHAT_BODY_MAX, CHAT_TEXT, LIST_POLL_MS, THREAD_POLL_MS, browser, chatErrorText, chatStore, keptMessages, mergeNewestPage, newClientId, noneForwarded, readForwarded,
+  type ChatDeps, type ChatPlayer, type ChatQuote, type ChatState, type ForwardTarget, type Forwarded, type MuteFor, type OutgoingMessage,
 } from './chatStore';
-import type { AyahRef } from '../../api/_lib/chatContent';
+import { CHAT_FORWARD_MAX, ayahLabel, readAyahRef, type AyahRef } from '../../api/_lib/chatContent';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 /** However many signals come, one group is not asked for more often. */
@@ -33,6 +33,11 @@ export interface GroupMessage {
   senderId?: number; mine?: boolean; body?: string; deleted?: boolean; ayah?: AyahRef; forwarded?: boolean;
   /** For the leader and the admins: one of a player they blocked, without its text. */
   fromBlocked?: boolean;
+  /** Deleted by the leader or an admin, not by who wrote it. */
+  deletedByAdmin?: boolean;
+  replyTo?: ChatQuote;
+  /** Mine, 1 to 6, and all of them counted: the most chosen first. */
+  reaction?: number; reactions?: { n: number; count: number }[];
   /** kind system */
   event?: string; actorId?: number | null; targetId?: number | null;
 }
@@ -72,6 +77,10 @@ export interface GroupThreadState {
   newFrom: number | null;
   channel: string | null;
   warned: boolean;
+  /** For everyone, the newest first. */
+  pinned: GroupMessage[];
+  /** The server has answers, reactions, pins and deletions (SQL 46). */
+  extras: boolean;
 }
 export interface GroupsState {
   /** The switch, as the server said it. Nothing is asked while it is false. */
@@ -115,7 +124,16 @@ export const groupChannels = (s: GroupsState): string[] => {
 
 export interface GroupDeps extends ChatDeps { random: () => number; /** What lives as long as the tab. */ tab?: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null }
 /** The part of chatStore.ts that this store follows. */
-export type ChatSide = Pick<typeof chatStore, 'getState' | 'subscribe' | 'ride' | 'closeThread' | 'openList' | 'openPanel'>;
+export type ChatSide = Pick<typeof chatStore, 'getState' | 'subscribe' | 'ride' | 'poll' | 'closeThread' | 'openList' | 'openPanel'>;
+
+/** The message with my reaction changed to n. 0: none. */
+export function withReaction(m: GroupMessage, n: number): GroupMessage {
+  const counts = new Map((m.reactions ?? []).map((r) => [r.n, r.count]));
+  if (m.reaction) counts.set(m.reaction, (counts.get(m.reaction) ?? 1) - 1);
+  if (n) counts.set(n, (counts.get(n) ?? 0) + 1);
+  const reactions = [...counts].filter(([, count]) => count > 0).map(([k, count]) => ({ n: k, count })).sort((a, b) => b.count - a.count || a.n - b.n);
+  return { ...m, reaction: n || undefined, reactions: reactions.length ? reactions : undefined };
+}
 
 const TOKEN = '[A-Za-z0-9_-]{32}';
 /** The token of a link in a text. null: there is none. */
@@ -185,8 +203,8 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     try {
       const out: Record<number, OutgoingMessage[]> = {};
       for (const [id, items] of Object.entries<any>(JSON.parse(kept(outboxKey()) || '{}'))) {
-        const good = (Array.isArray(items) ? items : []).filter((m) => typeof m?.body === 'string' && typeof m?.clientId === 'string');
-        if (good.length) out[Number(id)] = good.map((m) => ({ clientId: m.clientId, body: m.body, createdAt: String(m.createdAt), state: 'failed', error: CHAT_TEXT.notSent }));
+        const good = keptMessages(items);
+        if (good.length) out[Number(id)] = good;
       }
       return out;
     } catch { return {}; }
@@ -293,12 +311,16 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     setDraft(id, '');
     revealed.delete(id); reported.delete(id);
     const threads = { ...state.threads };
-    if (state.openId === id && threads[id]) threads[id] = { ...threads[id], status: 'gone', messages: [], info: null, channel: null, hasMore: false };
+    if (state.openId === id && threads[id]) threads[id] = { ...threads[id], status: 'gone', messages: [], pinned: [], info: null, channel: null, hasMore: false };
     else delete threads[id];
     set({ threads, groups: state.groups.filter((g) => g.groupId !== id) });
   }
 
   // --- the open group -----------------------------------------------------
+  const erased = (m: GroupMessage, byAdmin: boolean): GroupMessage =>
+    ({ seq: m.seq, kind: m.kind, senderId: m.senderId, mine: m.mine, createdAt: m.createdAt, body: '', deleted: true, ...(byAdmin ? { deletedByAdmin: true } : {}) });
+  const withoutQuote = (m: GroupMessage, isGone: (seq: number) => boolean): GroupMessage =>
+    (m.replyTo && !m.replyTo.missing && isGone(m.replyTo.seq) ? { ...m, replyTo: { seq: m.replyTo.seq, mine: false, body: '', missing: true } } : m);
   const shown = (id: number, messages: GroupMessage[]) => messages.map((m) => (m.fromBlocked && revealed.get(id)?.get(m.seq)) || m);
 
   function refreshThread(id: number): Promise<void> {
@@ -320,8 +342,12 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       // The members, the roles or what may be done changed
       const news = page.messages.some((m: GroupMessage) => m.kind === 'system' && m.seq > known) || (page.channel || null) !== thread.channel;
       set({ players: { ...state.players, ...page.players } });
+      // Older ones that were deleted since they were loaded
+      const gone = new Map<number, boolean>((page.gone ?? []).map((g: any) => [g.seq, g.byAdmin === true]));
+      const loaded = gone.size ? thread.messages.map((m) => (gone.has(m.seq) && !m.deleted ? erased(m, gone.get(m.seq)!) : withoutQuote(m, (seq) => gone.has(seq)))) : thread.messages;
       setThread(id, {
-        ...mergeNewestPage<GroupMessage>(thread.messages, thread.hasMore, shown(id, page.messages), page.hasMore),
+        ...mergeNewestPage<GroupMessage>(loaded, thread.hasMore, shown(id, page.messages), page.hasMore),
+        pinned: shown(id, page.pinned ?? []), extras: page.extras === true,
         status: 'ready', error: undefined, myReadSeq: page.myReadSeq, channel: page.channel || null,
         newFrom: thread.newFrom ?? (page.messages.find((m: GroupMessage) => m.kind !== 'system' && !m.mine && m.seq > page.myReadSeq)?.seq ?? 0),
       });
@@ -408,7 +434,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       for (;;) {
         const next = state.outbox[id]?.find((m) => m.state === 'sending');
         if (!next) return;
-        const answer = await ask('group-send', { groupId: id, clientId: next.clientId, body: next.body });
+        const answer = await ask('group-send', { groupId: id, clientId: next.clientId, ...(next.ayah ? { ayah: next.ayah } : { body: next.body }), ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
         if (asker !== playerId || !state.on) return;
         if (!answer.ok) {
           if (answer.status === 404) { lose(id); return; }
@@ -438,12 +464,20 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     pumping.set(id, work);
     return work;
   }
-  function send(id: number, text: string): Promise<void> {
+  function send(id: number, text: string, replyTo?: ChatQuote): Promise<void> {
     const body = text.trim();
     if (!body || [...body].length > CHAT_BODY_MAX) return Promise.resolve();
     setDraft(id, '');
+    return enqueue(id, { body }, replyTo);
+  }
+  /** The two numbers only, as in the private chat. What is being written stays. */
+  function sendAyah(id: number, value: AyahRef, replyTo?: ChatQuote): Promise<void> {
+    const ayah = readAyahRef(value);
+    return ayah ? enqueue(id, { body: ayahLabel(ayah), ayah }, replyTo) : Promise.resolve();
+  }
+  function enqueue(id: number, content: Pick<OutgoingMessage, 'body' | 'ayah'>, replyTo?: ChatQuote): Promise<void> {
     setOutbox(id, [...(state.outbox[id] ?? []), {
-      clientId: newClientId(), body, createdAt: new Date().toISOString(), state: deps.isOnline() ? 'sending' : 'waiting',
+      clientId: newClientId(), ...content, createdAt: new Date().toISOString(), state: deps.isOnline() ? 'sending' : 'waiting', ...(replyTo ? { replyTo } : {}),
     }]);
     return pump(id);
   }
@@ -463,7 +497,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   }
 
   // --- reading ------------------------------------------------------------
-  function loadOlder(id: number): Promise<void> {
+  function loadOlder(id: number, until?: number): Promise<void> {
     const running = olderWork.get(id);
     if (running) return running;
     const work = (async () => {
@@ -471,7 +505,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       if (!thread?.hasMore || thread.messages.length === 0) return;
       const before = thread.messages[0].seq;
       setThread(id, { loadingOlder: true });
-      const answer = await ask('group-messages', { groupId: String(id), before: String(before) }, 'GET');
+      const answer = await ask('group-messages', { groupId: String(id), before: String(before), ...(until ? { until: String(until) } : {}) }, 'GET');
       const now = state.threads[id];
       if (!now) return;
       if (answer.status === 404) { lose(id); return; }
@@ -482,6 +516,19 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     })().finally(() => { if (olderWork.get(id) === work) olderWork.delete(id); });
     olderWork.set(id, work);
     return work;
+  }
+
+  /** Loads back to this message. False: it is not there any more. */
+  async function loadUntil(id: number, seq: number): Promise<boolean> {
+    for (;;) {
+      const thread = state.threads[id];
+      if (!thread) return false;
+      if (thread.messages.some((m) => m.seq === seq)) return true;
+      const first = thread.messages[0]?.seq ?? 0;
+      if (first <= seq || !thread.hasMore) return false;
+      await loadOlder(id, seq);
+      if ((state.threads[id]?.messages[0]?.seq ?? 0) >= first) return false;
+    }
   }
 
   /** The player sees the end of the group. */
@@ -508,6 +555,68 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     set({ players: { ...state.players, ...answer.body.players } });
     setThread(id, { messages: shown(id, state.threads[id].messages) });
     return null;
+  }
+
+  // --- one message. Each answers null, or what to tell the player --------------
+  async function act(id: number, action: string, input: Record<string, any>): Promise<string | null> {
+    epoch += 1;
+    const answer = await ask(action, { groupId: id, ...input });
+    epoch += 1;
+    if (answer.ok) return null;
+    if (answer.code === 'GROUP_NOT_FOUND') lose(id);
+    // My role, the suspension, or the message itself is not what this screen still shows
+    else if (answer.status === 403) void refreshInfo(id);
+    else if (answer.status === 404 || answer.status === 409) void refreshThread(id);
+    return answer.error;
+  }
+  const patchMessages = (id: number, change: (m: GroupMessage) => GroupMessage | null) => {
+    const thread = state.threads[id];
+    const each = (list: GroupMessage[]) => list.flatMap((m) => change(m) ?? []);
+    if (thread) setThread(id, { messages: each(thread.messages), pinned: each(thread.pinned) });
+  };
+  /** Shown at once, taken back when the server refuses. 0: none. */
+  async function react(id: number, seq: number, reaction: number): Promise<string | null> {
+    const old = state.threads[id]?.messages.find((m) => m.seq === seq)?.reaction ?? 0;
+    const mine = (n: number) => patchMessages(id, (m) => (m.seq === seq && !m.deleted ? withReaction(m, n) : m));
+    mine(reaction);
+    const error = await act(id, 'group-react', { seq, reaction });
+    if (error) mine(old);
+    return error;
+  }
+  async function pin(id: number, seq: number, pinned: boolean): Promise<string | null> {
+    const error = await act(id, 'group-pin-message', { seq, pinned });
+    if (!error) await refreshThread(id);
+    return error;
+  }
+  async function deleteForMe(id: number, seq: number): Promise<string | null> {
+    const error = await act(id, 'group-delete-for-me', { seq });
+    if (error) return error;
+    revealed.get(id)?.delete(seq);
+    patchMessages(id, (m) => (m.seq === seq ? null : withoutQuote(m, (q) => q === seq)));
+    void refreshList();
+    return null;
+  }
+  async function deleteForAll(id: number, seq: number): Promise<string | null> {
+    const error = await act(id, 'group-delete-for-all', { seq });
+    if (error) return error;
+    revealed.get(id)?.delete(seq);
+    patchMessages(id, (m) => (m.seq === seq ? erased(m, !m.mine) : withoutQuote(m, (q) => q === seq)));
+    const thread = state.threads[id];
+    if (thread) setThread(id, { pinned: thread.pinned.filter((m) => !m.deleted) });
+    void refreshList();
+    return null;
+  }
+  /** A copy of a message of this group, to friends and to groups. The server reads the message itself. */
+  async function forward(id: number, seq: number, to: ForwardTarget[]): Promise<Forwarded> {
+    if (to.length === 0 || to.length > CHAT_FORWARD_MAX) return noneForwarded(to, CHAT_TEXT.failed);
+    const asker = playerId;
+    const answer = await ask('group-forward', { groupId: id, seq, to });
+    if (!answer.ok || asker !== playerId) return noneForwarded(to, answer.error || CHAT_TEXT.failed);
+    epoch += 1;
+    // Both lists in one request, and this group if it was one of them
+    void chat.poll();
+    if (to.some((t) => 'groupId' in t && t.groupId === state.openId)) void refreshThread(state.openId!);
+    return readForwarded(to, Array.isArray(answer.body.results) ? answer.body.results : []);
   }
 
   // --- what the player does. Each answers null, or what to tell the player ---
@@ -641,7 +750,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     set({
       openId: id,
       threads: { ...state.threads, [id]: again ? { ...old, newFrom: null } : {
-        groupId: id, status: 'loading', info: null, messages: [], hasMore: false, loadingOlder: false, myReadSeq: 0, newFrom: null, channel: null, warned: false,
+        groupId: id, status: 'loading', info: null, messages: [], hasMore: false, loadingOlder: false, myReadSeq: 0, newFrom: null, channel: null, warned: false, pinned: [], extras: false,
       } },
     });
     void refreshInfo(id);
@@ -677,7 +786,8 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   return {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    start, poll, changed, setLive, setOnline, refreshList, refreshInfo, open, close, send, retry, discard, loadOlder, markRead, reveal,
+    start, poll, changed, setLive, setOnline, refreshList, refreshInfo, open, close, send, sendAyah, retry, discard, loadOlder, loadUntil, markRead, reveal,
+    react, pin, deleteForMe, deleteForAll, forward,
     create, setPrefs, leave, transfer, invite, loadInvites, answerInvite, setWhoCanAdd, closeWarning, getDraft, setDraft,
     update, saveSettings, setRole, muteMember, remove, unban, destroy, loadLink, newLink, stopLink, loadRequests, answerRequest, loadBanned,
     followLink, openFromLink, openLink, linkTaken,

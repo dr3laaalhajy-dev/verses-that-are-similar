@@ -10,7 +10,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { untilLabel } from '../src/components/chat/chatFormat.ts';
 import { LIST_POLL_MS, THREAD_POLL_MS, chatStore, createChatStore, panelBefore } from '../src/lib/chatStore.ts';
-import { GROUP_LINK_KEY, GROUP_SIGNAL_GAP_MS, createGroupStore, groupChannels, groupLinkIn, groupLinkUrl, groupStore, groupsWaiting, readGroupLink } from '../src/lib/groupStore.ts';
+import { GROUP_LINK_KEY, GROUP_SIGNAL_GAP_MS, createGroupStore, groupChannels, groupLinkIn, groupLinkUrl, groupStore, groupsWaiting, readGroupLink, withReaction } from '../src/lib/groupStore.ts';
 import { membersLabel, requestsLabel, runsOf, systemText } from '../src/components/chat/groupFormat.ts';
 import { GROUP_COLORS, GROUP_ICONS } from '../api/_lib/groupLimits.ts';
 
@@ -25,13 +25,16 @@ const tick = async () => { for (let i = 0; i < 60; i++) await Promise.resolve();
 const KEY = 'group-one';
 const stops: (() => void)[] = [];
 
+/** A connection that waits until it is let go. */
+const held = (answer: [number, any]) => { let go = () => {}; const wait = new Promise<void>((r) => { go = r; }); return { fail: async () => { await wait; return answer; }, go: () => go() }; };
+
 /** Player 1 in one group (5) with 2 and 3. */
 function setup() {
   const saved = new Map<string, string>();
   const tab = new Map<string, string>();
   const server = {
     links: false, requests: 0, visible: true, member: true, channel: KEY, messages: [system(1, 'created', null, 1), text(2, 2)] as any[], myReadSeq: 0, invites: [] as any[], who: 'ask',
-    role: 'leader', canWrite: true, members: [1, 2, 3], ids: new Map<string, any>(), calls: [] as { action: string; input: any }[], fail: {} as Record<string, () => any>, prefs: {} as any,
+    role: 'leader', canWrite: true, extras: false, pinned: [] as number[], gone: [] as any[], members: [1, 2, 3], ids: new Map<string, any>(), calls: [] as { action: string; input: any }[], fail: {} as Record<string, () => any>, prefs: {} as any,
   };
   const env = { active: true, online: true };
   const gone: [number, any] = [404, { code: 'GROUP_NOT_FOUND', error: 'المجموعة غير موجودة' }];
@@ -44,7 +47,7 @@ function setup() {
   const answer = (action: string, i: any): [number, any] => {
     if (action === 'chat-list') return [200, { conversations: [], ...(server.visible ? { groupsVisible: true, ...(server.links ? { groupLinks: true } : {}), ...(i.groups === '1' ? { groups: list() } : {}) } : {}) }];
     if (action.startsWith('group-') && !server.visible) return [403, { code: 'GROUPS_HIDDEN' }];
-    if (!server.member && /messages|info|send|read|prefs|leave$|transfer/.test(action)) return gone;
+    if (!server.member && /messages|info|send|read|prefs|leave$|transfer|react|pin|delete-for|forward/.test(action)) return gone;
     switch (action) {
       case 'group-list': return [200, list()];
       case 'group-info': return [200, {
@@ -52,12 +55,13 @@ function setup() {
         members: server.members.map((id) => ({ player: PLAYERS[id], role: id === 1 ? server.role : 'member', joinedAt: at(id) })),
       }];
       case 'group-messages': {
-        const all = server.messages.filter((m) => !i.before || m.seq < Number(i.before)).map((m) => (m.fromBlocked && i.reveal === '1' ? { ...m, fromBlocked: undefined, body: 'نص مخفي' } : m));
-        return [200, { groupId: 5, messages: all.slice(-30), players: PLAYERS, hasMore: all.length > 30, myReadSeq: server.myReadSeq, channel: server.channel }];
+        const all = server.messages.filter((m) => (!i.before || m.seq < Number(i.before)) && (!i.until || m.seq >= Number(i.until))).map((m) => (m.fromBlocked && i.reveal === '1' ? { ...m, fromBlocked: undefined, body: 'نص مخفي' } : m));
+        return [200, { groupId: 5, messages: i.until ? all : all.slice(-30), players: PLAYERS, hasMore: Boolean(i.until) || all.length > 30, myReadSeq: server.myReadSeq, channel: server.channel,
+          ...(server.extras ? { extras: true } : {}), ...(i.before ? {} : { pinned: server.messages.filter((m) => server.pinned.includes(m.seq)), gone: server.gone }) }];
       }
       case 'group-send': {
         const duplicate = server.ids.has(i.clientId);
-        if (!duplicate) { const m = text(server.messages.at(-1).seq + 1, 1, i.body); server.ids.set(i.clientId, m); server.messages.push(m); }
+        if (!duplicate) { const m = { ...text(server.messages.at(-1).seq + 1, 1, i.body), ...(i.ayah ? { body: 'آية', ayah: i.ayah } : {}), ...(i.replyTo ? { replyTo: { seq: i.replyTo, senderId: 2, mine: false, body: 'x' } } : {}) }; server.ids.set(i.clientId, m); server.messages.push(m); }
         return [200, { groupId: 5, message: server.ids.get(i.clientId), duplicate }];
       }
       case 'group-read': server.myReadSeq = i.seq; return [200, { success: true }];
@@ -428,6 +432,103 @@ describe('looking after a group, and its link (phase 3)', () => {
   });
 });
 
+describe('one message', () => {
+  const openGroup = async (messages: any[] = [system(1, 'created', null, 1), text(2, 2), text(3, 1)]) => {
+    const all = setup();
+    Object.assign(all.server, { extras: true, messages });
+    await all.begin(); all.chat.openList(); all.store.open(5); await tick();
+    all.server.calls.length = 0;
+    return { ...all, last: (action: string) => all.server.calls.filter((c) => c.action === action).at(-1)?.input, seqs: () => all.t().messages.map((m) => m.seq), one: (seq: number) => all.t().messages.find((m) => m.seq === seq)! };
+  };
+  const refused = (status: number, code: string) => () => [status, { code, error: 'مرفوض' }];
+
+  test('an answer and a verse: only their numbers go; kept with what was not sent, on this device', async () => {
+    const { store, server, saved, last, s, t } = await openGroup();
+    await store.send(5, 'نعم', { seq: 2, mine: false, body: 'm2', senderId: 2 }); await tick();
+    assert.deepEqual([last('group-send').body, last('group-send').replyTo, t().messages.at(-1)!.replyTo!.seq], ['نعم', 2, 2]);
+    await store.sendAyah(5, { surah: 2, ayah: 255 }); await tick();
+    assert.deepEqual([last('group-send').ayah, last('group-send').body, 'replyTo' in last('group-send')], [{ surah: 2, ayah: 255 }, undefined, false]);
+    const n = server.calls.length;
+    await store.sendAyah(5, { surah: 2, ayah: 999 });
+    assert.equal(server.calls.length, n, 'no such verse');
+    server.fail['group-send'] = refused(429, 'RATE_LIMITED');
+    await store.sendAyah(5, { surah: 1, ayah: 1 }, { seq: 2, mine: false, body: 'm2', senderId: 2 }); await tick();
+    assert.equal(s().outbox[5][0].state, 'failed');
+    const again = setup(); saved.forEach((v, k) => again.saved.set(k, v)); await again.begin();
+    assert.deepEqual([again.s().outbox[5][0].ayah, again.s().outbox[5][0].replyTo], [{ surah: 1, ayah: 1 }, { seq: 2, mine: false, body: 'm2', senderId: 2 }]);
+  });
+
+  test('a reaction is counted at once, changed, and taken back when it is refused', async () => {
+    const counted = { ...text(2, 2), reaction: 1, reactions: [{ n: 1, count: 2 }] };
+    assert.deepEqual(withReaction(counted, 3).reactions, [{ n: 1, count: 1 }, { n: 3, count: 1 }]);
+    assert.deepEqual([withReaction(counted, 0).reactions, withReaction({ ...text(2, 2), reaction: 1, reactions: [{ n: 1, count: 1 }] }, 0).reactions], [[{ n: 1, count: 1 }], undefined]);
+    const { store, server, last, one } = await openGroup([counted, text(3, 1)]);
+    const slow = held([200, { success: true }]);
+    server.fail['group-react'] = slow.fail;
+    const work = store.react(5, 2, 4); await tick();
+    assert.deepEqual([one(2).reaction, one(2).reactions], [4, [{ n: 1, count: 1 }, { n: 4, count: 1 }]]);
+    slow.go(); assert.equal(await work, null);
+    assert.deepEqual(last('group-react'), { action: 'group-react', groupId: 5, seq: 2, reaction: 4 });
+    server.fail['group-react'] = refused(403, 'GROUP_SUSPENDED');
+    server.fail['group-messages'] = refused(503, 'X');
+    assert.equal(await store.react(5, 2, 2), 'مرفوض');
+    assert.equal(one(2).reaction, 4);
+    assert.ok(last('group-info'), 'the screen learns that it was suspended');
+  });
+
+  test('deleted for me: gone here; for all: a mark in its place. The answers to it lose its text', async () => {
+    const quoting = (seq: number, to: number) => ({ ...text(seq, 2), replyTo: { seq: to, senderId: 1, mine: true, body: 'سر' } });
+    const { store, server, seqs, one, t } = await openGroup([text(2, 2), text(3, 1), text(4, 2), quoting(5, 3), quoting(6, 2)]);
+    server.fail['group-messages'] = refused(503, 'X');
+    assert.equal(await store.deleteForMe(5, 2), null);
+    assert.deepEqual([seqs(), one(6).replyTo!.missing, one(6).replyTo!.body], [[3, 4, 5, 6], true, '']);
+    assert.equal(await store.deleteForAll(5, 3), null); assert.equal(await store.deleteForAll(5, 4), null);
+    assert.deepEqual([one(3).deleted, one(3).deletedByAdmin, one(3).body, one(4).deletedByAdmin, one(5).replyTo!.missing], [true, undefined, '', true, true]);
+    server.fail['group-delete-for-all'] = refused(403, 'GROUP_TOO_LATE');
+    assert.equal(await store.deleteForAll(5, 5), 'مرفوض'); assert.ok(!one(5).deleted);
+    // The message is not there any more: only it, not the whole group
+    server.fail['group-delete-for-me'] = refused(404, 'GROUP_NO_MESSAGE');
+    assert.equal(await store.deleteForMe(5, 5), 'مرفوض'); await tick(); assert.equal(t().status, 'ready');
+    server.fail['group-delete-for-me'] = refused(404, 'GROUP_NOT_FOUND');
+    await store.deleteForMe(5, 5); assert.equal(t().status, 'gone');
+  });
+
+  test('pinned: brought by the newest page, and by the signal to the others', async () => {
+    const { store, server, t, last } = await openGroup();
+    server.pinned = [2];
+    assert.equal(await store.pin(5, 2, true), null);
+    assert.deepEqual([last('group-pin-message').pinned, t().pinned.map((m) => m.seq), t().extras], [true, [2], true]);
+    server.pinned = [];
+    store.changed(KEY); mock.timers.tick(GROUP_SIGNAL_GAP_MS + 1000); await tick();
+    assert.deepEqual(t().pinned, []);
+    server.fail['group-pin-message'] = refused(409, 'GROUP_PINS_FULL');
+    assert.equal(await store.pin(5, 3, true), 'مرفوض');
+  });
+
+  test('back to an older message in one request; one deleted since it was loaded goes', async () => {
+    const { store, server, seqs, one, last, count } = await openGroup(Array.from({ length: 90 }, (_, i) => text(i + 1, 2)));
+    assert.equal(seqs()[0], 61);
+    assert.equal(await store.loadUntil(5, 10), true);
+    assert.deepEqual([seqs()[0], seqs().length, last('group-messages').until, count('group-messages')], [10, 81, '10', 1]);
+    assert.equal(await store.loadUntil(5, 500), false);
+    server.gone = [{ seq: 12, byAdmin: true }, { seq: 13 }];
+    store.changed(KEY); mock.timers.tick(GROUP_SIGNAL_GAP_MS + 1000); await tick();
+    assert.deepEqual([one(12).deletedByAdmin, one(12).body, one(13).deleted, one(13).deletedByAdmin, one(14).deleted, seqs()[0]], [true, '', true, undefined, undefined, 10]);
+  });
+
+  test('forwarding: friends and groups together, five at most; each has its answer', async () => {
+    const { store, server, last } = await openGroup();
+    const to: any[] = [{ friendId: 2, clientId: 'a' }, { groupId: 2, clientId: 'b' }, { groupId: 9, clientId: 'c' }];
+    server.fail['group-forward'] = () => [200, { results: [{ friendId: 2, ok: true, warning: 'x' }, { groupId: 2, ok: false, code: 'GROUP_MUTED', error: 'كتمك أحد المشرفين' }, { groupId: 9, ok: true }] }];
+    const r = await store.forward(5, 2, to);
+    assert.deepEqual([[...r.failed], r.warned], [[[-2, 'كتمك أحد المشرفين']], true], 'the friend 2 and the group 2 are not mixed');
+    assert.deepEqual(last('group-forward'), { action: 'group-forward', groupId: 5, seq: 2, to });
+    const n = server.calls.filter((c) => c.action === 'group-forward').length;
+    assert.equal((await store.forward(5, 2, Array.from({ length: 6 }, (_, i) => ({ groupId: i + 1, clientId: `${i}` })))).failed.size, 6);
+    assert.equal(server.calls.filter((c) => c.action === 'group-forward').length, n);
+  });
+});
+
 describe('what the screens show', () => {
   const app: any = { view: 'home', playerId: 1, pendingFriendRequestsCount: 0, blockedPlayers: [], handleOpenPlayerProfile() {} };
   let W: any; let B: any; let T: any; let I: any; let V: any; let L: any; let N: any; let G: any; let R: any; let M: any; let K: any;
@@ -451,7 +552,7 @@ describe('what the screens show', () => {
     groupId: 5, name: 'حلقة الفجر', description: 'وصف الحلقة', icon: 1, color: 2, createdAt: at(1), role: 'leader', canWrite: true, canAdd: true, maxMembers: 30,
     members: [{ player: PLAYERS[1], role: 'leader', joinedAt: at(1) }, { player: PLAYERS[2], role: 'admin', joinedAt: at(2) }, { player: PLAYERS[3], role: 'member', joinedAt: at(3) }], ...over,
   });
-  const thread = (over: any = {}): any => ({ groupId: 5, status: 'ready', info: info(), messages: [], hasMore: false, loadingOlder: false, myReadSeq: 0, newFrom: 0, channel: KEY, warned: false, ...over });
+  const thread = (over: any = {}): any => ({ groupId: 5, status: 'ready', info: info(), messages: [], hasMore: false, loadingOlder: false, myReadSeq: 0, newFrom: 0, channel: KEY, warned: false, pinned: [], extras: true, ...over });
   const c = (name: string, s: number, over: any = {}) => ({ conversationId: s, player: { id: s + 100, name }, unread: 0, lastMessage: { seq: 1, mine: false, body: 'x', createdAt: at(s) }, ...over });
 
   test('hidden: the window and the button are what they were, without a word of the groups', () => {
@@ -481,7 +582,7 @@ describe('what the screens show', () => {
     assert.match(html, /3 أعضاء/);
     assert.match(html, /اليوم|أمس|\d/);
     assert.match(html, /<textarea/);
-    assert.doesNotMatch(html, /إرسال آية/, 'not in this phase');
+    assert.match(html, /aria-label="إرسال آية"/);
   });
   test('gone, suspended, muted, for the admins only: told, without a field', () => {
     const html = (over: any) => show(T.GroupThread, { thread: thread(over), outgoing: [], onBack() {} }, { on: true });
@@ -512,6 +613,39 @@ describe('what the screens show', () => {
     assert.doesNotMatch(html, /type="file"/);
     assert.deepEqual([N.nameProblem('أ'), N.nameProblem('أب'), N.nameProblem('أ'.repeat(40)), N.nameProblem('أ'.repeat(41))].map(Boolean), [true, false, false, true]);
     assert.match(show(R.ChatSettings, {}, { on: true, whoCanAdd: 'ask' }), /aria-checked="true"[\s\S]*اطلب إذني[\s\S]*aria-checked="false"[\s\S]*أصدقائي مباشرة[\s\S]*أي أحد مباشرة[\s\S]*لا أحد/);
+  });
+  test('the messages: a quote, the counted reactions, deleted by an admin, a verse, forwarded, and the pinned one above', () => {
+    const messages = [
+      { ...text(2, 2), reaction: 1, reactions: [{ n: 1, count: 3 }, { n: 5, count: 1 }] },
+      { ...text(3, 1), replyTo: { seq: 2, senderId: 2, mine: false, body: 'سؤال' } }, { ...text(4, 3), replyTo: { seq: 1, mine: false, body: '', missing: true } },
+      { ...text(5, 3, ''), deleted: true, deletedByAdmin: true }, { ...text(6, 3, ''), deleted: true },
+      { ...text(7, 2, 'آية سورة البقرة رقم 255'), ayah: { surah: 2, ayah: 255 }, forwarded: true },
+    ];
+    const page = (over: any = {}) => show(T.GroupThread, { thread: thread({ messages, pinned: [text(3, 1), text(2, 2)], ...over }), outgoing: [], onBack() {} }, { on: true });
+    const html = page();
+    assert.match(html, /التفاعلات: قلب 3 \(منها تفاعلك\)، دعاء 1/);
+    assert.match(html, />سعد<\/span><span[^>]*>سؤال</); assert.match(html, /رد على رسالة[\s\S]*الرسالة غير متاحة/);
+    assert.deepEqual([(html.match(/حذف أحد المشرفين هذه الرسالة/g) || []).length, (html.match(/حُذفت هذه الرسالة/g) || []).length], [1, 1]);
+    assert.match(html, /معاد توجيهها[\s\S]*data-chat-ayah/);
+    assert.match(html, /data-group-pinned="3"[\s\S]*رسالة مثبّتة[\s\S]*1 من 2/);
+    assert.doesNotMatch(page({ pinned: [] }), /data-group-pinned/);
+    assert.doesNotMatch(html, /\p{Extended_Pictographic}/u);
+  });
+  test('who is offered to delete for everyone: the same rule as the server', () => {
+    const now = Date.parse(at(0)) + 10_000_000;
+    const m = (senderId: number, ago = 0) => ({ mine: senderId === 1, senderId, createdAt: new Date(now - ago).toISOString() });
+    const may = (role: string, message: any, over: any = {}) => T.mayDeleteForAll(info({ role, ...over }), message, now);
+    const HOUR = 3_600_000;
+    assert.deepEqual([may('member', m(1)), may('member', m(1, HOUR)), may('member', m(3))], [true, false, false]);
+    assert.deepEqual([may('admin', m(1, HOUR)), may('admin', m(3, 9 * HOUR)), may('admin', m(2)), may('admin', m(99))], [false, true, false, true], 'the player 2 is an admin; 99 left');
+    assert.deepEqual([may('leader', m(1, 9 * HOUR)), may('leader', m(2)), may('leader', m(2), { suspended: true }), T.mayDeleteForAll(null, m(1), now)], [true, true, false, false]);
+  });
+  test('forwarding: my groups over my friends, without the suspended and the hidden; no word of groups while there are none', async () => {
+    const { ForwardSheet } = await import('../src/components/chat/ForwardSheet.tsx');
+    const sheet = (groups: any[]) => show(ForwardSheet, { text: 'نص', forward: async () => ({ failed: new Map(), warned: false }), groups, viewerId: '1', blocked: [], chatBlockedIds: [], onClose() {}, friends: [PLAYERS[2]] });
+    const html = sheet([group(), group({ groupId: 6, name: 'موقوفة', suspended: true }), group({ groupId: 7, name: 'مخفية', hidden: true })]);
+    assert.match(html, /المجموعات[\s\S]*حلقة الفجر[\s\S]*الأصدقاء[\s\S]*سعد/); assert.doesNotMatch(html, /موقوفة|مخفية/);
+    assert.doesNotMatch(sheet([]), /مجموعة|المجموعات/);
   });
   const SETTINGS = { write: 'all', add: 'admins', slow: 0, join: 'direct', edit: 'admins', link: 'admins' };
   test('what each may do to each member', () => {
@@ -575,7 +709,7 @@ describe('what the screens show', () => {
     assert.match(html(true), /طلبا انضمام بانتظار الرد/); assert.doesNotMatch(html(undefined), /بانتظار الرد/);
   });
   test('no pictures of faces or signs in the new texts, and nothing native', () => {
-    for (const f of ['GroupManage.tsx', 'GroupLinks.tsx', 'GroupInfo.tsx', 'groupFormat.ts']) assert.doesNotMatch(read(`src/components/chat/${f}`), /\p{Extended_Pictographic}/u, f);
+    for (const f of ['GroupPinned.tsx', 'GroupThread.tsx', 'ForwardSheet.tsx', 'GroupManage.tsx', 'GroupLinks.tsx', 'GroupInfo.tsx', 'groupFormat.ts']) assert.doesNotMatch(read(`src/components/chat/${f}`), /\p{Extended_Pictographic}/u, f);
     assert.doesNotMatch(read('src/components/chat/GroupLinks.tsx') + read('src/lib/groupStore.ts'), /@capacitor\/(?!core)/);
   });
   test('the channel of a group goes to its own store, and the window joins both kinds', () => {

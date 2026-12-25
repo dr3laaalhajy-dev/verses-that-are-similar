@@ -1,21 +1,27 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ChevronDown, Copy, Eye, Info, Loader2, Lock, RotateCw, Trash2, UserPlus, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, Copy, Eye, Forward, Info, Loader2, Lock, Pin, PinOff, Reply, RotateCw, Trash2, UserPlus, X } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
+import { appConfirm } from '../../lib/appDialog';
+import { readChallenge, shortText } from '../../lib/chatChallenge';
 import { copyTextToClipboard } from '../../lib/userPreferences';
 import { ayahToCopy, openAyah, readAyahRef, type AyahRef } from '../../lib/chatAyah';
-import { chatStore, panelBefore, useChat, type ChatPanel, type OutgoingMessage } from '../../lib/chatStore';
+import { CHAT_DELETE_FOR_ALL_MS, chatStore, panelBefore, useChat, type ChatPanel, type ChatQuote, type OutgoingMessage } from '../../lib/chatStore';
 import { groupStore, useGroups, type GroupInfo as InfoState, type GroupThreadState } from '../../lib/groupStore';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { ChatMenu, type MenuItem, type MenuPoint } from './ChatMenu';
 import { EmptyChat, RetryButton } from './ChatList';
+import { AyahPicker } from './AyahPicker';
 import { Composer } from './Composer';
+import { ForwardSheet } from './ForwardSheet';
 import { MessageBubble, type BubbleStatus } from './MessageBubble';
 import { GroupIcon } from './GroupIcon';
 import { GroupInfo, showGroupPrivacy } from './GroupInfo';
 import { InviteFriends } from './GroupInvites';
 import { GroupLinkScreen, GroupRequests } from './GroupLinks';
 import { BannedPlayers, GroupEdit, GroupSettingsScreen } from './GroupManage';
+import { GroupPinned } from './GroupPinned';
 import { GroupMute } from './GroupRow';
+import { ReactionRow } from './reactions';
 import { membersLabel, nameOf, requestsLabel, runsOf, systemText } from './groupFormat';
 import { countLabel, dayLabel, timeLabel, untilLabel } from './chatFormat';
 
@@ -26,6 +32,7 @@ const NEAR_TOP = 160;
 interface Item {
   id: string; seq: number | null; kind: string; createdAt: string; senderId?: number; mine: boolean; body: string;
   status?: BubbleStatus; error?: string; deleted?: boolean; fromBlocked?: boolean; ayah?: AyahRef; forwarded?: boolean;
+  deletedByAdmin?: boolean; replyTo?: ChatQuote; reaction?: number; reactions?: { n: number; count: number }[];
   event?: string; actorId?: number | null; targetId?: number | null;
 }
 
@@ -45,17 +52,32 @@ export function panelFor(panel: ChatPanel, info: InfoState): ChatPanel {
   return panel && panelBefore(panel) && !may[panel] ? panelBefore(panel) : panel;
 }
 
+/** Deleting a message for everyone, as the server decides it: mine within an hour, the leader any, an admin those of members. */
+export function mayDeleteForAll(info: InfoState | null, m: { mine: boolean; senderId?: number; createdAt: string }, now = Date.now()): boolean {
+  if (!info || info.suspended) return false;
+  if (info.role === 'leader') return true;
+  if (m.mine) return now - Date.parse(m.createdAt) < CHAT_DELETE_FOR_ALL_MS;
+  // Who left is like a member
+  return info.role === 'admin' && (info.members.find((x) => x.player.id === m.senderId)?.role ?? 'member') === 'member';
+}
+
 /** Give it key={groupId}. */
 export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: OutgoingMessage[]; onBack: () => void }> = ({ thread, outgoing, onBack }) => {
   const app = useApp();
-  const { panel } = useChat();
+  const { panel, blockedIds } = useChat();
   const { groups, players, links } = useGroups();
-  const { groupId, messages, hasMore, loadingOlder, info } = thread;
+  const { groupId, messages, hasMore, loadingOlder, info, extras, pinned } = thread;
   const me = Number(app.playerId);
   const group = groups.find((g) => g.groupId === groupId);
   const shape = info ?? group;
   const [menu, setMenu] = useState<{ item: Item; at: MenuPoint } | null>(null);
   const [muting, setMuting] = useState(false);
+  const [reply, setReply] = useState<ChatQuote | null>(null);
+  const [choosingAyah, setChoosingAyah] = useState(false);
+  /** The message being forwarded. */
+  const [forwarding, setForwarding] = useState<{ seq: number; body: string } | null>(null);
+  /** The message the player was brought to, for a moment. */
+  const [found, setFound] = useState<number | null>(null);
   const [atEnd, setAtEnd] = useState(true);
   const [seenSeq, setSeenSeq] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
@@ -64,7 +86,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
 
   const items = useMemo<Item[]>(() => [
     ...messages.map((m) => ({ ...m, id: String(m.seq), mine: m.mine === true, body: m.body ?? '', status: m.mine && !m.deleted ? 'sent' as const : undefined })),
-    ...outgoing.map((m) => ({ id: m.clientId, seq: null, kind: 'text', senderId: me, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error })),
+    ...outgoing.map((m) => ({ id: m.clientId, seq: null, kind: 'text', senderId: me, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error, replyTo: m.replyTo, ayah: m.ayah })),
   ], [messages, outgoing, me]);
   const runs = useMemo(() => runsOf(items), [items]);
   const itemsRef = useRef(items);
@@ -87,6 +109,8 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
     if (end !== atEndRef.current) { atEndRef.current = end; setAtEnd(end); }
     if (el.scrollTop < NEAR_TOP) void groupStore.loadOlder(groupId);
   };
+  const onScrollRef = useRef(onScroll);
+  onScrollRef.current = onScroll;
 
   // Older messages above: what is being read stays where it is. New ones below: followed only from the end.
   useLayoutEffect(() => {
@@ -120,9 +144,28 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
     return () => document.removeEventListener('visibilitychange', read);
   }, [atEnd, lastSeq, groupId]);
 
+  const goTo = useCallback(async (seq: number) => {
+    // The place being read moves on purpose: the end is not followed meanwhile
+    atEndRef.current = false;
+    if (!(await groupStore.loadUntil(groupId, seq))) { toast.error('لم تعد الرسالة موجودة'); return; }
+    setFound(seq);
+    requestAnimationFrame(() => scroller.current?.querySelector(`[data-id="${seq}"]`)?.scrollIntoView({ block: 'center' }));
+    // Already in view near the end: nothing scrolled, so nothing said where we are
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (scroller.current) onScrollRef.current(); }));
+  }, [groupId]);
+  useEffect(() => {
+    if (found === null) return;
+    const timer = setTimeout(() => setFound(null), 2000);
+    return () => clearTimeout(timer);
+  }, [found]);
+
   const openMenu = useCallback((id: string, at: MenuPoint) => {
     const item = itemsRef.current.find((i) => i.id === id);
-    if (item && !item.deleted) setMenu({ item, at });
+    if (item && (!item.deleted || extras)) setMenu({ item, at });
+  }, [extras]);
+  const answer = useCallback((id: string) => {
+    const item = itemsRef.current.find((i) => i.id === id);
+    if (item && item.seq !== null) setReply({ seq: item.seq, mine: item.mine, body: item.body, senderId: item.senderId });
   }, []);
   const retry = useCallback((id: string) => void groupStore.retry(groupId, id), [groupId]);
   const appRef = useRef(app);
@@ -143,9 +186,30 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
     const error = await groupStore.reveal(groupId, seq);
     if (error) toast.error(error);
   };
+  const tell = async (work: Promise<string | null>) => { const error = await work; if (error) toast.error(error); };
+  const deleteForMe = async (seq: number) => {
+    const sure = await appConfirm('تُحذف الرسالة من عندك فقط، وتبقى عند بقية الأعضاء.', { title: 'حذف الرسالة', tone: 'danger', confirmLabel: 'حذف لي', cancelLabel: 'إلغاء' });
+    if (sure) await tell(groupStore.deleteForMe(groupId, seq));
+  };
+  const deleteForAll = async (item: Item) => {
+    const whose = item.mine ? 'رسالتك' : `رسالة ${nameOf(players, item.senderId)}`;
+    const sure = await appConfirm(`تُحذف ${whose} من عند كل الأعضاء، ويظهر مكانها أنها حُذفت.`, { title: 'حذف عند الجميع', tone: 'danger', confirmLabel: 'حذف عند الجميع', cancelLabel: 'إلغاء' });
+    if (sure) await tell(groupStore.deleteForAll(groupId, item.seq!));
+  };
+  const canAnswer = extras && info?.canWrite === true;
+  const canReact = extras && info !== null && !info.suspended;
+  const isPinned = (seq: number | null) => pinned.some((m) => m.seq === seq);
   const menuItems = (item: Item): MenuItem[] => [
-    { label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(item) },
+    ...(canAnswer && item.seq !== null && !item.deleted ? [{ label: 'رد', icon: <Reply className="w-4 h-4" aria-hidden="true" />, onSelect: () => answer(item.id) }] : []),
+    ...(!item.deleted ? [{ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(item) }] : []),
+    // Also from a group where I may not write: it goes elsewhere. An invitation to a challenge is for one player
+    ...(canReact && item.seq !== null && !item.deleted && !readChallenge(item.body) ? [{ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) }] : []),
+    ...(canReact && info?.role !== 'member' && item.seq !== null && !item.deleted ? [isPinned(item.seq)
+      ? { label: 'إلغاء التثبيت', icon: <PinOff className="w-4 h-4" aria-hidden="true" />, onSelect: () => void tell(groupStore.pin(groupId, item.seq!, false)) }
+      : { label: 'تثبيت للجميع', icon: <Pin className="w-4 h-4" aria-hidden="true" />, onSelect: () => void tell(groupStore.pin(groupId, item.seq!, true)) }] : []),
     ...(item.status === 'failed' ? [{ label: 'إعادة المحاولة', icon: <RotateCw className="w-4 h-4" aria-hidden="true" />, onSelect: () => retry(item.id) }] : []),
+    ...(extras && item.seq !== null ? [{ label: 'حذف لي', icon: <Trash2 className="w-4 h-4" aria-hidden="true" />, danger: true, onSelect: () => void deleteForMe(item.seq!) }] : []),
+    ...(extras && item.seq !== null && !item.deleted && mayDeleteForAll(info, item) ? [{ label: 'حذف عند الجميع', icon: <Trash2 className="w-4 h-4" aria-hidden="true" />, danger: true, onSelect: () => void deleteForAll(item) }] : []),
     // Not on the server yet: only this device has it
     ...(item.seq === null && item.status !== 'sending' ? [{ label: 'حذف', icon: <Trash2 className="w-4 h-4" aria-hidden="true" />, danger: true, onSelect: () => groupStore.discard(groupId, item.id) }] : []),
   ];
@@ -185,6 +249,8 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
         </button>
       ) : null}
 
+      <GroupPinned pinned={pinned} players={players} onGo={(seq) => void goTo(seq)} />
+
       {thread.status === 'error' ? (
         <EmptyChat title="تعذر فتح المجموعة" hint={thread.error}><RetryButton onClick={() => groupStore.open(groupId)} /></EmptyChat>
       ) : thread.status === 'loading' && items.length === 0 ? (
@@ -205,6 +271,15 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
             <div role="log" aria-label="رسائل المجموعة">
               {items.map((item, i) => {
                 const { newDay, first, last } = runs[i];
+                const quote = item.replyTo;
+                /** The same for mine and for theirs. */
+                const more = {
+                  onMenu: openMenu, deleted: item.deleted, deletedByAdmin: item.deletedByAdmin, onGroup: links ? groupStore.openLink : undefined, ayah: item.ayah, onAyah: showAyah, forwarded: item.forwarded,
+                  reaction: item.reaction, reactions: item.reactions, found: found !== null && item.seq === found,
+                  quoteSeq: quote?.seq, quoteName: quote && (quote.missing ? 'رد على رسالة' : quote.mine ? 'أنت' : nameOf(players, quote.senderId)),
+                  quoteText: quote && (quote.missing ? 'الرسالة غير متاحة' : shortText(quote.body)), onQuote: goTo,
+                  onReply: canAnswer && item.seq !== null ? answer : undefined,
+                };
                 return (
                   <React.Fragment key={item.id}>
                     {newDay && (
@@ -222,7 +297,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
                     ) : item.mine ? (
                       <MessageBubble
                         id={item.id} body={item.body} mine time={timeLabel(item.createdAt)} status={item.status} error={item.error} joined={!first}
-                        onMenu={openMenu} onRetry={retry} deleted={item.deleted} onGroup={links ? groupStore.openLink : undefined} ayah={item.ayah} onAyah={showAyah} forwarded={item.forwarded}
+                        onRetry={retry} {...more}
                       />
                     ) : (
                       // The place of the picture is kept beside every message: the bubbles do not move when it goes down to a new one
@@ -234,15 +309,14 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
                         ) : <span className="w-7 shrink-0" aria-hidden="true" />}
                         <div className="flex-1 min-w-0">
                           {item.fromBlocked ? (
-                            <div data-group-blocked className={`${first ? 'mt-2.5' : 'mt-0.5'} w-fit max-w-[84%] px-3 py-1.5 flex items-center gap-2 rounded-[16px] border-[0.5px] border-dashed border-[#a8a29e] dark:border-regalGold-500/30 text-xs text-[#78716c] dark:text-regalGold-300/75`}>
+                            <div data-group-blocked data-id={item.id} className={`${first ? 'mt-2.5' : 'mt-0.5'} w-fit max-w-[84%] px-3 py-1.5 flex items-center gap-2 rounded-[16px] border-[0.5px] border-dashed border-[#a8a29e] dark:border-regalGold-500/30 text-xs text-[#78716c] dark:text-regalGold-300/75`}>
                               <span>رسالة من لاعب حظرته</span>
                               <button type="button" onClick={() => void reveal(item.seq!)} className="min-h-9 px-2 inline-flex items-center gap-1 font-bold text-[#065f46] dark:text-holyEmerald-300 cursor-pointer"><Eye className="w-3.5 h-3.5" aria-hidden="true" />عرض</button>
                             </div>
                           ) : (
                             <MessageBubble
                               id={item.id} body={item.body} mine={false} time={timeLabel(item.createdAt)} joined={!first}
-                              sender={first ? nameOf(players, item.senderId) : undefined} onSender={openSender}
-                              onMenu={openMenu} deleted={item.deleted} onGroup={links ? groupStore.openLink : undefined} ayah={item.ayah} onAyah={showAyah} forwarded={item.forwarded}
+                              sender={first ? nameOf(players, item.senderId) : undefined} onSender={openSender} {...more}
                             />
                           )}
                         </div>
@@ -271,9 +345,21 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
       )}
       {readOnly ? (
         <p role="status" data-group-read-only className="shrink-0 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-xs font-bold text-[#78716c] dark:text-regalGold-300/75">{readOnly}</p>
-      ) : <Composer friendId={groupId} name={shape.name} store={groupStore} onSent={() => toEnd()} />}
+      ) : <Composer friendId={groupId} name={shape.name} store={groupStore} onSent={() => { setReply(null); toEnd(); }} reply={reply} replyName={nameOf(players, reply?.senderId)} onCancelReply={() => setReply(null)} onAyah={() => setChoosingAyah(true)} />}
 
-      {menu && <ChatMenu at={menu.at} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
+      {menu && <ChatMenu at={menu.at} items={menuItems(menu.item)} onClose={() => setMenu(null)}>
+        {canReact && menu.item.seq !== null && !menu.item.deleted
+          ? <ReactionRow current={menu.item.reaction} onPick={(n) => { const seq = menu.item.seq!; setMenu(null); void tell(groupStore.react(groupId, seq, n)); }} /> : null}
+      </ChatMenu>}
+      {choosingAyah && !readOnly && (
+        <AyahPicker name={shape.name} onClose={() => setChoosingAyah(false)} onSend={(ayah) => { void groupStore.sendAyah(groupId, ayah, reply ?? undefined); setChoosingAyah(false); setReply(null); toEnd(); }} />
+      )}
+      {forwarding && (
+        <ForwardSheet
+          text={shortText(forwarding.body)} forward={(to) => groupStore.forward(groupId, forwarding.seq, to)} groups={groups} viewerId={String(app.playerId || '')}
+          blocked={app.blockedPlayers || []} chatBlockedIds={blockedIds} onClose={() => setForwarding(null)}
+        />
+      )}
       {shown === 'group-info' && info && <GroupInfo info={info} group={group} me={me} onMute={() => setMuting(true)} />}
       {shown === 'group-invite' && info?.canAdd && <InviteFriends info={info} />}
       {shown === 'group-edit' && info && <GroupEdit info={info} />}

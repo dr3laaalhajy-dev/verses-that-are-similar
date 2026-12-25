@@ -56,7 +56,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const blockedByMe = isBlockedPlayer({ id: friendId }, app.blockedPlayers || []);
   /** In the chat only: the friendship stays. A block from the profile comes first. */
   const { blockedIds, extras, panel, conversations, target } = useChat();
-  const { links } = useGroups();
+  const { on: groupsOn, links, groups } = useGroups();
   const theme = chatStore.getTheme(friendId);
   const chatBlocked = blockedIds.includes(friendId);
   const inList = conversations.find((c) => c.player.id === friendId);
@@ -460,7 +460,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
       )}
       {forwarding && (
         <ForwardSheet
-          fromId={friendId} seq={forwarding.seq} text={shortText(forwarding.body)} viewerId={String(app.playerId || '')}
+          text={shortText(forwarding.body)} forward={(to) => chatStore.forward(friendId, forwarding.seq, to)} groups={groupsOn ? groups : []} viewerId={String(app.playerId || '')}
           blocked={app.blockedPlayers || []} chatBlockedIds={blockedIds} onClose={() => setForwarding(null)}
         />
       )}

@@ -46,6 +46,9 @@ export interface MessageBubbleProps {
   deleted?: boolean;
   reaction?: number;
   otherReaction?: number;
+  /** In a group: all of them counted. `reaction` is then mine among them. */
+  reactions?: { n: number; count: number }[];
+  deletedByAdmin?: boolean;
   /** The answered message: its number, who wrote it, and its text. */
   quoteSeq?: number;
   quoteName?: string;
@@ -69,7 +72,7 @@ export interface MessageBubbleProps {
   onSender?: (id: string) => void;
 }
 
-export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, onGroup, ayah, onAyah, forwarded, theme = 'mint', onReply, sender, onSender }) => {
+export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, reactions, deletedByAdmin, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, onGroup, ayah, onAyah, forwarded, theme = 'mint', onReply, sender, onSender }) => {
   const verse = deleted ? null : readAyahRef(ayah);
   /** White on the dark colour of the theme: mine, but for a verse, which has light colours of its own. */
   const onDark = mine && !verse;
@@ -142,7 +145,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
             </button>
           )}
           {deleted ? (
-            <p className="flex items-center gap-1.5 text-[13px] italic opacity-75"><Ban className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>حُذفت هذه الرسالة</span></p>
+            <p className="flex items-center gap-1.5 text-[13px] italic opacity-75"><Ban className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>{deletedByAdmin ? 'حذف أحد المشرفين هذه الرسالة' : 'حُذفت هذه الرسالة'}</span></p>
           ) : verse ? (
             <AyahCard ayah={verse} theme={theme} onOpen={choosing || !onAyah ? undefined : () => onAyah(verse)} />
           ) : code ? (
@@ -180,7 +183,20 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
           <MoreVertical className="w-4 h-4" aria-hidden="true" />
         </button>}
       </div>
-      {(reaction || otherReaction) && !deleted ? (
+      {reactions && !deleted ? (
+        <span
+          role="img"
+          data-group-reactions
+          aria-label={`التفاعلات: ${reactions.map((r) => `${reactionLabel(r.n)} ${r.count}${r.n === reaction ? ' (منها تفاعلك)' : ''}`).join('، ')}`}
+          className="[transform:translateX(var(--pull,0px))] transition-transform duration-200 group-data-[pulling]:transition-none relative -mt-1.5 mx-2 max-w-[84%] flex flex-wrap gap-1"
+        >
+          {reactions.map((r) => (
+            <span key={r.n} className={`h-6 px-1.5 flex items-center gap-1 rounded-full border-[0.5px] shadow-xs text-[11px] font-bold tabular-nums text-[#1c1917] dark:text-regalGold-100 ${
+              r.n === reaction ? 'bg-[#d1fae5] dark:bg-obsidian-800 border-[#065f46] dark:border-holyEmerald-400' : 'bg-white dark:bg-obsidian-800 border-[#e7e0cc] dark:border-regalGold-500/25'
+            }`}><ReactionIcon n={r.n} className="w-3.5 h-3.5" />{r.count > 1 && r.count}</span>
+          ))}
+        </span>
+      ) : (reaction || otherReaction) && !deleted ? (
         <span
           role="img"
           aria-label={[reaction && `تفاعلك: ${reactionLabel(reaction)}`, otherReaction && `تفاعل صديقك: ${reactionLabel(otherReaction)}`].filter(Boolean).join('، ')}

@@ -17,10 +17,12 @@ export const Composer: React.FC<{
   store?: Pick<typeof chatStore, 'getDraft' | 'setDraft'> & { send: (id: number, text: string, reply?: ChatQuote) => unknown };
   /** The message being answered. */
   reply?: ChatQuote | null; onCancelReply?: () => void;
+  /** Who wrote it, in a group. */
+  replyName?: string;
   onTyping?: () => void;
   /** Opens the chooser of a verse. undefined: no button. */
   onAyah?: () => void;
-}> = ({ friendId, name, onSent, store = chatStore, reply, onCancelReply, onTyping, onAyah }) => {
+}> = ({ friendId, name, onSent, store = chatStore, reply, replyName = name, onCancelReply, onTyping, onAyah }) => {
   const [text, setText] = useState(() => store.getDraft(friendId));
   const field = useRef<HTMLTextAreaElement>(null);
   const length = [...text.trim()].length;
@@ -60,7 +62,7 @@ export const Composer: React.FC<{
         <div data-chat-reply className="mb-2 pr-2.5 flex items-center gap-2 rounded-[12px] bg-[#f5f1e6] dark:bg-obsidian-850 border-r-[3px] border-[#065f46] dark:border-holyEmerald-400">
           <Reply className="w-4 h-4 shrink-0 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" />
           <span className="flex-1 min-w-0 py-1.5">
-            <span className="block text-[11px] font-bold text-[#065f46] dark:text-holyEmerald-300">الرد على {reply.mine ? 'رسالتك' : name}</span>
+            <span className="block text-[11px] font-bold text-[#065f46] dark:text-holyEmerald-300">الرد على {reply.mine ? 'رسالتك' : replyName}</span>
             <span dir="auto" className="block truncate text-right text-xs text-[#57534e] dark:text-regalGold-300/80">{shortText(reply.body)}</span>
           </span>
           <button type="button" onClick={onCancelReply} aria-label="إلغاء الرد" className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center cursor-pointer"><X className="w-4 h-4" aria-hidden="true" /></button>
