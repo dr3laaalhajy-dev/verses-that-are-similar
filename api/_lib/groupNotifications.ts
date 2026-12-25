@@ -15,9 +15,11 @@ import { quietly } from './chatLive.js';
 import { isNotThereYet, readGroupSwitches } from './chatSwitches.js';
 import { must } from './support.js';
 import { getOptedOutPlayerIds } from './notificationPrefs.js';
+import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { signalNotifications } from './notificationSignal.js';
+import { isInside, wasKicked } from './roomProgress.js';
 import {
-  GROUP_INVITES_ROUTE, GROUP_LIST_ROUTE, groupAddedText, groupInviteText, groupMessagesText, groupRemovedText, groupRequestsText, groupRoute, groupSuspendedText,
+  GROUP_INVITES_ROUTE, GROUP_LIST_ROUTE, groupAddedText, groupCardText, groupInviteText, groupMessagesText, groupRemovedText, groupRequestsText, groupRoute, groupSuspendedText,
   type GroupNotificationText,
 } from './groupNotificationText.js';
 
@@ -75,6 +77,31 @@ export const notifyGroupMessage = (groupId: number, senderId: number, repliedTo:
   const name = await nameOf(groupId);
   // On the phone under the name of the app, like a message of a friend
   if (name) await tell(ids, { text: groupMessagesText(name), route: groupRoute(groupId), type: 'GROUP_MESSAGE', tag: `group_${groupId}`, replaces: true, push: 'متين' });
+});
+/**
+ * A challenge card: who calls, and the group. The same members as for a message, without its five minutes (a card ends in ten, and
+ * three are the most in that time), and not who is in the room already or was put out of it, or whom the host blocked: they cannot enter.
+ */
+export const notifyGroupCard = (groupId: number, hostId: number, roomId: string): Promise<void> => quietly('card notification', async () => {
+  const [name, host, room, members, blocks, places, leaving] = await Promise.all([
+    nameOf(groupId),
+    must<any>(supabaseAdmin.from('players').select('id, name, username').eq('id', hostId).maybeSingle()),
+    must<any>(supabaseAdmin.from('rooms').select('playersProgress').eq('id', roomId).maybeSingle()),
+    must<any[]>(supabaseAdmin.from('group_members').select('player_id, hidden, muted_until, open_until').eq('group_id', groupId).eq('status', 'active')),
+    Promise.all((['blocker_id', 'blocked_id'] as const).map((side) => must<any[]>(supabaseAdmin.from('player_blocks').select('blocker_id, blocked_id').eq(side, hostId)))),
+    must<any[]>(supabaseAdmin.from('chat_members').select('conversation_id').eq('player_id', hostId)),
+    getPendingDeletionPlayerIds(supabaseAdmin),
+  ]);
+  const by = String(host?.name || host?.username || '').trim();
+  if (!name || !by || !room) return;
+  // Blocked the host in the private chat
+  const conversations = (places || []).map((p) => p.conversation_id);
+  const quiet = conversations.length ? await must<any[]>(supabaseAdmin.from('chat_members').select('player_id').eq('chat_blocked', true).in('conversation_id', conversations)) : [];
+  const apart = new Set([hostId, ...blocks.flat().flatMap((b) => [b.blocker_id, b.blocked_id]), ...(quiet || []).map((p) => p.player_id)].map(Number));
+  const later = (value: any) => Boolean(value) && (value === 'infinity' || Date.parse(value) > Date.now());
+  const ids = (members || []).filter((m) => !m.hidden && !later(m.muted_until) && !later(m.open_until)).map((m) => Number(m.player_id))
+    .filter((id) => !apart.has(id) && !leaving.has(id) && !isInside(room.playersProgress, id) && !wasKicked(room.playersProgress, id));
+  await tell(ids, { text: groupCardText(by, name), route: groupRoute(groupId), type: 'GROUP_CARD', tag: `group_card_${groupId}`, replaces: true, push: 'متين' });
 });
 const nameOf = async (groupId: number): Promise<string | undefined> =>
   (await must<any>(supabaseAdmin.from('groups').select('name').eq('id', groupId).maybeSingle()))?.name;

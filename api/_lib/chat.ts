@@ -42,7 +42,7 @@ import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isReportReason } from './playerSafety.js';
 import { deletedText, keepDeletedText, saveMessageReport, warnAboutWords } from './chatSafety.js';
 import { UNREADABLE_TEXT, chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
-import { CHAT_FORWARD_MAX, ayahLabel, packContent, readAyahRef, readContent, type ChatContent } from './chatContent.js';
+import { CARD_NOT_FORWARDED, CHAT_FORWARD_MAX, ayahLabel, packContent, readAyahRef, readContent, type ChatContent } from './chatContent.js';
 import { getHiddenPresencePlayerIds } from './notificationPrefs.js';
 import { channelName, notifyNewMessage, signalChange } from './chatLive.js';
 import { CHAT_SETTINGS_ROW_ID } from './chatSwitches.js';
@@ -204,7 +204,7 @@ async function readReceiptHiders(ids: number[]): Promise<Set<number>> {
 const wordsOf = (opened: string): string => readContent(opened)?.text ?? UNREADABLE_TEXT;
 const shownContent = (opened: string) => {
   const content = readContent(opened);
-  return { body: content?.text ?? UNREADABLE_TEXT, ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.forwarded ? { forwarded: true } : {}) };
+  return { body: content?.text ?? UNREADABLE_TEXT, ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}) };
 };
 
 const shownMessage = (row: any, me: number) => ({
@@ -466,12 +466,12 @@ async function sendMessage(me: number, body: any, res: VercelResponse) {
     // By character, not by UTF-16 unit
     if ([...content.text].length > CHAT_BODY_MAX) return res.status(400).json({ error: CHAT_MSG.tooLong });
   }
-  const answer = await deliver(me, target, content, body.replyTo);
+  const answer = await deliverToFriend(me, target, content, body.replyTo);
   return res.status(answer.status).json(answer.body);
 }
 
-/** The only way a message is sent: friendship, block, rate, encryption, filter, signal and notification. */
-async function deliver(me: number, { friendId, clientId }: FriendTarget, content: ChatContent, replyTo?: unknown): Promise<Answer> {
+/** The only way a message is sent: friendship, block, rate, encryption, filter, signal and notification. notify: another notification than "a new message". */
+export async function deliverToFriend(me: number, { friendId, clientId }: FriendTarget, content: ChatContent, replyTo?: unknown, notify = () => notifyNewMessage(me, friendId)): Promise<Answer> {
   const notAllowed = { status: 403, body: { code: 'CHAT_NOT_ALLOWED', error: CHAT_MSG.notAllowed } };
   if ((await getPendingDeletionPlayerIds(supabaseAdmin)).has(friendId)) return notAllowed;
 
@@ -488,7 +488,7 @@ async function deliver(me: number, { friendId, clientId }: FriendTarget, content
       const quote = await saveReply(me, conversationId, Number(result.seq), replyTo);
       const [warning] = await Promise.all([
         warnAboutWords(me, friendId, content.text, result.status === 'sent'),
-        result.status === 'sent' ? tellFriend(me, friendId, conversationId) : null,
+        result.status === 'sent' ? tellFriend(me, friendId, conversationId, notify) : null,
       ]);
       return {
         status: 200,
@@ -531,7 +531,7 @@ export const forwardTo = (me: number, targets: (FriendTarget | GroupTarget)[], c
   Promise.all(targets.map(async (target) => {
     const copy = { ...content, forwarded: true };
     const { clientId: _clientId, ...where } = target;
-    const answer = await ('groupId' in target ? toGroup!(me, target, copy) : deliver(me, target, copy)).catch((e: any): Answer => {
+    const answer = await ('groupId' in target ? toGroup!(me, target, copy) : deliverToFriend(me, target, copy)).catch((e: any): Answer => {
       console.error(`[chat] chat-forward failed for one ${'groupId' in target ? 'group' : 'friend'}: ${e?.message}`);
       return { status: 503, body: { code: 'CHAT_UNAVAILABLE', error: CHAT_MSG.failed } };
     });
@@ -552,6 +552,7 @@ async function forwardMessage(me: number, mine: any, conversationId: number, inp
   const opened = openChat(message.body, Number(message.sender_id));
   const content = opened === null ? null : readContent(opened);
   if (!content) throw new Error('the forwarded message did not open');
+  if (content.card) return res.status(403).json(CARD_NOT_FORWARDED);
 
   return res.status(200).json({ results: await forwardTo(me, targets, content, toGroup) });
 }
@@ -573,10 +574,10 @@ async function saveReply(me: number, conversationId: number, seq: number, value:
 }
 
 /** Nothing to a friend who blocked this player in the chat. The answer to the sender never says so. */
-async function tellFriend(me: number, friendId: number, conversationId: number): Promise<void> {
+async function tellFriend(me: number, friendId: number, conversationId: number, notify: () => Promise<void>): Promise<void> {
   const place = await membership(conversationId, friendId).catch(() => null);
   if (!place || place.chat_blocked) return;
-  await Promise.all([signalChange(conversationId), mutedNow(place) || openNow(place) ? null : notifyNewMessage(me, friendId)]);
+  await Promise.all([signalChange(conversationId), mutedNow(place) || openNow(place) ? null : notify()]);
 }
 
 /** The columns of SQL 40 are there. */

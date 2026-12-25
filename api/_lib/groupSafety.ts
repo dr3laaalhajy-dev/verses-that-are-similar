@@ -27,7 +27,7 @@ export async function keepWordWarning(sender: number, groupId: number, kind: str
   }
 }
 
-/** Never throws, and one failed step does not stop the others. Before SQL 43 all of it is passed over in silence, and before SQL 44 or 47 their steps. */
+/** Never throws, and one failed step does not stop the others. Before SQL 43 all of it is passed over in silence, and before SQL 44, 47 or 49 their steps. */
 export async function purgeOldGroups(db: any, now = Date.now()): Promise<{ messages: number; groups: number; repaired: number; failed: string[] }> {
   const done = { messages: 0, groups: 0, repaired: 0, failed: [] as string[] };
   const before = (ms: number) => new Date(now - ms).toISOString();
@@ -58,6 +58,8 @@ export async function purgeOldGroups(db: any, now = Date.now()): Promise<{ messa
     ['events', () => run(db.from('group_events').delete().lt('created_at', before(GROUP_EVENT_KEEP_DAYS * DAY)))],
     // SQL 47
     ['reports', () => run(db.rpc('group_purge_reports', {}))],
+    // SQL 49: polls whose message was deleted, and cards a day after their end
+    ['polls and cards', () => run(db.rpc('group_purge_polls_cards', {}))],
     // The banned stay
     ['past members', () => run(db.from('group_members').delete().in('status', ['left', 'removed']).lt('ended_at', before(GROUP_EVENT_KEEP_DAYS * DAY)))],
   ];

@@ -1530,7 +1530,7 @@ describe('deleting an account, and the daily job', () => {
       const real = db.client;
       db.client = { from: real.from, rpc: async (n: string, a: any) => (n.startsWith('group_') ? { data: null, error: { code: '57014' } } : real.rpc(n, a)) };
       const failed = await run(notifications, 'GET', { job: 'cleanup-deleted' }, undefined, { authorization: 'Bearer cron-secret-for-tests' });
-      assert.deepEqual([failed.status, failed.body.success, failed.body.groups.failed], [200, true, ['leaders', 'groups', 'messages', 'reports']]);
+      assert.deepEqual([failed.status, failed.body.success, failed.body.groups.failed], [200, true, ['leaders', 'groups', 'messages', 'reports', 'polls and cards']]);
       db.client = real;
       await db.set('players', { id: 1 }, { scheduledDeleteAt: ago(HOUR), deletedAt: ago(4 * DAY) });
       const r = await run(notifications, 'GET', { job: 'cleanup-deleted' }, undefined, { authorization: 'Bearer cron-secret-for-tests' });
@@ -2200,7 +2200,7 @@ describe('beside the rest', () => {
       assert.ok(body.indexOf('for update') > 0 && body.indexOf('for update') < body.indexOf('from public.group_members'), name);
     }
     for (const [, name] of code43.matchAll(/group_limit\(p_limits, '(\w+)'\)/g)) assert.ok(name in GROUP_LIMITS, name);
-    const both = code43 + read('supabase/hotfix/44-groups-roles.sql') + read('supabase/hotfix/46-groups-messages.sql') + read('supabase/hotfix/47-groups-safety.sql');
+    const both = code43 + read('supabase/hotfix/44-groups-roles.sql') + read('supabase/hotfix/46-groups-messages.sql') + read('supabase/hotfix/47-groups-safety.sql') + read('supabase/hotfix/49-groups-polls-cards.sql');
     for (const name of Object.keys(GROUP_LIMITS)) assert.ok(both.includes(`group_limit(p_limits, '${name}')`), name);
     assert.ok(sql.includes(`char_length(name) BETWEEN ${GROUP_NAME_MIN} AND ${GROUP_NAME_MAX}`));
     assert.ok(sql.includes(`char_length(description) <= ${GROUP_DESCRIPTION_MAX}`));

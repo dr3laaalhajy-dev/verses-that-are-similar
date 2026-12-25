@@ -4,7 +4,7 @@
  */
 import type { VercelResponse } from '@vercel/node';
 import { CHAT_REACTIONS, forwardTo, readTargets, type Answer, type GroupTarget } from './chat.js';
-import { readContent, type ChatContent } from './chatContent.js';
+import { CARD_NOT_FORWARDED, readContent, type ChatContent } from './chatContent.js';
 import { isNotThereYet, readGroupSwitches } from './chatSwitches.js';
 import { positive } from './support.js';
 import { GROUP_LIMITS } from './groupLimits.js';
@@ -51,6 +51,7 @@ export async function forwardFromGroup(me: number, { group }: Place, input: any,
   const opened = openGroup(row.body, Number(group.id), Number(row.sender_id));
   const content = opened === null ? null : readContent(opened);
   if (!content) throw new Error('the forwarded message did not open');
+  if (content.card) return res.status(403).json(CARD_NOT_FORWARDED);
   return res.status(200).json({ results: await forwardTo(me, targets, content, deliverToGroup) });
 }
 

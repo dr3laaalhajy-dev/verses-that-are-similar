@@ -14,6 +14,7 @@ import { QUESTION_REPORT_ACTIONS, handleQuestionReport } from './_lib/questionRe
 import { CHAT_ACTIONS, handleChatAction } from './_lib/chat.js';
 import { forwardToGroup } from './_lib/groupMessageActions.js';
 import { GROUP_ACTIONS, groupsBeside, handleGroupAction } from './_lib/groups.js';
+import { ROOM_CARD_ACTIONS, handleRoomCardAction } from './_lib/roomCards.js';
 import { SUGGESTION_ACTIONS, handleFriendSuggestions } from './_lib/friendSuggestions.js';
 import { SUPPORT_ACTIONS, handleSupportAction } from './_lib/support.js';
 import { getPendingDeletion, getPendingDeletionPlayerIds } from './_lib/scheduledDeletion.js';
@@ -266,6 +267,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // With the list of the chats go the groups, in the same request (groupsBeside in api/_lib/groups.ts), and a message
   // can be forwarded to a group (forwardToGroup).
   if (CHAT_ACTIONS.has(action)) return handleChatAction(action, req, res, (me) => groupsBeside(me, req.query.groups === '1'), forwardToGroup);
+  // The challenge card, in a chat or a group (api/_lib/roomCards.ts): same rule.
+  if (ROOM_CARD_ACTIONS.has(action)) return handleRoomCardAction(action, req, res);
   // The player's side of the support (api/_lib/support.ts): same rule, with a switch of its own.
   if (SUPPORT_ACTIONS.has(action)) return handleSupportAction(action, req, res);
   // The groups of the chat (api/_lib/groups.ts): same rule, with a switch of their own.

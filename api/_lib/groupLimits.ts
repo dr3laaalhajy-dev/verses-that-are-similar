@@ -1,5 +1,5 @@
 /**
- * Every limit of the groups, in one place. The server gives them to the functions of SQL 43, 44, 46 and 47 (p_limits), which
+ * Every limit of the groups, in one place. The server gives them to the functions of SQL 43, 44, 46, 47 and 49 (p_limits), which
  * count under a lock: a limit that is missing or not between 1 and 1000 (100 for maxMembers) stops the action.
  * Not here: how long things are kept. Those are written inside the functions that delete, and in groupSafety.ts.
  */
@@ -42,6 +42,11 @@ export const GROUP_LIMITS = {
 
   /** Reports by one player, about anything in any group, in a day. */
   reportsPerDay: 10,
+
+  /** Polls open together in one group. */
+  openPolls: 5,
+  /** Challenge cards of one player, to friends and groups together. */
+  cardsPer10Minutes: 3,
 } as const;
 
 /** The same numbers as the CHECKs of SQL 43. */

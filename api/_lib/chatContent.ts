@@ -9,15 +9,16 @@
  *   \u0001m1;f\u0001<text>      forwarded
  *   \u0001m1;a=2:255\u0001      a verse: only the two numbers, never its words
  *   \u0001m1;f;a=2:255\u0001    a forwarded verse
+ *   \u0001m1;c=<uuid>\u0001     a challenge card: only its number (roomCards.ts). Never forwarded
  *
  * A player cannot write one of these: cleanChatBody takes the control characters out of every text.
  * The answers of the server never hold this form. They hold `body`, always words to read, and beside it
- * `ayah` and `forwarded`: an older app does not know these two and shows the words.
+ * `ayah`, `forwarded` and `card`: an older app does not know these and shows the words.
  */
 import { ALL_QURAN_SURAHS } from './quranScope.js';
 
 export interface AyahRef { surah: number; ayah: number }
-export interface ChatContent { text: string; ayah?: AyahRef; forwarded?: boolean }
+export interface ChatContent { text: string; ayah?: AyahRef; forwarded?: boolean; card?: string }
 
 /** Friends in one chat-forward. */
 export const CHAT_FORWARD_MAX = 5;
@@ -43,11 +44,18 @@ export const surahName = (surah: number): string => ALL_QURAN_SURAHS[surah - 1]?
 /** The verse in words: for an older app, the list, the search, and a report. */
 export const ayahLabel = ({ surah, ayah }: AyahRef): string => `آية سورة ${surahName(surah)} رقم ${ayah}`;
 
+/** A card in words. */
+export const CARD_LABEL = 'دعوة إلى تحدٍّ جماعي';
+/** What forwarding one answers. */
+export const CARD_NOT_FORWARDED = { code: 'CARD_NOT_FORWARDED', error: 'لا يمكن إعادة توجيه بطاقة التحدي' } as const;
+
 const MARK = '\u0001';
 const FORM = /^\u0001m1(;f)?(?:;a=([1-9]\d{0,2}):([1-9]\d{0,2}))?\u0001([\s\S]*)$/;
+const CARD_FORM = /^\u0001m1;c=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\u0001$/;
 
 /** What is encrypted and saved. */
-export function packContent({ text, ayah, forwarded }: ChatContent): string {
+export function packContent({ text, ayah, forwarded, card }: ChatContent): string {
+  if (card) return `${MARK}m1;c=${card}${MARK}`;
   if (!ayah && !forwarded) return text;
   return `${MARK}m1${forwarded ? ';f' : ''}${ayah ? `;a=${ayah.surah}:${ayah.ayah}` : ''}${MARK}${ayah ? '' : text}`;
 }
@@ -55,6 +63,8 @@ export function packContent({ text, ayah, forwarded }: ChatContent): string {
 /** The opened text of a message. null: it has the mark but not the form (never written by this version). */
 export function readContent(opened: string): ChatContent | null {
   if (!opened.startsWith(MARK)) return { text: opened };
+  const card = CARD_FORM.exec(opened)?.[1];
+  if (card) return { text: CARD_LABEL, card };
   const [, forwarded, surah, ayah, text] = FORM.exec(opened) ?? [];
   if (text === undefined || (!forwarded && !surah)) return null;
   const flag = forwarded ? { forwarded: true } : {};

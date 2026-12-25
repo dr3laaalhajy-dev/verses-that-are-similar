@@ -1,7 +1,7 @@
 /**
  * A database in memory for tests/groups.test.ts. Its group_* functions follow
  * supabase/hotfix/43-groups-core.sql, 44-groups-roles.sql, 45-groups-add-anyone.sql, 46-groups-messages.sql,
- * 47-groups-safety.sql and 50-groups-notifications.sql in plain JavaScript. The same tests can run against a real Postgres that holds the SQL files: GROUPS_TEST_DB is
+ * 47-groups-safety.sql, 49-groups-polls-cards.sql (the cards) and 50-groups-notifications.sql in plain JavaScript. The same tests can run against a real Postgres that holds the SQL files: GROUPS_TEST_DB is
  * the path of a module whose openGroupsDb() gives another GroupsDb. Nothing in the project needs it.
  */
 import { randomUUID } from 'node:crypto';
@@ -22,6 +22,8 @@ export interface GroupsDb {
   without47(): Promise<void>;
   /** 50 has not run. */
   without50(): Promise<void>;
+  /** 49 has not run. */
+  without49(): Promise<void>;
 }
 
 const MIN = 60_000;
@@ -33,6 +35,9 @@ const TABLES = ['groups', 'group_members', 'group_messages', 'group_deleted_text
 const TABLES_44 = ['group_links', 'group_join_requests'];
 const TABLES_46 = ['group_reactions', 'group_hidden_messages'];
 const TABLES_47 = ['group_reports', 'group_report_messages', 'group_word_warnings'];
+const TABLES_49 = ['room_cards', 'room_card_invites'];
+/** "playersProgress->>__v": the value in the row. */
+const valueAt = (r: Row, c: string) => c.split(/->>?/).reduce((v: any, k) => v?.[k], r);
 const DEFAULTS: Record<string, () => Row> = {
   groups: () => ({ description: '', last_seq: 0, last_message_at: at(), live_key: key(), settings: {}, suspended_at: null, deleted_at: null, created_at: at() }),
   group_members: () => ({
@@ -58,6 +63,7 @@ const DEFAULTS: Record<string, () => Row> = {
 const IN_44 = new Set(['group_update', 'group_settings_set', 'group_set_role', 'group_member_mute', 'group_unban', 'group_link_set', 'group_link_stop', 'group_link_use', 'group_request_answer']);
 const IN_46 = new Set(['group_page', 'group_send_reply', 'group_react', 'group_hide_message', 'group_delete_message', 'group_pin_message']);
 const IN_47 = new Set(['group_report', 'group_admin_suspend', 'group_admin_delete', 'group_purge_reports']);
+const IN_49 = new Set(['room_card_create', 'room_card_check', 'room_card_press', 'group_purge_polls_cards']);
 let keys = 0;
 const key = () => (keys += 1).toString(16).padStart(64, '0');
 
@@ -72,9 +78,11 @@ class Query {
   update(p: any) { this.op = 'update'; this.payload = p; return this; }
   delete() { this.op = 'delete'; return this; }
   upsert(p: any, o: { onConflict: string }) { this.op = 'upsert'; this.payload = p; this.conflict = o.onConflict; return this; }
-  eq(c: string, v: any) { this.columns += ` ${c}`; return this.on((r) => String(r[c]) === String(v)); }
+  eq(c: string, v: any) { this.columns += ` ${c}`; return this.on((r) => String(valueAt(r, c)) === String(v)); }
   neq(c: string, v: any) { return this.on((r) => String(r[c]) !== String(v)); }
-  is(c: string, v: any) { return this.on((r) => (r[c] ?? null) === v); }
+  is(c: string, v: any) { return this.on((r) => (valueAt(r, c) ?? null) === v); }
+  ilike(c: string, v: any) { return this.on((r) => String(r[c] ?? '').toLowerCase() === String(v).toLowerCase()); }
+  like(c: string, v: any) { return this.on((r) => String(r[c] ?? '').includes(String(v).replaceAll('%', ''))); }
   not(c: string, _op: string, v: any) { return this.on((r) => (r[c] ?? null) !== v); }
   in(c: string, v: any[]) { return this.on((r) => v.map(String).includes(String(r[c]))); }
   gt(c: string, v: any) { return this.on((r) => r[c] != null && r[c] > v); }
@@ -82,13 +90,17 @@ class Query {
   lt(c: string, v: any) { return this.on((r) => r[c] != null && r[c] < v); }
   lte(c: string, v: any) { return this.on((r) => r[c] != null && r[c] <= v); }
   or(text: string) {
+    if (text.startsWith('and(')) {
+      const sides = [...text.matchAll(/and\(([^)]*)\)/g)].map((m) => m[1].split(',').map((one) => one.split('.')));
+      return this.on((r) => sides.some((all) => all.every(([c, op, v]) => (String(r[c]) === v) === (op === 'eq'))));
+    }
     const ids = /^sender_id\.is\.null,sender_id\.not\.in\.\(([\d,]+)\)$/.exec(text)![1].split(',');
     return this.on((r) => r.sender_id === null || !ids.includes(String(r.sender_id)));
   }
   order(c: string, o?: any) { this.sort = [c, o?.ascending === false ? -1 : 1]; return this; }
   limit(n: number) { this.max = n; return this; }
   private run(): { data: any; error: any } {
-    if ((this.db.missing && TABLES.includes(this.table)) || (this.db.missing44 && TABLES_44.includes(this.table)) || (this.db.missing46 && TABLES_46.includes(this.table)) || (this.db.missing47 && TABLES_47.includes(this.table))) return { data: null, error: { code: 'PGRST205' } };
+    if ((this.db.missing && TABLES.includes(this.table)) || (this.db.missing44 && TABLES_44.includes(this.table)) || (this.db.missing46 && TABLES_46.includes(this.table)) || (this.db.missing47 && TABLES_47.includes(this.table)) || (this.db.missing49 && TABLES_49.includes(this.table))) return { data: null, error: { code: 'PGRST205' } };
     if (this.db.missing50 && this.table === 'group_player_settings' && (/\bnotify\b/.test(this.columns) || (this.payload && 'notify' in this.payload))) return { data: null, error: { code: '42703' } };
     const rows = this.db.rows(this.table);
     if (this.op === 'upsert') {
@@ -114,11 +126,12 @@ export class FakeGroupsDb implements GroupsDb {
   missing46 = false;
   missing47 = false;
   missing50 = false;
+  missing49 = false;
   private ids = 0;
   client = {
     from: (t: string) => new Query(this, t),
     rpc: async (name: string, args: any) => {
-      if (this.missing || (this.missing44 && IN_44.has(name)) || (this.missing46 && IN_46.has(name)) || (this.missing47 && IN_47.has(name)) || typeof (this as any)[name] !== 'function') return { data: null, error: { code: 'PGRST202' } };
+      if (this.missing || (this.missing44 && IN_44.has(name)) || (this.missing46 && IN_46.has(name)) || (this.missing47 && IN_47.has(name)) || (this.missing49 && IN_49.has(name)) || typeof (this as any)[name] !== 'function') return { data: null, error: { code: 'PGRST202' } };
       return { data: structuredClone((this as any)[name](args) ?? null), error: null };
     },
   };
@@ -154,6 +167,7 @@ export class FakeGroupsDb implements GroupsDb {
   async without46() { this.missing46 = true; this.missing47 = true; }
   async without47() { this.missing47 = true; }
   async without50() { this.missing50 = true; }
+  async without49() { this.missing49 = true; }
 
   // --- 43 ---------------------------------------------------------------------
   private alive(id: number) { return this.rows('groups').find((g) => g.id === id && !g.deleted_at); }
@@ -590,6 +604,47 @@ export class FakeGroupsDb implements GroupsDb {
     this.log(p_group, p_pinned ? 'pin' : 'unpin', p_actor, m!.sender_id);
     return { status: 'ok', changed: true };
   }
+
+  // --- 49, the cards ------------------------------------------------------------
+  private friends(a: number, b: number) { return this.rows('friendships').some((f) => f.status === 'ACCEPTED' && [`${a},${b}`, `${b},${a}`].includes(`${f.user_id},${f.friend_id}`)); }
+  room_card_create({ p_host, p_room, p_recipient, p_group, p_client_id, p_limits: l }: any) {
+    if ((p_recipient === null) === (p_group === null) || p_recipient === p_host) return { status: 'invalid' };
+    if (p_group !== null && !(this.alive(p_group) && this.member(p_group, p_host))) return { status: 'not_found' };
+    const again = this.rows('room_cards').find((c) => c.host_id === p_host && c.client_id === p_client_id);
+    if (again) return again.room_id === p_room && again.recipient_id === p_recipient && again.group_id === p_group ? { status: 'duplicate', card_id: again.id, expires_at: again.expires_at } : { status: 'invalid' };
+    if (p_group !== null && this.alive(p_group)!.suspended_at) return { status: 'suspended' };
+    if (p_recipient !== null && (this.blocked(p_host, p_recipient) || !this.friends(p_host, p_recipient))) return { status: 'not_friends' };
+    const room = this.rows('rooms').find((r) => r.id === p_room);
+    const opened = Date.parse(room?.createdAt);
+    if (!room || room.status !== 'WAITING' || opened + 10 * MIN <= Date.now()) return { status: 'room_ended' };
+    if (room.player1Id !== p_host) return { status: 'not_host' };
+    if (this.rows('room_cards').filter((c) => c.host_id === p_host && c.created_at > at(10 * MIN)).length >= l.cardsPer10Minutes) return { status: 'rate_limited' };
+    const c = this.add('room_cards', { id: randomUUID(), room_id: p_room, host_id: p_host, recipient_id: p_recipient, group_id: p_group, client_id: p_client_id, created_at: at(), expires_at: new Date(Math.min(opened, Date.now()) + 10 * MIN).toISOString() });
+    return { status: 'ok', card_id: c.id, expires_at: c.expires_at };
+  }
+  room_card_check({ p_card, p_player }: any): string {
+    const c = this.rows('room_cards').find((x) => x.id === p_card);
+    if (!c) return 'no_card';
+    const g = c.group_id === null ? null : this.alive(c.group_id);
+    if (c.group_id !== null ? !g || !this.member(c.group_id, p_player) : ![c.host_id, c.recipient_id].includes(p_player)) return 'no_card';
+    const talks = this.rows('chat_members');
+    const together = (a: number, b: number) => talks.filter((x) => x.player_id === a).flatMap((x) => { const y = talks.find((o) => o.conversation_id === x.conversation_id && o.player_id === b); return y ? [x, y] : []; });
+    if (p_player !== c.host_id && (this.blocked(p_player, c.host_id) || (c.recipient_id !== null && together(c.host_id, c.recipient_id).some((x) => x.chat_blocked)))) return 'no_card';
+    if (g?.suspended_at) return 'suspended';
+    if (c.expires_at <= at() || (c.group_id !== null && !this.member(c.group_id, c.host_id))) return 'ended';
+    const room = this.rows('rooms').find((r) => r.id === c.room_id);
+    if (!room || room.status !== 'WAITING' || room.player1Id !== c.host_id) return 'ended';
+    return p_player !== c.host_id && room.playersProgress?.__kicked?.includes(String(p_player)) ? 'kicked' : 'ok';
+  }
+  room_card_press({ p_card, p_player }: any) {
+    const status = this.room_card_check({ p_card, p_player });
+    if (status !== 'ok') return { status };
+    const c = this.rows('room_cards').find((x) => x.id === p_card)!;
+    const known = this.rows('room_card_invites').find((i) => i.card_id === p_card && i.player_id === p_player);
+    if (known) known.pressed_at = at(); else if (p_player !== c.host_id) this.add('room_card_invites', { card_id: p_card, player_id: p_player, pressed_at: at() });
+    return { status, room_id: c.room_id, host_id: c.host_id, group_id: c.group_id, expires_at: c.expires_at };
+  }
+  group_purge_polls_cards() { return this.purge('room_cards', (c) => c.expires_at < at(DAY)); }
 
   /** Of the private chat (SQL 39), only what a forwarded message needs: a friend, and a place for the message. */
   chat_send({ p_sender, p_recipient, p_client_id, p_body }: any) {

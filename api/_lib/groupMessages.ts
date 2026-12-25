@@ -61,7 +61,7 @@ export function shownMessages(rows: any[], me: number) {
     const content = text === null ? null : readContent(text);
     return {
       ...mine, body: content?.text ?? UNREADABLE_TEXT,
-      ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.forwarded ? { forwarded: true } : {}),
+      ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}),
       ...reactionsOf(row), ...quoteOf(row, me),
     };
   });
@@ -96,8 +96,8 @@ export async function sendToGroup(me: number, input: any, res: VercelResponse) {
   return res.status(answer.status).json(answer.body);
 }
 
-/** The only way a message comes into a group: written, a verse, an answer or forwarded. */
-export async function deliverToGroup(me: number, { groupId, clientId }: GroupTarget, content: ChatContent, replyTo?: unknown): Promise<Answer> {
+/** The only way a message comes into a group: written, a verse, a card, an answer or forwarded. notify: another notification than "new messages". */
+export async function deliverToGroup(me: number, { groupId, clientId }: GroupTarget, content: ChatContent, replyTo?: unknown, notify?: () => Promise<void>): Promise<Answer> {
   const answered = positive(replyTo);
   // The place, the role, the mute, the rate and a repeat are checked there, in one transaction with the saving
   const result = await callGroup(answered ? 'group_send_reply' : 'group_send', {
@@ -106,7 +106,7 @@ export async function deliverToGroup(me: number, { groupId, clientId }: GroupTar
   if (result?.status !== 'sent' && result?.status !== 'duplicate') return refusal(result, { rate_limited: GROUP_MSG.sendRate });
   // With its quote. It is saved already: a failure here is only a quote that comes with the next page
   const quoted = answered ? oneMessage(me, groupId, Number(result.seq)).catch(() => null) : null;
-  if (result.status === 'sent') await Promise.all([signalGroup(groupId), notifyGroupMessage(groupId, me, Number((await quoted)?.quote_sender) || null)]);
+  if (result.status === 'sent') await Promise.all([signalGroup(groupId), notify ? notify() : notifyGroupMessage(groupId, me, Number((await quoted)?.quote_sender) || null)]);
   const row = await quoted;
   // A warning only, like the private chat. Recorded once, without the text
   const warning = chatWordKind(content.text);
