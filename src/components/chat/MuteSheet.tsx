@@ -8,16 +8,20 @@ const CHOICES: ReadonlyArray<{ value: MuteFor; label: string }> = [
   { value: '8h', label: '8 ساعات' }, { value: 'week', label: 'أسبوع' }, { value: 'always', label: 'دائماً' },
 ];
 
-export const MuteSheet: React.FC<{ player: ChatPlayer; onClose: () => void }> = ({ player, onClose }) => {
+type Of = { player: ChatPlayer; title?: undefined; note?: undefined; choose?: undefined }
+  /** Another thing than a private conversation: a group. */
+  | { player?: undefined; title: string; note: string; choose: (mute: MuteFor) => Promise<void> };
+
+export const MuteSheet: React.FC<Of & { onClose: () => void }> = ({ player, title, note, choose: save, onClose }) => {
   const [busy, setBusy] = useState<MuteFor | null>(null);
   const choose = async (mute: MuteFor) => {
     setBusy(mute);
-    await changePrefs(player.id, { mute });
+    await (player ? changePrefs(player.id, { mute }) : save(mute));
     onClose();
   };
   return (
-    <Sheet title="كتم المحادثة" icon={<BellOff className="w-4 h-4" aria-hidden="true" />} onClose={onClose}>
-      <p className="mb-3 text-xs leading-relaxed text-[#78716c] dark:text-regalGold-300/75">لا يصلك إشعار برسائل {player.name}. الرسائل وعددها يظهران في الشات كالمعتاد، ولا يعرف صديقك أنك كتمت المحادثة.</p>
+    <Sheet title={title ?? 'كتم المحادثة'} icon={<BellOff className="w-4 h-4" aria-hidden="true" />} onClose={onClose}>
+      <p className="mb-3 text-xs leading-relaxed text-[#78716c] dark:text-regalGold-300/75">{note ?? `لا يصلك إشعار برسائل ${player!.name}. الرسائل وعددها يظهران في الشات كالمعتاد، ولا يعرف صديقك أنك كتمت المحادثة.`}</p>
       <div className="space-y-2">
         {CHOICES.map(({ value, label }) => (
           <button

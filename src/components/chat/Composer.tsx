@@ -13,13 +13,15 @@ const isTouch = () => typeof window !== 'undefined' && window.matchMedia?.('(poi
 /** Give it key={friendId}: each conversation has its own draft. */
 export const Composer: React.FC<{
   friendId: number; name: string; onSent: () => void;
+  /** Where it is kept and sent: the private chat, or the groups (then friendId is the number of the group). */
+  store?: Pick<typeof chatStore, 'getDraft' | 'setDraft'> & { send: (id: number, text: string, reply?: ChatQuote) => unknown };
   /** The message being answered. */
-  reply: ChatQuote | null; onCancelReply: () => void;
-  onTyping: () => void;
-  /** Opens the chooser of a verse. */
-  onAyah: () => void;
-}> = ({ friendId, name, onSent, reply, onCancelReply, onTyping, onAyah }) => {
-  const [text, setText] = useState(() => chatStore.getDraft(friendId));
+  reply?: ChatQuote | null; onCancelReply?: () => void;
+  onTyping?: () => void;
+  /** Opens the chooser of a verse. undefined: no button. */
+  onAyah?: () => void;
+}> = ({ friendId, name, onSent, store = chatStore, reply, onCancelReply, onTyping, onAyah }) => {
+  const [text, setText] = useState(() => store.getDraft(friendId));
   const field = useRef<HTMLTextAreaElement>(null);
   const length = [...text.trim()].length;
   const tooLong = length > CHAT_BODY_MAX;
@@ -36,10 +38,10 @@ export const Composer: React.FC<{
   // Chosen by the player just now: the keyboard is what they want next
   useLayoutEffect(() => { if (reply) field.current?.focus({ preventScroll: true }); }, [reply]);
 
-  const change = (value: string) => { setText(value); chatStore.setDraft(friendId, value); if (value.trim()) onTyping(); };
+  const change = (value: string) => { setText(value); store.setDraft(friendId, value); if (value.trim()) onTyping?.(); };
   const send = () => {
     if (length === 0 || tooLong) return;
-    void chatStore.send(friendId, text, reply ?? undefined);
+    void store.send(friendId, text, reply ?? undefined);
     setText('');
     onSent();
   };
@@ -65,7 +67,7 @@ export const Composer: React.FC<{
         </div>
       )}
       <div className="flex items-end gap-2">
-        <button
+        {onAyah && <button
           type="button"
           onClick={onAyah}
           aria-label="إرسال آية"
@@ -74,7 +76,7 @@ export const Composer: React.FC<{
           className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
         >
           <BookOpen className="w-5 h-5" aria-hidden="true" />
-        </button>
+        </button>}
         <textarea
           ref={field}
           rows={1}

@@ -2,19 +2,22 @@ import React, { useEffect, useState } from 'react';
 import { Check, Loader2, MessageCircle, UserPlus } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { chatStore } from '../../lib/chatStore';
+import { useGroups } from '../../lib/groupStore';
 import { withoutBlocked } from '../../lib/playerBlocks';
 import { respondToRequest, useFriends } from '../friends/useFriends';
 import { EmptyChat, RetryButton } from './ChatList';
+import { GroupInviteCards } from './GroupInvites';
 import { PlayerRow, ROWS, ScreenHeader } from './NewChat';
 
 const GREEN = 'h-9 px-3 rounded-[10px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-xs font-bold inline-flex items-center gap-1 transition active:scale-95 cursor-pointer disabled:opacity-50';
 
 /** At the top of Matin Chat, always in the same place: green and with the number when a request waits. */
-export const RequestsButton: React.FC<{ count: number; onClick: () => void }> = ({ count, onClick }) => (
+/** label: the invitations to groups are counted and answered there too. */
+export const RequestsButton: React.FC<{ count: number; label?: string; onClick: () => void }> = ({ count, label = 'طلبات الصداقة', onClick }) => (
   <button
     type="button"
     onClick={onClick}
-    aria-label={count > 0 ? `طلبات الصداقة، ${count} بانتظار ردك` : 'طلبات الصداقة'}
+    aria-label={count > 0 ? `${label}، ${count} بانتظار ردك` : label}
     className={`relative mr-auto h-9 px-2.5 shrink-0 rounded-[12px] border-[0.5px] inline-flex items-center gap-1.5 text-xs font-bold whitespace-nowrap transition active:scale-95 cursor-pointer ${
       count > 0
         ? 'bg-[#d1fae5] dark:bg-holyEmerald-500/20 border-[#6ee7b7] dark:border-holyEmerald-500/40 text-[#065f46] dark:text-holyEmerald-200'
@@ -22,7 +25,7 @@ export const RequestsButton: React.FC<{ count: number; onClick: () => void }> = 
     }`}
   >
     <UserPlus className="w-4 h-4 max-[359px]:hidden" aria-hidden="true" />
-    <span>طلبات الصداقة</span>
+    <span>{label}</span>
     {count > 0 && (
       <span dir="ltr" data-requests-count className="absolute -top-2 -left-1.5 min-w-6 h-5 px-1 rounded-full bg-red-600 text-white text-[11px] leading-none tabular-nums flex items-center justify-center ring-2 ring-white dark:ring-obsidian-900">
         +{Math.min(count, 99)}
@@ -34,6 +37,7 @@ export const RequestsButton: React.FC<{ count: number; onClick: () => void }> = 
 /** In place of the list of the chats. An answered request stays until the screen closes: its friend can be written to at once. */
 export const FriendRequests: React.FC = () => {
   const app = useApp();
+  const { on: hasGroups } = useGroups();
   const { viewer, incoming, status, retry } = useFriends();
   const [rows, setRows] = useState<any[]>([]);
   const [answers, setAnswers] = useState<Record<string, 'ACCEPT' | 'DECLINE'>>({});
@@ -58,7 +62,8 @@ export const FriendRequests: React.FC = () => {
   const shown = withoutBlocked(rows, app.blockedPlayers || []);
   return (
     <>
-      <ScreenHeader title="طلبات الصداقة" />
+      <ScreenHeader title={hasGroups ? 'الطلبات والدعوات' : 'طلبات الصداقة'} />
+      <GroupInviteCards />
       {shown.length > 0 ? (
         <ul className={`custom-scrollbar flex-1 min-h-0 overflow-y-auto ${ROWS}`}>
           {shown.map((r) => (

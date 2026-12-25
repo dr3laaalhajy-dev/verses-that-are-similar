@@ -61,9 +61,12 @@ export interface MessageBubbleProps {
   theme?: ChatTheme;
   /** Pulled to either side. undefined: it cannot be answered. */
   onReply?: (id: string) => void;
+  /** In a group: the name over the first message of a run. */
+  sender?: string;
+  onSender?: (id: string) => void;
 }
 
-export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, ayah, onAyah, forwarded, theme = 'mint', onReply }) => {
+export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, ayah, onAyah, forwarded, theme = 'mint', onReply, sender, onSender }) => {
   const verse = deleted ? null : readAyahRef(ayah);
   /** White on the dark colour of the theme: mine, but for a verse, which has light colours of its own. */
   const onDark = mine && !verse;
@@ -101,6 +104,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
         >
           <Reply className="w-4 h-4" />
         </span>
+      )}
+      {sender && (
+        <button type="button" data-group-sender onClick={() => onSender?.(id)} className="mb-0.5 max-w-[84%] px-1 truncate text-[11px] leading-5 font-bold text-[#065f46] dark:text-holyEmerald-300 cursor-pointer"><bdi>{sender}</bdi></button>
       )}
       <div className={`[transform:translateX(var(--pull,0px))] transition-transform duration-200 group-data-[pulling]:transition-none flex items-center gap-1 ${verse ? 'w-[420px] max-w-[92%] sm:max-w-[80%]' : 'max-w-[84%] sm:max-w-[74%]'} ${mine ? 'flex-row-reverse' : ''}`}>
         <div

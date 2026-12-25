@@ -1,0 +1,266 @@
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, ChevronDown, Copy, Eye, Info, Loader2, Lock, RotateCw, Trash2, X } from 'lucide-react';
+import { toast, useApp } from '../../contexts/AppContext';
+import { copyTextToClipboard } from '../../lib/userPreferences';
+import { ayahToCopy, openAyah, readAyahRef, type AyahRef } from '../../lib/chatAyah';
+import { chatStore, useChat, type OutgoingMessage } from '../../lib/chatStore';
+import { groupStore, useGroups, type GroupInfo as InfoState, type GroupThreadState } from '../../lib/groupStore';
+import { PlayerAvatar } from '../common/PlayerAvatar';
+import { ChatMenu, type MenuItem, type MenuPoint } from './ChatMenu';
+import { EmptyChat, RetryButton } from './ChatList';
+import { Composer } from './Composer';
+import { MessageBubble, type BubbleStatus } from './MessageBubble';
+import { GroupIcon } from './GroupIcon';
+import { GroupInfo, showGroupPrivacy } from './GroupInfo';
+import { InviteFriends } from './GroupInvites';
+import { GroupMute } from './GroupRow';
+import { membersLabel, nameOf, runsOf, systemText } from './groupFormat';
+import { countLabel, dayLabel, timeLabel } from './chatFormat';
+
+/** This close to the end counts as reading it. */
+const NEAR_END = 80;
+const NEAR_TOP = 160;
+
+interface Item {
+  id: string; seq: number | null; kind: string; createdAt: string; senderId?: number; mine: boolean; body: string;
+  status?: BubbleStatus; error?: string; deleted?: boolean; fromBlocked?: boolean; ayah?: AyahRef; forwarded?: boolean;
+  event?: string; actorId?: number | null; targetId?: number | null;
+}
+
+/** Why the field is not there. null: it is. */
+export function whyReadOnly(info: InfoState | null): string | null {
+  if (!info || info.canWrite) return null;
+  if (info.suspended) return 'أوقفت الإدارة هذه المجموعة. القراءة فقط.';
+  if (info.writeMutedUntil) return `كتمك أحد المشرفين حتى ${dayLabel(info.writeMutedUntil)} ${timeLabel(info.writeMutedUntil)}`;
+  return 'المشرفون فقط يكتبون في هذه المجموعة';
+}
+
+/** Give it key={groupId}. */
+export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: OutgoingMessage[]; onBack: () => void }> = ({ thread, outgoing, onBack }) => {
+  const app = useApp();
+  const { panel } = useChat();
+  const { groups, players } = useGroups();
+  const { groupId, messages, hasMore, loadingOlder, info } = thread;
+  const me = Number(app.playerId);
+  const group = groups.find((g) => g.groupId === groupId);
+  const shape = info ?? group;
+  const [menu, setMenu] = useState<{ item: Item; at: MenuPoint } | null>(null);
+  const [muting, setMuting] = useState(false);
+  const [atEnd, setAtEnd] = useState(true);
+  const [seenSeq, setSeenSeq] = useState(0);
+  const scroller = useRef<HTMLDivElement>(null);
+  const atEndRef = useRef(true);
+  const before = useRef<{ first: number; height: number }>({ first: 0, height: 0 });
+
+  const items = useMemo<Item[]>(() => [
+    ...messages.map((m) => ({ ...m, id: String(m.seq), mine: m.mine === true, body: m.body ?? '', status: m.mine && !m.deleted ? 'sent' as const : undefined })),
+    ...outgoing.map((m) => ({ id: m.clientId, seq: null, kind: 'text', senderId: me, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error })),
+  ], [messages, outgoing, me]);
+  const runs = useMemo(() => runsOf(items), [items]);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+
+  const lastSeq = messages.at(-1)?.seq ?? 0;
+  const newCount = atEnd ? 0 : messages.filter((m) => m.kind !== 'system' && !m.mine && m.seq > seenSeq).length;
+
+  const toEnd = useCallback((smooth = false) => {
+    const el = scroller.current;
+    if (!el) return;
+    atEndRef.current = true;
+    setAtEnd(true);
+    if (smooth && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    else el.scrollTop = el.scrollHeight;
+  }, []);
+  const onScroll = () => {
+    const el = scroller.current!;
+    const end = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END;
+    if (end !== atEndRef.current) { atEndRef.current = end; setAtEnd(end); }
+    if (el.scrollTop < NEAR_TOP) void groupStore.loadOlder(groupId);
+  };
+
+  // Older messages above: what is being read stays where it is. New ones below: followed only from the end.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const first = messages[0]?.seq ?? 0;
+    if (atEndRef.current) el.scrollTop = el.scrollHeight;
+    else if (first < before.current.first) el.scrollTop += el.scrollHeight - before.current.height;
+    before.current = { first, height: el.scrollHeight };
+  }, [items, messages, loadingOlder, hasMore]);
+  // The keyboard opened, or the field grew: the end stays in view.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => { if (atEndRef.current) el.scrollTop = el.scrollHeight; });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [thread.status]);
+  // A tall screen: the first page may not fill it, and then there is nothing to scroll.
+  useEffect(() => {
+    const el = scroller.current;
+    if (el && hasMore && !loadingOlder && el.scrollHeight <= el.clientHeight) void groupStore.loadOlder(groupId);
+  }, [hasMore, loadingOlder, messages, groupId]);
+  useEffect(() => {
+    if (!atEnd) return;
+    setSeenSeq(lastSeq);
+    const read = () => void groupStore.markRead(groupId);
+    read();
+    // Arrived while the app was in the background: read when the player is back
+    document.addEventListener('visibilitychange', read);
+    return () => document.removeEventListener('visibilitychange', read);
+  }, [atEnd, lastSeq, groupId]);
+
+  const openMenu = useCallback((id: string, at: MenuPoint) => {
+    const item = itemsRef.current.find((i) => i.id === id);
+    if (item && !item.deleted) setMenu({ item, at });
+  }, []);
+  const retry = useCallback((id: string) => void groupStore.retry(groupId, id), [groupId]);
+  const appRef = useRef(app);
+  appRef.current = app;
+  const showAyah = useCallback((ayah: AyahRef) => openAyah(appRef.current, ayah), []);
+  const openPlayer = useCallback((id: number | undefined) => {
+    const player = id ? groupStore.getState().players[id] : undefined;
+    if (player) appRef.current.handleOpenPlayerProfile(player);
+  }, []);
+  const openSender = useCallback((id: string) => openPlayer(itemsRef.current.find((i) => i.id === id)?.senderId), [openPlayer]);
+
+  const copy = async (item: Item) => {
+    const ayah = readAyahRef(item.ayah);
+    if (await copyTextToClipboard(ayah ? ayahToCopy(ayah) : item.body)) toast.success('نُسخت الرسالة');
+    else toast.error('تعذر النسخ');
+  };
+  const reveal = async (seq: number) => {
+    const error = await groupStore.reveal(groupId, seq);
+    if (error) toast.error(error);
+  };
+  const menuItems = (item: Item): MenuItem[] => [
+    { label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(item) },
+    ...(item.status === 'failed' ? [{ label: 'إعادة المحاولة', icon: <RotateCw className="w-4 h-4" aria-hidden="true" />, onSelect: () => retry(item.id) }] : []),
+    // Not on the server yet: only this device has it
+    ...(item.seq === null && item.status !== 'sending' ? [{ label: 'حذف', icon: <Trash2 className="w-4 h-4" aria-hidden="true" />, danger: true, onSelect: () => groupStore.discard(groupId, item.id) }] : []),
+  ];
+
+  if (thread.status === 'gone' || !shape) {
+    const gone = thread.status === 'gone';
+    return (
+      <section aria-label="المجموعة" className="relative flex-1 min-w-0 min-h-0 flex flex-col">
+        {gone || thread.status === 'error' ? (
+          <EmptyChat title={gone ? 'لم تعد في هذه المجموعة' : 'تعذر فتح المجموعة'} hint={gone ? 'حُذفت، أو لم تعد عضواً فيها.' : thread.error}>
+            {!gone && <RetryButton onClick={() => groupStore.open(groupId)} />}
+            <button type="button" onClick={onBack} className="mt-2 min-h-11 px-5 rounded-[12px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-sm font-bold cursor-pointer">رجوع إلى المحادثات</button>
+          </EmptyChat>
+        ) : <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري فتح المجموعة"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>}
+      </section>
+    );
+  }
+
+  const readOnly = whyReadOnly(info);
+  const count = info ? info.members.length : group?.members ?? 0;
+  return (
+    <section aria-label={`مجموعة ${shape.name}`} className="relative flex-1 min-w-0 min-h-0 flex flex-col">
+      <header className="shrink-0 h-[60px] pr-3 pl-14 flex items-center gap-2.5 bg-white dark:bg-obsidian-900 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+        <button type="button" onClick={onBack} aria-label="رجوع إلى المحادثات" className="md:hidden w-10 h-10 -mr-1 shrink-0 rounded-full flex items-center justify-center text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"><ArrowRight className="w-5 h-5" aria-hidden="true" /></button>
+        <button type="button" disabled={!info} onClick={() => chatStore.openPanel('group-info')} aria-label={`معلومات مجموعة ${shape.name}`} className="flex-1 min-w-0 h-12 px-1 -mx-1 flex items-center gap-2.5 text-right rounded-[12px] hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer">
+          <GroupIcon icon={shape.icon} color={shape.color} className="w-10 h-10" iconClass="w-5 h-5" />
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm sm:text-base font-bold truncate text-[#1c1917] dark:text-regalGold-100">{shape.name}</span>
+            <span className="block text-[11px] leading-tight text-[#78716c] dark:text-regalGold-300/75">{membersLabel(count)}</span>
+          </span>
+        </button>
+      </header>
+
+      {thread.status === 'error' ? (
+        <EmptyChat title="تعذر فتح المجموعة" hint={thread.error}><RetryButton onClick={() => groupStore.open(groupId)} /></EmptyChat>
+      ) : thread.status === 'loading' && items.length === 0 ? (
+        <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل الرسائل"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>
+      ) : items.length === 0 ? (
+        <EmptyChat title="لا توجد رسائل بعد" hint="تختفي الرسائل بعد شهرين من إرسالها." />
+      ) : (
+        <div className="relative flex-1 min-h-0">
+          <div ref={scroller} onScroll={onScroll} className="custom-scrollbar relative h-full overflow-y-auto overflow-x-hidden [overflow-anchor:none] px-3 sm:px-4 pb-3">
+            <div className="h-9 flex items-center justify-center">
+              {loadingOlder && <Loader2 role="status" aria-label="جاري تحميل رسائل أقدم" className="w-5 h-5 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" />}
+            </div>
+            {!hasMore && (
+              <button type="button" onClick={showGroupPrivacy} data-group-privacy className="mx-auto my-2 max-w-[92%] min-h-11 px-3 py-2 flex items-center gap-2 rounded-[12px] bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-500/25 text-[11px] leading-relaxed text-center text-[#92400e] dark:text-amber-300 cursor-pointer">
+                <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>يقرأ كل الأعضاء ما تكتبه، وتُحفظ الرسائل مشفّرة لدى الخادم. اضغط لمعرفة المزيد.</span>
+              </button>
+            )}
+            <div role="log" aria-label="رسائل المجموعة">
+              {items.map((item, i) => {
+                const { newDay, first, last } = runs[i];
+                return (
+                  <React.Fragment key={item.id}>
+                    {newDay && (
+                      <div className="mt-4 mb-1 flex justify-center">
+                        <span className="px-3 py-1 rounded-full bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-500/25 text-[10px] font-bold text-[#92400e] dark:text-amber-300">{dayLabel(item.createdAt)}</span>
+                      </div>
+                    )}
+                    {thread.newFrom !== null && thread.newFrom > 0 && item.seq === thread.newFrom && (
+                      <div data-chat-new className="my-3 flex items-center gap-3 text-[11px] font-bold text-[#065f46] dark:text-holyEmerald-300">
+                        <span className="flex-1 h-px bg-[#6ee7b7] dark:bg-holyEmerald-500/40" />رسائل جديدة<span className="flex-1 h-px bg-[#6ee7b7] dark:bg-holyEmerald-500/40" />
+                      </div>
+                    )}
+                    {item.kind === 'system' ? (
+                      <p data-group-system={item.event} className="my-2.5 px-6 text-center text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75 [overflow-wrap:anywhere]">{systemText(item, players, me)}</p>
+                    ) : item.mine ? (
+                      <MessageBubble
+                        id={item.id} body={item.body} mine time={timeLabel(item.createdAt)} status={item.status} error={item.error} joined={!first}
+                        onMenu={openMenu} onRetry={retry} deleted={item.deleted} ayah={item.ayah} onAyah={showAyah} forwarded={item.forwarded}
+                      />
+                    ) : (
+                      // The place of the picture is kept beside every message: the bubbles do not move when it goes down to a new one
+                      <div className="flex items-end gap-1.5">
+                        {last ? (
+                          <button type="button" data-group-avatar onClick={() => openPlayer(item.senderId)} aria-label={`بروفايل ${nameOf(players, item.senderId)}`} className="w-7 h-7 shrink-0 rounded-full overflow-hidden bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold text-[11px] flex items-center justify-center border-[0.5px] border-[#e7e0cc] cursor-pointer">
+                            <PlayerAvatar avatarId={players[item.senderId ?? 0]?.avatarId} name={nameOf(players, item.senderId)} />
+                          </button>
+                        ) : <span className="w-7 shrink-0" aria-hidden="true" />}
+                        <div className="flex-1 min-w-0">
+                          {item.fromBlocked ? (
+                            <div data-group-blocked className={`${first ? 'mt-2.5' : 'mt-0.5'} w-fit max-w-[84%] px-3 py-1.5 flex items-center gap-2 rounded-[16px] border-[0.5px] border-dashed border-[#a8a29e] dark:border-regalGold-500/30 text-xs text-[#78716c] dark:text-regalGold-300/75`}>
+                              <span>رسالة من لاعب حظرته</span>
+                              <button type="button" onClick={() => void reveal(item.seq!)} className="min-h-9 px-2 inline-flex items-center gap-1 font-bold text-[#065f46] dark:text-holyEmerald-300 cursor-pointer"><Eye className="w-3.5 h-3.5" aria-hidden="true" />عرض</button>
+                            </div>
+                          ) : (
+                            <MessageBubble
+                              id={item.id} body={item.body} mine={false} time={timeLabel(item.createdAt)} joined={!first}
+                              sender={first ? nameOf(players, item.senderId) : undefined} onSender={openSender}
+                              onMenu={openMenu} deleted={item.deleted} ayah={item.ayah} onAyah={showAyah} forwarded={item.forwarded}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          </div>
+          {!atEnd && (
+            <button type="button" onClick={() => toEnd(true)} aria-label={newCount ? `النزول إلى آخر رسالة، ${newCount} جديدة` : 'النزول إلى آخر رسالة'} className="absolute bottom-3 left-3 w-10 h-10 rounded-full bg-white dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 shadow-md text-[#064e3b] dark:text-holyEmerald-400 flex items-center justify-center cursor-pointer active:scale-95 transition-transform">
+              <ChevronDown className="w-5 h-5" aria-hidden="true" />
+              {newCount > 0 && <span className="absolute -top-1.5 -right-1 min-w-5 h-5 px-1 rounded-full bg-[#064e3b] dark:bg-holyEmerald-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">{countLabel(newCount)}</span>}
+            </button>
+          )}
+        </div>
+      )}
+
+      {thread.warned && !readOnly && (
+        <div role="status" className="shrink-0 px-3 py-2 flex items-start gap-2 bg-[#fef3c7] dark:bg-amber-500/15 text-[11px] leading-relaxed font-bold text-[#92400e] dark:text-amber-300">
+          <Info className="w-4 h-4 mt-px shrink-0" aria-hidden="true" />
+          <span className="flex-1">أُرسلت رسالتك، لكن فيها كلمة قد تجرح أحد الأعضاء. لنحافظ على الكلمة الطيبة.</span>
+          <button type="button" onClick={() => groupStore.closeWarning(groupId)} aria-label="إخفاء التنبيه" className="w-7 h-7 -my-1 shrink-0 rounded-full flex items-center justify-center cursor-pointer"><X className="w-3.5 h-3.5" aria-hidden="true" /></button>
+        </div>
+      )}
+      {readOnly ? (
+        <p role="status" data-group-read-only className="shrink-0 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-xs font-bold text-[#78716c] dark:text-regalGold-300/75">{readOnly}</p>
+      ) : <Composer friendId={groupId} name={shape.name} store={groupStore} onSent={() => toEnd()} />}
+
+      {menu && <ChatMenu at={menu.at} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
+      {panel === 'group-info' && info && <GroupInfo info={info} group={group} me={me} onMute={() => setMuting(true)} />}
+      {panel === 'group-invite' && info?.canAdd && <InviteFriends info={info} />}
+      {muting && <GroupMute groupId={groupId} onClose={() => setMuting(false)} />}
+    </section>
+  );
+};

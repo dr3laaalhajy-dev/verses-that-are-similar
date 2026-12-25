@@ -1,0 +1,54 @@
+import React, { useEffect } from 'react';
+import { Check, Loader2 } from 'lucide-react';
+import { toast } from '../../contexts/AppContext';
+import { groupStore, useGroups, type WhoCanAdd } from '../../lib/groupStore';
+import { EmptyChat, RetryButton } from './ChatList';
+import { ScreenHeader } from './NewChat';
+
+export const WHO_CAN_ADD: ReadonlyArray<{ value: WhoCanAdd; label: string; hint: string }> = [
+  { value: 'ask', label: 'اطلب إذني', hint: 'تصلك دعوة، ولا تنضم إلا إذا قبلتها.' },
+  { value: 'friends', label: 'أصدقائي مباشرة', hint: 'يضيفك صديقك فوراً. من مجموعة خرجت منها تصلك دعوة دائماً.' },
+  { value: 'nobody', label: 'لا أحد', hint: 'لا تصلك دعوات جديدة.' },
+];
+
+/** In place of the list of the chats. Its only setting is of the groups, so it is reached only while they are shown. */
+export const ChatSettings: React.FC = () => {
+  const { whoCanAdd, invitesStatus } = useGroups();
+  useEffect(() => { void groupStore.loadInvites(); }, []);
+  const choose = async (value: WhoCanAdd) => {
+    if (value === whoCanAdd) return;
+    const error = await groupStore.setWhoCanAdd(value);
+    if (error) toast.error(error);
+  };
+  return (
+    <>
+      <ScreenHeader title="إعدادات الشات" />
+      {!whoCanAdd ? invitesStatus === 'error'
+        ? <EmptyChat title="تعذر تحميل الإعدادات"><RetryButton onClick={() => void groupStore.loadInvites()} /></EmptyChat>
+        : <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل الإعدادات"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div> : (
+        <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto p-4">
+          <h3 id="who-can-add" className="mb-2.5 text-sm font-bold text-[#1c1917] dark:text-regalGold-100">من يستطيع إضافتي إلى مجموعة</h3>
+          <div role="radiogroup" aria-labelledby="who-can-add" className="space-y-2">
+            {WHO_CAN_ADD.map(({ value, label, hint }) => {
+              const on = value === whoCanAdd;
+              return (
+                <button
+                  key={value} type="button" role="radio" aria-checked={on} onClick={() => void choose(value)}
+                  className={`w-full min-h-14 px-3.5 py-2.5 flex items-center gap-3 rounded-[14px] border-[1.5px] text-right cursor-pointer transition-colors ${
+                    on ? 'bg-[#d1fae5]/60 dark:bg-holyEmerald-500/15 border-[#065f46] dark:border-holyEmerald-400' : 'bg-[#faf8f2] dark:bg-obsidian-850 border-[#e7e0cc] dark:border-regalGold-500/20'
+                  }`}
+                >
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-bold text-[#1c1917] dark:text-regalGold-100">{label}</span>
+                    <span className="mt-0.5 block text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75">{hint}</span>
+                  </span>
+                  <span aria-hidden="true" className={`w-5 h-5 shrink-0 rounded-full border-[1.5px] flex items-center justify-center ${on ? 'bg-[#064e3b] dark:bg-holyEmerald-600 border-transparent text-white' : 'border-[#a8a29e] dark:border-regalGold-300/50'}`}>{on && <Check className="w-3.5 h-3.5" />}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </>
+  );
+};

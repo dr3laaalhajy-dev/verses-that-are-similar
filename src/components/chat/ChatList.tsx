@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { Ban, Bell, BellOff, Loader2, MessageCircle, MoreVertical, Pin, PinOff, RotateCw, Trash2 } from 'lucide-react';
-import { toast } from '../../contexts/AppContext';
+import { Ban, Bell, BellOff, ChevronDown, EyeOff, Loader2, MessageCircle, MoreVertical, Pin, PinOff, RotateCw, Trash2 } from 'lucide-react';
+import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { chatStore, isMuted, type ChatConversation, type ChatPlayer, type ChatState, type MuteFor } from '../../lib/chatStore';
 import { shortText } from '../../lib/chatChallenge';
+import { groupStore, useGroups, type GroupSummary } from '../../lib/groupStore';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { ChatMenu, useLongPress, type MenuPoint } from './ChatMenu';
 import { MuteSheet } from './MuteSheet';
+import { GroupMute, GroupRow, groupMenu } from './GroupRow';
 import { countLabel, listTimeLabel } from './chatFormat';
 
 export async function confirmDeleteConversation(player: ChatPlayer): Promise<void> {
@@ -98,12 +100,29 @@ const Row: React.FC<{ item: ChatConversation; selected: boolean; onMenu: (at: Me
   );
 };
 
+type Entry = { chat: ChatConversation; group?: undefined } | { group: GroupSummary; chat?: undefined };
+const entryAt = (e: Entry) => Date.parse(e.chat ? e.chat.lastMessage.createdAt : e.group.activeAt);
+const isPinned = (e: Entry) => Number(Boolean((e.chat ?? e.group).pinned));
+/** The chats and the groups in one list, in the order of the chats: pinned first, then the newest. */
+export const listTogether = (chats: ChatConversation[], groups: GroupSummary[]): Entry[] =>
+  [...chats.map((chat): Entry => ({ chat })), ...groups.map((group): Entry => ({ group }))].sort((a, b) => isPinned(b) - isPinned(a) || entryAt(b) - entryAt(a));
+
 export const ChatList: React.FC<{ state: ChatState }> = ({ state }) => {
+  const app = useApp();
+  const { groups, players, openId, on: hasGroups, listStatus: groupsStatus } = useGroups();
+  const [groupAt, setGroupAt] = useState<{ group: GroupSummary; at: MenuPoint } | null>(null);
+  const [mutingGroup, setMutingGroup] = useState<number | null>(null);
+  const [showHidden, setShowHidden] = useState(false);
   const [menu, setMenu] = useState<{ item: ChatConversation; at: MenuPoint } | null>(null);
   const [muting, setMuting] = useState<ChatPlayer | null>(null);
   const { conversations, listStatus } = state;
 
-  if (conversations.length === 0) {
+  const hidden = groups.filter((g) => g.hidden);
+  const groupRow = (g: GroupSummary) => (
+    <GroupRow key={`g${g.groupId}`} group={g} players={players} me={Number(app.playerId)} selected={openId === g.groupId} onMenu={(at) => setGroupAt({ group: g, at })} />
+  );
+
+  if (conversations.length === 0 && groups.length === 0) {
     if (listStatus === 'loading') {
       return <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل المحادثات"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>;
     }
@@ -113,10 +132,24 @@ export const ChatList: React.FC<{ state: ChatState }> = ({ state }) => {
   return (
     <>
       <ul className="custom-scrollbar flex-1 min-h-0 overflow-y-auto pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] divide-y-[0.5px] divide-[#efeae0] dark:divide-regalGold-500/15">
-        {conversations.map((c) => (
-          <Row key={c.conversationId} item={c} selected={state.openFriendId === c.player.id} onMenu={(at) => setMenu({ item: c, at })} />
-        ))}
+        {hasGroups && groupsStatus === 'error' && (
+          <li className="px-3.5 py-2 flex items-center justify-between gap-2 text-xs text-[#78716c] dark:text-regalGold-300/75"><span>تعذر تحميل المجموعات</span><RetryButton onClick={() => void groupStore.refreshList()} /></li>
+        )}
+        {listTogether(conversations, groups.filter((g) => !g.hidden)).map(({ chat: c, group }) => (group ? groupRow(group) : (
+          <Row key={c!.conversationId} item={c!} selected={state.openFriendId === c!.player.id} onMenu={(at) => setMenu({ item: c!, at })} />
+        )))}
+        {hidden.length > 0 && (
+          <li>
+            <button type="button" aria-expanded={showHidden} onClick={() => setShowHidden(!showHidden)} className="w-full min-h-11 px-3.5 flex items-center gap-2 text-right text-xs font-bold text-[#78716c] dark:text-regalGold-300/75 bg-[#faf8f2] dark:bg-obsidian-850 cursor-pointer">
+              <EyeOff className="w-4 h-4" aria-hidden="true" /><span className="flex-1">المجموعات المخفية ({hidden.length})</span>
+              <ChevronDown className={`w-4 h-4 transition-transform ${showHidden ? 'rotate-180' : ''}`} aria-hidden="true" />
+            </button>
+          </li>
+        )}
+        {showHidden && hidden.map(groupRow)}
       </ul>
+      {mutingGroup !== null && <GroupMute groupId={mutingGroup} onClose={() => setMutingGroup(null)} />}
+      {groupAt && <ChatMenu at={groupAt.at} onClose={() => setGroupAt(null)} items={groupMenu(groupAt.group, () => setMutingGroup(groupAt.group.groupId))} />}
       {muting && <MuteSheet player={muting} onClose={() => setMuting(null)} />}
       {menu && (
         <ChatMenu
