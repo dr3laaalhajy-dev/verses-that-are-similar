@@ -54,7 +54,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const app = useApp();
   const blockedByMe = isBlockedPlayer({ id: friendId }, app.blockedPlayers || []);
   /** In the chat only: the friendship stays. A block from the profile comes first. */
-  const { blockedIds, extras, panel, conversations } = useChat();
+  const { blockedIds, extras, panel, conversations, target } = useChat();
   const theme = chatStore.getTheme(friendId);
   const chatBlocked = blockedIds.includes(friendId);
   const inList = conversations.find((c) => c.player.id === friendId);
@@ -156,6 +156,12 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     // Already in view near the end: nothing scrolled, so nothing said where we are
     requestAnimationFrame(() => requestAnimationFrame(() => { if (scroller.current) onScrollRef.current(); }));
   }, [friendId]);
+  // Chosen from the search over the list
+  useEffect(() => {
+    if (target?.friendId !== friendId) return;
+    chatStore.targetReached();
+    void goTo(target.seq);
+  }, [target, friendId, goTo]);
   useEffect(() => {
     if (found === null) return;
     const timer = setTimeout(() => setFound(null), 2000);

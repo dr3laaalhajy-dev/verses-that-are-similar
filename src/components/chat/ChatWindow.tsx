@@ -1,10 +1,12 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { WifiOff, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { chatStore, liveChannels, useChat } from '../../lib/chatStore';
 import { MatinChatLogo } from './MatinChatLogo';
-import { ChatList, EmptyChat } from './ChatList';
-import { NewChat, NewChatIcon } from './NewChat';
+import { EmptyChat } from './ChatList';
+import { Chats } from './ChatFind';
+import { AddFriend } from './AddFriend';
+import { NewChat, NewChatButton } from './NewChat';
 import { FriendRequests, RequestsButton } from './FriendRequests';
 import { ChatThread } from './ChatThread';
 import { sendWaitingInvite } from '../../lib/chatChallenge';
@@ -62,7 +64,8 @@ export const ChatWindow: React.FC = () => {
   const isOpen = state.visible && state.isOpen;
   const thread = state.openFriendId ? state.threads[state.openFriendId] : undefined;
 
-  useEffect(() => { chatStore.start(app.playerId); }, [app.playerId]);
+  // Before the first paint: the top bar never shows the friends button first
+  useLayoutEffect(() => { chatStore.start(app.playerId); }, [app.playerId]);
   useEffect(() => sendWaitingInvite(app), [app.view, app.room?.code]);
   useChatChannels(liveChannels(state));
   useAboveKeyboard(box, isOpen);
@@ -88,7 +91,7 @@ export const ChatWindow: React.FC = () => {
         )}
         <div className="relative flex flex-1 min-h-0">
           <div className={`${thread ? 'hidden md:flex' : 'flex'} relative w-full md:w-[320px] shrink-0 flex-col min-h-0 bg-white dark:bg-obsidian-900 md:border-l-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20`}>
-            {state.panel === 'new' ? <NewChat /> : state.panel === 'requests' ? <FriendRequests /> : (
+            {state.panel === 'new' ? <NewChat /> : state.panel === 'add' ? <AddFriend /> : state.panel === 'requests' ? <FriendRequests /> : (
               <>
                 <header className="shrink-0 h-[60px] pr-3.5 pl-14 md:pl-3.5 flex items-center gap-2.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
                   <MatinChatLogo />
@@ -96,16 +99,8 @@ export const ChatWindow: React.FC = () => {
                   <RequestsButton count={app.pendingFriendRequestsCount || 0} onClick={() => chatStore.openPanel('requests')} />
                 </header>
                 {/* Over the list, whose last line has room under it (ChatList.tsx) */}
-                <button
-                  type="button"
-                  onClick={() => chatStore.openPanel('new')}
-                  aria-label="محادثة جديدة"
-                  title="محادثة جديدة"
-                  className="absolute z-10 right-4 bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] w-14 h-14 rounded-2xl bg-[#d1fae5] hover:brightness-95 dark:bg-[#0f3d33] shadow-[0_2px_6px_rgba(0,0,0,0.12),0_8px_20px_-4px_rgba(0,0,0,0.3)] flex items-center justify-center transition active:scale-95 cursor-pointer"
-                >
-                  <NewChatIcon className="w-8 h-8" />
-                </button>
-                <ChatList state={state} />
+                <NewChatButton />
+                <Chats state={state} />
               </>
             )}
           </div>

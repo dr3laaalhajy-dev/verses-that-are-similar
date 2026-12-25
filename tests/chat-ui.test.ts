@@ -103,6 +103,24 @@ describe('the switch', () => {
     assert.deepEqual([s.visible, s.isOpen, s.openFriendId, s.conversations], [false, false, null, []]);
   });
 
+  test('shown last time: shown at once on the next start, until the server or the switch says no', async () => {
+    const first = setup(); first.store.start(1); await tick();
+    const again = (over = {}) => setup({ storage: () => ({ getItem: (k: string) => first.saved.get(k) ?? null, setItem: (k: string, v: string) => void first.saved.set(k, v), removeItem: (k: string) => void first.saved.delete(k) }), ...over });
+    const next = again(); next.store.start(1);
+    assert.equal(next.store.getState().visible, true, 'before any answer');
+    const out = again({ hasToken: () => false }); out.store.start(1);
+    assert.equal(out.store.getState().visible, false, 'not without a session');
+    await tick();
+    next.store.allow(false);
+    const off = again(); off.store.start(1);
+    assert.equal(off.store.getState().visible, false, 'switched off: forgotten');
+    await tick();
+    const refused = again(); refused.server.fail['chat-list'] = () => [403, { code: 'CHAT_HIDDEN' }];
+    refused.store.start(1); assert.equal(refused.store.getState().visible, true);
+    await tick(); assert.equal(refused.store.getState().visible, false);
+    assert.equal(first.saved.has('matin_chat_shown'), false);
+  });
+
   test('a failed or tokenless start shows nothing', async () => {
     const a = setup(); a.server.fail['chat-list'] = () => { throw new Error('network'); };
     a.store.start(1); await tick();
@@ -852,5 +870,63 @@ describe('what is shown', () => {
     for (const f of [...readdirSync(new URL('../src/components/chat/', import.meta.url)).map((n) => `src/components/chat/${n}`), 'src/lib/chatStore.ts']) {
       assert.doesNotMatch(read(f), /\p{Extended_Pictographic}|dangerouslySetInnerHTML/u, f);
     }
+  });
+});
+
+describe('the search over all the chats', () => {
+  test('each result knows its player; choosing one opens its conversation on the message, once', async () => {
+    const { store, server } = setup();
+    server.messages = [msg(1), msg(2)];
+    store.start(1); await tick();
+    const { conversationId } = store.getState().conversations[0];
+    server.fail['chat-search'] = () => [200, { results: [{ ...msg(1), conversationId }, { ...msg(9), conversationId: 999 }], partial: true }];
+    const found = await store.searchAll('سلام');
+    assert.deepEqual([found.results.map((m) => [m.seq, m.player.id]), found.partial], [[[1, 2]], true]);
+    assert.deepEqual(server.calls.at(-1)!.input, { action: 'chat-search', text: 'سلام' });
+    await store.openMessage(found.results[0].player, 1);
+    assert.deepEqual([store.getState().openFriendId, store.getState().target], [2, { friendId: 2, seq: 1 }]);
+    store.targetReached(); assert.equal(store.getState().target, null);
+    const late = store.openMessage(found.results[0].player, 1);
+    store.close(); await late;
+    assert.equal(store.getState().target, null, 'closed meanwhile');
+    server.fail['chat-search'] = () => { throw new Error('network'); };
+    assert.ok((await store.searchAll('سلام')).error);
+  });
+
+  test('the new conversation screen leaves out who has one', () => {
+    const src = read('src/components/chat/NewChat.tsx');
+    assert.match(src, /const all = mine\.filter\(\(f: any\) => !inList\(f\)\);/);
+  });
+});
+
+describe('pulling a message to answer it', () => {
+  test('to either side; not a short pull, not up and down, not when it cannot be answered', async () => {
+    const { useSwipeReply } = await import('../src/components/chat/useSwipeReply.ts');
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { getSelection: () => null } });
+    try {
+      const pull = (dx: number, dy = 0, can = true) => {
+        let replies = 0;
+        let swipe: any;
+        const css: Record<string, string> = {};
+        const Probe = () => { swipe = useSwipeReply(can ? () => { replies += 1; } : undefined); return null; };
+        renderToStaticMarkup(React.createElement(Probe));
+        const box = { dataset: {} as Record<string, string>, style: { setProperty: (k: string, v: string) => { css[k] = v; } } };
+        swipe.box.current = box;
+        const e = (x: number, y: number, at: number) => ({ isPrimary: true, button: 0, pointerId: 1, clientX: x, clientY: y, timeStamp: at, currentTarget: { setPointerCapture() {} } });
+        swipe.handlers.onPointerDown?.(e(200, 200, 0));
+        swipe.handlers.onPointerMove?.(e(200 + dx / 2, 200 + dy / 2, 50));
+        swipe.handlers.onPointerMove?.(e(200 + dx, 200 + dy, 100));
+        const during = css['--pull'];
+        swipe.handlers.onPointerUp?.();
+        return [replies, box.dataset.side, during];
+      };
+      assert.deepEqual(pull(60), [1, 'right', '60px']);
+      assert.deepEqual(pull(-60), [1, 'left', '-60px']);
+      assert.equal(pull(-300)[2], '-72px');
+      assert.equal(pull(30)[0], 0);
+      assert.deepEqual(pull(40, 200), [0, undefined, undefined]);
+      assert.equal(pull(60, 0, false)[0], 0);
+    } finally { if (had) Object.defineProperty(globalThis, 'window', had); else delete (globalThis as any).window; }
   });
 });

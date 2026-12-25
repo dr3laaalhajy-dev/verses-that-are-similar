@@ -16,7 +16,7 @@
  *                                                           kept aside for 72 hours, read only by a report
  *   POST chat-react     { conversationId, seq, reaction }   0 takes it back
  *   POST chat-prefs     { conversationId, mute?, pinned?, open? }   for me only; mute: 8h, week, always or off; open: false
- *   POST chat-search    { conversationId, text }            a POST: the words stay out of the logs of addresses
+ *   POST chat-search    { conversationId?, text }           without a conversation: in all of the player's. A POST: the words stay out of the logs of addresses
  *   POST chat-delete-conversation { conversationId }        empties the conversation, for me only
  *   POST chat-report    { conversationId, seq, reason, note? }   one message of the other, to the admins;
  *                                                           also one they deleted for both, for 72 hours
@@ -87,6 +87,11 @@ const openNow = (place: any): boolean => Boolean(place?.open_until) && Date.pars
 const mutedNow = (place: any): boolean => Boolean(place?.muted_until) && Date.parse(place.muted_until) > Date.now();
 const RANGE_MAX = 1000;
 const SEARCH_ROWS = 3000;
+/** In all the conversations together: the newest ones first, some at a time. */
+const SEARCH_ALL_ROWS = 6000;
+const SEARCH_AT_ONCE = 5;
+/** So that one long conversation does not hide the others. */
+export const CHAT_SEARCH_EACH = 10;
 export const CHAT_SEARCH_RESULTS = 50;
 const QUOTE_LENGTH = 160;
 /** Checked here, before the encryption: SQL 39 limits only the size of the encrypted text. */
@@ -265,6 +270,7 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
     if (action === 'chat-block') return await setBlock(me, req.body, res);
 
     const input: any = isRead ? req.query : req.body;
+    if (action === 'chat-search' && input?.conversationId === undefined) return await searchAll(me, input?.text, res);
     const conversationId = positive(input?.conversationId);
     const mine = conversationId ? await membership(conversationId, me) : null;
     if (!conversationId || !mine) return res.status(404).json({ error: CHAT_MSG.notFound });
@@ -610,15 +616,17 @@ async function savePrefs(me: number, mine: any, conversationId: number, input: a
 }
 
 /** The saved texts are encrypted, so the database cannot search them: they are opened and compared here. */
-async function searchMessages(me: number, mine: any, conversationId: number, value: unknown, res: VercelResponse) {
-  const plain = (text: string) => normalizeArabicText(text).toLowerCase();
+const plain = (text: string) => normalizeArabicText(text).toLowerCase();
+const searchWords = (value: unknown): string | null => {
   const wanted = typeof value === 'string' && value.length <= 100 ? plain(value).trim() : '';
-  if ([...wanted].length < 2) return res.status(400).json({ error: CHAT_MSG.shortSearch });
+  return [...wanted].length < 2 ? null : wanted;
+};
+async function findIn(me: number, mine: any, conversationId: number, wanted: string, maxRows: number, maxResults: number) {
   const results: any[] = [];
   let before = Number.MAX_SAFE_INTEGER;
   let looked = 0;
   let more = true;
-  while (more && looked < SEARCH_ROWS && results.length < CHAT_SEARCH_RESULTS) {
+  while (more && looked < maxRows && results.length < maxResults) {
     const rows: any[] = await must<any[]>(
       supabaseAdmin
         .from('chat_messages').select('*').eq('conversation_id', conversationId)
@@ -626,7 +634,7 @@ async function searchMessages(me: number, mine: any, conversationId: number, val
         .order('seq', { ascending: false }).limit(RANGE_MAX)
     ) || [];
     for (const row of rows) {
-      if (results.length >= CHAT_SEARCH_RESULTS) break;
+      if (results.length >= maxResults) break;
       if (row.body === DELETED_BODY || !canSee(row, me, mine)) continue;
       const text = openChat(row.body, Number(row.sender_id));
       if (text !== null && plain(wordsOf(text)).includes(wanted)) results.push(shownMessage({ ...row, body: text }, me));
@@ -635,7 +643,42 @@ async function searchMessages(me: number, mine: any, conversationId: number, val
     more = rows.length === RANGE_MAX;
     before = Number(rows.at(-1)?.seq) || 0;
   }
-  return res.status(200).json({ results, ...(more || results.length >= CHAT_SEARCH_RESULTS ? { partial: true } : {}) });
+  return { results, looked, partial: more || results.length >= maxResults };
+}
+async function searchMessages(me: number, mine: any, conversationId: number, value: unknown, res: VercelResponse) {
+  const wanted = searchWords(value);
+  if (!wanted) return res.status(400).json({ error: CHAT_MSG.shortSearch });
+  const { results, partial } = await findIn(me, mine, conversationId, wanted, SEARCH_ROWS, CHAT_SEARCH_RESULTS);
+  return res.status(200).json({ results, ...(partial ? { partial: true } : {}) });
+}
+
+/** In the conversations of the player's own list, each result with its conversation. */
+async function searchAll(me: number, value: unknown, res: VercelResponse) {
+  const wanted = searchWords(value);
+  if (!wanted) return res.status(400).json({ error: CHAT_MSG.shortSearch });
+  const [places, listed] = await Promise.all([
+    must<any[]>(supabaseAdmin.from('chat_members').select('*').eq('player_id', me)),
+    must<any[]>(supabaseAdmin.rpc('chat_list', { p_player: me, p_since: readableSince(), p_limit: CHAT_LIST_LIMIT })),
+  ]);
+  const placeOf = new Map((places || []).map((p) => [Number(p.conversation_id), p]));
+  const ids = [...(listed || [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+    .map((r) => Number(r.conversation_id)).filter((id) => placeOf.has(id));
+  const results: any[] = [];
+  let looked = 0;
+  let partial = false;
+  let next = 0;
+  for (; next < ids.length && looked < SEARCH_ALL_ROWS && results.length < CHAT_SEARCH_RESULTS; next += SEARCH_AT_ONCE) {
+    const found = await Promise.all(ids.slice(next, next + SEARCH_AT_ONCE).map(async (conversationId) =>
+      ({ conversationId, ...(await findIn(me, placeOf.get(conversationId), conversationId, wanted, RANGE_MAX, CHAT_SEARCH_EACH)) })));
+    for (const one of found) {
+      looked += one.looked;
+      partial ||= one.partial;
+      results.push(...one.results.map((m) => ({ ...m, conversationId: one.conversationId })));
+    }
+  }
+  partial ||= next < ids.length || results.length > CHAT_SEARCH_RESULTS;
+  results.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  return res.status(200).json({ results: results.slice(0, CHAT_SEARCH_RESULTS), ...(partial ? { partial: true } : {}) });
 }
 
 async function markRead(me: number, conversationId: number, seqValue: unknown, res: VercelResponse) {

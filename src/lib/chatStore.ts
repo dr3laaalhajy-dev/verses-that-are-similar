@@ -3,7 +3,7 @@
  *
  * - Shown only when the server says so. `on` is the switch as api/settings.ts sent it when the app opened;
  *   until it says true (hidden, missing, or not read) nothing at all is asked, and no channel is joined.
- *   `visible` stays false until chat-list answers. CHAT_HIDDEN from any route turns both off.
+ *   `visible` stays false until chat-list answers, then is remembered on the device (SHOWN_KEY). CHAT_HIDDEN from any route turns both off.
  * - Updated by an empty signal on the conversation's channel (components/chat/useChatLive.ts), then by the
  *   usual requests. Polling: every 60 seconds; every 10 for an open conversation whose channel is down; and
  *   nothing while the app is in the background.
@@ -88,8 +88,8 @@ export interface ChatThreadState {
   channel: string | null;
 }
 /** What is open over the conversation. */
-/** Over the open conversation, or in place of the list (`new`, `requests`). */
-export type ChatPanel = 'profile' | 'search' | 'new' | 'requests' | null;
+/** Over the open conversation, or in place of the list (`new`, `add`, `requests`). */
+export type ChatPanel = 'profile' | 'search' | 'new' | 'add' | 'requests' | null;
 /** The colours of a conversation. Only for the player who chose them, on this device. */
 export type ChatTheme = 'mint' | 'sand';
 
@@ -109,15 +109,20 @@ export interface ChatState {
   /** The friend whose conversation is open, or null for the list alone. */
   openFriendId: number | null;
   panel: ChatPanel;
+  /** A message chosen from the search in all the conversations: its conversation goes to it once it is loaded. */
+  target: { friendId: number; seq: number } | null;
   /** The server has replies, reactions, muting and pinning (SQL 40). */
   extras: boolean;
   /** Chosen since the app was opened. The rest are read from the device. */
   themes: Record<number, ChatTheme>;
 }
 
+/** The chat was shown here last time: the next start shows its button at once, not the friends button first. The server still decides. */
+const SHOWN_KEY = 'matin_chat_shown';
+
 const EMPTY: ChatState = {
   on: false, visible: false, online: true, listStatus: 'loading', conversations: [], blockedIds: [], threads: {}, outbox: {}, isOpen: false, openFriendId: null,
-  panel: null, extras: false, themes: {},
+  panel: null, target: null, extras: false, themes: {},
 };
 
 export const CHAT_TEXT = {
@@ -128,6 +133,9 @@ export const CHAT_TEXT = {
   notAllowed: 'لا يمكن إرسال الرسالة إلى هذا اللاعب',
   failed: 'تعذر تنفيذ الطلب، حاول مرة أخرى',
 } as const;
+
+export type FoundMessage = ChatMessage & { conversationId: number; player: ChatPlayer };
+export interface SearchAnswer<T> { results: T[]; partial: boolean; error?: string }
 
 interface Answer { ok: boolean; status: number; code?: string; error: string; body: any }
 
@@ -278,11 +286,12 @@ export function createChatStore(deps: ChatDeps = browser) {
     wanted = null;
     shownOpen = null;
     epoch += 1;
+    keep(SHOWN_KEY, '');
     set({ on: false, visible: false, isOpen: false, openFriendId: null, panel: null, conversations: [], threads: {} });
   }
   /** The switch, each time the app reads its settings. */
   function allow(on: boolean) {
-    if (!on) { if (state.on) turnOff(); else wanted = null; return; }
+    if (!on) { if (state.on) turnOff(); else { wanted = null; keep(SHOWN_KEY, ''); } return; }
     if (state.on) return;
     set({ on: true });
     void poll();
@@ -334,6 +343,7 @@ export function createChatStore(deps: ChatDeps = browser) {
         return false;
       }
       listedAt = Date.now();
+      keep(SHOWN_KEY, '1');
       const conversations: ChatConversation[] = answer.body.conversations || [];
       const threads = { ...state.threads };
       for (const c of conversations) {
@@ -657,9 +667,20 @@ export function createChatStore(deps: ChatDeps = browser) {
     return null;
   }
 
-  async function search(friendId: number, text: string): Promise<{ results: ChatMessage[]; partial: boolean; error?: string }> {
+  async function search(friendId: number, text: string): Promise<SearchAnswer<ChatMessage>> {
     const answer = await ask('chat-search', { conversationId: state.threads[friendId]?.conversationId, text });
     return answer.ok ? { results: answer.body.results || [], partial: answer.body.partial === true } : { results: [], partial: false, error: answer.error };
+  }
+
+  /** In all the conversations. Each result with the player of its conversation. */
+  async function searchAll(text: string): Promise<SearchAnswer<FoundMessage>> {
+    const answer = await ask('chat-search', { text });
+    if (!answer.ok) return { results: [], partial: false, error: answer.error };
+    const players = new Map(state.conversations.map((c) => [c.conversationId, c.player]));
+    return {
+      results: (answer.body.results || []).flatMap((m: any) => (players.has(m.conversationId) ? [{ ...m, player: players.get(m.conversationId)! }] : [])),
+      partial: answer.body.partial === true,
+    };
   }
 
   /** A channel was joined, or lost: then an open conversation is asked for every 10 seconds again. */
@@ -742,11 +763,18 @@ export function createChatStore(deps: ChatDeps = browser) {
       newFrom: null, channel: null,
     };
     set({
-      isOpen: true, openFriendId: id, panel: null,
+      isOpen: true, openFriendId: id, panel: null, target: null,
       threads: { ...state.threads, [id]: { ...thread, status: thread.status === 'error' ? 'loading' : thread.status, newFrom: null } },
     });
     void poll();
   }
+  /** The conversation, on one of its messages. Read first: the message may be newer than what is loaded. */
+  async function openMessage(player: ChatPlayer, seq: number): Promise<void> {
+    openThread(player);
+    await refreshThread(player.id);
+    if (state.isOpen && state.openFriendId === player.id && state.threads[player.id]?.status === 'ready') set({ target: { friendId: player.id, seq } });
+  }
+  const targetReached = () => set({ target: null });
   /** From a notification. The list may not be here yet, nor the player signed in. */
   function openFromLink(friendId: number) {
     wanted = friendId;
@@ -756,8 +784,8 @@ export function createChatStore(deps: ChatDeps = browser) {
   const openList = () => { set({ isOpen: true, openFriendId: null, panel: null }); void refreshList().then(schedule); };
   /** The chat, on one of the screens that take the place of the list. */
   const openScreen = (panel: 'new' | 'requests') => { openList(); set({ panel }); };
-  const closeThread = () => { set({ openFriendId: null, panel: null }); schedule(); };
-  const close = () => { set({ isOpen: false, openFriendId: null, panel: null }); schedule(); };
+  const closeThread = () => { set({ openFriendId: null, panel: null, target: null }); schedule(); };
+  const close = () => { set({ isOpen: false, openFriendId: null, panel: null, target: null }); schedule(); };
 
   /** The signed-in player, or null. Another player starts from nothing. */
   function start(id: string | number | null | undefined) {
@@ -770,7 +798,8 @@ export function createChatStore(deps: ChatDeps = browser) {
     shownOpen = null;
     listing = null;
     refreshing.clear(); pumping.clear(); olderWork.clear(); reported.clear();
-    state = { ...EMPTY, on: state.on, online: deps.isOnline(), outbox: next ? keptOutbox() : {} };
+    const shown = Boolean(next) && deps.hasToken() && kept(SHOWN_KEY) === '1';
+    state = { ...EMPTY, on: state.on || shown, visible: shown, online: deps.isOnline(), outbox: next ? keptOutbox() : {} };
     listeners.forEach((l) => l());
     if (next) void poll();
   }
@@ -778,8 +807,8 @@ export function createChatStore(deps: ChatDeps = browser) {
   return {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    allow, start, poll, changed, setLive, setOnline, openList, openScreen, openThread, openFromLink, openPanel, closeThread, close,
-    send, sendAyah, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
+    allow, start, poll, changed, setLive, setOnline, openList, openScreen, openThread, openMessage, targetReached, openFromLink, openPanel, closeThread, close,
+    send, sendAyah, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, searchAll, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
   };
 }
 

@@ -65,8 +65,8 @@ describe('the new conversation button of the chats', () => {
 
   test('over the conversations, and when there are none', () => {
     const one = { conversationId: 7, player: { id: 2, name: 'سعد' }, unread: 0, lastMessage: { seq: 1, mine: false, body: 'سلام', createdAt: new Date(0).toISOString() } };
-    assert.match(show({ conversations: [one] }), /aria-label="محادثة جديدة"[\s\S]*سعد/);
-    assert.match(show({ conversations: [] }), /aria-label="محادثة جديدة"[\s\S]*لا توجد محادثات بعد/);
+    assert.match(show({ conversations: [one] }), /aria-label="محادثة جديدة أو إضافة صديق"[\s\S]*سعد/);
+    assert.match(show({ conversations: [] }), /aria-label="محادثة جديدة أو إضافة صديق"[\s\S]*لا توجد محادثات بعد/);
     assert.equal(show({ visible: false }), '', 'not while the chat is hidden');
   });
 });
