@@ -1,5 +1,5 @@
 /**
- * Every limit of the groups, in one place. The server gives them to the functions of SQL 43 (p_limits), which
+ * Every limit of the groups, in one place. The server gives them to the functions of SQL 43 and 44 (p_limits), which
  * count under a lock: a limit that is missing or not between 1 and 1000 (100 for maxMembers) stops the action.
  * Not here: how long things are kept. Those are written inside the functions that delete, and in groupSafety.ts.
  */
@@ -29,6 +29,13 @@ export const GROUP_LIMITS = {
   messagesPerMinute: 20,
   messagesPerHour: 300,
   groupMessagesPerMinute: 60,
+
+  /** By one player in all their groups: changes to the group, its settings, its roles and mutes in an hour; new links in a day. */
+  changesPerHour: 60,
+  linksPerDay: 10,
+  /** Looking at a link or asking to join by it, right or wrong: in 10 minutes, and in a day. */
+  linkTries: 10,
+  linkTriesPerDay: 30,
 } as const;
 
 /** The same numbers as the CHECKs of SQL 43. */

@@ -8,8 +8,9 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 /** Rows 1 to 11 of system_settings are taken by other features. */
 export const CHAT_SETTINGS_ROW_ID = 12;
 export const SUPPORT_SETTINGS_ROW_ID = 13;
-/** SQL 43. Row 15 (groupInviteLinks) is for the invitation links: no route reads it yet. */
+/** SQL 43: the groups, and their invitation links. */
 export const GROUPS_SETTINGS_ROW_ID = 14;
+export const GROUP_LINKS_SETTINGS_ROW_ID = 15;
 
 const HIDDEN = { chatVisible: false, supportVisible: false };
 
@@ -29,15 +30,17 @@ export async function readChatSwitches(db: any = supabaseAdmin): Promise<{ chatV
   }
 }
 
-/** The groups: their own switch, and only while the chat itself is shown. Hidden unless both say so. */
-export async function readGroupsVisible(db: any = supabaseAdmin): Promise<boolean> {
+export interface GroupSwitches { groups: boolean; links: boolean }
+/** The groups: their own switch, and only while the chat itself is shown. Their links: a third one, and only with both. Hidden unless all say so. */
+export async function readGroupSwitches(db: any = supabaseAdmin): Promise<GroupSwitches> {
   try {
-    const { data, error } = await db.from('system_settings').select('*').in('id', [CHAT_SETTINGS_ROW_ID, GROUPS_SETTINGS_ROW_ID]);
-    if (error || !Array.isArray(data)) return false;
+    const { data, error } = await db.from('system_settings').select('*').in('id', [CHAT_SETTINGS_ROW_ID, GROUPS_SETTINGS_ROW_ID, GROUP_LINKS_SETTINGS_ROW_ID]);
+    if (error || !Array.isArray(data)) return { groups: false, links: false };
     const settings = (id: number) => data.find((r: any) => Number(r.id) === id)?.version_control;
-    return settings(CHAT_SETTINGS_ROW_ID)?.chatVisible === true && settings(GROUPS_SETTINGS_ROW_ID)?.groupsVisible === true;
+    const groups = settings(CHAT_SETTINGS_ROW_ID)?.chatVisible === true && settings(GROUPS_SETTINGS_ROW_ID)?.groupsVisible === true;
+    return { groups, links: groups && settings(GROUP_LINKS_SETTINGS_ROW_ID)?.groupInviteLinks === true };
   } catch {
-    return false;
+    return { groups: false, links: false };
   }
 }
 

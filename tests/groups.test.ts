@@ -73,7 +73,7 @@ async function run(handler: any, method: string, query: Row, body: any, headers:
   try { await handler({ method, headers, query, body }, res); } finally { Object.assign(console, saved); }
   return { status: res.statusCode, body: res.body, log: lines.join('\n') };
 }
-const READS = ['group-list', 'group-info', 'group-messages', 'group-invites'];
+const READS = ['group-list', 'group-info', 'group-messages', 'group-invites', 'group-banned', 'group-link', 'group-requests'];
 const api = (as: number | null, action: string, input: Row = {}, method?: string) => {
   const get = (method ?? (READS.includes(action) ? 'GET' : 'POST')) === 'GET';
   return run(friends, get ? 'GET' : 'POST', get ? { action, ...Object.fromEntries(Object.entries(input).map(([k, v]) => [k, String(v)])) } : { action },
@@ -107,7 +107,14 @@ const EVERY: Record<string, Row> = {
   'group-send': { groupId: 1, clientId: randomUUID(), body: 'سلام' }, 'group-read': { groupId: 1, seq: 1 }, 'group-leave': { groupId: 1 }, 'group-transfer': { groupId: 1, playerId: 2 },
   'group-delete': { groupId: 1 }, 'group-ban': { groupId: 1, playerId: 2 }, 'group-invite': { groupId: 1, playerId: 2 }, 'group-invite-answer': { inviteId: 1, accept: true },
   'group-add-setting': { whoCanAdd: 'nobody' }, 'group-prefs': { groupId: 1, pinned: true },
+  // Phase 3 (SQL 44)
+  'group-remove': { groupId: 1, playerId: 2 }, 'group-update': { groupId: 1, name: 'اسم' }, 'group-settings': { groupId: 1, write: 'admins' }, 'group-role': { groupId: 1, playerId: 2, role: 'admin' },
+  'group-mute-member': { groupId: 1, playerId: 2, hours: 1 }, 'group-banned': { groupId: 1 }, 'group-unban': { groupId: 1, playerId: 2 }, 'group-link': { groupId: 1 }, 'group-link-new': { groupId: 1 },
+  'group-link-stop': { groupId: 1 }, 'group-link-preview': { token: 'x' }, 'group-join': { token: 'x' }, 'group-requests': { groupId: 1 }, 'group-request-answer': { requestId: 1, accept: true },
 };
+
+const NEEDS_44 = ['group-update', 'group-settings', 'group-role', 'group-mute-member', 'group-unban', 'group-link', 'group-link-new', 'group-link-stop', 'group-link-preview', 'group-join', 'group-requests', 'group-request-answer'];
+const links = (on: any) => db.set('system_settings', { id: 15 }, { version_control: { groupInviteLinks: on } });
 
 describe('hidden', () => {
   test('every route is refused, and nothing of the groups is asked for, unless both switches say true', async () => {
@@ -127,8 +134,8 @@ describe('hidden', () => {
 
   test('before SQL 43: the same quiet refusal, the daily job and the deletion of an account go on', async () => {
     await db.without43();
-    // The switch by hand, without the tables: still quiet
-    for (const [action, input] of Object.entries(EVERY)) {
+    // The switch by hand, without the tables: still quiet. What needs SQL 44 fails alone
+    for (const [action, input] of Object.entries(EVERY).filter(([a]) => !NEEDS_44.includes(a))) {
       const r = await api(1, action, input);
       assert.deepEqual([r.status, r.body.code, r.log], [403, 'GROUPS_HIDDEN', ''], action);
     }
@@ -139,6 +146,7 @@ describe('hidden', () => {
   });
 
   test('no key: stopped, and nothing is saved. No token, or the wrong method: refused', async () => {
+    await links(true);
     for (const [action, input] of Object.entries(EVERY)) {
       const r = await api(null, action, input);
       assert.deepEqual([r.status, r.body.code, r.body.tokenRequired], [401, 'GROUPS_AUTH_REQUIRED', undefined], action);
@@ -389,6 +397,7 @@ describe('roles', () => {
   });
 
   test('every route answers a group of others, a deleted one and one that never was the same way', async () => {
+    await links(true);
     const groupId = await create();
     await join(groupId, 2);
     const deleted = await create(3);
@@ -741,6 +750,361 @@ describe('for the screens (phase 2)', () => {
   });
 });
 
+describe('looking after a group (phase 3, SQL 44)', () => {
+  const events = async (groupId: number) => (await db.all('group_messages')).filter((m) => Number(m.group_id) === groupId && m.kind === 'system').sort((a, b) => Number(a.seq) - Number(b.seq)).map((m) => m.event);
+  const admin = async (groupId: number, playerId: number) => ok(1, 'group-role', { groupId, playerId, role: 'admin' });
+
+  test('the name, the description and the shape: the leader and the admins, checked like a new group', async () => {
+    const groupId = await create();
+    await join(groupId, 2, 3);
+    await admin(groupId, 2);
+    assert.equal(await code(3, 'group-update', { groupId, name: 'اسم العضو' }), 'GROUP_FORBIDDEN');
+    await ok(2, 'group-update', { groupId, name: '  حلقة\n العصر ', color: 4 });
+    await ok(1, 'group-update', { groupId, description: 'وصف جديد' });
+    await ok(1, 'group-update', { groupId, description: 'وصف جديد' }); // nothing new: not told again
+    const g = await theGroup(groupId);
+    assert.deepEqual([g.name, g.description, g.icon, g.color], ['حلقة العصر', 'وصف جديد', 1, 4]);
+    assert.deepEqual((await events(groupId)).slice(-3), ['admin_on', 'renamed', 'edited']);
+    for (const wrong of [{ name: 'أ' }, { name: 'أ'.repeat(41) }, { description: 'أ'.repeat(301) }, { icon: 13 }, { icon: null }, { color: '2' }, { name: 'يا كلب' }]) {
+      assert.equal((await api(1, 'group-update', { groupId, ...wrong })).status, 400, JSON.stringify(wrong));
+    }
+    await ok(1, 'group-settings', { groupId, edit: 'leader' });
+    assert.deepEqual([await code(2, 'group-update', { groupId, icon: 3 }), await code(2, 'group-settings', { groupId, write: 'admins' }), await code(1, 'group-update', { groupId, icon: 3 })], ['GROUP_FORBIDDEN', 'GROUP_FORBIDDEN', 'ok']);
+    assert.deepEqual([(await ok(2, 'group-info', { groupId })).canEdit, (await ok(1, 'group-info', { groupId })).canEdit], [false, true]);
+    await db.set('groups', { id: groupId }, { suspended_at: ago(0) });
+    assert.equal(await code(1, 'group-update', { groupId, name: 'اسم آخر' }), 'GROUP_SUSPENDED');
+  });
+
+  test('the settings: who writes, who adds, the slow mode; two of them for the leader only', async () => {
+    const groupId = await create();
+    await join(groupId, 2, 3);
+    await admin(groupId, 2);
+    await befriend(3, 6);
+    assert.deepEqual((await ok(2, 'group-info', { groupId })).settings, { write: 'all', add: 'admins', slow: 0, edit: 'admins', link: 'admins' });
+    assert.equal((await ok(3, 'group-info', { groupId })).settings, undefined);
+    assert.equal(await code(3, 'group-settings', { groupId, write: 'admins' }), 'GROUP_FORBIDDEN');
+    assert.deepEqual((await ok(2, 'group-settings', { groupId, write: 'admins', add: 'all' })).settings, { write: 'admins', add: 'all', slow: 0, edit: 'admins', link: 'admins' });
+    assert.equal((await say(3, groupId, 'سلام')).body.code, 'GROUP_ADMINS_ONLY');
+    assert.equal(await invite(groupId, 6, 3), 'ok');
+    await ok(2, 'group-settings', { groupId, write: 'all', slow: 60 });
+    assert.deepEqual([(await say(3, groupId, 'أولى')).status, (await say(3, groupId, 'ثانية')).body.code, (await say(2, groupId, 'أ')).status, (await say(2, groupId, 'ب')).status], [200, 'GROUP_SLOW_MODE', 200, 200]);
+    assert.deepEqual((await events(groupId)).slice(-2), ['write_admins', 'write_all'], 'only who writes is told to the group');
+    for (const mine of [{ edit: 'leader' }, { link: 'leader' }, { write: 'all', link: 'admins' }]) assert.equal(await code(2, 'group-settings', { groupId, ...mine }), 'GROUP_FORBIDDEN');
+    for (const wrong of [{}, { write: 'nobody' }, { slow: 5 }, { slow: '10' }, { edit: 'member' }, { constructor: 'x' }]) assert.equal((await api(1, 'group-settings', { groupId, ...wrong })).status, 400);
+    // The database refuses what the server would not send
+    const raw = async (p_patch: any) => (await db.client.rpc('group_settings_set', { p_group: groupId, p_actor: 1, p_patch, p_limits: GROUP_LIMITS })).data.status;
+    assert.deepEqual([await raw({ other: 1 }), await raw({ write: 'x' }), await raw({ slow: 7 }), await raw({})], ['invalid', 'invalid', 'invalid', 'invalid']);
+  });
+
+  test('admins: made and unmade by the leader only, five with the leader, never oneself', async () => {
+    const groupId = await create();
+    await join(groupId, 2, 3, 4);
+    await admin(groupId, 2);
+    for (const [as, playerId, role] of [[2, 3, 'admin'], [2, 2, 'member'], [3, 4, 'admin'], [2, 1, 'member']] as const) {
+      assert.ok(['GROUP_FORBIDDEN', undefined].includes(await code(as, 'group-role', { groupId, playerId, role })), `${as} ${playerId}`);
+    }
+    assert.equal((await api(1, 'group-role', { groupId, playerId: 1, role: 'member' })).status, 400, 'the leader passes the lead on, and is not unmade');
+    assert.equal((await api(1, 'group-role', { groupId, playerId: 2, role: 'leader' })).status, 400);
+    assert.equal(await code(1, 'group-role', { groupId, playerId: 6, role: 'admin' }), 'GROUP_NO_MEMBER');
+    await db.set('players', { id: 3 }, { isBlocked: true });
+    assert.equal((await api(1, 'group-role', { groupId, playerId: 3, role: 'admin' })).body.error, C.GROUP_MSG.cannotAdmin);
+    for (let id = 100; id < 104; id++) { await player(id); await seat(groupId, id); }
+    // Two seats are left and four are asked for at once
+    const answers = await Promise.all([100, 101, 102, 103].map((playerId) => code(1, 'group-role', { groupId, playerId, role: 'admin' })));
+    assert.deepEqual(answers.sort(), ['GROUP_STAFF_FULL', 'ok', 'ok', 'ok']);
+    assert.deepEqual(Object.values(await roles(groupId)).filter((r) => r !== 'member').length, GROUP_LIMITS.maxStaff);
+    await ok(1, 'group-role', { groupId, playerId: 2, role: 'member' });
+    assert.equal((await roles(groupId))[2], 'member');
+    assert.equal((await events(groupId)).at(-1), 'admin_off');
+    assert.equal(await code(2, 'group-update', { groupId, name: 'لم يعد مشرفاً' }), 'GROUP_FORBIDDEN');
+  });
+
+  test('removing: the leader anybody, an admin the members only; nobody the leader or oneself; the channel changes', async () => {
+    const groupId = await create();
+    await join(groupId, 2, 3, 4, 5);
+    await admin(groupId, 2); await admin(groupId, 3);
+    const key = (await theGroup(groupId)).live_key;
+    assert.deepEqual([await code(2, 'group-remove', { groupId, playerId: 1 }), await code(2, 'group-remove', { groupId, playerId: 3 }), await code(4, 'group-remove', { groupId, playerId: 5 }), await code(6, 'group-remove', { groupId, playerId: 5 })],
+      ['GROUP_FORBIDDEN', 'GROUP_FORBIDDEN', 'GROUP_FORBIDDEN', 'GROUP_NOT_FOUND']);
+    for (const as of [1, 2]) assert.equal((await api(as, 'group-remove', { groupId, playerId: as })).status, 400);
+    assert.equal((await theGroup(groupId)).live_key, key, 'a refusal changes nothing');
+    await ok(2, 'group-remove', { groupId, playerId: 4 });
+    const second = (await theGroup(groupId)).live_key;
+    await ok(1, 'group-remove', { groupId, playerId: 3 });
+    assert.equal(new Set([key, second, (await theGroup(groupId)).live_key]).size, 3);
+    assert.deepEqual(await roles(groupId), { 1: 'leader', 2: 'admin', 5: 'member' });
+    assert.equal(await code(4, 'group-messages', { groupId }), 'GROUP_NOT_FOUND');
+    assert.equal(await code(1, 'group-remove', { groupId, playerId: 4 }), 'ok', 'again: nothing new');
+    assert.equal((await events(groupId)).filter((e) => e === 'removed').length, 2);
+    // Removed is not banned: they can be asked again, and are always asked
+    await ok(4, 'group-add-setting', { whoCanAdd: 'friends' });
+    assert.deepEqual((await ok(1, 'group-invite', { groupId, playerId: 4 })).invited, true);
+  });
+
+  test('muting: hours or none, told to nobody but the admins; an admin mutes members only', async () => {
+    const groupId = await create();
+    await join(groupId, 2, 3, 4);
+    await admin(groupId, 2); await admin(groupId, 3);
+    const seq = Number((await theGroup(groupId)).last_seq);
+    assert.deepEqual([await code(2, 'group-mute-member', { groupId, playerId: 3, hours: 1 }), await code(2, 'group-mute-member', { groupId, playerId: 1, hours: 1 }), await code(4, 'group-mute-member', { groupId, playerId: 2, hours: 1 })], ['GROUP_FORBIDDEN', 'GROUP_FORBIDDEN', 'GROUP_FORBIDDEN']);
+    await ok(2, 'group-mute-member', { groupId, playerId: 4, hours: 8 });
+    await ok(1, 'group-mute-member', { groupId, playerId: 3, hours: 1 });
+    assert.deepEqual([(await say(4, groupId, 'سلام')).body.code, (await say(3, groupId, 'سلام')).body.code], ['GROUP_MUTED', 'GROUP_MUTED']);
+    const muted = async (as: number) => (await ok(as, 'group-info', { groupId })).members.filter((m: any) => m.mutedUntil).map((m: any) => m.player.id).sort();
+    assert.deepEqual([await muted(1), await muted(4)], [[3, 4], []]);
+    assert.ok((await ok(4, 'group-info', { groupId })).writeMutedUntil);
+    await ok(2, 'group-mute-member', { groupId, playerId: 4, hours: 0 });
+    assert.equal((await say(4, groupId, 'سلام')).status, 200);
+    assert.equal(Number((await theGroup(groupId)).last_seq), seq + 1, 'no message of the system');
+    for (const hours of [-1, 2, '8', undefined]) assert.equal((await api(1, 'group-mute-member', { groupId, playerId: 4, hours })).status, 400);
+  });
+
+  test('the banned: seen and forgiven by the admins, and then asked again like anybody', async () => {
+    const groupId = await create();
+    await join(groupId, 2, 3);
+    await ok(1, 'group-ban', { groupId, playerId: 2 });
+    assert.deepEqual((await ok(1, 'group-banned', { groupId })).banned.map((p: any) => p.id), [2]);
+    assert.deepEqual([await code(3, 'group-banned', { groupId }), await code(3, 'group-unban', { groupId, playerId: 2 }), await code(1, 'group-unban', { groupId, playerId: 3 })], ['GROUP_FORBIDDEN', 'GROUP_FORBIDDEN', 'GROUP_NO_MEMBER']);
+    assert.equal(await invite(groupId, 2), 'GROUP_NOT_ALLOWED');
+    await ok(1, 'group-unban', { groupId, playerId: 2 });
+    assert.equal(await status(groupId, 2), 'removed');
+    assert.equal(await invite(groupId, 2), 'ok');
+  });
+
+  test('deleting: the leader only; the link and the requests end with it', async () => {
+    await links(true);
+    const groupId = await create();
+    await join(groupId, 2, 3);
+    await admin(groupId, 2);
+    const { token: t } = (await ok(1, 'group-link-new', { groupId })).link;
+    await ok(6, 'group-join', { token: t });
+    assert.deepEqual([await code(2, 'group-delete', { groupId }), await code(3, 'group-delete', { groupId })], ['GROUP_FORBIDDEN', 'GROUP_FORBIDDEN']);
+    const requestId = (await ok(1, 'group-requests', { groupId })).requests[0].requestId;
+    await ok(1, 'group-delete', { groupId });
+    assert.deepEqual([await code(4, 'group-join', { token: t }), await code(1, 'group-request-answer', { requestId, accept: true }), await code(2, 'group-info', { groupId })], ['GROUP_BAD_LINK', 'GROUP_REQUEST_GONE', 'GROUP_NOT_FOUND']);
+  });
+
+  test('60 changes in an hour; before SQL 44 only these routes fail, and quietly for the list', async () => {
+    const groupId = await create();
+    for (let i = 0; i < GROUP_LIMITS.changesPerHour; i++) await db.put('group_events', { kind: 'update', actor_id: 1 });
+    assert.equal(await code(1, 'group-update', { groupId, name: 'اسم جديد' }), 'GROUP_RATE_LIMIT');
+    await links(true);
+    await db.without44();
+    for (const action of NEEDS_44) { const r = await api(1, action, { ...EVERY[action], groupId }); assert.deepEqual([r.status, r.body.code], [503, 'GROUPS_UNAVAILABLE'], action); }
+    assert.equal((await ok(1, 'group-list')).groups.length, 1);
+    assert.equal((await ok(1, 'group-info', { groupId })).requests, 0);
+    assert.deepEqual((await safety.purgeOldGroups(proxyDb)).failed, []);
+  });
+});
+
+describe('the invitation link (phase 3, SQL 44)', () => {
+  beforeEach(async () => { await links(true); });
+  const link = async (groupId: number, more: Row = {}): Promise<string> => (await ok(1, 'group-link-new', { groupId, ...more })).link.token;
+  const ask = (as: number, t: string) => code(as, 'group-join', { token: t });
+  const requests = async (groupId: number, as = 1) => (await ok(as, 'group-requests', { groupId })).requests;
+  const answer = async (groupId: number, playerId: number, accept: boolean, as = 1) => code(as, 'group-request-answer', { requestId: (await requests(groupId)).find((r: any) => r.player.id === playerId)?.requestId ?? 9999, accept });
+
+  test('off: every route of the link is refused, nothing of it is asked for or shown, and the groups go on', async () => {
+    const groupId = await create();
+    const t = await link(groupId);
+    await ask(6, t);
+    for (const value of [false, 'true', null]) {
+      await links(value);
+      asked = [];
+      for (const [action, input] of Object.entries(EVERY).filter(([a]) => /link|join|request/.test(a))) {
+        const r = await api(1, action, { ...input, groupId, token: t });
+        assert.deepEqual([r.status, r.body.code, r.log], [403, 'GROUP_LINKS_OFF', ''], action);
+      }
+      assert.deepEqual([...new Set(asked)], ['system_settings']);
+      const info = await ok(1, 'group-info', { groupId });
+      const { groupsBeside } = await import('../api/_lib/groups.ts');
+      const list: any = await groupsBeside(1, true);
+      assert.deepEqual([info.canLink, info.requests, list.groupLinks, list.groups.groups[0].requests], [undefined, undefined, undefined, undefined]);
+      assert.ok(!asked.includes('group_links') && !asked.includes('group_join_requests'));
+    }
+  });
+
+  test('saved as a hash and a sealed copy; the admins see it again, a member never; nothing of it in a log', async () => {
+    const groupId = await create();
+    await join(groupId, 2, 3);
+    assert.equal((await ok(1, 'group-link', { groupId })).link, null);
+    const t = await link(groupId);
+    assert.match(t, /^[\w-]{32}$/);
+    const [row] = await db.all('group_links');
+    assert.ok(!JSON.stringify(await db.all('group_links')).includes(t));
+    assert.match(row.token_hash, /^[0-9a-f]{64}$/);
+    assert.equal((await ok(1, 'group-link', { groupId })).link.token, t);
+    assert.ok(Math.abs(Date.parse(row.expires_at) - Date.now() - 7 * DAY) < 60_000, 'a week unless told otherwise');
+    for (const action of ['group-link', 'group-link-new', 'group-link-stop', 'group-requests']) assert.equal(await code(3, action, { groupId }), 'GROUP_FORBIDDEN', action);
+    await ok(1, 'group-role', { groupId, playerId: 2, role: 'admin' });
+    assert.equal((await ok(2, 'group-link', { groupId })).link.token, t);
+    await ok(1, 'group-settings', { groupId, link: 'leader' });
+    for (const action of ['group-link', 'group-link-new', 'group-link-stop', 'group-requests']) assert.equal(await code(2, action, { groupId }), 'GROUP_FORBIDDEN', action);
+    assert.equal((await ok(2, 'group-info', { groupId })).canLink, undefined);
+    for (const days of [2, '7', 0]) assert.equal((await api(1, 'group-link-new', { groupId, days })).status, 400);
+    const real = db.client;
+    db.client = { from: real.from, rpc: async (n: string, a: any) => (n === 'group_link_use' ? { data: null, error: { code: '57014' } } : real.rpc(n, a)) };
+    const failed = await api(6, 'group-join', { token: t });
+    assert.deepEqual([failed.status, failed.log.includes(t)], [503, false]);
+  });
+
+  test('it never lets anybody in: a request, and a member only when an admin accepts', async () => {
+    const groupId = await create();
+    await join(groupId, 2, 3);
+    const t = await link(groupId);
+    // 6 is nobody's friend here
+    const look = await ok(6, 'group-link-preview', { token: t });
+    assert.deepEqual(look, { status: 'open', group: { name: 'حلقة الفجر', description: '', icon: 1, color: 1, members: 3 } });
+    assert.equal((await db.all('group_join_requests')).length, 0);
+    assert.equal((await ok(6, 'group-join', { token: t })).status, 'requested');
+    assert.equal((await ok(6, 'group-join', { token: t })).status, 'requested');
+    assert.equal((await db.all('group_join_requests')).length, 1);
+    assert.equal(await code(6, 'group-info', { groupId }), 'GROUP_NOT_FOUND');
+    assert.deepEqual([(await ok(1, 'group-info', { groupId })).requests, (await ok(1, 'group-list')).groups[0].requests, (await ok(3, 'group-list')).groups[0].requests], [1, 1, undefined]);
+    const [r] = await requests(groupId);
+    assert.deepEqual([r.player.id, r.wasRemoved], [6, undefined]);
+    for (const as of [3, 6, 4]) assert.ok(['GROUP_FORBIDDEN', 'GROUP_REQUEST_GONE', 'GROUP_NOT_FOUND'].includes(await code(as, 'group-request-answer', { requestId: r.requestId, accept: true })));
+    assert.equal(await code(4, 'group-request-answer', { requestId: r.requestId, accept: true }), await code(4, 'group-request-answer', { requestId: 9999, accept: true }), 'who is not in the group learns nothing of a request');
+    await ok(1, 'group-request-answer', { requestId: r.requestId, accept: true });
+    await ok(1, 'group-request-answer', { requestId: r.requestId, accept: true });
+    assert.equal((await roles(groupId))[6], 'member');
+    assert.equal((await ok(6, 'group-messages', { groupId })).messages.length, 1, 'from the day they joined');
+    assert.deepEqual(await ok(6, 'group-join', { token: t }), { status: 'member', groupId });
+    assert.equal(await code(1, 'group-request-answer', { requestId: r.requestId, accept: false }), 'GROUP_REQUEST_GONE');
+  });
+
+  test('stopped, renewed, old, wrong: dead at once, and all the same answer', async () => {
+    const groupId = await create();
+    const first = await link(groupId);
+    const second = await link(groupId, { days: 1 });
+    const said = async (t: any) => { const r = await api(6, 'group-link-preview', { token: t }); return [r.status, r.body]; };
+    const wrong = await said('A'.repeat(32));
+    assert.deepEqual(wrong, [410, { code: 'GROUP_BAD_LINK', error: 'الرابط غير صالح' }]);
+    for (const t of [first, 'short', undefined, { a: 1 }]) assert.deepEqual(await said(t), wrong);
+    assert.equal((await said(second))[0], 200);
+    assert.equal((await db.all('group_links')).filter((l) => !l.revoked_at).length, 1);
+    await ok(1, 'group-link-stop', { groupId });
+    await ok(1, 'group-link-stop', { groupId });
+    assert.deepEqual(await said(second), wrong);
+    assert.equal((await ok(1, 'group-link', { groupId })).link, null);
+    assert.ok((await db.all('group_links')).every((l) => l.token_sealed === null), 'the copy goes with it');
+    const third = await link(groupId, { days: null });
+    const live = (await db.all('group_links')).find((l) => !l.revoked_at)!;
+    assert.equal(live.expires_at, null);
+    await db.set('group_links', { id: live.id }, { expires_at: ago(1000) });
+    assert.deepEqual(await said(third), wrong);
+    assert.equal((await ok(1, 'group-link', { groupId })).link, null);
+    // Two renewals at once: one link lives
+    await Promise.all([link(groupId), link(groupId)]);
+    assert.equal((await db.all('group_links')).filter((l) => !l.revoked_at).length, 1);
+  });
+
+  test('banned, blocked by an admin, refused, stopped by the app: "not valid". Removed: a request like any other, and marked', async () => {
+    const groupId = await create();
+    await join(groupId, 2, 3, 4);
+    await ok(1, 'group-role', { groupId, playerId: 2, role: 'admin' });
+    const t = await link(groupId);
+    await ok(1, 'group-remove', { groupId, playerId: 3 });
+    await ok(1, 'group-ban', { groupId, playerId: 4 });
+    assert.equal(await ask(4, t), 'GROUP_BAD_LINK');
+    assert.equal(await ask(3, t), 'ok');
+    assert.equal(await status(groupId, 3), 'removed', 'not back by the link alone');
+    assert.equal((await requests(groupId))[0].wasRemoved, true);
+    await db.put('player_blocks', { blocker_id: 6, blocked_id: 2 });
+    assert.equal(await ask(6, t), 'GROUP_BAD_LINK', 'a block with an admin, either way');
+    // Banned after asking: the request is not shown, and not accepted by who still has its number
+    const { requestId } = (await requests(groupId))[0];
+    await ok(1, 'group-ban', { groupId, playerId: 3 });
+    assert.deepEqual(await requests(groupId), []);
+    assert.equal(await code(1, 'group-request-answer', { requestId, accept: true }), 'GROUP_REQUEST_GONE');
+    assert.equal(await status(groupId, 3), 'banned');
+    assert.equal(await ask(5, t), 'ok');
+    assert.equal(await answer(groupId, 5, false), 'ok');
+    assert.equal(await ask(5, t), 'GROUP_BAD_LINK');
+    await db.set('group_join_requests', { player_id: 5 }, { answered_at: ago(8 * DAY) });
+    assert.equal(await ask(5, t), 'ok', 'once more after a week');
+    await db.set('groups', { id: groupId }, { suspended_at: ago(0) });
+    await db.put('players', { id: 50, name: 'جديد', username: 'p50', uniquePlayerId: 'MT-0050', isBlocked: false, createdAt: ago(DAY) });
+    token[50] = (await S.issuePlayerSession(50)).token;
+    assert.equal(await ask(50, t), 'GROUP_BAD_LINK');
+    assert.equal(await code(1, 'group-link-stop', { groupId }), 'ok', 'a link can always be stopped');
+  });
+
+  test('30 members whatever comes together: 40 requests accepted at once, with an invitation and a direct addition', async () => {
+    const groupId = await create();
+    await ok(1, 'group-invite', { groupId, playerId: 2 });
+    const invited = await inviteOf(2);
+    await ok(3, 'group-add-setting', { whoCanAdd: 'friends' });
+    const l = await link(groupId);
+    for (let id = 100; id < 140; id++) { await player(id); await db.put('group_join_requests', { group_id: groupId, player_id: id, expires_at: ago(-DAY) }); }
+    const waiting = await requests(groupId);
+    assert.equal(waiting.length, 40);
+    const answers = await Promise.all([
+      ...waiting.map((r: any) => code(1, 'group-request-answer', { requestId: r.requestId, accept: true })),
+      code(2, 'group-invite-answer', { inviteId: invited, accept: true }), code(1, 'group-invite', { groupId, playerId: 3 }),
+    ]);
+    assert.equal(answers.filter((a) => a === 'ok').length, 29);
+    assert.deepEqual([...new Set(answers.filter((a) => a !== 'ok'))], ['GROUP_FULL']);
+    assert.equal(Object.keys(await roles(groupId)).length, GROUP_LIMITS.maxMembers);
+    assert.equal(await code(6, 'group-link-preview', { token: l }), 'GROUP_FULL');
+    assert.equal((await requests(groupId)).length > 0, true, 'who did not fit still waits');
+  });
+
+  test('40 invitations at once: 30 go, and no more', async () => {
+    const groupId = await create();
+    for (let id = 100; id < 140; id++) { await player(id); await befriend(1, id); }
+    const answers = await Promise.all(Array.from({ length: 40 }, (_, i) => invite(groupId, 100 + i)));
+    assert.deepEqual([answers.filter((a) => a === 'ok').length, answers.filter((a) => a === 'GROUP_RATE_LIMIT').length], [30, 10]);
+    assert.equal((await db.all('group_invites')).length, GROUP_LIMITS.invitesPerDay);
+  });
+
+  test('two admins answer one request together: one answer counts, one membership', async () => {
+    const groupId = await create();
+    await join(groupId, 2);
+    await ok(1, 'group-role', { groupId, playerId: 2, role: 'admin' });
+    await ask(6, await link(groupId));
+    const { requestId } = (await requests(groupId))[0];
+    const answers = await Promise.all([code(1, 'group-request-answer', { requestId, accept: true }), code(2, 'group-request-answer', { requestId, accept: false })]);
+    assert.deepEqual(answers.sort(), ['GROUP_REQUEST_GONE', 'ok']);
+    const joined = (await db.all('group_messages')).filter((m) => m.event === 'joined' && m.target_id === 6).length;
+    assert.equal(joined, (await roles(groupId))[6] ? 1 : 0);
+  });
+
+  test('10 tries in ten minutes and 30 in a day, right or wrong; 10 new links in a day; 20 groups', async () => {
+    const groupId = await create();
+    const t = await link(groupId);
+    for (let i = 0; i < 9; i++) await code(6, 'group-link-preview', { token: 'B'.repeat(32) });
+    assert.equal(await ask(6, t), 'ok');
+    assert.equal(await code(6, 'group-link-preview', { token: t }), 'GROUP_RATE_LIMIT');
+    await db.set('group_events', { kind: 'link_try' }, { created_at: ago(HOUR) });
+    for (let i = 0; i < 19; i++) await db.put('group_events', { kind: 'link_try', actor_id: 6, created_at: ago(HOUR) });
+    assert.equal(await ask(6, t), 'ok');
+    assert.equal(await ask(6, t), 'GROUP_RATE_LIMIT');
+    for (let i = 1; i < 10; i++) await link(groupId);
+    assert.equal((await api(1, 'group-link-new', { groupId })).body.error, C.GROUP_MSG.linkRate);
+    const last = (await ok(1, 'group-link', { groupId })).link.token;
+    for (let i = 0; i < 20; i++) await db.put('groups', { name: `م ${i}`, icon: 1, color: 1, created_by: 3, client_id: randomUUID() });
+    for (const g of (await db.all('groups')).filter((x) => Number(x.id) !== groupId)) for (const id of [4, 5]) await seat(Number(g.id), id);
+    assert.equal(await ask(4, last), 'GROUP_JOINED_MAX', 'told to them');
+    await db.put('group_join_requests', { group_id: groupId, player_id: 5, expires_at: ago(-DAY) });
+    assert.equal(await answer(groupId, 5, true), 'GROUP_NOT_ALLOWED', 'and hidden from who accepts');
+  });
+
+  test('the daily job: ended requests and links after 30 days, events after 90, nothing newer', async () => {
+    const groupId = await create();
+    for (const [n, expires, revoked] of [[1, ago(31 * DAY), null], [2, ago(29 * DAY), ago(29 * DAY)], [3, null, ago(31 * DAY)]] as const) {
+      await db.put('group_links', { group_id: groupId, token_hash: String(n).repeat(64), token_sealed: revoked ? null : (await import('../api/_lib/chatCrypto.ts')).sealChat('x', 1), expires_at: expires, revoked_at: revoked });
+    }
+    for (const [id, expires] of [[2, 31], [3, 29], [4, -1]] as const) await db.put('group_join_requests', { group_id: groupId, player_id: id, expires_at: ago(expires * DAY) });
+    await db.put('group_events', { kind: 'link_try', actor_id: 6, created_at: ago(91 * DAY) });
+    await db.put('group_events', { kind: 'link_try', actor_id: 5, created_at: ago(89 * DAY) });
+    assert.deepEqual((await safety.purgeOldGroups(proxyDb)).failed, []);
+    assert.deepEqual((await db.all('group_links')).map((l) => l.token_hash[0]), ['2']);
+    assert.deepEqual((await db.all('group_join_requests')).map((r) => r.player_id).sort(), [3, 4]);
+    assert.deepEqual((await db.all('group_events')).filter((e) => e.kind === 'link_try').map((e) => e.actor_id), [5]);
+  });
+});
+
 describe('deleting an account, and the daily job', () => {
   test('the lead passes on, the messages go, the group stays; a group of one is deleted', async () => {
     const [groupId, alone] = [await create(), await create()];
@@ -821,6 +1185,27 @@ describe('deleting an account, and the daily job', () => {
 });
 
 describe('beside the rest', () => {
+  test('SQL 44: server only, a lock before every read, and nothing of 43 or the chat changed', () => {
+    const code44 = read('supabase/hotfix/44-groups-roles.sql').replace(/--.*$/gm, '');
+    const made = [...code44.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\([\s\S]*?\$function\$([\s\S]*?)\$function\$/g)];
+    assert.equal(made.length, 11);
+    const code43 = read('supabase/hotfix/43-groups-core.sql');
+    const back = read('supabase/hotfix/44-rollback.sql').replace(/--.*$/gm, '');
+    for (const [text, name, body] of made) {
+      assert.match(text, /SECURITY INVOKER\s+SET search_path = public, pg_temp/, name);
+      assert.ok(!code43.includes(`FUNCTION public.${name}(`), `${name}: not one of 43`);
+      assert.equal(code44.split(`'${name}'`).length - 1, 4, `${name}: in both fingerprints, the grants and the verification`);
+      assert.ok(back.includes(`DROP FUNCTION IF EXISTS public.${name}(`), name);
+      if (['group_change_check', 'group_link_refuses'].includes(name)) continue;
+      const check = body.search(/group_change_check|group_link_refuses/);
+      assert.ok(body.indexOf('for update') > 0 && body.indexOf('for update') < check, `${name}: the lock, then the role of now`);
+    }
+    for (const [, name] of code44.matchAll(/group_limit\(p_limits, '(\w+)'\)/g)) assert.ok(name in GROUP_LIMITS, name);
+    assert.ok(!/(ALTER|DROP) (TABLE|FUNCTION) (?!public\.group_(links|join_requests))/i.test(code44));
+    assert.ok(!/UPDATE public\.system_settings|INSERT INTO public\.system_settings/.test(code44), 'the switch is left to its owner');
+    assert.ok(!/public\.(chat|support|players)|public\.group(s|_members|_messages|_events|_invites)\b/.test(back));
+  });
+
   test('no action has two owners, and the private chat, the support and the app do not know the groups', async () => {
     const { SUPPORT_ACTIONS } = await import('../api/_lib/support.ts');
     const { CHAT_ACTIONS } = await import('../api/_lib/chat.ts');
@@ -828,7 +1213,7 @@ describe('beside the rest', () => {
     for (const file of ['chat.ts', 'support.ts', 'supportAdmin.ts', 'chatSafety.ts', 'chatCrypto.ts', 'chatContent.ts', 'chatLive.ts']) {
       assert.ok(!/group_(members|messages|send|list)|groups\.js/.test(read(`api/_lib/${file}`)), file);
     }
-    for (const file of readdirSync(new URL('../api/_lib/', import.meta.url)).filter((n) => /^group(s|Common|Messages|Invites|Safety)\.ts$/.test(n))) {
+    for (const file of readdirSync(new URL('../api/_lib/', import.meta.url)).filter((n) => /^group(s|Common|Messages|Invites|Safety|Roles|Links)\.ts$/.test(n))) {
       assert.ok(!/from\('(chat|support)_/.test(read(`api/_lib/${file}`)), file);
     }
   });
@@ -854,7 +1239,8 @@ describe('beside the rest', () => {
       assert.ok(body.indexOf('for update') > 0 && body.indexOf('for update') < body.indexOf('from public.group_members'), name);
     }
     for (const [, name] of code43.matchAll(/group_limit\(p_limits, '(\w+)'\)/g)) assert.ok(name in GROUP_LIMITS, name);
-    for (const name of Object.keys(GROUP_LIMITS)) assert.ok(code43.includes(`group_limit(p_limits, '${name}')`), name);
+    const both = code43 + read('supabase/hotfix/44-groups-roles.sql');
+    for (const name of Object.keys(GROUP_LIMITS)) assert.ok(both.includes(`group_limit(p_limits, '${name}')`), name);
     assert.ok(sql.includes(`char_length(name) BETWEEN ${GROUP_NAME_MIN} AND ${GROUP_NAME_MAX}`));
     assert.ok(sql.includes(`char_length(description) <= ${GROUP_DESCRIPTION_MAX}`));
     assert.ok(sql.includes(`icon BETWEEN 1 AND ${GROUP_ICONS} AND color BETWEEN 1 AND ${GROUP_COLORS}`));

@@ -8,13 +8,14 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 /** The encrypted copy of a message deleted for all: the same 72 hours as the private chat. */
 export const GROUP_DELETED_TEXT_HOURS = 72;
+/** Answered or ended invitations, join requests and links. */
 export const GROUP_INVITE_KEEP_DAYS = 30;
 export const GROUP_EVENT_KEEP_DAYS = 90;
 const BATCH = 1000;
 const GROUPS_BATCH = 50;
 const TIME_MS = 5000;
 
-/** Never throws, and one failed step does not stop the others. Before SQL 43 all of it is passed over in silence. */
+/** Never throws, and one failed step does not stop the others. Before SQL 43 all of it is passed over in silence, and before SQL 44 its three steps. */
 export async function purgeOldGroups(db: any, now = Date.now()): Promise<{ messages: number; groups: number; repaired: number; failed: string[] }> {
   const done = { messages: 0, groups: 0, repaired: 0, failed: [] as string[] };
   const before = (ms: number) => new Date(now - ms).toISOString();
@@ -38,6 +39,10 @@ export async function purgeOldGroups(db: any, now = Date.now()): Promise<{ messa
     ['deleted texts', () => run(db.from('group_deleted_texts').delete().lt('deleted_at', before(GROUP_DELETED_TEXT_HOURS * HOUR)))],
     ['answered invites', () => run(db.from('group_invites').delete().neq('status', 'pending').lt('created_at', before(GROUP_INVITE_KEEP_DAYS * DAY)))],
     ['expired invites', () => run(db.from('group_invites').delete().lt('expires_at', before(GROUP_INVITE_KEEP_DAYS * DAY)))],
+    // SQL 44
+    ['requests', () => run(db.from('group_join_requests').delete().lt('expires_at', before(GROUP_INVITE_KEEP_DAYS * DAY)))],
+    ['stopped links', () => run(db.from('group_links').delete().lt('revoked_at', before(GROUP_INVITE_KEEP_DAYS * DAY)))],
+    ['old links', () => run(db.from('group_links').delete().lt('expires_at', before(GROUP_INVITE_KEEP_DAYS * DAY)))],
     ['events', () => run(db.from('group_events').delete().lt('created_at', before(GROUP_EVENT_KEEP_DAYS * DAY)))],
     // The banned stay
     ['past members', () => run(db.from('group_members').delete().in('status', ['left', 'removed']).lt('ended_at', before(GROUP_EVENT_KEEP_DAYS * DAY)))],

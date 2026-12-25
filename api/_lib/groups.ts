@@ -1,5 +1,5 @@
 /**
- * The groups of the chat, phase 1 (SQL: supabase/hotfix/43-groups-core.sql, design: docs/groups-design.md).
+ * The groups of the chat (SQL: supabase/hotfix/43-groups-core.sql and 44-groups-roles.sql, design: docs/groups-design.md).
  * Served by api/friends.ts (no new top-level function):
  *   GET  group-list                                          my groups: last message, unread, my role
  *   GET  group-info      groupId                             one group: its members and what I may do
@@ -13,6 +13,22 @@
  *   POST group-transfer  { groupId, playerId }               the leader only
  *   POST group-delete    { groupId }                         the leader only: hidden at once, erased after 72 hours
  *   POST group-ban       { groupId, playerId }               the leader, or an admin for a member
+ *   POST group-remove    { groupId, playerId }               the same; they can be invited, or ask, again
+ * Roles and settings (groupRoles.ts, SQL 44):
+ *   POST group-update    { groupId, name?, description?, icon?, color? }
+ *   POST group-settings  { groupId, write?, add?, slow?, edit?, link? }   edit and link: the leader only
+ *   POST group-role      { groupId, playerId, role }         admin or member; the leader only
+ *   POST group-mute-member { groupId, playerId, hours }      0, 1, 8, 24 or 168
+ *   GET  group-banned    groupId                             the leader and the admins
+ *   POST group-unban     { groupId, playerId }
+ * The invitation link (groupLinks.ts, SQL 44), only while row 15 is on too:
+ *   GET  group-link      groupId                             the link of now
+ *   POST group-link-new  { groupId, days? }                  1, 7, 30 or null; the old one dies
+ *   POST group-link-stop { groupId }
+ *   POST group-link-preview { token }                        a POST, so the token is in no address
+ *   POST group-join      { token }                           a request, never a membership
+ *   GET  group-requests  groupId
+ *   POST group-request-answer { requestId, accept }
  *   POST group-invite    { groupId, playerId }               a friend of mine (groupInvites.ts)
  *   POST group-invite-answer { inviteId, accept }
  *   POST group-add-setting   { whoCanAdd }                   ask, friends or nobody
@@ -32,18 +48,25 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 import { extractBearerToken, requirePlayer } from './playerSession.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { chatKeyReady } from './chatCrypto.js';
-import { MUTE_FOR, cleanChatBody } from './chat.js';
-import { chatWordKind } from './chatWords.js';
-import { isNotThereYet, readGroupsVisible } from './chatSwitches.js';
+import { MUTE_FOR } from './chat.js';
+import { isNotThereYet, readGroupSwitches, type GroupSwitches } from './chatSwitches.js';
 import { cleanUuid, must, positive } from './support.js';
-import { GROUP_COLORS, GROUP_DESCRIPTION_MAX, GROUP_ICONS, GROUP_LIMITS, GROUP_NAME_MAX, GROUP_NAME_MIN } from './groupLimits.js';
-import { GROUP_MSG, callGroup, channelOf, people, placeIn, playerId, refuse, signalGroup, type Place } from './groupCommon.js';
+import { GROUP_COLORS, GROUP_ICONS, GROUP_LIMITS } from './groupLimits.js';
+import { GROUP_MSG, callGroup, channelOf, cleanDescription, cleanName, people, placeIn, playerId, refuse, signalGroup, type Place } from './groupCommon.js';
 import { markGroupRead, playersOf, readGroupMessages, readableSince, sendToGroup, shownMessages } from './groupMessages.js';
 import { answerInvite, invitesWaiting, inviteToGroup, myInvites, saveWhoCanAdd } from './groupInvites.js';
+import { bannedFrom, muteMember, saveGroupSettings, setRole, settingsOf, unban, updateGroup } from './groupRoles.js';
+import { answerRequest, mayLink, newLink, readLink, readRequests, requestCounts, stopLink, useLink } from './groupLinks.js';
 
-const READS: ReadonlySet<string> = new Set(['group-list', 'group-info', 'group-messages', 'group-invites']);
+const READS: ReadonlySet<string> = new Set(['group-list', 'group-info', 'group-messages', 'group-invites', 'group-banned', 'group-link', 'group-requests']);
+/** Refused while the links are off. */
+const LINK_ACTIONS: ReadonlySet<string> = new Set([
+  'group-link', 'group-link-new', 'group-link-stop', 'group-link-preview', 'group-join', 'group-requests', 'group-request-answer',
+]);
+/** Need SQL 44: until it has run they fail alone, and the groups go on. */
+const ACTIONS_44: ReadonlySet<string> = new Set([...LINK_ACTIONS, 'group-update', 'group-settings', 'group-role', 'group-mute-member', 'group-unban']);
 export const GROUP_ACTIONS: ReadonlySet<string> = new Set([
-  ...READS, 'group-create', 'group-send', 'group-read', 'group-prefs', 'group-leave', 'group-transfer', 'group-delete', 'group-ban',
+  ...READS, ...ACTIONS_44, 'group-create', 'group-send', 'group-read', 'group-prefs', 'group-leave', 'group-transfer', 'group-delete', 'group-ban', 'group-remove',
   'group-invite', 'group-invite-answer', 'group-add-setting',
 ]);
 
@@ -51,7 +74,9 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
   const isRead = READS.has(action);
   if (req.method !== (isRead ? 'GET' : 'POST')) return res.status(405).json({ error: 'Method not allowed' });
   const hidden = () => res.status(403).json({ code: 'GROUPS_HIDDEN', error: GROUP_MSG.hidden });
-  if (!(await readGroupsVisible())) return hidden();
+  const switches = await readGroupSwitches();
+  if (!switches.groups) return hidden();
+  if (LINK_ACTIONS.has(action) && !switches.links) return res.status(403).json({ code: 'GROUP_LINKS_OFF', error: GROUP_MSG.linksOff });
   // Without a token: a message only (no tokenRequired), so the app does not sign the player out.
   if (!extractBearerToken(req)) return res.status(401).json({ code: 'GROUPS_AUTH_REQUIRED', error: GROUP_MSG.auth });
   const session = await requirePlayer(req, res);
@@ -65,7 +90,7 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
   const input: any = isRead ? req.query : req.body;
   try {
     switch (action) {
-      case 'group-list': return res.status(200).json(await listGroups(me));
+      case 'group-list': return res.status(200).json(await listGroups(me, switches));
       case 'group-create': return await createGroup(me, input, res);
       case 'group-send': return await sendToGroup(me, input, res);
       case 'group-invite': return await inviteToGroup(me, input, res);
@@ -74,17 +99,31 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
       case 'group-add-setting': return await saveWhoCanAdd(me, input, res);
       case 'group-leave': return await endMembership(me, input?.groupId, me, 'left', res);
       case 'group-ban': return await endMembership(me, input?.groupId, playerId(input?.playerId), 'banned', res);
+      case 'group-remove': return await endMembership(me, input?.groupId, playerId(input?.playerId), 'removed', res);
+      case 'group-update': return await updateGroup(me, input, res);
+      case 'group-settings': return await saveGroupSettings(me, input, res);
+      case 'group-role': return await setRole(me, input, res);
+      case 'group-mute-member': return await muteMember(me, input, res);
+      case 'group-unban': return await unban(me, input, res);
+      case 'group-link-new': return await newLink(me, input, res);
+      case 'group-link-stop': return await stopLink(me, input, res);
+      case 'group-link-preview': return await useLink(me, input, false, res);
+      case 'group-join': return await useLink(me, input, true, res);
+      case 'group-request-answer': return await answerRequest(me, input, res);
       case 'group-transfer': return await transferGroup(me, input, res);
       case 'group-delete': return await deleteGroup(me, input, res);
     }
     const place = await placeIn(positive(input?.groupId), me);
     if (!place) return refuse(res, { status: 'not_found' });
-    if (action === 'group-info') return await groupInfo(me, place, res);
+    if (action === 'group-info') return await groupInfo(me, place, switches, res);
+    if (action === 'group-banned') return await bannedFrom(place, res);
+    if (action === 'group-link') return await readLink(place, res);
+    if (action === 'group-requests') return await readRequests(me, place, res);
     if (action === 'group-messages') return await readGroupMessages(me, place, input, res);
     if (action === 'group-prefs') return await savePrefs(me, place, input, res);
     return await markGroupRead(me, place, input.seq, res);
   } catch (e: any) {
-    if (isNotThereYet(e?.message)) return hidden();
+    if (isNotThereYet(e?.message) && !ACTIONS_44.has(action)) return hidden();
     console.error(`[groups] ${action} failed: ${e?.message}`);
     return res.status(503).json({ code: 'GROUPS_UNAVAILABLE', error: GROUP_MSG.failed });
   }
@@ -92,13 +131,14 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
 
 /**
  * What goes with the list of the private chats: nothing while the groups are hidden, so that answer stays as it was.
- * groupsVisible is how the app learns that they are shown, and only then does it ask for them (wanted).
+ * groupsVisible (and groupLinks) is how the app learns that they are shown, and only then does it ask for them (wanted).
  */
 export async function groupsBeside(me: number, wanted: boolean): Promise<Record<string, unknown>> {
   try {
-    if (!(await readGroupsVisible())) return {};
-    if (!wanted) return { groupsVisible: true };
-    return { groupsVisible: true, groups: await listGroups(me) };
+    const switches = await readGroupSwitches();
+    if (!switches.groups) return {};
+    const shown = { groupsVisible: true, ...(switches.links ? { groupLinks: true } : {}) };
+    return wanted ? { ...shown, groups: await listGroups(me, switches) } : shown;
   } catch (e: any) {
     if (isNotThereYet(e?.message)) return {};
     console.error(`[groups] list beside the chats failed: ${e?.message}`);
@@ -128,33 +168,40 @@ async function createGroup(me: number, input: any, res: VercelResponse) {
   const icon = shape(input?.icon, GROUP_ICONS);
   const color = shape(input?.color, GROUP_COLORS);
   if (!clientId || !icon || !color) return bad(GROUP_MSG.badRequest);
-  // On one line, and no invisible characters: they can make one name look like another
-  const name = cleanChatBody(input.name).replace(/\p{Cf}/gu, '').replace(/\s+/g, ' ').trim();
-  if ([...name].length < GROUP_NAME_MIN || [...name].length > GROUP_NAME_MAX) return bad(GROUP_MSG.badName);
-  const description = cleanChatBody(input.description);
-  if ([...description].length > GROUP_DESCRIPTION_MAX) return bad(GROUP_MSG.badDescription);
-  // Refused, not only warned about as in a message: players who are not in the group yet read them
-  if (chatWordKind(name) || chatWordKind(description)) return bad(GROUP_MSG.badWords);
+  const name = cleanName(input.name);
+  if ('error' in name) return bad(name.error);
+  const description = cleanDescription(input.description);
+  if ('error' in description) return bad(description.error);
   const result = await callGroup('group_create', {
-    p_player: me, p_client_id: clientId, p_name: name, p_description: description, p_icon: icon, p_color: color, p_limits: GROUP_LIMITS,
+    p_player: me, p_client_id: clientId, p_name: name.text, p_description: description.text, p_icon: icon, p_color: color, p_limits: GROUP_LIMITS,
   });
   if (result?.status !== 'created' && result?.status !== 'duplicate') return refuse(res, result, { rate_limited: GROUP_MSG.createRate });
   return res.status(200).json({ success: true, groupId: Number(result.group_id) });
 }
 
-async function listGroups(me: number) {
+/** The groups whose join requests this player may answer. */
+async function whereILink(rows: any[]): Promise<number[]> {
+  const staff = rows.filter((r) => r.role !== 'member' && !r.suspended);
+  if (!staff.length) return [];
+  const groups = await must<any[]>(supabaseAdmin.from('groups').select('id, settings').in('id', staff.map((r) => Number(r.group_id))));
+  return staff.filter((r) => mayLink({ mine: r, group: groups.find((g) => Number(g.id) === Number(r.group_id)) ?? {} })).map((r) => Number(r.group_id));
+}
+
+async function listGroups(me: number, { links }: GroupSwitches) {
   const [found, invites] = await Promise.all([
     must<any[]>(supabaseAdmin.rpc('group_list', { p_player: me, p_since: readableSince() })), invitesWaiting(me),
   ]);
   const rows = found || [];
   const withLast = rows.filter((r) => r.seq != null);
   const last = shownMessages(withLast, me);
+  const requests = links ? await requestCounts(await whereILink(rows), me) : {};
   return {
     groups: rows.map((r) => {
       const at = withLast.indexOf(r);
       return {
         groupId: Number(r.group_id), name: r.name, icon: r.icon, color: r.color, role: r.role, members: Number(r.members),
         unread: Number(r.unread) || 0, activeAt: r.active_at, lastMessage: at < 0 ? null : last[at],
+        ...(requests[Number(r.group_id)] ? { requests: requests[Number(r.group_id)] } : {}),
         ...(r.pinned ? { pinned: true } : {}), ...(r.hidden ? { hidden: true } : {}), ...(r.suspended ? { suspended: true } : {}),
         ...(Date.parse(r.muted_until) > Date.now() ? { mutedUntil: r.muted_until } : {}),
       };
@@ -169,7 +216,7 @@ const activeMembers = (groupId: number) => must<any[]>(
 );
 const RANK: Record<string, number> = { leader: 0, admin: 1, member: 2 };
 
-async function groupInfo(me: number, { group }: Place, res: VercelResponse) {
+async function groupInfo(me: number, { group }: Place, { links }: GroupSwitches, res: VercelResponse) {
   const groupId = Number(group.id);
   let members = await activeMembers(groupId);
   if (!members.some((m) => m.role === 'leader')) {
@@ -183,6 +230,7 @@ async function groupInfo(me: number, { group }: Place, res: VercelResponse) {
   const staff = mine.role !== 'member';
   const mutedUntil = Date.parse(mine.write_muted_until) > Date.now() ? mine.write_muted_until : null;
   const running = !group.suspended_at;
+  const canLink = links && mayLink({ group, mine });
   return res.status(200).json({
     groupId, name: group.name, description: group.description, icon: group.icon, color: group.color, createdAt: group.created_at,
     ...(running ? {} : { suspended: true }),
@@ -190,18 +238,25 @@ async function groupInfo(me: number, { group }: Place, res: VercelResponse) {
     // To show or hide the buttons: the database checks again
     canWrite: running && !mutedUntil && (staff || group.settings?.write !== 'admins'),
     canAdd: running && (staff || group.settings?.add === 'all'),
+    canEdit: running && (mine.role === 'leader' || (staff && group.settings?.edit !== 'leader')),
+    ...(canLink ? { canLink: true, requests: (await requestCounts([groupId], me))[groupId] ?? 0 } : {}),
+    ...(staff ? { settings: settingsOf(group.settings) } : {}),
     ...(mutedUntil ? { writeMutedUntil: mutedUntil } : {}),
     maxMembers: GROUP_LIMITS.maxMembers,
     // An account in its three days before deletion is not shown, like in the friends list
     members: members.filter((m) => players[Number(m.player_id)] && !leaving.has(Number(m.player_id)))
       .sort((a, b) => RANK[a.role] - RANK[b.role])
-      .map((m) => ({ player: players[Number(m.player_id)], role: m.role, joinedAt: m.joined_at })),
+      .map((m) => ({
+        player: players[Number(m.player_id)], role: m.role, joinedAt: m.joined_at,
+        // The group is not told who is muted
+        ...(staff && Date.parse(m.write_muted_until) > Date.now() ? { mutedUntil: m.write_muted_until } : {}),
+      })),
   });
 }
 
-async function endMembership(me: number, group: unknown, target: number | null, how: 'left' | 'banned', res: VercelResponse) {
+async function endMembership(me: number, group: unknown, target: number | null, how: 'left' | 'removed' | 'banned', res: VercelResponse) {
   const groupId = positive(group);
-  if (!groupId || !target || (how === 'banned' && target === me)) return res.status(400).json({ error: GROUP_MSG.badRequest });
+  if (!groupId || !target || (how !== 'left' && target === me)) return res.status(400).json({ error: GROUP_MSG.badRequest });
   // Who leaves knows the name of the channel, so the group gets another: the rest hear it on the old one
   const before = await channelOf(groupId);
   const result = await callGroup('group_end_membership', { p_group: groupId, p_actor: me, p_target: target, p_how: how });

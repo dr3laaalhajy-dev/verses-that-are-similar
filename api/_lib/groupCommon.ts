@@ -2,7 +2,9 @@
 import type { VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { attachAvatarIds } from './playerAvatar.js';
+import { cleanChatBody } from './chat.js';
 import { quietly, sendChanged } from './chatLive.js';
+import { chatWordKind } from './chatWords.js';
 import { must, positive } from './support.js';
 import { GROUP_DESCRIPTION_MAX, GROUP_LIMITS, GROUP_NAME_MAX, GROUP_NAME_MIN } from './groupLimits.js';
 
@@ -37,9 +39,16 @@ export const GROUP_MSG = {
   muted: 'كتمك أحد المشرفين، ولا يمكنك الكتابة الآن',
   adminsOnly: 'المشرفون فقط يكتبون في هذه المجموعة',
   slowMode: 'الوضع البطيء مفعّل، انتظر قليلاً قبل رسالتك التالية',
+  staffFull: `المشرفون ${GROUP_LIMITS.maxStaff} على الأكثر مع القائد`,
+  cannotAdmin: 'لا يمكن تعيين هذا اللاعب مشرفاً',
+  linksOff: 'روابط الدعوة غير متاحة حالياً',
+  linkRate: 'غيّرت الرابط كثيراً اليوم، حاول غداً',
+  /** The same for a wrong link, a stopped one, a ban, a block and an earlier refusal. */
+  badLink: 'الرابط غير صالح',
+  requestGone: 'هذا الطلب لم يعد قائماً',
 } as const;
 
-/** What the functions of SQL 43 answer, and what the player is told. */
+/** What the functions of SQL 43 and 44 answer, and what the player is told. */
 const REFUSALS: Record<string, [status: number, code: string, message: string]> = {
   invalid: [400, 'GROUP_BAD_REQUEST', GROUP_MSG.badRequest],
   not_found: [404, 'GROUP_NOT_FOUND', GROUP_MSG.notFound],
@@ -58,6 +67,9 @@ const REFUSALS: Record<string, [status: number, code: string, message: string]> 
   muted: [403, 'GROUP_MUTED', GROUP_MSG.muted],
   admins_only: [403, 'GROUP_ADMINS_ONLY', GROUP_MSG.adminsOnly],
   slow_mode: [429, 'GROUP_SLOW_MODE', GROUP_MSG.slowMode],
+  staff_full: [409, 'GROUP_STAFF_FULL', GROUP_MSG.staffFull],
+  bad_link: [410, 'GROUP_BAD_LINK', GROUP_MSG.badLink],
+  request_gone: [410, 'GROUP_REQUEST_GONE', GROUP_MSG.requestGone],
 };
 /** An answer that is not listed is a failure, never a success. `own`: another text for one of them. */
 export function refuse(res: VercelResponse, result: any, own: Record<string, string> = {}) {
@@ -68,6 +80,19 @@ export function refuse(res: VercelResponse, result: any, own: Record<string, str
 }
 
 export const callGroup = (name: string, args: Record<string, unknown>): Promise<any> => must<any>(supabaseAdmin.rpc(name, args));
+
+type Cleaned = { text: string } | { error: string };
+/** Refused for a word, not only warned about as in a message: players who are not in the group yet read them. */
+const checked = (text: string): Cleaned => (chatWordKind(text) ? { error: GROUP_MSG.badWords } : { text });
+/** On one line, and no invisible characters: they can make one name look like another. */
+export function cleanName(value: unknown): Cleaned {
+  const name = cleanChatBody(value).replace(/\p{Cf}/gu, '').replace(/\s+/g, ' ').trim();
+  return [...name].length < GROUP_NAME_MIN || [...name].length > GROUP_NAME_MAX ? { error: GROUP_MSG.badName } : checked(name);
+}
+export function cleanDescription(value: unknown): Cleaned {
+  const description = cleanChatBody(value);
+  return [...description].length > GROUP_DESCRIPTION_MAX ? { error: GROUP_MSG.badDescription } : checked(description);
+}
 
 const MAX_PLAYER_ID = 2 ** 31 - 1;
 export function playerId(value: unknown): number | null {

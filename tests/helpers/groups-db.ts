@@ -1,5 +1,6 @@
 /**
- * A database in memory for tests/groups.test.ts. Its group_* functions follow supabase/hotfix/43-groups-core.sql
+ * A database in memory for tests/groups.test.ts. Its group_* functions follow
+ * supabase/hotfix/43-groups-core.sql and 44-groups-roles.sql
  * in plain JavaScript. The same tests can run against a real Postgres that holds the SQL files: GROUPS_TEST_DB is
  * the path of a module whose openGroupsDb() gives another GroupsDb. Nothing in the project needs it.
  */
@@ -9,8 +10,10 @@ export interface GroupsDb {
   all(table: string): Promise<Row[]>;
   put(table: string, row: Row): Promise<void>;
   set(table: string, match: Row, patch: Row): Promise<void>;
-  /** 43 has not run: its tables and functions are not there. */
+  /** 43 has not run (nor 44): its tables and functions are not there. */
   without43(): Promise<void>;
+  /** 43 has run, 44 has not. */
+  without44(): Promise<void>;
 }
 
 const MIN = 60_000;
@@ -19,6 +22,7 @@ const DAY = 24 * HOUR;
 const at = (ms = 0) => new Date(Date.now() - ms).toISOString();
 const SEALED = /^v[0-9]{1,3}:[A-Za-z0-9_-]{16}:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]+$/;
 const TABLES = ['groups', 'group_members', 'group_messages', 'group_deleted_texts', 'group_invites', 'group_player_settings', 'group_events'];
+const TABLES_44 = ['group_links', 'group_join_requests'];
 const DEFAULTS: Record<string, () => Row> = {
   groups: () => ({ description: '', last_seq: 0, last_message_at: at(), live_key: key(), settings: {}, suspended_at: null, deleted_at: null, created_at: at() }),
   group_members: () => ({
@@ -29,9 +33,12 @@ const DEFAULTS: Record<string, () => Row> = {
     kind: 'text', sender_id: null, client_id: null, body: null, event: null, actor_id: null, target_id: null, reply_seq: null, deleted_at: null, created_at: at(),
   }),
   group_invites: () => ({ status: 'pending', created_at: at(), answered_at: null }),
+  group_links: () => ({ token_sealed: null, created_at: at(), expires_at: null, revoked_at: null }),
+  group_join_requests: () => ({ status: 'pending', created_at: at(), answered_at: null, answered_by: null }),
   group_events: () => ({ group_id: null, actor_id: null, target_id: null, created_at: at() }),
   group_deleted_texts: () => ({ deleted_at: at() }),
 };
+const IN_44 = new Set(['group_update', 'group_settings_set', 'group_set_role', 'group_member_mute', 'group_unban', 'group_link_set', 'group_link_stop', 'group_link_use', 'group_request_answer']);
 let keys = 0;
 const key = () => (keys += 1).toString(16).padStart(64, '0');
 
@@ -61,7 +68,7 @@ class Query {
   order(c: string, o?: any) { this.sort = [c, o?.ascending === false ? -1 : 1]; return this; }
   limit(n: number) { this.max = n; return this; }
   private run(): { data: any; error: any } {
-    if (this.db.missing && TABLES.includes(this.table)) return { data: null, error: { code: 'PGRST205' } };
+    if ((this.db.missing && TABLES.includes(this.table)) || (this.db.missing44 && TABLES_44.includes(this.table))) return { data: null, error: { code: 'PGRST205' } };
     const rows = this.db.rows(this.table);
     if (this.op === 'upsert') {
       const same = rows.find((r) => String(r[this.conflict]) === String(this.payload[this.conflict]));
@@ -82,17 +89,18 @@ class Query {
 export class FakeGroupsDb implements GroupsDb {
   tables: Record<string, Row[]> = {};
   missing = false;
+  missing44 = false;
   private ids = 0;
   client = {
     from: (t: string) => new Query(this, t),
     rpc: async (name: string, args: any) => {
-      if (this.missing || typeof (this as any)[name] !== 'function') return { data: null, error: { code: 'PGRST202' } };
+      if (this.missing || (this.missing44 && IN_44.has(name)) || typeof (this as any)[name] !== 'function') return { data: null, error: { code: 'PGRST202' } };
       return { data: structuredClone((this as any)[name](args) ?? null), error: null };
     },
   };
   rows(t: string) { return (this.tables[t] ??= []); }
   add(t: string, row: Row): Row {
-    const made = { ...(['groups', 'group_invites', 'group_events'].includes(t) || row.id === undefined ? { id: (this.ids += 1) } : {}), ...DEFAULTS[t]?.(), ...row };
+    const made = { ...(['groups', 'group_invites', 'group_events', ...TABLES_44].includes(t) || row.id === undefined ? { id: (this.ids += 1) } : {}), ...DEFAULTS[t]?.(), ...row };
     this.rows(t).push(made);
     return made;
   }
@@ -101,9 +109,9 @@ export class FakeGroupsDb implements GroupsDb {
     this.tables[t] = this.rows(t).filter((r) => r !== row);
     const cascade = (table: string, column: string, id: any) => this.rows(table).filter((r) => r[column] === id).forEach((r) => this.remove(table, r));
     const forget = (table: string, column: string, id: any) => this.rows(table).forEach((r) => { if (r[column] === id) r[column] = null; });
-    if (t === 'groups') { for (const x of ['group_members', 'group_messages', 'group_deleted_texts', 'group_invites']) cascade(x, 'group_id', row.id); forget('group_events', 'group_id', row.id); }
+    if (t === 'groups') { for (const x of ['group_members', 'group_messages', 'group_deleted_texts', 'group_invites', ...TABLES_44]) cascade(x, 'group_id', row.id); forget('group_events', 'group_id', row.id); }
     if (t === 'players') {
-      for (const x of ['group_members', 'group_invites', 'group_player_settings']) cascade(x, 'player_id', row.id);
+      for (const x of ['group_members', 'group_invites', 'group_player_settings', 'group_join_requests']) cascade(x, 'player_id', row.id);
       cascade('group_messages', 'sender_id', row.id); cascade('group_invites', 'inviter_id', row.id); forget('groups', 'created_by', row.id);
       for (const x of ['group_messages', 'group_events']) { forget(x, 'actor_id', row.id); forget(x, 'target_id', row.id); }
     }
@@ -113,7 +121,8 @@ export class FakeGroupsDb implements GroupsDb {
   async set(t: string, match: Row, patch: Row) {
     this.rows(t).filter((r) => Object.entries(match).every(([k, v]) => String(r[k]) === String(v))).forEach((r) => Object.assign(r, patch));
   }
-  async without43() { this.missing = true; }
+  async without43() { this.missing = true; this.missing44 = true; }
+  async without44() { this.missing44 = true; }
 
   // --- 43 ---------------------------------------------------------------------
   private alive(id: number) { return this.rows('groups').find((g) => g.id === id && !g.deleted_at); }
@@ -326,5 +335,135 @@ export class FakeGroupsDb implements GroupsDb {
     const mine = this.rows('group_members').filter((m) => m.player_id === p_player && m.status === 'active' && this.alive(m.group_id));
     mine.forEach((m) => this.group_end_membership({ p_group: m.group_id, p_actor: p_player, p_target: p_player, p_how: 'left' }));
     return mine.length;
+  }
+
+  // --- 44 ---------------------------------------------------------------------
+  private may(group: number, actor: number, what: string): string {
+    const g = this.alive(group);
+    const a = g && this.member(group, actor);
+    if (!a) return 'not_found';
+    if (a.role === 'member' || (a.role === 'admin' && (what === 'lead' || (['edit', 'link'].includes(what) && g.settings[what] === 'leader')))) return 'forbidden';
+    return g.suspended_at ? 'suspended' : 'ok';
+  }
+  private did(actor: number, kinds: string[], ms: number) { return this.rows('group_events').filter((e) => e.actor_id === actor && kinds.includes(e.kind) && e.created_at > at(ms)).length; }
+  private busy(actor: number, l: any) { return this.did(actor, ['update', 'settings', 'role', 'mute'], HOUR) >= l.changesPerHour; }
+  private refuses(group: number, player: number) {
+    return !this.ok(player) || this.member(group, player, false)?.status === 'banned' || this.active(group).some((m) => m.role !== 'member' && this.blocked(m.player_id, player));
+  }
+  group_update({ p_group, p_actor, p_name, p_description, p_icon, p_color, p_limits: l }: any) {
+    const check = this.may(p_group, p_actor, 'edit');
+    if (check !== 'ok') return { status: check };
+    const g = this.alive(p_group)!;
+    const next = { name: p_name ?? g.name, description: p_description ?? g.description, icon: p_icon ?? g.icon, color: p_color ?? g.color };
+    const renamed = next.name !== g.name;
+    if (Object.entries(next).every(([k, v]) => g[k] === v)) return { status: 'ok' };
+    if (this.busy(p_actor, l)) return { status: 'rate_limited' };
+    Object.assign(g, next);
+    this.note(p_group, renamed ? 'renamed' : 'edited', p_actor, null);
+    this.log(p_group, 'update', p_actor);
+    return { status: 'ok' };
+  }
+  group_settings_set({ p_group, p_actor, p_patch, p_limits: l }: any) {
+    const good: Record<string, any[]> = { write: ['all', 'admins'], add: ['all', 'admins'], edit: ['admins', 'leader'], link: ['admins', 'leader'], slow: [0, 10, 30, 60] };
+    if (!Object.keys(p_patch).length || Object.entries(p_patch).some(([k, v]) => !good[k]?.includes(v))) return { status: 'invalid' };
+    const check = this.may(p_group, p_actor, 'edit' in p_patch || 'link' in p_patch ? 'lead' : 'edit');
+    if (check !== 'ok') return { status: check };
+    const g = this.alive(p_group)!;
+    const settings = { ...g.settings, ...p_patch };
+    if (Object.keys(p_patch).every((k) => g.settings[k] === p_patch[k])) return { status: 'ok', settings };
+    if (this.busy(p_actor, l)) return { status: 'rate_limited' };
+    const before = g.settings.write ?? 'all';
+    g.settings = settings;
+    if ((settings.write ?? 'all') !== before) this.note(p_group, settings.write === 'admins' ? 'write_admins' : 'write_all', p_actor, null);
+    this.log(p_group, 'settings', p_actor);
+    return { status: 'ok', settings };
+  }
+  group_set_role({ p_group, p_actor, p_target, p_role, p_limits: l }: any) {
+    const check = this.may(p_group, p_actor, 'lead');
+    if (check !== 'ok') return { status: check };
+    const t = this.member(p_group, p_target);
+    if (!t) return { status: 'no_member' };
+    if (t.role === p_role) return { status: 'ok' };
+    if (p_role === 'admin' && !this.ok(p_target)) return { status: 'not_allowed' };
+    if (p_role === 'admin' && this.active(p_group).filter((m) => m.role !== 'member').length >= l.maxStaff) return { status: 'staff_full' };
+    if (this.busy(p_actor, l)) return { status: 'rate_limited' };
+    Object.assign(t, { role: p_role, role_since: at() });
+    this.note(p_group, p_role === 'admin' ? 'admin_on' : 'admin_off', p_actor, p_target);
+    this.log(p_group, 'role', p_actor, p_target);
+    return { status: 'ok' };
+  }
+  group_member_mute({ p_group, p_actor, p_target, p_hours, p_limits: l }: any) {
+    const check = this.may(p_group, p_actor, 'staff');
+    if (check !== 'ok') return { status: check };
+    const t = this.member(p_group, p_target);
+    if (!t) return { status: 'no_member' };
+    if (this.member(p_group, p_actor)!.role !== 'leader' && t.role !== 'member') return { status: 'forbidden' };
+    if (this.busy(p_actor, l)) return { status: 'rate_limited' };
+    t.write_muted_until = p_hours ? at(-p_hours * HOUR) : null;
+    this.log(p_group, 'mute', p_actor, p_target);
+    return { status: 'ok', until: t.write_muted_until };
+  }
+  group_unban({ p_group, p_actor, p_target }: any) {
+    const check = this.may(p_group, p_actor, 'staff');
+    if (check !== 'ok') return { status: check };
+    const t = this.member(p_group, p_target, false);
+    if (t?.status !== 'banned') return { status: 'no_member' };
+    t.status = 'removed';
+    this.log(p_group, 'unban', p_actor, p_target);
+    return { status: 'ok' };
+  }
+  private endLinks(group: number) { const live = this.rows('group_links').filter((l) => l.group_id === group && !l.revoked_at); live.forEach((l) => Object.assign(l, { revoked_at: at(), token_sealed: null })); return live.length; }
+  group_link_set({ p_group, p_actor, p_hash, p_sealed, p_days, p_limits: l }: any) {
+    const check = this.may(p_group, p_actor, 'link');
+    if (check !== 'ok') return { status: check };
+    if (this.did(p_actor, ['link_new'], DAY) >= l.linksPerDay) return { status: 'rate_limited' };
+    this.endLinks(p_group);
+    const made = this.add('group_links', { group_id: p_group, token_hash: p_hash, token_sealed: p_sealed, created_by: p_actor, expires_at: p_days ? at(-p_days * DAY) : null });
+    this.log(p_group, 'link_new', p_actor);
+    return { status: 'ok', expires_at: made.expires_at };
+  }
+  group_link_stop({ p_group, p_actor }: any) {
+    const check = this.may(p_group, p_actor, 'link');
+    if (check !== 'ok' && check !== 'suspended') return { status: check };
+    if (this.endLinks(p_group)) this.log(p_group, 'link_stop', p_actor);
+    return { status: 'ok' };
+  }
+  group_link_use({ p_player, p_hash, p_join, p_limits: l }: any) {
+    if (this.did(p_player, ['link_try'], 10 * MIN) >= l.linkTries || this.did(p_player, ['link_try'], DAY) >= l.linkTriesPerDay) return { status: 'rate_limited' };
+    const link = this.rows('group_links').find((x) => x.token_hash === p_hash);
+    this.add('group_events', { group_id: link?.group_id ?? null, kind: 'link_try', actor_id: p_player });
+    const g = link && this.alive(link.group_id);
+    if (!g || g.suspended_at || link.revoked_at || (link.expires_at && link.expires_at <= at()) || this.refuses(g.id, p_player)) return { status: 'bad_link' };
+    if (this.member(g.id, p_player)) return { status: 'already_member', group_id: g.id };
+    const mine = this.rows('group_join_requests').filter((r) => r.player_id === p_player);
+    const no = mine.filter((r) => r.group_id === g.id && r.status === 'declined');
+    if (no.length >= l.declinesMax || no.some((r) => r.answered_at > at(l.declineWaitDays * DAY))) return { status: 'bad_link' };
+    const members = this.active(g.id).length;
+    const group = { name: g.name, description: g.description, icon: g.icon, color: g.color, members };
+    const live = mine.filter((r) => r.status === 'pending' && r.expires_at > at());
+    if (live.some((r) => r.group_id === g.id)) return { status: 'requested', group };
+    if (members >= l.maxMembers) return { status: 'full' };
+    if (!p_join) return { status: 'ok', group };
+    if (this.count(p_player, false) >= l.maxJoined) return { status: 'too_many_groups' };
+    if (live.length >= l.pendingInvites) return { status: 'rate_limited' };
+    mine.filter((r) => r.group_id === g.id && r.status === 'pending').forEach((r) => Object.assign(r, { status: 'canceled', answered_at: at() }));
+    this.add('group_join_requests', { group_id: g.id, player_id: p_player, link_id: link.id, expires_at: at(-l.inviteDays * DAY) });
+    this.log(g.id, 'requested', p_player);
+    return { status: 'requested', group };
+  }
+  group_request_answer({ p_request, p_actor, p_accept, p_limits }: any) {
+    const r = this.rows('group_join_requests').find((x) => x.id === p_request);
+    if (!r) return { status: 'not_found' };
+    const check = this.may(r.group_id, p_actor, 'link');
+    if (check !== 'ok') return { status: check };
+    const same = r.status === (p_accept ? 'accepted' : 'declined');
+    if (r.expires_at <= at() || (r.status !== 'pending' && !same)) return { status: 'request_gone' };
+    if (same) return { status: p_accept ? 'joined' : 'declined', group_id: r.group_id, again: true };
+    const done = (status: string) => Object.assign(r, { status, answered_at: at(), answered_by: p_actor });
+    if (!p_accept) { done('declined'); this.log(r.group_id, 'request_declined', p_actor, r.player_id); return { status: 'declined', group_id: r.group_id }; }
+    if (this.refuses(r.group_id, r.player_id)) { done('canceled'); return { status: 'request_gone' }; }
+    const result = this.join(r.group_id, r.player_id, p_actor, 'request', p_limits);
+    if (result === 'joined' || result === 'already_member') { done('accepted'); return { status: 'joined', group_id: r.group_id }; }
+    return { status: result === 'too_many_groups' ? 'not_allowed' : result };
   }
 }
