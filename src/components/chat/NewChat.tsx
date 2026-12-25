@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Loader2, MessageCircle, Search, UserPlus, Users, X } from 'lucide-react';
+import { ArrowRight, Loader2, MessageSquarePlus, Plus, Search, UserPlus, Users, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { chatStore, useChat } from '../../lib/chatStore';
 import { useGroups } from '../../lib/groupStore';
@@ -9,19 +9,13 @@ import { PlayerAvatar } from '../common/PlayerAvatar';
 import { useFriends } from '../friends/useFriends';
 import { EmptyChat, RetryButton } from './ChatList';
 
-/** A friend, and a message with three dots: a new conversation. */
-export const NewChatIcon: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }) => (
-  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
-    <g className="fill-[#065f46] dark:fill-[#6ee7b7]">
-      <circle cx="8" cy="8" r="4" />
-      <path d="M1 20a7 6.5 0 0 1 11-5.2V20z" />
-    </g>
-    <path className="fill-[#118a67] dark:fill-[#3fc79c]" d="M15 12h6a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2.500L15.500 22.500V20H15a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z" />
-    {[16, 18, 20].map((x) => <circle key={x} cx={x} cy="16" r="0.9" className="fill-white dark:fill-obsidian-900" />)}
-  </svg>
+/** A choice of the floating button: its name in one piece with its circle, which stands over the middle of the button. */
+const Choice: React.FC<{ icon: React.ReactNode; onClick: () => void; children: React.ReactNode }> = ({ icon, onClick, children }) => (
+  <button type="button" onClick={onClick} className="ml-1.5 h-11 pr-4 rounded-full bg-[#d1fae5] hover:brightness-95 dark:bg-[#0f3d33] text-[#065f46] dark:text-[#6ee7b7] text-sm font-bold shadow-lg inline-flex items-center gap-2.5 transition active:scale-95 cursor-pointer">
+    <span>{children}</span>
+    <span className="w-11 h-11 shrink-0 rounded-full bg-[#064e3b] dark:bg-holyEmerald-600 text-white flex items-center justify-center">{icon}</span>
+  </button>
 );
-
-const CHOICE = 'h-12 px-4 rounded-[14px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-sm font-bold shadow-lg inline-flex items-center gap-2.5 transition active:scale-95 cursor-pointer';
 
 /** Floats over the chats, and opens to its uses by name. A new group begins inside the new conversation, and a link opens its group by itself. */
 export const NewChatButton: React.FC = () => {
@@ -38,8 +32,8 @@ export const NewChatButton: React.FC = () => {
       <div className="absolute z-10 left-4 bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] flex flex-col items-end gap-3">
         {open && (
           <div id="new-chat-choices" className="flex flex-col items-end gap-2.5">
-            <button type="button" className={CHOICE} onClick={() => chatStore.openPanel('add')}><UserPlus className="w-5 h-5" aria-hidden="true" />إضافة صديق</button>
-            <button type="button" className={CHOICE} onClick={() => chatStore.openPanel('new')}><MessageCircle className="w-5 h-5" aria-hidden="true" />محادثة جديدة</button>
+            <Choice icon={<UserPlus className="w-5 h-5" aria-hidden="true" />} onClick={() => chatStore.openPanel('add')}>إضافة صديق</Choice>
+            <Choice icon={<MessageSquarePlus className="w-5 h-5" aria-hidden="true" />} onClick={() => chatStore.openPanel('new')}>محادثة جديدة</Choice>
           </div>
         )}
         <button
@@ -49,9 +43,9 @@ export const NewChatButton: React.FC = () => {
           aria-controls="new-chat-choices"
           aria-label="محادثة جديدة أو إضافة صديق"
           title="محادثة جديدة أو إضافة صديق"
-          className="w-14 h-14 rounded-2xl bg-[#d1fae5] hover:brightness-95 dark:bg-[#0f3d33] text-[#065f46] dark:text-[#6ee7b7] shadow-[0_2px_6px_rgba(0,0,0,0.12),0_8px_20px_-4px_rgba(0,0,0,0.3)] flex items-center justify-center transition active:scale-95 cursor-pointer"
+          className="w-14 h-14 rounded-full bg-holyEmerald-600 hover:brightness-95 text-white shadow-[0_2px_6px_rgba(0,0,0,0.12),0_8px_20px_-4px_rgba(0,0,0,0.3)] flex items-center justify-center transition active:scale-95 cursor-pointer"
         >
-          {open ? <X className="w-6 h-6" aria-hidden="true" /> : <NewChatIcon className="w-8 h-8" />}
+          {open ? <X className="w-7 h-7" aria-hidden="true" /> : <Plus className="w-7 h-7" aria-hidden="true" />}
         </button>
       </div>
     </>
