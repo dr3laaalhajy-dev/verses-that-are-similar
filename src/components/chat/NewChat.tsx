@@ -9,15 +9,15 @@ import { PlayerAvatar } from '../common/PlayerAvatar';
 import { useFriends } from '../friends/useFriends';
 import { EmptyChat, RetryButton } from './ChatList';
 
-/** A friend, and a message with three dots: a new conversation. Drawn for the green of the floating button. */
+/** A friend, and before them a message with a plus: a new conversation. Its outline is the green of the floating button. */
 const NewChatIcon: React.FC<{ className?: string }> = ({ className }) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
-    <g className="fill-white">
-      <circle cx="8" cy="8" r="4" />
-      <path d="M1 20a7 6.5 0 0 1 11-5.2V20z" />
+    <g className="fill-white" transform="translate(1.5 2) scale(0.95)">
+      <circle cx="7" cy="4.2" r="4.2" />
+      <path d="M0 18.5v-1.5a7 7 0 0 1 14 0v1.5a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1z" />
     </g>
-    <path className="fill-[#d1fae5]" d="M15 12h6a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2.500L15.500 22.500V20H15a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z" />
-    {[16, 18, 20].map((x) => <circle key={x} cx={x} cy="16" r="0.9" className="fill-[#064e3b]" />)}
+    <path className="fill-[#d1fae5] stroke-holyEmerald-600" strokeWidth="1.3" d="M12.5 11h8a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1-2.5 2.5H17l-3.5 2.8V20h-1a2.5 2.5 0 0 1-2.5-2.5v-4a2.5 2.5 0 0 1 2.5-2.5z" />
+    <path className="fill-none stroke-[#064e3b]" strokeWidth="1.6" strokeLinecap="round" d="M16.5 13.2v4.6M14.2 15.5h4.6" />
   </svg>
 );
 
