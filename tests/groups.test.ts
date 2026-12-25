@@ -346,13 +346,15 @@ describe('joining', () => {
     assert.equal(await accept(2), 'ok');
   });
 
-  test('inviting has no daily limit: not in all, not to one player, not after refusals; 10 waiting for a player is still the most', async () => {
+  test('the limits of inviting: 30 in a day, twice the same player, 10 waiting, 5 refusers', async () => {
     const groupId = await create();
     const log = (target_id: number, n: number) => Promise.all(Array.from({ length: n }, () => db.put('group_events', { group_id: groupId, kind: 'invited', actor_id: 1, target_id })));
-    await log(2, 5);
-    assert.equal(await invite(groupId, 2), 'ok');
-    await log(6, 60);
-    assert.equal(await invite(groupId, 3), 'ok');
+    await log(2, 2);
+    assert.equal(await invite(groupId, 2), 'GROUP_RATE_LIMIT');
+    await log(6, 27);
+    assert.equal(await invite(groupId, 3), 'ok'); // the 30th
+    assert.equal(await invite(groupId, 4), 'GROUP_RATE_LIMIT');
+    await db.set('group_events', { actor_id: 1 }, { created_at: ago(2 * DAY) });
 
     const second = await create(2);
     for (let id = 200; id < 210; id++) { await player(id); await db.put('group_invites', { group_id: second, player_id: 4, inviter_id: id, expires_at: ago(-DAY), status: 'canceled', answered_at: ago(0) }); }
@@ -363,7 +365,7 @@ describe('joining', () => {
 
     for (let id = 200; id < 205; id++) await db.put('group_invites', { group_id: second, player_id: id, inviter_id: 1, expires_at: ago(-DAY), status: 'declined', answered_at: ago(HOUR) });
     await player(7); await befriend(1, 7);
-    assert.equal(await invite(groupId, 7), 'ok');
+    assert.equal(await invite(groupId, 7), 'GROUP_RATE_LIMIT');
   });
 });
 
@@ -1048,17 +1050,12 @@ describe('the invitation link (phase 3, SQL 44)', () => {
     assert.equal((await requests(groupId)).length > 0, true, 'who did not fit still waits');
   });
 
-  test('40 invitations at once all go, and when all accept at once 30 are in', async () => {
+  test('40 invitations at once: 30 go, and no more', async () => {
     const groupId = await create();
     for (let id = 100; id < 140; id++) { await player(id); await befriend(1, id); }
     const answers = await Promise.all(Array.from({ length: 40 }, (_, i) => invite(groupId, 100 + i)));
-    assert.deepEqual([...new Set(answers)], ['ok']);
-    const invites = await db.all('group_invites');
-    assert.equal(invites.length, 40);
-    for (const i of invites) token[Number(i.player_id)] = (await S.issuePlayerSession(Number(i.player_id))).token;
-    const accepted = await Promise.all(invites.map((i) => code(Number(i.player_id), 'group-invite-answer', { inviteId: Number(i.id), accept: true })));
-    assert.deepEqual([accepted.filter((a) => a === 'ok').length, accepted.filter((a) => a === 'GROUP_FULL').length], [29, 11]);
-    assert.equal(Object.keys(await roles(groupId)).length, GROUP_LIMITS.maxMembers);
+    assert.deepEqual([answers.filter((a) => a === 'ok').length, answers.filter((a) => a === 'GROUP_RATE_LIMIT').length], [30, 10]);
+    assert.equal((await db.all('group_invites')).length, GROUP_LIMITS.invitesPerDay);
   });
 
   test('two admins answer one request together: one answer counts, one membership', async () => {
