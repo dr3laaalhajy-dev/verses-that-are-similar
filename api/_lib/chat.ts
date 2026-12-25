@@ -75,7 +75,7 @@ export const DELETED_BODY = 'v0:deleted';
 /** Reactions are numbers, 1 to 6: src/components/chat/reactions.tsx draws them. */
 export const CHAT_REACTIONS = 6;
 /** How long a conversation is muted. "always" is a date nobody reaches. */
-const MUTE_FOR: Record<string, () => string | null> = {
+export const MUTE_FOR: Record<string, () => string | null> = {
   '8h': () => new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString(),
   week: () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
   always: () => '9999-12-31T00:00:00.000Z',
@@ -250,7 +250,8 @@ const withDelivered = (row: any, me: number, otherDeliveredSeq: number) => ({
   ...(Number(row.sender_id) === me ? { delivered: !row.silent_blocked && Number(row.seq) <= otherDeliveredSeq } : {}),
 });
 
-export async function handleChatAction(action: string, req: VercelRequest, res: VercelResponse) {
+/** beside: what else goes with the list of the conversations, and with no other action (api/friends.ts). It never throws, and changes nothing of them. */
+export async function handleChatAction(action: string, req: VercelRequest, res: VercelResponse, beside?: (me: number) => Promise<Record<string, unknown>>) {
   const isRead = action === 'chat-list' || action === 'chat-messages';
   if (req.method !== (isRead ? 'GET' : 'POST')) return res.status(405).json({ error: 'Method not allowed' });
   if (!(await readChatVisible())) return res.status(403).json({ code: 'CHAT_HIDDEN', error: CHAT_MSG.hidden });
@@ -265,7 +266,7 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
   }
 
   try {
-    if (action === 'chat-list') return await listConversations(me, res);
+    if (action === 'chat-list') return await listConversations(me, res, beside?.(me));
     if (action === 'chat-send') return await sendMessage(me, req.body, res);
     if (action === 'chat-block') return await setBlock(me, req.body, res);
 
@@ -312,7 +313,7 @@ async function setBlock(me: number, body: any, res: VercelResponse) {
   return res.status(200).json({ success: true, blocked: body.blocked });
 }
 
-async function listConversations(me: number, res: VercelResponse) {
+async function listConversations(me: number, res: VercelResponse, beside?: Promise<Record<string, unknown>>) {
   const places = await must<any[]>(supabaseAdmin.from('chat_members').select('*').eq('player_id', me)) || [];
   const placeOf = new Map(places.map((p) => [Number(p.conversation_id), p]));
   const blockedIds = await othersIn(me, places.filter((p) => p.chat_blocked).map((p) => p.conversation_id));
@@ -324,7 +325,7 @@ async function listConversations(me: number, res: VercelResponse) {
   const rows = openRows((await must<any[]>(
     supabaseAdmin.rpc('chat_list', { p_player: me, p_since: readableSince(), p_limit: CHAT_LIST_LIMIT })
   )) || []);
-  if (rows.length === 0) return res.status(200).json({ conversations: [], ...blocks });
+  if (rows.length === 0) return res.status(200).json({ conversations: [], ...blocks, ...(await beside) });
 
   const arrived = rows.filter((r) => Number(r.delivered_seq) < Number(r.seq));
   const tellsArrival = arrived.length > 0 && !(await hidesPresence(me));
@@ -361,7 +362,7 @@ async function listConversations(me: number, res: VercelResponse) {
       otherReadSeq: receipts ? Number(r.other_read_seq) : null,
     }];
   });
-  return res.status(200).json({ conversations, ...blocks });
+  return res.status(200).json({ conversations, ...blocks, ...(await beside) });
 }
 
 /** Only to show or hide the writing box: chat_send checks the friendship and the block itself. */

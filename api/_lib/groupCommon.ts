@@ -2,6 +2,7 @@
 import type { VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { attachAvatarIds } from './playerAvatar.js';
+import { quietly, sendChanged } from './chatLive.js';
 import { must, positive } from './support.js';
 import { GROUP_DESCRIPTION_MAX, GROUP_LIMITS, GROUP_NAME_MAX, GROUP_NAME_MIN } from './groupLimits.js';
 
@@ -19,6 +20,9 @@ export const GROUP_MSG = {
   ownsMax: `يمكنك قيادة ${GROUP_LIMITS.maxOwned} مجموعات على الأكثر`,
   tooManyGroups: `يمكنك الاشتراك في ${GROUP_LIMITS.maxJoined} مجموعة على الأكثر`,
   rate: 'حاولت كثيراً، انتظر ثم حاول مرة أخرى',
+  createRate: `يمكنك إنشاء ${GROUP_LIMITS.createsPerDay} مجموعات في اليوم على الأكثر، حاول غداً`,
+  inviteRate: 'أرسلت دعوات كثيرة اليوم، حاول غداً',
+  sendRate: 'الرسائل كثيرة الآن، انتظر قليلاً ثم حاول مرة أخرى',
   forbidden: 'ليس لديك صلاحية لهذا الإجراء',
   suspended: 'أوقفت الإدارة هذه المجموعة',
   full: 'المجموعة ممتلئة',
@@ -98,3 +102,13 @@ export async function blockedBy(me: number): Promise<number[]> {
   const rows = await must<any[]>(supabaseAdmin.from('player_blocks').select('blocked_id').eq('blocker_id', me));
   return (rows || []).map((r) => Number(r.blocked_id));
 }
+
+/** The secret name of the channel of a group. It changes when somebody leaves (SQL 43): who left knows the old one. */
+export const groupChannel = (group: any): string | undefined => (/^[0-9a-f]{64}$/.test(group?.live_key ?? '') ? `group-${group.live_key}` : undefined);
+export const channelOf = async (groupId: number): Promise<string | undefined> =>
+  groupChannel(await must<any>(supabaseAdmin.from('groups').select('*').eq('id', groupId).maybeSingle()));
+/** "Something changed", and nothing else. `name`: the name of before a change that gave the group a new one. */
+export const signalGroup = (groupId: number, name?: string): Promise<void> => quietly('group signal', async () => {
+  const channel = name ?? (await channelOf(groupId));
+  if (channel) await sendChanged(channel);
+});

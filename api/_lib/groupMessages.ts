@@ -11,7 +11,7 @@ import { UNREADABLE_TEXT, openChat, sealChat } from './chatCrypto.js';
 import { chatWordKind } from './chatWords.js';
 import { cleanUuid, must, positive } from './support.js';
 import { GROUP_LIMITS } from './groupLimits.js';
-import { GROUP_MSG, blockedBy, callGroup, people, refuse, type Place } from './groupCommon.js';
+import { GROUP_MSG, blockedBy, callGroup, groupChannel, people, refuse, signalGroup, type Place } from './groupCommon.js';
 
 const owner = (groupId: number, senderId: number) => `group:${groupId}:${senderId}`;
 export const sealGroup = (text: string, groupId: number, senderId: number): string => sealChat(text, owner(groupId, senderId));
@@ -57,7 +57,8 @@ export async function sendToGroup(me: number, input: any, res: VercelResponse) {
   const result = await callGroup('group_send', {
     p_group: groupId, p_sender: me, p_client_id: clientId, p_body: sealGroup(text, groupId, me), p_limits: GROUP_LIMITS,
   });
-  if (result?.status !== 'sent' && result?.status !== 'duplicate') return refuse(res, result);
+  if (result?.status !== 'sent' && result?.status !== 'duplicate') return refuse(res, result, { rate_limited: GROUP_MSG.sendRate });
+  if (result.status === 'sent') await signalGroup(groupId);
   // A warning only, like the private chat. It is recorded from SQL 46
   const warning = chatWordKind(text);
   const [message] = shownMessages([{ ...result, kind: 'text', group_id: groupId, sender_id: me, deleted: result.body === null }], me);
@@ -88,6 +89,7 @@ export async function readGroupMessages(me: number, { group, mine }: Place, inpu
     players: await playersOf(page),
     hasMore: found.length > CHAT_PAGE_SIZE,
     myReadSeq: Number(mine.read_seq),
+    channel: groupChannel(group),
   });
 }
 

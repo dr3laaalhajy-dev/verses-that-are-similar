@@ -106,7 +106,7 @@ const EVERY: Record<string, Row> = {
   'group-list': {}, 'group-info': { groupId: 1 }, 'group-messages': { groupId: 1 }, 'group-invites': {}, 'group-create': { clientId: randomUUID(), name: 'مجموعة' },
   'group-send': { groupId: 1, clientId: randomUUID(), body: 'سلام' }, 'group-read': { groupId: 1, seq: 1 }, 'group-leave': { groupId: 1 }, 'group-transfer': { groupId: 1, playerId: 2 },
   'group-delete': { groupId: 1 }, 'group-ban': { groupId: 1, playerId: 2 }, 'group-invite': { groupId: 1, playerId: 2 }, 'group-invite-answer': { inviteId: 1, accept: true },
-  'group-add-setting': { whoCanAdd: 'nobody' },
+  'group-add-setting': { whoCanAdd: 'nobody' }, 'group-prefs': { groupId: 1, pinned: true },
 };
 
 describe('hidden', () => {
@@ -662,7 +662,82 @@ describe('messages', () => {
     assert.deepEqual(list.groups.map((g: any) => g.groupId), [a, b]);
     assert.deepEqual([list.groups[1].lastMessage.event, list.groups[0].lastMessage.body, list.groups[0].members], ['created', 'أحدث', 1]);
     const all = JSON.stringify([list, await ok(1, 'group-info', { groupId: a }), await ok(1, 'group-messages', { groupId: a })]);
-    for (const secret of [(await theGroup(a)).live_key, 'live_key', 'client_id', 'v1:', 'password']) assert.ok(!all.includes(secret), secret);
+    // The members alone get the name of the channel, with the messages
+    assert.equal((await ok(1, 'group-messages', { groupId: a })).channel, `group-${(await theGroup(a)).live_key}`);
+    assert.ok(!JSON.stringify([list, await ok(1, 'group-info', { groupId: a })]).includes((await theGroup(a)).live_key));
+    for (const secret of ['live_key', 'client_id', 'v1:', 'password']) assert.ok(!all.includes(secret), secret);
+  });
+});
+
+describe('for the screens (phase 2)', () => {
+  const channels: string[] = [];
+  beforeEach(() => { channels.length = 0; proxyDb.channel = (name: string) => ({ send: async (m: any) => { channels.push(name); sent.push(m); } }); });
+
+  test('an empty signal after every change, on the old name when somebody leaves; none for a refusal or a repeat', async () => {
+    const g = await create();
+    await join(g, 2, 3);
+    const name = async () => `group-${(await theGroup(g)).live_key}`;
+    const first = await name();
+    channels.length = 0; sent = [];
+    const clientId = randomUUID();
+    await say(1, g, 'سلام', clientId); await say(1, g, 'سلام', clientId); await say(4, g, 'غريب'); await say(1, g, '  ');
+    assert.deepEqual(channels, [first]);
+    assert.deepEqual(sent, [{ type: 'broadcast', event: 'changed', payload: {} }], 'nothing in it');
+    await ok(2, 'group-leave', { groupId: g });
+    assert.deepEqual(channels, [first, first], 'the rest are still listening there');
+    const second = await name();
+    assert.notEqual(second, first);
+    assert.equal((await ok(3, 'group-messages', { groupId: g })).channel, second);
+    assert.equal(await code(2, 'group-messages', { groupId: g }), 'GROUP_NOT_FOUND', 'who left does not get the new one');
+    await ok(1, 'group-transfer', { groupId: g, playerId: 3 });
+    await ok(3, 'group-ban', { groupId: g, playerId: 1 });
+    const third = await name();
+    await ok(3, 'group-delete', { groupId: g });
+    assert.deepEqual(channels.slice(2), [second, second, third]);
+  });
+
+  test('a signal that fails stops nothing', async () => {
+    const g = await create();
+    proxyDb.channel = () => ({ send: async () => { throw new Error('realtime is down'); } });
+    assert.equal((await say(1, g, 'سلام')).status, 200);
+  });
+
+  test('pinned, muted and hidden: for me only, and a member only', async () => {
+    const g = await create();
+    await join(g, 2);
+    const mine = async (id: number) => { const { pinned, hidden, mutedUntil } = (await ok(id, 'group-list')).groups[0]; return [pinned, hidden, Boolean(mutedUntil)]; };
+    assert.ok((await ok(2, 'group-prefs', { groupId: g, pinned: true, hidden: true, mute: '8h' })).mutedUntil);
+    assert.deepEqual([await mine(2), await mine(1)], [[true, true, true], [undefined, undefined, false]]);
+    await ok(2, 'group-prefs', { groupId: g, mute: 'off', hidden: false });
+    assert.deepEqual(await mine(2), [true, undefined, false]);
+    for (const bad of [{}, { mute: 'year' }, { mute: 'constructor' }, { pinned: 'yes' }]) assert.equal((await api(2, 'group-prefs', { groupId: g, ...bad })).status, 400);
+    assert.equal(await code(3, 'group-prefs', { groupId: g, pinned: true }), 'GROUP_NOT_FOUND');
+  });
+
+  test('beside the list of the chats: only when asked for, with the invitations; hidden or failed, the chats stay as they were', async () => {
+    const { groupsBeside } = await import('../api/_lib/groups.ts');
+    const g = await create();
+    await invite(g, 2);
+    assert.deepEqual(await groupsBeside(2, false), { groupsVisible: true });
+    const beside: any = await groupsBeside(2, true);
+    assert.deepEqual([beside.groups.groups, beside.groups.invites], [[], 1]);
+    assert.deepEqual(((await groupsBeside(1, true)) as any).groups.groups.map((x: any) => x.groupId), [g]);
+    await db.put('player_blocks', { blocker_id: 2, blocked_id: 1 });
+    assert.equal(((await groupsBeside(2, true)) as any).groups.invites, 0, 'the count is of what the screen shows');
+    await switches(true, false);
+    asked = [];
+    assert.deepEqual(await groupsBeside(1, true), {});
+    assert.deepEqual([...new Set(asked)], ['system_settings']);
+    await switches(true, true);
+    await db.without43();
+    assert.deepEqual(await groupsBeside(1, true), {});
+    assert.match(read('api/friends.ts'), /handleChatAction\(action, req, res, \(me\) => groupsBeside\(me, req\.query\.groups === '1'\)\)/);
+  });
+
+  test('a limit is told in its own words', async () => {
+    for (let i = 0; i < 3; i++) await create();
+    const r = await api(1, 'group-create', { clientId: randomUUID(), name: 'رابعة' });
+    assert.deepEqual([r.status, r.body.error], [429, 'يمكنك إنشاء 3 مجموعات في اليوم على الأكثر، حاول غداً']);
   });
 });
 
