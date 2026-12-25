@@ -604,6 +604,15 @@ describe('what the screens show', () => {
     assert.doesNotMatch(show(B.ChatButton, {}, { on: false, inviteCount: 3, groups: [group()] }), /data-chat-unread/);
     for (const panel of ['new-group', 'settings']) assert.match(show(W.ChatWindow, {}, { on: false }, { panel }), /متين شات|شات/);
   });
+  test('the information shows six members, and the rest behind a button; no button for six', () => {
+    const page = (n: number) => show(I.GroupInfo, { info: info({ members: Array.from({ length: n }, (_, i) => ({ player: P(i + 1, `لاعب ${i + 1}`), role: i ? 'member' : 'leader', joinedAt: at(i) })) }), group: group(), me: 1, onMute() {}, onReport() {}, onBlock() {} }, { on: true });
+    const rows = (html: string) => html.match(/data-group-role=/g)!.length;
+    assert.equal(rows(page(10)), 6);
+    assert.match(page(10), /data-more-members[^>]*aria-expanded="false"[\s\S]*إظهار المزيد \(4\)/);
+    assert.match(page(10), /10 أعضاء/);
+    assert.equal(rows(page(6)), 6);
+    assert.doesNotMatch(page(6), /data-more-members/);
+  });
   test('a new group begins in the new conversation, over the friends; not while the groups are hidden', () => {
     const page = (on: boolean) => show(W.ChatWindow, {}, { on }, { panel: 'new' });
     assert.match(page(true), /محادثة جديدة<\/h2>[\s\S]*data-new-group[\s\S]*مجموعة جديدة/);
