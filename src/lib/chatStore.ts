@@ -117,9 +117,9 @@ export interface ChatThreadState {
 /** From `new-group` on they are of the groups (groupStore.ts): nothing opens them while the groups are hidden. */
 export type ChatPanel = 'profile' | 'search' | 'new' | 'add' | 'requests' | 'new-group' | 'group-join' | 'settings' | 'group-info' | 'group-invite'
   | 'group-edit' | 'group-settings' | 'group-link' | 'group-requests' | 'group-banned' | 'blocked' | 'group-past' | null;
-/** Where back goes from a panel: five were opened from the information of the group, and two from the settings of the chat. */
+/** Where back goes from a panel: five were opened from the information of the group, two from the settings of the chat, and a new group from the new conversation. */
 export const panelBefore = (panel: ChatPanel): ChatPanel =>
-  (['blocked', 'group-past'].includes(panel ?? '') ? 'settings' : ['group-edit', 'group-settings', 'group-link', 'group-requests', 'group-banned'].includes(panel ?? '') ? 'group-info' : null);
+  (panel === 'new-group' ? 'new' : ['blocked', 'group-past'].includes(panel ?? '') ? 'settings' : ['group-edit', 'group-settings', 'group-link', 'group-requests', 'group-banned'].includes(panel ?? '') ? 'group-info' : null);
 /** The colours of a conversation. Only for the player who chose them, on this device. */
 export type ChatTheme = 'mint' | 'sand';
 

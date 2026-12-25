@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Link2, Loader2, MessageCircle, Search, UserPlus, Users, X } from 'lucide-react';
+import { ArrowRight, Loader2, MessageCircle, Search, UserPlus, Users, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { chatStore, useChat } from '../../lib/chatStore';
 import { useGroups } from '../../lib/groupStore';
@@ -23,10 +23,9 @@ export const NewChatIcon: React.FC<{ className?: string }> = ({ className = 'w-7
 
 const CHOICE = 'h-12 px-4 rounded-[14px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-sm font-bold shadow-lg inline-flex items-center gap-2.5 transition active:scale-95 cursor-pointer';
 
-/** Floats over the chats, and opens to its uses by name: those of the groups only while they are shown. */
+/** Floats over the chats, and opens to its uses by name. A new group begins inside the new conversation, and a link opens its group by itself. */
 export const NewChatButton: React.FC = () => {
   const [open, setOpen] = useState(false);
-  const { on: hasGroups, links } = useGroups();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
@@ -40,8 +39,6 @@ export const NewChatButton: React.FC = () => {
         {open && (
           <div id="new-chat-choices" className="flex flex-col items-end gap-2.5">
             <button type="button" className={CHOICE} onClick={() => chatStore.openPanel('add')}><UserPlus className="w-5 h-5" aria-hidden="true" />إضافة صديق</button>
-            {hasGroups && links && <button type="button" className={CHOICE} onClick={() => chatStore.openPanel('group-join')}><Link2 className="w-5 h-5" aria-hidden="true" />الانضمام برابط</button>}
-            {hasGroups && <button type="button" className={CHOICE} onClick={() => chatStore.openPanel('new-group')}><Users className="w-5 h-5" aria-hidden="true" />مجموعة جديدة</button>}
             <button type="button" className={CHOICE} onClick={() => chatStore.openPanel('new')}><MessageCircle className="w-5 h-5" aria-hidden="true" />محادثة جديدة</button>
           </div>
         )}
@@ -142,12 +139,21 @@ export const AddFriendButton: React.FC = () => (
   </button>
 );
 
+/** The first line of the new conversation screen, over the friends. */
+export const NewGroupRow: React.FC = () => (
+  <button type="button" data-new-group onClick={() => chatStore.openPanel('new-group')} className="shrink-0 w-full px-3.5 py-2.5 flex items-center gap-3 text-right hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors cursor-pointer">
+    <span className="w-11 h-11 shrink-0 rounded-full bg-[#064e3b] dark:bg-holyEmerald-600 text-white flex items-center justify-center"><Users className="w-5 h-5" aria-hidden="true" /></span>
+    <span className="font-bold text-sm text-[#1c1917] dark:text-regalGold-100">مجموعة جديدة</span>
+  </button>
+);
+
 /** In place of the list of the chats: the friends there is no conversation with yet, found by what is written without asking the server. */
 export const NewChat: React.FC = () => {
   const app = useApp();
   const { friends, status, retry, isOnline } = useFriends();
   const [query, setQuery] = useState('');
   const { conversations, listStatus } = useChat();
+  const { on: hasGroups } = useGroups();
   const mine = withoutBlocked(friends, app.blockedPlayers || []);
   const inList = (f: any) => conversations.some((c) => c.player.id === f.id);
   const all = mine.filter((f: any) => !inList(f));
@@ -159,6 +165,7 @@ export const NewChat: React.FC = () => {
       <ScreenHeader title="محادثة جديدة" />
       {all.length > 0 && <SearchField value={query} onChange={setQuery} label="ابحث في أصدقائك" />}
       <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto flex flex-col pb-[env(safe-area-inset-bottom,0px)]">
+        {hasGroups && !wanted && <NewGroupRow />}
         {status === 'loading' || listStatus === 'loading' ? (
           <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل الأصدقاء"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>
         ) : status === 'error' ? (

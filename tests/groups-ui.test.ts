@@ -604,6 +604,15 @@ describe('what the screens show', () => {
     assert.doesNotMatch(show(B.ChatButton, {}, { on: false, inviteCount: 3, groups: [group()] }), /data-chat-unread/);
     for (const panel of ['new-group', 'settings']) assert.match(show(W.ChatWindow, {}, { on: false }, { panel }), /متين شات|شات/);
   });
+  test('a new group begins in the new conversation, over the friends; not while the groups are hidden', () => {
+    const page = (on: boolean) => show(W.ChatWindow, {}, { on }, { panel: 'new' });
+    assert.match(page(true), /محادثة جديدة<\/h2>[\s\S]*data-new-group[\s\S]*مجموعة جديدة/);
+    assert.doesNotMatch(page(false), /data-new-group/);
+    const src = read('src/components/chat/NewChat.tsx');
+    assert.ok(src.indexOf('<NewGroupRow />') < src.indexOf('<GroupTitle>أصدقاء لم تراسلهم بعد'));
+    assert.equal(src.split("openPanel('new-group')").length, 2, 'one place only');
+    assert.doesNotMatch(src, /group-join|الانضمام برابط/, 'a link is pressed, not pasted from the menu');
+  });
   test('shown: one list with the private chats, pinned first and then the newest; the count on the button', () => {
     const order = L.listTogether([c('أ', 9), c('ب', 2, { pinned: true })], [group({ groupId: 7, activeAt: at(5) }), group({ pinned: true })]).map((e: any) => e.chat?.player.name ?? e.group.groupId);
     assert.deepEqual(order, [5, 'ب', 'أ', 7]);
@@ -793,7 +802,7 @@ describe('what the screens show', () => {
   test('out of the group: a way to report it; the settings lead to the blocked players and to the groups of before', () => {
     assert.match(show(T.GroupThread, { thread: thread({ status: 'gone', info: null }), outgoing: [], onBack() {} }, { on: true }), /إبلاغ عمّا حدث فيها/);
     assert.match(show(W.ChatWindow, {}, { on: true, whoCanAdd: 'ask' }, { panel: 'settings' }), /اللاعبون المحظورون[\s\S]*إبلاغ عن مجموعة سابقة/);
-    assert.deepEqual([panelBefore('blocked'), panelBefore('group-past'), panelBefore('settings')], ['settings', 'settings', null]);
+    assert.deepEqual([panelBefore('blocked'), panelBefore('group-past'), panelBefore('settings'), panelBefore('new-group')], ['settings', 'settings', null, 'new']);
     for (const panel of ['blocked', 'group-past']) assert.doesNotMatch(show(W.ChatWindow, {}, { on: false }, { panel }), /المحظور|مجموعة/, panel);
   });
   test('the blocked players: everywhere, and those of the private chat only, each once', () => {
