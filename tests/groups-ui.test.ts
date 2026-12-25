@@ -391,6 +391,14 @@ describe('looking after a group, and its link (phase 3)', () => {
     assert.equal(await store.setRole(5, 2, 'member'), 'ليس لديك صلاحية'); await tick();
     assert.ok(count('group-info') > before);
   });
+  test('let in by a link: in the list at once, and it opens', async () => {
+    const { store, chat, server, s, begin } = setup();
+    server.links = true; server.member = false; await begin(); chat.openList(); await tick();
+    assert.equal(s().groups.length, 0);
+    server.fail['group-join'] = () => { server.member = true; return [200, { status: 'member', groupId: 5 }]; };
+    assert.deepEqual(await store.followLink(TOKEN, true), { status: 'member', groupId: 5 });
+    assert.equal(s().groups[0].groupId, 5);
+  });
   test('deleted by the leader: gone from here at once; refused: it stays', async () => {
     const { store, chat, server, s, begin } = setup();
     await begin(); chat.openList(); store.open(5); await tick();
@@ -496,7 +504,7 @@ describe('what the screens show', () => {
     assert.deepEqual([N.nameProblem('أ'), N.nameProblem('أب'), N.nameProblem('أ'.repeat(40)), N.nameProblem('أ'.repeat(41))].map(Boolean), [true, false, false, true]);
     assert.match(show(R.ChatSettings, {}, { on: true, whoCanAdd: 'ask' }), /aria-checked="true"[\s\S]*اطلب إذني[\s\S]*aria-checked="false"[\s\S]*أصدقائي مباشرة[\s\S]*لا أحد/);
   });
-  const SETTINGS = { write: 'all', add: 'admins', slow: 0, edit: 'admins', link: 'admins' };
+  const SETTINGS = { write: 'all', add: 'admins', slow: 0, join: 'direct', edit: 'admins', link: 'admins' };
   test('what each may do to each member', () => {
     const m = (id: number, role: string, over: any = {}) => ({ player: PLAYERS[id], role, joinedAt: at(1), ...over });
     const may = M.memberActions;
@@ -538,6 +546,10 @@ describe('what the screens show', () => {
     const shape = { name: 'حلقة الفجر', description: 'وصف', icon: 1, color: 1, members: 4 };
     const look = (over: any) => show(K.LinkPreview, { look: { status: 'open', group: shape, ...over }, busy: false, onJoin() {}, onOpen() {} });
     assert.match(look({}), /حلقة الفجر[\s\S]*4 أعضاء[\s\S]*موافقة أحد المشرفين[\s\S]*طلب الانضمام/);
+    const direct = look({ direct: true });
+    assert.match(direct, /<span>انضمام<\/span>/); assert.doesNotMatch(direct, /موافقة|طلب/);
+    const mode = (value: string) => show(K.JoinMode, { value, busy: null, onPick() {} });
+    assert.match(mode('direct'), /aria-checked="true"[\s\S]*فوراً[\s\S]*aria-checked="false"[\s\S]*بعد الموافقة/); assert.match(mode('approve'), /حتى يقبله أحد المشرفين/);
     assert.match(look({ status: 'requested' }), /وصل طلبك/); assert.doesNotMatch(look({ status: 'requested' }), /<button/);
     assert.match(look({ status: 'member', group: undefined, groupId: 5 }), /فتح المجموعة/);
     // Opened by a link: never the field, but the group, a wait or the reason
