@@ -1,6 +1,6 @@
 /**
- * The automatic daily reminders end with their day in Makkah: the bell, its counter, the server's list and the
- * daily job. Personal and admin notifications never do.
+ * The automatic daily reminders and the room invitations end 48 hours after they were created: the bell, its
+ * counter, the server's list and the daily job. Personal and admin notifications never do.
  *   node --import tsx --experimental-test-module-mocks --test tests/daily-reminders.test.ts
  */
 import { test, describe, mock, before, beforeEach } from 'node:test';
@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   EVENING_ADHKAR_TEMPLATES, FRIDAY_TEMPLATE, MORNING_ADHKAR_TEMPLATES, REMINDER_TITLE_FILTER, WIRD_TITLE,
-  isDailyReminder, isExpiredReminder, wirdBody,
+  REMINDER_LIFE_MS, isDailyReminder, isExpiredReminder, isRoomInvite, roomInviteText, wirdBody,
 } from '../api/_lib/dailyReminders.ts';
 import { formatOccasionReminderNotification } from '../api/_lib/islamicOccasions.ts';
 import { NOTIFICATION_TEMPLATES } from '../src/components/Admin/NotificationAdmin.tsx';
@@ -17,10 +17,10 @@ import { STREAK_GIFT_TITLE, streakGiftCopy } from '../api/_lib/streakGift.ts';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const at = (iso: string) => Date.parse(iso);
-/** Thursday 24 December 2026 in Makkah: from 21:00 UTC of the 23rd to 21:00 UTC of the 24th. */
 const NOON = '2026-12-24T09:00:00+00:00';
-const LAST = at('2026-12-24T20:59:59.999Z');
-const MIDNIGHT = at('2026-12-24T21:00:00Z');
+/** The last moment of the 48 hours of what was created at NOON, and the first one after. */
+const LAST = at('2026-12-26T08:59:59.999Z');
+const OVER = at('2026-12-26T09:00:00Z');
 
 let formatStreak: (days: number) => { title: string; body: string };
 let handler: any;
@@ -98,6 +98,9 @@ const reminders = (): [string, any][] => [
     const p = formatOccasionReminderNotification({ id: 'x-1', title: o.title, virtue: o.virtue, daysRemaining: 1 } as any);
     return [`occasion ${o.title}`, row({ title: p.title, body: p.body })];
   }),
+  ['room invitation', row({ ...roomInviteText('خالد', 'غرفة الأصدقاء'), receiver_id: 5 })],
+  ['room invitation, written by the app before', row({ title: 'دعوة تحدي من صديق', body: 'أرسل لك دعوة للانضمام إلى: غرفة التحدي', receiver_id: 5, user_id: 'some-uuid' })],
+  ['room invitation, names of pictures', row({ ...roomInviteText('\u2600\uFE0F', '\u2600\uFE0F'), receiver_id: 5 })],
   // As they were saved before the pictures were taken out of the texts
   ['with a picture', row({ ...MORNING_ADHKAR_TEMPLATES[0], title: `\u2600\uFE0F ${MORNING_ADHKAR_TEMPLATES[0].title}` })],
 ];
@@ -106,7 +109,14 @@ const personal = (): [string, any][] => [
   ['friend request', row({ title: 'طلب صداقة جديد', body: 'أرسل لك خالد طلب صداقة في متين', receiver_id: 5 })],
   ['a friend named as a reminder', row({ title: 'طلب صداقة جديد', body: `أرسل لك ${WIRD_TITLE} طلب صداقة في متين`, receiver_id: 5 })],
   ['friend accepted', row({ title: 'تم قبول طلب الصداقة', body: 'قبل خالد طلب صداقتك', receiver_id: 5 })],
-  ['invitation', row({ title: 'دعوة إلى تحدٍّ', body: 'يدعوك خالد إلى غرفة', receiver_id: 5 })],
+  ['another invitation', row({ title: 'دعوة إلى تحدٍّ', body: 'يدعوك خالد إلى غرفة', receiver_id: 5 })],
+  ['invitation title only', row({ title: 'دعوة تحدي من الإدارة', body: 'مسابقة هذا الأسبوع', receiver_id: 5 })],
+  ['invitation body only', row({ title: 'مسابقة', body: roomInviteText('x', 'غرفة').body, receiver_id: 5 })],
+  ['invitation words further on', row({ title: 'طلب صداقة من دعوة تحدي من خالد', body: `قال: ${roomInviteText('x', 'غرفة').body}`, receiver_id: 5 })],
+  ['invitation text to everyone', row(roomInviteText('خالد', 'غرفة'))],
+  ['invitation text by an admin', row({ ...roomInviteText('خالد', 'غرفة'), receiver_id: 5, sender_role: 'FOUNDER' })],
+  ['invitation text by an admin (number)', row({ ...roomInviteText('خالد', 'غرفة'), receiver_id: 5, sender_admin_id: 2 })],
+  ['a friend named as an invitation', row({ title: 'طلب صداقة جديد', body: 'أرسل لك دعوة تحدي من طلب صداقة في متين', receiver_id: 5 })],
   ['reply to a report', row({ title: 'رد على بلاغك', body: 'شكراً لك', receiver_id: 5 })],
   ['streak given back', row({ ...streakGiftCopy(9), receiver_id: 5 })],
   ['lost streaks, for admins', row({ title: 'لاعبون فقدوا سلسلتهم', body: 'ثلاثة لاعبين', receiver_id: 5 })],
@@ -142,25 +152,26 @@ async function quietly<T>(work: () => Promise<T>): Promise<{ result: T; lines: s
 }
 
 describe('which ones, and until when', () => {
-  test('every reminder: shown to the last moment of its day in Makkah, over at midnight', () => {
+  test('every reminder and room invitation: shown to the last moment of its 48 hours, then over', () => {
     assert.equal(occasions.length, 15);
+    assert.equal(REMINDER_LIFE_MS, OVER - at(NOON));
     for (const [name, r] of reminders()) {
-      assert.equal(isDailyReminder(r), true, name);
+      assert.equal(isDailyReminder(r) !== isRoomInvite(r), true, name);
+      assert.equal(isExpiredReminder(r, at(NOON)), false, name);
       assert.equal(isExpiredReminder(r, LAST), false, name);
-      assert.equal(isExpiredReminder(r, MIDNIGHT), true, name);
+      assert.equal(isExpiredReminder(r, OVER), true, name);
     }
   });
-  test('the day is the one of Makkah, not of UTC', () => {
+  test('the hours count, not the days: no midnight changes anything', () => {
     const sent = (created_at: string) => row({ ...FRIDAY_TEMPLATE, created_at });
-    // 23:59 and 00:00 in Makkah, one minute apart, on the same day of UTC
-    assert.equal(isExpiredReminder(sent('2026-12-24T20:59:00Z'), MIDNIGHT), true);
-    assert.equal(isExpiredReminder(sent('2026-12-24T21:00:00Z'), MIDNIGHT), false);
-    // The day of UTC changes at 03:00 in Makkah: nothing happens then
-    assert.equal(isExpiredReminder(sent('2026-12-24T21:00:00Z'), at('2026-12-25T00:00:01Z')), false);
-    assert.equal(isExpiredReminder(sent('2026-12-24T21:00:00Z'), at('2026-12-25T21:00:00Z')), true);
-    // The hour of another time zone, and no date at all
-    assert.equal(isExpiredReminder(sent('2026-12-25T00:00:00+03:00'), MIDNIGHT), false);
-    for (const bad of [null, undefined, '', 'x']) assert.equal(isExpiredReminder({ ...sent(''), created_at: bad }, MIDNIGHT), false);
+    // One minute before midnight in Makkah: two midnights later it is still shown
+    assert.equal(isExpiredReminder(sent('2026-12-24T20:59:00Z'), at('2026-12-26T20:58:59.999Z')), false);
+    assert.equal(isExpiredReminder(sent('2026-12-24T20:59:00Z'), at('2026-12-26T20:59:00Z')), true);
+    // The hour of another time zone, a date to come, and no date at all
+    assert.equal(isExpiredReminder(sent('2026-12-24T12:00:00.000001+03:00'), LAST), false);
+    assert.equal(isExpiredReminder(sent('2026-12-24T12:00:00+03:00'), OVER), true);
+    assert.equal(isExpiredReminder(sent('2027-12-24T12:00:00Z'), OVER), false);
+    for (const bad of [null, undefined, '', 'x']) assert.equal(isExpiredReminder({ ...sent(''), created_at: bad }, OVER), false);
   });
   test('personal and admin ones never, a year later too', () => {
     for (const [name, r] of personal()) assert.equal(isExpiredReminder(r, at('2027-12-24T00:00:00Z')), false, name);
@@ -173,55 +184,59 @@ describe('which ones, and until when', () => {
     assert.match(read('api/_lib/cronAdhkar.ts'), /import \{ EVENING_ADHKAR_TEMPLATES, MORNING_ADHKAR_TEMPLATES \} from '\.\/dailyReminders\.js'/);
     assert.match(read('api/_lib/cronFriday.ts'), /import \{ FRIDAY_TEMPLATE \} from '\.\/dailyReminders\.js'/);
     assert.match(read('api/_lib/cronWird.ts'), /notificationBody = wirdBody\(startPage, pagesCount\)/);
+    assert.match(read('api/1v1.ts'), /roomInviteText\(senderPlayer\.name/);
   });
 });
 
 describe('the bell', () => {
-  test('list and counter: yesterday\'s reminders are out, everything else stays', () => {
+  test('list and counter: after 48 hours they are out, everything else stays', () => {
     const old = reminders().map(([, r]) => r); const mine = personal().map(([, r]) => r);
-    assert.deepEqual(shownInBell([...old, ...mine], {}, MIDNIGHT).map((r) => r.id), mine.map((r) => r.id));
+    assert.deepEqual(shownInBell([...old, ...mine], {}, OVER).map((r) => r.id), mine.map((r) => r.id));
     assert.equal(shownInBell([...old, ...mine], {}, LAST).length, old.length + mine.length);
   });
-  test('the badge counts only what is listed, and both follow midnight', () => {
+  test('the badge counts only what is listed, and both follow the clock', () => {
     const bell = read('src/components/NotificationBell.tsx');
-    assert.match(bell, /visibleNotifications = useMemo\(\s*\(\) => shownInBell\(notifications, app\?\.librarySettings\),\s*\[[^\]]*\bday\]/);
+    assert.match(bell, /visibleNotifications = useMemo\(\s*\(\) => shownInBell\(notifications, app\?\.librarySettings\),\s*\[[^\]]*\bminute\]/);
     assert.match(bell, /visibleUnreadCount = useMemo\(\s*\(\) => visibleNotifications\.filter/);
-    assert.match(bell, /setDay\(streakDayOf\(\)\)/);
+    assert.match(bell, /setInterval\(look, 30_000\)/);
   });
   test('the server leaves them out too, for an app installed before this', async () => {
-    const yesterday = new Date(Date.now() - 24 * 3600_000).toISOString();
+    const ago = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
+    const invite = { ...roomInviteText('خالد', 'غرفة'), receiver_id: 5 };
     db.tables.notifications = [
-      row({ ...FRIDAY_TEMPLATE, created_at: yesterday }),
-      row({ ...FRIDAY_TEMPLATE, id: 'today', created_at: new Date().toISOString() }),
-      row({ title: 'طلب صداقة جديد', body: 'x', id: 'friend', receiver_id: 5, created_at: yesterday }),
+      row({ ...FRIDAY_TEMPLATE, created_at: ago(48) }),
+      row({ ...FRIDAY_TEMPLATE, id: 'yesterday', created_at: ago(47.9) }),
+      row({ ...invite, created_at: ago(48) }),
+      row({ ...invite, id: 'invite', created_at: ago(47.9) }),
+      row({ title: 'طلب صداقة جديد', body: 'x', id: 'friend', receiver_id: 5, created_at: ago(500) }),
     ];
     const { hashSessionToken } = await import('../api/_lib/playerSession.ts');
     const token = 'a'.repeat(43);
     db.tables.players = [{ id: 5, name: 'خالد', username: 'khaled' }];
     db.tables.player_sessions = [{ id: 's', player_id: 5, token_hash: hashSessionToken(token), last_used_at: new Date().toISOString(), expires_at: '2999-01-01T00:00:00Z', revoked_at: null }];
     const { body } = await call({ receiverId: '5', includeGlobal: '1' }, { authorization: `Bearer ${token}` });
-    assert.deepEqual(body.notifications.map((n: any) => n.id).sort(), ['friend', 'today']);
+    assert.deepEqual(body.notifications.map((n: any) => n.id).sort(), ['friend', 'invite', 'yesterday']);
   });
 });
 
 describe('the daily job', () => {
-  test('deletes every reminder after its day, none before, and nothing else', async () => {
+  test('deletes each one after its 48 hours, none before, and nothing else', async () => {
     const all = [...reminders(), ...personal()].map(([, r]) => r);
     db.tables.notifications = [...all];
     assert.deepEqual(await purge(db, LAST), { deleted: 0, failed: false });
     assert.equal(db.rows('notifications').length, all.length);
-    assert.deepEqual(await purge(db, MIDNIGHT), { deleted: reminders().length, failed: false });
+    assert.deepEqual(await purge(db, OVER), { deleted: reminders().length, failed: false });
     assert.deepEqual(db.rows('notifications').map((r) => r.id), all.slice(reminders().length).map((r) => r.id));
   });
   test('one an admin sent word for word stays: the log of the admins knows it', async () => {
     db.tables.notifications = [row({ ...FRIDAY_TEMPLATE, id: 'by-admin' }), row({ ...FRIDAY_TEMPLATE, id: 'by-job' })];
     db.tables.admin_activity_logs = [{ action: 'send_notification', target_id: 'by-admin' }, { action: 'other', target_id: 'by-job' }];
-    assert.equal((await purge(db, MIDNIGHT)).deleted, 1);
+    assert.equal((await purge(db, OVER)).deleted, 1);
     assert.deepEqual(db.rows('notifications').map((r) => r.id), ['by-admin']);
   });
   test('more than one batch, with rows that stay in between', async () => {
     db.tables.notifications = Array.from({ length: 1000 }, (_, i) => i % 3 ? row({ ...formatStreak(3), receiver_id: i }) : row({ title: FRIDAY_TEMPLATE.title, body: 'مسابقة' }));
-    assert.deepEqual(await purge(db, MIDNIGHT), { deleted: 666, failed: false });
+    assert.deepEqual(await purge(db, OVER), { deleted: 666, failed: false });
     assert.equal(db.rows('notifications').length, 334);
   });
   test('a failure is told, deletes nothing, and the rest of cleanup-deleted goes on', async () => {
@@ -229,7 +244,7 @@ describe('the daily job', () => {
     for (const what of ['select notifications', 'delete notifications', 'select admin_activity_logs']) {
       db = new FakeDb();
       db.failing[what] = '57014';
-      db.tables.notifications = [row(FRIDAY_TEMPLATE)];
+      db.tables.notifications = [row({ ...FRIDAY_TEMPLATE, created_at: '2020-01-01T00:00:00Z' })];
       const { result, lines } = await quietly(() => call({ job: 'cleanup-deleted' }, auth));
       assert.deepEqual([result.status, result.body.success, result.body.reminders], [200, true, { deleted: 0, failed: true }], what);
       assert.equal(db.rows('notifications').length, 1);

@@ -21,7 +21,6 @@ import { AdminInviteMessageModal } from './AdminInviteMessageModal';
 import { shownInBell } from '../lib/bellNotifications';
 import { watchBell } from '../lib/bellSignal';
 import { hasPlayerToken } from '../lib/playerSession';
-import { streakDayOf } from '../utils/streakDay';
 
 export { getNotificationTargetRoute, isNotificationAllowedByPreferences, type NotificationItem };
 
@@ -153,10 +152,10 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
     return effectiveTime > readTime;
   };
 
-  // The day in Makkah: at midnight the reminders of the day before leave the list and the counter
-  const [day, setDay] = useState<string>(() => streakDayOf());
+  // The minute: what reaches its 48 hours leaves the list and the counter while the app is open
+  const [minute, setMinute] = useState<number>(() => Math.floor(Date.now() / 60_000));
   useEffect(() => {
-    const look = () => setDay(streakDayOf());
+    const look = () => setMinute(Math.floor(Date.now() / 60_000));
     const timer = setInterval(look, 30_000);
     document.addEventListener('visibilitychange', look);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', look); };
@@ -164,7 +163,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
 
   const visibleNotifications = useMemo(
     () => shownInBell(notifications, app?.librarySettings),
-    [notifications, app?.librarySettings, day]
+    [notifications, app?.librarySettings, minute]
   );
   const visibleUnreadCount = useMemo(
     () => visibleNotifications.filter((n) => isItemUnread(n, readMap)).length,

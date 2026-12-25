@@ -1,17 +1,19 @@
 /**
- * The automatic reminders that are only true on the day they are sent, and when they expire: at the end of
- * that day in Makkah (streakDayOf, the day of the streak). The bell stops showing them, and the daily job
+ * The notifications that are only of use for a while, the automatic reminders and the room invitations, and
+ * when they expire: 48 hours after they were created. The bell stops showing them, and the daily job
  * (cleanup-deleted) deletes them.
  *
  * The notifications table keeps no type, so a reminder is known by its whole text: exactly a title and a body
- * that the jobs below send, to everyone (the streak reminder: to one player). Anything else is not a reminder:
- * a text that is nearly the same, one an admin sent, a friend request, a reply to a report, an invitation.
+ * that the jobs below send, to everyone (the streak reminder: to one player). A room invitation holds two free
+ * names, so it is known by the fixed start of both its title and its body, to one player. Anything else never
+ * expires: a text that is nearly the same, one an admin sent, a friend request, a reply to a report.
  * The texts are here, and the jobs send them from here. The last two are repeated from their own files, and
  * tests/daily-reminders.test.ts fails when they differ.
  *
  * Pure: the app uses it too.
  */
-import { streakDayOf } from './streakDay.js';
+
+export const REMINDER_LIFE_MS = 48 * 3600_000;
 
 // نماذج أذكار الصباح مع الفضائل
 export const MORNING_ADHKAR_TEMPLATES = [
@@ -68,6 +70,12 @@ const WIRD_BODY = /^وردك اليوم يبدأ من الصفحة \d+ \(\d+ ص�
 const STREAK_TITLE = 'لا تدع سلسلتك اليومية تنقطع';
 const STREAK_BODY = /^لديك سلسلة (نشطة ليوم واحد، شارك في تحدي اليوم قبل منتصف الليل لتصل إلى يومين|مستمرة من \d+ (يومان|أيام|يوماً)، شارك في تحدي اليوم قبل منتصف الليل للحفاظ عليها)!$/;
 
+/** The invitation to a room in the friend's bell (api/1v1.ts send-invite; the app wrote the same text before). */
+const INVITE_TITLE = 'دعوة تحدي من ';
+const INVITE_BODY = 'أرسل لك دعوة للانضمام إلى: ';
+export const roomInviteText = (host: string, room: string): { title: string; body: string } =>
+  ({ title: INVITE_TITLE + host, body: INVITE_BODY + room });
+
 /** "غداً: ..." of cronOccasions.ts: the title and the virtue of each occasion of islamicOccasions.ts. */
 const TOMORROW = 'غداً: ';
 const OCCASIONS: ReadonlyArray<readonly [string, string]> = [
@@ -94,8 +102,8 @@ const FOR_EVERYONE: ReadonlySet<string> = new Set([
   ...OCCASIONS.map(([title, virtue]) => key(TOMORROW + title, virtue)),
 ]);
 
-/** Finds every reminder title in the database, and some others: isDailyReminder decides. */
-export const REMINDER_TITLE_FILTER = ['أذكار الصباح', 'أذكار المساء', FRIDAY_TEMPLATE.title, WIRD_TITLE, STREAK_TITLE, 'غداً']
+/** Finds every title that can expire in the database, and some others: isExpiredReminder decides. */
+export const REMINDER_TITLE_FILTER = ['أذكار الصباح', 'أذكار المساء', FRIDAY_TEMPLATE.title, WIRD_TITLE, STREAK_TITLE, 'غداً', INVITE_TITLE.trim()]
   .map((part) => `title.like.*${part}*`).join(',');
 
 /** The same texts were once sent with a small picture before or after them. */
@@ -103,10 +111,17 @@ const words = (value: unknown): string =>
   typeof value === 'string' ? value.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').trim() : '';
 const empty = (value: unknown): boolean => value === null || value === undefined || String(value).trim() === '';
 
+/** Columns that not every database has: an admin sent it, so it never expires. */
+const fromAdmin = (row: any): boolean =>
+  !empty(row.sender_admin_id) || (!empty(row.sender_role) && !String(row.sender_role).startsWith('SYSTEM'));
+
+export function isRoomInvite(row: any): boolean {
+  if (!row || fromAdmin(row) || empty(row.receiver_id)) return false;
+  return String(row.title ?? '').startsWith(INVITE_TITLE) && String(row.body ?? '').startsWith(INVITE_BODY);
+}
+
 export function isDailyReminder(row: any): boolean {
-  if (!row) return false;
-  // Columns that not every database has. A person sent it: never a reminder.
-  if (!empty(row.sender_admin_id) || (!empty(row.sender_role) && !String(row.sender_role).startsWith('SYSTEM'))) return false;
+  if (!row || fromAdmin(row)) return false;
   const title = words(row.title);
   const body = words(row.body);
   if (title === STREAK_TITLE) return !empty(row.receiver_id) && STREAK_BODY.test(body);
@@ -114,8 +129,8 @@ export function isDailyReminder(row: any): boolean {
   return FOR_EVERYONE.has(key(title, body)) || (title === WIRD_TITLE && WIRD_BODY.test(body));
 }
 
-/** A reminder sent on an earlier day in Makkah. One without a readable date is kept. */
+/** A reminder or a room invitation, 48 hours old or more. One without a readable date is kept. */
 export function isExpiredReminder(row: any, now: number = Date.now()): boolean {
   const sentAt = Date.parse(String(row?.created_at ?? ''));
-  return Number.isFinite(sentAt) && streakDayOf(sentAt) < streakDayOf(now) && isDailyReminder(row);
+  return Number.isFinite(sentAt) && now - sentAt >= REMINDER_LIFE_MS && (isDailyReminder(row) || isRoomInvite(row));
 }
