@@ -5,20 +5,43 @@
  */
 import type { VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
-import { CHAT_BODY_MAX, CHAT_MSG, CHAT_PAGE_SIZE, CHAT_RETENTION_DAYS, cleanChatBody } from './chat.js';
-import { readContent } from './chatContent.js';
+import { CHAT_BODY_MAX, CHAT_MSG, CHAT_PAGE_SIZE, CHAT_RETENTION_DAYS, cleanChatBody, type Answer, type GroupTarget } from './chat.js';
+import { ayahLabel, packContent, readAyahRef, readContent, type ChatContent } from './chatContent.js';
 import { UNREADABLE_TEXT, openChat, sealChat } from './chatCrypto.js';
+import { isNotThereYet } from './chatSwitches.js';
 import { chatWordKind } from './chatWords.js';
 import { cleanUuid, must, positive } from './support.js';
 import { GROUP_LIMITS } from './groupLimits.js';
-import { GROUP_MSG, blockedBy, callGroup, groupChannel, people, refuse, signalGroup, type Place } from './groupCommon.js';
+import { GROUP_MSG, blockedBy, callGroup, groupChannel, people, refusal, signalGroup, type Place } from './groupCommon.js';
 
 const owner = (groupId: number, senderId: number) => `group:${groupId}:${senderId}`;
 export const sealGroup = (text: string, groupId: number, senderId: number): string => sealChat(text, owner(groupId, senderId));
 export const openGroup = (body: string, groupId: number, senderId: number): string | null => openChat(body, owner(groupId, senderId));
 
+const QUOTE_LENGTH = 160;
+/** From one message back to another, to show it in its place. */
+const RANGE_MAX = 1000;
+/** After this the copy of a deleted message is gone (groupSafety.ts), and an app that was open all along has been opened again. */
+const JUST_DELETED_MS = 72 * 60 * 60 * 1000;
+
 /** An older message is never read back, whether or not it was deleted yet. */
 export const readableSince = () => new Date(Date.now() - CHAT_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+
+/** From group_page (SQL 46). Any other row has none. The players who reacted are not told by name. */
+function reactionsOf(row: any) {
+  const all: any[] = Array.isArray(row.reactions) ? row.reactions : [];
+  const mine = all.find((r) => r.mine);
+  return { ...(all.length ? { reactions: all.map((r) => ({ n: Number(r.n), count: Number(r.count) })) } : {}), ...(mine ? { reaction: Number(mine.n) } : {}) };
+}
+/** The answered message as this player may see it now: read again each time, never copied. */
+function quoteOf(row: any, me: number) {
+  const seq = Number(row.reply_seq) || 0;
+  if (!seq || row.quote_body === undefined) return {};
+  const sender = Number(row.quote_sender);
+  const text = row.quote_body === null ? null : openGroup(row.quote_body, Number(row.group_id), sender);
+  if (text === null) return { replyTo: { seq, mine: false, body: '', missing: true } };
+  return { replyTo: { seq, senderId: sender, mine: sender === me, body: [...(readContent(text)?.text ?? UNREADABLE_TEXT)].slice(0, QUOTE_LENGTH).join('') } };
+}
 
 /** Rows of one group or several, as this player sees them. When none of the texts opens the key is the wrong one, and it throws. */
 export function shownMessages(rows: any[], me: number) {
@@ -29,7 +52,7 @@ export function shownMessages(rows: any[], me: number) {
     if (row.kind === 'system') return { ...base, event: row.event, actorId: row.actor_id ?? null, targetId: row.target_id ?? null };
     const sender = Number(row.sender_id);
     const mine = { ...base, senderId: sender, mine: sender === me };
-    if (row.deleted_at || row.deleted) return { ...mine, body: '', deleted: true };
+    if (row.deleted_at || row.deleted) return { ...mine, body: '', deleted: true, ...(row.deleted_by_admin ? { deletedByAdmin: true } : {}) };
     if (row.fromBlocked) return { ...mine, body: '', fromBlocked: true };
     const text = openGroup(row.body, Number(row.group_id), sender);
     if (text === null) failed += 1; else opened += 1;
@@ -37,59 +60,109 @@ export function shownMessages(rows: any[], me: number) {
     return {
       ...mine, body: content?.text ?? UNREADABLE_TEXT,
       ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.forwarded ? { forwarded: true } : {}),
+      ...reactionsOf(row), ...quoteOf(row, me),
     };
   });
   if (failed && !opened) throw new Error('chat key does not open the group messages');
   if (failed) console.error(`[groups] ${failed} message(s) did not open`);
   return shown;
 }
-export const playersOf = (rows: any[]): Promise<Record<number, any>> => people(rows.flatMap((r) => [r.sender_id, r.actor_id, r.target_id]));
+export const playersOf = (rows: any[]): Promise<Record<number, any>> => people(rows.flatMap((r) => [r.sender_id, r.actor_id, r.target_id, r.quote_sender]));
+
+/** The rows of a group as this player sees them, newest first (SQL 46). */
+export const pageOf = async (me: number, groupId: number, limit: number, { before = null, until = null, pinned = false }: { before?: number | null; until?: number | null; pinned?: boolean } = {}): Promise<any[]> =>
+  (await callGroup('group_page', { p_group: groupId, p_player: me, p_since: readableSince(), p_before: before, p_until: until, p_limit: limit, p_pinned: pinned })) || [];
+export const oneMessage = async (me: number, groupId: number, seq: number): Promise<any | null> => (await pageOf(me, groupId, 1, { before: seq + 1, until: seq }))[0] ?? null;
 
 export async function sendToGroup(me: number, input: any, res: VercelResponse) {
   const groupId = positive(input?.groupId);
   const clientId = cleanUuid(input?.clientId);
   if (!groupId || !clientId) return res.status(400).json({ error: GROUP_MSG.badRequest });
-  const text = cleanChatBody(input.body);
-  if (!text) return res.status(400).json({ error: GROUP_MSG.empty });
-  // By character, not by UTF-16 unit
-  if ([...text].length > CHAT_BODY_MAX) return res.status(400).json({ error: CHAT_MSG.tooLong });
+  let content: ChatContent;
+  if (input.ayah !== undefined) {
+    const ayah = readAyahRef(input.ayah);
+    // A verse has no words beside it
+    if (!ayah || (input.body ?? '') !== '') return res.status(400).json({ error: GROUP_MSG.badRequest });
+    content = { text: ayahLabel(ayah), ayah };
+  } else {
+    content = { text: cleanChatBody(input.body) };
+    if (!content.text) return res.status(400).json({ error: GROUP_MSG.empty });
+    // By character, not by UTF-16 unit
+    if ([...content.text].length > CHAT_BODY_MAX) return res.status(400).json({ error: CHAT_MSG.tooLong });
+  }
+  const answer = await deliverToGroup(me, { groupId, clientId }, content, input.replyTo);
+  return res.status(answer.status).json(answer.body);
+}
+
+/** The only way a message comes into a group: written, a verse, an answer or forwarded. */
+export async function deliverToGroup(me: number, { groupId, clientId }: GroupTarget, content: ChatContent, replyTo?: unknown): Promise<Answer> {
+  const answered = positive(replyTo);
   // The place, the role, the mute, the rate and a repeat are checked there, in one transaction with the saving
-  const result = await callGroup('group_send', {
-    p_group: groupId, p_sender: me, p_client_id: clientId, p_body: sealGroup(text, groupId, me), p_limits: GROUP_LIMITS,
+  const result = await callGroup(answered ? 'group_send_reply' : 'group_send', {
+    p_group: groupId, p_sender: me, p_client_id: clientId, p_body: sealGroup(packContent(content), groupId, me), p_limits: GROUP_LIMITS, ...(answered ? { p_reply_to: answered } : {}),
   });
-  if (result?.status !== 'sent' && result?.status !== 'duplicate') return refuse(res, result, { rate_limited: GROUP_MSG.sendRate });
+  if (result?.status !== 'sent' && result?.status !== 'duplicate') return refusal(result, { rate_limited: GROUP_MSG.sendRate });
   if (result.status === 'sent') await signalGroup(groupId);
-  // A warning only, like the private chat. It is recorded from SQL 46
-  const warning = chatWordKind(text);
-  const [message] = shownMessages([{ ...result, kind: 'text', group_id: groupId, sender_id: me, deleted: result.body === null }], me);
-  return res.status(200).json({ groupId, message, duplicate: result.status === 'duplicate', ...(warning ? { warning } : {}) });
+  // With its quote. It is saved already: a failure here is only a quote that comes with the next page
+  const row = answered ? await oneMessage(me, groupId, Number(result.seq)).catch(() => null) : null;
+  // A warning only, like the private chat. It is recorded from the phase of the reports
+  const warning = chatWordKind(content.text);
+  const [message] = shownMessages([row ?? { ...result, kind: 'text', group_id: groupId, sender_id: me, deleted: result.body === null }], me);
+  return { status: 200, body: { groupId, message, duplicate: result.status === 'duplicate', ...(warning ? { warning } : {}) } };
+}
+
+/** The same before SQL 46: no answers, reactions or hidden messages. */
+async function pageBefore46({ group, mine }: Place, blocked: number[], before: number | null): Promise<any[]> {
+  let query = supabaseAdmin.from('group_messages').select('*').eq('group_id', group.id)
+    .gt('seq', Math.max(Number(mine.from_seq), Number(mine.cleared_seq))).gte('created_at', readableSince());
+  if (before) query = query.lt('seq', before);
+  if (blocked.length && mine.role === 'member') query = query.or(`sender_id.is.null,sender_id.not.in.(${blocked.join(',')})`);
+  const rows = await must<any[]>(query.order('seq', { ascending: false }).limit(CHAT_PAGE_SIZE + 1)) || [];
+  return rows.map((r) => ({ ...r, from_blocked: blocked.includes(Number(r.sender_id)) }));
 }
 
 /**
  * One page, oldest first: only since this player joined. Nothing from the players they blocked; the leader and
  * the admins see that there was one, and its text when they ask for it (reveal), or they could not look after the group.
+ * until: from `before` back to this message, to show it in its place.
+ * The newest page also brings the pinned messages, and which older ones were deleted for all (gone): a device that
+ * still shows them has no other way to hear of it.
  */
-export async function readGroupMessages(me: number, { group, mine }: Place, input: any, res: VercelResponse) {
+export async function readGroupMessages(me: number, place: Place, input: any, res: VercelResponse) {
+  const { group, mine } = place;
   const asked = input.before !== undefined && input.before !== '';
   const before = asked ? positive(input.before) : null;
   if (asked && !before) return res.status(400).json({ error: GROUP_MSG.badRequest });
-  const blocked = await blockedBy(me);
-  const staff = mine.role !== 'member';
-
-  let query = supabaseAdmin.from('group_messages').select('*').eq('group_id', group.id)
-    .gt('seq', Math.max(Number(mine.from_seq), Number(mine.cleared_seq))).gte('created_at', readableSince());
-  if (before) query = query.lt('seq', before);
-  if (blocked.length && !staff) query = query.or(`sender_id.is.null,sender_id.not.in.(${blocked.join(',')})`);
-  const found = await must<any[]>(query.order('seq', { ascending: false }).limit(CHAT_PAGE_SIZE + 1)) || [];
-  const page = found.slice(0, CHAT_PAGE_SIZE).reverse();
+  const groupId = Number(group.id);
+  const until = before ? positive(input.until) : null;
+  const size = until ? RANGE_MAX : CHAT_PAGE_SIZE;
+  let extras = true;
+  let pinned: any[] = [];
+  let found: any[];
+  try {
+    [found, pinned] = await Promise.all([pageOf(me, groupId, size + 1, { before, until }), before ? [] : pageOf(me, groupId, GROUP_LIMITS.maxPinned, { pinned: true })]);
+  } catch (e: any) {
+    if (!isNotThereYet(e?.message)) throw e;
+    extras = false;
+    found = await pageBefore46(place, await blockedBy(me), before);
+  }
+  const page = found.slice(0, size).reverse();
+  const first = Number(page[0]?.seq) || 0;
+  const gone = extras && !before && first ? await must<any[]>(supabaseAdmin.from('group_messages').select('seq, deleted_by_admin').eq('group_id', groupId)
+    .gt('deleted_at', new Date(Date.now() - JUST_DELETED_MS).toISOString()).lt('seq', first).order('seq', { ascending: false }).limit(RANGE_MAX)) || [] : [];
   const hide = input.reveal !== '1';
+  const shown = shownMessages([...page, ...pinned].map((r) => ({ ...r, fromBlocked: hide && r.from_blocked })), me);
   return res.status(200).json({
-    groupId: Number(group.id),
-    messages: shownMessages(page.map((r) => ({ ...r, fromBlocked: hide && blocked.includes(Number(r.sender_id)) })), me),
-    players: await playersOf(page),
-    hasMore: found.length > CHAT_PAGE_SIZE,
+    groupId,
+    messages: shown.slice(0, page.length),
+    players: await playersOf([...page, ...pinned]),
+    // More above: what was asked for may start before `until`
+    hasMore: found.length > size || until !== null,
     myReadSeq: Number(mine.read_seq),
     channel: groupChannel(group),
+    ...(extras ? { extras: true } : {}),
+    ...(before ? {} : { pinned: shown.slice(page.length) }),
+    ...(gone.length ? { gone: gone.map((r) => ({ seq: Number(r.seq), ...(r.deleted_by_admin ? { byAdmin: true } : {}) })) } : {}),
   });
 }
 

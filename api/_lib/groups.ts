@@ -1,12 +1,13 @@
 /**
- * The groups of the chat (SQL: supabase/hotfix/43-groups-core.sql and 44-groups-roles.sql, design: docs/groups-design.md).
+ * The groups of the chat (SQL: supabase/hotfix/43-groups-core.sql, 44-groups-roles.sql, 45-groups-add-anyone.sql and 46-groups-messages.sql, design: docs/groups-design.md).
  * Served by api/friends.ts (no new top-level function):
  *   GET  group-list                                          my groups: last message, unread, my role
  *   GET  group-info      groupId                             one group: its members and what I may do
- *   GET  group-messages  groupId, before?, reveal?           one page, oldest first (groupMessages.ts)
+ *   GET  group-messages  groupId, before?, until?, reveal?   one page, oldest first (groupMessages.ts)
  *   GET  group-invites                                       the invitations that wait for me, and who may add me
  *   POST group-create    { clientId, name, description?, icon?, color? }
- *   POST group-send      { groupId, clientId, body }         clientId: a uuid made on the device
+ *   POST group-send      { groupId, clientId, body, replyTo? }   clientId: a uuid made on the device
+ *                        { groupId, clientId, ayah: { surah, ayah }, replyTo? }   a verse, by its numbers only
  *   POST group-read      { groupId, seq }
  *   POST group-prefs     { groupId, mute?, pinned?, hidden? }   for me only; mute: 8h, week, always or off
  *   POST group-leave     { groupId }                         the leader's place goes to the oldest admin, then member
@@ -14,6 +15,12 @@
  *   POST group-delete    { groupId }                         the leader only: hidden at once, erased after 72 hours
  *   POST group-ban       { groupId, playerId }               the leader, or an admin for a member
  *   POST group-remove    { groupId, playerId }               the same; they can be invited, or ask, again
+ * One message (groupMessageActions.ts, SQL 46):
+ *   POST group-react          { groupId, seq, reaction }     1 to 6, 0 takes it back; also who is muted
+ *   POST group-delete-for-me  { groupId, seq }
+ *   POST group-delete-for-all { groupId, seq }               mine within an hour; the leader any, an admin those of members, always
+ *   POST group-pin-message    { groupId, seq, pinned }       the leader and the admins, three at most
+ *   POST group-forward        { groupId, seq, to: [{ friendId | groupId, clientId }] }   to 1 to 5 friends and groups
  * Roles and settings (groupRoles.ts, SQL 44):
  *   POST group-update    { groupId, name?, description?, icon?, color? }
  *   POST group-settings  { groupId, write?, add?, slow?, join?, edit?, link? }   edit and link: the leader only
@@ -31,7 +38,7 @@
  *   POST group-request-answer { requestId, accept }
  *   POST group-invite    { groupId, playerId }               a friend of mine (groupInvites.ts)
  *   POST group-invite-answer { inviteId, accept }
- *   POST group-add-setting   { whoCanAdd }                   ask, friends or nobody
+ *   POST group-add-setting   { whoCanAdd }                   ask, friends, anyone or nobody
  *
  * The list also comes with chat-list when the app asks for it (groupsBeside): one request a minute, not two.
  *
@@ -53,7 +60,8 @@ import { isNotThereYet, readGroupSwitches, type GroupSwitches } from './chatSwit
 import { cleanUuid, must, positive } from './support.js';
 import { GROUP_COLORS, GROUP_ICONS, GROUP_LIMITS } from './groupLimits.js';
 import { GROUP_MSG, callGroup, channelOf, cleanDescription, cleanName, people, placeIn, playerId, refuse, signalGroup, type Place } from './groupCommon.js';
-import { markGroupRead, playersOf, readGroupMessages, readableSince, sendToGroup, shownMessages } from './groupMessages.js';
+import { deleteInGroup, forwardFromGroup, hideInGroup, pinInGroup, reactInGroup } from './groupMessageActions.js';
+import { markGroupRead, pageOf, playersOf, readGroupMessages, readableSince, sendToGroup, shownMessages } from './groupMessages.js';
 import { answerInvite, invitesWaiting, inviteToGroup, myInvites, saveWhoCanAdd } from './groupInvites.js';
 import { bannedFrom, muteMember, saveGroupSettings, setRole, settingsOf, unban, updateGroup } from './groupRoles.js';
 import { answerRequest, mayLink, newLink, readLink, readRequests, requestCounts, stopLink, useLink } from './groupLinks.js';
@@ -65,8 +73,10 @@ const LINK_ACTIONS: ReadonlySet<string> = new Set([
 ]);
 /** Need SQL 44: until it has run they fail alone, and the groups go on. */
 const ACTIONS_44: ReadonlySet<string> = new Set([...LINK_ACTIONS, 'group-update', 'group-settings', 'group-role', 'group-mute-member', 'group-unban']);
+/** The same for SQL 46. */
+const ACTIONS_46: ReadonlySet<string> = new Set(['group-react', 'group-pin-message', 'group-delete-for-me', 'group-delete-for-all', 'group-forward']);
 export const GROUP_ACTIONS: ReadonlySet<string> = new Set([
-  ...READS, ...ACTIONS_44, 'group-create', 'group-send', 'group-read', 'group-prefs', 'group-leave', 'group-transfer', 'group-delete', 'group-ban', 'group-remove',
+  ...READS, ...ACTIONS_44, ...ACTIONS_46, 'group-create', 'group-send', 'group-read', 'group-prefs', 'group-leave', 'group-transfer', 'group-delete', 'group-ban', 'group-remove',
   'group-invite', 'group-invite-answer', 'group-add-setting',
 ]);
 
@@ -110,6 +120,10 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
       case 'group-link-preview': return await useLink(me, input, false, res);
       case 'group-join': return await useLink(me, input, true, res);
       case 'group-request-answer': return await answerRequest(me, input, res);
+      case 'group-react': return await reactInGroup(me, input, res);
+      case 'group-pin-message': return await pinInGroup(me, input, res);
+      case 'group-delete-for-me': return await hideInGroup(me, input, res);
+      case 'group-delete-for-all': return await deleteInGroup(me, input, res);
       case 'group-transfer': return await transferGroup(me, input, res);
       case 'group-delete': return await deleteGroup(me, input, res);
     }
@@ -120,10 +134,11 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
     if (action === 'group-link') return await readLink(place, res);
     if (action === 'group-requests') return await readRequests(me, place, res);
     if (action === 'group-messages') return await readGroupMessages(me, place, input, res);
+    if (action === 'group-forward') return await forwardFromGroup(me, place, input, res);
     if (action === 'group-prefs') return await savePrefs(me, place, input, res);
     return await markGroupRead(me, place, input.seq, res);
   } catch (e: any) {
-    if (isNotThereYet(e?.message) && !ACTIONS_44.has(action)) return hidden();
+    if (isNotThereYet(e?.message) && !ACTIONS_44.has(action) && !ACTIONS_46.has(action) && !(action === 'group-send' && input?.replyTo)) return hidden();
     console.error(`[groups] ${action} failed: ${e?.message}`);
     return res.status(503).json({ code: 'GROUPS_UNAVAILABLE', error: GROUP_MSG.failed });
   }
@@ -187,11 +202,30 @@ async function whereILink(rows: any[]): Promise<number[]> {
   return staff.filter((r) => mayLink({ mine: r, group: groups.find((g) => Number(g.id) === Number(r.group_id)) ?? {} })).map((r) => Number(r.group_id));
 }
 
+/** group_list (SQL 43) does not know "delete for me": a group whose last message I hid shows the one before it. */
+async function withoutHidden(me: number, rows: any[]): Promise<any[]> {
+  const ids = rows.filter((r) => r.seq != null).map((r) => Number(r.group_id));
+  if (!ids.length) return rows;
+  try {
+    const hidden = await must<any[]>(supabaseAdmin.from('group_hidden_messages').select('group_id, seq').eq('player_id', me)
+      .in('group_id', ids).in('seq', [...new Set(rows.filter((r) => r.seq != null).map((r) => Number(r.seq)))])) || [];
+    return await Promise.all(rows.map(async (r) => {
+      if (!hidden.some((h) => Number(h.group_id) === Number(r.group_id) && Number(h.seq) === Number(r.seq))) return r;
+      const [last] = (await pageOf(me, Number(r.group_id), 10)).filter((m) => !m.from_blocked);
+      return { ...r, ...Object.fromEntries(['seq', 'kind', 'sender_id', 'body', 'event', 'actor_id', 'target_id', 'created_at'].map((k) => [k, last?.[k] ?? null])), deleted: Boolean(last?.deleted_at) };
+    }));
+  } catch (e: any) {
+    // Before SQL 46
+    if (isNotThereYet(e?.message)) return rows;
+    throw e;
+  }
+}
+
 async function listGroups(me: number, { links }: GroupSwitches) {
   const [found, invites] = await Promise.all([
     must<any[]>(supabaseAdmin.rpc('group_list', { p_player: me, p_since: readableSince() })), invitesWaiting(me),
   ]);
-  const rows = found || [];
+  const rows = await withoutHidden(me, found || []);
   const withLast = rows.filter((r) => r.seq != null);
   const last = shownMessages(withLast, me);
   const requests = links ? await requestCounts(await whereILink(rows), me) : {};

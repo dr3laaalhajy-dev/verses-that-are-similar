@@ -1,6 +1,6 @@
 /**
  * A database in memory for tests/groups.test.ts. Its group_* functions follow
- * supabase/hotfix/43-groups-core.sql, 44-groups-roles.sql and 45-groups-add-anyone.sql
+ * supabase/hotfix/43-groups-core.sql, 44-groups-roles.sql, 45-groups-add-anyone.sql and 46-groups-messages.sql
  * in plain JavaScript. The same tests can run against a real Postgres that holds the SQL files: GROUPS_TEST_DB is
  * the path of a module whose openGroupsDb() gives another GroupsDb. Nothing in the project needs it.
  */
@@ -14,6 +14,8 @@ export interface GroupsDb {
   without43(): Promise<void>;
   /** 43 has run, 44 has not. */
   without44(): Promise<void>;
+  /** 46 has not run. */
+  without46(): Promise<void>;
 }
 
 const MIN = 60_000;
@@ -23,6 +25,7 @@ const at = (ms = 0) => new Date(Date.now() - ms).toISOString();
 const SEALED = /^v[0-9]{1,3}:[A-Za-z0-9_-]{16}:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]+$/;
 const TABLES = ['groups', 'group_members', 'group_messages', 'group_deleted_texts', 'group_invites', 'group_player_settings', 'group_events'];
 const TABLES_44 = ['group_links', 'group_join_requests'];
+const TABLES_46 = ['group_reactions', 'group_hidden_messages'];
 const DEFAULTS: Record<string, () => Row> = {
   groups: () => ({ description: '', last_seq: 0, last_message_at: at(), live_key: key(), settings: {}, suspended_at: null, deleted_at: null, created_at: at() }),
   group_members: () => ({
@@ -30,7 +33,7 @@ const DEFAULTS: Record<string, () => Row> = {
     write_muted_until: null, muted_until: null, open_until: null, notified_at: null, pinned: false, hidden: false,
   }),
   group_messages: () => ({
-    kind: 'text', sender_id: null, client_id: null, body: null, event: null, actor_id: null, target_id: null, reply_seq: null, deleted_at: null, created_at: at(),
+    kind: 'text', sender_id: null, client_id: null, body: null, event: null, actor_id: null, target_id: null, reply_seq: null, deleted_at: null, deleted_by_admin: false, pinned_at: null, created_at: at(),
   }),
   group_invites: () => ({ status: 'pending', created_at: at(), answered_at: null }),
   group_links: () => ({ token_sealed: null, created_at: at(), expires_at: null, revoked_at: null }),
@@ -39,6 +42,7 @@ const DEFAULTS: Record<string, () => Row> = {
   group_deleted_texts: () => ({ deleted_at: at() }),
 };
 const IN_44 = new Set(['group_update', 'group_settings_set', 'group_set_role', 'group_member_mute', 'group_unban', 'group_link_set', 'group_link_stop', 'group_link_use', 'group_request_answer']);
+const IN_46 = new Set(['group_page', 'group_send_reply', 'group_react', 'group_hide_message', 'group_delete_message', 'group_pin_message']);
 let keys = 0;
 const key = () => (keys += 1).toString(16).padStart(64, '0');
 
@@ -68,7 +72,7 @@ class Query {
   order(c: string, o?: any) { this.sort = [c, o?.ascending === false ? -1 : 1]; return this; }
   limit(n: number) { this.max = n; return this; }
   private run(): { data: any; error: any } {
-    if ((this.db.missing && TABLES.includes(this.table)) || (this.db.missing44 && TABLES_44.includes(this.table))) return { data: null, error: { code: 'PGRST205' } };
+    if ((this.db.missing && TABLES.includes(this.table)) || (this.db.missing44 && TABLES_44.includes(this.table)) || (this.db.missing46 && TABLES_46.includes(this.table))) return { data: null, error: { code: 'PGRST205' } };
     const rows = this.db.rows(this.table);
     if (this.op === 'upsert') {
       const same = rows.find((r) => String(r[this.conflict]) === String(this.payload[this.conflict]));
@@ -90,11 +94,12 @@ export class FakeGroupsDb implements GroupsDb {
   tables: Record<string, Row[]> = {};
   missing = false;
   missing44 = false;
+  missing46 = false;
   private ids = 0;
   client = {
     from: (t: string) => new Query(this, t),
     rpc: async (name: string, args: any) => {
-      if (this.missing || (this.missing44 && IN_44.has(name)) || typeof (this as any)[name] !== 'function') return { data: null, error: { code: 'PGRST202' } };
+      if (this.missing || (this.missing44 && IN_44.has(name)) || (this.missing46 && IN_46.has(name)) || typeof (this as any)[name] !== 'function') return { data: null, error: { code: 'PGRST202' } };
       return { data: structuredClone((this as any)[name](args) ?? null), error: null };
     },
   };
@@ -109,9 +114,10 @@ export class FakeGroupsDb implements GroupsDb {
     this.tables[t] = this.rows(t).filter((r) => r !== row);
     const cascade = (table: string, column: string, id: any) => this.rows(table).filter((r) => r[column] === id).forEach((r) => this.remove(table, r));
     const forget = (table: string, column: string, id: any) => this.rows(table).forEach((r) => { if (r[column] === id) r[column] = null; });
-    if (t === 'groups') { for (const x of ['group_members', 'group_messages', 'group_deleted_texts', 'group_invites', ...TABLES_44]) cascade(x, 'group_id', row.id); forget('group_events', 'group_id', row.id); }
+    if (t === 'groups') { for (const x of ['group_members', 'group_messages', 'group_deleted_texts', 'group_invites', ...TABLES_44, ...TABLES_46]) cascade(x, 'group_id', row.id); forget('group_events', 'group_id', row.id); }
+    if (t === 'group_messages') for (const x of ['group_deleted_texts', ...TABLES_46]) this.rows(x).filter((r) => r.group_id === row.group_id && r.seq === row.seq).forEach((r) => this.remove(x, r));
     if (t === 'players') {
-      for (const x of ['group_members', 'group_invites', 'group_player_settings', 'group_join_requests']) cascade(x, 'player_id', row.id);
+      for (const x of ['group_members', 'group_invites', 'group_player_settings', 'group_join_requests', ...TABLES_46]) cascade(x, 'player_id', row.id);
       cascade('group_messages', 'sender_id', row.id); cascade('group_invites', 'inviter_id', row.id); forget('groups', 'created_by', row.id);
       for (const x of ['group_messages', 'group_events']) { forget(x, 'actor_id', row.id); forget(x, 'target_id', row.id); }
     }
@@ -121,8 +127,9 @@ export class FakeGroupsDb implements GroupsDb {
   async set(t: string, match: Row, patch: Row) {
     this.rows(t).filter((r) => Object.entries(match).every(([k, v]) => String(r[k]) === String(v))).forEach((r) => Object.assign(r, patch));
   }
-  async without43() { this.missing = true; this.missing44 = true; }
-  async without44() { this.missing44 = true; }
+  async without43() { this.missing = true; this.missing44 = true; this.missing46 = true; }
+  async without44() { this.missing44 = true; this.missing46 = true; }
+  async without46() { this.missing46 = true; }
 
   // --- 43 ---------------------------------------------------------------------
   private alive(id: number) { return this.rows('groups').find((g) => g.id === id && !g.deleted_at); }
@@ -473,5 +480,94 @@ export class FakeGroupsDb implements GroupsDb {
     const result = this.join(r.group_id, r.player_id, p_actor, 'request', p_limits);
     if (result === 'joined' || result === 'already_member') { done('accepted'); return { status: 'joined', group_id: r.group_id }; }
     return { status: result === 'too_many_groups' ? 'not_allowed' : result };
+  }
+
+  // --- 46 ---------------------------------------------------------------------
+  private hid(group: number, seq: number, player: number) { return this.rows('group_hidden_messages').some((h) => h.group_id === group && h.seq === seq && h.player_id === player); }
+  private hates(player: number, other: any) { return this.rows('player_blocks').some((b) => b.blocker_id === player && b.blocked_id === other); }
+  private message(group: number, seq: number) { return this.rows('group_messages').find((m) => m.group_id === group && m.seq === seq); }
+  private sees(group: number, player: number, seq: number) {
+    const me = this.member(group, player);
+    const m = this.message(group, seq);
+    return Boolean(me && m && seq > Math.max(me.from_seq, me.cleared_seq) && m.kind !== 'system' && m.created_at >= at(60 * DAY) && !this.hid(group, seq, player) && (me.role !== 'member' || !this.hates(player, m.sender_id)));
+  }
+  group_page({ p_group, p_player, p_since, p_before, p_until, p_limit, p_pinned }: any) {
+    const me = this.member(p_group, p_player);
+    if (!me) return [];
+    const mine = (m: Row) => m.group_id === p_group && m.created_at >= p_since && m.seq > Math.max(me.from_seq, me.cleared_seq) && !this.hid(p_group, m.seq, p_player);
+    return this.rows('group_messages').filter((m) => mine(m) && (p_before === null || m.seq < p_before) && (p_until === null || m.seq >= p_until)
+      && (!p_pinned || (m.pinned_at && !m.deleted_at)) && (me.role !== 'member' || !this.hates(p_player, m.sender_id)))
+      .sort((a, b) => b.seq - a.seq).slice(0, p_limit).map((m) => {
+        const q = m.reply_seq && this.rows('group_messages').find((x) => x.seq === m.reply_seq && mine(x) && !x.deleted_at && !this.hates(p_player, x.sender_id));
+        const all = this.rows('group_reactions').filter((r) => r.group_id === p_group && r.seq === m.seq && !this.hates(p_player, r.player_id));
+        const reactions = [...new Set(all.map((r) => r.reaction))].map((n) => ({ n, count: all.filter((r) => r.reaction === n).length, mine: all.some((r) => r.reaction === n && r.player_id === p_player) }))
+          .sort((a, b) => b.count - a.count || a.n - b.n);
+        return { ...m, from_blocked: this.hates(p_player, m.sender_id), reactions: reactions.length ? reactions : null, quote_sender: q ? q.sender_id : null, quote_body: q ? q.body : null };
+      });
+  }
+  group_send_reply({ p_reply_to, ...args }: any) {
+    const result: any = this.group_send(args);
+    if (result.status === 'sent' && p_reply_to < result.seq && this.sees(args.p_group, args.p_sender, p_reply_to) && !this.message(args.p_group, p_reply_to)!.deleted_at) this.message(args.p_group, result.seq)!.reply_seq = p_reply_to;
+    return result;
+  }
+  group_react({ p_group, p_player, p_seq, p_reaction }: any) {
+    const g = this.alive(p_group);
+    if (!g || !this.member(p_group, p_player)) return { status: 'not_found' };
+    if (g.suspended_at) return { status: 'suspended' };
+    if (!this.sees(p_group, p_player, p_seq) || this.message(p_group, p_seq)!.deleted_at) return { status: 'no_message' };
+    const old = this.rows('group_reactions').find((r) => r.group_id === p_group && r.seq === p_seq && r.player_id === p_player);
+    if ((old?.reaction ?? 0) === p_reaction) return { status: 'ok', changed: false };
+    if (old) this.remove('group_reactions', old);
+    if (p_reaction) this.add('group_reactions', { group_id: p_group, seq: p_seq, player_id: p_player, reaction: p_reaction });
+    return { status: 'ok', changed: true };
+  }
+  group_hide_message({ p_group, p_player, p_seq }: any) {
+    if (!this.alive(p_group) || !this.member(p_group, p_player)) return { status: 'not_found' };
+    if (!this.sees(p_group, p_player, p_seq)) return { status: 'no_message' };
+    this.add('group_hidden_messages', { group_id: p_group, seq: p_seq, player_id: p_player });
+    return { status: 'ok' };
+  }
+  group_delete_message({ p_group, p_actor, p_seq }: any) {
+    const g = this.alive(p_group);
+    const me = g && this.member(p_group, p_actor);
+    if (!me) return { status: 'not_found' };
+    if (g.suspended_at) return { status: 'suspended' };
+    if (!this.sees(p_group, p_actor, p_seq)) return { status: 'no_message' };
+    const m = this.message(p_group, p_seq)!;
+    const other = m.sender_id !== p_actor;
+    if (other && (me.role === 'member' || (me.role === 'admin' && (this.member(p_group, m.sender_id)?.role ?? 'member') !== 'member'))) return { status: 'forbidden' };
+    if (!other && !m.deleted_at && me.role !== 'leader' && m.created_at < at(HOUR)) return { status: 'too_late' };
+    if (m.deleted_at) return { status: 'ok', changed: false };
+    this.add('group_deleted_texts', { group_id: p_group, seq: p_seq, body: m.body });
+    Object.assign(m, { body: null, deleted_at: at(), deleted_by_admin: other, reply_seq: null, pinned_at: null });
+    this.rows('group_reactions').filter((r) => r.group_id === p_group && r.seq === p_seq).forEach((r) => this.remove('group_reactions', r));
+    if (other) this.log(p_group, 'message_delete', p_actor, m.sender_id);
+    return { status: 'ok', changed: true, by_admin: other };
+  }
+  group_pin_message({ p_group, p_actor, p_seq, p_pinned, p_limits: l }: any) {
+    const check = this.may(p_group, p_actor, 'staff');
+    if (check !== 'ok') return { status: check };
+    const m = this.message(p_group, p_seq);
+    if (!this.sees(p_group, p_actor, p_seq) || m!.deleted_at) return { status: 'no_message' };
+    if (Boolean(m!.pinned_at) === p_pinned) return { status: 'ok', changed: false };
+    if (p_pinned && this.rows('group_messages').filter((x) => x.group_id === p_group && x.pinned_at && !x.deleted_at && x.created_at >= at(60 * DAY)).length >= l.maxPinned) return { status: 'pins_full' };
+    if (p_pinned && this.did(p_actor, ['pin'], HOUR) >= l.changesPerHour) return { status: 'rate_limited' };
+    m!.pinned_at = p_pinned ? at() : null;
+    this.log(p_group, p_pinned ? 'pin' : 'unpin', p_actor, m!.sender_id);
+    return { status: 'ok', changed: true };
+  }
+
+  /** Of the private chat (SQL 39), only what a forwarded message needs: a friend, and a place for the message. */
+  chat_send({ p_sender, p_recipient, p_client_id, p_body }: any) {
+    const pair = [p_sender, p_recipient].sort().join();
+    if (!this.rows('friendships').some((f) => f.status === 'ACCEPTED' && [Number(f.user_id), Number(f.friend_id)].sort().join() === pair)) return { status: 'not_friends' };
+    let c = this.rows('chat_conversations').find((x) => x.pair === pair);
+    if (!c) {
+      c = this.add('chat_conversations', { pair, last_seq: 0 });
+      for (const player_id of [p_sender, p_recipient]) this.add('chat_members', { conversation_id: c.id, player_id, cleared_seq: 0, read_seq: 0, delivered_seq: 0, chat_blocked: false, muted_until: null, open_until: null });
+    }
+    c.last_seq += 1;
+    const m = this.add('chat_messages', { conversation_id: c.id, seq: c.last_seq, sender_id: p_sender, client_id: p_client_id, body: p_body, created_at: at(), hidden_for_sender: false, hidden_for_recipient: false, silent_blocked: false });
+    return { status: 'sent', conversation_id: c.id, seq: m.seq, body: m.body, created_at: m.created_at };
   }
 }
