@@ -3,7 +3,7 @@
  *
  * - Shown only when the server says so. `on` is the switch as api/settings.ts sent it when the app opened;
  *   until it says true (hidden, missing, or not read) nothing at all is asked, and no channel is joined.
- *   `visible` stays false until chat-list answers. CHAT_HIDDEN from any route turns both off.
+ *   `visible` stays false until chat-list answers, then is remembered on the device (SHOWN_KEY). CHAT_HIDDEN from any route turns both off.
  * - Updated by an empty signal on the conversation's channel (components/chat/useChatLive.ts), then by the
  *   usual requests. Polling: every 60 seconds; every 10 for an open conversation whose channel is down; and
  *   nothing while the app is in the background.
@@ -114,6 +114,9 @@ export interface ChatState {
   /** Chosen since the app was opened. The rest are read from the device. */
   themes: Record<number, ChatTheme>;
 }
+
+/** The chat was shown here last time: the next start shows its button at once, not the friends button first. The server still decides. */
+const SHOWN_KEY = 'matin_chat_shown';
 
 const EMPTY: ChatState = {
   on: false, visible: false, online: true, listStatus: 'loading', conversations: [], blockedIds: [], threads: {}, outbox: {}, isOpen: false, openFriendId: null,
@@ -278,11 +281,12 @@ export function createChatStore(deps: ChatDeps = browser) {
     wanted = null;
     shownOpen = null;
     epoch += 1;
+    keep(SHOWN_KEY, '');
     set({ on: false, visible: false, isOpen: false, openFriendId: null, panel: null, conversations: [], threads: {} });
   }
   /** The switch, each time the app reads its settings. */
   function allow(on: boolean) {
-    if (!on) { if (state.on) turnOff(); else wanted = null; return; }
+    if (!on) { if (state.on) turnOff(); else { wanted = null; keep(SHOWN_KEY, ''); } return; }
     if (state.on) return;
     set({ on: true });
     void poll();
@@ -334,6 +338,7 @@ export function createChatStore(deps: ChatDeps = browser) {
         return false;
       }
       listedAt = Date.now();
+      keep(SHOWN_KEY, '1');
       const conversations: ChatConversation[] = answer.body.conversations || [];
       const threads = { ...state.threads };
       for (const c of conversations) {
@@ -770,7 +775,8 @@ export function createChatStore(deps: ChatDeps = browser) {
     shownOpen = null;
     listing = null;
     refreshing.clear(); pumping.clear(); olderWork.clear(); reported.clear();
-    state = { ...EMPTY, on: state.on, online: deps.isOnline(), outbox: next ? keptOutbox() : {} };
+    const shown = Boolean(next) && deps.hasToken() && kept(SHOWN_KEY) === '1';
+    state = { ...EMPTY, on: state.on || shown, visible: shown, online: deps.isOnline(), outbox: next ? keptOutbox() : {} };
     listeners.forEach((l) => l());
     if (next) void poll();
   }

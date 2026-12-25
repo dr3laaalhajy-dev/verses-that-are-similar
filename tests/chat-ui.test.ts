@@ -103,6 +103,24 @@ describe('the switch', () => {
     assert.deepEqual([s.visible, s.isOpen, s.openFriendId, s.conversations], [false, false, null, []]);
   });
 
+  test('shown last time: shown at once on the next start, until the server or the switch says no', async () => {
+    const first = setup(); first.store.start(1); await tick();
+    const again = (over = {}) => setup({ storage: () => ({ getItem: (k: string) => first.saved.get(k) ?? null, setItem: (k: string, v: string) => void first.saved.set(k, v), removeItem: (k: string) => void first.saved.delete(k) }), ...over });
+    const next = again(); next.store.start(1);
+    assert.equal(next.store.getState().visible, true, 'before any answer');
+    const out = again({ hasToken: () => false }); out.store.start(1);
+    assert.equal(out.store.getState().visible, false, 'not without a session');
+    await tick();
+    next.store.allow(false);
+    const off = again(); off.store.start(1);
+    assert.equal(off.store.getState().visible, false, 'switched off: forgotten');
+    await tick();
+    const refused = again(); refused.server.fail['chat-list'] = () => [403, { code: 'CHAT_HIDDEN' }];
+    refused.store.start(1); assert.equal(refused.store.getState().visible, true);
+    await tick(); assert.equal(refused.store.getState().visible, false);
+    assert.equal(first.saved.has('matin_chat_shown'), false);
+  });
+
   test('a failed or tokenless start shows nothing', async () => {
     const a = setup(); a.server.fail['chat-list'] = () => { throw new Error('network'); };
     a.store.start(1); await tick();

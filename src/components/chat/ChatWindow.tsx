@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { WifiOff, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { chatStore, liveChannels, useChat } from '../../lib/chatStore';
@@ -63,7 +63,8 @@ export const ChatWindow: React.FC = () => {
   const isOpen = state.visible && state.isOpen;
   const thread = state.openFriendId ? state.threads[state.openFriendId] : undefined;
 
-  useEffect(() => { chatStore.start(app.playerId); }, [app.playerId]);
+  // Before the first paint: the top bar never shows the friends button first
+  useLayoutEffect(() => { chatStore.start(app.playerId); }, [app.playerId]);
   useEffect(() => sendWaitingInvite(app), [app.view, app.room?.code]);
   useChatChannels(liveChannels(state));
   useAboveKeyboard(box, isOpen);

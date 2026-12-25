@@ -538,7 +538,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
         hideGroupChallengeRef.current = newSettings.hideGroupChallenge;
         setSystemSettings(newSettings);
-        // Not kept on the device: when the settings cannot be read, both stay hidden and ask for nothing
+        // Not in the kept settings: the support stays hidden when they cannot be read, and the chat keeps its own note (chatStore.ts)
         chatStore.allow(data.chatVisible === true);
         supportStore.allow(data.supportVisible === true);
         try {
