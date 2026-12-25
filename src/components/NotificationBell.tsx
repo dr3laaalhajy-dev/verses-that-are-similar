@@ -152,7 +152,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
     return effectiveTime > readTime;
   };
 
-  // The minute: what reaches its 48 hours leaves the list and the counter while the app is open
+  // The minute: what expires leaves the list and the counter while the app is open
   const [minute, setMinute] = useState<number>(() => Math.floor(Date.now() / 60_000));
   useEffect(() => {
     const look = () => setMinute(Math.floor(Date.now() / 60_000));

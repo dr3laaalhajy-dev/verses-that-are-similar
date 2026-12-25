@@ -1,7 +1,7 @@
 import { isExpiredReminder } from '../../api/_lib/dailyReminders';
 import { isNotificationAllowedByPreferences, type NotificationItem } from './notificationRouting';
 
-/** What the bell lists and counts: the kinds the player wants, without the reminders and room invitations older than 48 hours. */
+/** What the bell lists and counts: the kinds the player wants, without the reminders and room invitations that have expired. */
 export const shownInBell = (
   items: NotificationItem[],
   prefs: Parameters<typeof isNotificationAllowedByPreferences>[1],

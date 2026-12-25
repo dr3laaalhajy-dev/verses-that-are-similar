@@ -252,7 +252,7 @@ export interface NotificationTemplate {
   targetUrl?: string;
 }
 
-/** Never word for word an automatic reminder (api/_lib/dailyReminders.ts): those expire after 48 hours. */
+/** Never word for word an automatic reminder (api/_lib/dailyReminders.ts): those expire. */
 export const NOTIFICATION_TEMPLATES: NotificationTemplate[] = [
   {
     title: 'أذكار الصباح | ابدأ يومك بحفظ الله',

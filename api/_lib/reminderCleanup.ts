@@ -1,7 +1,8 @@
-/** The daily deletion of the reminders and room invitations whose 48 hours are over (dailyReminders.ts), part of cleanup-deleted. */
+/** The daily deletion of the reminders and room invitations that have expired (dailyReminders.ts), part of cleanup-deleted. */
 import { fetchAdminActivityLogs } from './adminActivity.js';
 import { isNotThereYet } from './chatSwitches.js';
-import { REMINDER_LIFE_MS, REMINDER_TITLE_FILTER, isExpiredReminder } from './dailyReminders.js';
+import { REMINDER_TITLE_FILTER, isExpiredReminder } from './dailyReminders.js';
+import { streakDayOf, streakDayStart } from './streakDay.js';
 
 const BATCH = 200;
 const TIME_MS = 5000;
@@ -21,13 +22,14 @@ async function sentByAdmins(db: any, ids: string[]): Promise<Set<string>> {
 export async function purgeExpiredReminders(db: any, now = Date.now()): Promise<{ deleted: number; failed: boolean }> {
   let deleted = 0;
   try {
-    const over = new Date(now - REMINDER_LIFE_MS).toISOString();
+    // Nothing expires on the day it was sent; of the days before, isExpiredReminder decides
+    const today = new Date(streakDayStart(streakDayOf(now))).toISOString();
     const until = Date.now() + TIME_MS;
     // Rows that stay are passed over by the next batch
     let kept = 0;
     for (;;) {
       const { data, error } = await db.from('notifications').select('*')
-        .or(REMINDER_TITLE_FILTER).lte('created_at', over)
+        .or(REMINDER_TITLE_FILTER).lt('created_at', today)
         .order('created_at', { ascending: true }).order('id', { ascending: true }).range(kept, kept + BATCH - 1);
       if (error) throw error;
       const rows: any[] = data || [];
@@ -37,7 +39,7 @@ export async function purgeExpiredReminders(db: any, now = Date.now()): Promise<
         ids = ids.filter((id) => !byAdmins.has(id));
       }
       if (ids.length) {
-        const { error: failed } = await db.from('notifications').delete().in('id', ids).lte('created_at', over);
+        const { error: failed } = await db.from('notifications').delete().in('id', ids).lt('created_at', today);
         if (failed) throw failed;
       }
       deleted += ids.length;

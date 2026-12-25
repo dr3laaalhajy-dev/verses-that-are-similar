@@ -436,7 +436,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(500).json({ error: 'فشل جلب قائمة الإشعارات' });
         }
 
-        // Reminders and room invitations are over after 48 hours (also for an installed app from before this rule)
+        // Reminders and room invitations that have expired (also for an installed app from before this rule)
         let notificationsList: any[] = (Array.isArray(data) ? data : []).filter((n: any) =>
           // A row without a receiver but with an owner is not for everybody
           (!isEmptyClaim(n?.receiver_id) || isEmptyClaim(n?.user_id)) && !isExpiredReminder(n));

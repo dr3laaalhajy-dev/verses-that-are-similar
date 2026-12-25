@@ -1,7 +1,9 @@
 /**
  * The notifications that are only of use for a while, the automatic reminders and the room invitations, and
- * when they expire: 48 hours after they were created. The bell stops showing them, and the daily job
- * (cleanup-deleted) deletes them.
+ * when they expire (expiresAt). The bell stops showing them, and the daily job (cleanup-deleted) deletes them.
+ *  - adhkar, wird, Friday, room invitations: 48 hours after they were created
+ *  - an occasion ("tomorrow: ..."): at the end of the next day in Makkah, the day of the occasion
+ *  - the streak ("before midnight"): at the end of the day it was sent, in Makkah
  *
  * The notifications table keeps no type, so a reminder is known by its whole text: exactly a title and a body
  * that the jobs below send, to everyone (the streak reminder: to one player). A room invitation holds two free
@@ -12,6 +14,7 @@
  *
  * Pure: the app uses it too.
  */
+import { addDays, streakDayOf, streakDayStart } from './streakDay.js';
 
 export const REMINDER_LIFE_MS = 48 * 3600_000;
 
@@ -97,10 +100,9 @@ const OCCASIONS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 const key = (title: string, body: string): string => `${title}\n${body}`;
-const FOR_EVERYONE: ReadonlySet<string> = new Set([
-  ...[...MORNING_ADHKAR_TEMPLATES, ...EVENING_ADHKAR_TEMPLATES, FRIDAY_TEMPLATE].map((t) => key(t.title, t.body)),
-  ...OCCASIONS.map(([title, virtue]) => key(TOMORROW + title, virtue)),
-]);
+const TEXTS: ReadonlySet<string> = new Set(
+  [...MORNING_ADHKAR_TEMPLATES, ...EVENING_ADHKAR_TEMPLATES, FRIDAY_TEMPLATE].map((t) => key(t.title, t.body)));
+const OCCASION_TEXTS: ReadonlySet<string> = new Set(OCCASIONS.map(([title, virtue]) => key(TOMORROW + title, virtue)));
 
 /** Finds every title that can expire in the database, and some others: isExpiredReminder decides. */
 export const REMINDER_TITLE_FILTER = ['أذكار الصباح', 'أذكار المساء', FRIDAY_TEMPLATE.title, WIRD_TITLE, STREAK_TITLE, 'غداً', INVITE_TITLE.trim()]
@@ -115,22 +117,31 @@ const empty = (value: unknown): boolean => value === null || value === undefined
 const fromAdmin = (row: any): boolean =>
   !empty(row.sender_admin_id) || (!empty(row.sender_role) && !String(row.sender_role).startsWith('SYSTEM'));
 
-export function isRoomInvite(row: any): boolean {
-  if (!row || fromAdmin(row) || empty(row.receiver_id)) return false;
-  return String(row.title ?? '').startsWith(INVITE_TITLE) && String(row.body ?? '').startsWith(INVITE_BODY);
-}
+type Kind = 'streak' | 'occasion' | 'text' | 'invite';
 
-export function isDailyReminder(row: any): boolean {
-  if (!row || fromAdmin(row)) return false;
+/** Which of these a notification is; null for any other, which never expires. */
+export function reminderKind(row: any): Kind | null {
+  if (!row || fromAdmin(row)) return null;
+  const toOne = !empty(row.receiver_id);
+  if (toOne && String(row.title ?? '').startsWith(INVITE_TITLE) && String(row.body ?? '').startsWith(INVITE_BODY)) return 'invite';
   const title = words(row.title);
   const body = words(row.body);
-  if (title === STREAK_TITLE) return !empty(row.receiver_id) && STREAK_BODY.test(body);
-  if (!empty(row.receiver_id) || !empty(row.user_id)) return false;
-  return FOR_EVERYONE.has(key(title, body)) || (title === WIRD_TITLE && WIRD_BODY.test(body));
+  if (title === STREAK_TITLE) return toOne && STREAK_BODY.test(body) ? 'streak' : null;
+  if (toOne || !empty(row.user_id)) return null;
+  if (OCCASION_TEXTS.has(key(title, body))) return 'occasion';
+  return TEXTS.has(key(title, body)) || (title === WIRD_TITLE && WIRD_BODY.test(body)) ? 'text' : null;
 }
 
-/** A reminder or a room invitation, 48 hours old or more. One without a readable date is kept. */
-export function isExpiredReminder(row: any, now: number = Date.now()): boolean {
+/** The first moment it is no longer shown; null when it never expires, or has no readable date. */
+export function expiresAt(row: any): number | null {
   const sentAt = Date.parse(String(row?.created_at ?? ''));
-  return Number.isFinite(sentAt) && now - sentAt >= REMINDER_LIFE_MS && (isDailyReminder(row) || isRoomInvite(row));
+  const kind = Number.isFinite(sentAt) ? reminderKind(row) : null;
+  if (!kind) return null;
+  if (kind === 'text' || kind === 'invite') return sentAt + REMINDER_LIFE_MS;
+  return streakDayStart(addDays(streakDayOf(sentAt), kind === 'occasion' ? 2 : 1));
+}
+
+export function isExpiredReminder(row: any, now: number = Date.now()): boolean {
+  const end = expiresAt(row);
+  return end !== null && now >= end;
 }
