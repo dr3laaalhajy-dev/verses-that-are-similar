@@ -19,17 +19,11 @@ import {
 import { copyTextToClipboard } from '../lib/userPreferences';
 import { AdminInviteMessageModal } from './AdminInviteMessageModal';
 import { shownInBell } from '../lib/bellNotifications';
+import { watchBell } from '../lib/bellSignal';
+import { hasPlayerToken } from '../lib/playerSession';
 import { streakDayOf } from '../utils/streakDay';
 
 export { getNotificationTargetRoute, isNotificationAllowedByPreferences, type NotificationItem };
-
-/**
- * Validates whether a value is a valid UUID string
- */
-export const isValidUuid = (val: any): boolean => {
-  if (!val || typeof val !== 'string') return false;
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim());
-};
 
 export interface NotificationBellProps {
   darkMode?: boolean;
@@ -199,87 +193,40 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
     setUnreadCount(count);
   };
 
-  // 2 & 3. استعلام جلب الإشعارات من Supabase حصراً مع فلتر المستلم وفحص الأخطاء
-  const fetchNotifications = async (targetUserId?: string, silent = false) => {
-    const activeUserId = targetUserId || currentUser?.id;
-
-    // التحقق من جاهزية مُعرّف المستخدم: منع الاستعلام إذا لم يكن متوفراً
-    if (!activeUserId) {
-      console.log('[NotificationBell] User ID not ready yet, waiting for currentUser.id...');
+  // The server says whose notifications these are, from the player's token: without one nothing is asked.
+  const askRef = useRef(0);
+  const knownRef = useRef<Set<string>>(new Set());
+  const fetchNotifications = async (silent = false, signalled = false) => {
+    if (!hasPlayerToken()) {
       setIsLoading(false);
       return;
     }
-
-    const stored = getStoredReadMap();
+    const ask = ++askRef.current;
     if (!silent) setIsLoading(true);
-
     try {
-      const targetId = String(activeUserId).trim();
-      const applyRows = (rows: any[]) => {
-        const synchronized: NotificationItem[] = rows.map((item: any) => ({
-          ...item,
-          is_read: item.is_read === true || Boolean(stored[item.id])
-        }));
-        setNotifications(synchronized);
-        calculateUnread(synchronized, stored);
-      };
-
-      // 1. Primary API: Fetch from server endpoint so per-player read status (notification_reads)
-      // on global broadcasts is merged accurately across devices.
-      try {
-        const apiRes = await fetch(
-          `/api/notifications?receiverId=${encodeURIComponent(targetId)}&includeGlobal=1&limit=30`
-        );
-        if (apiRes.ok) {
-          const apiData = await apiRes.json().catch(() => null);
-          if (apiData && Array.isArray(apiData.notifications)) {
-            applyRows(apiData.notifications);
-            return;
-          }
-        }
-      } catch (_) {}
-
-      // 2. Fallback: direct Supabase read if API endpoint is unreachable
-      const { data, error } = await supabase
-        .from('notifications')
-        .select('*')
-        .or(`receiver_id.eq.${targetId},receiver_id.is.null`)
-        .order('created_at', { ascending: false });
-
-      if (!error && Array.isArray(data)) {
-        applyRows(data);
-        return;
+      const res = await fetch('/api/notifications?includeGlobal=1&limit=30');
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      // An answer that a newer question, or another account, has overtaken is dropped.
+      if (ask !== askRef.current || !Array.isArray(data?.notifications)) return;
+      const stored = getStoredReadMap();
+      const rows: NotificationItem[] = data.notifications.map((item: any) => ({
+        ...item,
+        is_read: item.is_read === true || Boolean(stored[item.id])
+      }));
+      if (signalled && rows.some((n) => !n.is_read && !knownRef.current.has(n.id))) {
+        try { window.navigator?.vibrate?.([100, 80, 100]); } catch {}
       }
-
-      if (error) {
-        if (error.code === '42703' || error.message?.includes('receiver_id')) {
-          console.warn('[NotificationBell Diagnostic] العمود receiver_id غير موجود في جدول notifications بقاعدة البيانات!');
-        } else if (error.code === '22P02') {
-          console.warn('[NotificationBell Diagnostic] تعارض في نوع البيانات (receiver_id mismatch).');
-        }
-      }
-
-      // خطة حماية طارئة في حال لم يكن العمود receiver_id مضافاً بعد في قاعدة البيانات (خطأ 42703):
-      if (error && (error.code === '42703' || error.message?.includes('receiver_id'))) {
-        const { data: fallbackData } = await supabase
-          .from('notifications')
-          .select('*')
-          .is('user_id', null)
-          .order('created_at', { ascending: false });
-
-        if (fallbackData) {
-          applyRows(fallbackData);
-          return;
-        }
-      }
-    } catch (e) {
-      console.log('[NotificationBell Exception]:', e);
+      knownRef.current = new Set(rows.map((n) => n.id));
+      setNotifications(rows);
+      calculateUnread(rows, stored);
+    } catch {
+      // What is shown stays; the next signal, opening or return asks again.
     } finally {
-      setIsLoading(false);
+      if (ask === askRef.current) setIsLoading(false);
     }
   };
 
-  // 1. Individual Read: Persist is_read: true to Supabase DB and local state
+  // 1. Individual Read: here at once, and on the server
   const markAsRead = async (notificationId: string) => {
     if (!notificationId || notificationId === 'undefined' || notificationId === 'null') return;
 
@@ -299,23 +246,6 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
       return next;
     });
     setUnreadCount(prev => Math.max(0, prev - 1));
-
-    const targetItem = notifications.find(n => n.id === notificationId);
-    const isPersonalRow = Boolean(targetItem?.receiver_id || targetItem?.user_id);
-
-    // Direct personal DB update only (never mutate shared broadcast is_read directly from client)
-    if (isPersonalRow) {
-      try {
-        if (notificationId && notificationId !== 'undefined') {
-          await supabase
-            .from('notifications')
-            .update({ is_read: true })
-            .eq('id', notificationId);
-        }
-      } catch (err) {
-        console.warn('[NotificationBell] Supabase markAsRead error:', err);
-      }
-    }
 
     // Backend per-player persistence (handles both personal rows and broadcast notification_reads)
     try {
@@ -500,221 +430,46 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
       return next;
     });
 
-    // 2. Persist batch update on personal rows only (broadcast reads go through API notification_reads)
-    const personalUnreadIds = notifications
-      .filter(n => isItemUnread(n) && Boolean(n.receiver_id || n.user_id))
-      .map(n => n.id)
-      .filter(id => Boolean(id) && id !== 'undefined' && id !== 'null');
-
-    try {
-      if (personalUnreadIds.length > 0) {
-        await supabase
-          .from('notifications')
-          .update({ is_read: true })
-          .in('id', personalUnreadIds);
-      }
-
-      const currentPlayerId = userId || app?.playerId || app?.uniquePlayerId || app?.playerUsername || app?.playerName;
-      if (isValidUuid(currentPlayerId)) {
-        await supabase
-          .from('notifications')
-          .update({ is_read: true })
-          .eq('user_id', String(currentPlayerId))
-          .eq('is_read', false);
-      }
-    } catch (err) {
-      console.warn('[NotificationBell] Supabase markAllAsRead error:', err);
-    }
-
-    // 3. Backend fallback
+    // 2. On the server
     try {
       fetch('/api/notifications?action=mark-all-read', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ids: unreadIds,
-          userId: userId || app?.playerId || app?.uniquePlayerId || app?.playerUsername || app?.playerName
+          ids: unreadIds
         })
       }).catch(() => {});
     } catch (_) {}
   };
 
-  // Requirement 2: Auto-sync unread notifications to DB when notifications window is opened
+  // Opening the window asks again, and tells the server that what it lists was seen
   useEffect(() => {
-    if (isOpen && currentUser?.id) {
-      fetchNotifications(currentUser.id, notifications.length > 0);
+    if (!isOpen || !hasPlayerToken()) return;
+    const ids = notifications
+      .filter(n => isItemUnread(n))
+      .map(n => n.id)
+      .filter(id => Boolean(id) && id !== 'undefined' && id !== 'null');
+    if (ids.length > 0) {
+      fetch('/api/notifications?action=mark-all-read', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids })
+      }).catch(() => {});
     }
-    if (isOpen && unreadCount > 0) {
-      const syncReadToDb = async () => {
-        try {
-          const allUnreadIds = notifications
-            .filter(n => isItemUnread(n))
-            .map(n => n.id)
-            .filter(id => Boolean(id) && id !== 'undefined' && id !== 'null');
-
-          const personalUnreadIds = notifications
-            .filter(n => isItemUnread(n) && Boolean(n.receiver_id || n.user_id))
-            .map(n => n.id)
-            .filter(id => Boolean(id) && id !== 'undefined' && id !== 'null');
-
-          if (personalUnreadIds.length > 0) {
-            await supabase
-              .from('notifications')
-              .update({ is_read: true })
-              .in('id', personalUnreadIds);
-          }
-
-          if (allUnreadIds.length > 0) {
-            fetch('/api/notifications?action=mark-all-read', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                ids: allUnreadIds,
-                userId: userId || app?.playerId || app?.uniquePlayerId || app?.playerUsername || app?.playerName
-              })
-            }).catch(() => {});
-          }
-        } catch (_) {}
-      };
-      syncReadToDb();
-    }
+    fetchNotifications(notifications.length > 0);
   }, [isOpen]);
 
-  // 2. التحقق من توقيت الاستعلام في مكون الجرس (Bell Component Timing)
+  // Loaded once, then again only on an empty signal from the server or on return to the app. The table
+  // itself is never read or listened to from here.
   useEffect(() => {
-    if (!currentUser?.id) return; // منع الاستعلام إذا لم يكن المستخدم مسجلاً بعد
-
-    // تنفيذ استعلام جلب الإشعارات هنا
-    fetchNotifications(currentUser.id);
-
-    const channelName = 'public:notifications';
-    const channel = supabase
-      .channel(channelName)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'notifications' },
-        (payload) => {
-          console.log('[NotificationBell] New Realtime notification received:', payload.new);
-          const newNotif = payload.new as NotificationItem;
-          if (!newNotif) return;
-
-          // فلترة الإشعار: هل هو عام؟ أو هل يطابق آي دي المستخدم الحالي؟
-          const isGlobal = newNotif.receiver_id === null || !newNotif.receiver_id;
-          const isForMe = Boolean(
-            newNotif.receiver_id !== null &&
-            newNotif.receiver_id !== undefined &&
-            String(newNotif.receiver_id) === String(currentUser.id)
-          );
-
-          if (isGlobal || isForMe) {
-            setNotifications(prev => {
-              if (prev.some(n => n.id === newNotif.id)) return prev;
-              const nextList = [newNotif, ...prev];
-              calculateUnread(nextList, readMapRef.current);
-              return nextList;
-            });
-
-            // Haptic feedback if available
-            if (typeof window !== 'undefined' && window.navigator && window.navigator.vibrate) {
-              try {
-                window.navigator.vibrate([100, 80, 100]);
-              } catch {}
-            }
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'notifications' },
-        (payload) => {
-          console.log('[NotificationBell] Notification updated via Realtime:', payload.new);
-          const updated = payload.new as NotificationItem;
-          if (updated?.id) {
-            const isGlobal = updated.receiver_id === null || !updated.receiver_id;
-            const isForMe = Boolean(
-              updated.receiver_id !== null &&
-              updated.receiver_id !== undefined &&
-              String(updated.receiver_id) === String(currentUser.id)
-            );
-
-            if (isGlobal || isForMe) {
-              setNotifications(prev => {
-                const nextList = prev.map(n => n.id === updated.id ? { ...n, ...updated } : n);
-                // Recalculate unread with updated item's updated_at timestamp!
-                calculateUnread(nextList, readMapRef.current);
-                return nextList;
-              });
-
-              if (typeof window !== 'undefined' && window.navigator && window.navigator.vibrate) {
-                try {
-                  window.navigator.vibrate([80, 50, 80]);
-                } catch {}
-              }
-            }
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: 'DELETE', schema: 'public', table: 'notifications' },
-        (payload) => {
-          console.log('[NotificationBell] Notification deleted via Realtime:', payload.old);
-          const deletedId = (payload.old as { id: string })?.id;
-          if (deletedId) {
-            setNotifications(prev => {
-              const nextList = prev.filter(n => n.id !== deletedId);
-              calculateUnread(nextList, readMapRef.current);
-              return nextList;
-            });
-          }
-        }
-      )
-      .on(
-        'broadcast',
-        { event: 'NOTIFICATION_UPDATED' },
-        (payload) => {
-          const updated = payload.payload as NotificationItem;
-          if (updated?.id) {
-            if (updated.receiver_id && String(updated.receiver_id) !== String(currentUser.id)) {
-              return;
-            }
-            setNotifications(prev => {
-              const exists = prev.some(n => n.id === updated.id);
-              const nextList = exists
-                ? prev.map(n => n.id === updated.id ? { ...n, ...updated } : n)
-                : [updated, ...prev];
-              calculateUnread(nextList, readMapRef.current);
-              return nextList;
-            });
-
-            if (typeof window !== 'undefined' && window.navigator && window.navigator.vibrate) {
-              try {
-                window.navigator.vibrate([80, 50, 80]);
-              } catch {}
-            }
-          }
-        }
-      )
-      .on(
-        'broadcast',
-        { event: 'NOTIFICATION_DELETED' },
-        (payload) => {
-          const { id } = payload.payload as { id: string };
-          if (id) {
-            setNotifications(prev => {
-              const nextList = prev.filter(n => n.id !== id);
-              calculateUnread(nextList, readMapRef.current);
-              return nextList;
-            });
-          }
-        }
-      )
-      .subscribe((status) => {
-        console.log('[NotificationBell Realtime Channel Status]:', status);
-      });
-
+    setNotifications([]);
+    setUnreadCount(0);
+    if (!currentUser?.id) return;
+    fetchNotifications();
+    const stop = watchBell(currentUser.id, (signalled) => fetchNotifications(true, signalled));
     return () => {
-      supabase.removeChannel(channel);
+      askRef.current++;
+      stop();
     };
   }, [currentUser?.id]);
 

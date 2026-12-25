@@ -12,6 +12,7 @@ import { isValidAvatarId } from './_lib/avatars.js'
 import { scoreAnswer, answerFormatLogLine, roomAudioCap } from './_lib/answerJudge.js'
 import { keepAnswer } from './_lib/roomAnswers.js'
 import { isBlockedBetween, MSG as BLOCK_MSG } from './_lib/playerSafety.js'
+import { notifyInApp } from './_lib/inAppNotification.js'
 import { readHideGroupChallenge } from './_lib/groupChallengeVisibility.js'
 import { AUDIO_HIDDEN, includesAudio, isAudioType, readHideAudioChallenge } from './_lib/audioChallengeVisibility.js'
 import {
@@ -3101,7 +3102,7 @@ async function handleSendInviteAPI(req: VercelRequest, res: VercelResponse) {
   // When inviting into a specific room, only the room creator is permitted to send invites.
   if (roomId && senderPlayer?.id) {
     try {
-      const { data: room } = await supabaseAdmin.from('rooms').select('id, player1Id, playersProgress').eq('id', String(roomId)).maybeSingle()
+      const { data: room } = await supabaseAdmin.from('rooms').select('id, name, player1Id, playersProgress').eq('id', String(roomId)).maybeSingle()
       if (room && room.player1Id != null && String(room.player1Id) !== String(senderPlayer.id)) {
         return res.status(403).json({ message: 'منشئ الغرفة فقط يمكنه دعوة الأصدقاء قبل بدء التحدي.' })
       }
@@ -3124,6 +3125,13 @@ async function handleSendInviteAPI(req: VercelRequest, res: VercelResponse) {
             }
             progress.__invited = { ...openInvites(progress), [String(receiverPlayer.id)]: Date.now() }
           })
+          // In the friend's bell. Only when asked: an app from before this writes the row by itself.
+          if (req.body?.notify === true) {
+            await notifyInApp(Number(receiverPlayer.id), {
+              title: `دعوة تحدي من ${senderPlayer.name || senderPlayer.username || 'صديق'}`,
+              body: `أرسل لك دعوة للانضمام إلى: ${room.name || 'غرفة التحدي'}`,
+            }, null, null)
+          }
         }
       }
     } catch (e) {

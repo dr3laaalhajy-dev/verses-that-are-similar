@@ -566,46 +566,19 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
         updated_at: nowIso
       };
 
-      // 1. Send UPDATE to Supabase with updated_at = now()
-      const { error: sbErr } = await supabase
-        .from('notifications')
-        .update({
-          title: updatedData.title,
-          body: updatedData.body,
-          target_url: updatedData.target_url,
-          updated_at: nowIso
-        })
-        .eq('id', editingItem.id);
-
-      // 2. Fallback to API route if needed
-      if (sbErr) {
-        try {
-          const res = await fetch('/api/notifications', {
-            method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`
-            },
-            body: JSON.stringify(updatedData)
-          });
-          if (!res.ok) {
-            const errData = await res.json().catch(() => null);
-            console.warn('[NotificationAdmin] Edit API returned error:', errData);
-          }
-        } catch (apiErr) {
-          console.warn('[NotificationAdmin] Edit API fetch error:', apiErr);
-        }
+      const res = await fetch('/api/notifications', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(updatedData)
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.message || errData?.error || `رمز الخطأ: ${res.status}`);
       }
 
-      // 3. Broadcast Realtime event across Supabase channel
-      const channel = supabase.channel('realtime_public_notifications');
-      channel.send({
-        type: 'broadcast',
-        event: 'NOTIFICATION_UPDATED',
-        payload: updatedData
-      });
-
-      // 4. Update local state
       setHistory(prev => prev.map(n => n.id === editingItem.id ? { ...n, ...updatedData } : n));
       setEditingItem(null);
       setResultMessage({
@@ -638,39 +611,17 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
 
     setDeletingId(item.id);
     try {
-      // 1. Send DELETE to Supabase
-      const { error: sbErr } = await supabase
-        .from('notifications')
-        .delete()
-        .eq('id', item.id);
-
-      // 2. Fallback to API route if needed
-      if (sbErr) {
-        try {
-          const res = await fetch(`/api/notifications?action=delete&id=${item.id}`, {
-            method: 'DELETE',
-            headers: {
-              'Authorization': `Bearer ${token}`
-            }
-          });
-          if (!res.ok) {
-            const errData = await res.json().catch(() => null);
-            console.warn('[NotificationAdmin] Delete API returned error:', errData);
-          }
-        } catch (apiErr) {
-          console.warn('[NotificationAdmin] Delete API fetch error:', apiErr);
+      const res = await fetch(`/api/notifications?action=delete&id=${item.id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`
         }
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.message || errData?.error || `رمز الخطأ: ${res.status}`);
       }
 
-      // 3. Broadcast Realtime event to delete notification instantly across all clients
-      const channel = supabase.channel('realtime_public_notifications');
-      channel.send({
-        type: 'broadcast',
-        event: 'NOTIFICATION_DELETED',
-        payload: { id: item.id }
-      });
-
-      // 4. Update local state
       setHistory(prev => prev.filter(n => n.id !== item.id));
       setResultMessage({
         type: 'success',
@@ -763,28 +714,6 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
 
     const isSendToAll = sendTarget === 'all';
     
-    // تجهيز كائن الإدخال المتعدد (Bulk Insert Payload)
-    let insertPayload: any[] = [];
-    if (isSendToAll) {
-      insertPayload.push({
-        title: title.trim(),
-        body: body.trim(),
-        target_url: targetUrl.trim() || null,
-        sender_role: isFounder ? 'FOUNDER' : 'CO_FOUNDER',
-        sender_name: isFounder ? 'المؤسس' : 'مساعد المؤسس',
-        receiver_id: null
-      });
-    } else {
-      insertPayload = selectedUserIds.map(id => ({
-        title: title.trim(),
-        body: body.trim(),
-        target_url: targetUrl.trim() || null,
-        sender_role: isFounder ? 'FOUNDER' : 'CO_FOUNDER',
-        sender_name: isFounder ? 'المؤسس' : 'مساعد المؤسس',
-        receiver_id: String(id)
-      }));
-    }
-
     const successToastText = isSendToAll
       ? 'تم إرسال الإشعار للجميع بنجاح'
       : selectedUserIds.length === 1
@@ -847,48 +776,6 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
         setSelectedTemplateIndex('');
         fetchHistoryAndStats();
       } else {
-        // Fallback: If API had an issue, directly try inserting in Supabase for in-app realtime
-        try {
-          let { error: sbErr } = await supabase.from('notifications').insert(insertPayload);
-
-          if (sbErr && (sbErr.code === 'PGRST204' || sbErr.message?.includes('column') || sbErr.code === '42703')) {
-            const retryPayload = isSendToAll
-              ? [{ title: title.trim(), body: body.trim(), receiver_id: null }]
-              : selectedUserIds.map(id => ({
-                  title: title.trim(),
-                  body: body.trim(),
-                  receiver_id: String(id)
-                }));
-            const retryRes = await supabase.from('notifications').insert(retryPayload);
-            sbErr = retryRes.error;
-          }
-
-          if (!sbErr) {
-            try {
-              for (const p of insertPayload) {
-                supabase.channel('public:notifications').send({
-                  type: 'broadcast',
-                  event: 'NOTIFICATION_UPDATED',
-                  payload: p
-                }).catch(() => {});
-              }
-            } catch {}
-
-            setResultMessage({
-              type: 'success',
-              text: successToastText
-            });
-            setTitle('');
-            setBody('');
-            setTargetUrl('');
-            setSelectedTemplateIndex('');
-            fetchHistoryAndStats();
-            return;
-          }
-        } catch (sbInsertErr) {
-          console.warn('[NotificationAdmin] Supabase fallback insert warning:', sbInsertErr);
-        }
-
         const failureReason =
           data?.error ||
           data?.message ||

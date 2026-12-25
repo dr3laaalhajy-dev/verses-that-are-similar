@@ -6,6 +6,7 @@ import {
 } from './notificationPrefs.js';
 import { getTargetPlayerDeviceTokens, unbindPlayerDeviceTokens } from './playerDeviceTokens.js';
 import { supabaseAdmin } from './supabaseAdmin.js';
+import { signalNotifications } from './notificationSignal.js';
 
 export function resolveFullUrl(pathOrUrl?: string | null): string | null {
   if (!pathOrUrl) return null;
@@ -136,17 +137,7 @@ export async function broadcastNotification({
         savedNotification = sbData[0];
       }
 
-      if (savedNotification) {
-        try {
-          await supabaseAdmin.channel('public:notifications').send({
-            type: 'broadcast',
-            event: 'NOTIFICATION_UPDATED',
-            payload: savedNotification
-          });
-        } catch (chanErr) {
-          console.warn('[Broadcast] Realtime broadcast warning:', chanErr);
-        }
-      }
+      if (savedNotification) await signalNotifications(cleanReceiverIds);
     } catch (sbEx: any) {
       console.error('[Broadcast] Exception saving notification:', sbEx?.message || sbEx);
     }

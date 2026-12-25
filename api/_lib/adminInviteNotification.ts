@@ -1,4 +1,5 @@
 import { supabaseAdmin } from './supabaseAdmin.js';
+import { signalNotifications } from './notificationSignal.js';
 import {
   buildAdminInviteNotificationPayload,
   type AdminGrantNotificationKind,
@@ -69,17 +70,7 @@ export async function sendAdminInviteNotification(params: SendAdminInviteParams)
       savedRow = data;
     }
 
-    if (savedRow && typeof (supabaseAdmin as any).channel === 'function') {
-      try {
-        await (supabaseAdmin as any).channel('public:notifications').send({
-          type: 'broadcast',
-          event: 'NOTIFICATION_UPDATED',
-          payload: savedRow,
-        });
-      } catch {
-        // Realtime broadcast is best-effort
-      }
-    }
+    if (savedRow) await signalNotifications([receiverId]);
   } catch (err: any) {
     console.warn(`[admin] invite notification exception (code ${String(err?.code || 'exception')})`);
   }

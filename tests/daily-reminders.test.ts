@@ -195,7 +195,11 @@ describe('the bell', () => {
       row({ ...FRIDAY_TEMPLATE, id: 'today', created_at: new Date().toISOString() }),
       row({ title: 'طلب صداقة جديد', body: 'x', id: 'friend', receiver_id: 5, created_at: yesterday }),
     ];
-    const { body } = await call({ receiverId: '5', includeGlobal: '1' });
+    const { hashSessionToken } = await import('../api/_lib/playerSession.ts');
+    const token = 'a'.repeat(43);
+    db.tables.players = [{ id: 5, name: 'خالد', username: 'khaled' }];
+    db.tables.player_sessions = [{ id: 's', player_id: 5, token_hash: hashSessionToken(token), last_used_at: new Date().toISOString(), expires_at: '2999-01-01T00:00:00Z', revoked_at: null }];
+    const { body } = await call({ receiverId: '5', includeGlobal: '1' }, { authorization: `Bearer ${token}` });
     assert.deepEqual(body.notifications.map((n: any) => n.id).sort(), ['friend', 'today']);
   });
 });

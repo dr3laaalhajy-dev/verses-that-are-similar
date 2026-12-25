@@ -1,4 +1,5 @@
 import { supabaseAdmin } from './supabaseAdmin.js';
+import { signalNotifications } from './notificationSignal.js';
 
 const REPORT_REPLIES_FALLBACK_ROW_ID = 6;
 const MAX_FALLBACK_REPLIES = 400;
@@ -157,17 +158,7 @@ export async function notifyReporterOfReply(params: {
       savedRow = data;
     }
 
-    if (savedRow) {
-      try {
-        await db.channel('public:notifications').send({
-          type: 'broadcast',
-          event: 'NOTIFICATION_UPDATED',
-          payload: savedRow,
-        });
-      } catch {
-        // Non-blocking realtime push
-      }
-    }
+    if (savedRow) await signalNotifications([receiverId], db);
   } catch {
     // Notification delivery must never fail the admin's report action.
   }
