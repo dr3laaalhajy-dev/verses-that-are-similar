@@ -12,6 +12,7 @@ import { decideKhatmaPages, khatmaSummary, utcDay, type KhatmaRow } from './_lib
 import { SAFETY_ACTIONS, handleSafetyAction, isBlockedBetween, MSG as SAFETY_MSG } from './_lib/playerSafety.js';
 import { QUESTION_REPORT_ACTIONS, handleQuestionReport } from './_lib/questionReports.js';
 import { CHAT_ACTIONS, handleChatAction } from './_lib/chat.js';
+import { GROUP_ACTIONS, handleGroupAction } from './_lib/groups.js';
 import { SUGGESTION_ACTIONS, handleFriendSuggestions } from './_lib/friendSuggestions.js';
 import { SUPPORT_ACTIONS, handleSupportAction } from './_lib/support.js';
 import { getPendingDeletion, getPendingDeletionPlayerIds } from './_lib/scheduledDeletion.js';
@@ -264,6 +265,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (CHAT_ACTIONS.has(action)) return handleChatAction(action, req, res);
   // The player's side of the support (api/_lib/support.ts): same rule, with a switch of its own.
   if (SUPPORT_ACTIONS.has(action)) return handleSupportAction(action, req, res);
+  // The groups of the chat (api/_lib/groups.ts): same rule, with a switch of their own.
+  if (GROUP_ACTIONS.has(action)) return handleGroupAction(action, req, res);
 
   // Friends of friends (api/_lib/friendSuggestions.ts): always the token's own player.
   if (SUGGESTION_ACTIONS.has(action)) return handleFriendSuggestions(req, res);

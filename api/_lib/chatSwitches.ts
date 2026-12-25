@@ -8,6 +8,8 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 /** Rows 1 to 11 of system_settings are taken by other features. */
 export const CHAT_SETTINGS_ROW_ID = 12;
 export const SUPPORT_SETTINGS_ROW_ID = 13;
+/** SQL 43. Row 15 (groupInviteLinks) is for the invitation links: no route reads it yet. */
+export const GROUPS_SETTINGS_ROW_ID = 14;
 
 const HIDDEN = { chatVisible: false, supportVisible: false };
 
@@ -24,6 +26,18 @@ export async function readChatSwitches(db: any = supabaseAdmin): Promise<{ chatV
     };
   } catch {
     return HIDDEN;
+  }
+}
+
+/** The groups: their own switch, and only while the chat itself is shown. Hidden unless both say so. */
+export async function readGroupsVisible(db: any = supabaseAdmin): Promise<boolean> {
+  try {
+    const { data, error } = await db.from('system_settings').select('*').in('id', [CHAT_SETTINGS_ROW_ID, GROUPS_SETTINGS_ROW_ID]);
+    if (error || !Array.isArray(data)) return false;
+    const settings = (id: number) => data.find((r: any) => Number(r.id) === id)?.version_control;
+    return settings(CHAT_SETTINGS_ROW_ID)?.chatVisible === true && settings(GROUPS_SETTINGS_ROW_ID)?.groupsVisible === true;
+  } catch {
+    return false;
   }
 }
 
