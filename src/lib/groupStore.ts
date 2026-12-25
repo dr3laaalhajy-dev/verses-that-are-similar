@@ -13,6 +13,8 @@
  * - Who is not in the group any more gets a 404: the group closes here, with its outbox and its draft.
  */
 import { useSyncExternalStore } from 'react';
+import { readGroupRoute, type GroupPlace } from '../../api/_lib/groupNotificationText';
+import { onAppRoute } from './appRoute';
 import {
   CHAT_BODY_MAX, CHAT_TEXT, LIST_POLL_MS, THREAD_POLL_MS, browser, chatErrorText, chatStore, keptMessages, mergeNewestPage, newClientId, noneForwarded, readForwarded,
   type ChatDeps, type ChatPlayer, type ChatQuote, type ChatState, type ForwardTarget, type Forwarded, type MuteFor, type OutgoingMessage,
@@ -103,12 +105,14 @@ export interface GroupsState {
   invites: GroupInvite[];
   invitesStatus: 'loading' | 'ready' | 'error';
   whoCanAdd: WhoCanAdd | null;
+  /** The notifications of the groups. null: the server has no place for it yet (SQL 50), or did not answer. */
+  notify: boolean | null;
   threads: Record<number, GroupThreadState>;
   outbox: Record<number, OutgoingMessage[]>;
   openId: number | null;
 }
 const EMPTY: GroupsState = {
-  on: false, links: false, linkAsked: null, listStatus: 'loading', groups: [], players: {}, inviteCount: 0, invites: [], invitesStatus: 'loading', whoCanAdd: null,
+  on: false, links: false, linkAsked: null, listStatus: 'loading', groups: [], players: {}, inviteCount: 0, invites: [], invitesStatus: 'loading', whoCanAdd: null, notify: null,
   threads: {}, outbox: {}, openId: null,
 };
 
@@ -129,7 +133,7 @@ export const groupChannels = (s: GroupsState): string[] => {
 
 export interface GroupDeps extends ChatDeps { random: () => number; /** What lives as long as the tab. */ tab?: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null }
 /** The part of chatStore.ts that this store follows. */
-export type ChatSide = Pick<typeof chatStore, 'getState' | 'subscribe' | 'ride' | 'poll' | 'closeThread' | 'openList' | 'openPanel'>;
+export type ChatSide = Pick<typeof chatStore, 'getState' | 'subscribe' | 'ride' | 'poll' | 'closeThread' | 'openList' | 'openPanel' | 'openScreen'>;
 
 /** The message with my reaction changed to n. 0: none. */
 export function withReaction(m: GroupMessage, n: number): GroupMessage {
@@ -172,6 +176,10 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   /** groupId -> a signal that waits for its turn, and when the group was last asked for. */
   const signals = new Map<number, ReturnType<typeof setTimeout>>();
   const askedAt = new Map<number, number>();
+  /** The group the server knows as open here: it sends no notifications of it. */
+  let shownOpen: number | null = null;
+  /** A notification that was pressed: opened when the switch is known. */
+  let wanted: GroupPlace | null = null;
 
   const set = (patch: Partial<GroupsState>) => {
     state = { ...state, ...patch };
@@ -221,6 +229,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     signals.forEach((t) => clearTimeout(t));
     signals.clear(); live.clear(); askedAt.clear(); revealed.clear(); reported.clear();
     epoch += 1;
+    shownOpen = null;
     // What was not sent stays on the device
     if (state !== EMPTY) { state = EMPTY; listeners.forEach((l) => l()); }
   }
@@ -245,17 +254,39 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     chat.openPanel('group-join');
     set({ linkAsked: token });
   }
+  /** The address of a notification. Before the switch is known it waits for the first list. */
+  function openRoute(route: string) {
+    const place = readGroupRoute(route);
+    if (!place) return;
+    wanted = place;
+    if (state.on) void openWanted();
+  }
+  /** A group the player is not in any more, or that was deleted: the list. */
+  async function openWanted(): Promise<void> {
+    const place = wanted;
+    wanted = null;
+    if (!place) return;
+    close();
+    if (place === 'invites') { chat.openScreen('requests'); return; }
+    chat.openList();
+    if (place === 'list') return;
+    const find = () => state.groups.find((g) => ('id' in place ? g.groupId === place.id : g.name === place.name));
+    if (!find()) await refreshList();
+    const group = find();
+    if (group && chat.getState().isOpen) open(group.groupId);
+  }
   const rider = {
     ask: (): Record<string, string> => { riding = epoch; return state.on ? { groups: '1' } : {}; },
     heard: (body: any) => {
       if (!playerId || !chat.getState().visible) return;
       const token = takeLink();
-      if (body?.groupsVisible !== true) { turnOff(); return; }
+      if (body?.groupsVisible !== true) { wanted = null; turnOff(); return; }
       const first = !state.on;
       const links = body.groupLinks === true;
       if (first) set({ on: true, links, outbox: keptOutbox() });
       else if (links !== state.links) set({ links });
       if (token && links) openLink(token);
+      if (wanted) void openWanted();
       // Asked for before a change made here, or before the switch was known
       if (first || (body.groups && riding !== epoch)) { void refreshList(); return; }
       if (body.groups) putList(body.groups);
@@ -263,7 +294,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     },
   };
 
-  async function ask(action: string, input: Record<string, any> = {}, method: 'GET' | 'POST' = 'POST'): Promise<Answer> {
+  async function ask(action: string, input: Record<string, any> = {}, method: 'GET' | 'POST' = 'POST', keepalive = false): Promise<Answer> {
     if (!state.on) return { ok: false, status: 0, error: CHAT_TEXT.failed, body: null };
     const asker = playerId;
     const stop = new AbortController();
@@ -271,7 +302,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     try {
       const res = method === 'GET'
         ? await deps.fetch(`/api/friends?${new URLSearchParams({ action, ...input })}`, { signal: stop.signal })
-        : await deps.fetch('/api/friends', { method, signal: stop.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...input }) });
+        : await deps.fetch('/api/friends', { method, keepalive, signal: stop.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...input }) });
       const body = await res.json().catch(() => null);
       if (body?.code === 'GROUPS_HIDDEN' && asker === playerId) turnOff();
       if (body?.code === 'GROUP_LINKS_OFF' && asker === playerId && state.links) set({ links: false });
@@ -333,7 +364,11 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     if (running) return running;
     askedAt.set(id, Date.now());
     const work = (async () => {
-      const answer = await fresh(() => ask('group-messages', { groupId: String(id) }, 'GET'));
+      const answer = await fresh(() => {
+        const inFront = state.openId === id && deps.isActive();
+        if (inFront) shownOpen = id;
+        return ask('group-messages', { groupId: String(id), ...(inFront ? { open: '1' } : {}) }, 'GET');
+      });
       const thread = state.threads[id];
       // While a message is on its way the page may already hold it: it would be shown twice
       if (!answer || !thread || pumping.has(id)) return;
@@ -394,6 +429,14 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     set({ groups: inGroupOrder(state.groups.map((g) => (g === old ? { ...g, lastMessage: last, activeAt: last.createdAt, unread } : g))) });
   }
 
+  /** Closed, or the app went to the background: notifications from now on. */
+  function tellLeft() {
+    const id = shownOpen;
+    if (!id || (state.openId === id && deps.isActive())) return;
+    shownOpen = null;
+    // Not of a group the player is out of. keepalive: goes out even when the app is being closed
+    if (state.groups.some((g) => g.groupId === id)) void ask('group-prefs', { groupId: id, open: false }, 'POST', true);
+  }
   function schedule() {
     clearTimeout(timer);
     const id = state.openId;
@@ -402,6 +445,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   }
   async function poll(): Promise<void> {
     clearTimeout(timer);
+    tellLeft();
     const id = state.openId;
     if (!playerId || !state.on || !id || !deps.isActive() || state.threads[id]?.status === 'gone') return;
     if (deps.hasToken()) await refreshThread(id);
@@ -644,7 +688,8 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   async function leave(id: number): Promise<string | null> {
     const answer = await ask('group-leave', { groupId: id });
     if (!answer.ok && answer.status !== 404) return answer.error;
-    if (state.openId === id) close();
+    // Nothing to tell of a group that is over
+    if (state.openId === id) { shownOpen = null; close(); }
     lose(id);
     return null;
   }
@@ -691,7 +736,8 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   async function destroy(id: number): Promise<string | null> {
     const answer = await ask('group-delete', { groupId: id });
     if (!answer.ok && answer.code !== 'GROUP_NOT_FOUND') { void refreshInfo(id); return answer.error; }
-    if (state.openId === id) close();
+    // Nothing to tell of a group that is over
+    if (state.openId === id) { shownOpen = null; close(); }
     lose(id);
     return null;
   }
@@ -743,7 +789,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   async function loadInvites(): Promise<void> {
     if (state.invitesStatus === 'error') set({ invitesStatus: 'loading' });
     const answer = await fresh(() => ask('group-invites', {}, 'GET'));
-    if (answer?.ok) set({ invitesStatus: 'ready', invites: answer.body.invites || [], inviteCount: (answer.body.invites || []).length, whoCanAdd: answer.body.whoCanAdd ?? 'ask' });
+    if (answer?.ok) set({ invitesStatus: 'ready', invites: answer.body.invites || [], inviteCount: (answer.body.invites || []).length, whoCanAdd: answer.body.whoCanAdd ?? 'ask', notify: answer.body.notify ?? null });
     else if (answer && state.invitesStatus !== 'ready') set({ invitesStatus: 'error' });
   }
   async function answerInvite(inviteId: number, accept: boolean): Promise<{ groupId?: number; error?: string }> {
@@ -763,6 +809,14 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     set({ whoCanAdd });
     const answer = await ask('group-add-setting', { whoCanAdd });
     if (!answer.ok) { if (state.whoCanAdd === whoCanAdd) set({ whoCanAdd: before }); return answer.error; }
+    epoch += 1;
+    return null;
+  }
+  async function setNotify(notify: boolean): Promise<string | null> {
+    const before = state.notify;
+    set({ notify });
+    const answer = await ask('group-add-setting', { notify });
+    if (!answer.ok) { if (state.notify === notify) set({ notify: before }); return answer.error; }
     epoch += 1;
     return null;
   }
@@ -793,6 +847,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     const threads = { ...state.threads };
     if (threads[id]?.status === 'gone') delete threads[id];
     set({ openId: null, threads });
+    tellLeft();
   }
   /** Goes with the chat: hidden with it, and closed when a private conversation opens or the window closes. */
   function follow(c: ChatState) {
@@ -816,10 +871,10 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
     start, poll, changed, setLive, setOnline, refreshList, refreshInfo, open, close, send, sendAyah, retry, discard, loadOlder, loadUntil, markRead, reveal,
     react, pin, deleteForMe, deleteForAll, forward,
-    create, setPrefs, leave, transfer, invite, loadInvites, answerInvite, setWhoCanAdd, closeWarning, getDraft, setDraft,
+    create, setPrefs, leave, transfer, invite, loadInvites, answerInvite, setWhoCanAdd, setNotify, closeWarning, getDraft, setDraft,
     update, saveSettings, setRole, muteMember, remove, unban, destroy, loadLink, newLink, stopLink, loadRequests, answerRequest, loadBanned,
     report, loadPast, loadPastGroup, blocksChanged,
-    followLink, openFromLink, openLink, linkTaken,
+    followLink, openFromLink, openLink, linkTaken, openRoute,
   };
 }
 
@@ -831,6 +886,15 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   // Opened by an invitation link: read now, before the first page rewrites the address
   const token = window.location?.pathname?.startsWith('/group') ? readGroupLink(window.location.pathname + window.location.hash) : null;
   if (token) groupStore.openFromLink(token);
+  // A notification: the address of the page under the chat again, so that Back or a reload does not open it once more
+  onAppRoute((route) => {
+    if (!readGroupRoute(route)) return;
+    groupStore.openRoute(route);
+    if (!readGroupRoute(window.location.pathname + window.location.search)) return;
+    let shown = 'home';
+    try { shown = sessionStorage.getItem('current_app_view') || 'home'; } catch { /* the first page */ }
+    window.history.replaceState({ view: shown }, '', shown === 'home' ? '/' : `/${shown}`);
+  });
   window.addEventListener('online', () => groupStore.setOnline());
   // In the background: poll() finds the app inactive and stops. Back in front: at once.
   document.addEventListener('visibilitychange', () => void groupStore.poll());

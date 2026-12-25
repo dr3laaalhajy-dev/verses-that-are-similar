@@ -33,7 +33,7 @@ function setup() {
   const saved = new Map<string, string>();
   const tab = new Map<string, string>();
   const server = {
-    links: false, requests: 0, visible: true, member: true, channel: KEY, messages: [system(1, 'created', null, 1), text(2, 2)] as any[], myReadSeq: 0, invites: [] as any[], who: 'ask',
+    links: false, requests: 0, visible: true, member: true, channel: KEY, messages: [system(1, 'created', null, 1), text(2, 2)] as any[], myReadSeq: 0, invites: [] as any[], who: 'ask', notify: undefined as boolean | undefined,
     role: 'leader', canWrite: true, extras: false, pinned: [] as number[], gone: [] as any[], members: [1, 2, 3], ids: new Map<string, any>(), calls: [] as { action: string; input: any }[], fail: {} as Record<string, () => any>, prefs: {} as any,
   };
   const env = { active: true, online: true };
@@ -69,9 +69,9 @@ function setup() {
       case 'group-leave': server.member = false; return [200, { success: true }];
       case 'group-transfer': server.role = 'admin'; return [200, { success: true }];
       case 'group-create': return [200, { success: true, groupId: 5 }];
-      case 'group-invites': return [200, { whoCanAdd: server.who, invites: server.invites }];
+      case 'group-invites': return [200, { whoCanAdd: server.who, ...(server.notify === undefined ? {} : { notify: server.notify }), invites: server.invites }];
       case 'group-invite-answer': server.invites = []; if (i.accept) server.member = true; return [200, { success: true, ...(i.accept ? { groupId: 5 } : {}) }];
-      case 'group-add-setting': server.who = i.whoCanAdd; return [200, { success: true }];
+      case 'group-add-setting': if (i.whoCanAdd) server.who = i.whoCanAdd; if (i.notify !== undefined) server.notify = i.notify; return [200, { success: true }];
       default: return [200, { success: true, invited: true }];
     }
   };
@@ -837,5 +837,91 @@ describe('what the screens show', () => {
     assert.match(read('src/components/chat/useChatLive.ts'), /name\.startsWith\('group-'\) \? groupStore : chatStore/);
     assert.match(read('src/components/chat/ChatWindow.tsx'), /useChatChannels\(\[\.\.\.liveChannels\(state\), \.\.\.groupChannels\(groups\)\]\)/);
     assert.match(read('src/components/chat/ChatWindow.tsx'), /groupStore\.start\(app\.playerId\); chatStore\.start\(app\.playerId\)/);
+  });
+});
+
+describe('the notifications (phase 6)', () => {
+  const item = (title: string, body: string, more: any = {}): any => ({ id: 'n1', title, body, created_at: at(1), receiver_id: 1, ...more });
+  test('the server hears that a group is open, and that it was left: closed, another one, or the app in the background', async () => {
+    const { chat, store, server, env, count, begin } = setup();
+    await begin(); chat.openList(); store.open(5); await tick();
+    const pages = () => server.calls.filter((c) => c.action === 'group-messages');
+    const left = () => server.calls.filter((c) => c.action === 'group-prefs').map((c) => c.input);
+    assert.deepEqual([pages().at(-1)!.input.open, left()], ['1', []]);
+    void store.loadOlder(5); await tick();
+    assert.ok(pages().filter((c) => c.input.before).every((c) => c.input.open === undefined));
+    store.close(); await tick();
+    assert.deepEqual(left(), [{ action: 'group-prefs', groupId: 5, open: false }]);
+    store.close(); await store.poll();
+    assert.equal(count('group-prefs'), 1, 'once');
+    store.open(5); await tick();
+    env.active = false; await store.poll(); await tick();
+    assert.equal(count('group-prefs'), 2);
+    env.active = true; await store.poll(); await tick();
+    assert.equal(pages().at(-1)!.input.open, '1');
+    await store.leave(5); await tick();
+    assert.equal(count('group-prefs'), 2, 'nothing to say of a group the player is out of');
+  });
+  test('pressed: the group opens; one the player is out of, the list; an invitation, the requests', async () => {
+    const { chat, store, s, begin, server } = setup();
+    await begin();
+    store.openRoute('/group?open=5'); await tick();
+    assert.deepEqual([chat.getState().isOpen, s().openId], [true, 5]);
+    store.openRoute(`https://x.example/group?${new URLSearchParams({ named: 'حلقة الفجر' })}`); await tick();
+    assert.equal(s().openId, 5, 'by its name, when the address was not saved');
+    for (const route of ['/group?open=6', '/group?named=x', '/group?open=list']) { store.openRoute(route); await tick(); assert.deepEqual([chat.getState().isOpen, s().openId, chat.getState().panel], [true, null, null], route); }
+    store.openRoute('/group?open=invites'); await tick();
+    assert.equal(chat.getState().panel, 'requests');
+    chat.close(); const n = server.calls.length;
+    for (const route of ['/group#abc', '/group', '/friends?chat=5', '/group?open=0', '/group?open=x', '/groups?open=5']) store.openRoute(route);
+    await tick();
+    assert.deepEqual([chat.getState().isOpen, server.calls.length], [false, n]);
+  });
+  test('pressed before the app knows the switch: opened with the first list; never while the groups are hidden', async () => {
+    const a = setup(); a.store.openRoute('/group?open=5'); await a.begin(); await tick();
+    assert.equal(a.s().openId, 5);
+    const b = setup(); b.server.visible = false; b.store.openRoute('/group?open=5'); await b.begin();
+    assert.deepEqual([b.s().openId, b.chat.getState().isOpen, b.server.calls.every((c) => c.action === 'chat-list')], [null, false, true]);
+    b.server.visible = true; mock.timers.tick(LIST_POLL_MS); await tick();
+    assert.equal(b.s().openId, null, 'forgotten, not opened later');
+  });
+  test('the switch in the settings: only when the server has it, kept, and taken back when it is refused', async () => {
+    const { store, server, s, begin } = setup();
+    await begin(); await store.loadInvites();
+    assert.equal(s().notify, null);
+    server.notify = true; await store.loadInvites();
+    assert.equal(s().notify, true);
+    assert.equal(await store.setNotify(false), null);
+    assert.deepEqual([s().notify, server.notify, server.who, s().whoCanAdd], [false, false, 'ask', 'ask']);
+    server.fail['group-add-setting'] = () => [503, { code: 'X' }];
+    assert.ok(await store.setNotify(true));
+    assert.equal(s().notify, false);
+    const { ChatSettings } = await import('../src/components/chat/ChatSettings.tsx');
+    const shown = (notify: boolean | null) => {
+      const real = groupStore.getState;
+      const state = { ...real(), on: true, whoCanAdd: 'ask' as const, notify };
+      groupStore.getState = () => state;
+      try { return renderToStaticMarkup(React.createElement(ChatSettings)); } finally { groupStore.getState = real; }
+    };
+    assert.ok(!shown(null).includes('إشعارات المجموعات'));
+    assert.match(shown(true), /role="switch" aria-checked="true"[^>]*data-group-notify/);
+    assert.match(shown(false), /role="switch" aria-checked="false"[^>]*data-group-notify/);
+  });
+  test('in the bell: where each leads with and without its address, and the switch of the friends hides them', async () => {
+    const { getNotificationTargetRoute, isNotificationAllowedByPreferences } = await import('../src/lib/notificationRouting.ts');
+    const T = await import('../api/_lib/groupNotificationText.ts');
+    const name = 'أذكار الصباح & سورة';
+    const texts: [any, any][] = [
+      [T.groupMessagesText(name), { name }], [T.groupRequestsText(name), { name }], [T.groupInviteText('خالد', name), 'invites'],
+      [T.groupAddedText('خالد', name), 'list'], [T.groupRemovedText(name), 'list'], [T.groupSuspendedText(name), 'list'],
+    ];
+    for (const [text, place] of texts) {
+      const n = item(text.title, text.body);
+      assert.deepEqual(T.readGroupRoute(getNotificationTargetRoute(n)!), place, text.title);
+      assert.equal(getNotificationTargetRoute({ ...n, target_url: '/group?open=5' }), '/group?open=5');
+      assert.deepEqual([isNotificationAllowedByPreferences(n, {}), isNotificationAllowedByPreferences(n, { friendNotifications: false })], [true, false]);
+    }
+    const bell = read('src/components/NotificationBell.tsx');
+    assert.ok(bell.indexOf('groupStore.openRoute(groupTarget)') < bell.indexOf('const adminInvite = parseAdminGrantNotification(item)'), 'before the words of its name are read');
   });
 });
