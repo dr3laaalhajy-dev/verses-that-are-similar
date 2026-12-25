@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Ban, Bell, BellOff, ChevronLeft, Crown, Eye, EyeOff, Flag, Link2, Loader2, Lock, LogOut, MessageSquareOff, MoreVertical, Pencil, Pin, PinOff, Settings, Trash2, UserPlus } from 'lucide-react';
+import { ArrowRight, Ban, Bell, BellOff, BookOpen, ChevronLeft, Crown, Eye, EyeOff, Flag, Link2, Loader2, Lock, LogOut, MessageSquareOff, MoreVertical, Pencil, Pin, PinOff, Settings, Trash2, UserPlus } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appAlert, appConfirm } from '../../lib/appDialog';
 import { chatStore, isMuted } from '../../lib/chatStore';
@@ -8,6 +8,7 @@ import { PlayerAvatar } from '../common/PlayerAvatar';
 import { Sheet } from '../profile/PlayerSafetySheets';
 import { CARD, Line, Quick } from './ChatProfile';
 import { muteLabel } from './chatFormat';
+import { GroupGuide } from './GroupGuide';
 import { GroupIcon } from './GroupIcon';
 import { changeGroupPrefs } from './GroupRow';
 import { MemberSheet } from './GroupManage';
@@ -61,6 +62,7 @@ export const LeaderLeaves: React.FC<{ others: GroupMember[]; busy: boolean; onLe
 export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number; onMute: () => void; onReport: (target: ReportTarget) => void; onBlock: (playerId: number) => void }> = ({ info, group, me, onMute, onReport, onBlock }) => {
   const app = useApp();
   const [leaving, setLeaving] = useState(false);
+  const [guide, setGuide] = useState(false);
   const [busy, setBusy] = useState(false);
   const [managing, setManaging] = useState<number | null>(null);
   const managed = info.members.find((m) => m.player.id === managing);
@@ -155,6 +157,7 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
             </ul>
           </section>
           <div className={CARD}>
+            <Line icon={<BookOpen className="w-[18px] h-[18px]" aria-hidden="true" />} title="دليل المجموعات" hint="الأدوار، ومن يضيفك، والإبلاغ والمغادرة." onClick={() => setGuide(true)} />
             <Line icon={<Lock className="w-[18px] h-[18px]" aria-hidden="true" />} title="خصوصية المجموعة" hint="كيف تُحفظ الرسائل، ومن يقرؤها." onClick={showGroupPrivacy} />
             <Line icon={<Flag className="w-[18px] h-[18px]" aria-hidden="true" />} title="إبلاغ عن المجموعة" hint="عن اسمها أو وصفها أو شكلها أو ما يدور فيها." onClick={() => onReport({ about: { kind: 'group' }, name: info.name })} />
             <Line danger icon={<LogOut className="w-[18px] h-[18px]" aria-hidden="true" />} title="مغادرة المجموعة" onClick={() => { if (!busy) void askToLeave(); }} />
@@ -163,6 +166,7 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
         </div>
       </div>
       {managed && <MemberSheet info={info} member={managed} me={me} blocked={(app.blockedPlayers || []).some((b: { id: number }) => b.id === managed.player.id)} onReport={onReport} onBlock={onBlock} onClose={() => setManaging(null)} />}
+      {guide && <GroupGuide onClose={() => setGuide(false)} />}
       {leaving && <LeaderLeaves others={others} busy={busy} onLeave={() => void leave()} onGive={(m) => void give(m)} onClose={() => { if (!busy) setLeaving(false); }} />}
     </div>
   );

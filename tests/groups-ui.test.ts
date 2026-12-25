@@ -777,6 +777,19 @@ describe('what the screens show', () => {
     const list = show(W.ChatWindow, {}, { on: true, groups: [group({ suspended: true })] });
     assert.match(list, /data-group-row-suspended/);
   });
+  test('the guide: opened from the settings and the information; its numbers are those of the server; the link only while links are on', async () => {
+    const { GroupGuide, GROUP_GUIDE_PARTS } = await import('../src/components/chat/GroupGuide.tsx');
+    assert.match(show(R.ChatSettings, {}, { on: true, whoCanAdd: 'ask' }), /دليل المجموعات/);
+    assert.match(show(I.GroupInfo, { info: info(), group: group(), me: 1, onMute() {}, onReport() {}, onBlock() {} }, { on: true }), /دليل المجموعات/);
+    const [on, off] = [true, false].map((links) => show(GroupGuide, { onClose() {} }, { on: true, links }));
+    assert.match(on, /رابط الدعوة/); assert.doesNotMatch(off, /رابط الدعوة/);
+    assert.match(on, /role="dialog"[\s\S]*الأدوار[\s\S]*من يضيفك[\s\S]*من يرى ماذا[\s\S]*ما يراه المشرف وما لا يراه[\s\S]*الإبلاغ والحظر والمغادرة/);
+    assert.match(on, /dark:text-regalGold-200/);
+    const text = GROUP_GUIDE_PARTS.flatMap((p: any) => p.lines).join(' ');
+    assert.doesNotMatch(text, /\p{Extended_Pictographic}|طرف إلى طرف/u);
+    assert.ok(text.includes(`بعد ${/CHAT_RETENTION_DAYS = (\d+)/.exec(read('api/_lib/chat.ts'))![1]} يوماً`));
+    assert.ok(text.includes(`${/GROUP_DELETED_TEXT_HOURS = (\d+)/.exec(read('api/_lib/groupSafety.ts'))![1]} ساعة بعد خروجك`));
+  });
   test('out of the group: a way to report it; the settings lead to the blocked players and to the groups of before', () => {
     assert.match(show(T.GroupThread, { thread: thread({ status: 'gone', info: null }), outgoing: [], onBack() {} }, { on: true }), /إبلاغ عمّا حدث فيها/);
     assert.match(show(W.ChatWindow, {}, { on: true, whoCanAdd: 'ask' }, { panel: 'settings' }), /اللاعبون المحظورون[\s\S]*إبلاغ عن مجموعة سابقة/);
