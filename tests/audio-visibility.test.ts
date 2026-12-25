@@ -42,7 +42,8 @@ class FakeQuery {
 
   select() { return this.selfProxy; }
   eq(col: string, val: any) {
-    this.filters.push((r) => String(r[col]) === String(val));
+    // A column, or a path inside one: "playersProgress->>__v"
+    this.filters.push((r) => String(col.split(/->>?/).reduce((v: any, k) => v?.[k], r)) === String(val));
     return this.selfProxy;
   }
   in(col: string, vals: any[]) {
