@@ -10,7 +10,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { untilLabel } from '../src/components/chat/chatFormat.ts';
 import { LIST_POLL_MS, THREAD_POLL_MS, chatStore, createChatStore, panelBefore } from '../src/lib/chatStore.ts';
-import { GROUP_LINK_KEY, GROUP_SIGNAL_GAP_MS, createGroupStore, groupChannels, groupLinkUrl, groupStore, groupsWaiting, readGroupLink } from '../src/lib/groupStore.ts';
+import { GROUP_LINK_KEY, GROUP_SIGNAL_GAP_MS, createGroupStore, groupChannels, groupLinkIn, groupLinkUrl, groupStore, groupsWaiting, readGroupLink } from '../src/lib/groupStore.ts';
 import { membersLabel, requestsLabel, runsOf, systemText } from '../src/components/chat/groupFormat.ts';
 import { GROUP_COLORS, GROUP_ICONS } from '../api/_lib/groupLimits.ts';
 
@@ -391,6 +391,15 @@ describe('looking after a group, and its link (phase 3)', () => {
     assert.equal(await store.setRole(5, 2, 'member'), 'ليس لديك صلاحية'); await tick();
     assert.ok(count('group-info') > before);
   });
+  test('a link pressed in a message opens its group in the app, from a private chat or a group; nothing while the links are off', async () => {
+    assert.equal(groupLinkIn(TOKEN), null, 'a word of a message is not a link');
+    const { store, chat, server, s, begin } = setup();
+    server.links = true; await begin(); chat.openList(); store.open(5); await tick();
+    store.openLink(TOKEN); await tick();
+    assert.deepEqual([s().linkAsked, s().openId, chat.getState().openFriendId, chat.getState().panel, chat.getState().isOpen], [TOKEN, null, null, 'group-join', true]);
+    const off = setup(); await off.begin(); off.chat.openList(); off.store.openLink(TOKEN); await tick();
+    assert.deepEqual([off.s().linkAsked, off.chat.getState().panel], [null, null]);
+  });
   test('let in by a link: in the list at once, and it opens', async () => {
     const { store, chat, server, s, begin } = setup();
     server.links = true; server.member = false; await begin(); chat.openList(); await tick();
@@ -552,6 +561,8 @@ describe('what the screens show', () => {
     assert.match(mode('direct'), /aria-checked="true"[\s\S]*فوراً[\s\S]*aria-checked="false"[\s\S]*بعد الموافقة/); assert.match(mode('approve'), /حتى يقبله أحد المشرفين/);
     assert.match(look({ status: 'requested' }), /وصل طلبك/); assert.doesNotMatch(look({ status: 'requested' }), /<button/);
     assert.match(look({ status: 'member', group: undefined, groupId: 5 }), /فتح المجموعة/);
+    const said = (links: boolean) => show(T.GroupThread, { thread: thread({ messages: [text(2, 2, `انضم: https://s.example/group#${'A'.repeat(32)}`), text(3, 2, 'سلام')] }), outgoing: [], onBack() {} }, { on: true, links });
+    assert.equal((said(true).match(/data-chat-group-link/g) || []).length, 1); assert.doesNotMatch(said(false), /data-chat-group-link/);
     // Opened by a link: never the field, but the group, a wait or the reason
     const join = show(W.ChatWindow, {}, { on: true, links: true, linkAsked: 'A'.repeat(32) }, { panel: 'group-join' });
     assert.match(join, /جاري فتح رابط الدعوة/); assert.doesNotMatch(join, /الصق رابط الدعوة/);

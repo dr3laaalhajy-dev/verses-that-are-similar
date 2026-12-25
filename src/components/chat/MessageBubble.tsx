@@ -1,7 +1,8 @@
 import React, { memo } from 'react';
-import { AlertCircle, Ban, Check, CheckCheck, Clock, Forward, MoreVertical, Reply, RotateCw, Swords } from 'lucide-react';
+import { AlertCircle, Ban, Check, CheckCheck, Clock, Forward, MoreVertical, Reply, RotateCw, Swords, Users } from 'lucide-react';
 import type { MessageStatus } from '../../lib/chatStore';
 import { readChallenge } from '../../lib/chatChallenge';
+import { groupLinkIn } from '../../lib/groupStore';
 import { readAyahRef, type AyahRef } from '../../lib/chatAyah';
 import type { ChatTheme } from '../../lib/chatStore';
 import { AyahCard } from './AyahCard';
@@ -54,6 +55,8 @@ export interface MessageBubbleProps {
   found?: boolean;
   /** undefined: challenges are closed. */
   onJoin?: (code: string) => void;
+  /** undefined: the invitation links of the groups are off. */
+  onGroup?: (token: string) => void;
   /** A verse. One that does not exist is shown as the words of `body`. */
   ayah?: AyahRef;
   onAyah?: (ayah: AyahRef) => void;
@@ -66,11 +69,12 @@ export interface MessageBubbleProps {
   onSender?: (id: string) => void;
 }
 
-export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, ayah, onAyah, forwarded, theme = 'mint', onReply, sender, onSender }) => {
+export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, onGroup, ayah, onAyah, forwarded, theme = 'mint', onReply, sender, onSender }) => {
   const verse = deleted ? null : readAyahRef(ayah);
   /** White on the dark colour of the theme: mine, but for a verse, which has light colours of its own. */
   const onDark = mine && !verse;
   const code = deleted ? null : readChallenge(body);
+  const invite = deleted || !onGroup ? null : groupLinkIn(body);
   const press = useLongPress((at) => onMenu(id, at));
   const choosing = selected !== undefined;
   const { box, handlers } = useSwipeReply(onReply && !choosing && !deleted ? () => onReply(id) : undefined);
@@ -150,7 +154,14 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
                 <button type="button" onClick={() => onJoin(code)} className="w-full min-h-10 rounded-[12px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-xs font-bold cursor-pointer">انضم إلى التحدي</button>
               )}
             </div>
-          ) : <p dir="auto" className="text-[14.5px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{body}</p>}
+          ) : (
+            <>
+              <p dir="auto" className="text-[14.5px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{body}</p>
+              {invite && !choosing && (
+                <button type="button" data-chat-group-link onClick={() => onGroup!(invite)} className={`my-1.5 w-full min-h-11 px-4 rounded-[12px] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer ${mine ? 'bg-white/15 text-white' : 'bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white'}`}><Users className="w-4 h-4" aria-hidden="true" /><span>عرض المجموعة</span></button>
+              )}
+            </>
+          )}
           <span className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] tabular-nums ${onDark ? 'text-white/70' : 'text-[#78716c] dark:text-regalGold-300/70'}`}>
             <span>{time}</span>
             {status && (verse

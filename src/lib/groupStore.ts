@@ -118,9 +118,11 @@ export interface GroupDeps extends ChatDeps { random: () => number; /** What liv
 export type ChatSide = Pick<typeof chatStore, 'getState' | 'subscribe' | 'ride' | 'closeThread' | 'openList' | 'openPanel'>;
 
 const TOKEN = '[A-Za-z0-9_-]{32}';
-/** The token in a link or in a text around it, or alone. null: there is none. */
+/** The token of a link in a text. null: there is none. */
+export const groupLinkIn = (text: string): string | null => new RegExp(`/group/?#(${TOKEN})(?![A-Za-z0-9_-])`).exec(text)?.[1] ?? null;
+/** The same, or the token alone: for a field where one is pasted. */
 export const readGroupLink = (text: string): string | null =>
-  new RegExp(`/group/?#(${TOKEN})(?![A-Za-z0-9_-])`).exec(text)?.[1] ?? new RegExp(`^(${TOKEN})$`).exec(text.trim())?.[1] ?? null;
+  groupLinkIn(text) ?? new RegExp(`^(${TOKEN})$`).exec(text.trim())?.[1] ?? null;
 /** What is after # is not sent to a server, and is in none of its logs. */
 export const groupLinkUrl = (token: string, origin: string): string => `${origin}/group#${token}`;
 /** For this tab only: signing in loads the page again. */
@@ -211,6 +213,15 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   function openFromLink(token: string) {
     try { deps.tab?.()?.setItem(GROUP_LINK_KEY, token); } catch { /* the link can be pasted */ }
   }
+  /** A link pressed inside the app, in a message: its group is shown here, without a browser. */
+  function openLink(token: string) {
+    if (!state.links) return;
+    // On a phone an open group lies over the screen of joining
+    close();
+    chat.openList();
+    chat.openPanel('group-join');
+    set({ linkAsked: token });
+  }
   const rider = {
     ask: (): Record<string, string> => { riding = epoch; return state.on ? { groups: '1' } : {}; },
     heard: (body: any) => {
@@ -221,7 +232,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       const links = body.groupLinks === true;
       if (first) set({ on: true, links, outbox: keptOutbox() });
       else if (links !== state.links) set({ links });
-      if (token && links) { set({ linkAsked: token }); chat.openList(); chat.openPanel('group-join'); }
+      if (token && links) openLink(token);
       // Asked for before a change made here, or before the switch was known
       if (first || (body.groups && riding !== epoch)) { void refreshList(); return; }
       if (body.groups) putList(body.groups);
@@ -669,7 +680,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     start, poll, changed, setLive, setOnline, refreshList, refreshInfo, open, close, send, retry, discard, loadOlder, markRead, reveal,
     create, setPrefs, leave, transfer, invite, loadInvites, answerInvite, setWhoCanAdd, closeWarning, getDraft, setDraft,
     update, saveSettings, setRole, muteMember, remove, unban, destroy, loadLink, newLink, stopLink, loadRequests, answerRequest, loadBanned,
-    followLink, openFromLink, linkTaken,
+    followLink, openFromLink, openLink, linkTaken,
   };
 }
 

@@ -6,6 +6,7 @@ import { copyTextToClipboard, shouldBroadcastPresence } from '../../lib/userPref
 import { readChallenge, joinChallenge, shortText, startChallenge } from '../../lib/chatChallenge';
 import { ayahToCopy, openAyah, readAyahRef, type AyahRef } from '../../lib/chatAyah';
 import { CHAT_DELETE_FOR_ALL_MS, CHAT_DELETED_REPORT_MS, chatStore, isMuted, messageStatus, useChat, type ChatMessage, type ChatQuote, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
+import { groupStore, useGroups } from '../../lib/groupStore';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { BlockSheet, ReportMessageSheet, ReportSheet } from '../profile/PlayerSafetySheets';
@@ -55,6 +56,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const blockedByMe = isBlockedPlayer({ id: friendId }, app.blockedPlayers || []);
   /** In the chat only: the friendship stays. A block from the profile comes first. */
   const { blockedIds, extras, panel, conversations, target } = useChat();
+  const { links } = useGroups();
   const theme = chatStore.getTheme(friendId);
   const chatBlocked = blockedIds.includes(friendId);
   const inList = conversations.find((c) => c.player.id === friendId);
@@ -391,7 +393,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
                       deleted={item.deleted} reaction={item.reaction} otherReaction={item.otherReaction}
                       quoteSeq={item.replyTo?.seq} quoteName={item.replyTo && (item.replyTo.missing ? 'رد على رسالة' : item.replyTo.mine ? 'أنت' : player.name)}
                       quoteText={item.replyTo && (item.replyTo.missing ? 'الرسالة غير متاحة' : shortText(item.replyTo.body))}
-                      onQuote={goTo} found={found !== null && item.seq === found} onJoin={canChallenge ? join : undefined}
+                      onQuote={goTo} found={found !== null && item.seq === found} onJoin={canChallenge ? join : undefined} onGroup={links ? groupStore.openLink : undefined}
                       ayah={item.ayah} onAyah={showAyah} forwarded={item.forwarded} theme={theme}
                       onReply={extras && !readOnly && item.seq !== null ? answer : undefined}
                     />

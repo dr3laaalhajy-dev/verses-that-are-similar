@@ -49,7 +49,7 @@ export function panelFor(panel: ChatPanel, info: InfoState): ChatPanel {
 export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: OutgoingMessage[]; onBack: () => void }> = ({ thread, outgoing, onBack }) => {
   const app = useApp();
   const { panel } = useChat();
-  const { groups, players } = useGroups();
+  const { groups, players, links } = useGroups();
   const { groupId, messages, hasMore, loadingOlder, info } = thread;
   const me = Number(app.playerId);
   const group = groups.find((g) => g.groupId === groupId);
@@ -222,7 +222,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
                     ) : item.mine ? (
                       <MessageBubble
                         id={item.id} body={item.body} mine time={timeLabel(item.createdAt)} status={item.status} error={item.error} joined={!first}
-                        onMenu={openMenu} onRetry={retry} deleted={item.deleted} ayah={item.ayah} onAyah={showAyah} forwarded={item.forwarded}
+                        onMenu={openMenu} onRetry={retry} deleted={item.deleted} onGroup={links ? groupStore.openLink : undefined} ayah={item.ayah} onAyah={showAyah} forwarded={item.forwarded}
                       />
                     ) : (
                       // The place of the picture is kept beside every message: the bubbles do not move when it goes down to a new one
@@ -242,7 +242,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
                             <MessageBubble
                               id={item.id} body={item.body} mine={false} time={timeLabel(item.createdAt)} joined={!first}
                               sender={first ? nameOf(players, item.senderId) : undefined} onSender={openSender}
-                              onMenu={openMenu} deleted={item.deleted} ayah={item.ayah} onAyah={showAyah} forwarded={item.forwarded}
+                              onMenu={openMenu} deleted={item.deleted} onGroup={links ? groupStore.openLink : undefined} ayah={item.ayah} onAyah={showAyah} forwarded={item.forwarded}
                             />
                           )}
                         </div>
