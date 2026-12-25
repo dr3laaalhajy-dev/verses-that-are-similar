@@ -8,6 +8,7 @@ import { ScreenHeader } from './NewChat';
 export const WHO_CAN_ADD: ReadonlyArray<{ value: WhoCanAdd; label: string; hint: string }> = [
   { value: 'ask', label: 'اطلب إذني', hint: 'تصلك دعوة، ولا تنضم إلا إذا قبلتها.' },
   { value: 'friends', label: 'أصدقائي مباشرة', hint: 'يضيفك صديقك فوراً. من مجموعة خرجت منها تصلك دعوة دائماً.' },
+  { value: 'anyone', label: 'أي أحد مباشرة', hint: 'يضيفك أي لاعب فوراً ولو لم يكن صديقك. من تحظره لا يستطيع.' },
   { value: 'nobody', label: 'لا أحد', hint: 'لا تصلك دعوات جديدة.' },
 ];
 

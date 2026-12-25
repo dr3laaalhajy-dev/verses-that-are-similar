@@ -369,6 +369,43 @@ describe('joining', () => {
   });
 });
 
+describe('anyone may add me (SQL 45)', () => {
+  test('a player who is no friend adds them at once; the others still need a friend', async () => {
+    const groupId = await create();
+    // 6 is not a friend of 1
+    for (const whoCanAdd of ['ask', 'friends', 'nobody']) {
+      await ok(6, 'group-add-setting', { whoCanAdd });
+      assert.equal(await invite(groupId, 6), 'GROUP_NOT_ALLOWED', whoCanAdd);
+    }
+    await ok(6, 'group-add-setting', { whoCanAdd: 'anyone' });
+    assert.equal((await ok(6, 'group-invites')).whoCanAdd, 'anyone');
+    assert.equal((await ok(1, 'group-invite', { groupId, playerId: 6 })).added, true);
+    assert.equal((await roles(groupId))[6], 'member');
+    // A friend too, at once
+    await ok(2, 'group-add-setting', { whoCanAdd: 'anyone' });
+    assert.equal((await ok(1, 'group-invite', { groupId, playerId: 2 })).added, true);
+    // Left: asked from then on, never put back
+    await ok(6, 'group-leave', { groupId });
+    assert.equal((await ok(1, 'group-invite', { groupId, playerId: 6 })).invited, true);
+    await ok(6, 'group-invite-answer', { inviteId: await inviteOf(6), accept: true });
+    assert.equal(await status(groupId, 6), 'active');
+  });
+
+  test('a block, a ban, a stopped account and who may add in the group are as they were', async () => {
+    const groupId = await create();
+    await join(groupId, 2);
+    for (const id of [5, 6]) await ok(id, 'group-add-setting', { whoCanAdd: 'anyone' });
+    assert.equal(await invite(groupId, 6, 2), 'GROUP_FORBIDDEN', 'a member, while the admins add');
+    await db.put('player_blocks', { blocker_id: 6, blocked_id: 1 });
+    assert.equal(await invite(groupId, 6), 'GROUP_NOT_ALLOWED');
+    assert.equal((await ok(1, 'group-invite', { groupId, playerId: 5 })).added, true);
+    await ok(1, 'group-ban', { groupId, playerId: 5 });
+    assert.equal(await invite(groupId, 5), 'GROUP_NOT_ALLOWED');
+    await player(7, { isBlocked: true }); await db.put('group_player_settings', { player_id: 7, who_can_add: 'anyone' });
+    assert.equal(await invite(groupId, 7), 'GROUP_NOT_ALLOWED');
+  });
+});
+
 describe('roles', () => {
   test('what each role may do: the database reads the role of now, never the request', async () => {
     const groupId = await create();
@@ -1249,6 +1286,18 @@ describe('deleting an account, and the daily job', () => {
 });
 
 describe('beside the rest', () => {
+  test('SQL 45: two functions of 43 with only the new choice in them, and its rollback gives them back word for word', () => {
+    const [f43, f45, back] = ['43-groups-core', '45-groups-add-anyone', '45-rollback'].map((f) => read(`supabase/hotfix/${f}.sql`));
+    const all = (text: string) => Object.fromEntries([...text.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\([\s\S]*?\$function\$;/g)].map((m) => [m[1], m[0].split('\n')]));
+    const [before, now, after] = [all(f43), all(f45), all(back)];
+    assert.deepEqual([Object.keys(now), Object.keys(after)], [['group_check_add', 'group_invite'], ['group_check_add', 'group_invite']]);
+    for (const name of Object.keys(now)) {
+      assert.deepEqual(after[name], before[name], name);
+      const added = now[name].filter((line) => !before[name].includes(line));
+      assert.ok(added.length <= 3 && added.some((line) => line.includes("'anyone'")), `${name}: ${added.join('|')}`);
+    }
+    assert.ok(!/system_settings|DROP TABLE/.test(f45));
+  });
   test('SQL 44: server only, a lock before every read, and nothing of 43 or the chat changed', () => {
     const code44 = read('supabase/hotfix/44-groups-roles.sql').replace(/--.*$/gm, '');
     const made = [...code44.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\([\s\S]*?\$function\$([\s\S]*?)\$function\$/g)];

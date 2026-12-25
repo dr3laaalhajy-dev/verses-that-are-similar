@@ -26,7 +26,7 @@ export const GROUP_SIGNAL_GAP_MS = 2000;
 export const GROUP_SIGNAL_SPREAD_MS = 1000;
 
 export type GroupRole = 'leader' | 'admin' | 'member';
-export type WhoCanAdd = 'ask' | 'friends' | 'nobody';
+export type WhoCanAdd = 'ask' | 'friends' | 'anyone' | 'nobody';
 export interface GroupShape { name: string; icon: number; color: number }
 export interface GroupMessage {
   seq: number; kind: string; createdAt: string;

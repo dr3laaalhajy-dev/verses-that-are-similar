@@ -505,13 +505,13 @@ describe('what the screens show', () => {
     assert.match(html.replace(/<[^>]+>/g, ''), /سعد أضافك إلى مجموعة حلقة الفجر، هل تقبل؟/);
     assert.match(html, /role="alert"[^>]*>المجموعة ممتلئة[\s\S]*قبول[\s\S]*رفض/);
   });
-  test('a new group: 12 shapes and 8 colours, no pictures; the settings: three choices, one chosen', () => {
+  test('a new group: 12 shapes and 8 colours, no pictures; the settings: four choices, one chosen', () => {
     assert.deepEqual([G.GROUP_SHAPES.length, G.GROUP_TINTS.length], [GROUP_ICONS, GROUP_COLORS]);
     const html = show(N.NewGroup, {}, { on: true });
     assert.equal((html.match(/role="radio"/g) || []).length, 20);
     assert.doesNotMatch(html, /type="file"/);
     assert.deepEqual([N.nameProblem('أ'), N.nameProblem('أب'), N.nameProblem('أ'.repeat(40)), N.nameProblem('أ'.repeat(41))].map(Boolean), [true, false, false, true]);
-    assert.match(show(R.ChatSettings, {}, { on: true, whoCanAdd: 'ask' }), /aria-checked="true"[\s\S]*اطلب إذني[\s\S]*aria-checked="false"[\s\S]*أصدقائي مباشرة[\s\S]*لا أحد/);
+    assert.match(show(R.ChatSettings, {}, { on: true, whoCanAdd: 'ask' }), /aria-checked="true"[\s\S]*اطلب إذني[\s\S]*aria-checked="false"[\s\S]*أصدقائي مباشرة[\s\S]*أي أحد مباشرة[\s\S]*لا أحد/);
   });
   const SETTINGS = { write: 'all', add: 'admins', slow: 0, join: 'direct', edit: 'admins', link: 'admins' };
   test('what each may do to each member', () => {

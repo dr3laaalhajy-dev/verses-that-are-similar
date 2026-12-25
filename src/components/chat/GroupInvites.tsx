@@ -5,6 +5,7 @@ import { chatStore } from '../../lib/chatStore';
 import { groupStore, useGroups, type GroupInfo, type GroupInvite } from '../../lib/groupStore';
 import { withoutBlocked } from '../../lib/playerBlocks';
 import { useFriends } from '../friends/useFriends';
+import { usePlayerSearch } from '../friends/usePlayerSearch';
 import { EmptyChat, RetryButton } from './ChatList';
 import { GroupIcon } from './GroupIcon';
 import { membersLabel } from './groupFormat';
@@ -67,11 +68,14 @@ export const GroupInviteCards: React.FC = () => {
   );
 };
 
-/** Over the group: my friends who are not in it. Each is asked, or joins at once when they let friends add them. */
+/**
+ * Over the group: my friends who are not in it. Each is asked, or joins at once when they let friends add them.
+ * Under them, the other players found by what is written: only who lets anyone add them can be added.
+ */
 export const InviteFriends: React.FC<{ info: GroupInfo }> = ({ info }) => {
   const app = useApp();
-  const { friends, status, retry } = useFriends();
-  const [query, setQuery] = useState('');
+  const { viewer, friends, status, retry, reload } = useFriends();
+  const { searchQuery: query, searchResults, isSearching, handleSearch } = usePlayerSearch(viewer, reload);
   const [answers, setAnswers] = useState<Record<number, 'added' | 'invited'>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
   const inside = (id: number) => info.members.some((m) => m.player.id === id);
@@ -79,6 +83,8 @@ export const InviteFriends: React.FC<{ info: GroupInfo }> = ({ info }) => {
   const all = withoutBlocked(friends, app.blockedPlayers || []).filter((f: any) => answers[f.id] || !inside(f.id));
   const wanted = query.trim();
   const shown = wanted ? all.filter((f: any) => playerMatches(f, wanted)) : all;
+  const isFriend = (p: any) => p.status === 'ACCEPTED' || friends.some((f: any) => f.id === p.id);
+  const others = wanted ? withoutBlocked(searchResults, app.blockedPlayers || []).filter((p: any) => !isFriend(p) && (answers[p.id] || !inside(p.id))) : [];
   const full = info.members.length >= info.maxMembers;
   const invite = async (friend: any) => {
     setBusyId(friend.id);
@@ -90,6 +96,15 @@ export const InviteFriends: React.FC<{ info: GroupInfo }> = ({ info }) => {
       toast.error(result.error);
     }
   };
+  const row = (f: any) => (
+    <PlayerRow key={f.id} player={f} onClick={() => app.handleOpenPlayerProfile(f)}>
+      {answers[f.id] ? <span role="status" className="shrink-0 text-xs font-bold text-[#065f46] dark:text-holyEmerald-300">{answers[f.id] === 'added' ? 'انضم' : 'ينتظر رده'}</span> : (
+        <button type="button" disabled={full || busyId !== null} onClick={() => void invite(f)} aria-label={`${isFriend(f) ? 'دعوة' : 'إضافة'} ${f.name}`} className={`shrink-0 ${GREEN}`}>
+          {busyId === f.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />}<span>{isFriend(f) ? 'دعوة' : 'إضافة'}</span>
+        </button>
+      )}
+    </PlayerRow>
+  );
   return (
     <div role="dialog" aria-label="إضافة أعضاء" data-group-inviting className="absolute inset-0 z-20 flex flex-col bg-[#fdfbf7] dark:bg-obsidian-950">
       <header className="shrink-0 h-[60px] pr-2 pl-14 flex items-center gap-1.5 bg-white dark:bg-obsidian-900 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
@@ -98,27 +113,27 @@ export const InviteFriends: React.FC<{ info: GroupInfo }> = ({ info }) => {
         <span className="shrink-0 text-[11px] tabular-nums text-[#78716c] dark:text-regalGold-300/75">{info.members.length} من {info.maxMembers}</span>
       </header>
       {full && <p role="status" className="shrink-0 px-3 py-2 text-center text-xs font-bold bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300">المجموعة ممتلئة. يمكن الإضافة حين يغادر أحد.</p>}
-      {all.length > 0 && <SearchField value={query} onChange={setQuery} label="ابحث في أصدقائك" />}
+      <SearchField value={query} onChange={(text) => void handleSearch(text)} label="ابحث عن لاعب بالاسم أو المعرّف" isBusy={isSearching} />
       <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto flex flex-col pb-[env(safe-area-inset-bottom,0px)]">
         {status === 'loading' ? <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل الأصدقاء"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>
           : status === 'error' ? <EmptyChat title="تعذر تحميل أصدقائك"><RetryButton onClick={retry} /></EmptyChat>
-            : all.length === 0 && friends.length > 0 ? <EmptyChat title="كل أصدقائك في المجموعة" />
-              : all.length === 0 ? <EmptyChat title="لا يوجد لديك أصدقاء بعد" hint="تضيف إلى المجموعة من أصدقائك فقط.">
+            : wanted && shown.length + others.length === 0 ? !isSearching && <EmptyChat title="لا يوجد لاعب بهذا الاسم أو المعرّف" hint="أو أنه في المجموعة." />
+            : !wanted && all.length === 0 && friends.length > 0 ? <EmptyChat title="كل أصدقائك في المجموعة" hint="ابحث بالاسم أو المعرّف عن غيرهم." />
+              : !wanted && all.length === 0 ? <EmptyChat title="لا يوجد لديك أصدقاء بعد" hint="أضف صديقاً، أو ابحث عن لاعب يسمح لأي أحد بإضافته.">
                   {/* That screen takes the place of the list: on a phone the group is over it */}
                   <button type="button" onClick={() => { groupStore.close(); chatStore.openPanel('add'); }} className={`mt-2 ${GREEN}`}><UserPlus className="w-4 h-4" aria-hidden="true" /><span>إضافة صديق</span></button>
                 </EmptyChat>
-                : shown.length === 0 ? <EmptyChat title="لا يوجد صديق بهذا الاسم" /> : (
-                  <ul className={ROWS}>
-                    {shown.map((f: any) => (
-                      <PlayerRow key={f.id} player={f} onClick={() => app.handleOpenPlayerProfile(f)}>
-                        {answers[f.id] ? <span role="status" className="shrink-0 text-xs font-bold text-[#065f46] dark:text-holyEmerald-300">{answers[f.id] === 'added' ? 'انضم' : 'ينتظر رده'}</span> : (
-                          <button type="button" disabled={full || busyId !== null} onClick={() => void invite(f)} aria-label={`دعوة ${f.name}`} className={`shrink-0 ${GREEN}`}>
-                            {busyId === f.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />}<span>دعوة</span>
-                          </button>
-                        )}
-                      </PlayerRow>
-                    ))}
-                  </ul>
+                : (
+                  <>
+                    {shown.length > 0 && <ul className={ROWS}>{shown.map(row)}</ul>}
+                    {others.length > 0 && (
+                      <>
+                        <GroupTitle>لاعبون من غير أصدقائك</GroupTitle>
+                        <p className="px-3.5 py-1.5 text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75">يُضاف منهم فقط من اختار «أي أحد مباشرة» في إعداداته.</p>
+                        <ul className={ROWS}>{others.map(row)}</ul>
+                      </>
+                    )}
+                  </>
                 )}
       </div>
     </div>

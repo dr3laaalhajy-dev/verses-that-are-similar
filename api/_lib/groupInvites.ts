@@ -1,6 +1,6 @@
 /**
- * Joining a group: by the invitation of a friend who may add, or at once for a player who lets friends add them.
- * Every check is made in group_invite and group_invite_answer (SQL 43), and all of them again when the invitation
+ * Joining a group: by the invitation of a friend who may add, or at once for a player who lets friends, or anyone, add them.
+ * Every check is made in group_invite and group_invite_answer (SQL 43 and 45), and all of them again when the invitation
  * is accepted. A refusal that would tell of a block, a setting, a ban or an earlier refusal is always the same one.
  */
 import type { VercelResponse } from '@vercel/node';
@@ -10,8 +10,8 @@ import { must, positive } from './support.js';
 import { GROUP_LIMITS } from './groupLimits.js';
 import { GROUP_MSG, blockedBy, callGroup, people, playerId, refuse, signalGroup } from './groupCommon.js';
 
-/** ask: an invitation. friends: a friend adds me at once. nobody: no invitations. */
-const WHO_CAN_ADD: readonly unknown[] = ['ask', 'friends', 'nobody'];
+/** ask: an invitation. friends: a friend adds me at once. anyone: any player does (SQL 45). nobody: no invitations. */
+const WHO_CAN_ADD: readonly unknown[] = ['ask', 'friends', 'anyone', 'nobody'];
 
 export async function inviteToGroup(me: number, input: any, res: VercelResponse) {
   const groupId = positive(input?.groupId);

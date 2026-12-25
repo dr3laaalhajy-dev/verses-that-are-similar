@@ -1,6 +1,6 @@
 /**
  * A database in memory for tests/groups.test.ts. Its group_* functions follow
- * supabase/hotfix/43-groups-core.sql and 44-groups-roles.sql
+ * supabase/hotfix/43-groups-core.sql, 44-groups-roles.sql and 45-groups-add-anyone.sql
  * in plain JavaScript. The same tests can run against a real Postgres that holds the SQL files: GROUPS_TEST_DB is
  * the path of a module whose openGroupsDb() gives another GroupsDb. Nothing in the project needs it.
  */
@@ -152,6 +152,7 @@ export class FakeGroupsDb implements GroupsDb {
     this.log(group, 'leader', actor, next.player_id);
     return next.player_id;
   }
+  private adds(player: number): string { return this.rows('group_player_settings').find((s) => s.player_id === player)?.who_can_add ?? 'ask'; }
   private checkAdd(group: number, actor: number, target: number): string {
     const g = this.alive(group);
     const a = g && this.member(group, actor);
@@ -160,7 +161,7 @@ export class FakeGroupsDb implements GroupsDb {
     if (a.role === 'member' && g.settings.add !== 'all') return 'forbidden';
     if (this.member(group, target, false)?.status === 'banned' || !this.ok(target)) return 'not_allowed';
     const pair = (f: Row) => [String(f.user_id), String(f.friend_id)].sort().join() === [String(actor), String(target)].sort().join();
-    if (!this.rows('friendships').some((f) => f.status === 'ACCEPTED' && pair(f))) return 'not_allowed';
+    if (this.adds(target) !== 'anyone' && !this.rows('friendships').some((f) => f.status === 'ACCEPTED' && pair(f))) return 'not_allowed';
     if (this.active(group).some((m) => (m.player_id === actor || m.role !== 'member') && this.blocked(m.player_id, target))) return 'not_allowed';
     const talks = this.rows('chat_members');
     if (talks.some((me) => me.player_id === target && me.chat_blocked && talks.some((o) => o.conversation_id === me.conversation_id && o.player_id === actor))) return 'not_allowed';
@@ -200,14 +201,14 @@ export class FakeGroupsDb implements GroupsDb {
     if (check !== 'ok') return { status: check };
     const past = this.member(p_group, p_target, false);
     if (past?.status === 'active') return { status: 'already_member' };
-    const who = this.rows('group_player_settings').find((s) => s.player_id === p_target)?.who_can_add ?? 'ask';
+    const who = this.adds(p_target);
     if (who === 'nobody') return { status: 'not_allowed' };
     if (this.active(p_group).length >= l.maxMembers) return { status: 'full' };
     const sent = this.rows('group_events').filter((e) => e.actor_id === p_actor && ['invited', 'add'].includes(e.kind) && e.created_at > at(DAY));
     const refusers = new Set(this.rows('group_invites').filter((i) => i.inviter_id === p_actor && i.status === 'declined' && i.answered_at > at(DAY)).map((i) => i.player_id));
     if (sent.length >= l.invitesPerDay || sent.filter((e) => e.target_id === p_target).length >= l.invitesPerTarget || refusers.size >= l.declinersPerDay) return { status: 'rate_limited' };
     const here = (i: Row) => i.group_id === p_group && i.player_id === p_target;
-    if (who === 'friends' && !past) {
+    if (['friends', 'anyone'].includes(who) && !past) {
       const result = this.join(p_group, p_target, p_actor, 'add', l);
       if (result === 'joined') this.cancel(here);
       return { status: result === 'too_many_groups' ? 'not_allowed' : result };
