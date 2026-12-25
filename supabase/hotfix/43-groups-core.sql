@@ -269,7 +269,7 @@ CREATE OR REPLACE FUNCTION public.group_account_ok(p_player integer)
  SET search_path = public, pg_temp
 AS $function$
   select exists (select 1 from public.players p
-                  where p.id = p_player and not p."isBlocked" and to_jsonb(p) ->> 'scheduledDeleteAt' is null);
+                  where p.id = p_player and not coalesce(p."isBlocked", false) and to_jsonb(p) ->> 'scheduledDeleteAt' is null);
 $function$;
 
 -- عدد مجموعات اللاعب القائمة: التي يقودها، أو كلها
