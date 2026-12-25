@@ -586,7 +586,8 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     const answer = await ask(join ? 'group-join' : 'group-link-preview', { token });
     return answer.ok ? answer.body : { error: answer.error };
   }
-  const linkTaken = () => { if (state.linkAsked) set({ linkAsked: null }); };
+  /** The link that opened the app, for the first who asks: looking at it twice would count as two tries. */
+  const linkTaken = (): string | null => { const token = state.linkAsked; if (token) set({ linkAsked: null }); return token; };
 
   async function loadInvites(): Promise<void> {
     if (state.invitesStatus === 'error') set({ invitesStatus: 'loading' });

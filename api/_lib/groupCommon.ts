@@ -42,6 +42,7 @@ export const GROUP_MSG = {
   staffFull: `المشرفون ${GROUP_LIMITS.maxStaff} على الأكثر مع القائد`,
   cannotAdmin: 'لا يمكن تعيين هذا اللاعب مشرفاً',
   linksOff: 'روابط الدعوة غير متاحة حالياً',
+  linkTries: 'فتحت روابط كثيرة خلال وقت قصير. انتظر عشر دقائق ثم حاول مرة أخرى',
   linkRate: 'غيّرت الرابط كثيراً اليوم، حاول غداً',
   /** The same for a wrong link, a stopped one, a ban, a block and an earlier refusal. */
   badLink: 'الرابط غير صالح',

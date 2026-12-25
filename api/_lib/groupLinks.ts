@@ -67,7 +67,7 @@ export async function useLink(me: number, input: any, join: boolean, res: Vercel
   if (result?.status === 'ok' || result?.status === 'requested') {
     return res.status(200).json({ status: result.status === 'ok' ? 'open' : 'requested', group: result.group });
   }
-  return refuse(res, result);
+  return refuse(res, result, { rate_limited: GROUP_MSG.linkTries });
 }
 
 /** Not those of an account that waits for its deletion, nor of a player this admin blocked. */

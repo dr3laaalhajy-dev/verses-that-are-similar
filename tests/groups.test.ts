@@ -1075,7 +1075,8 @@ describe('the invitation link (phase 3, SQL 44)', () => {
     const t = await link(groupId);
     for (let i = 0; i < 9; i++) await code(6, 'group-link-preview', { token: 'B'.repeat(32) });
     assert.equal(await ask(6, t), 'ok');
-    assert.equal(await code(6, 'group-link-preview', { token: t }), 'GROUP_RATE_LIMIT');
+    const many = await api(6, 'group-link-preview', { token: t });
+    assert.deepEqual([many.body.code, many.body.error], ['GROUP_RATE_LIMIT', C.GROUP_MSG.linkTries]);
     await db.set('group_events', { kind: 'link_try' }, { created_at: ago(HOUR) });
     for (let i = 0; i < 19; i++) await db.put('group_events', { kind: 'link_try', actor_id: 6, created_at: ago(HOUR) });
     assert.equal(await ask(6, t), 'ok');

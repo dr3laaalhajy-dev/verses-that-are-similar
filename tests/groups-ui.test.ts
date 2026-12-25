@@ -348,7 +348,7 @@ describe('looking after a group, and its link (phase 3)', () => {
     await a.begin();
     assert.deepEqual([a.s().links, a.s().linkAsked, a.chat.getState().isOpen, a.chat.getState().panel, a.tab.size], [true, TOKEN, true, 'group-join', 0]);
     assert.equal(a.count('group-join') + a.count('group-link-preview'), 0, 'joining is never by itself');
-    a.store.linkTaken(); a.chat.close();
+    assert.deepEqual([a.store.linkTaken(), a.store.linkTaken()], [TOKEN, null], 'once: twice would be two tries'); a.chat.close();
     mock.timers.tick(LIST_POLL_MS); await tick();
     assert.deepEqual([a.s().linkAsked, a.chat.getState().isOpen], [null, false]);
     const b = setup(); b.store.openFromLink(TOKEN); await b.begin();
@@ -540,6 +540,10 @@ describe('what the screens show', () => {
     assert.match(look({}), /حلقة الفجر[\s\S]*4 أعضاء[\s\S]*موافقة أحد المشرفين[\s\S]*طلب الانضمام/);
     assert.match(look({ status: 'requested' }), /وصل طلبك/); assert.doesNotMatch(look({ status: 'requested' }), /<button/);
     assert.match(look({ status: 'member', group: undefined, groupId: 5 }), /فتح المجموعة/);
+    // Opened by a link: never the field, but the group, a wait or the reason
+    const join = show(W.ChatWindow, {}, { on: true, links: true, linkAsked: 'A'.repeat(32) }, { panel: 'group-join' });
+    assert.match(join, /جاري فتح رابط الدعوة/); assert.doesNotMatch(join, /الصق رابط الدعوة/);
+    assert.match(show(K.OpenedLink, { error: 'الرابط غير صالح', onRetry() {}, onPaste() {} }), /الرابط غير صالح[\s\S]*لصق رابط آخر/);
     const card = show(K.LinkCard, { link: { token: 'x', expiresAt: null }, url: 'https://s/group#x', busy: false, onCopy() {}, onStop() {} });
     assert.match(card, /dir="ltr"[\s\S]*https:\/\/s\/group#x[\s\S]*يعمل حتى توقفه[\s\S]*نسخ[\s\S]*إيقاف/);
     const row = show(K.RequestRow, { request: { requestId: 1, createdAt: at(1), player: PLAYERS[3], wasRemoved: true }, busy: false, onOpen() {}, onAnswer() {} });

@@ -118,6 +118,8 @@ export const JoinByLink: React.FC = () => {
   const [look, setLook] = useState<LinkLook | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The link that opened the app: nothing is to be pasted then. */
+  const [opened, setOpened] = useState<string | null>(linkAsked);
   const follow = async (t: string, join: boolean) => {
     setBusy(true);
     setError(null);
@@ -133,12 +135,16 @@ export const JoinByLink: React.FC = () => {
     void follow(t, false);
   };
   // Looking only: joining is always a button
-  useEffect(() => { if (linkAsked) { groupStore.linkTaken(); void follow(linkAsked, false); } }, [linkAsked]);
+  useEffect(() => {
+    const asked = groupStore.linkTaken();
+    if (asked) { setOpened(asked); setLook(null); void follow(asked, false); }
+  }, [linkAsked]);
   return (
     <>
       <ScreenHeader title="الانضمام برابط" />
       <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto p-4 space-y-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        {look && token ? <LinkPreview look={look} busy={busy} onJoin={() => void follow(token, true)} onOpen={(id) => groupStore.open(id)} /> : (
+        {look && token ? <LinkPreview look={look} busy={busy} onJoin={() => void follow(token, true)} onOpen={(id) => groupStore.open(id)} />
+          : opened ? <OpenedLink error={error} onRetry={() => void follow(opened, false)} onPaste={() => { setOpened(null); setError(null); }} /> : (
           <form onSubmit={(e) => { e.preventDefault(); if (!busy) show(text); }} className="space-y-3">
             <label htmlFor="group-link-field" className="block text-xs font-bold text-[#1c1917] dark:text-regalGold-100">الصق رابط الدعوة</label>
             <input id="group-link-field" dir="ltr" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} value={text} onChange={(e) => { setText(e.target.value); setError(null); }} className="w-full px-3.5 py-3 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-sm text-left text-[#1c1917] dark:text-regalGold-100 focus:outline-none focus:border-[#065f46] dark:focus:border-holyEmerald-400" />
@@ -146,11 +152,18 @@ export const JoinByLink: React.FC = () => {
             <p className={NOTE}>ترى المجموعة أولاً، ثم تختار أن تطلب الانضمام أو لا.</p>
           </form>
         )}
-        {error && <p role="alert" className="px-3 py-2 rounded-[10px] bg-[#fee2e2] dark:bg-rose-500/15 text-xs font-bold leading-relaxed text-[#b91c1c] dark:text-rose-300">{error}</p>}
+        {error && (look || !opened) && <p role="alert" className="px-3 py-2 rounded-[10px] bg-[#fee2e2] dark:bg-rose-500/15 text-xs font-bold leading-relaxed text-[#b91c1c] dark:text-rose-300">{error}</p>}
       </div>
     </>
   );
 };
+/** While the group of the link that opened the app is asked for, and when that fails. */
+export const OpenedLink: React.FC<{ error: string | null; onRetry: () => void; onPaste: () => void }> = ({ error, onRetry, onPaste }) => (error ? (
+  <EmptyChat title="تعذر فتح رابط الدعوة" hint={error}>
+    <RetryButton onClick={onRetry} />
+    <button type="button" onClick={onPaste} className="mt-2 min-h-11 px-4 text-xs font-bold underline underline-offset-4 text-[#57534e] dark:text-regalGold-200 cursor-pointer">لصق رابط آخر</button>
+  </EmptyChat>
+) : <div className="py-16 flex justify-center" role="status" aria-label="جاري فتح رابط الدعوة"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>);
 export const LinkPreview: React.FC<{ look: LinkLook; busy: boolean; onJoin: () => void; onOpen: (groupId: number) => void }> = ({ look: { status, group, groupId }, busy, onJoin, onOpen }) => (
   <div data-link-look={status} className="p-4 rounded-[18px] bg-white dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 flex flex-col items-center text-center">
     {group && (
