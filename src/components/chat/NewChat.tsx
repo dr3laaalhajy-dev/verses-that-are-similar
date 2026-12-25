@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Loader2, MessageSquarePlus, Plus, Search, UserPlus, Users, X } from 'lucide-react';
+import { ArrowRight, Loader2, MessageSquarePlus, Search, UserPlus, Users, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { chatStore, useChat } from '../../lib/chatStore';
 import { useGroups } from '../../lib/groupStore';
@@ -8,6 +8,18 @@ import { normalizeArabic } from '../../utils/normalizeArabic';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { useFriends } from '../friends/useFriends';
 import { EmptyChat, RetryButton } from './ChatList';
+
+/** A friend, and a message with three dots: a new conversation. Drawn for the green of the floating button. */
+const NewChatIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <g className="fill-white">
+      <circle cx="8" cy="8" r="4" />
+      <path d="M1 20a7 6.5 0 0 1 11-5.2V20z" />
+    </g>
+    <path className="fill-[#d1fae5]" d="M15 12h6a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2.500L15.500 22.500V20H15a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z" />
+    {[16, 18, 20].map((x) => <circle key={x} cx={x} cy="16" r="0.9" className="fill-[#064e3b]" />)}
+  </svg>
+);
 
 /** A choice of the floating button: its name in one piece with its circle, which stands over the middle of the button. */
 const Choice: React.FC<{ icon: React.ReactNode; onClick: () => void; children: React.ReactNode }> = ({ icon, onClick, children }) => (
@@ -45,7 +57,7 @@ export const NewChatButton: React.FC = () => {
           title="محادثة جديدة أو إضافة صديق"
           className="w-14 h-14 rounded-full bg-holyEmerald-600 hover:brightness-95 text-white shadow-[0_2px_6px_rgba(0,0,0,0.12),0_8px_20px_-4px_rgba(0,0,0,0.3)] flex items-center justify-center transition active:scale-95 cursor-pointer"
         >
-          {open ? <X className="w-7 h-7" aria-hidden="true" /> : <Plus className="w-7 h-7" aria-hidden="true" />}
+          {open ? <X className="w-7 h-7" aria-hidden="true" /> : <NewChatIcon className="w-8 h-8" />}
         </button>
       </div>
     </>
