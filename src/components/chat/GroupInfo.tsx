@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Bell, BellOff, ChevronLeft, Crown, Eye, EyeOff, Loader2, Lock, LogOut, Pin, PinOff, UserPlus } from 'lucide-react';
+import { ArrowRight, Ban, Bell, BellOff, ChevronLeft, Crown, Eye, EyeOff, Link2, Loader2, Lock, LogOut, MessageSquareOff, MoreVertical, Pencil, Pin, PinOff, Settings, Trash2, UserPlus } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appAlert, appConfirm } from '../../lib/appDialog';
 import { chatStore, isMuted } from '../../lib/chatStore';
@@ -10,7 +10,8 @@ import { CARD, Line, Quick } from './ChatProfile';
 import { muteLabel } from './chatFormat';
 import { GroupIcon } from './GroupIcon';
 import { changeGroupPrefs } from './GroupRow';
-import { ROLE_LABEL, membersLabel } from './groupFormat';
+import { MemberSheet, memberActions } from './GroupManage';
+import { ROLE_LABEL, membersLabel, requestsLabel } from './groupFormat';
 
 /** The server holds the key: never called end-to-end. The name and the description are not encrypted. */
 export const GROUP_PRIVACY = [
@@ -59,6 +60,8 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
   const app = useApp();
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [managing, setManaging] = useState<number | null>(null);
+  const managed = info.members.find((m) => m.player.id === managing);
   const id = info.groupId;
   const muted = isMuted(group);
   const others = info.members.filter((m) => m.player.id !== me);
@@ -87,6 +90,18 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
     await leave();
   };
 
+  const destroy = async () => {
+    const sure = await appConfirm(`تُحذف مجموعة "${info.name}" ورسائلها عند كل الأعضاء (${membersLabel(info.members.length)}). لا يمكن التراجع. إن أردت الخروج وحدك فاختر المغادرة.`, {
+      title: 'حذف المجموعة نهائياً', tone: 'danger', confirmLabel: 'حذف المجموعة', cancelLabel: 'إلغاء',
+    });
+    if (!sure) return;
+    setBusy(true);
+    const error = await groupStore.destroy(id);
+    if (!error) { toast.success('حُذفت المجموعة'); return; }
+    setBusy(false);
+    toast.error(error);
+  };
+
   return (
     <div role="dialog" aria-label={`معلومات مجموعة ${info.name}`} data-group-info className="absolute inset-0 z-20 flex flex-col bg-[#fdfbf7] dark:bg-obsidian-950">
       <header className="shrink-0 h-[60px] px-3 flex items-center">
@@ -108,18 +123,31 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
             <Quick on={Boolean(group?.pinned)} icon={group?.pinned ? <PinOff className="w-5 h-5" aria-hidden="true" /> : <Pin className="w-5 h-5" aria-hidden="true" />} label={group?.pinned ? 'إلغاء التثبيت' : 'تثبيت'} onClick={() => void changeGroupPrefs(id, { pinned: !group?.pinned })} />
             <Quick on={Boolean(group?.hidden)} icon={group?.hidden ? <Eye className="w-5 h-5" aria-hidden="true" /> : <EyeOff className="w-5 h-5" aria-hidden="true" />} label={group?.hidden ? 'إظهار' : 'إخفاء'} onClick={() => void changeGroupPrefs(id, { hidden: !group?.hidden })} />
           </div>
+          {info.role !== 'member' && (
+            <div className={CARD}>
+              {info.canEdit && <Line icon={<Pencil className="w-[18px] h-[18px]" aria-hidden="true" />} title="تعديل المجموعة" hint="الاسم والوصف والشكل واللون." onClick={() => chatStore.openPanel('group-edit')} />}
+              {info.canEdit && info.settings && <Line icon={<Settings className="w-[18px] h-[18px]" aria-hidden="true" />} title="إعدادات المجموعة" hint="من يكتب، ومن يدعو، والوضع البطيء." onClick={() => chatStore.openPanel('group-settings')} />}
+              {info.canLink && <Line icon={<Link2 className="w-[18px] h-[18px]" aria-hidden="true" />} title="رابط الدعوة" hint="نسخه أو إيقافه أو تجديده." onClick={() => chatStore.openPanel('group-link')} />}
+              {info.canLink && <Line icon={<UserPlus className="w-[18px] h-[18px]" aria-hidden="true" />} title="طلبات الانضمام" hint={info.requests ? `${requestsLabel(info.requests)} بانتظار الرد` : 'لا توجد طلبات الآن.'} onClick={() => chatStore.openPanel('group-requests')} />}
+              <Line icon={<Ban className="w-[18px] h-[18px]" aria-hidden="true" />} title="المحظورون" onClick={() => chatStore.openPanel('group-banned')} />
+            </div>
+          )}
           <section aria-label="الأعضاء">
             <h4 className="mb-1.5 px-1 text-xs font-bold text-[#78716c] dark:text-regalGold-300/75">الأعضاء</h4>
             <ul className={CARD}>
               {info.members.map((m) => (
-                <li key={m.player.id}>
-                  <button type="button" disabled={m.player.id === me} onClick={() => app.handleOpenPlayerProfile(m.player)} className="w-full min-h-14 px-3.5 py-2 flex items-center gap-3 text-right cursor-pointer disabled:cursor-default hover:enabled:bg-[#faf8f2] dark:hover:enabled:bg-obsidian-850">
+                <li key={m.player.id} className="flex items-center">
+                  <button type="button" disabled={m.player.id === me} onClick={() => app.handleOpenPlayerProfile(m.player)} className="flex-1 min-w-0 min-h-14 px-3.5 py-2 flex items-center gap-3 text-right cursor-pointer disabled:cursor-default hover:enabled:bg-[#faf8f2] dark:hover:enabled:bg-obsidian-850">
                     <Avatar member={m} />
                     <span className="flex-1 min-w-0 truncate text-sm font-bold text-[#1c1917] dark:text-regalGold-100">{m.player.name}{m.player.id === me && <span className="font-normal text-[#78716c] dark:text-regalGold-300/75"> (أنت)</span>}</span>
+                    {m.mutedUntil && <MessageSquareOff role="img" aria-label="ممنوع من الكتابة" className="w-4 h-4 shrink-0 text-[#92400e] dark:text-amber-300" />}
                     <span data-group-role={m.role} className={`shrink-0 px-2 py-0.5 rounded-full inline-flex items-center gap-1 text-[10px] font-bold ${
                       m.role === 'leader' ? 'bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300' : m.role === 'admin' ? 'bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300' : 'text-[#78716c] dark:text-regalGold-300/75'
                     }`}>{m.role === 'leader' && <Crown className="w-3 h-3" aria-hidden="true" />}{ROLE_LABEL[m.role]}</span>
                   </button>
+                  {memberActions(info.role, m, me, info.suspended).length > 0 && (
+                    <button type="button" onClick={() => setManaging(m.player.id)} aria-haspopup="dialog" aria-label={`إدارة ${m.player.name}`} className="w-11 h-11 ml-1 shrink-0 rounded-full flex items-center justify-center text-[#78716c] dark:text-regalGold-300/75 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"><MoreVertical className="w-4 h-4" aria-hidden="true" /></button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -127,9 +155,11 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
           <div className={CARD}>
             <Line icon={<Lock className="w-[18px] h-[18px]" aria-hidden="true" />} title="خصوصية المجموعة" hint="كيف تُحفظ الرسائل، ومن يقرؤها." onClick={showGroupPrivacy} />
             <Line danger icon={<LogOut className="w-[18px] h-[18px]" aria-hidden="true" />} title="مغادرة المجموعة" onClick={() => { if (!busy) void askToLeave(); }} />
+            {info.role === 'leader' && <Line danger icon={<Trash2 className="w-[18px] h-[18px]" aria-hidden="true" />} title="حذف المجموعة" hint="تُحذف مع رسائلها عند كل الأعضاء." onClick={() => { if (!busy) void destroy(); }} />}
           </div>
         </div>
       </div>
+      {managed && <MemberSheet info={info} member={managed} me={me} onClose={() => setManaging(null)} />}
       {leaving && <LeaderLeaves others={others} busy={busy} onLeave={() => void leave()} onGive={(m) => void give(m)} onClose={() => { if (!busy) setLeaving(false); }} />}
     </div>
   );

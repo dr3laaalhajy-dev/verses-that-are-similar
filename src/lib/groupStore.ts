@@ -9,6 +9,7 @@
  *   in the background.
  * - Only the open group has a channel (a signal reaches every member). Its name changes when somebody leaves:
  *   the last signal comes on the old one, and the answer brings the new one.
+ * - The invitation links have a switch of their own (groupLinks), and it comes the same way.
  * - Who is not in the group any more gets a 404: the group closes here, with its outbox and its draft.
  */
 import { useSyncExternalStore } from 'react';
@@ -38,12 +39,24 @@ export interface GroupMessage {
 export interface GroupSummary extends GroupShape {
   groupId: number; role: GroupRole; members: number; unread: number; activeAt: string; lastMessage: GroupMessage | null;
   pinned?: boolean; hidden?: boolean; suspended?: boolean; mutedUntil?: string | null;
+  /** Join requests that wait for this leader or admin. */
+  requests?: number;
 }
-export interface GroupMember { player: ChatPlayer; role: GroupRole; joinedAt: string }
+/** mutedUntil: for the leader and the admins only. */
+export interface GroupMember { player: ChatPlayer; role: GroupRole; joinedAt: string; mutedUntil?: string }
+export interface GroupSettings { write: 'all' | 'admins'; add: 'admins' | 'all'; slow: 0 | 10 | 30 | 60; edit: 'admins' | 'leader'; link: 'admins' | 'leader' }
 export interface GroupInfo extends GroupShape {
   groupId: number; description: string; createdAt: string; role: GroupRole; canWrite: boolean; canAdd: boolean; suspended?: boolean;
   writeMutedUntil?: string; maxMembers: number; members: GroupMember[];
+  canEdit: boolean;
+  /** The link and the requests: not there while their switch is off. */
+  canLink?: boolean; requests?: number;
+  /** For the leader and the admins. */
+  settings?: GroupSettings;
 }
+export interface GroupLink { token: string; expiresAt: string | null }
+export interface JoinRequest { requestId: number; createdAt: string; player: ChatPlayer; wasRemoved?: boolean }
+export interface LinkLook { status: 'open' | 'requested' | 'member'; groupId?: number; group?: GroupShape & { description: string; members: number } }
 export interface GroupInvite { inviteId: number; createdAt: string; inviter: ChatPlayer; group: GroupShape & { description: string; members: number } }
 export interface GroupThreadState {
   groupId: number;
@@ -62,6 +75,10 @@ export interface GroupThreadState {
 export interface GroupsState {
   /** The switch, as the server said it. Nothing is asked while it is false. */
   on: boolean;
+  /** The switch of the invitation links. */
+  links: boolean;
+  /** A link that opened the app, until the screen of joining takes it. */
+  linkAsked: string | null;
   listStatus: 'loading' | 'ready' | 'error';
   groups: GroupSummary[];
   /** Everyone a message or a list names, as they are called today. Who deleted their account is not there. */
@@ -76,7 +93,7 @@ export interface GroupsState {
   openId: number | null;
 }
 const EMPTY: GroupsState = {
-  on: false, listStatus: 'loading', groups: [], players: {}, inviteCount: 0, invites: [], invitesStatus: 'loading', whoCanAdd: null,
+  on: false, links: false, linkAsked: null, listStatus: 'loading', groups: [], players: {}, inviteCount: 0, invites: [], invitesStatus: 'loading', whoCanAdd: null,
   threads: {}, outbox: {}, openId: null,
 };
 
@@ -88,16 +105,25 @@ export const inGroupOrder = (list: GroupSummary[]): GroupSummary[] => [...list].
 
 /** What waits for the player, for the button of the chat: a hidden group is not counted, a muted one is (as in the private chat). */
 export const groupsWaiting = (s: GroupsState): number =>
-  (s.on ? s.inviteCount + s.groups.reduce((sum, g) => sum + (g.hidden ? 0 : g.unread), 0) : 0);
+  (s.on ? s.inviteCount + s.groups.reduce((sum, g) => sum + (g.hidden ? 0 : g.unread + (g.requests ?? 0)), 0) : 0);
 
 export const groupChannels = (s: GroupsState): string[] => {
   const channel = s.on && s.openId ? s.threads[s.openId]?.channel : null;
   return channel ? [channel] : [];
 };
 
-export interface GroupDeps extends ChatDeps { random: () => number }
+export interface GroupDeps extends ChatDeps { random: () => number; /** What lives as long as the tab. */ tab?: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null }
 /** The part of chatStore.ts that this store follows. */
-export type ChatSide = Pick<typeof chatStore, 'getState' | 'subscribe' | 'ride' | 'closeThread'>;
+export type ChatSide = Pick<typeof chatStore, 'getState' | 'subscribe' | 'ride' | 'closeThread' | 'openList' | 'openPanel'>;
+
+const TOKEN = '[A-Za-z0-9_-]{32}';
+/** The token in a link or in a text around it, or alone. null: there is none. */
+export const readGroupLink = (text: string): string | null =>
+  new RegExp(`/group/?#(${TOKEN})(?![A-Za-z0-9_-])`).exec(text)?.[1] ?? new RegExp(`^(${TOKEN})$`).exec(text.trim())?.[1] ?? null;
+/** What is after # is not sent to a server, and is in none of its logs. */
+export const groupLinkUrl = (token: string, origin: string): string => `${origin}/group#${token}`;
+/** For this tab only: signing in loads the page again. */
+export const GROUP_LINK_KEY = 'matin_group_link';
 
 export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   let state: GroupsState = EMPTY;
@@ -172,13 +198,29 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     // What was not sent stays on the device
     if (state !== EMPTY) { state = EMPTY; listeners.forEach((l) => l()); }
   }
+  /** Used once, and forgotten when the links are not shown to this player. */
+  function takeLink(): string | null {
+    try {
+      const token = readGroupLink(deps.tab?.()?.getItem(GROUP_LINK_KEY) ?? '');
+      deps.tab?.()?.removeItem(GROUP_LINK_KEY);
+      return token;
+    } catch { return null; }
+  }
+  /** From the address the app was opened with. The switch may not be known yet, nor the player signed in. */
+  function openFromLink(token: string) {
+    try { deps.tab?.()?.setItem(GROUP_LINK_KEY, token); } catch { /* the link can be pasted */ }
+  }
   const rider = {
     ask: (): Record<string, string> => { riding = epoch; return state.on ? { groups: '1' } : {}; },
     heard: (body: any) => {
       if (!playerId || !chat.getState().visible) return;
+      const token = takeLink();
       if (body?.groupsVisible !== true) { turnOff(); return; }
       const first = !state.on;
-      if (first) set({ on: true, outbox: keptOutbox() });
+      const links = body.groupLinks === true;
+      if (first) set({ on: true, links, outbox: keptOutbox() });
+      else if (links !== state.links) set({ links });
+      if (token && links) { set({ linkAsked: token }); chat.openList(); chat.openPanel('group-join'); }
       // Asked for before a change made here, or before the switch was known
       if (first || (body.groups && riding !== epoch)) { void refreshList(); return; }
       if (body.groups) putList(body.groups);
@@ -197,6 +239,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
         : await deps.fetch('/api/friends', { method, signal: stop.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...input }) });
       const body = await res.json().catch(() => null);
       if (body?.code === 'GROUPS_HIDDEN' && asker === playerId) turnOff();
+      if (body?.code === 'GROUP_LINKS_OFF' && asker === playerId && state.links) set({ links: false });
       const ok = res.ok && body !== null;
       return { ok, status: res.status, code: body?.code, error: ok ? '' : chatErrorText(res.status, body), body };
     } catch {
@@ -289,7 +332,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       set({
         players: { ...state.players, ...Object.fromEntries(info.members.map((m) => [m.player.id, m.player])) },
         groups: state.groups.map((g) => (g.groupId === id
-          ? { ...g, name: info.name, icon: info.icon, color: info.color, role: info.role, members: info.members.length, suspended: info.suspended } : g)),
+          ? { ...g, name: info.name, icon: info.icon, color: info.color, role: info.role, members: info.members.length, suspended: info.suspended, requests: info.requests || undefined } : g)),
       });
       setThread(id, { info });
     })().finally(() => { if (reading.get(id) === work) reading.delete(id); });
@@ -495,6 +538,56 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     return { done: answer.body.added ? 'added' : 'invited' };
   }
 
+  /** Something the leader or an admin does to the group. The information is asked for again, also after a refusal: it was out of date. */
+  async function manage(id: number, action: string, input: Record<string, any> = {}): Promise<{ body: any } | { error: string }> {
+    const answer = await ask(action, { groupId: id, ...input });
+    if (!answer.ok) {
+      if (answer.code === 'GROUP_NOT_FOUND') lose(id); else void refreshInfo(id);
+      return { error: answer.error };
+    }
+    epoch += 1;
+    await refreshInfo(id);
+    void refreshThread(id);
+    return { body: answer.body };
+  }
+  const done = async (work: Promise<{ body: any } | { error: string }>): Promise<string | null> => { const r = await work; return 'error' in r ? r.error : null; };
+  const update = (id: number, group: Partial<GroupShape & { description: string }>) => done(manage(id, 'group-update', group));
+  const saveSettings = (id: number, settings: Partial<GroupSettings>) => done(manage(id, 'group-settings', settings));
+  const setRole = (id: number, target: number, role: 'admin' | 'member') => done(manage(id, 'group-role', { playerId: target, role }));
+  const muteMember = (id: number, target: number, hours: number) => done(manage(id, 'group-mute-member', { playerId: target, hours }));
+  const remove = (id: number, target: number, ban = false) => done(manage(id, ban ? 'group-ban' : 'group-remove', { playerId: target }));
+  const unban = (id: number, target: number) => done(manage(id, 'group-unban', { playerId: target }));
+  const stopLink = (id: number) => done(manage(id, 'group-link-stop'));
+  async function newLink(id: number, days: number | null): Promise<{ link: GroupLink } | { error: string }> {
+    const r = await manage(id, 'group-link-new', { days });
+    return 'error' in r ? r : { link: r.body.link };
+  }
+  async function destroy(id: number): Promise<string | null> {
+    const answer = await ask('group-delete', { groupId: id });
+    if (!answer.ok && answer.code !== 'GROUP_NOT_FOUND') { void refreshInfo(id); return answer.error; }
+    if (state.openId === id) close();
+    lose(id);
+    return null;
+  }
+  const answerRequest = (id: number, requestId: number, accept: boolean) => done(manage(id, 'group-request-answer', { requestId, accept }));
+
+  /** One of the lists of the leader and the admins. Kept by its screen, not here. */
+  async function look<T>(id: number, action: 'group-link' | 'group-requests' | 'group-banned', field: string): Promise<{ found: T } | { error: string }> {
+    const answer = await ask(action, { groupId: String(id) }, 'GET');
+    if (!answer.ok && answer.code === 'GROUP_NOT_FOUND') lose(id);
+    return answer.ok ? { found: answer.body[field] } : { error: answer.error };
+  }
+  const loadLink = (id: number) => look<GroupLink | null>(id, 'group-link', 'link');
+  const loadRequests = (id: number) => look<JoinRequest[]>(id, 'group-requests', 'requests');
+  const loadBanned = (id: number) => look<ChatPlayer[]>(id, 'group-banned', 'banned');
+
+  /** join false: what the link is for. true: the request, that an admin answers. */
+  async function followLink(token: string, join: boolean): Promise<LinkLook | { error: string }> {
+    const answer = await ask(join ? 'group-join' : 'group-link-preview', { token });
+    return answer.ok ? answer.body : { error: answer.error };
+  }
+  const linkTaken = () => { if (state.linkAsked) set({ linkAsked: null }); };
+
   async function loadInvites(): Promise<void> {
     if (state.invitesStatus === 'error') set({ invitesStatus: 'loading' });
     const answer = await fresh(() => ask('group-invites', {}, 'GET'));
@@ -571,12 +664,19 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
     start, poll, changed, setLive, setOnline, refreshList, refreshInfo, open, close, send, retry, discard, loadOlder, markRead, reveal,
     create, setPrefs, leave, transfer, invite, loadInvites, answerInvite, setWhoCanAdd, closeWarning, getDraft, setDraft,
+    update, saveSettings, setRole, muteMember, remove, unban, destroy, loadLink, newLink, stopLink, loadRequests, answerRequest, loadBanned,
+    followLink, openFromLink, linkTaken,
   };
 }
 
-export const groupStore = createGroupStore({ ...browser, random: Math.random }, chatStore);
+export const groupStore = createGroupStore({
+  ...browser, random: Math.random, tab: () => { try { return typeof window === 'undefined' ? null : window.sessionStorage; } catch { return null; } },
+}, chatStore);
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  // Opened by an invitation link: read now, before the first page rewrites the address
+  const token = window.location?.pathname?.startsWith('/group') ? readGroupLink(window.location.pathname + window.location.hash) : null;
+  if (token) groupStore.openFromLink(token);
   window.addEventListener('online', () => groupStore.setOnline());
   // In the background: poll() finds the app inactive and stops. Back in front: at once.
   document.addEventListener('visibilitychange', () => void groupStore.poll());

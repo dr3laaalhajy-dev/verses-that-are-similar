@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { Settings, WifiOff, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
-import { chatStore, liveChannels, useChat } from '../../lib/chatStore';
+import { chatStore, liveChannels, useChat, panelBefore } from '../../lib/chatStore';
 import { groupChannels, groupStore, useGroups } from '../../lib/groupStore';
 import { MatinChatLogo } from './MatinChatLogo';
 import { EmptyChat } from './ChatList';
@@ -12,6 +12,7 @@ import { FriendRequests, RequestsButton } from './FriendRequests';
 import { ChatThread } from './ChatThread';
 import { GroupThread } from './GroupThread';
 import { NewGroup } from './NewGroup';
+import { JoinByLink } from './GroupLinks';
 import { ChatSettings } from './ChatSettings';
 import { sendWaitingInvite } from '../../lib/chatChallenge';
 import { useChatChannels } from './useChatLive';
@@ -48,7 +49,7 @@ function useBackCloses(isOpen: boolean, view: string, closeProfile: (() => void)
     const onPop = () => {
       if (profileRef.current) { profileRef.current(); mark(); return; }
       const { openFriendId, panel } = chatStore.getState();
-      if (panel) { chatStore.openPanel(null); mark(); return; }
+      if (panel) { chatStore.openPanel(panelBefore(panel)); mark(); return; }
       // On a wide screen the list is beside the conversation: one step closes both
       if ((openFriendId || groupStore.getState().openId) && !window.matchMedia('(min-width: 768px)').matches) { chatStore.closeThread(); groupStore.close(); mark(); } else chatStore.close();
     };
@@ -99,7 +100,8 @@ export const ChatWindow: React.FC = () => {
         <div className="relative flex flex-1 min-h-0">
           <div className={`${hasThread ? 'hidden md:flex' : 'flex'} relative w-full md:w-[320px] shrink-0 flex-col min-h-0 bg-white dark:bg-obsidian-900 md:border-l-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20`}>
             {state.panel === 'new' ? <NewChat /> : state.panel === 'add' ? <AddFriend /> : state.panel === 'requests' ? <FriendRequests />
-              : groups.on && state.panel === 'new-group' ? <NewGroup /> : groups.on && state.panel === 'settings' ? <ChatSettings /> : (
+              : groups.on && state.panel === 'new-group' ? <NewGroup /> : groups.on && state.panel === 'settings' ? <ChatSettings />
+              : groups.links && state.panel === 'group-join' ? <JoinByLink /> : (
               <>
                 <header className="shrink-0 h-[60px] pr-3.5 pl-14 md:pl-3.5 flex items-center gap-2.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
                   <MatinChatLogo />

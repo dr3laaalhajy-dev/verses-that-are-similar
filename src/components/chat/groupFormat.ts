@@ -5,6 +5,12 @@ import { dayKey } from './chatFormat';
 
 export const ROLE_LABEL: Record<GroupRole, string> = { leader: 'قائد', admin: 'مشرف', member: 'عضو' };
 
+export function requestsLabel(n: number): string {
+  if (n === 1) return 'طلب انضمام واحد';
+  if (n === 2) return 'طلبا انضمام';
+  return n <= 10 ? `${n} طلبات انضمام` : `${n} طلب انضمام`;
+}
+
 export function membersLabel(n: number): string {
   if (n === 1) return 'عضو واحد';
   if (n === 2) return 'عضوان';
@@ -27,6 +33,12 @@ export function systemText(m: Pick<GroupMessage, 'event' | 'actorId' | 'targetId
     case 'left': return `غادر ${target} المجموعة`;
     case 'removed': return `أُزيل ${target} من المجموعة`;
     case 'leader': return onMe ? 'انتقلت إليك قيادة المجموعة' : `انتقلت قيادة المجموعة إلى ${target}`;
+    case 'renamed': return byMe ? 'غيّرت اسم المجموعة' : `غيّر ${actor} اسم المجموعة`;
+    case 'edited': return byMe ? 'عدّلت بيانات المجموعة' : `عدّل ${actor} بيانات المجموعة`;
+    case 'admin_on': return onMe ? 'أصبحت مشرفاً في المجموعة' : `أصبح ${target} مشرفاً`;
+    case 'admin_off': return onMe ? 'لم تعد مشرفاً في المجموعة' : `لم يعد ${target} مشرفاً`;
+    case 'write_admins': return 'الكتابة الآن للمشرفين فقط';
+    case 'write_all': return 'الكتابة الآن لكل الأعضاء';
     // From a newer server than this app
     default: return 'تغيّر شيء في المجموعة';
   }

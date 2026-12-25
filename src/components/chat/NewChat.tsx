@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Loader2, MessageCircle, Search, UserPlus, Users, X } from 'lucide-react';
+import { ArrowRight, Link2, Loader2, MessageCircle, Search, UserPlus, Users, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { chatStore, useChat } from '../../lib/chatStore';
 import { useGroups } from '../../lib/groupStore';
@@ -23,10 +23,10 @@ export const NewChatIcon: React.FC<{ className?: string }> = ({ className = 'w-7
 
 const CHOICE = 'h-12 px-4 rounded-[14px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-sm font-bold shadow-lg inline-flex items-center gap-2.5 transition active:scale-95 cursor-pointer';
 
-/** Floats over the chats, and opens to its uses by name: the third only while the groups are shown. */
+/** Floats over the chats, and opens to its uses by name: those of the groups only while they are shown. */
 export const NewChatButton: React.FC = () => {
   const [open, setOpen] = useState(false);
-  const { on: hasGroups } = useGroups();
+  const { on: hasGroups, links } = useGroups();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
@@ -40,6 +40,7 @@ export const NewChatButton: React.FC = () => {
         {open && (
           <div id="new-chat-choices" className="flex flex-col items-end gap-2.5">
             <button type="button" className={CHOICE} onClick={() => chatStore.openPanel('add')}><UserPlus className="w-5 h-5" aria-hidden="true" />إضافة صديق</button>
+            {hasGroups && links && <button type="button" className={CHOICE} onClick={() => chatStore.openPanel('group-join')}><Link2 className="w-5 h-5" aria-hidden="true" />الانضمام برابط</button>}
             {hasGroups && <button type="button" className={CHOICE} onClick={() => chatStore.openPanel('new-group')}><Users className="w-5 h-5" aria-hidden="true" />مجموعة جديدة</button>}
             <button type="button" className={CHOICE} onClick={() => chatStore.openPanel('new')}><MessageCircle className="w-5 h-5" aria-hidden="true" />محادثة جديدة</button>
           </div>

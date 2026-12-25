@@ -1,5 +1,5 @@
 import React from 'react';
-import { Ban, Bell, BellOff, Eye, EyeOff, MoreVertical, Pin, PinOff } from 'lucide-react';
+import { Ban, Bell, BellOff, Eye, EyeOff, MoreVertical, Pin, PinOff, UserPlus } from 'lucide-react';
 import { toast } from '../../contexts/AppContext';
 import { isMuted, type MuteFor } from '../../lib/chatStore';
 import { shortText } from '../../lib/chatChallenge';
@@ -8,7 +8,7 @@ import { useLongPress, type MenuItem, type MenuPoint } from './ChatMenu';
 import { GroupIcon } from './GroupIcon';
 import { MuteSheet } from './MuteSheet';
 import { countLabel, listTimeLabel } from './chatFormat';
-import { nameOf, systemText } from './groupFormat';
+import { nameOf, requestsLabel, systemText } from './groupFormat';
 
 export async function changeGroupPrefs(groupId: number, patch: { mute?: MuteFor; pinned?: boolean; hidden?: boolean }): Promise<void> {
   const error = await groupStore.setPrefs(groupId, patch);
@@ -58,6 +58,7 @@ export const GroupRow: React.FC<{ group: GroupSummary; players: GroupsState['pla
             <span className="shrink-0 flex items-center gap-1.5 text-[#78716c] dark:text-regalGold-300/70">
               {isMuted(group) && <BellOff role="img" aria-label="مكتومة" className="w-3.5 h-3.5" />}
               {group.pinned && <Pin role="img" aria-label="مثبتة" className="w-3.5 h-3.5" />}
+              {group.requests ? <span role="img" aria-label={requestsLabel(group.requests)} title={requestsLabel(group.requests)} className="h-5 px-1.5 rounded-full bg-[#fef3c7] dark:bg-amber-500/15 text-[10px] font-bold text-[#92400e] dark:text-amber-300 inline-flex items-center gap-1 tabular-nums"><UserPlus className="w-3 h-3" aria-hidden="true" />{countLabel(group.requests)}</span> : null}
               {unread > 0 && (
                 <span aria-label={`${unread} غير مقروءة`} className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-[#064e3b] dark:bg-holyEmerald-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">{countLabel(unread)}</span>
               )}

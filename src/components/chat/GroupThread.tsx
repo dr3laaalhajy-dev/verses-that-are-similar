@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ChevronDown, Copy, Eye, Info, Loader2, Lock, RotateCw, Trash2, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, Copy, Eye, Info, Loader2, Lock, RotateCw, Trash2, UserPlus, X } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { copyTextToClipboard } from '../../lib/userPreferences';
 import { ayahToCopy, openAyah, readAyahRef, type AyahRef } from '../../lib/chatAyah';
-import { chatStore, useChat, type OutgoingMessage } from '../../lib/chatStore';
+import { chatStore, panelBefore, useChat, type ChatPanel, type OutgoingMessage } from '../../lib/chatStore';
 import { groupStore, useGroups, type GroupInfo as InfoState, type GroupThreadState } from '../../lib/groupStore';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { ChatMenu, type MenuItem, type MenuPoint } from './ChatMenu';
@@ -13,9 +13,11 @@ import { MessageBubble, type BubbleStatus } from './MessageBubble';
 import { GroupIcon } from './GroupIcon';
 import { GroupInfo, showGroupPrivacy } from './GroupInfo';
 import { InviteFriends } from './GroupInvites';
+import { GroupLinkScreen, GroupRequests } from './GroupLinks';
+import { BannedPlayers, GroupEdit, GroupSettingsScreen } from './GroupManage';
 import { GroupMute } from './GroupRow';
-import { membersLabel, nameOf, runsOf, systemText } from './groupFormat';
-import { countLabel, dayLabel, timeLabel } from './chatFormat';
+import { membersLabel, nameOf, requestsLabel, runsOf, systemText } from './groupFormat';
+import { countLabel, dayLabel, timeLabel, untilLabel } from './chatFormat';
 
 /** This close to the end counts as reading it. */
 const NEAR_END = 80;
@@ -31,8 +33,16 @@ interface Item {
 export function whyReadOnly(info: InfoState | null): string | null {
   if (!info || info.canWrite) return null;
   if (info.suspended) return 'أوقفت الإدارة هذه المجموعة. القراءة فقط.';
-  if (info.writeMutedUntil) return `كتمك أحد المشرفين حتى ${dayLabel(info.writeMutedUntil)} ${timeLabel(info.writeMutedUntil)}`;
+  if (info.writeMutedUntil) return `كتمك أحد المشرفين حتى ${untilLabel(info.writeMutedUntil)}`;
   return 'المشرفون فقط يكتبون في هذه المجموعة';
+}
+
+/** The panel to show now. One this player may not see any more (not an admin since, the links turned off) gives its place to the information. */
+export function panelFor(panel: ChatPanel, info: InfoState): ChatPanel {
+  const may: Partial<Record<NonNullable<ChatPanel>, boolean | undefined>> = {
+    'group-edit': info.canEdit, 'group-settings': info.canEdit && Boolean(info.settings), 'group-link': info.canLink, 'group-requests': info.canLink, 'group-banned': info.role !== 'member',
+  };
+  return panel && panelBefore(panel) && !may[panel] ? panelBefore(panel) : panel;
 }
 
 /** Give it key={groupId}. */
@@ -155,6 +165,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   }
 
   const readOnly = whyReadOnly(info);
+  const shown = info ? panelFor(panel, info) : null;
   const count = info ? info.members.length : group?.members ?? 0;
   return (
     <section aria-label={`مجموعة ${shape.name}`} className="relative flex-1 min-w-0 min-h-0 flex flex-col">
@@ -168,6 +179,11 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
           </span>
         </button>
       </header>
+      {info?.canLink && info.requests ? (
+        <button type="button" onClick={() => chatStore.openPanel('group-requests')} data-group-waiting className="shrink-0 min-h-11 px-4 flex items-center gap-2 bg-[#fef3c7] dark:bg-amber-500/15 text-xs font-bold text-right text-[#92400e] dark:text-amber-300 cursor-pointer">
+          <UserPlus className="w-4 h-4 shrink-0" aria-hidden="true" /><span className="flex-1">{requestsLabel(info.requests)} بانتظار الرد</span><span className="underline underline-offset-4">عرض</span>
+        </button>
+      ) : null}
 
       {thread.status === 'error' ? (
         <EmptyChat title="تعذر فتح المجموعة" hint={thread.error}><RetryButton onClick={() => groupStore.open(groupId)} /></EmptyChat>
@@ -258,8 +274,13 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
       ) : <Composer friendId={groupId} name={shape.name} store={groupStore} onSent={() => toEnd()} />}
 
       {menu && <ChatMenu at={menu.at} items={menuItems(menu.item)} onClose={() => setMenu(null)} />}
-      {panel === 'group-info' && info && <GroupInfo info={info} group={group} me={me} onMute={() => setMuting(true)} />}
-      {panel === 'group-invite' && info?.canAdd && <InviteFriends info={info} />}
+      {shown === 'group-info' && info && <GroupInfo info={info} group={group} me={me} onMute={() => setMuting(true)} />}
+      {shown === 'group-invite' && info?.canAdd && <InviteFriends info={info} />}
+      {shown === 'group-edit' && info && <GroupEdit info={info} />}
+      {shown === 'group-settings' && info && <GroupSettingsScreen info={info} />}
+      {shown === 'group-link' && info && <GroupLinkScreen info={info} />}
+      {shown === 'group-requests' && info && <GroupRequests info={info} />}
+      {shown === 'group-banned' && info && <BannedPlayers info={info} />}
       {muting && <GroupMute groupId={groupId} onClose={() => setMuting(false)} />}
     </section>
   );

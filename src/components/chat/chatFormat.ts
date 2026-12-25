@@ -21,6 +21,14 @@ export function dayLabel(iso: string, now = new Date()): string {
   return d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', ...(d.getFullYear() !== now.getFullYear() && { year: 'numeric' }) });
 }
 
+/** A time to come: "اليوم" or "غداً" and the hour, or the date. */
+export function untilLabel(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  const days = -daysAgo(d, now);
+  const day = days <= 0 ? 'اليوم' : days === 1 ? 'غداً' : d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', ...(d.getFullYear() !== now.getFullYear() && { year: 'numeric' }) });
+  return `${day} ${timeLabel(iso)}`;
+}
+
 /** In the list: the time for today, else the day. */
 export function listTimeLabel(iso: string, now = new Date()): string {
   return daysAgo(new Date(iso), now) <= 0 ? timeLabel(iso) : dayLabel(iso, now);
