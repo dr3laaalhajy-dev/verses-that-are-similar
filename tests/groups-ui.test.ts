@@ -737,6 +737,12 @@ describe('what the screens show', () => {
     assert.deepEqual(page({ role: 'admin', canLink: true }), ['write', 'add', 'slow']);
     const names = Object.fromEntries(M.SETTING_CHOICES.map((c: any) => [c.name, c.options.map((o: any) => o.value).sort()]));
     assert.deepEqual(names, { write: ['admins', 'all'], add: ['admins', 'all'], slow: [0, 10, 30, 60], edit: ['admins', 'leader'], link: ['admins', 'leader'] });
+    const list = show(M.GroupSettingsScreen, { info: info({ canEdit: true, canLink: true, settings: { ...SETTINGS, write: 'admins', slow: 30 } }) });
+    assert.match(list, /الأعضاء<\/h3>[\s\S]*من يكتب في المجموعة[\s\S]*المشرفون فقط[\s\S]*الوضع البطيء[\s\S]*30 ثانية[\s\S]*للقائد فقط<\/h3>/, 'what each is now, on its line');
+    assert.doesNotMatch(list, /role="radio"/, 'the choices are closed');
+    const sheet = show(M.SettingSheet, { choice: M.SETTING_CHOICES.find((c: any) => c.name === 'slow'), value: 30, busy: null, onPick() {}, onClose() {} });
+    assert.equal(sheet.match(/role="radio"/g)!.length, 4);
+    assert.match(sheet, /لا يشمل المشرفين[\s\S]*aria-checked="true"[^>]*><span>30 ثانية/);
     assert.match(show(M.GroupEdit, { info: info() }), /value="حلقة الفجر"[\s\S]*وصف الحلقة[\s\S]*disabled=""[^>]*>[\s\S]*حفظ/);
   });
   test('a panel this player may not see any more gives its place to the information', () => {
