@@ -1,56 +1,24 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { motion, AnimatePresence, Variants } from 'framer-motion';
-import { RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import QuranAyahOverlay from './QuranAyahOverlay';
-import { pageTurnTravel, swipePageTurn } from '../lib/mushafSwipe';
+import PageLeaf from './mushaf/PageLeaf';
+import { swipePageTurn } from '../lib/mushafSwipe';
+import { playPageTurn, preparePageTurnSound } from '../lib/pageTurnSound';
 
-// 3D Realistic Page Flip Variants (Arabic RTL Oriented): the page travels the way the finger
-// moves (next = to the right, previous = to the left), see lib/mushafSwipe.
-const pageFlipVariants: Variants = {
-  enter: (direction: 'next' | 'prev') => ({
-    rotateY: -65 * pageTurnTravel(direction),
-    x: -35 * pageTurnTravel(direction),
-    opacity: 0,
-    scale: 0.95,
-    transformOrigin: direction === 'next' ? 'right center' : 'left center',
-    filter: 'brightness(0.8) drop-shadow(0 15px 30px rgba(0,0,0,0.35))',
-  }),
-  center: {
-    rotateY: 0,
-    x: 0,
-    opacity: 1,
-    scale: 1,
-    transformOrigin: 'center center',
-    filter: 'brightness(1) drop-shadow(0 8px 18px rgba(0,0,0,0.12))',
-    transition: {
-      duration: 0.42,
-      ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
-    },
-  },
-  exit: (direction: 'next' | 'prev') => ({
-    rotateY: 65 * pageTurnTravel(direction),
-    x: 35 * pageTurnTravel(direction),
-    opacity: 0,
-    scale: 0.95,
-    transformOrigin: direction === 'next' ? 'left center' : 'right center',
-    filter: 'brightness(0.65) drop-shadow(0 20px 35px rgba(0,0,0,0.45))',
-    transition: {
-      duration: 0.38,
-      ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
-    },
-  }),
-};
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 interface QuranZoomViewerProps {
   pageNumber: number;
   darkMode: boolean;
   isFullscreen?: boolean;
+  /** The zoom level over the page, for when the bottom bar (which shows it) is hidden. */
+  showZoomBadge?: boolean;
   externalScale?: number;
   onExternalScaleChange?: (scale: number) => void;
   onPageTurn?: (direction: 'next' | 'prev') => void;
   onTap?: () => void;
   onInteraction?: () => void;
-  pageTurnDirection?: 'next' | 'prev' | null;
   selectedAyah?: { surah: number; ayah: number } | null;
   onSelectAyah?: (surah: number, ayah: number) => void;
 }
@@ -59,16 +27,15 @@ export const QuranZoomViewer: React.FC<QuranZoomViewerProps> = ({
   pageNumber,
   darkMode,
   isFullscreen = false,
+  showZoomBadge = false,
   externalScale,
   onExternalScaleChange,
   onPageTurn,
   onTap,
   onInteraction,
-  pageTurnDirection = 'next',
   selectedAyah,
   onSelectAyah,
 }) => {
-  const effectivePageTurnDirection = pageTurnDirection || 'next';
   const containerRef = useRef<HTMLDivElement>(null);
   const [internalScale, setInternalScale] = useState(1);
   const [position, setPosition] = useState({ x: 0, y: 0 });
@@ -90,6 +57,37 @@ export const QuranZoomViewer: React.FC<QuranZoomViewerProps> = ({
     },
     [scale, onExternalScaleChange]
   );
+
+  // Going to the page beside this one turns a leaf; a jump to a far page just shows it.
+  const [shownPage, setShownPage] = useState(pageNumber);
+  const [turn, setTurn] = useState<{ from: number; to: number; direction: 'next' | 'prev' } | null>(null);
+  const [jumps, setJumps] = useState(0);
+  if (shownPage !== pageNumber) {
+    const step = pageNumber - shownPage;
+    setShownPage(pageNumber);
+    if (Math.abs(step) !== 1) setJumps(jumps + 1);
+    setTurn(Math.abs(step) === 1 && scale <= 1.05 && !prefersReducedMotion()
+      ? { from: shownPage, to: pageNumber, direction: step === 1 ? 'next' : 'prev' }
+      : null);
+  }
+  // Next: the new page waits under the leaf. Previous: the leaf is the new page, coming over the old one.
+  const basePage = turn?.direction === 'prev' ? turn.from : pageNumber;
+
+  useEffect(() => {
+    const ready = () => { void preparePageTurnSound(); };
+    window.addEventListener('pointerdown', ready);
+    window.addEventListener('pointerup', ready); // on a phone only the lifted finger counts
+    return () => {
+      window.removeEventListener('pointerdown', ready);
+      window.removeEventListener('pointerup', ready);
+    };
+  }, []);
+
+  const lastPageRef = useRef(pageNumber);
+  useEffect(() => {
+    if (Math.abs(pageNumber - lastPageRef.current) === 1) playPageTurn();
+    lastPageRef.current = pageNumber;
+  }, [pageNumber]);
 
   // Gesture Tracking Refs
   const isDraggingRef = useRef(false);
@@ -289,7 +287,9 @@ export const QuranZoomViewer: React.FC<QuranZoomViewerProps> = ({
         }
       }
 
-      if (movedDistanceRef.current < 6 && !ayahTapTriggeredRef.current) {
+      // An ayah answers by its own click, which comes after this: not a tap on the page too.
+      const onAyah = (e.target as Element).tagName === 'path';
+      if (movedDistanceRef.current < 6 && !ayahTapTriggeredRef.current && !onAyah) {
         onTap?.();
       }
     }
@@ -334,36 +334,22 @@ export const QuranZoomViewer: React.FC<QuranZoomViewerProps> = ({
           : (isZoomed ? 'touch-none overflow-hidden cursor-grab active:cursor-grabbing' : 'touch-pan-y overflow-visible cursor-default')
         }`}
     >
-      {/* 3D Realistic Perspective Page Container */}
       <div
         className="w-full h-full flex items-center justify-center transition-transform duration-75 ease-out will-change-transform"
         style={{
           transform: `translate3d(${position.x}px, ${position.y}px, 0px) scale(${scale})`,
           transformOrigin: 'center center',
-          perspective: 1600,
         }}
       >
-        <AnimatePresence mode="wait" custom={effectivePageTurnDirection}>
-          <motion.div
-            key={pageNumber}
-            custom={effectivePageTurnDirection}
-            variants={isZoomed ? undefined : pageFlipVariants}
-            initial={isZoomed ? false : 'enter'}
-            animate="center"
-            exit={isZoomed ? undefined : 'exit'}
-            className="relative inline-block max-w-full"
-            style={{
-              transformStyle: 'preserve-3d',
-              backfaceVisibility: 'hidden',
-            }}
-          >
+          <div key={jumps} className="relative inline-block max-w-full animate-in fade-in duration-300">
             <img
-              src={`/quran-pages/${pageNumber.toString().padStart(3, '0')}.webp`}
-              alt={`صفحة ${pageNumber}`}
+              src={`/quran-pages/${basePage.toString().padStart(3, '0')}.webp`}
+              alt={`صفحة ${basePage}`}
+              decoding="sync"
               draggable={false}
               className={`block pointer-events-none select-none transition-filter duration-300 ${isFullscreen
                   ? 'w-auto h-auto max-h-[100dvh] max-w-full object-contain drop-shadow-2xl'
-                  : 'w-full sm:w-auto h-auto max-h-[75vh] sm:max-h-[85vh] max-w-full object-contain shadow-none md:shadow-xl rounded-none md:rounded-2xl'
+                  : 'w-full sm:w-auto h-auto sm:max-h-[calc(100dvh-9rem)] max-w-full object-contain rounded-none sm:rounded-2xl'
                 }`}
               style={{
                 filter: darkMode
@@ -372,22 +358,17 @@ export const QuranZoomViewer: React.FC<QuranZoomViewerProps> = ({
               }}
             />
 
-            {/* Dynamic 3D Book Spine Shadow & Page Reflection */}
-            {!isZoomed && (
-              <motion.div
-                key={`shadow-${pageNumber}`}
-                initial={{ opacity: 0.65 }}
-                animate={{ opacity: 0 }}
-                exit={{ opacity: 0.75 }}
-                transition={{ duration: 0.38, ease: 'easeOut' }}
-                className={`absolute inset-0 pointer-events-none rounded-none md:rounded-2xl z-20 ${effectivePageTurnDirection === 'next'
-                    ? 'bg-gradient-to-r from-black/35 via-transparent to-black/15'
-                    : 'bg-gradient-to-l from-black/35 via-transparent to-black/15'
-                  }`}
+            {turn && (
+              <PageLeaf
+                key={`${turn.from}-${turn.to}`}
+                page={turn.direction === 'next' ? turn.from : turn.to}
+                direction={turn.direction}
+                darkMode={darkMode}
+                onDone={() => setTurn(null)}
               />
             )}
 
-            {onSelectAyah && (
+            {onSelectAyah && !turn && (
               <QuranAyahOverlay
                 pageNumber={pageNumber}
                 selectedAyah={selectedAyah || null}
@@ -403,12 +384,11 @@ export const QuranZoomViewer: React.FC<QuranZoomViewerProps> = ({
                 darkMode={darkMode}
               />
             )}
-          </motion.div>
-        </AnimatePresence>
+          </div>
       </div>
 
       {/* Floating Zoom Controls Badge when Zoomed In */}
-      {isZoomed && (
+      {isZoomed && showZoomBadge && (
         <div
           onClick={(e) => e.stopPropagation()}
           className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/75 text-white backdrop-blur-xl border border-white/20 shadow-2xl text-xs font-black animate-in fade-in zoom-in-95 duration-200"

@@ -5,9 +5,10 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { swipePageTurn, pageTurnTravel } from '../src/lib/mushafSwipe.ts';
+import { swipePageTurn, leafAngles } from '../src/lib/mushafSwipe.ts';
+import { PAGE_TURN_SECONDS, PAGE_TURN_SNAP } from '../src/lib/pageTurnSound.ts';
 
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 
@@ -33,13 +34,35 @@ describe('swipe direction', () => {
   });
 });
 
-describe('flip animation follows the finger', () => {
-  it('next: the old page leaves to the right, the new one comes from the left', () => {
-    assert.equal(pageTurnTravel('next'), 1);
-    assert.equal(pageTurnTravel('prev'), -1);
-    const src = read('../src/components/QuranZoomViewer.tsx');
-    assert.match(src, /enter: \(direction: 'next' \| 'prev'\) => \(\{\n\s+rotateY: -65 \* pageTurnTravel\(direction\),\n\s+x: -35 \* pageTurnTravel\(direction\),/);
-    assert.match(src, /exit: \(direction: 'next' \| 'prev'\) => \(\{\n\s+rotateY: 65 \* pageTurnTravel\(direction\),\n\s+x: 35 \* pageTurnTravel\(direction\),/);
+describe('the turning leaf', () => {
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ~ ${b}`);
+  it('starts flat on the page and ends turned over to the right', () => {
+    leafAngles(0, 14).forEach((a) => near(a, 0));
+    leafAngles(1, 14).forEach((a) => near(a, 180));
+  });
+  it('the free edge goes before the spine, never through the page', () => {
+    for (let p = 0; p <= 1; p += 0.05) {
+      const angles = leafAngles(p, 14);
+      angles.forEach((a, i) => {
+        assert.ok(a >= 0 && a <= 180 + 1e-6);
+        if (i) assert.ok(a >= angles[i - 1] - 1e-6);
+      });
+    }
+    const mid = leafAngles(0.4, 14);
+    assert.ok(mid[13] - mid[0] > 60, 'bent in the middle of the turn');
+  });
+});
+
+describe('the leaf and its sound go together', () => {
+  it('the paper stands up at the snap of the recording', () => {
+    const angles = leafAngles(PAGE_TURN_SNAP, 14);
+    assert.ok(Math.abs(angles[0] - 90) < 15, `spine at ${angles[0]}`);
+  });
+  it('one length for both', () => {
+    assert.ok(PAGE_TURN_SECONDS > 0.5 && PAGE_TURN_SECONDS < 1);
+    assert.match(read('../src/components/mushaf/PageLeaf.tsx'), /duration: PAGE_TURN_SECONDS,/);
+    assert.match(read('../src/lib/pageTurnSound.ts'), /source\.start\(0, SOUND_START, PAGE_TURN_SECONDS\)/);
+    assert.ok(existsSync(fileURLToPath(new URL('../public/sounds/page-turn.mp3', import.meta.url))));
   });
 });
 
