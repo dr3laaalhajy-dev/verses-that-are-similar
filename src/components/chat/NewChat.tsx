@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Loader2, MessageCircle, Search, UserPlus, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
-import { chatStore } from '../../lib/chatStore';
+import { chatStore, useChat } from '../../lib/chatStore';
 import { withoutBlocked } from '../../lib/playerBlocks';
 import { normalizeArabic } from '../../utils/normalizeArabic';
 import { PlayerAvatar } from '../common/PlayerAvatar';
@@ -125,6 +125,12 @@ export const SearchField: React.FC<{ value: string; onChange: (text: string) => 
   </div>
 );
 
+/** By name, username or id, forgiving the spelling. */
+export function playerMatches(player: any, query: string): boolean {
+  const plain = (text: unknown) => normalizeArabic(String(text || '')).trim().toLowerCase();
+  return [player.name, player.username, player.uniquePlayerId].some((t) => plain(t).includes(plain(query)));
+}
+
 export const AddFriendButton: React.FC = () => (
   <button type="button" onClick={() => chatStore.openPanel('add')} className="mt-2 min-h-11 px-5 inline-flex items-center gap-2 rounded-[12px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-sm font-bold cursor-pointer">
     <UserPlus className="w-4 h-4" aria-hidden="true" />
@@ -132,31 +138,38 @@ export const AddFriendButton: React.FC = () => (
   </button>
 );
 
-/** In place of the list of the chats: the player's friends only, found by what is written without asking the server. */
+/** In place of the list of the chats: the friends there is no conversation with yet, found by what is written without asking the server. */
 export const NewChat: React.FC = () => {
   const app = useApp();
   const { friends, status, retry, isOnline } = useFriends();
   const [query, setQuery] = useState('');
-  const all = withoutBlocked(friends, app.blockedPlayers || []);
-  const wanted = normalizeArabic(query).trim().toLowerCase();
-  const shown = wanted ? all.filter((f: any) => [f.name, f.username, f.uniquePlayerId].some((t) => normalizeArabic(String(t || '')).toLowerCase().includes(wanted))) : all;
+  const { conversations, listStatus } = useChat();
+  const mine = withoutBlocked(friends, app.blockedPlayers || []);
+  const inList = (f: any) => conversations.some((c) => c.player.id === f.id);
+  const all = mine.filter((f: any) => !inList(f));
+  const wanted = query.trim();
+  const shown = wanted ? all.filter((f: any) => playerMatches(f, wanted)) : all;
 
   return (
     <>
       <ScreenHeader title="محادثة جديدة" />
       {all.length > 0 && <SearchField value={query} onChange={setQuery} label="ابحث في أصدقائك" />}
       <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto flex flex-col pb-[env(safe-area-inset-bottom,0px)]">
-        {status === 'loading' ? (
+        {status === 'loading' || listStatus === 'loading' ? (
           <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل الأصدقاء"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>
         ) : status === 'error' ? (
           <EmptyChat title="تعذر تحميل أصدقائك"><RetryButton onClick={retry} /></EmptyChat>
+        ) : mine.length > 0 && all.length === 0 ? (
+          <EmptyChat title="عندك محادثة مع كل أصدقائك" hint="تجدها في واجهة متين شات. ولمحادثة غيرهم أضف صديقاً جديداً."><AddFriendButton /></EmptyChat>
         ) : all.length === 0 ? (
           <EmptyChat title="لا يوجد لديك أصدقاء بعد" hint="أضف صديقاً، وحين يقبل تتراسلان."><AddFriendButton /></EmptyChat>
+        ) : shown.length === 0 && mine.some((f: any) => inList(f) && playerMatches(f, wanted)) ? (
+          <EmptyChat title="عندك محادثة معه" hint="تجدها في واجهة متين شات." />
         ) : shown.length === 0 ? (
           <EmptyChat title="لا يوجد صديق بهذا الاسم" hint="إن لم يكن من أصدقائك فأضفه أولاً."><AddFriendButton /></EmptyChat>
         ) : (
           <>
-            <GroupTitle>أصدقاؤك</GroupTitle>
+            <GroupTitle>أصدقاء لم تراسلهم بعد</GroupTitle>
             <ul className={ROWS}>
               {shown.map((f: any) => <PlayerRow key={f.id} player={f} online={isOnline(f)} onClick={() => chatStore.openThread(f)} />)}
             </ul>

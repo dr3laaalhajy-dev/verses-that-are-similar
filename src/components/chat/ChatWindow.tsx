@@ -3,7 +3,8 @@ import { WifiOff, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { chatStore, liveChannels, useChat } from '../../lib/chatStore';
 import { MatinChatLogo } from './MatinChatLogo';
-import { ChatList, EmptyChat } from './ChatList';
+import { EmptyChat } from './ChatList';
+import { Chats } from './ChatFind';
 import { AddFriend } from './AddFriend';
 import { NewChat, NewChatButton } from './NewChat';
 import { FriendRequests, RequestsButton } from './FriendRequests';
@@ -99,7 +100,7 @@ export const ChatWindow: React.FC = () => {
                 </header>
                 {/* Over the list, whose last line has room under it (ChatList.tsx) */}
                 <NewChatButton />
-                <ChatList state={state} />
+                <Chats state={state} />
               </>
             )}
           </div>

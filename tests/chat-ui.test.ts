@@ -872,3 +872,29 @@ describe('what is shown', () => {
     }
   });
 });
+
+describe('the search over all the chats', () => {
+  test('each result knows its player; choosing one opens its conversation on the message, once', async () => {
+    const { store, server } = setup();
+    server.messages = [msg(1), msg(2)];
+    store.start(1); await tick();
+    const { conversationId } = store.getState().conversations[0];
+    server.fail['chat-search'] = () => [200, { results: [{ ...msg(1), conversationId }, { ...msg(9), conversationId: 999 }], partial: true }];
+    const found = await store.searchAll('سلام');
+    assert.deepEqual([found.results.map((m) => [m.seq, m.player.id]), found.partial], [[[1, 2]], true]);
+    assert.deepEqual(server.calls.at(-1)!.input, { action: 'chat-search', text: 'سلام' });
+    await store.openMessage(found.results[0].player, 1);
+    assert.deepEqual([store.getState().openFriendId, store.getState().target], [2, { friendId: 2, seq: 1 }]);
+    store.targetReached(); assert.equal(store.getState().target, null);
+    const late = store.openMessage(found.results[0].player, 1);
+    store.close(); await late;
+    assert.equal(store.getState().target, null, 'closed meanwhile');
+    server.fail['chat-search'] = () => { throw new Error('network'); };
+    assert.ok((await store.searchAll('سلام')).error);
+  });
+
+  test('the new conversation screen leaves out who has one', () => {
+    const src = read('src/components/chat/NewChat.tsx');
+    assert.match(src, /const all = mine\.filter\(\(f: any\) => !inList\(f\)\);/);
+  });
+});

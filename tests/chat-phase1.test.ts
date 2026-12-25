@@ -790,6 +790,27 @@ describe('replies, reactions, deleting for both, search, muting (SQL 40)', () =>
     for (const bad of ['', 'ا', ' ', 5, 'ا'.repeat(101)]) assert.equal((await chat(1, 'chat-search', { conversationId: 1, text: bad })).status, 400);
   });
 
+  test('search in all the conversations: only my own, each result with its conversation, one long one does not hide the others', async () => {
+    await send(2, 1, 'مراجعة سورة البقرة');
+    const { conversation_id: _c, ...base } = db.rows('chat_messages')[0];
+    db.rows('chat_conversations').push({ id: 50, player_low: 1, player_high: 3, last_seq: 30 }, { id: 51, player_low: 2, player_high: 3, last_seq: 1 });
+    for (const [c, a, b] of [[50, 1, 3], [51, 2, 3]]) for (const player_id of [a, b]) db.rows('chat_members').push({ conversation_id: c, player_id, delivered_seq: 0, read_seq: 0, cleared_seq: 0, chat_blocked: false });
+    const { sealChat } = await import('../api/_lib/chatCrypto.ts');
+    const put = (conversation_id: number, seq: number, sender_id: number, over = {}) => db.rows('chat_messages').push({
+      ...base, conversation_id, seq, sender_id, client_id: randomUUID(), body: sealChat('البقرة', sender_id), hidden_for_sender: false, hidden_for_recipient: false, created_at: ago(60_000 - seq), ...over });
+    for (let seq = 1; seq <= 30; seq++) put(50, seq, 3);
+    put(51, 1, 2);
+    const all = async (as: number, text: any = 'البقره') => (await chat(as, 'chat-search', { text })).body;
+    const mine = await all(1);
+    assert.deepEqual([mine.results.filter((r: any) => r.conversationId === 50).length, mine.results.filter((r: any) => r.conversationId === 1).length, mine.partial], [10, 1, true]);
+    assert.ok(!mine.results.some((r: any) => r.conversationId === 51), 'never a conversation of others');
+    assert.deepEqual((await all(4)).results, []);
+    assert.deepEqual((await all(1, 'آل عمران')).results, []);
+    db.rows('chat_members').find((p) => p.conversation_id === 50 && p.player_id === 1)!.cleared_seq = 30;
+    assert.deepEqual((await all(1)).results.map((r: any) => r.conversationId), [1], 'not a cleared one');
+    for (const bad of [undefined, 'ا', 5]) assert.equal((await chat(1, 'chat-search', { text: bad })).status, 400);
+  });
+
   test('back to one message in a single page', async () => {
     const first = db.rows('chat_messages')[0];
     for (let seq = 2; seq <= 90; seq++) db.rows('chat_messages').push({ ...first, seq, client_id: randomUUID() });

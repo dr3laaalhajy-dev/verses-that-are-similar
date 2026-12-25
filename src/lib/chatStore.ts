@@ -109,6 +109,8 @@ export interface ChatState {
   /** The friend whose conversation is open, or null for the list alone. */
   openFriendId: number | null;
   panel: ChatPanel;
+  /** A message chosen from the search in all the conversations: its conversation goes to it once it is loaded. */
+  target: { friendId: number; seq: number } | null;
   /** The server has replies, reactions, muting and pinning (SQL 40). */
   extras: boolean;
   /** Chosen since the app was opened. The rest are read from the device. */
@@ -120,7 +122,7 @@ const SHOWN_KEY = 'matin_chat_shown';
 
 const EMPTY: ChatState = {
   on: false, visible: false, online: true, listStatus: 'loading', conversations: [], blockedIds: [], threads: {}, outbox: {}, isOpen: false, openFriendId: null,
-  panel: null, extras: false, themes: {},
+  panel: null, target: null, extras: false, themes: {},
 };
 
 export const CHAT_TEXT = {
@@ -131,6 +133,9 @@ export const CHAT_TEXT = {
   notAllowed: 'لا يمكن إرسال الرسالة إلى هذا اللاعب',
   failed: 'تعذر تنفيذ الطلب، حاول مرة أخرى',
 } as const;
+
+export type FoundMessage = ChatMessage & { conversationId: number; player: ChatPlayer };
+export interface SearchAnswer<T> { results: T[]; partial: boolean; error?: string }
 
 interface Answer { ok: boolean; status: number; code?: string; error: string; body: any }
 
@@ -662,9 +667,20 @@ export function createChatStore(deps: ChatDeps = browser) {
     return null;
   }
 
-  async function search(friendId: number, text: string): Promise<{ results: ChatMessage[]; partial: boolean; error?: string }> {
+  async function search(friendId: number, text: string): Promise<SearchAnswer<ChatMessage>> {
     const answer = await ask('chat-search', { conversationId: state.threads[friendId]?.conversationId, text });
     return answer.ok ? { results: answer.body.results || [], partial: answer.body.partial === true } : { results: [], partial: false, error: answer.error };
+  }
+
+  /** In all the conversations. Each result with the player of its conversation. */
+  async function searchAll(text: string): Promise<SearchAnswer<FoundMessage>> {
+    const answer = await ask('chat-search', { text });
+    if (!answer.ok) return { results: [], partial: false, error: answer.error };
+    const players = new Map(state.conversations.map((c) => [c.conversationId, c.player]));
+    return {
+      results: (answer.body.results || []).flatMap((m: any) => (players.has(m.conversationId) ? [{ ...m, player: players.get(m.conversationId)! }] : [])),
+      partial: answer.body.partial === true,
+    };
   }
 
   /** A channel was joined, or lost: then an open conversation is asked for every 10 seconds again. */
@@ -747,11 +763,18 @@ export function createChatStore(deps: ChatDeps = browser) {
       newFrom: null, channel: null,
     };
     set({
-      isOpen: true, openFriendId: id, panel: null,
+      isOpen: true, openFriendId: id, panel: null, target: null,
       threads: { ...state.threads, [id]: { ...thread, status: thread.status === 'error' ? 'loading' : thread.status, newFrom: null } },
     });
     void poll();
   }
+  /** The conversation, on one of its messages. Read first: the message may be newer than what is loaded. */
+  async function openMessage(player: ChatPlayer, seq: number): Promise<void> {
+    openThread(player);
+    await refreshThread(player.id);
+    if (state.isOpen && state.openFriendId === player.id && state.threads[player.id]?.status === 'ready') set({ target: { friendId: player.id, seq } });
+  }
+  const targetReached = () => set({ target: null });
   /** From a notification. The list may not be here yet, nor the player signed in. */
   function openFromLink(friendId: number) {
     wanted = friendId;
@@ -761,8 +784,8 @@ export function createChatStore(deps: ChatDeps = browser) {
   const openList = () => { set({ isOpen: true, openFriendId: null, panel: null }); void refreshList().then(schedule); };
   /** The chat, on one of the screens that take the place of the list. */
   const openScreen = (panel: 'new' | 'requests') => { openList(); set({ panel }); };
-  const closeThread = () => { set({ openFriendId: null, panel: null }); schedule(); };
-  const close = () => { set({ isOpen: false, openFriendId: null, panel: null }); schedule(); };
+  const closeThread = () => { set({ openFriendId: null, panel: null, target: null }); schedule(); };
+  const close = () => { set({ isOpen: false, openFriendId: null, panel: null, target: null }); schedule(); };
 
   /** The signed-in player, or null. Another player starts from nothing. */
   function start(id: string | number | null | undefined) {
@@ -784,8 +807,8 @@ export function createChatStore(deps: ChatDeps = browser) {
   return {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    allow, start, poll, changed, setLive, setOnline, openList, openScreen, openThread, openFromLink, openPanel, closeThread, close,
-    send, sendAyah, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
+    allow, start, poll, changed, setLive, setOnline, openList, openScreen, openThread, openMessage, targetReached, openFromLink, openPanel, closeThread, close,
+    send, sendAyah, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, searchAll, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
   };
 }
 
