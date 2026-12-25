@@ -1,5 +1,5 @@
 /**
- * The groups of the chat, phase 2: the state of the app (src/lib/groupStore.ts) beside the real chat store,
+ * The groups of the chat, phases 2 and 3: the state of the app (src/lib/groupStore.ts) beside the real chat store,
  * against a small fake server, and what the screens show. Offline.
  * Run: npm test
  */
@@ -8,9 +8,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { LIST_POLL_MS, THREAD_POLL_MS, chatStore, createChatStore } from '../src/lib/chatStore.ts';
-import { GROUP_SIGNAL_GAP_MS, createGroupStore, groupChannels, groupStore, groupsWaiting } from '../src/lib/groupStore.ts';
-import { membersLabel, runsOf, systemText } from '../src/components/chat/groupFormat.ts';
+import { untilLabel } from '../src/components/chat/chatFormat.ts';
+import { LIST_POLL_MS, THREAD_POLL_MS, chatStore, createChatStore, panelBefore } from '../src/lib/chatStore.ts';
+import { GROUP_LINK_KEY, GROUP_SIGNAL_GAP_MS, createGroupStore, groupChannels, groupLinkUrl, groupStore, groupsWaiting, readGroupLink } from '../src/lib/groupStore.ts';
+import { membersLabel, requestsLabel, runsOf, systemText } from '../src/components/chat/groupFormat.ts';
 import { GROUP_COLORS, GROUP_ICONS } from '../api/_lib/groupLimits.ts';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -27,8 +28,9 @@ const stops: (() => void)[] = [];
 /** Player 1 in one group (5) with 2 and 3. */
 function setup() {
   const saved = new Map<string, string>();
+  const tab = new Map<string, string>();
   const server = {
-    visible: true, member: true, channel: KEY, messages: [system(1, 'created', null, 1), text(2, 2)] as any[], myReadSeq: 0, invites: [] as any[], who: 'ask',
+    links: false, requests: 0, visible: true, member: true, channel: KEY, messages: [system(1, 'created', null, 1), text(2, 2)] as any[], myReadSeq: 0, invites: [] as any[], who: 'ask',
     role: 'leader', canWrite: true, members: [1, 2, 3], ids: new Map<string, any>(), calls: [] as { action: string; input: any }[], fail: {} as Record<string, () => any>, prefs: {} as any,
   };
   const env = { active: true, online: true };
@@ -36,17 +38,17 @@ function setup() {
   const list = () => ({
     groups: server.member ? [{
       groupId: 5, name: 'حلقة الفجر', icon: 1, color: 2, role: server.role, members: server.members.length, activeAt: server.messages.at(-1).createdAt, lastMessage: server.messages.at(-1),
-      unread: server.messages.filter((m) => m.kind === 'text' && !m.mine && m.seq > server.myReadSeq).length, ...server.prefs,
+      ...(server.links && server.requests ? { requests: server.requests } : {}), unread: server.messages.filter((m) => m.kind === 'text' && !m.mine && m.seq > server.myReadSeq).length, ...server.prefs,
     }] : [], players: PLAYERS, invites: server.invites.length,
   });
   const answer = (action: string, i: any): [number, any] => {
-    if (action === 'chat-list') return [200, { conversations: [], ...(server.visible ? { groupsVisible: true, ...(i.groups === '1' ? { groups: list() } : {}) } : {}) }];
+    if (action === 'chat-list') return [200, { conversations: [], ...(server.visible ? { groupsVisible: true, ...(server.links ? { groupLinks: true } : {}), ...(i.groups === '1' ? { groups: list() } : {}) } : {}) }];
     if (action.startsWith('group-') && !server.visible) return [403, { code: 'GROUPS_HIDDEN' }];
     if (!server.member && /messages|info|send|read|prefs|leave$|transfer/.test(action)) return gone;
     switch (action) {
       case 'group-list': return [200, list()];
       case 'group-info': return [200, {
-        groupId: 5, name: 'حلقة الفجر', description: 'وصف', icon: 1, color: 2, createdAt: at(1), role: server.role, canWrite: server.canWrite, canAdd: true, maxMembers: 30,
+        groupId: 5, name: 'حلقة الفجر', description: 'وصف', icon: 1, color: 2, createdAt: at(1), role: server.role, canWrite: server.canWrite, canAdd: true, canEdit: true, maxMembers: 30, ...(server.links ? { canLink: true, requests: server.requests } : {}),
         members: server.members.map((id) => ({ player: PLAYERS[id], role: id === 1 ? server.role : 'member', joinedAt: at(id) })),
       }];
       case 'group-messages': {
@@ -78,13 +80,14 @@ function setup() {
     },
     storage: () => ({ getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v), removeItem: (k: string) => void saved.delete(k) }),
     hasToken: () => true, isActive: () => env.active, isOnline: () => env.online, random: () => 0,
+    tab: () => ({ getItem: (k: string) => tab.get(k) ?? null, setItem: (k: string, v: string) => void tab.set(k, v), removeItem: (k: string) => void tab.delete(k) }),
   };
   const chat = createChatStore(deps);
   const store = createGroupStore(deps, chat);
   stops.push(() => { store.start(null); chat.start(null); });
   const count = (action: string) => server.calls.filter((c) => c.action === action).length;
   const begin = async () => { store.start(1); chat.allow(true); chat.start(1); await tick(); };
-  return { chat, store, server, env, saved, count, begin, s: () => store.getState(), t: () => store.getState().threads[5] };
+  return { chat, store, server, env, saved, tab, count, begin, s: () => store.getState(), t: () => store.getState().threads[5] };
 }
 
 beforeEach(() => mock.timers.enable({ apis: ['setTimeout', 'Date'], now: NOW }));
@@ -325,19 +328,99 @@ describe('the words and the runs', () => {
       'أُزيل خالد من المجموعة', 'انتقلت قيادة المجموعة إلى سعد', 'انتقلت إليك قيادة المجموعة']);
     assert.equal(say('left', null, null), 'غادر لاعب محذوف المجموعة');
     assert.ok(say('poll_closed', null, null));
+    assert.deepEqual([say('renamed', 1, null), say('edited', 1, null, 1), say('admin_on', 1, 2), say('admin_off', 1, 2, 2), say('write_admins', 1, null)],
+      ['غيّر أحمد اسم المجموعة', 'عدّلت بيانات المجموعة', 'أصبح سعد مشرفاً', 'لم تعد مشرفاً في المجموعة', 'الكتابة الآن للمشرفين فقط']);
     assert.deepEqual([1, 2, 3, 10, 11].map(membersLabel), ['عضو واحد', 'عضوان', '3 أعضاء', '10 أعضاء', '11 عضواً']);
+  });
+});
+
+describe('looking after a group, and its link (phase 3)', () => {
+  const TOKEN = 'Ab_-'.repeat(8);
+  test('a link, a text around it, or the token alone; nothing else', () => {
+    const url = groupLinkUrl(TOKEN, 'https://site.example');
+    assert.equal(url, `https://site.example/group#${TOKEN}`);
+    for (const good of [url, ` ${TOKEN} `, `انضم إلينا: ${url}\nأهلاً`, `https://site.example/group/#${TOKEN}`]) assert.equal(readGroupLink(good), TOKEN, good);
+    for (const bad of ['', 'https://site.example/group', `${url}x`, TOKEN.slice(1), `https://site.example/room#${TOKEN}`, `كلام ${TOKEN}`]) assert.equal(readGroupLink(bad), null, bad);
+  });
+  test('opened by a link: kept until the switch is known, then the screen of joining, once; forgotten while the links are off', async () => {
+    const a = setup(); a.server.links = true; a.store.openFromLink(TOKEN);
+    assert.equal(a.tab.get(GROUP_LINK_KEY), TOKEN);
+    await a.begin();
+    assert.deepEqual([a.s().links, a.s().linkAsked, a.chat.getState().isOpen, a.chat.getState().panel, a.tab.size], [true, TOKEN, true, 'group-join', 0]);
+    assert.equal(a.count('group-join') + a.count('group-link-preview'), 0, 'joining is never by itself');
+    a.store.linkTaken(); a.chat.close();
+    mock.timers.tick(LIST_POLL_MS); await tick();
+    assert.deepEqual([a.s().linkAsked, a.chat.getState().isOpen], [null, false]);
+    const b = setup(); b.store.openFromLink(TOKEN); await b.begin();
+    assert.deepEqual([b.s().links, b.s().linkAsked, b.chat.getState().isOpen, b.tab.size], [false, null, false, 0]);
+  });
+  test('the links turned off meanwhile: by the next list, or by any route of theirs', async () => {
+    const a = setup(); a.server.links = true; await a.begin(); a.chat.openList(); a.store.open(5); await tick();
+    a.server.fail['group-link'] = () => [403, { code: 'GROUP_LINKS_OFF', error: 'روابط الدعوة غير متاحة حالياً' }];
+    assert.deepEqual(await a.store.loadLink(5), { error: 'روابط الدعوة غير متاحة حالياً' });
+    assert.deepEqual([a.s().links, a.s().on], [false, true]);
+    const b = setup(); b.server.links = true; await b.begin(); b.server.links = false; mock.timers.tick(LIST_POLL_MS); await tick();
+    assert.equal(b.s().links, false);
+  });
+  test('waiting requests are counted, and the count follows the answer', async () => {
+    const { store, chat, server, s, t, begin } = setup();
+    server.links = true; server.requests = 2; await begin(); chat.openList(); await tick();
+    assert.equal(groupsWaiting(s()), 1 + 2);
+    store.open(5); await tick();
+    server.requests = 0;
+    assert.equal(await store.answerRequest(5, 9, true), null);
+    assert.deepEqual([server.calls.find((c) => c.action === 'group-request-answer')!.input.requestId, t().info!.requests, s().groups[0].requests], [9, 0, undefined]);
+  });
+  test('every change asks for the information again; a refusal gives the words of the server and asks too', async () => {
+    const { store, chat, server, count, begin } = setup();
+    await begin(); chat.openList(); store.open(5); await tick();
+    const sent: [string, any, () => Promise<any>][] = [
+      ['group-update', { name: 'اسم' }, () => store.update(5, { name: 'اسم' })], ['group-settings', { write: 'admins' }, () => store.saveSettings(5, { write: 'admins' })],
+      ['group-role', { playerId: 2, role: 'admin' }, () => store.setRole(5, 2, 'admin')], ['group-mute-member', { playerId: 2, hours: 8 }, () => store.muteMember(5, 2, 8)],
+      ['group-remove', { playerId: 2 }, () => store.remove(5, 2)], ['group-ban', { playerId: 2 }, () => store.remove(5, 2, true)], ['group-unban', { playerId: 2 }, () => store.unban(5, 2)],
+      ['group-link-stop', {}, () => store.stopLink(5)],
+    ];
+    for (const [action, input, run] of sent) {
+      const before = count('group-info');
+      assert.equal(await run(), null, action);
+      assert.deepEqual(server.calls.find((c) => c.action === action)!.input, { action, groupId: 5, ...input });
+      assert.ok(count('group-info') > before, action);
+    }
+    server.fail['group-role'] = () => [403, { code: 'GROUP_FORBIDDEN', error: 'ليس لديك صلاحية' }];
+    const before = count('group-info');
+    assert.equal(await store.setRole(5, 2, 'member'), 'ليس لديك صلاحية'); await tick();
+    assert.ok(count('group-info') > before);
+  });
+  test('deleted by the leader: gone from here at once; refused: it stays', async () => {
+    const { store, chat, server, s, begin } = setup();
+    await begin(); chat.openList(); store.open(5); await tick();
+    server.fail['group-delete'] = () => [403, { code: 'GROUP_FORBIDDEN', error: 'لا' }];
+    assert.equal(await store.destroy(5), 'لا');
+    assert.deepEqual([s().openId, s().groups.length], [5, 1]);
+    delete server.fail['group-delete'];
+    server.member = false;
+    assert.equal(await store.destroy(5), null);
+    assert.deepEqual([s().openId, s().groups.length], [null, 0]);
+  });
+  test('back from a screen of the information goes to it; the end of a time is today, tomorrow or a date', () => {
+    assert.deepEqual([panelBefore('group-link'), panelBefore('group-info'), panelBefore('group-join'), panelBefore(null)], ['group-info', null, null, null]);
+    const now = new Date(2026, 11, 25, 12);
+    const words = (d: number) => untilLabel(new Date(2026, 11, 25 + d, 13).toISOString(), now);
+    assert.match(words(0), /^اليوم /); assert.match(words(1), /^غداً /); assert.doesNotMatch(words(7), /اليوم|غداً|أمس/);
+    assert.deepEqual([1, 2, 3, 11].map(requestsLabel), ['طلب انضمام واحد', 'طلبا انضمام', '3 طلبات انضمام', '11 طلب انضمام']);
   });
 });
 
 describe('what the screens show', () => {
   const app: any = { view: 'home', playerId: 1, pendingFriendRequestsCount: 0, blockedPlayers: [], handleOpenPlayerProfile() {} };
-  let W: any; let B: any; let T: any; let I: any; let V: any; let L: any; let N: any; let G: any; let R: any;
+  let W: any; let B: any; let T: any; let I: any; let V: any; let L: any; let N: any; let G: any; let R: any; let M: any; let K: any;
   before(async () => {
     mock.module('../src/contexts/AppContext', { namedExports: { useApp: () => app, toast: {} } });
-    [W, B, T, I, V, L, N, G, R] = await Promise.all([
+    [W, B, T, I, V, L, N, G, R, M, K] = await Promise.all([
       import('../src/components/chat/ChatWindow.tsx'), import('../src/components/chat/ChatButton.tsx'), import('../src/components/chat/GroupThread.tsx'),
       import('../src/components/chat/GroupInfo.tsx'), import('../src/components/chat/GroupInvites.tsx'), import('../src/components/chat/ChatList.tsx'),
       import('../src/components/chat/NewGroup.tsx'), import('../src/components/chat/GroupIcon.tsx'), import('../src/components/chat/ChatSettings.tsx'),
+      import('../src/components/chat/GroupManage.tsx'), import('../src/components/chat/GroupLinks.tsx'),
     ]);
   });
   const chat0 = chatStore.getState(); const group0 = groupStore.getState();
@@ -412,6 +495,61 @@ describe('what the screens show', () => {
     assert.doesNotMatch(html, /type="file"/);
     assert.deepEqual([N.nameProblem('أ'), N.nameProblem('أب'), N.nameProblem('أ'.repeat(40)), N.nameProblem('أ'.repeat(41))].map(Boolean), [true, false, false, true]);
     assert.match(show(R.ChatSettings, {}, { on: true, whoCanAdd: 'ask' }), /aria-checked="true"[\s\S]*اطلب إذني[\s\S]*aria-checked="false"[\s\S]*أصدقائي مباشرة[\s\S]*لا أحد/);
+  });
+  const SETTINGS = { write: 'all', add: 'admins', slow: 0, edit: 'admins', link: 'admins' };
+  test('what each may do to each member', () => {
+    const m = (id: number, role: string, over: any = {}) => ({ player: PLAYERS[id], role, joinedAt: at(1), ...over });
+    const may = M.memberActions;
+    assert.deepEqual(may('leader', m(2, 'member'), 1), ['admin-on', 'mute', 'lead', 'remove', 'ban']);
+    assert.deepEqual(may('leader', m(2, 'admin', { mutedUntil: at(9999) }), 1), ['admin-off', 'unmute', 'lead', 'remove', 'ban']);
+    assert.deepEqual(may('admin', m(2, 'member'), 1), ['mute', 'remove', 'ban']);
+    assert.deepEqual(may('leader', m(2, 'admin'), 1, true), ['remove', 'ban'], 'stopped by the app');
+    for (const none of [may('admin', m(2, 'admin'), 1), may('admin', m(2, 'leader'), 1), may('member', m(2, 'member'), 1), may('leader', m(1, 'leader'), 1), may('admin', m(1, 'admin'), 1)]) assert.deepEqual(none, []);
+  });
+  test('the information by role: the leader, an admin, a member; the link only while it is on', () => {
+    const page = (over: any, me = 1) => show(I.GroupInfo, { info: info({ canEdit: true, settings: SETTINGS, ...over }), group: group(), me, onMute() {} }, { on: true });
+    const leader = page({ canLink: true, requests: 3 });
+    assert.match(leader, /تعديل المجموعة[\s\S]*إعدادات المجموعة[\s\S]*رابط الدعوة[\s\S]*3 طلبات انضمام بانتظار الرد[\s\S]*المحظورون[\s\S]*حذف المجموعة/);
+    assert.deepEqual([...leader.matchAll(/aria-label="إدارة ([^"]+)"/g)].map((x) => x[1]), ['سعد', 'خالد']);
+    assert.doesNotMatch(page({}), /رابط الدعوة|طلبات الانضمام/);
+    const admin = page({ role: 'admin' }, 2);
+    assert.deepEqual([...admin.matchAll(/aria-label="إدارة ([^"]+)"/g)].map((x) => x[1]), ['خالد']);
+    assert.doesNotMatch(admin, /حذف المجموعة/);
+    assert.doesNotMatch(page({ role: 'admin', canEdit: false }, 2), /تعديل المجموعة|إعدادات المجموعة/);
+    assert.doesNotMatch(page({ role: 'member', canEdit: false, settings: undefined }, 3), /إدارة |حذف المجموعة|المحظورون|تعديل المجموعة/);
+  });
+  test('the settings: the two of the leader are his alone, and the one of the links needs them on', () => {
+    const page = (over: any) => [...show(M.GroupSettingsScreen, { info: info({ canEdit: true, settings: SETTINGS, ...over }) }).matchAll(/data-group-setting="(\w+)"/g)].map((x) => x[1]);
+    assert.deepEqual(page({ canLink: true }), ['write', 'add', 'slow', 'edit', 'link']);
+    assert.deepEqual(page({}), ['write', 'add', 'slow', 'edit']);
+    assert.deepEqual(page({ role: 'admin', canLink: true }), ['write', 'add', 'slow']);
+    const names = Object.fromEntries(M.SETTING_CHOICES.map((c: any) => [c.name, c.options.map((o: any) => o.value).sort()]));
+    assert.deepEqual(names, { write: ['admins', 'all'], add: ['admins', 'all'], slow: [0, 10, 30, 60], edit: ['admins', 'leader'], link: ['admins', 'leader'] });
+    assert.match(show(M.GroupEdit, { info: info() }), /value="حلقة الفجر"[\s\S]*وصف الحلقة[\s\S]*disabled=""[^>]*>[\s\S]*حفظ/);
+  });
+  test('a panel this player may not see any more gives its place to the information', () => {
+    const staff = info({ canEdit: true, settings: SETTINGS, canLink: true });
+    for (const p of ['group-edit', 'group-settings', 'group-link', 'group-requests', 'group-banned', 'group-info', 'group-invite', null]) assert.equal(T.panelFor(p, staff), p);
+    for (const p of ['group-edit', 'group-settings', 'group-link', 'group-requests', 'group-banned']) assert.equal(T.panelFor(p, info({ role: 'member', canEdit: false })), 'group-info');
+  });
+  test('joining by a link: pasted, looked at, asked for; nothing of it while the links are off', () => {
+    assert.match(show(W.ChatWindow, {}, { on: true, links: true }, { panel: 'group-join' }), /الصق رابط الدعوة/);
+    assert.doesNotMatch(show(W.ChatWindow, {}, { on: true, links: false }, { panel: 'group-join' }), /الصق رابط الدعوة/);
+    const shape = { name: 'حلقة الفجر', description: 'وصف', icon: 1, color: 1, members: 4 };
+    const look = (over: any) => show(K.LinkPreview, { look: { status: 'open', group: shape, ...over }, busy: false, onJoin() {}, onOpen() {} });
+    assert.match(look({}), /حلقة الفجر[\s\S]*4 أعضاء[\s\S]*موافقة أحد المشرفين[\s\S]*طلب الانضمام/);
+    assert.match(look({ status: 'requested' }), /وصل طلبك/); assert.doesNotMatch(look({ status: 'requested' }), /<button/);
+    assert.match(look({ status: 'member', group: undefined, groupId: 5 }), /فتح المجموعة/);
+    const card = show(K.LinkCard, { link: { token: 'x', expiresAt: null }, url: 'https://s/group#x', busy: false, onCopy() {}, onStop() {} });
+    assert.match(card, /dir="ltr"[\s\S]*https:\/\/s\/group#x[\s\S]*يعمل حتى توقفه[\s\S]*نسخ[\s\S]*إيقاف/);
+    const row = show(K.RequestRow, { request: { requestId: 1, createdAt: at(1), player: PLAYERS[3], wasRemoved: true }, busy: false, onOpen() {}, onAnswer() {} });
+    assert.match(row, /قبول طلب خالد[\s\S]*رفض طلب خالد[\s\S]*سبق أن أُزيل خالد/);
+    const html = (canLink: any) => show(T.GroupThread, { thread: thread({ info: info({ canLink, requests: 2 }) }), outgoing: [], onBack() {} }, { on: true });
+    assert.match(html(true), /طلبا انضمام بانتظار الرد/); assert.doesNotMatch(html(undefined), /بانتظار الرد/);
+  });
+  test('no pictures of faces or signs in the new texts, and nothing native', () => {
+    for (const f of ['GroupManage.tsx', 'GroupLinks.tsx', 'GroupInfo.tsx', 'groupFormat.ts']) assert.doesNotMatch(read(`src/components/chat/${f}`), /\p{Extended_Pictographic}/u, f);
+    assert.doesNotMatch(read('src/components/chat/GroupLinks.tsx') + read('src/lib/groupStore.ts'), /@capacitor\/(?!core)/);
   });
   test('the channel of a group goes to its own store, and the window joins both kinds', () => {
     assert.match(read('src/components/chat/useChatLive.ts'), /name\.startsWith\('group-'\) \? groupStore : chatStore/);
