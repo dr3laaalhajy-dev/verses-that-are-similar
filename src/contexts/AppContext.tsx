@@ -8120,7 +8120,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     selectedJuz, setSelectedJuz,
     currentPage, setCurrentPage,
     pageInput, setPageInput,
-    isMushafFullscreen, setIsMushafFullscreen,
+    isMushafFullscreen, setIsMushafFullscreen, enterMushafFullscreen, exitMushafFullscreen,
     isPageModeActive, setIsPageModeActive,
     isMushafFeaturesModalOpen, setIsMushafFeaturesModalOpen,
     openWird,
