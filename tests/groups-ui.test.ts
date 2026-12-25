@@ -529,9 +529,48 @@ describe('one message', () => {
   });
 });
 
+describe('reports and blocks (phase 5)', () => {
+  test('a report: only what it is about goes; the answer is for the form, and nothing here changes', async () => {
+    const { store, chat, server, s, t, begin } = setup();
+    await begin(); chat.openList(); store.open(5); await tick();
+    const before = [t().messages.length, server.calls.length];
+    assert.deepEqual(await store.report(5, { kind: 'message', seq: 2 }, 'other', 'ملاحظة'), { ok: true, message: '' });
+    assert.deepEqual(server.calls.at(-1), { action: 'group-report', input: { action: 'group-report', groupId: 5, kind: 'message', seq: 2, reason: 'other', note: 'ملاحظة' } });
+    server.fail['group-report'] = () => [409, { code: 'GROUP_REPORT_REPEATED', error: 'أبلغت عن هذا من قبل' }];
+    assert.deepEqual(await store.report(5, { kind: 'group' }, 'other', ''), { ok: false, message: 'أبلغت عن هذا من قبل' });
+    await tick();
+    assert.deepEqual([t().messages.length, server.calls.length, s().openId, t().status], [before[0], before[1] + 2, 5, 'ready']);
+  });
+  test('the groups of before: the list and one of them, and the words of the server when it refuses', async () => {
+    const { store, server, begin } = setup(); await begin();
+    server.fail['group-past'] = () => [200, server.calls.at(-1)!.input.groupId ? { groupId: 9, messages: [], players: {} } : { past: [{ groupId: 9 }] }];
+    assert.deepEqual(await store.loadPast(), { found: [{ groupId: 9 }] });
+    assert.deepEqual(await store.loadPastGroup(9), { found: { groupId: 9, messages: [], players: {} } });
+    server.fail['group-past'] = () => [404, { code: 'GROUP_NOT_FOUND', error: 'المجموعة غير موجودة' }];
+    assert.deepEqual(await store.loadPastGroup(9), { error: 'المجموعة غير موجودة' });
+  });
+  test('somebody was blocked: the open group is read again, and what was read before does not come back', async () => {
+    const { store, chat, server, t, begin } = setup();
+    server.messages.push(text(3, 3), text(4, 2));
+    await begin(); chat.openList(); store.open(5); await tick();
+    assert.equal(t().messages.length, 4);
+    const slow = held([200, { groupId: 5, messages: [...server.messages], players: PLAYERS, hasMore: false, myReadSeq: 0, channel: KEY }]);
+    server.fail['group-messages'] = slow.fail;
+    void store.poll();
+    delete server.fail['group-messages'];
+    await tick();
+    server.messages = server.messages.filter((m) => m.senderId !== 2);
+    store.blocksChanged();
+    assert.deepEqual([t().messages.length, t().status], [0, 'loading']);
+    slow.go(); await tick();
+    assert.deepEqual([t().messages.map((m: any) => m.seq), t().status], [[1, 3], 'ready']);
+  });
+});
+
 describe('what the screens show', () => {
   const app: any = { view: 'home', playerId: 1, pendingFriendRequestsCount: 0, blockedPlayers: [], handleOpenPlayerProfile() {} };
   let W: any; let B: any; let T: any; let I: any; let V: any; let L: any; let N: any; let G: any; let R: any; let M: any; let K: any;
+  let X: any; let A: any; let Y: any; let E: any;
   before(async () => {
     mock.module('../src/contexts/AppContext', { namedExports: { useApp: () => app, toast: {} } });
     [W, B, T, I, V, L, N, G, R, M, K] = await Promise.all([
@@ -539,6 +578,9 @@ describe('what the screens show', () => {
       import('../src/components/chat/GroupInfo.tsx'), import('../src/components/chat/GroupInvites.tsx'), import('../src/components/chat/ChatList.tsx'),
       import('../src/components/chat/NewGroup.tsx'), import('../src/components/chat/GroupIcon.tsx'), import('../src/components/chat/ChatSettings.tsx'),
       import('../src/components/chat/GroupManage.tsx'), import('../src/components/chat/GroupLinks.tsx'),
+    ]);
+    [X, A, Y, E] = await Promise.all([
+      import('../src/components/chat/GroupReports.tsx'), import('../src/components/Admin/GroupReportsPanel.tsx'), import('../src/components/Settings/MyReportsPage.tsx'), import('../src/components/Admin/PermissionEditor.tsx'),
     ]);
   });
   const chat0 = chatStore.getState(); const group0 = groupStore.getState();
@@ -587,7 +629,7 @@ describe('what the screens show', () => {
   test('gone, suspended, muted, for the admins only: told, without a field', () => {
     const html = (over: any) => show(T.GroupThread, { thread: thread(over), outgoing: [], onBack() {} }, { on: true });
     assert.match(html({ status: 'gone', info: null }), /لم تعد في هذه المجموعة[\s\S]*رجوع إلى المحادثات/);
-    for (const [more, words] of [[{ suspended: true }, /أوقفت الإدارة/], [{ writeMutedUntil: at(9999) }, /كتمك أحد المشرفين حتى/], [{}, /المشرفون فقط يكتبون/]] as const) {
+    for (const [more, words] of [[{ suspended: true }, /موقوفة من الإدارة/], [{ writeMutedUntil: at(9999) }, /كتمك أحد المشرفين حتى/], [{}, /المشرفون فقط يكتبون/]] as const) {
       const page = html({ info: info({ canWrite: false, ...more }) });
       assert.match(page, words); assert.doesNotMatch(page, /<textarea/);
     }
@@ -661,10 +703,11 @@ describe('what the screens show', () => {
     const page = (over: any, me = 1) => show(I.GroupInfo, { info: info({ canEdit: true, settings: SETTINGS, ...over }), group: group(), me, onMute() {} }, { on: true });
     const leader = page({ canLink: true, requests: 3 });
     assert.match(leader, /تعديل المجموعة[\s\S]*إعدادات المجموعة[\s\S]*رابط الدعوة[\s\S]*3 طلبات انضمام بانتظار الرد[\s\S]*المحظورون[\s\S]*حذف المجموعة/);
-    assert.deepEqual([...leader.matchAll(/aria-label="إدارة ([^"]+)"/g)].map((x) => x[1]), ['سعد', 'خالد']);
+    const options = (html: string) => [...html.matchAll(/aria-label="خيارات ([^"]+)"/g)].map((x) => x[1]);
+    assert.deepEqual(options(leader), ['سعد', 'خالد']);
     assert.doesNotMatch(page({}), /رابط الدعوة|طلبات الانضمام/);
     const admin = page({ role: 'admin' }, 2);
-    assert.deepEqual([...admin.matchAll(/aria-label="إدارة ([^"]+)"/g)].map((x) => x[1]), ['خالد']);
+    assert.deepEqual(options(admin), ['أحمد', 'خالد'], 'everyone but me: a report and a block are for all');
     assert.doesNotMatch(admin, /حذف المجموعة/);
     assert.doesNotMatch(page({ role: 'admin', canEdit: false }, 2), /تعديل المجموعة|إعدادات المجموعة/);
     assert.doesNotMatch(page({ role: 'member', canEdit: false, settings: undefined }, 3), /إدارة |حذف المجموعة|المحظورون|تعديل المجموعة/);
@@ -708,8 +751,86 @@ describe('what the screens show', () => {
     const html = (canLink: any) => show(T.GroupThread, { thread: thread({ info: info({ canLink, requests: 2 }) }), outgoing: [], onBack() {} }, { on: true });
     assert.match(html(true), /طلبا انضمام بانتظار الرد/); assert.doesNotMatch(html(undefined), /بانتظار الرد/);
   });
+  test('a member: what may be done to him, and a report and a block for everybody', () => {
+    const sheet = (role: string, target: number, me: number, blocked = false) => {
+      const i = info({ role });
+      return show(M.MemberSheet, { info: i, member: i.members.find((m: any) => m.player.id === target), me, blocked, onReport() {}, onBlock() {}, onClose() {} });
+    };
+    const actions = (html: string) => [...html.matchAll(/data-member-action="([^"]+)"/g)].map((x) => x[1]);
+    assert.deepEqual(actions(sheet('member', 1, 3)), ['report', 'block'], 'also the leader can be reported');
+    assert.deepEqual(actions(sheet('leader', 3, 1)).slice(-2), ['report', 'block']);
+    assert.ok(actions(sheet('leader', 3, 1)).includes('ban'));
+    assert.match(sheet('member', 2, 3), /حظره عندي/); assert.match(sheet('member', 2, 3, true), /إلغاء حظره عندي/);
+  });
+  test('the sheet of a report: what is sent is said first, for each of the three; the reporter stays unknown', () => {
+    const sheet = (about: any, text?: string) => show(X.GroupReportSheet, { groupId: 5, target: { about, name: 'سعد', text }, onClose() {} });
+    const message = sheet({ kind: 'message', seq: 2 }, 'كلام مؤذ');
+    assert.match(message, /كلام مؤذ[\s\S]*ثلاث رسائل قبلها وثلاث بعدها/); assert.doesNotMatch(message, /وحدها/);
+    for (const html of [message, sheet({ kind: 'member', playerId: 2 }), sheet({ kind: 'group' })]) assert.match(html, /لا يعرف أحد في المجموعة أنك أبلغت[\s\S]*ملاحظة \(اختيارية\)[\s\S]*إرسال البلاغ/);
+    assert.match(sheet({ kind: 'group' }), /اسم أو وصف مسيء/);
+    assert.match(I.GROUP_PRIVACY, /إدارة متين نسخة منها وحتى ثلاث/);
+  });
+  test('stopped by the administration: said in the list and in the information, and the leader is not offered to delete it', () => {
+    const page = (over: any) => show(I.GroupInfo, { info: info(over), group: group(), me: 1, onMute() {}, onReport() {}, onBlock() {} }, { on: true });
+    assert.match(page({ suspended: true, canWrite: false, canAdd: false }), /موقوفة من الإدارة[\s\S]*إبلاغ عن المجموعة[\s\S]*مغادرة المجموعة/);
+    assert.doesNotMatch(page({ suspended: true }), /حذف المجموعة/); assert.match(page({}), /حذف المجموعة/); assert.doesNotMatch(page({}), /موقوفة/);
+    const list = show(W.ChatWindow, {}, { on: true, groups: [group({ suspended: true })] });
+    assert.match(list, /data-group-row-suspended/);
+  });
+  test('out of the group: a way to report it; the settings lead to the blocked players and to the groups of before', () => {
+    assert.match(show(T.GroupThread, { thread: thread({ status: 'gone', info: null }), outgoing: [], onBack() {} }, { on: true }), /إبلاغ عمّا حدث فيها/);
+    assert.match(show(W.ChatWindow, {}, { on: true, whoCanAdd: 'ask' }, { panel: 'settings' }), /اللاعبون المحظورون[\s\S]*إبلاغ عن مجموعة سابقة/);
+    assert.deepEqual([panelBefore('blocked'), panelBefore('group-past'), panelBefore('settings')], ['settings', 'settings', null]);
+    for (const panel of ['blocked', 'group-past']) assert.doesNotMatch(show(W.ChatWindow, {}, { on: false }, { panel }), /المحظور|مجموعة/, panel);
+  });
+  test('the blocked players: everywhere, and those of the private chat only, each once', () => {
+    app.blockedPlayers = [{ id: 2, name: 'سعد', username: 'p2', uniquePlayerId: null }];
+    try {
+      const html = show(X.BlockedInChat, {}, { on: true }, { blockedIds: [2, 103], conversations: [c('خالد', 3)] });
+      assert.deepEqual([...html.matchAll(/data-chat-blocked-row="(\d+)"/g)].map((m) => m[1]), ['2', '103']);
+      assert.match(html, /محظورون تماماً[\s\S]*سعد[\s\S]*محظورون من الشات الخاص فقط[\s\S]*خالد/);
+    } finally { app.blockedPlayers = []; }
+  });
+  test('my reports: one from a group among the others, with the reply; the filter only for who has one', () => {
+    const one = (over: any) => ({ id: 'a', reason: 'other', note: null, status: 'new', createdAt: at(1), reviewedAt: null, adminReply: null, adminRepliedAt: null, reported: null, ...over });
+    const list = (...reports: any[]) => renderToStaticMarkup(React.createElement(Y.MyReportsList, { reports, loading: false, error: null }));
+    const html = list(one({ type: 'group', about: 'message', groupName: 'حلقة الفجر', reported: { id: 2, name: 'سعد', username: 'p2' }, adminReply: 'شكراً لك' }), one({ id: 'b', type: 'group', about: 'group', groupName: 'حلقة العصر' }));
+    assert.match(html, /رسالة من:[\s\S]*p2[\s\S]*في مجموعة حلقة الفجر[\s\S]*شكراً لك[\s\S]*المجموعة: [\s\S]*حلقة العصر/); assert.match(html, /data-my-reports-filter="group"/);
+    assert.doesNotMatch(list(one({ type: 'player' })), /مجموعة|المجموعات/);
+  });
+  test('the dashboard: the evidence and each act only for who may; the founder alone deletes; a closed report has no box', () => {
+    const report = (over: any = {}) => ({
+      id: 'r', reportNumber: 4, kind: 'message', reason: 'other', note: null, status: 'new', createdAt: at(1), reviewedAt: null, adminReply: null, adminRepliedAt: null, reporter: PLAYERS[3], reported: PLAYERS[2], leader: PLAYERS[1],
+      group: { groupId: 5, name: 'حلقة الفجر', description: '', icon: 1, color: 2, state: 'active' }, ...over,
+    });
+    const details = (over: any = {}, now: any = {}) => ({
+      report: report(over), reports: { open: 1, total: 2 },
+      messages: [{ seq: 1, sentAt: at(1), sender: PLAYERS[1], reported: false, wasDeleted: false, body: 'قبلها' }, { seq: 2, sentAt: at(2), sender: null, reported: true, wasDeleted: true, body: null }],
+      now: now && { name: 'اسم جديد', description: '', icon: 1, color: 2, createdAt: at(1), suspendedAt: null, members: [{ player: PLAYERS[1], role: 'leader', warnings: 0 }, { player: PLAYERS[2], role: 'member', warnings: 3 }], events: [{ kind: 'banned', at: at(3), actor: PLAYERS[1], target: null }, { kind: 'link_try', at: at(3), actor: PLAYERS[2], target: null }], ...now },
+    });
+    const body = (d: any, over: any = {}) => renderToStaticMarkup(React.createElement(A.GroupReportBody, { details: d, canHandle: true, canBlock: true, isFounder: true, busy: false, onSuspend() {}, onDelete() {}, onBlock() {}, onReply() {}, ...over }));
+    const acts = (html: string) => [...html.matchAll(/data-group-action="(\w+)"/g)].map((m) => m[1]);
+    const all = body(details());
+    assert.match(all, /قبلها[\s\S]*حساب محذوف[\s\S]*المبلَّغ عنها[\s\S]*حُذفت قبل البلاغ[\s\S]*تعذر فك تشفير[\s\S]*اسم جديد[\s\S]*تنبيهات الكلمات: 3[\s\S]*أزال أحمد حساب محذوف وحظره/);
+    assert.deepEqual(acts(all), ['suspend', 'delete', 'block', 'block']); assert.match(all, /<textarea/);
+    assert.deepEqual(acts(body(details(), { isFounder: false, canBlock: false })), ['suspend']);
+    const readOnly = body(details(), { isFounder: false, canBlock: false, canHandle: false });
+    assert.deepEqual(acts(readOnly), []); assert.doesNotMatch(readOnly, /<textarea/);
+    assert.deepEqual(acts(body(details({ group: { ...report().group, state: 'suspended' } }), { canBlock: false })), ['resume', 'delete']);
+    const erased = body(details({ status: 'reviewed', group: { ...report().group, state: 'erased' } }, null), { canBlock: false });
+    assert.deepEqual(acts(erased), []); assert.doesNotMatch(erased, /<textarea/); assert.match(erased, /مُحيت المجموعة/);
+  });
+  test('the permission: in the editor of a co-founder, not ticked by itself, and not there for a plain admin', () => {
+    const editor = (role: string, value: any) => renderToStaticMarkup(React.createElement(E.default, { role, manageUsers: false, value, onChange() {} }));
+    const ticks = (html: string) => [...html.matchAll(/aria-checked="(true|false)" data-permission="groups\.(\w+)"/g)].map((m) => [m[2], m[1]]);
+    assert.deepEqual(ticks(editor('CO_FOUNDER', {})), [['view', 'false'], ['handle', 'false']]);
+    assert.deepEqual(ticks(editor('CO_FOUNDER', { groups: ['view'] })), [['view', 'true'], ['handle', 'false']]);
+    assert.deepEqual(ticks(editor('ADMIN', {})), []);
+    const dash = read('src/components/Admin/AdminDashboard.tsx');
+    assert.match(dash, /const canSeeGroupsTab = mayReadGroups && groupReportsCount !== null;/); assert.match(dash, /case 'groups': return canSeeGroupsTab;/);
+  });
   test('no pictures of faces or signs in the new texts, and nothing native', () => {
-    for (const f of ['GroupPinned.tsx', 'GroupThread.tsx', 'ForwardSheet.tsx', 'GroupManage.tsx', 'GroupLinks.tsx', 'GroupInfo.tsx', 'groupFormat.ts']) assert.doesNotMatch(read(`src/components/chat/${f}`), /\p{Extended_Pictographic}/u, f);
+    for (const f of ['GroupPinned.tsx', 'GroupThread.tsx', 'ForwardSheet.tsx', 'GroupManage.tsx', 'GroupLinks.tsx', 'GroupInfo.tsx', 'groupFormat.ts', 'GroupReports.tsx', '../Admin/GroupReportsPanel.tsx']) assert.doesNotMatch(read(`src/components/chat/${f}`), /\p{Extended_Pictographic}/u, f);
     assert.doesNotMatch(read('src/components/chat/GroupLinks.tsx') + read('src/lib/groupStore.ts'), /@capacitor\/(?!core)/);
   });
   test('the channel of a group goes to its own store, and the window joins both kinds', () => {

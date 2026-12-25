@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ChevronDown, Copy, Eye, Forward, Info, Loader2, Lock, Pin, PinOff, Reply, RotateCw, Trash2, UserPlus, X } from 'lucide-react';
+import { ArrowRight, Ban, ChevronDown, Copy, Eye, Flag, Forward, Info, Loader2, Lock, Pin, PinOff, Reply, RotateCw, Trash2, UserPlus, X } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { readChallenge, shortText } from '../../lib/chatChallenge';
 import { copyTextToClipboard } from '../../lib/userPreferences';
 import { ayahToCopy, openAyah, readAyahRef, type AyahRef } from '../../lib/chatAyah';
-import { CHAT_DELETE_FOR_ALL_MS, chatStore, panelBefore, useChat, type ChatPanel, type ChatQuote, type OutgoingMessage } from '../../lib/chatStore';
+import { CHAT_DELETED_REPORT_MS, CHAT_DELETE_FOR_ALL_MS, chatStore, panelBefore, useChat, type ChatPanel, type ChatQuote, type OutgoingMessage } from '../../lib/chatStore';
 import { groupStore, useGroups, type GroupInfo as InfoState, type GroupThreadState } from '../../lib/groupStore';
+import type { BlockedPlayer } from '../../lib/playerBlocks';
 import { PlayerAvatar } from '../common/PlayerAvatar';
+import { BlockSheet } from '../profile/PlayerSafetySheets';
 import { ChatMenu, type MenuItem, type MenuPoint } from './ChatMenu';
 import { EmptyChat, RetryButton } from './ChatList';
 import { AyahPicker } from './AyahPicker';
@@ -20,6 +22,7 @@ import { InviteFriends } from './GroupInvites';
 import { GroupLinkScreen, GroupRequests } from './GroupLinks';
 import { BannedPlayers, GroupEdit, GroupSettingsScreen } from './GroupManage';
 import { GroupPinned } from './GroupPinned';
+import { DELETED_TEXT, GroupReportSheet, type ReportTarget } from './GroupReports';
 import { GroupMute } from './GroupRow';
 import { ReactionRow } from './reactions';
 import { membersLabel, nameOf, requestsLabel, runsOf, systemText } from './groupFormat';
@@ -39,7 +42,7 @@ interface Item {
 /** Why the field is not there. null: it is. */
 export function whyReadOnly(info: InfoState | null): string | null {
   if (!info || info.canWrite) return null;
-  if (info.suspended) return 'أوقفت الإدارة هذه المجموعة. القراءة فقط.';
+  if (info.suspended) return 'هذه المجموعة موقوفة من الإدارة. يمكنك القراءة والمغادرة فقط.';
   if (info.writeMutedUntil) return `كتمك أحد المشرفين حتى ${untilLabel(info.writeMutedUntil)}`;
   return 'المشرفون فقط يكتبون في هذه المجموعة';
 }
@@ -76,6 +79,9 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   const [choosingAyah, setChoosingAyah] = useState(false);
   /** The message being forwarded. */
   const [forwarding, setForwarding] = useState<{ seq: number; body: string } | null>(null);
+  const [reporting, setReporting] = useState<ReportTarget | null>(null);
+  /** The player to block or unblock. */
+  const [blocking, setBlocking] = useState<number | null>(null);
   /** The message the player was brought to, for a moment. */
   const [found, setFound] = useState<number | null>(null);
   const [atEnd, setAtEnd] = useState(true);
@@ -114,6 +120,8 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
 
   // Older messages above: what is being read stays where it is. New ones below: followed only from the end.
   useLayoutEffect(() => {
+    // Read again from the newest (somebody was blocked)
+    if (messages.length === 0) atEndRef.current = true;
     const el = scroller.current;
     if (!el) return;
     const first = messages[0]?.seq ?? 0;
@@ -198,6 +206,17 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   };
   const canAnswer = extras && info?.canWrite === true;
   const canReact = extras && info !== null && !info.suspended;
+  const isBlocked = (id: number | undefined) => (app.blockedPlayers || []).some((b: BlockedPlayer) => b.id === id);
+  const onBlockChanged = (id: number, blocked: boolean) => {
+    const player = players[id];
+    // The window sees the list change, and reads the messages of the groups again
+    app.setBlockedPlayers((list: BlockedPlayer[]) => [
+      ...list.filter((b) => b.id !== id),
+      ...(blocked ? [{ id, name: player?.name || '', username: player?.username || '', uniquePlayerId: player?.uniquePlayerId || null }] : []),
+    ]);
+    void app.refreshBlockedPlayers();
+    void chatStore.poll();
+  };
   const isPinned = (seq: number | null) => pinned.some((m) => m.seq === seq);
   const menuItems = (item: Item): MenuItem[] => [
     ...(canAnswer && item.seq !== null && !item.deleted ? [{ label: 'رد', icon: <Reply className="w-4 h-4" aria-hidden="true" />, onSelect: () => answer(item.id) }] : []),
@@ -207,6 +226,11 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
     ...(canReact && info?.role !== 'member' && item.seq !== null && !item.deleted ? [isPinned(item.seq)
       ? { label: 'إلغاء التثبيت', icon: <PinOff className="w-4 h-4" aria-hidden="true" />, onSelect: () => void tell(groupStore.pin(groupId, item.seq!, false)) }
       : { label: 'تثبيت للجميع', icon: <Pin className="w-4 h-4" aria-hidden="true" />, onSelect: () => void tell(groupStore.pin(groupId, item.seq!, true)) }] : []),
+    // A deleted one while its copy may still be there. An account that is gone has no messages
+    ...(item.seq !== null && !item.mine && (!item.deleted || Date.now() - Date.parse(item.createdAt) < CHAT_DELETED_REPORT_MS)
+      ? [{ label: 'إبلاغ عن الرسالة', icon: <Flag className="w-4 h-4" aria-hidden="true" />, onSelect: () => setReporting({ about: { kind: 'message', seq: item.seq! }, name: nameOf(players, item.senderId), text: item.deleted ? DELETED_TEXT : item.body }) }] : []),
+    ...(item.seq !== null && !item.mine && item.senderId && players[item.senderId]
+      ? [{ label: isBlocked(item.senderId) ? 'إلغاء حظر المرسل' : 'حظر المرسل', icon: <Ban className="w-4 h-4" aria-hidden="true" />, danger: !isBlocked(item.senderId), onSelect: () => setBlocking(item.senderId!) }] : []),
     ...(item.status === 'failed' ? [{ label: 'إعادة المحاولة', icon: <RotateCw className="w-4 h-4" aria-hidden="true" />, onSelect: () => retry(item.id) }] : []),
     ...(extras && item.seq !== null ? [{ label: 'حذف لي', icon: <Trash2 className="w-4 h-4" aria-hidden="true" />, danger: true, onSelect: () => void deleteForMe(item.seq!) }] : []),
     ...(extras && item.seq !== null && !item.deleted && mayDeleteForAll(info, item) ? [{ label: 'حذف عند الجميع', icon: <Trash2 className="w-4 h-4" aria-hidden="true" />, danger: true, onSelect: () => void deleteForAll(item) }] : []),
@@ -221,6 +245,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
         {gone || thread.status === 'error' ? (
           <EmptyChat title={gone ? 'لم تعد في هذه المجموعة' : 'تعذر فتح المجموعة'} hint={gone ? 'حُذفت، أو لم تعد عضواً فيها.' : thread.error}>
             {!gone && <RetryButton onClick={() => groupStore.open(groupId)} />}
+            {gone && <button type="button" data-report-gone onClick={() => { onBack(); chatStore.openPanel('group-past'); }} className="mt-2 min-h-11 px-4 inline-flex items-center gap-2 text-xs font-bold text-[#b91c1c] dark:text-rose-300 cursor-pointer"><Flag className="w-4 h-4" aria-hidden="true" />إبلاغ عمّا حدث فيها</button>}
             <button type="button" onClick={onBack} className="mt-2 min-h-11 px-5 rounded-[12px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-sm font-bold cursor-pointer">رجوع إلى المحادثات</button>
           </EmptyChat>
         ) : <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري فتح المجموعة"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>}
@@ -360,13 +385,21 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
           blocked={app.blockedPlayers || []} chatBlockedIds={blockedIds} onClose={() => setForwarding(null)}
         />
       )}
-      {shown === 'group-info' && info && <GroupInfo info={info} group={group} me={me} onMute={() => setMuting(true)} />}
+      {shown === 'group-info' && info && <GroupInfo info={info} group={group} me={me} onMute={() => setMuting(true)} onReport={setReporting} onBlock={setBlocking} />}
       {shown === 'group-invite' && info?.canAdd && <InviteFriends info={info} />}
       {shown === 'group-edit' && info && <GroupEdit info={info} />}
       {shown === 'group-settings' && info && <GroupSettingsScreen info={info} />}
       {shown === 'group-link' && info && <GroupLinkScreen info={info} />}
       {shown === 'group-requests' && info && <GroupRequests info={info} />}
       {shown === 'group-banned' && info && <BannedPlayers info={info} />}
+      {reporting && <GroupReportSheet groupId={groupId} target={reporting} onClose={() => setReporting(null)} />}
+      {blocking !== null && (
+        <BlockSheet
+          target={{ id: blocking, name: nameOf(players, blocking), username: players[blocking]?.username }} isBlocked={isBlocked(blocking)}
+          note={isBlocked(blocking) ? 'تعود رسائله إلى الظهور عندك في المجموعات.' : 'لا تظهر لك رسائله في المجموعات، وتبقى عند بقية الأعضاء. لا يُخبَر بأنك حظرته، ويبقى يرى ما تكتبه أنت في المجموعة.'}
+          onClose={() => setBlocking(null)} onChanged={(on) => onBlockChanged(blocking, on)}
+        />
+      )}
       {muting && <GroupMute groupId={groupId} onClose={() => setMuting(false)} />}
     </section>
   );

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Ban, Bell, BellOff, ChevronLeft, Crown, Eye, EyeOff, Link2, Loader2, Lock, LogOut, MessageSquareOff, MoreVertical, Pencil, Pin, PinOff, Settings, Trash2, UserPlus } from 'lucide-react';
+import { ArrowRight, Ban, Bell, BellOff, ChevronLeft, Crown, Eye, EyeOff, Flag, Link2, Loader2, Lock, LogOut, MessageSquareOff, MoreVertical, Pencil, Pin, PinOff, Settings, Trash2, UserPlus } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appAlert, appConfirm } from '../../lib/appDialog';
 import { chatStore, isMuted } from '../../lib/chatStore';
@@ -10,7 +10,8 @@ import { CARD, Line, Quick } from './ChatProfile';
 import { muteLabel } from './chatFormat';
 import { GroupIcon } from './GroupIcon';
 import { changeGroupPrefs } from './GroupRow';
-import { MemberSheet, memberActions } from './GroupManage';
+import { MemberSheet } from './GroupManage';
+import type { ReportTarget } from './GroupReports';
 import { ROLE_LABEL, membersLabel, requestsLabel } from './groupFormat';
 
 /** The server holds the key: never called end-to-end. The name and the description are not encrypted. */
@@ -18,6 +19,7 @@ export const GROUP_PRIVACY = [
   'يُحفظ نص رسائل المجموعة مشفّراً بمفتاح لدى خادم متين، فلا يُقرأ من قاعدة البيانات مباشرة. اسم المجموعة ووصفها غير مشفّرين.',
   'يقرأ رسائلك كل الأعضاء، ومنهم من ليس صديقك. من ينضم لاحقاً لا يرى ما قبل انضمامه.',
   'لا تظهر الرسالة بعد شهرين من إرسالها، ثم تُحذف.',
+  'إذا أبلغ عضو عن رسالة تصل إلى إدارة متين نسخة منها وحتى ثلاث رسائل قبلها وثلاث بعدها، وتُحذف النسخة بعد ستة أشهر من إغلاق البلاغ.',
 ].join(' ');
 export const showGroupPrivacy = () => void appAlert(GROUP_PRIVACY, { title: 'خصوصية المجموعة', tone: 'info', confirmLabel: 'حسناً' });
 
@@ -56,7 +58,7 @@ export const LeaderLeaves: React.FC<{ others: GroupMember[]; busy: boolean; onLe
 };
 
 /** Over the group, opened from its name. */
-export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number; onMute: () => void }> = ({ info, group, me, onMute }) => {
+export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number; onMute: () => void; onReport: (target: ReportTarget) => void; onBlock: (playerId: number) => void }> = ({ info, group, me, onMute, onReport, onBlock }) => {
   const app = useApp();
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -113,7 +115,7 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
           <h3 className="mt-3 max-w-full text-xl font-bold [overflow-wrap:anywhere] text-[#1c1917] dark:text-regalGold-100">{info.name}</h3>
           <p className="mt-0.5 text-xs text-[#78716c] dark:text-regalGold-300/75">{membersLabel(info.members.length)}</p>
           {info.description && <p dir="auto" className="mt-3 max-w-lg text-sm leading-relaxed whitespace-pre-line [overflow-wrap:anywhere] text-[#57534e] dark:text-regalGold-200">{info.description}</p>}
-          {info.suspended && <p className="mt-2 px-3 py-1 rounded-full bg-[#fef3c7] dark:bg-amber-500/15 text-[11px] font-bold text-[#92400e] dark:text-amber-300">أوقفت الإدارة هذه المجموعة</p>}
+          {info.suspended && <p data-group-suspended className="mt-3 px-4 py-2 max-w-lg rounded-[12px] bg-[#fef3c7] dark:bg-amber-500/15 text-[11px] leading-relaxed text-[#92400e] dark:text-amber-300"><b className="block text-xs">موقوفة من الإدارة</b>لا يكتب فيها أحد ولا تتغير حتى تنتهي المراجعة. تستطيع قراءتها أو مغادرتها.</p>}
           {muted && <p className="mt-2 px-3 py-1 rounded-full bg-[#fef3c7] dark:bg-amber-500/15 text-[11px] font-bold text-[#92400e] dark:text-amber-300">{muteLabel(group?.mutedUntil).replace('المحادثة', 'المجموعة')}</p>}
         </div>
         <div className="mt-5 px-4 max-w-lg mx-auto space-y-4">
@@ -145,8 +147,8 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
                       m.role === 'leader' ? 'bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300' : m.role === 'admin' ? 'bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300' : 'text-[#78716c] dark:text-regalGold-300/75'
                     }`}>{m.role === 'leader' && <Crown className="w-3 h-3" aria-hidden="true" />}{ROLE_LABEL[m.role]}</span>
                   </button>
-                  {memberActions(info.role, m, me, info.suspended).length > 0 && (
-                    <button type="button" onClick={() => setManaging(m.player.id)} aria-haspopup="dialog" aria-label={`إدارة ${m.player.name}`} className="w-11 h-11 ml-1 shrink-0 rounded-full flex items-center justify-center text-[#78716c] dark:text-regalGold-300/75 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"><MoreVertical className="w-4 h-4" aria-hidden="true" /></button>
+                  {m.player.id !== me && (
+                    <button type="button" onClick={() => setManaging(m.player.id)} aria-haspopup="dialog" aria-label={`خيارات ${m.player.name}`} className="w-11 h-11 ml-1 shrink-0 rounded-full flex items-center justify-center text-[#78716c] dark:text-regalGold-300/75 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"><MoreVertical className="w-4 h-4" aria-hidden="true" /></button>
                   )}
                 </li>
               ))}
@@ -154,12 +156,13 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
           </section>
           <div className={CARD}>
             <Line icon={<Lock className="w-[18px] h-[18px]" aria-hidden="true" />} title="خصوصية المجموعة" hint="كيف تُحفظ الرسائل، ومن يقرؤها." onClick={showGroupPrivacy} />
+            <Line icon={<Flag className="w-[18px] h-[18px]" aria-hidden="true" />} title="إبلاغ عن المجموعة" hint="عن اسمها أو وصفها أو شكلها أو ما يدور فيها." onClick={() => onReport({ about: { kind: 'group' }, name: info.name })} />
             <Line danger icon={<LogOut className="w-[18px] h-[18px]" aria-hidden="true" />} title="مغادرة المجموعة" onClick={() => { if (!busy) void askToLeave(); }} />
-            {info.role === 'leader' && <Line danger icon={<Trash2 className="w-[18px] h-[18px]" aria-hidden="true" />} title="حذف المجموعة" hint="تُحذف مع رسائلها عند كل الأعضاء." onClick={() => { if (!busy) void destroy(); }} />}
+            {info.role === 'leader' && !info.suspended && <Line danger icon={<Trash2 className="w-[18px] h-[18px]" aria-hidden="true" />} title="حذف المجموعة" hint="تُحذف مع رسائلها عند كل الأعضاء." onClick={() => { if (!busy) void destroy(); }} />}
           </div>
         </div>
       </div>
-      {managed && <MemberSheet info={info} member={managed} me={me} onClose={() => setManaging(null)} />}
+      {managed && <MemberSheet info={info} member={managed} me={me} blocked={(app.blockedPlayers || []).some((b: { id: number }) => b.id === managed.player.id)} onReport={onReport} onBlock={onBlock} onClose={() => setManaging(null)} />}
       {leaving && <LeaderLeaves others={others} busy={busy} onLeave={() => void leave()} onGive={(m) => void give(m)} onClose={() => { if (!busy) setLeaving(false); }} />}
     </div>
   );

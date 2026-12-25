@@ -15,8 +15,11 @@ export interface BlockedPlayer {
 
 export interface MyReportItem {
   id: string;
-  /** About a player (default) or about a question. */
-  type?: 'player' | 'question';
+  /** About a player (default), a question, or something in a group. */
+  type?: 'player' | 'question' | 'group';
+  /** type group: what in it, and its name when it was reported. */
+  about?: 'message' | 'member' | 'group';
+  groupName?: string;
   reportNumber?: number;
   reason: ReportReason | string;
   note: string | null;
@@ -148,7 +151,8 @@ export async function fetchMyReports(fetchImpl: typeof fetch = fetch): Promise<M
       .filter((r: any) => r && typeof r.id === 'string')
       .map((r: any) => ({
         id: r.id,
-        type: r.type === 'question' ? ('question' as const) : ('player' as const),
+        type: r.type === 'question' ? ('question' as const) : r.type === 'group' ? ('group' as const) : ('player' as const),
+        ...(r.type === 'group' ? { about: (['message', 'member'].includes(r.about) ? r.about : 'group') as MyReportItem['about'], groupName: String(r.groupName || '') } : {}),
         reportNumber: r.reportNumber != null ? Number(r.reportNumber) : undefined,
         reason: String(r.reason || ''),
         note: typeof r.note === 'string' && r.note ? r.note : null,

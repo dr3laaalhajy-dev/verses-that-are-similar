@@ -56,6 +56,7 @@ export const GroupRow: React.FC<{ group: GroupSummary; players: GroupsState['pla
                     : <>{last.mine ? 'أنت' : <bdi>{nameOf(players, last.senderId)}</bdi>}: <bdi>{shortText(last.body ?? '')}</bdi></>}
             </span>
             <span className="shrink-0 flex items-center gap-1.5 text-[#78716c] dark:text-regalGold-300/70">
+              {group.suspended && <span data-group-row-suspended className="h-5 px-1.5 rounded-full bg-[#fef3c7] dark:bg-amber-500/15 text-[10px] font-bold text-[#92400e] dark:text-amber-300 inline-flex items-center">موقوفة</span>}
               {isMuted(group) && <BellOff role="img" aria-label="مكتومة" className="w-3.5 h-3.5" />}
               {group.pinned && <Pin role="img" aria-label="مثبتة" className="w-3.5 h-3.5" />}
               {group.requests ? <span role="img" aria-label={requestsLabel(group.requests)} title={requestsLabel(group.requests)} className="h-5 px-1.5 rounded-full bg-[#fef3c7] dark:bg-amber-500/15 text-[10px] font-bold text-[#92400e] dark:text-amber-300 inline-flex items-center gap-1 tabular-nums"><UserPlus className="w-3 h-3" aria-hidden="true" />{countLabel(group.requests)}</span> : null}

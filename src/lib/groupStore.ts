@@ -64,6 +64,11 @@ export interface JoinRequest { requestId: number; createdAt: string; player: Cha
 /** direct: joining is at once. Without it, a request. */
 export interface LinkLook { status: 'open' | 'requested' | 'member'; direct?: boolean; groupId?: number; group?: GroupShape & { description: string; members: number } }
 export interface GroupInvite { inviteId: number; createdAt: string; inviter: ChatPlayer; group: GroupShape & { description: string; members: number } }
+/** What a report is about. */
+export type ReportAbout = { kind: 'message'; seq: number } | { kind: 'member'; playerId: number } | { kind: 'group' };
+/** A group the player left, was removed from, or that was deleted, less than 72 hours ago: it can be reported until then. */
+export interface PastGroup extends GroupShape { groupId: number; how: 'left' | 'removed' | 'deleted'; until: string }
+export interface PastGroupPage extends PastGroup { messages: { seq: number; senderId: number; createdAt: string; body: string; deleted?: boolean }[]; players: Record<number, ChatPlayer> }
 export interface GroupThreadState {
   groupId: number;
   /** gone: deleted, or not a member any more. */
@@ -459,7 +464,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       if (pumping.get(id) !== work) return;
       pumping.delete(id);
       // What others wrote in between
-      if (state.openId === id && state.threads[id]?.status === 'ready') void refreshThread(id);
+      if (state.openId === id && ['ready', 'loading'].includes(state.threads[id]?.status ?? '')) void refreshThread(id);
     });
     pumping.set(id, work);
     return work;
@@ -702,6 +707,29 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   const loadRequests = (id: number) => look<JoinRequest[]>(id, 'group-requests', 'requests');
   const loadBanned = (id: number) => look<ChatPlayer[]>(id, 'group-banned', 'banned');
 
+  /** To the admins. Also from a group the player is out of: nothing here changes, whatever the answer. */
+  async function report(id: number, about: ReportAbout, reason: string, note: string): Promise<{ ok: boolean; message: string }> {
+    const answer = await ask('group-report', { groupId: id, ...about, reason, note });
+    return { ok: answer.ok, message: answer.error };
+  }
+  const readPast = async <T,>(input: Record<string, string>, pick: (body: any) => T): Promise<{ found: T } | { error: string }> => {
+    const answer = await ask('group-past', input, 'GET');
+    return answer.ok ? { found: pick(answer.body) } : { error: answer.error };
+  };
+  const loadPast = () => readPast<PastGroup[]>({}, (body) => body.past ?? []);
+  const loadPastGroup = (id: number) => readPast<PastGroupPage>({ groupId: String(id) }, (body) => body);
+  /** The player blocked or unblocked somebody: what is loaded was read before it. */
+  function blocksChanged() {
+    if (!state.on) return;
+    epoch += 1;
+    revealed.clear();
+    const id = state.openId;
+    const open = id ? state.threads[id] : undefined;
+    set({ threads: id && open ? { [id]: open.status === 'gone' ? open : { ...open, status: 'loading', messages: [], pinned: [], hasMore: false, loadingOlder: false } } : {} });
+    if (id && open && open.status !== 'gone') void refreshThread(id);
+    if (chat.getState().isOpen) void refreshList();
+  }
+
   /** join false: what the link is for. true: in at once, or a request that an admin answers. */
   async function followLink(token: string, join: boolean): Promise<LinkLook | { error: string }> {
     const answer = await ask(join ? 'group-join' : 'group-link-preview', { token });
@@ -790,6 +818,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     react, pin, deleteForMe, deleteForAll, forward,
     create, setPrefs, leave, transfer, invite, loadInvites, answerInvite, setWhoCanAdd, closeWarning, getDraft, setDraft,
     update, saveSettings, setRole, muteMember, remove, unban, destroy, loadLink, newLink, stopLink, loadRequests, answerRequest, loadBanned,
+    report, loadPast, loadPastGroup, blocksChanged,
     followLink, openFromLink, openLink, linkTaken,
   };
 }

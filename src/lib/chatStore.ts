@@ -114,10 +114,10 @@ export interface ChatThreadState {
 /** Over the open conversation, or in place of the list (`new`, `add`, `requests`). */
 /** From `new-group` on they are of the groups (groupStore.ts): nothing opens them while the groups are hidden. */
 export type ChatPanel = 'profile' | 'search' | 'new' | 'add' | 'requests' | 'new-group' | 'group-join' | 'settings' | 'group-info' | 'group-invite'
-  | 'group-edit' | 'group-settings' | 'group-link' | 'group-requests' | 'group-banned' | null;
-/** Where back goes from a panel: these five were opened from the information of the group. */
+  | 'group-edit' | 'group-settings' | 'group-link' | 'group-requests' | 'group-banned' | 'blocked' | 'group-past' | null;
+/** Where back goes from a panel: five were opened from the information of the group, and two from the settings of the chat. */
 export const panelBefore = (panel: ChatPanel): ChatPanel =>
-  (['group-edit', 'group-settings', 'group-link', 'group-requests', 'group-banned'].includes(panel ?? '') ? 'group-info' : null);
+  (['blocked', 'group-past'].includes(panel ?? '') ? 'settings' : ['group-edit', 'group-settings', 'group-link', 'group-requests', 'group-banned'].includes(panel ?? '') ? 'group-info' : null);
 /** The colours of a conversation. Only for the player who chose them, on this device. */
 export type ChatTheme = 'mint' | 'sand';
 

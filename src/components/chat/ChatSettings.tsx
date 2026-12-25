@@ -1,8 +1,10 @@
 import React, { useEffect } from 'react';
-import { Check, Loader2 } from 'lucide-react';
+import { Ban, Check, Flag, Loader2 } from 'lucide-react';
 import { toast } from '../../contexts/AppContext';
 import { groupStore, useGroups, type WhoCanAdd } from '../../lib/groupStore';
+import { chatStore } from '../../lib/chatStore';
 import { EmptyChat, RetryButton } from './ChatList';
+import { CARD, Line } from './ChatProfile';
 import { ScreenHeader } from './NewChat';
 
 export const WHO_CAN_ADD: ReadonlyArray<{ value: WhoCanAdd; label: string; hint: string }> = [
@@ -12,7 +14,7 @@ export const WHO_CAN_ADD: ReadonlyArray<{ value: WhoCanAdd; label: string; hint:
   { value: 'nobody', label: 'لا أحد', hint: 'لا تصلك دعوات جديدة.' },
 ];
 
-/** In place of the list of the chats. Its only setting is of the groups, so it is reached only while they are shown. */
+/** In place of the list of the chats. What it has is of the groups, so it is reached only while they are shown. */
 export const ChatSettings: React.FC = () => {
   const { whoCanAdd, invitesStatus } = useGroups();
   useEffect(() => { void groupStore.loadInvites(); }, []);
@@ -47,6 +49,10 @@ export const ChatSettings: React.FC = () => {
                 </button>
               );
             })}
+          </div>
+          <div className={`mt-5 ${CARD}`}>
+            <Line icon={<Ban className="w-[18px] h-[18px]" aria-hidden="true" />} title="اللاعبون المحظورون" hint="من حظرته من ملفه أو من الشات." onClick={() => chatStore.openPanel('blocked')} />
+            <Line icon={<Flag className="w-[18px] h-[18px]" aria-hidden="true" />} title="إبلاغ عن مجموعة سابقة" hint="خلال ثلاثة أيام من خروجك منها." onClick={() => chatStore.openPanel('group-past')} />
           </div>
         </div>
       )}

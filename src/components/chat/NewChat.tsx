@@ -91,9 +91,9 @@ export const GroupTitle: React.FC<{ children: React.ReactNode }> = ({ children }
 );
 
 /** Of a screen in place of the list. Its left side has room for the closing button of the window. */
-export const ScreenHeader: React.FC<{ title: string }> = ({ title }) => (
+export const ScreenHeader: React.FC<{ title: string; onBack?: () => void }> = ({ title, onBack }) => (
   <header className="shrink-0 h-[60px] pr-2 pl-14 flex items-center gap-1.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
-    <button type="button" onClick={() => chatStore.openPanel(null)} aria-label="رجوع إلى المحادثات" className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-[#57534e] dark:text-regalGold-200 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer">
+    <button type="button" onClick={onBack ?? (() => chatStore.openPanel(null))} aria-label={onBack ? 'رجوع' : 'رجوع إلى المحادثات'} className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-[#57534e] dark:text-regalGold-200 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer">
       <ArrowRight className="w-5 h-5" aria-hidden="true" />
     </button>
     <h2 className="text-base font-bold text-[#1c1917] dark:text-regalGold-100">{title}</h2>

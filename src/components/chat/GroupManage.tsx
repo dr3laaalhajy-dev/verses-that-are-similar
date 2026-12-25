@@ -1,6 +1,6 @@
 /** Looking after a group, for its leader and its admins: over the group, opened from its information. The server decides again. */
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Ban, Check, ChevronLeft, Crown, Loader2, MessageSquareOff, MessageSquare, Save, ShieldCheck, ShieldOff, UserMinus } from 'lucide-react';
+import { ArrowRight, Ban, Check, ChevronLeft, Crown, Flag, Loader2, MessageSquareOff, MessageSquare, Save, ShieldCheck, ShieldOff, UserMinus } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { chatStore, type ChatPlayer } from '../../lib/chatStore';
@@ -8,6 +8,7 @@ import { groupStore, type GroupInfo, type GroupMember, type GroupRole, type Grou
 import { Sheet } from '../profile/PlayerSafetySheets';
 import { EmptyChat, RetryButton } from './ChatList';
 import { untilLabel } from './chatFormat';
+import type { ReportTarget } from './GroupReports';
 import { PlayerRow, ROWS } from './NewChat';
 import { GroupFields, nameProblem, type GroupDraft } from './NewGroup';
 
@@ -175,7 +176,10 @@ const ACTION: Record<MemberAction, { label: string; Icon: typeof Ban; danger?: b
 };
 const HOURS = [{ hours: 1, label: 'ساعة' }, { hours: 8, label: '8 ساعات' }, { hours: 24, label: 'يوم' }, { hours: 168, label: 'أسبوع' }];
 
-export const MemberSheet: React.FC<{ info: GroupInfo; member: GroupMember; me: number; onClose: () => void }> = ({ info, member, me, onClose }) => {
+/** What may be done to a member, and for everyone: a report and a block, which are the player's own. */
+export const MemberSheet: React.FC<{
+  info: GroupInfo; member: GroupMember; me: number; blocked: boolean; onReport: (target: ReportTarget) => void; onBlock: (playerId: number) => void; onClose: () => void;
+}> = ({ info, member, me, blocked, onReport, onBlock, onClose }) => {
   const [busy, setBusy] = useState(false);
   const [muting, setMuting] = useState(false);
   const { id: target, name } = member.player;
@@ -210,6 +214,12 @@ export const MemberSheet: React.FC<{ info: GroupInfo; member: GroupMember; me: n
           const { label, Icon, danger } = ACTION[a];
           return <button key={a} type="button" data-member-action={a} disabled={busy} onClick={act[a]} className={`${BUTTON} ${danger ? 'border-[#fca5a5] dark:border-rose-500/40 text-[#b91c1c] dark:text-rose-300' : CALM}`}><Icon className="w-4 h-4 shrink-0" aria-hidden="true" /><span>{label}</span></button>;
         })}
+        {!muting && (
+          <>
+            <button type="button" data-member-action="report" disabled={busy} onClick={() => { onClose(); onReport({ about: { kind: 'member', playerId: target }, name }); }} className={`${BUTTON} ${CALM}`}><Flag className="w-4 h-4 shrink-0" aria-hidden="true" /><span>إبلاغ عن العضو</span></button>
+            <button type="button" data-member-action="block" disabled={busy} onClick={() => { onClose(); onBlock(target); }} className={`${BUTTON} ${CALM}`}><Ban className="w-4 h-4 shrink-0" aria-hidden="true" /><span>{blocked ? 'إلغاء حظره عندي' : 'حظره عندي'}</span></button>
+          </>
+        )}
       </div>
     </Sheet>
   );

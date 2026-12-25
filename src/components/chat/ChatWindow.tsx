@@ -14,6 +14,7 @@ import { GroupThread } from './GroupThread';
 import { NewGroup } from './NewGroup';
 import { JoinByLink } from './GroupLinks';
 import { ChatSettings } from './ChatSettings';
+import { BlockedInChat, PastGroups } from './GroupReports';
 import { sendWaitingInvite } from '../../lib/chatChallenge';
 import { useChatChannels } from './useChatLive';
 
@@ -81,6 +82,15 @@ export const ChatWindow: React.FC = () => {
   // A player's profile lies over the chat: a conversation opened by a notification is not left under it
   useEffect(() => { if (isOpen) app.handleClosePlayerProfile(); }, [isOpen, state.openFriendId, groups.openId]);
 
+  // Blocked or unblocked, here or on a profile: the messages of the groups are read again
+  const blocked = (app.blockedPlayers || []).map((p: { id: number }) => p.id).sort((a: number, b: number) => a - b).join();
+  const blockedBefore = useRef(blocked);
+  useEffect(() => {
+    if (blockedBefore.current === blocked) return;
+    blockedBefore.current = blocked;
+    groupStore.blocksChanged();
+  }, [blocked]);
+
   if (!isOpen) return null;
   return (
     <div className="fixed inset-0 z-50 md:flex md:items-center md:justify-center md:p-4 bg-[#fdfbf7] dark:bg-obsidian-950 md:bg-black/50 md:dark:bg-black/60 md:backdrop-blur-xs" dir="rtl">
@@ -101,6 +111,7 @@ export const ChatWindow: React.FC = () => {
           <div className={`${hasThread ? 'hidden md:flex' : 'flex'} relative w-full md:w-[320px] shrink-0 flex-col min-h-0 bg-white dark:bg-obsidian-900 md:border-l-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20`}>
             {state.panel === 'new' ? <NewChat /> : state.panel === 'add' ? <AddFriend /> : state.panel === 'requests' ? <FriendRequests />
               : groups.on && state.panel === 'new-group' ? <NewGroup /> : groups.on && state.panel === 'settings' ? <ChatSettings />
+              : groups.on && state.panel === 'blocked' ? <BlockedInChat /> : groups.on && state.panel === 'group-past' ? <PastGroups />
               : groups.links && state.panel === 'group-join' ? <JoinByLink /> : (
               <>
                 <header className="shrink-0 h-[60px] pr-3.5 pl-14 md:pl-3.5 flex items-center gap-2.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">

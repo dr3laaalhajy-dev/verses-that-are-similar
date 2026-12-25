@@ -13,7 +13,8 @@ export type AdminNavTab =
   | 'reports'
   | 'question_reports'
   | 'ratings'
-  | 'activity';
+  | 'activity'
+  | 'groups';
 
 export interface ActivityNavInput {
   action?: string | null;
@@ -77,6 +78,15 @@ export function resolveActivityNavigationTarget(
         targetId,
         highlightSelector: escapedId ? `[data-report-card="${escapedId}"]` : null,
       };
+    case 'group_report':
+      return {
+        tab: 'groups',
+        targetId,
+        highlightSelector: escapedId ? `[data-group-report-card="${escapedId}"]` : null,
+      };
+    // Its own page is not there: the list of the reports
+    case 'group':
+      return { tab: 'groups', targetId: null, highlightSelector: null };
     case 'question_report':
       return {
         tab: 'question_reports',
