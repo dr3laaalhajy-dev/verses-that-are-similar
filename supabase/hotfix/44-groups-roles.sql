@@ -8,18 +8,21 @@
 -- ويقارن بصمة دوال الشات والدعم ودوال 43 قبله وبعده، ويتراجع كله إن اختلفت.
 --   group_links          رابط الدعوة: بصمة الرمز (SHA-256) للبحث، ونسخة مشفّرة من الخادم ليراها المشرف ثانية.
 --                        رابط واحد فعّال لكل مجموعة. عند الإيقاف أو التجديد تُمحى النسخة المشفّرة، ويموت الرابط فوراً
---   group_join_requests  طلب انضمام جاء من الرابط. الرابط لا يُدخل أحداً أبداً: يُنشئ طلباً ينتظر موافقة مشرف
+--   group_join_requests  طلب انضمام جاء من الرابط، حين تختار المجموعة أن يكون الدخول به بعد موافقة مشرف
+-- الدخول بالرابط (إعداد join): direct وهو الأصل، أي فوراً. أو approve، أي طلب ينتظر مشرفاً.
+-- ومن أُزيل من المجموعة لا يعود بالرابط فوراً أبداً: له طلب ينتظر الموافقة في الحالين.
 --
 -- الأفعال. كل واحدة تقفل صف المجموعة وتقرأ الدور الحالي في المعاملة نفسها:
 --   group_update          الاسم والوصف والشكل واللون (القائد والمشرف)
 --   group_settings_set    write: all أو admins، add: admins أو all، slow: 0 أو 10 أو 30 أو 60 ثانية (القائد والمشرف)،
+--                         join: direct أو approve، أي هل يُدخل الرابط فوراً (من له حق الرابط)،
 --                         edit و link: admins أو leader، أي هل للمشرفين حق التعديل، وحق الرابط والطلبات (القائد وحده)
 --   group_set_role        تعيين مشرف وإنزاله (القائد وحده، وخمسة على الأكثر مع القائد)
 --   group_member_mute     كتم عضو ساعة أو 8 ساعات أو يوماً أو أسبوعاً، وإلغاؤه (القائد، والمشرف للأعضاء)
 --   group_unban           فك الحظر: لا يعيده إلى المجموعة، بل يسمح بدعوته أو طلبه
 --   group_link_set, group_link_stop    رابط جديد (يقتل القديم)، وإيقافه
---   group_link_use        معاينة الرابط أو طلب الانضمام به. كل محاولة تُحسب، صحيحة أو خاطئة
---   group_request_answer  قبول الطلب أو رفضه. القبول يمر بـ group_add_member من 43، فلا يتجاوز الحد
+--   group_link_use        معاينة الرابط، أو الانضمام به فوراً أو بطلب. كل محاولة تُحسب، صحيحة أو خاطئة
+--   group_request_answer  قبول الطلب أو رفضه. القبول يمر بـ group_add_member من 43، فلا يتجاوز الحد. ومثله الدخول الفوري
 -- أجزاء داخلية: group_change_check, group_link_refuses
 -- الإزالة والحظر (group_end_membership) والحذف (group_delete) ونقل القيادة (group_transfer) وتغيير live_key موجودة في 43.
 --
@@ -215,12 +218,15 @@ begin
        when 'add'   then e.value in ('"all"'::jsonb, '"admins"'::jsonb)
        when 'edit'  then e.value in ('"admins"'::jsonb, '"leader"'::jsonb)
        when 'link'  then e.value in ('"admins"'::jsonb, '"leader"'::jsonb)
+       when 'join'  then e.value in ('"direct"'::jsonb, '"approve"'::jsonb)
        when 'slow'  then e.value in ('0'::jsonb, '10'::jsonb, '30'::jsonb, '60'::jsonb)
        else false end
   ) then return jsonb_build_object('status', 'invalid'); end if;
   perform pg_advisory_xact_lock(43, p_actor);
   select * into g from public.groups x where x.id = p_group and x.deleted_at is null for update;
-  v_check := public.group_change_check(p_group, p_actor, case when p_patch ?| array['edit', 'link'] then 'lead' else 'edit' end);
+  v_check := public.group_change_check(p_group, p_actor,
+    case when p_patch ?| array['edit', 'link'] then 'lead' when p_patch - 'join' = '{}'::jsonb then 'link' else 'edit' end);
+  if v_check = 'ok' and p_patch ? 'join' then v_check := public.group_change_check(p_group, p_actor, 'link'); end if;
   if v_check <> 'ok' then return jsonb_build_object('status', v_check); end if;
   v_new := g.settings || p_patch;
   if v_new = g.settings then return jsonb_build_object('status', 'ok', 'settings', v_new); end if;
@@ -386,7 +392,7 @@ begin
 end
 $function$;
 
--- p_join: false معاينة، true طلب انضمام. لا يُدخل أحداً: من أُزيل ومن غادر ومن لم يدخل قط ينتظرون موافقة مشرف
+-- p_join: false معاينة، true انضمام: فوراً، أو بطلب ينتظر مشرفاً إن اختارت المجموعة ذلك أو كان اللاعب قد أُزيل منها
 CREATE OR REPLACE FUNCTION public.group_link_use(p_player integer, p_hash text, p_join boolean, p_limits jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -399,6 +405,8 @@ declare
   v_now     timestamptz;
   v_members bigint;
   v_shown   jsonb;
+  v_direct  boolean;
+  v_result  text;
 begin
   if p_player is null or p_hash is null or p_join is null then return jsonb_build_object('status', 'invalid'); end if;
   perform pg_advisory_xact_lock(43, p_player);
@@ -430,13 +438,24 @@ begin
     return jsonb_build_object('status', 'bad_link');
   end if;
 
+  v_direct := coalesce(g.settings ->> 'join', 'direct') = 'direct'
+    and not exists (select 1 from public.group_members m where m.group_id = g.id and m.player_id = p_player and m.status = 'removed');
   select count(*) into v_members from public.group_members m where m.group_id = g.id and m.status = 'active';
   v_shown := jsonb_build_object('name', g.name, 'description', g.description, 'icon', g.icon, 'color', g.color, 'members', v_members);
-  if exists (select 1 from public.group_join_requests r where r.group_id = g.id and r.player_id = p_player and r.status = 'pending' and r.expires_at > v_now) then
+  if not v_direct and exists (select 1 from public.group_join_requests r where r.group_id = g.id and r.player_id = p_player and r.status = 'pending' and r.expires_at > v_now) then
     return jsonb_build_object('status', 'requested', 'group', v_shown);
   end if;
   if v_members >= public.group_limit(p_limits, 'maxMembers') then return jsonb_build_object('status', 'full'); end if;
-  if not p_join then return jsonb_build_object('status', 'ok', 'group', v_shown); end if;
+  if not p_join then return jsonb_build_object('status', 'ok', 'group', v_shown, 'direct', v_direct); end if;
+
+  if v_direct then
+    v_result := public.group_add_member(g.id, p_player, null, 'link', p_limits);
+    if v_result = 'joined' then
+      -- طلب قديم من أيام الموافقة
+      update public.group_join_requests r set status = 'accepted', answered_at = v_now where r.group_id = g.id and r.player_id = p_player and r.status = 'pending';
+    end if;
+    return jsonb_build_object('status', v_result, 'group_id', g.id);
+  end if;
 
   if public.group_count(p_player, false) >= public.group_limit(p_limits, 'maxJoined') then return jsonb_build_object('status', 'too_many_groups'); end if;
   if (select count(*) from public.group_join_requests r where r.player_id = p_player and r.status = 'pending' and r.expires_at > v_now)
