@@ -89,7 +89,8 @@ export interface ChatThreadState {
 }
 /** What is open over the conversation. */
 /** Over the open conversation, or in place of the list (`new`, `add`, `requests`). */
-export type ChatPanel = 'profile' | 'search' | 'new' | 'add' | 'requests' | null;
+/** The last four are of the groups (groupStore.ts): nothing opens them while the groups are hidden. */
+export type ChatPanel = 'profile' | 'search' | 'new' | 'add' | 'requests' | 'new-group' | 'group-info' | 'group-invite' | 'settings' | null;
 /** The colours of a conversation. Only for the player who chose them, on this device. */
 export type ChatTheme = 'mint' | 'sand';
 
@@ -161,9 +162,9 @@ export function messageStatus(seq: number, deliveredSeq: number, readSeq: number
  * (a message deleted on another device goes away). Older loaded messages stay, unless there may be a
  * gap between them and the page: then the page starts again.
  */
-export function mergeNewestPage(
-  loaded: ChatMessage[], hadMore: boolean, page: ChatMessage[], pageHasMore: boolean
-): { messages: ChatMessage[]; hasMore: boolean } {
+export function mergeNewestPage<T extends { seq: number }>(
+  loaded: T[], hadMore: boolean, page: T[], pageHasMore: boolean
+): { messages: T[]; hasMore: boolean } {
   const newest = loaded.at(-1)?.seq ?? 0;
   if (!pageHasMore || page.length === 0 || newest < page[0].seq) return { messages: page, hasMore: pageHasMore };
   const older = loaded.filter((m) => m.seq < page[0].seq);
@@ -206,7 +207,10 @@ export interface ChatDeps {
   isOnline: () => boolean;
 }
 
-const browser: ChatDeps = {
+/** What travels with the list of the chats (groupStore.ts): more to ask in the same request, and who hears the answer. */
+export interface ListRider { ask: () => Record<string, string>; heard: (body: any) => void }
+
+export const browser: ChatDeps = {
   fetch: (url, init) => window.fetch(url, init),
   storage: () => { try { return window.localStorage; } catch { return null; } },
   hasToken: () => hasPlayerToken(),
@@ -223,6 +227,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   /** Grows with every change made here: an answer asked for before the change is out of date. */
   let epoch = 0;
   let listing: Promise<boolean> | null = null;
+  let rider: ListRider | null = null;
   const refreshing = new Map<number, Promise<void>>();
   const pumping = new Map<number, Promise<void>>();
   const olderWork = new Map<number, Promise<void>>();
@@ -336,7 +341,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   /** True when the server answered with the list. */
   function refreshList(): Promise<boolean> {
     listing ??= (async () => {
-      const answer = await fresh(() => ask('chat-list', {}, 'GET'));
+      const answer = await fresh(() => ask('chat-list', rider?.ask() ?? {}, 'GET'));
       if (!answer) return false;
       if (!answer.ok) {
         if (state.visible) set(state.listStatus === 'ready' ? {} : { listStatus: 'error', listError: answer.error });
@@ -355,6 +360,7 @@ export function createChatStore(deps: ChatDeps = browser) {
         extras: state.extras || answer.body.extras === true,
         conversations: inOrder(conversations.map((c) => ((reported.get(c.conversationId) ?? 0) >= c.lastMessage.seq ? { ...c, unread: 0 } : c))),
       });
+      rider?.heard(answer.body);
       const friend = wanted && conversations.find((c) => c.player.id === wanted);
       wanted = null;
       if (friend) openThread(friend.player);
@@ -807,6 +813,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   return {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
+    ride: (r: ListRider | null) => { rider = r; },
     allow, start, poll, changed, setLive, setOnline, openList, openScreen, openThread, openMessage, targetReached, openFromLink, openPanel, closeThread, close,
     send, sendAyah, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, searchAll, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
   };
