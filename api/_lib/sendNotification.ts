@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { handleCors } from '../_lib/cors.js';
 import { broadcastNotification, resolveFullUrl } from '../_lib/broadcastNotification.js';
 import { supabaseAdmin } from '../_lib/supabaseAdmin.js';
+import { signalNotifications } from './notificationSignal.js';
 import { authenticateAdminRequest } from './adminAuth.js';
 import { NOT_ALLOWED, can } from './adminPermissions.js';
 import { logAdminActivity, formatActorPhrase } from './adminActivity.js';
@@ -140,18 +141,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.error('[sendNotification] Exception saving notification in Supabase:', dbEx?.message || dbEx);
     }
 
-    // Realtime broadcast via Supabase channel if record was created
-    if (savedNotification) {
-      try {
-        await supabaseAdmin.channel('public:notifications').send({
-          type: 'broadcast',
-          event: 'NOTIFICATION_UPDATED',
-          payload: savedNotification
-        });
-      } catch (bcErr) {
-        console.warn('[sendNotification] Realtime broadcast warning:', bcErr);
-      }
-    }
+    if (savedNotification) await signalNotifications(targetReceiverIds.length > 0 ? targetReceiverIds : null);
 
     // 5. Broadcast FCM Push Notifications
     const result = await broadcastNotification({

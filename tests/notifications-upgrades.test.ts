@@ -302,7 +302,7 @@ describe('1. per-player read state on shared broadcast notifications', () => {
     // GET for Player 1 shows is_read: true
     const get1 = mockRes();
     await notificationsHandler(
-      { method: 'GET', query: { receiverId: '1', includeGlobal: '1' }, headers: {} } as any,
+      { method: 'GET', query: { receiverId: '1', includeGlobal: '1' }, headers: { authorization: `Bearer ${t1}` } } as any,
       get1
     );
     assert.equal(get1.body.notifications[0].is_read, true);
@@ -310,7 +310,7 @@ describe('1. per-player read state on shared broadcast notifications', () => {
     // GET for Player 2 STILL shows is_read: false
     const get2 = mockRes();
     await notificationsHandler(
-      { method: 'GET', query: { receiverId: '2', includeGlobal: '1' }, headers: {} } as any,
+      { method: 'GET', query: { receiverId: '2', includeGlobal: '1' }, headers: { authorization: `Bearer ${await loginPlayer(2)}` } } as any,
       get2
     );
     assert.equal(get2.body.notifications[0].is_read, false);
@@ -338,10 +338,11 @@ describe('1. per-player read state on shared broadcast notifications', () => {
     assert.equal(spoofed.statusCode, 403);
   });
 
-  test('NotificationBell reads from API first and never mutates shared broadcast rows directly', () => {
+  test('NotificationBell marks as read through the API only', () => {
     const bell = read('src/components/NotificationBell.tsx');
-    assert.match(bell, /const isPersonalRow = Boolean\(targetItem\?\.receiver_id \|\| targetItem\?\.user_id\)/);
-    assert.match(bell, /if \(isPersonalRow\)/);
+    assert.match(bell, /\/api\/notifications\?action=mark-read/);
+    assert.match(bell, /\/api\/notifications\?action=mark-all-read/);
+    assert.doesNotMatch(bell, /from\('notifications'\)/);
   });
 });
 

@@ -389,39 +389,7 @@ export class FriendsRealtimeService {
     const channelName = `player-invites:${clean}`;
     const channel = supabase.channel(channelName);
 
-    // Requirement 3: Insert single notification row strictly with receiver_id containing ONLY recipient's ID
-    const recipientId = String(payload.invitedUserId || clean.replace(/^user_/, '')).trim();
-    if (recipientId) {
-      const isUuid = typeof recipientId === 'string' &&
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(recipientId);
-
-      const notificationRow: any = {
-        receiver_id: recipientId,
-        title: `دعوة تحدي من ${payload.hostName || 'صديق'}`,
-        body: `أرسل لك دعوة للانضمام إلى: ${payload.roomName || 'غرفة التحدي'}`,
-        is_read: false
-      };
-      if (isUuid) {
-        notificationRow.user_id = recipientId;
-      }
-
-      Promise.resolve(
-        supabase.from('notifications').insert(notificationRow)
-      ).catch((err) => {
-        // Safe fallback if receiver_id column is not yet present on table
-        if (err?.message?.includes('receiver_id') && isUuid) {
-          Promise.resolve(
-            supabase.from('notifications').insert({
-              user_id: recipientId,
-              title: notificationRow.title,
-              body: notificationRow.body,
-              is_read: false
-            })
-          ).catch(() => {});
-        }
-      });
-    }
-
+    // The row in the friend's bell is written by the server (/api/1v1 send-invite, notify).
     return new Promise<boolean>((resolve) => {
       channel.subscribe((status) => {
         if (status === 'SUBSCRIBED') {

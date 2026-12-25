@@ -1,11 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { broadcastNotification } from '../_lib/broadcastNotification.js';
-
-// القالب الثابت ليوم الجمعة المبارك
-const FRIDAY_TEMPLATE = {
-  title: 'يوم الجمعة المبارك',
-  body: 'لا تنسَ قراءة سورة الكهف، والإكثار من الصلاة على النبي ﷺ، والدعاء في ساعة الاستجابة.'
-};
+import { FRIDAY_TEMPLATE } from './dailyReminders.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // 1. Allow GET (used by Vercel Cron) and POST (for testing / manual invocations)

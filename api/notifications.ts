@@ -28,9 +28,12 @@ import {
 } from './_lib/playerDeviceTokens.js';
 import { purgeOldChat } from './_lib/chatSafety.js';
 import { purgeOldSupport } from './_lib/support.js';
+import { purgeExpiredReminders } from './_lib/reminderCleanup.js';
+import { isExpiredReminder } from './_lib/dailyReminders.js';
 import { purgeTokenWarnings } from './_lib/playerTokenWarnings.js';
 import { requirePlayer } from './_lib/playerSession.js';
 import { identifierMatchesPlayer, isEmptyClaim } from './_lib/playerAuth.js';
+import { signalNotifications } from './_lib/notificationSignal.js';
 const supabase = supabaseAdmin;
 
 // ---------------------------------------------------------------------------
@@ -121,6 +124,12 @@ async function guardNotification(req: VercelRequest, res: VercelResponse, id: st
   return checkNotificationOwner(String(id), player, res, allowBroadcast);
 }
 
+/** Tells the bell of whoever these rows were for. */
+async function signalReceivers(rows: any): Promise<void> {
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (row) await signalNotifications(isEmptyClaim(row.receiver_id) ? null : [row.receiver_id]);
+}
+
 const isValidUuid = (val: any): boolean => {
   if (!val || typeof val !== 'string') return false;
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim());
@@ -165,15 +174,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (cronSecret && !secretOk && !(await isAdminRequest(req))) {
         return res.status(401).json({ success: false, message: 'غير مصرح: مفتاح CRON_SECRET غير صحيح أو مفقود' });
       }
-      // Beside the rest: a failure of either does not stop the other (these two never throw)
+      // Beside the rest: a failure of one does not stop the others (these three never throw)
       const oldChat = purgeOldChat(supabaseAdmin);
       const oldSupport = purgeOldSupport(supabaseAdmin);
+      const oldReminders = purgeExpiredReminders(supabaseAdmin);
       try {
         const result = await purgeExpiredPendingDeletions(supabaseAdmin);
         await purgeTokenWarnings(supabaseAdmin);
-        return res.status(200).json({ success: true, ...result, chat: await oldChat, support: await oldSupport });
+        return res.status(200).json({ success: true, ...result, chat: await oldChat, support: await oldSupport, reminders: await oldReminders });
       } finally {
-        await Promise.all([oldChat, oldSupport]);
+        await Promise.all([oldChat, oldSupport, oldReminders]);
       }
     }
 
@@ -399,55 +409,44 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (req.method === 'GET') {
       try {
-        const limit = Math.min(50, Math.max(1, parseInt((req.query.limit as string) || '20', 10)));
-        const receiverId = (req.query.receiverId as string) || (req.query.receiver_id as string) || (req.query.userId as string);
-        const includeGlobal = req.query.includeGlobal === '1' || req.query.includeGlobal === 'true';
-        const cleanReceiver = receiverId ? String(receiverId).trim() : '';
+        // Whose notifications: the token says, and an id sent by the app can only agree with it.
+        const player = await requireTokenPlayer(req, res);
+        if (!player) return;
+        const claims = [req.query.receiverId, req.query.receiver_id, req.query.userId].flat();
+        if (claims.some((claim) => !isEmptyClaim(claim) && !identifierMatchesPlayer(claim, player))) {
+          return res.status(403).json({ code: 'FORBIDDEN' });
+        }
+        res.setHeader('Cache-Control', 'private, no-store');
 
-        let query = supabase
+        const limit = Math.min(50, Math.max(1, parseInt((req.query.limit as string) || '20', 10) || 20));
+        const includeGlobal = req.query.includeGlobal === '1' || req.query.includeGlobal === 'true';
+        const own = Number(player.id);
+
+        const list = supabase
           .from('notifications')
           .select('*')
           .order('created_at', { ascending: false })
           .limit(limit);
-
-        if (cleanReceiver) {
-          if (includeGlobal) {
-            if (/^\d+$/.test(cleanReceiver)) {
-              query = query.or(`receiver_id.eq.${cleanReceiver},receiver_id.is.null`);
-            } else {
-              query = query.is('receiver_id', null);
-            }
-          } else {
-            query = query.eq('receiver_id', cleanReceiver);
-          }
-        }
-
-        let { data, error } = await query;
-
-        if (error && includeGlobal && cleanReceiver && error.code === '22P02') {
-          const fallback = await supabase
-            .from('notifications')
-            .select('*')
-            .is('receiver_id', null)
-            .order('created_at', { ascending: false })
-            .limit(limit);
-          data = fallback.data;
-          error = fallback.error;
-        }
+        const { data, error } = await (includeGlobal
+          ? list.or(`receiver_id.eq.${own},receiver_id.is.null`)
+          : list.eq('receiver_id', String(own)));
 
         if (error) {
-          console.warn('[Notifications] Supabase fetch warning:', error.message);
+          console.error(`[Notifications] list failed (code ${String(error.code || 'err')})`);
+          return res.status(500).json({ error: 'فشل جلب قائمة الإشعارات' });
         }
 
-        let notificationsList: any[] = Array.isArray(data) ? data : [];
-        const numericReceiverId = cleanReceiver && /^\d+$/.test(cleanReceiver) ? Number(cleanReceiver) : null;
-        if (numericReceiverId && notificationsList.length > 0) {
+        // A reminder is over with its day in Makkah (also for an installed app from before this rule)
+        let notificationsList: any[] = (Array.isArray(data) ? data : []).filter((n: any) =>
+          // A row without a receiver but with an owner is not for everybody
+          (!isEmptyClaim(n?.receiver_id) || isEmptyClaim(n?.user_id)) && !isExpiredReminder(n));
+        if (notificationsList.length > 0) {
           const broadcastIds = notificationsList
             .filter((n) => isEmptyClaim(n?.receiver_id) && isEmptyClaim(n?.user_id) && n?.id)
             .map((n) => String(n.id));
           if (broadcastIds.length > 0) {
             try {
-              const readSet = await getBroadcastReadSetForPlayer(numericReceiverId, broadcastIds, supabase);
+              const readSet = await getBroadcastReadSetForPlayer(own, broadcastIds, supabase);
               if (readSet.size > 0) {
                 notificationsList = notificationsList.map((n) =>
                   readSet.has(String(n.id)) ? { ...n, is_read: true } : n
@@ -476,10 +475,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!(await guardNotification(req, res, id, false))) return;
 
       try {
-        const { error: sbErr } = await supabase.from('notifications').delete().eq('id', id);
-        if (sbErr) {
-          console.warn('[Notifications] Supabase delete warning:', sbErr.message);
-        }
+        const { data: gone, error: sbErr } = await supabase.from('notifications').delete().eq('id', id).select('receiver_id');
+        if (sbErr) throw sbErr;
+        await signalReceivers(gone);
 
         return res.status(200).json({ success: true, message: 'Notification deleted successfully' });
       } catch (err: any) {
@@ -509,19 +507,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const nowIso = new Date().toISOString();
 
       try {
-        const { error: sbErr } = await supabase
-          .from('notifications')
-          .update({
-            title: cleanTitle,
-            body: cleanBody,
-            target_url: cleanTargetUrl,
-            updated_at: nowIso
-          })
-          .eq('id', notificationId);
-
-        if (sbErr) {
-          console.warn('[Notifications] Supabase update warning:', sbErr.message);
+        const save = (values: Record<string, unknown>) =>
+          supabase.from('notifications').update(values).eq('id', notificationId).select('receiver_id');
+        let { data: saved, error: sbErr } = await save({ title: cleanTitle, body: cleanBody, target_url: cleanTargetUrl, updated_at: nowIso });
+        // A database without those columns keeps the title and the text.
+        if (sbErr && ['42703', 'PGRST204'].includes(String(sbErr.code))) {
+          ({ data: saved, error: sbErr } = await save({ title: cleanTitle, body: cleanBody }));
         }
+        if (sbErr) throw sbErr;
+        await signalReceivers(saved);
 
         return res.status(200).json({
           success: true,

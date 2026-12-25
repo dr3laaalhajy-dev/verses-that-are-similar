@@ -659,7 +659,8 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
             action: 'send-invite',
             senderId: String(senderId),
             receiverId: String(receiverId),
-            roomId: room.id  // allows backend to pardon kicked player if host re-invites
+            roomId: room.id,  // allows backend to pardon kicked player if host re-invites
+            notify: true
           })
         });
 

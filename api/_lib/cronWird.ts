@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getFirebaseMessaging } from '../_lib/firebaseAdmin.js';
 import { supabaseAdmin } from '../_lib/supabaseAdmin.js';
+import { WIRD_TITLE, wirdBody } from './dailyReminders.js';
 const supabase = supabaseAdmin;
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -80,8 +81,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const pagesCount = Math.max(1, user.pages_per_day || 4);
       const targetUrl = `/mushaf?page=${startPage}`;
 
-      const notificationTitle = 'حان وقت وردك القرآني اليومي';
-      const notificationBody = `وردك اليوم يبدأ من الصفحة ${startPage} (${pagesCount} صفحات). انقر لفتح المصحف مباشرة والبدء في القراءة.`;
+      const notificationTitle = WIRD_TITLE;
+      const notificationBody = wirdBody(startPage, pagesCount);
 
       // Find user device tokens exclusively from Supabase
       const userTokens: string[] = [];
