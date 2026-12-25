@@ -51,6 +51,8 @@ class FakeDb {
   rows(t: string) { return (this.tables[t] ||= []); }
 }
 
+/** A column, or a path inside one: "playersProgress->>__v". */
+const at = (r: any, c: string) => c.split(/->>?/).reduce((v: any, k) => v?.[k], r);
 class Query {
   private filters: ((r: Row) => boolean)[] = [];
   private op: 'select' | 'update' | 'insert' | 'delete' | 'upsert' = 'select';
@@ -58,9 +60,9 @@ class Query {
   private max = Infinity;
   constructor(private db: FakeDb, private table: string) {}
   select(_c?: string) { return this; }
-  eq(c: string, v: any) { this.filters.push((r) => String(r[c]) === String(v)); return this; }
+  eq(c: string, v: any) { this.filters.push((r) => String(at(r, c)) === String(v)); return this; }
   neq(c: string, v: any) { this.filters.push((r) => String(r[c]) !== String(v)); return this; }
-  is(c: string, v: any) { this.filters.push((r) => (r[c] ?? null) === v); return this; }
+  is(c: string, v: any) { this.filters.push((r) => (at(r, c) ?? null) === v); return this; }
   gt(c: string, v: any) { this.filters.push((r) => String(r[c]) > String(v)); return this; }
   gte(c: string, v: any) { this.filters.push((r) => String(r[c]) >= String(v)); return this; }
   lt(c: string, v: any) { this.filters.push((r) => String(r[c]) < String(v)); return this; }
