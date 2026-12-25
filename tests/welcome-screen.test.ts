@@ -211,7 +211,7 @@ describe('auth-polish', () => {
     const policy = read('src/components/PrivacyPolicy.tsx');
     const terms = read('src/components/TermsOfUse.tsx');
     assert.equal((policy.match(/<PolicySection /g) || []).length, 12);
-    assert.equal((terms.match(/<PolicySection /g) || []).length, 8);
+    assert.equal((terms.match(/<PolicySection /g) || []).length, 11);
     for (const src of [policy, terms]) {
       assert.equal((src.match(/defaultOpen/g) || []).length, 1);
       assert.match(src, /<PolicySection num="١" title="[^"]+" defaultOpen>/);

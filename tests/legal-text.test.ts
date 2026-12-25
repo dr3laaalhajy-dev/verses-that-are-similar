@@ -37,7 +37,7 @@ describe('legal-text: privacy corrections', () => {
     'لإرسال الإشعارات (FCM) وإحصائيات استخدام مجمّعة لتحسين التطبيق (Analytics).',
     'اسمك ونقاطك وكؤوسك تظهر للاعبين الآخرين في لوحة المتصدرين والغرف.',
     'نطبّق اتصالاً مشفّراً لضمان سرية البيانات',
-    'ولجميع الفئات العمرية، وهو خالٍ من الإعلانات. لا توجد فيه دردشة عامة: المراسلة نصية وخاصة، بين الأصدقاء فقط وبين اللاعب والإدارة. وفي مراسلة الأصدقاء فلتر آلي ينبّه مرسل الكلمة المسيئة ويسجّل ذلك للإدارة، لكنه لا يمنع الرسالة وقد لا يلتقط كل كلمة. ويمكن الإبلاغ عن أي رسالة من صديق، أو إيقاف المراسلة معه، أو حظره. أما الغرف الجماعية فتظهر فيها للاعبين الآخرين الأسماء والإجابات وعبارات تفاعل جاهزة. لذلك نوصي الأهل بالإشراف على استخدام أبنائهم.',
+    'ولجميع الفئات العمرية، وهو خالٍ من الإعلانات. لا توجد فيه دردشة عامة ولا قائمة عامة للمجموعات: المراسلة نصية، بين الأصدقاء، وداخل المجموعات، وبين اللاعب والإدارة. وقد تضم المجموعة لاعبين ليسوا أصدقاء، فيقرأ كل منهم ما يكتبه الآخر. والاختيار الأول لكل لاعب أن يُطلب إذنه قبل إضافته إلى مجموعة، ويمكن تغييره إلى "لا أحد" من إعدادات الشات. وفي مراسلة الأصدقاء والمجموعات فلتر آلي ينبّه مرسل الكلمة المسيئة ويسجّل ذلك للإدارة، لكنه لا يمنع الرسالة وقد لا يلتقط كل كلمة. ويمكن الإبلاغ عن أي رسالة من صديق أو عضو في مجموعة، أو إيقاف المراسلة مع الصديق، أو حظر اللاعب، أو مغادرة المجموعة. ولا يسأل التطبيق عن عمر اللاعب، ولا توجد فيه أداة خاصة بالأهل لإيقاف المراسلة أو المجموعات. أما الغرف الجماعية فتظهر فيها للاعبين الآخرين الأسماء والإجابات وعبارات تفاعل جاهزة. لذلك نوصي الأهل بالإشراف على استخدام أبنائهم.',
   ];
   for (const [where, src] of both('privacy')) {
     test(`${where}: old claims gone, corrected wording in place`, () => {
@@ -65,7 +65,7 @@ describe('legal-text: privacy additions', () => {
     '/delete-account</a>). نحتفظ ببياناتك ما دام حسابك قائماً.',
     'يحق لك طلب الاطلاع على بياناتك أو تصحيحها أو حذفها، عبر الإعدادات أو بالتواصل معنا.',
     'قد نحدّث هذه السياسة، وسنبلغك بأي تغيير جوهري داخل التطبيق.',
-    'آخر تحديث: 24 ديسمبر 2026',
+    'آخر تحديث: 25 ديسمبر 2026',
   ];
   for (const [where, src] of both('privacy')) {
     test(`${where}: new items, rights, changes, last update`, () => {
@@ -81,9 +81,9 @@ describe('legal-text: friend chats and support', () => {
   const plain = (src: string) => src.replace(/<strong className=\{S\}>/g, '<strong>');
   /** The paragraphs of these titles, as they are written. */
   const items = (src: string) => [...plain(src).matchAll(/<strong>([^<]+):<\/strong> ([^<]+?)\s*<\/(?:p|li)>/g)].map((m) => `${m[1]}: ${m[2]}`)
-    .filter((t) => /^(المحادثات بين|من يرى|الإبلاغ عن|فلتر|محادثات الدعم|مدة حفظ|حذف الرسائل)/.test(t));
-  test('nine paragraphs, the same in the window and the page', () => {
-    assert.equal(items(SOURCES.privacy.window).length, 9);
+    .filter((t) => /^(المحادثات بين|من ي|الإبلاغ|فلتر|محادثات الدعم|مدة حفظ|حذف الرسائل|المجموعات|رسائل المجموعات|رابط|القائد|الاستطلاعات|بطاقات|ما تراه|إشعارات المجموعات|الحظر في)/.test(t));
+  test('27 paragraphs (nine of friends and support, 18 of the groups), the same in the window and the page', () => {
+    assert.equal(items(SOURCES.privacy.window).length, 27);
     assert.deepEqual(items(SOURCES.privacy.page), items(SOURCES.privacy.window));
   });
   test('the times are those of the code; never called end-to-end', async () => {
@@ -98,6 +98,32 @@ describe('legal-text: friend chats and support', () => {
       assert.ok(src.includes('وليس مشفّراً من طرف إلى طرف'));
     }
     assert.equal(code('api/_lib/support.ts', /SUPPORT_KEEP_DAYS = (\d+)/), 365);
+  });
+  test('groups: every number is that of the code and of the SQL that ran', () => {
+    const sql = (file: string, from: string, re: RegExp) => { const s = read(`supabase/hotfix/${file}`); return Number(re.exec(s.slice(s.indexOf(from)))![1]); };
+    const lib = (file: string, re: RegExp) => Number(re.exec(read(`api/_lib/${file}`))![1]);
+    const days = sql('43-groups-core.sql', 'FUNCTION public.group_purge_old', /interval '(\d+) days'/);
+    const erased = sql('43-groups-core.sql', 'FUNCTION public.group_purge_deleted', /interval '(\d+) hours'/);
+    const window = sql('47-groups-safety.sql', 'me.ended_at', /interval '(\d+) hours'/);
+    const copies = sql('47-groups-safety.sql', 'delete from public.group_report_messages', /interval '(\d+) months'/);
+    const reports = sql('47-groups-safety.sql', 'delete from public.group_reports r', /interval '(\d+) months'/);
+    const warnings = sql('47-groups-safety.sql', 'delete from public.group_word_warnings', /interval '(\d+) months'/);
+    const around = sql('47-groups-safety.sql', 'order by x.seq desc', /limit (\d+)/);
+    const kept = lib('groupSafety.ts', /GROUP_DELETED_TEXT_HOURS = (\d+)/);
+    const ended = lib('groupSafety.ts', /GROUP_INVITE_KEEP_DAYS = (\d+)/);
+    const log = lib('groupSafety.ts', /GROUP_EVENT_KEEP_DAYS = (\d+)/);
+    const actions = lib('groupAdmin.ts', /EVENTS_MAX = (\d+)/);
+    assert.deepEqual([around, reports, lib('dailyReminders.ts', /REMINDER_LIFE_MS = (\d+) \* 3600_000/)], [3, 12, 48]);
+    assert.match(read('supabase/hotfix/46-groups-messages.sql'), /v_mine <> 'leader' and m\.created_at < clock_timestamp\(\) - interval '1 hour'/);
+    assert.match(read('supabase/hotfix/49-groups-polls-cards.sql'), /delete from public\.room_cards c where c\.expires_at < now\(\) - interval '1 day'/);
+    for (const [, src] of both('privacy')) {
+      for (const t of [
+        `لا تظهر الرسالة أو الاستطلاع بعد ${days} يوماً`, `مع رسائلها في التنظيف اليومي بعد ${erased} ساعة`, `وحتى ${window} ساعة بعد مغادرتك أو إزالتك أو حذف المجموعة`,
+        `تُحذف نسخ الرسائل بعد ${copies} أشهر من مراجعة البلاغ، ويُحذف البلاغ نفسه بعد سنة من مراجعته`, `سجلات فلتر الكلمات في المجموعات بعد ${warnings} أشهر`,
+        'حتى ثلاث رسائل قبلها وثلاث بعدها', `مشفّراً ومخفياً ${kept} ساعة`, `والروابط بعد ${ended} يوماً من انتهائها`, `من غادرها أو أُزيل منها، بعد ${log} يوماً`,
+        `مباشرة خلال ${log} يوماً`, `وآخر ${actions} فعلاً`, 'وبطاقات التحدي بعد يومين', 'والبلاغ الذي لم يُراجع بعد لا يُحذف',
+      ]) assert.ok(src.includes(t), t);
+    }
   });
 });
 
@@ -157,10 +183,25 @@ describe('legal-text: terms', () => {
       assert.ok(src.includes('عن أي فقدان مؤقت أو دائم للبيانات في الحدود التي يسمح بها القانون.'));
       assert.ok(src.includes(IP));
       assert.ok(src.includes('تُتاح هذه المحتويات مجاناً كوقف رقمي لنفع أمة الإسلام، ويُمنع نسخها أو إعادة استخدامها لأغراض تجارية.'));
-      assert.ok(src.includes('آخر تحديث: 12 ديسمبر 2026'));
+      assert.ok(src.includes('آخر تحديث: 25 ديسمبر 2026'));
       assert.ok(src.includes('يمكنك الإبلاغ عن أي لاعب أو حظره من ملفه الشخصي. تراجع الإدارة البلاغات، ويحق لها اتخاذ الإجراء المناسب على الحسابات المخالفة، من تعديل الاسم إلى حظر الحساب.'));
     });
   }
+});
+
+describe('legal-text: the groups in the other texts', () => {
+  test('the prohibited content is the same list in the window and the page', () => {
+    const list = (src: string, from: string) => { const s = src.slice(src.indexOf(from)); return [...s.slice(0, s.indexOf('</ul>')).matchAll(/<li>([^<]+)<\/li>/g)].map((m) => m[1]); };
+    const [win, pg] = [list(SOURCES.terms.window, 'title="المحتوى المحظور"'), list(SOURCES.terms.page, '٦. المحتوى المحظور')];
+    assert.equal(win.length, 7);
+    assert.deepEqual(pg, win);
+  });
+  test('the English tab has the 18 paragraphs of the groups', () => {
+    const en = page.slice(page.indexOf('<div id="tab-en-policy"'));
+    for (const t of ['Groups', 'Group Messages', 'Who Can Add You to a Group', 'Group Invitation Link', 'Who Sees Groups and Their Messages', 'The Leader and Admins of a Group', 'Polls in Groups', 'Challenge Cards',
+      'Reporting in Groups', 'What the Admins of Mateen See of Groups', 'Word Filter in Groups', 'Group Notifications', 'Blocking in Chats and Groups', 'Groups When an Account Is Deleted',
+      'How Long Group Messages Are Kept', 'Deleting Messages in Groups', 'How Long Group Reports Are Kept', 'How Long Other Group Data Is Kept']) assert.equal(en.split(`<li><strong>${t}:</strong>`).length, 2, t);
+  });
 });
 
 describe('legal-text: numbering', () => {
@@ -168,7 +209,7 @@ describe('legal-text: numbering', () => {
     'ما لا نطلبه ولا نصل إليه مطلقاً', 'كيف نستخدم المعلومات؟', 'مشاركة البيانات والإعلانات', 'حذف الحساب والبيانات',
     'أمان وحماية البيانات', 'خصوصية الأطفال وسياسة العائلة', 'حقوقك', 'تغييرات السياسة', 'التواصل مع المطور'];
   const TERMS = ['قدسية المحتوى', 'الحسابات والأسماء اللائقة', 'اللعب النزيه وقواعد التنافس (Fair Play)',
-    'السلوك داخل الغرف', 'حقوق الملكية الفكرية', 'إخلاء المسؤولية وتوافر الخدمة', 'إنهاء الحساب', 'تحديث الشروط'];
+    'السلوك داخل الغرف', 'المراسلة والمجموعات', 'المحتوى المحظور', 'الإبلاغ والحظر والإيقاف', 'حقوق الملكية الفكرية', 'إخلاء المسؤولية وتوافر الخدمة', 'إنهاء الحساب', 'تحديث الشروط'];
   const check = (kind: 'privacy' | 'terms', titles: string[]) => {
     const [, win] = both(kind)[0];
     const [, pg] = both(kind)[1];
@@ -179,7 +220,7 @@ describe('legal-text: numbering', () => {
     assert.deepEqual(pgList, want);
   };
   test('privacy: 12 sections, numbered in order, same in window and page', () => check('privacy', PRIVACY));
-  test('terms: 8 sections, numbered in order, same in window and page', () => check('terms', TERMS));
+  test('terms: 11 sections, numbered in order, same in window and page', () => check('terms', TERMS));
 });
 
 describe('legal-text: English tab', () => {
@@ -197,7 +238,7 @@ describe('legal-text: English tab', () => {
 
   test('same corrections and additions as the Arabic text', () => {
     for (const t of [
-      '<strong>Last Updated:</strong> December 24, 2026',
+      '<strong>Last Updated:</strong> December 25, 2026',
       'Stored in encrypted form to protect your account',
       'may process the audio through Google servers depending on your device. We do not record or store your voice, and it does not reach our servers.',
       'We do not sell or rent user data, and we do not share it with marketing parties.',
@@ -210,7 +251,7 @@ describe('legal-text: English tab', () => {
       'We keep your data as long as your account exists.',
       'We therefore recommend that parents supervise their children\'s use of the app.',
       'If the recipient has stopped messaging with you, your messages are saved but do not reach them, and they are deleted with the other messages after 60 days.',
-      'It has no public chat: messaging is text only and private, between friends only and between the player and the admins.',
+      'It has no public chat and no public list of groups: messaging is text only, between friends, inside groups, and between the player and the admins.',
       'it does not stop the message and may not catch every word',
       '7. Your Rights</h3>', '8. Changes to This Policy</h3>', '9. Developer Contact</h3>',
     ]) assert.ok(en.includes(t), t);
