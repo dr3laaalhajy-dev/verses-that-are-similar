@@ -196,10 +196,14 @@ describe('legal-text: the groups in the other texts', () => {
     assert.equal(win.length, 7);
     assert.deepEqual(pg, win);
   });
-  test('a link needs an answer, in every text; nothing says it lets in at once', () => {
+  test('a link lets in at once or after approval, in every text, and who was removed needs approval for 90 days', () => {
     const guide = read('src/components/chat/GroupGuide.tsx');
-    for (const src of [SOURCES.privacy.window, SOURCES.privacy.page, SOURCES.terms.window, SOURCES.terms.page, guide]) assert.match(src, /[وي]?ينضم بعد موافقة القائد أو أحد المشرفين/);
-    for (const src of [page, SOURCES.privacy.window, SOURCES.terms.window, guide]) assert.doesNotMatch(src, /ينضم فوراً|then join at once/);
+    for (const src of [SOURCES.privacy.window, SOURCES.privacy.page, SOURCES.terms.window, SOURCES.terms.page, guide]) {
+      assert.ok(src.includes('ينضم فوراً، أو يرسل طلباً ينتظر موافقة القائد أو أحد المشرفين، بحسب ما اختارته المجموعة. ومن أُزيل من المجموعة يحتاج موافقة في كل الأحوال خلال 90 يوماً من إزالته.'));
+    }
+    assert.match(page, /join at once, or send a request[^<]*for 90 days after the removal/);
+    // Who left or was removed is forgotten after 90 days, so nothing here is for always
+    for (const f of ['GroupLinks', 'ChatSettings']) assert.doesNotMatch(read(`src/components/chat/${f}.tsx`), /دائماً/);
   });
   test('the English tab has the 18 paragraphs of the groups', () => {
     const en = page.slice(page.indexOf('<div id="tab-en-policy"'));

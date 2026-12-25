@@ -76,7 +76,7 @@ export const GroupLinkScreen: React.FC<{ info: GroupInfo }> = ({ info }) => {
       {error ? <EmptyChat title="تعذر تحميل الرابط" hint={error}><RetryButton onClick={reload} /></EmptyChat> : link === undefined ? <PanelWait label="جاري تحميل الرابط" /> : (
         <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           <div className="max-w-lg mx-auto space-y-5">
-            <p className="text-xs leading-relaxed text-[#57534e] dark:text-regalGold-200">من يفتح الرابط يرى اسم المجموعة وشكلها ووصفها وعدد أعضائها، ثم ينضم. من أزلته سابقاً يحتاج موافقة دائماً.</p>
+            <p className="text-xs leading-relaxed text-[#57534e] dark:text-regalGold-200">من يفتح الرابط يرى اسم المجموعة وشكلها ووصفها وعدد أعضائها، ثم ينضم. من أزلته يحتاج موافقة في كل الأحوال خلال 90 يوماً من إزالته.</p>
             {info.settings && <JoinMode value={info.settings.join} busy={mode} onPick={(join) => void setJoin(join)} />}
             {link && <LinkCard link={link} url={urlOf(link.token)} busy={busy} onCopy={() => void copy(link.token)} onStop={() => void stop()} />}
             <div role="radiogroup" aria-label="مدة الرابط الجديد">
