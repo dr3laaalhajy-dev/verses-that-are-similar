@@ -9,10 +9,18 @@ export function swipePageTurn(dx: number, dy: number, threshold: number): 'next'
   return dx > 0 ? 'next' : 'prev';
 }
 
+const ease = (x: number) => {
+  const t = Math.max(0, Math.min(1, x));
+  return t * t * (3 - 2 * t);
+};
+
 /**
- * Horizontal travel of the page-turn animation: the page moves the way the finger moved
- * (next = to the right, previous = to the left). Used by the flip variants.
+ * The turning leaf: the angle of each strip, from the spine (right edge) to the free left edge.
+ * 0 = lying on the page, 180 = turned over to the right. The free edge goes first and the spine
+ * follows, which is what bends the paper. Progress 0 -> 1 is "next", 1 -> 0 is "previous".
  */
-export function pageTurnTravel(direction: 'next' | 'prev'): 1 | -1 {
-  return direction === 'next' ? 1 : -1;
+export function leafAngles(progress: number, strips: number): number[] {
+  const edge = 180 * ease(progress / 0.72);
+  const spine = 180 * ease((progress - 0.16) / 0.84);
+  return Array.from({ length: strips }, (_, i) => spine + ((edge - spine) * i) / (strips - 1));
 }

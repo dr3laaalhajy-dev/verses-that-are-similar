@@ -4,15 +4,12 @@ import {
   BookOpen,
   Layers,
   Volume2,
-  VolumeX,
   Copy,
   Check,
   Play,
   Pause,
-  ExternalLink,
-  ChevronRight,
+  ChevronLeft,
   BookMarked,
-  Info,
 } from 'lucide-react';
 import {
   getSurahName,
@@ -23,7 +20,7 @@ import {
   RECITERS,
   SimilarAyah,
 } from '../services/AyahSelectionService';
-import { getPageNumber } from '../services/PageRepository';
+import { getPageNumber, juzStartPages } from '../services/PageRepository';
 import { stopAyahAudio } from '../lib/ayahAudio';
 import { renderQuranText } from '../utils/quranUtils';
 
@@ -34,6 +31,17 @@ interface AyahActionSheetProps {
   onOpenEncyclopedia?: (surah: number, ayah: number) => void;
   darkMode: boolean;
 }
+
+// The look of the settings screen: white cards on the app background, thin borders, soft tiles.
+const CARD = 'bg-white dark:bg-[#181D21] rounded-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800';
+const DIVIDED = 'overflow-hidden divide-y-[0.5px] divide-[#efeae0] dark:divide-zinc-800';
+const ROW =
+  'w-full px-3.5 py-3 text-right cursor-pointer hover:bg-[#faf8f2] dark:hover:bg-zinc-800/60 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#064e3b]';
+const ROUND_BUTTON =
+  'w-9 h-9 rounded-full bg-white dark:bg-zinc-800 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 text-[#57534e] dark:text-zinc-300 flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-all';
+const GROUP_NOTE = 'mt-2.5 mx-1.5 text-xs text-[#78716c] dark:text-zinc-400';
+const GREEN_TONE = 'bg-[#d1fae5] text-[#065f46] dark:bg-emerald-950/60 dark:text-emerald-300';
+const GOLD_TONE = 'bg-[#fef3c7] text-[#92400e] dark:bg-amber-950/60 dark:text-amber-300';
 
 type TabType = 'tafseer' | 'mutashabihat' | 'audio';
 
@@ -61,8 +69,9 @@ export const AyahActionSheet: React.FC<AyahActionSheetProps> = ({
   const pageNumber = getPageNumber(surah, ayah);
   const [similarAyahs, setSimilarAyahs] = useState<SimilarAyah[]>([]);
 
-  // Calculate approximate Juz (1-30) based on page number
-  const juzNumber = Math.min(30, Math.max(1, Math.ceil(pageNumber / 20)));
+  // The juz of the page, as in the bar of the Mushaf page
+  let juzNumber = 30;
+  while (juzNumber > 1 && pageNumber < juzStartPages[juzNumber]) juzNumber--;
 
   // Load similar ayahs
   useEffect(() => {
@@ -139,283 +148,196 @@ export const AyahActionSheet: React.FC<AyahActionSheetProps> = ({
     });
   };
 
+  const tabs: { id: TabType; label: string; icon: typeof BookOpen; count?: number }[] = [
+    { id: 'tafseer', label: 'التفسير الميسر', icon: BookOpen },
+    { id: 'mutashabihat', label: 'المتشابهات', icon: Layers, count: similarAyahs.length },
+    { id: 'audio', label: 'الاستماع', icon: Volume2 },
+  ];
+
   return (
     <div
       data-page-lock
+      role="dialog"
+      aria-label={`سورة ${surahName}، الآية ${ayah}`}
       onClick={(e) => e.stopPropagation()}
-      className={`fixed bottom-0 left-0 right-0 z-[999] rounded-t-3xl border-t shadow-2xl transition-all duration-300 animate-in slide-in-from-bottom max-h-[85vh] flex flex-col ${
-        darkMode
-          ? 'bg-slate-900/98 text-slate-100 border-emerald-500/30'
-          : 'bg-white/98 text-slate-800 border-emerald-200'
-      } backdrop-blur-2xl`}
+      className={`${darkMode ? 'dark ' : ''}fixed bottom-0 inset-x-0 sm:max-w-2xl sm:mx-auto z-[999] rounded-t-[20px] border-t-[0.5px] sm:border-x-[0.5px] border-[#e7e0cc] dark:border-zinc-800 bg-[#faf8f2] dark:bg-[#151518] shadow-[0_-8px_30px_rgba(0,0,0,0.12)] animate-in slide-in-from-bottom duration-300 max-h-[72dvh] flex flex-col text-right`}
       style={{ direction: 'rtl' }}
     >
-      {/* Drag handle / top bar */}
-      <div className="flex items-center justify-between px-5 pt-3.5 pb-2">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-full bg-emerald-600/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-black text-xs border border-emerald-600/20">
-            {ayah}
-          </div>
-          <div>
-            <h3 className="text-base font-black text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-              <span>{surahName}</span>
-              <span className="text-xs font-normal opacity-60">• الآية {ayah}</span>
-            </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bold">
-              الجزء {juzNumber} • الصفحة {pageNumber}
-            </p>
-          </div>
+      {/* Which ayah, copy, close */}
+      <div className="flex items-center gap-3 px-4 pt-3.5 pb-2.5">
+        <span className={`min-w-[38px] h-[38px] px-1.5 rounded-[11px] text-[15px] font-bold flex items-center justify-center shrink-0 ${GREEN_TONE}`}>
+          {ayah}
+        </span>
+        <div className="flex-1 min-w-0">
+          <h3 className="text-base font-medium text-[#1c1917] dark:text-zinc-100 truncate">سورة {surahName}</h3>
+          <p className="text-xs text-[#78716c] dark:text-zinc-400 mt-0.5">
+            الآية {ayah} · الجزء {juzNumber} · الصفحة {pageNumber}
+          </p>
         </div>
-
-        <div className="flex items-center gap-1.5">
-          {/* Quick Copy Button */}
-          <button
-            onClick={handleCopy}
-            className={`p-2 rounded-xl transition-all active:scale-95 text-xs flex items-center gap-1 font-bold ${
-              copied
-                ? 'bg-emerald-600 text-white'
-                : darkMode
-                ? 'bg-slate-800 hover:bg-slate-700 text-slate-300'
-                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-            }`}
-            title="نسخ نص الآية"
-          >
-            {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            <span className="hidden sm:inline">{copied ? 'تم النسخ' : 'نسخ'}</span>
-          </button>
-
-          {/* Close button */}
-          <button
-            onClick={onClose}
-            className={`p-2 rounded-xl transition-all active:scale-95 ${
-              darkMode
-                ? 'bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white'
-                : 'bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900'
-            }`}
-            title="إغلاق"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleCopy}
+          aria-label={copied ? 'تم نسخ الآية' : 'نسخ نص الآية'}
+          title="نسخ نص الآية"
+          className={`${ROUND_BUTTON} ${copied ? 'text-[#065f46] dark:text-emerald-400' : ''}`}
+        >
+          {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+        </button>
+        <button type="button" onClick={onClose} aria-label="إغلاق" title="إغلاق" className={ROUND_BUTTON}>
+          <X className="w-4 h-4" />
+        </button>
       </div>
 
-      {/* Selected Ayah Text Card */}
-      <div className="px-5 py-2.5">
-        <div
-          className={`p-3.5 rounded-2xl border text-center relative ${
-            darkMode
-              ? 'bg-slate-800/80 border-slate-700/60 shadow-inner'
-              : 'bg-emerald-50/60 border-emerald-100/80 shadow-inner'
-          }`}
-        >
-          <div className="font-quran text-lg sm:text-xl leading-relaxed text-slate-900 dark:text-slate-50 select-text">
+      <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain flex-1 min-h-0">
+        <div className={`${CARD} px-4 py-3 text-center`}>
+          <div className="quran-text text-lg sm:text-xl leading-[1.9] text-[#1c1917] dark:text-zinc-100 select-text">
             {renderQuranText(ayahText)}
           </div>
         </div>
-      </div>
 
-      {/* Tabs Bar */}
-      <div className="px-5 pt-1 pb-2 flex items-center gap-2 border-b border-slate-200/50 dark:border-slate-800">
-        <button
-          onClick={() => setActiveTab('tafseer')}
-          className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-black transition-all ${
-            activeTab === 'tafseer'
-              ? 'bg-emerald-600 text-white shadow-md'
-              : darkMode
-              ? 'bg-slate-800/70 text-slate-400 hover:text-slate-200'
-              : 'bg-slate-100 text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          <span>التفسير الميسر</span>
-          <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-black/20 text-emerald-200 font-bold">
-            أوفلاين
-          </span>
-        </button>
+        {/* Tabs: stay in view while the text under them scrolls */}
+        <div className="sticky top-0 z-10 py-2.5 bg-[#faf8f2] dark:bg-[#151518]">
+          <div role="tablist" className={`${CARD} p-1 flex gap-1`}>
+            {tabs.map(({ id, label, icon: Icon, count }) => {
+              const active = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(id)}
+                  className={`flex-auto min-h-10 px-1.5 rounded-xl text-[13px] font-medium flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#064e3b] ${
+                    active
+                      ? 'bg-[#064e3b] dark:bg-emerald-700 text-white'
+                      : 'text-[#57534e] dark:text-zinc-300 hover:bg-[#faf8f2] dark:hover:bg-zinc-800'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{label}</span>
+                  {!!count && (
+                    <span className={`min-w-5 h-5 px-1 rounded-full text-[11px] flex items-center justify-center ${active ? 'bg-white/20' : GOLD_TONE}`}>
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-        <button
-          onClick={() => setActiveTab('mutashabihat')}
-          className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-black transition-all ${
-            activeTab === 'mutashabihat'
-              ? 'bg-emerald-600 text-white shadow-md'
-              : darkMode
-              ? 'bg-slate-800/70 text-slate-400 hover:text-slate-200'
-              : 'bg-slate-100 text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" />
-          <span>المتشابهات</span>
-          {similarAyahs.length > 0 && (
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/30 text-amber-300 font-bold">
-              {similarAyahs.length}
-            </span>
-          )}
-        </button>
-
-        <button
-          onClick={() => setActiveTab('audio')}
-          className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-black transition-all ${
-            activeTab === 'audio'
-              ? 'bg-emerald-600 text-white shadow-md'
-              : darkMode
-              ? 'bg-slate-800/70 text-slate-400 hover:text-slate-200'
-              : 'bg-slate-100 text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Volume2 className="w-3.5 h-3.5" />
-          <span>استماع</span>
-        </button>
-      </div>
-
-      {/* Tab Content Body (Scrollable) */}
-      <div className="px-5 py-4 overflow-y-auto flex-1 space-y-3.5 min-h-[140px] max-h-[42vh]">
-        {/* TAB 1: Tafsir Al-Muyassar (100% Offline) */}
         {activeTab === 'tafseer' && (
-          <div className="space-y-2 animate-in fade-in duration-200">
-            <div className="flex items-center justify-between text-xs font-bold text-emerald-600 dark:text-emerald-400">
-              <span className="flex items-center gap-1">
-                <Info className="w-3.5 h-3.5" />
-                <span>التفسير الميسر (مجمع الملك فهد)</span>
-              </span>
-              <span className="text-[10px] opacity-75 font-normal">يعمل بدون إنترنت</span>
-            </div>
-            <p className="text-sm sm:text-base leading-relaxed text-slate-700 dark:text-slate-300 select-text p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800/60">
-              {tafseerText}
-            </p>
+          <div className="animate-in fade-in duration-200">
+            <p className={`${CARD} px-4 py-3.5 text-[15px] leading-loose text-[#1c1917] dark:text-zinc-100 select-text`}>{tafseerText}</p>
+            <p className={GROUP_NOTE}>التفسير الميسر، مجمع الملك فهد. يعمل بلا إنترنت.</p>
           </div>
         )}
 
-        {/* TAB 2: Mutashabihat (Similar Verses) */}
         {activeTab === 'mutashabihat' && (
-          <div className="space-y-3 animate-in fade-in duration-200">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-slate-700 dark:text-slate-300">
-                {similarAyahs.length > 0
-                  ? `وُجدت (${similarAyahs.length}) آيات متشابهة في أوائل الآيات:`
-                  : 'لا توجد آيات أخرى تبدأ بنفس البداية اللفظية.'}
-              </span>
-
-              {onOpenEncyclopedia && (
-                <button
-                  onClick={() => onOpenEncyclopedia(surah, ayah)}
-                  className="flex items-center gap-1 text-xs font-black text-emerald-600 dark:text-emerald-400 hover:underline"
-                >
-                  <span>موسوعة المتشابهات</span>
-                  <ExternalLink className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-
+          <div className="animate-in fade-in duration-200">
             {similarAyahs.length > 0 ? (
-              <div className="space-y-2">
-                {similarAyahs.map((sim, idx) => (
-                  <div
-                    key={`${sim.surahNumber}_${sim.ayahNumber}_${idx}`}
-                    className={`p-3 rounded-xl border transition-all ${
-                      darkMode
-                        ? 'bg-slate-800/60 border-slate-700/60 hover:border-emerald-500/40'
-                        : 'bg-slate-50 border-slate-200 hover:border-emerald-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-xs font-black text-emerald-700 dark:text-emerald-400">
-                        {sim.surahName} • الآية {sim.ayahNumber}
+              <>
+                <p className={`${GROUP_NOTE} mt-0 mb-1.5`}>آيات تبدأ بالبداية نفسها</p>
+                <div className={`${CARD} ${DIVIDED}`}>
+                  {similarAyahs.map((sim, idx) => (
+                    <button
+                      key={`${sim.surahNumber}_${sim.ayahNumber}_${idx}`}
+                      type="button"
+                      disabled={!onNavigateToPage}
+                      onClick={() => {
+                        onNavigateToPage?.(sim.page);
+                        onClose();
+                      }}
+                      className={`${ROW} block`}
+                    >
+                      <span className="flex items-center gap-1 text-xs text-[#78716c] dark:text-zinc-400">
+                        <span className="flex-1 font-medium text-[#065f46] dark:text-emerald-400">
+                          سورة {sim.surahName} · الآية {sim.ayahNumber}
+                        </span>
+                        <span>صفحة {sim.page}</span>
+                        <ChevronLeft className="w-4 h-4 text-[#a8a29e] dark:text-zinc-500" aria-hidden="true" />
                       </span>
-                      {onNavigateToPage && (
-                        <button
-                          onClick={() => {
-                            onNavigateToPage(sim.page);
-                            onClose();
-                          }}
-                          className="flex items-center gap-0.5 text-[11px] font-bold text-brand-gold hover:underline"
-                        >
-                          <span>انتقال لصفحة {sim.page}</span>
-                          <ChevronRight className="w-3 h-3 rotate-180" />
-                        </button>
-                      )}
-                    </div>
-                    <p className="font-quran text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
-                      {renderQuranText(sim.text)}
-                    </p>
-                  </div>
-                ))}
-              </div>
+                      <span className="quran-text block mt-1 text-lg leading-[1.9] text-[#1c1917] dark:text-zinc-100">
+                        {renderQuranText(sim.text)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </>
             ) : (
-              <div className="text-center py-6 text-slate-400 text-xs">
-                <BookMarked className="w-8 h-8 mx-auto mb-2 opacity-40 text-emerald-500" />
-                <p>هذه الآية فريدة في بدايتها اللفظية ولم تُسجل لها متشابهات في أوائل الآيات.</p>
+              <div className={`${CARD} px-4 py-6 text-center`}>
+                <span className={`w-10 h-10 mx-auto rounded-xl flex items-center justify-center ${GREEN_TONE}`}>
+                  <BookMarked className="w-5 h-5" aria-hidden="true" />
+                </span>
+                <p className="mt-2.5 text-[15px] text-[#1c1917] dark:text-zinc-100">لا توجد آية أخرى تبدأ بهذه البداية</p>
+              </div>
+            )}
+            {onOpenEncyclopedia && (
+              <div className={`${CARD} mt-2.5 overflow-hidden`}>
+                <button type="button" onClick={() => onOpenEncyclopedia(surah, ayah)} className={`${ROW} flex items-center gap-3`}>
+                  <span className={`w-[34px] h-[34px] rounded-[10px] flex items-center justify-center shrink-0 ${GOLD_TONE}`}>
+                    <Layers className="w-[18px] h-[18px]" aria-hidden="true" />
+                  </span>
+                  <span className="flex-1 text-[15px] text-[#1c1917] dark:text-zinc-100">موسوعة المتشابهات</span>
+                  <ChevronLeft className="w-[18px] h-[18px] text-[#a8a29e] dark:text-zinc-500" aria-hidden="true" />
+                </button>
               </div>
             )}
           </div>
         )}
 
-        {/* TAB 3: Audio Recitation */}
         {activeTab === 'audio' && (
-          <div className="space-y-4 animate-in fade-in duration-200">
-            {/* Reciter Selector */}
-            <div>
-              <label className="block text-xs font-black text-slate-600 dark:text-slate-400 mb-1.5">
-                اختر القارئ:
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                {RECITERS.map((r) => (
-                  <button
-                    key={r.id}
-                    onClick={() => setSelectedReciter(r.id)}
-                    className={`py-2 px-3 rounded-xl text-xs font-black border text-right transition-all ${
-                      selectedReciter === r.id
-                        ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                        : darkMode
-                        ? 'border-slate-800 bg-slate-800/50 text-slate-400'
-                        : 'border-slate-200 bg-slate-50 text-slate-600'
-                    }`}
-                  >
-                    {r.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Audio Playback Controls */}
-            <div
-              className={`p-4 rounded-2xl border flex items-center justify-between gap-3 ${
-                darkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'
-              }`}
-            >
-              <div className="flex-1">
-                <p className="text-xs font-black text-slate-800 dark:text-slate-200 mb-1">
-                  تلاوة الآية {ayah} من {surahName}
-                </p>
-                {/* Progress Bar */}
-                <div className="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className="bg-emerald-500 h-full transition-all duration-150"
-                    style={{ width: `${audioProgress}%` }}
-                  />
-                </div>
-              </div>
-
+          <div className="animate-in fade-in duration-200">
+            <div className={`${CARD} px-3.5 py-3 flex items-center gap-3`}>
               <button
+                type="button"
                 onClick={toggleAudio}
                 disabled={audioLoading}
-                className="w-12 h-12 rounded-full bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white flex items-center justify-center shadow-lg transition-all"
-                title={isPlaying ? 'إيقاف مؤقت' : 'تشغيل'}
+                aria-label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل التلاوة'}
+                className="w-12 h-12 rounded-full bg-[#064e3b] hover:bg-[#065f46] dark:bg-emerald-700 dark:hover:bg-emerald-600 active:scale-95 text-white flex items-center justify-center shrink-0 cursor-pointer transition-all"
               >
                 {audioLoading ? (
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : isPlaying ? (
                   <Pause className="w-5 h-5 fill-current" />
                 ) : (
-                  <Play className="w-5 h-5 fill-current ml-0.5" />
+                  <Play className="w-5 h-5 fill-current" />
                 )}
               </button>
+              <div className="flex-1 min-w-0">
+                <p className="text-[15px] text-[#1c1917] dark:text-zinc-100 truncate">سورة {surahName} · الآية {ayah}</p>
+                <div className="mt-2 h-1.5 rounded-full bg-[#efeae0] dark:bg-zinc-700 overflow-hidden">
+                  <div className="h-full bg-[#059669] transition-all duration-150" style={{ width: `${audioProgress}%` }} />
+                </div>
+              </div>
             </div>
-
             {audioError && (
-              <p className="text-xs text-rose-500 text-center font-bold">
-                تعذر تشغيل الصوت. تأكد من توفر اتصال بالإنترنت للاستماع للتلاوة.
+              <p role="alert" className="mt-2 mx-1.5 text-xs text-[#b91c1c] dark:text-red-400">
+                تعذر تشغيل الصوت. تأكد من اتصالك بالإنترنت.
               </p>
             )}
+
+            <p className={`${GROUP_NOTE} mb-1.5`}>القارئ</p>
+            <div role="radiogroup" aria-label="القارئ" className={`${CARD} ${DIVIDED}`}>
+              {RECITERS.map((r) => {
+                const chosen = selectedReciter === r.id;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={chosen}
+                    onClick={() => setSelectedReciter(r.id)}
+                    className={`${ROW} flex items-center gap-3 text-[15px] text-[#1c1917] dark:text-zinc-100`}
+                  >
+                    <span className="flex-1">{r.name}</span>
+                    <span className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${chosen ? 'bg-[#064e3b] dark:bg-emerald-600 text-white' : 'border border-[#d6d3d1] dark:border-zinc-600'}`}>
+                      {chosen && <Check className="w-3 h-3" aria-hidden="true" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>
