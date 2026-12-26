@@ -448,8 +448,10 @@ describe('one message', () => {
     assert.deepEqual([last('group-send').body, last('group-send').replyTo, t().messages.at(-1)!.replyTo!.seq], ['نعم', 2, 2]);
     await store.sendAyah(5, { surah: 2, ayah: 255 }); await tick();
     assert.deepEqual([last('group-send').ayah, last('group-send').body, 'replyTo' in last('group-send')], [{ surah: 2, ayah: 255 }, undefined, false]);
+    await store.sendPage(5, 604); await tick();
+    assert.deepEqual([last('group-send').page, last('group-send').body, last('group-send').ayah], [604, undefined, undefined]);
     const n = server.calls.length;
-    await store.sendAyah(5, { surah: 2, ayah: 999 });
+    await store.sendPage(5, 605); await store.sendAyah(5, { surah: 2, ayah: 999 });
     assert.equal(server.calls.length, n, 'no such verse');
     server.fail['group-send'] = refused(429, 'RATE_LIMITED');
     await store.sendAyah(5, { surah: 1, ayah: 1 }, { seq: 2, mine: false, body: 'm2', senderId: 2 }); await tick();
@@ -604,6 +606,24 @@ describe('what the screens show', () => {
     assert.doesNotMatch(show(B.ChatButton, {}, { on: false, inviteCount: 3, groups: [group()] }), /data-chat-unread/);
     for (const panel of ['new-group', 'settings']) assert.match(show(W.ChatWindow, {}, { on: false }, { panel }), /متين شات|شات/);
   });
+  test('the information shows six members, and the rest behind a button; no button for six', () => {
+    const page = (n: number) => show(I.GroupInfo, { info: info({ members: Array.from({ length: n }, (_, i) => ({ player: P(i + 1, `لاعب ${i + 1}`), role: i ? 'member' : 'leader', joinedAt: at(i) })) }), group: group(), me: 1, onMute() {}, onReport() {}, onBlock() {} }, { on: true });
+    const rows = (html: string) => html.match(/data-group-role=/g)!.length;
+    assert.equal(rows(page(10)), 6);
+    assert.match(page(10), /data-more-members[^>]*aria-expanded="false"[\s\S]*إظهار المزيد \(4\)/);
+    assert.match(page(10), /10 أعضاء/);
+    assert.equal(rows(page(6)), 6);
+    assert.doesNotMatch(page(6), /data-more-members/);
+  });
+  test('a new group begins in the new conversation, over the friends; not while the groups are hidden', () => {
+    const page = (on: boolean) => show(W.ChatWindow, {}, { on }, { panel: 'new' });
+    assert.match(page(true), /محادثة جديدة<\/h2>[\s\S]*data-new-group[\s\S]*data-plus[\s\S]*إنشاء مجموعة جديدة/);
+    assert.doesNotMatch(page(false), /data-new-group/);
+    const src = read('src/components/chat/NewChat.tsx');
+    assert.ok(src.indexOf('<NewGroupRow />') < src.indexOf('<GroupTitle>أصدقاء لم تراسلهم بعد'));
+    assert.equal(src.split("openPanel('new-group')").length, 2, 'one place only');
+    assert.doesNotMatch(src, /group-join|الانضمام برابط/, 'a link is pressed, not pasted from the menu');
+  });
   test('shown: one list with the private chats, pinned first and then the newest; the count on the button', () => {
     const order = L.listTogether([c('أ', 9), c('ب', 2, { pinned: true })], [group({ groupId: 7, activeAt: at(5) }), group({ pinned: true })]).map((e: any) => e.chat?.player.name ?? e.group.groupId);
     assert.deepEqual(order, [5, 'ب', 'أ', 7]);
@@ -624,7 +644,7 @@ describe('what the screens show', () => {
     assert.match(html, /3 أعضاء/);
     assert.match(html, /اليوم|أمس|\d/);
     assert.match(html, /<textarea/);
-    assert.match(html, /aria-label="إرسال آية"/);
+    assert.match(html, /aria-label="إرسال آية أو صفحة"/);
   });
   test('gone, suspended, muted, for the admins only: told, without a field', () => {
     const html = (over: any) => show(T.GroupThread, { thread: thread(over), outgoing: [], onBack() {} }, { on: true });
@@ -650,6 +670,9 @@ describe('what the screens show', () => {
   });
   test('a new group: 12 shapes and 8 colours, no pictures; the settings: four choices, one chosen', () => {
     assert.deepEqual([G.GROUP_SHAPES.length, G.GROUP_TINTS.length], [GROUP_ICONS, GROUP_COLORS]);
+    for (let i = 1; i <= GROUP_ICONS; i++) assert.ok(readFileSync(new URL(`../public/group-icons/${i}.webp`, import.meta.url)).length < 30_000, `picture ${i}`);
+    assert.match(show(G.GroupIcon, { icon: 12, color: 1 }), /src="\/group-icons\/12\.webp"/);
+    assert.match(show(G.GroupIcon, { icon: 99, color: 99 }), /src="\/group-icons\/1\.webp"/, 'unknown: the first');
     const html = show(N.NewGroup, {}, { on: true });
     assert.equal((html.match(/role="radio"/g) || []).length, 20);
     assert.doesNotMatch(html, /type="file"/);
@@ -719,6 +742,12 @@ describe('what the screens show', () => {
     assert.deepEqual(page({ role: 'admin', canLink: true }), ['write', 'add', 'slow']);
     const names = Object.fromEntries(M.SETTING_CHOICES.map((c: any) => [c.name, c.options.map((o: any) => o.value).sort()]));
     assert.deepEqual(names, { write: ['admins', 'all'], add: ['admins', 'all'], slow: [0, 10, 30, 60], edit: ['admins', 'leader'], link: ['admins', 'leader'] });
+    const list = show(M.GroupSettingsScreen, { info: info({ canEdit: true, canLink: true, settings: { ...SETTINGS, write: 'admins', slow: 30 } }) });
+    assert.match(list, /الأعضاء<\/h3>[\s\S]*من يكتب في المجموعة[\s\S]*المشرفون فقط[\s\S]*الوضع البطيء[\s\S]*30 ثانية[\s\S]*للقائد فقط<\/h3>/, 'what each is now, on its line');
+    assert.doesNotMatch(list, /role="radio"/, 'the choices are closed');
+    const sheet = show(M.SettingSheet, { choice: M.SETTING_CHOICES.find((c: any) => c.name === 'slow'), value: 30, busy: null, onPick() {}, onClose() {} });
+    assert.equal(sheet.match(/role="radio"/g)!.length, 4);
+    assert.match(sheet, /لا يشمل المشرفين[\s\S]*aria-checked="true"[^>]*><span>30 ثانية/);
     assert.match(show(M.GroupEdit, { info: info() }), /value="حلقة الفجر"[\s\S]*وصف الحلقة[\s\S]*disabled=""[^>]*>[\s\S]*حفظ/);
   });
   test('a panel this player may not see any more gives its place to the information', () => {
@@ -793,7 +822,7 @@ describe('what the screens show', () => {
   test('out of the group: a way to report it; the settings lead to the blocked players and to the groups of before', () => {
     assert.match(show(T.GroupThread, { thread: thread({ status: 'gone', info: null }), outgoing: [], onBack() {} }, { on: true }), /إبلاغ عمّا حدث فيها/);
     assert.match(show(W.ChatWindow, {}, { on: true, whoCanAdd: 'ask' }, { panel: 'settings' }), /اللاعبون المحظورون[\s\S]*إبلاغ عن مجموعة سابقة/);
-    assert.deepEqual([panelBefore('blocked'), panelBefore('group-past'), panelBefore('settings')], ['settings', 'settings', null]);
+    assert.deepEqual([panelBefore('blocked'), panelBefore('group-past'), panelBefore('settings'), panelBefore('new-group')], ['settings', 'settings', null, 'new']);
     for (const panel of ['blocked', 'group-past']) assert.doesNotMatch(show(W.ChatWindow, {}, { on: false }, { panel }), /المحظور|مجموعة/, panel);
   });
   test('the blocked players: everywhere, and those of the private chat only, each once', () => {

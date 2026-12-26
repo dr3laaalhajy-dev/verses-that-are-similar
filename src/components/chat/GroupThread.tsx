@@ -4,7 +4,7 @@ import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { inRoom, joinByCard, readChallenge, shortText } from '../../lib/chatChallenge';
 import { copyTextToClipboard } from '../../lib/userPreferences';
-import { ayahToCopy, openAyah, readAyahRef, type AyahRef } from '../../lib/chatAyah';
+import { ayahToCopy, openAyah, openPage, readAyahRef, type AyahRef } from '../../lib/chatAyah';
 import { CHAT_DELETED_REPORT_MS, CHAT_DELETE_FOR_ALL_MS, chatStore, panelBefore, useChat, type ChatPanel, type ChatQuote, type OutgoingMessage } from '../../lib/chatStore';
 import { groupStore, useGroups, type GroupInfo as InfoState, type GroupThreadState } from '../../lib/groupStore';
 import type { BlockedPlayer } from '../../lib/playerBlocks';
@@ -36,7 +36,7 @@ const NEAR_TOP = 160;
 
 interface Item {
   id: string; seq: number | null; kind: string; createdAt: string; senderId?: number; mine: boolean; body: string;
-  status?: BubbleStatus; error?: string; deleted?: boolean; fromBlocked?: boolean; ayah?: AyahRef; forwarded?: boolean; card?: string; poll?: PollText;
+  status?: BubbleStatus; error?: string; deleted?: boolean; fromBlocked?: boolean; ayah?: AyahRef; page?: number; forwarded?: boolean; card?: string; poll?: PollText;
   deletedByAdmin?: boolean; replyTo?: ChatQuote; reaction?: number; reactions?: { n: number; count: number }[];
   event?: string; actorId?: number | null; targetId?: number | null;
 }
@@ -95,7 +95,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
 
   const items = useMemo<Item[]>(() => [
     ...messages.map((m) => ({ ...m, id: String(m.seq), mine: m.mine === true, body: m.body ?? '', status: m.mine && !m.deleted ? 'sent' as const : undefined })),
-    ...outgoing.map((m) => ({ id: m.clientId, seq: null, kind: 'text', senderId: me, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error, replyTo: m.replyTo, ayah: m.ayah })),
+    ...outgoing.map((m) => ({ id: m.clientId, seq: null, kind: 'text', senderId: me, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error, replyTo: m.replyTo, ayah: m.ayah, page: m.page })),
   ], [messages, outgoing, me]);
   const runs = useMemo(() => runsOf(items), [items]);
   const itemsRef = useRef(items);
@@ -182,6 +182,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   const appRef = useRef(app);
   appRef.current = app;
   const showAyah = useCallback((ayah: AyahRef) => openAyah(appRef.current, ayah), []);
+  const showPage = useCallback((page: number) => openPage(appRef.current, page), []);
   const pressCard = useCallback((cardId: string) => joinByCard(() => appRef.current, cardId), []);
   const openPlayer = useCallback((id: number | undefined) => {
     const player = id ? groupStore.getState().players[id] : undefined;
@@ -214,7 +215,8 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
     return !error;
   }, [groupId]);
   const closePoll = useCallback(async (id: string) => {
-    const sure = await appConfirm('يتوقف التصويت وتبقى النتيجة ظاهرة للأعضاء. لا يمكن فتحه من جديد.', { title: 'إغلاق الاستطلاع', confirmLabel: 'إغلاق', cancelLabel: 'إلغاء' });
+    const quiz = groupStore.getState().threads[groupId]?.polls?.[Number(id)]?.quiz;
+    const sure = await appConfirm(quiz ? 'لا يجيب أحد بعد الآن، ويظهر الجواب الصحيح لكل الأعضاء. لا يمكن فتحه من جديد.' : 'يتوقف التصويت وتبقى النتيجة ظاهرة للأعضاء. لا يمكن فتحه من جديد.', { title: quiz ? 'إغلاق السؤال' : 'إغلاق الاستطلاع', confirmLabel: 'إغلاق', cancelLabel: 'إلغاء' });
     if (!sure) return;
     const error = await groupStore.closePoll(groupId, Number(id));
     if (error) toast.error(error);
@@ -278,7 +280,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
       <header className="shrink-0 h-[60px] pr-3 pl-14 flex items-center gap-2.5 bg-white dark:bg-obsidian-900 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
         <button type="button" onClick={onBack} aria-label="رجوع إلى المحادثات" className="md:hidden w-10 h-10 -mr-1 shrink-0 rounded-full flex items-center justify-center text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"><ArrowRight className="w-5 h-5" aria-hidden="true" /></button>
         <button type="button" disabled={!info} onClick={() => chatStore.openPanel('group-info')} aria-label={`معلومات مجموعة ${shape.name}`} className="flex-1 min-w-0 h-12 px-1 -mx-1 flex items-center gap-2.5 text-right rounded-[12px] hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer">
-          <GroupIcon icon={shape.icon} color={shape.color} className="w-10 h-10" iconClass="w-5 h-5" />
+          <GroupIcon icon={shape.icon} color={shape.color} className="w-10 h-10" />
           <span className="flex-1 min-w-0">
             <span className="block text-sm sm:text-base font-bold truncate text-[#1c1917] dark:text-regalGold-100">{shape.name}</span>
             <span className="block text-[11px] leading-tight text-[#78716c] dark:text-regalGold-300/75">{membersLabel(count)}</span>
@@ -316,7 +318,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
                 const quote = item.replyTo;
                 /** The same for mine and for theirs. */
                 const more = {
-                  onMenu: openMenu, deleted: item.deleted, deletedByAdmin: item.deletedByAdmin, onGroup: links ? groupStore.openLink : undefined, ayah: item.ayah, onAyah: showAyah, forwarded: item.forwarded,
+                  onMenu: openMenu, deleted: item.deleted, deletedByAdmin: item.deletedByAdmin, onGroup: links ? groupStore.openLink : undefined, ayah: item.ayah, onAyah: showAyah, page: item.page, onPage: showPage, forwarded: item.forwarded,
                   card: item.card, cardHost: item.mine ? 'أنت' : nameOf(players, item.senderId), sentAt: item.createdAt, onCard: pressCard, inRoom: inRoom(app),
                   poll: item.poll, pollResult: item.poll && item.seq !== null ? polls?.[item.seq] : undefined, onVote: item.poll && canVote ? vote : undefined,
                   onClosePoll: item.poll && canVote && (item.mine || info?.role !== 'member') ? closePoll : undefined,
@@ -397,7 +399,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
           ? <ReactionRow current={menu.item.reaction} onPick={(n) => { const seq = menu.item.seq!; setMenu(null); void tell(groupStore.react(groupId, seq, n)); }} /> : null}
       </ChatMenu>}
       {choosingAyah && !readOnly && (
-        <AyahPicker name={shape.name} onClose={() => setChoosingAyah(false)} onSend={(ayah) => { void groupStore.sendAyah(groupId, ayah, reply ?? undefined); setChoosingAyah(false); setReply(null); toEnd(); }} />
+        <AyahPicker page={app.currentPage} onSendPage={(page) => { void groupStore.sendPage(groupId, page, reply ?? undefined); setChoosingAyah(false); setReply(null); toEnd(); }} name={shape.name} onClose={() => setChoosingAyah(false)} onSend={(ayah) => { void groupStore.sendAyah(groupId, ayah, reply ?? undefined); setChoosingAyah(false); setReply(null); toEnd(); }} />
       )}
       {makingPoll && info?.canPoll && !readOnly && <PollSheet create={(poll) => groupStore.createPoll(groupId, poll)} onClose={() => setMakingPoll(false)} onDone={() => { setMakingPoll(false); toEnd(); }} />}
       {forwarding && (

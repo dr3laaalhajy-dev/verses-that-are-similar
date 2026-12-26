@@ -651,6 +651,34 @@ describe('verses and forwarding', () => {
     assert.equal(server.calls.filter((c) => c.action === 'chat-send').length, 1);
   });
 
+  test('a page: sent by its number, kept when it was not sent, and shown as the page of this device', async () => {
+    const { store, server, saved, out } = setup();
+    store.start(1); await tick(); store.openThread(BOB); await tick();
+    server.fail['chat-send'] = () => [503, { error: 'تعذر' }];
+    for (const bad of [0, 605, '5']) await store.sendPage(2, bad as any);
+    assert.equal(out().length, 0);
+    await store.sendPage(2, 604); await tick();
+    const { clientId, ...rest } = server.calls.find((c) => c.action === 'chat-send')!.input;
+    assert.deepEqual(rest, { action: 'chat-send', friendId: 2, page: 604 });
+    const again = setup(); saved.forEach((v, k) => again.saved.set(k, v)); again.store.start(1); await tick();
+    assert.equal(again.out()[0].page, 604);
+    const html = bubble({ page: 604, body: 'صفحة 604 من المصحف', onPage() {} });
+    assert.match(html, /<button[^>]*data-chat-page="604"[\s\S]*src="\/quran-pages\/604\.webp"/); assert.ok(html.includes('سور الإخلاص والفلق والناس'));
+    assert.match(bubble({ page: 5 }), /quran-pages\/005\.webp/); assert.doesNotMatch(bubble({ page: 5 }), /<button[^>]*data-chat-page/);
+    for (const over of [{ page: 605 }, { page: 5, deleted: true }]) assert.doesNotMatch(bubble(over), /data-chat-page/);
+  });
+  test('the chooser of a page: the one being read is offered, with its picture; the way of the app opens it', async () => {
+    const { AyahPicker } = await import('../src/components/chat/AyahPicker.tsx');
+    const { pageSurahs, surahPage, openPage } = await import('../src/lib/chatAyah.ts');
+    const pick = (over: object) => el(AyahPicker, { name: 'Bob', onSend() {}, onSendPage() {}, onClose() {}, ...over });
+    const html = pick({ startWhole: true, page: 50 });
+    for (const t of ['من 1 إلى 604', 'value="50"', 'data-chat-page="50"', 'إرسال إلى Bob', 'اختيار سورة']) assert.ok(html.includes(t), t);
+    assert.match(pick({ startWhole: true, page: 9999 }), /data-chat-page="1"/);
+    assert.deepEqual([pageSurahs(1), pageSurahs(3), pageSurahs(106), surahPage(2), surahPage(114)], ['سورة الفاتحة', 'سورة البقرة', 'سورتا النساء والمائدة', 2, 604]);
+    const done: any[] = []; const app: any = { view: 'home', setIsFriendsModalOpen() {}, handleClosePlayerProfile() {}, openWird: (p: number) => done.push(p) };
+    openPage(app, 604); openPage(app, 605); assert.deepEqual(done, [604]);
+  });
+
   test('a verse that was not sent is still a verse after the app is opened again', async () => {
     const { store, server, saved, out } = setup();
     store.start(1); await tick(); store.openThread(BOB); await tick();
@@ -738,9 +766,9 @@ describe('verses and forwarding', () => {
     assert.deepEqual([names('البقره'), names('سورة البقرة'), names('٢٥')], [['البقرة'], ['البقرة'], ['الفرقان']]);
     assert.ok(names('الانعام').includes('الأنعام') && names('لا شيء كهذا').length === 0);
     assert.equal(toDigits('٢٥٥ ۲۵۵'), '255 255');
-    const list = el(AyahPicker, { name: 'Bob', onSend() {}, onClose() {} });
+    const list = el(AyahPicker, { name: 'Bob', onSend() {}, onSendPage() {}, onClose() {} });
     assert.ok(list.includes('ابحث باسم السورة أو رقمها') && list.includes('سورة الناس'));
-    const one = el(AyahPicker, { name: 'Bob', onSend() {}, onClose() {}, first: 112 });
+    const one = el(AyahPicker, { name: 'Bob', onSend() {}, onSendPage() {}, onClose() {}, first: 112 });
     for (const t of ['من 1 إلى 4', 'data-chat-ayah', 'إرسال إلى Bob']) assert.ok(one.includes(t), t);
   });
 

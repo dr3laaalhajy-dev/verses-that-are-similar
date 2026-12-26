@@ -1,7 +1,7 @@
 /**
  * A database in memory for tests/groups.test.ts. Its group_* functions follow
  * supabase/hotfix/43-groups-core.sql, 44-groups-roles.sql, 45-groups-add-anyone.sql, 46-groups-messages.sql,
- * 47-groups-safety.sql, 49-groups-polls-cards.sql and 50-groups-notifications.sql in plain JavaScript. The same tests can run against a real Postgres that holds the SQL files: GROUPS_TEST_DB is
+ * 47-groups-safety.sql, 49-groups-polls-cards.sql, 50-groups-notifications.sql and 51-groups-poll-quiz.sql in plain JavaScript. The same tests can run against a real Postgres that holds the SQL files: GROUPS_TEST_DB is
  * the path of a module whose openGroupsDb() gives another GroupsDb. Nothing in the project needs it.
  */
 import { randomUUID } from 'node:crypto';
@@ -22,8 +22,10 @@ export interface GroupsDb {
   without47(): Promise<void>;
   /** 50 has not run. */
   without50(): Promise<void>;
-  /** 49 has not run. */
+  /** 49 has not run (nor 51). */
   without49(): Promise<void>;
+  /** 51 has not run. */
+  without51(): Promise<void>;
 }
 
 const MIN = 60_000;
@@ -51,7 +53,7 @@ const DEFAULTS: Record<string, () => Row> = {
   group_links: () => ({ token_sealed: null, created_at: at(), expires_at: null, revoked_at: null }),
   group_join_requests: () => ({ status: 'pending', created_at: at(), answered_at: null, answered_by: null }),
   notifications: () => ({ created_at: at() }),
-  group_polls: () => ({ multiple: false, closes_at: null, closed_at: null, closed_by: null, created_at: at() }),
+  group_polls: () => ({ multiple: false, max_choices: null, answer: null, closes_at: null, closed_at: null, closed_by: null, created_at: at() }),
   group_events: () => ({ group_id: null, actor_id: null, target_id: null, created_at: at() }),
   group_deleted_texts: () => ({ deleted_at: at() }),
   group_reports: () => ({
@@ -65,6 +67,7 @@ const IN_44 = new Set(['group_update', 'group_settings_set', 'group_set_role', '
 const IN_46 = new Set(['group_page', 'group_send_reply', 'group_react', 'group_hide_message', 'group_delete_message', 'group_pin_message']);
 const IN_47 = new Set(['group_report', 'group_admin_suspend', 'group_admin_delete', 'group_purge_reports']);
 const IN_49 = new Set(['room_card_create', 'room_card_check', 'room_card_press', 'group_purge_polls_cards', 'group_poll_create', 'group_vote', 'group_poll_close', 'group_poll_results']);
+const IN_51 = new Set(['group_poll_make', 'group_poll_answer', 'group_poll_stands']);
 let keys = 0;
 const key = () => (keys += 1).toString(16).padStart(64, '0');
 
@@ -128,11 +131,12 @@ export class FakeGroupsDb implements GroupsDb {
   missing47 = false;
   missing50 = false;
   missing49 = false;
+  missing51 = false;
   private ids = 0;
   client = {
     from: (t: string) => new Query(this, t),
     rpc: async (name: string, args: any) => {
-      if (this.missing || (this.missing44 && IN_44.has(name)) || (this.missing46 && IN_46.has(name)) || (this.missing47 && IN_47.has(name)) || (this.missing49 && IN_49.has(name)) || typeof (this as any)[name] !== 'function') return { data: null, error: { code: 'PGRST202' } };
+      if (this.missing || (this.missing44 && IN_44.has(name)) || (this.missing46 && IN_46.has(name)) || (this.missing47 && IN_47.has(name)) || (this.missing49 && IN_49.has(name)) || (this.missing51 && IN_51.has(name)) || typeof (this as any)[name] !== 'function') return { data: null, error: { code: 'PGRST202' } };
       return { data: structuredClone((this as any)[name](args) ?? null), error: null };
     },
   };
@@ -169,7 +173,8 @@ export class FakeGroupsDb implements GroupsDb {
   async without46() { this.missing46 = true; this.missing47 = true; }
   async without47() { this.missing47 = true; }
   async without50() { this.missing50 = true; }
-  async without49() { this.missing49 = true; }
+  async without49() { this.missing49 = true; this.missing51 = true; }
+  async without51() { this.missing51 = true; }
 
   // --- 43 ---------------------------------------------------------------------
   private alive(id: number) { return this.rows('groups').find((g) => g.id === id && !g.deleted_at); }
@@ -663,6 +668,40 @@ export class FakeGroupsDb implements GroupsDb {
       return {
         seq, options: p.options, multiple: p.multiple, closes_at: p.closes_at, closed: this.over(p), voters: new Set(votes.map((v) => v.player_id)).size,
         counts: Array.from({ length: p.options }, (_, i) => votes.filter((v) => v.choice === i + 1).length), mine: votes.filter((v) => v.player_id === p_player).map((v) => v.choice).sort(),
+      };
+    });
+  }
+
+  // --- 51 -----------------------------------------------------------------------
+  group_poll_make({ p_options, p_max, p_seconds, p_answer, ...rest }: any) {
+    if (!(p_options >= 2 && p_options <= 6) || !(p_max >= 1 && p_max <= p_options) || (p_seconds !== null && !(p_seconds >= 5 && p_seconds <= 604_800))
+      || (p_answer !== null && (!(p_answer >= 1 && p_answer <= p_options) || p_max !== 1))) return { status: 'invalid' };
+    const result: any = this.group_poll_create({ ...rest, p_options, p_multiple: p_max > 1, p_duration: 'none' });
+    if (result.status !== 'sent') return result;
+    const closes_at = p_seconds === null ? null : new Date(Date.parse(result.created_at) + p_seconds * 1000).toISOString();
+    Object.assign(this.poll(rest.p_group, result.seq)!, { max_choices: p_max, answer: p_answer, closes_at });
+    return { ...result, closes_at };
+  }
+  group_poll_answer({ p_group, p_player, p_seq, p_choices }: any) {
+    const p = this.poll(p_group, p_seq);
+    if (p && this.sees(p_group, p_player, p_seq)) {
+      if (p.max_choices !== null && p_choices.length > p.max_choices) return { status: 'invalid' };
+      if (p.answer !== null) {
+        if (p_choices.length !== 1) return { status: 'invalid' };
+        if (this.message(p_group, p_seq)!.sender_id === p_player) return { status: 'own_quiz' };
+        const mine = this.rows('group_poll_votes').find((v) => v.group_id === p_group && v.seq === p_seq && v.player_id === p_player);
+        if (mine && mine.choice !== p_choices[0]) return { status: 'answered' };
+      }
+    }
+    return this.group_vote({ p_group, p_player, p_seq, p_choices });
+  }
+  group_poll_stands(args: any) {
+    return this.group_poll_results(args).map((r: any) => {
+      const p = this.poll(args.p_group, r.seq)!;
+      const shown = p.answer === null || r.closed || r.mine.length > 0 || this.message(args.p_group, r.seq)!.sender_id === args.p_player;
+      return {
+        seq: r.seq, max_choices: p.max_choices ?? (r.multiple ? r.options : 1), closes_at: r.closes_at, closed: r.closed, voters: r.voters,
+        counts: shown ? r.counts : null, mine: r.mine, quiz: p.answer !== null, answer: shown ? p.answer : null,
       };
     });
   }

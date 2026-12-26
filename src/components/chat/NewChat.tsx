@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Link2, Loader2, MessageCircle, Search, UserPlus, Users, X } from 'lucide-react';
+import { ArrowRight, Loader2, MessageSquarePlus, Search, UserPlus, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { chatStore, useChat } from '../../lib/chatStore';
 import { useGroups } from '../../lib/groupStore';
@@ -9,24 +9,29 @@ import { PlayerAvatar } from '../common/PlayerAvatar';
 import { useFriends } from '../friends/useFriends';
 import { EmptyChat, RetryButton } from './ChatList';
 
-/** A friend, and a message with three dots: a new conversation. */
-export const NewChatIcon: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }) => (
+/** A friend, and before them a message with a plus: a new conversation. Its outline is the green of the floating button. */
+const NewChatIcon: React.FC<{ className?: string }> = ({ className }) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
-    <g className="fill-[#065f46] dark:fill-[#6ee7b7]">
-      <circle cx="8" cy="8" r="4" />
-      <path d="M1 20a7 6.5 0 0 1 11-5.2V20z" />
+    <g className="fill-white" transform="translate(1.5 2) scale(0.95)">
+      <circle cx="7" cy="4.2" r="4.2" />
+      <path d="M0 18.5v-1.5a7 7 0 0 1 14 0v1.5a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1z" />
     </g>
-    <path className="fill-[#118a67] dark:fill-[#3fc79c]" d="M15 12h6a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2.500L15.500 22.500V20H15a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z" />
-    {[16, 18, 20].map((x) => <circle key={x} cx={x} cy="16" r="0.9" className="fill-white dark:fill-obsidian-900" />)}
+    <path className="fill-[#d1fae5] stroke-holyEmerald-600" strokeWidth="1.3" d="M12.5 11h8a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1-2.5 2.5H17l-3.5 2.8V20h-1a2.5 2.5 0 0 1-2.5-2.5v-4a2.5 2.5 0 0 1 2.5-2.5z" />
+    <path className="fill-none stroke-[#064e3b]" strokeWidth="1.6" strokeLinecap="round" d="M16.5 13.2v4.6M14.2 15.5h4.6" />
   </svg>
 );
 
-const CHOICE = 'h-12 px-4 rounded-[14px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-sm font-bold shadow-lg inline-flex items-center gap-2.5 transition active:scale-95 cursor-pointer';
+/** A choice of the floating button: its name in one piece with its circle, which stands over the middle of the button. */
+const Choice: React.FC<{ icon: React.ReactNode; onClick: () => void; children: React.ReactNode }> = ({ icon, onClick, children }) => (
+  <button type="button" onClick={onClick} className="ml-1.5 h-11 pr-4 rounded-full bg-[#d1fae5] hover:brightness-95 dark:bg-[#0f3d33] text-[#065f46] dark:text-[#6ee7b7] text-sm font-bold shadow-lg inline-flex items-center gap-2.5 transition active:scale-95 cursor-pointer">
+    <span>{children}</span>
+    <span className="w-11 h-11 shrink-0 rounded-full bg-[#064e3b] dark:bg-holyEmerald-600 text-white flex items-center justify-center">{icon}</span>
+  </button>
+);
 
-/** Floats over the chats, and opens to its uses by name: those of the groups only while they are shown. */
+/** Floats over the chats, and opens to its uses by name. A new group begins inside the new conversation, and a link opens its group by itself. */
 export const NewChatButton: React.FC = () => {
   const [open, setOpen] = useState(false);
-  const { on: hasGroups, links } = useGroups();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
@@ -39,10 +44,8 @@ export const NewChatButton: React.FC = () => {
       <div className="absolute z-10 left-4 bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] flex flex-col items-end gap-3">
         {open && (
           <div id="new-chat-choices" className="flex flex-col items-end gap-2.5">
-            <button type="button" className={CHOICE} onClick={() => chatStore.openPanel('add')}><UserPlus className="w-5 h-5" aria-hidden="true" />إضافة صديق</button>
-            {hasGroups && links && <button type="button" className={CHOICE} onClick={() => chatStore.openPanel('group-join')}><Link2 className="w-5 h-5" aria-hidden="true" />الانضمام برابط</button>}
-            {hasGroups && <button type="button" className={CHOICE} onClick={() => chatStore.openPanel('new-group')}><Users className="w-5 h-5" aria-hidden="true" />مجموعة جديدة</button>}
-            <button type="button" className={CHOICE} onClick={() => chatStore.openPanel('new')}><MessageCircle className="w-5 h-5" aria-hidden="true" />محادثة جديدة</button>
+            <Choice icon={<UserPlus className="w-5 h-5" aria-hidden="true" />} onClick={() => chatStore.openPanel('add')}>إضافة صديق</Choice>
+            <Choice icon={<MessageSquarePlus className="w-5 h-5" aria-hidden="true" />} onClick={() => chatStore.openPanel('new')}>محادثة جديدة</Choice>
           </div>
         )}
         <button
@@ -52,9 +55,9 @@ export const NewChatButton: React.FC = () => {
           aria-controls="new-chat-choices"
           aria-label="محادثة جديدة أو إضافة صديق"
           title="محادثة جديدة أو إضافة صديق"
-          className="w-14 h-14 rounded-2xl bg-[#d1fae5] hover:brightness-95 dark:bg-[#0f3d33] text-[#065f46] dark:text-[#6ee7b7] shadow-[0_2px_6px_rgba(0,0,0,0.12),0_8px_20px_-4px_rgba(0,0,0,0.3)] flex items-center justify-center transition active:scale-95 cursor-pointer"
+          className="w-14 h-14 rounded-full bg-holyEmerald-600 hover:brightness-95 text-white shadow-[0_2px_6px_rgba(0,0,0,0.12),0_8px_20px_-4px_rgba(0,0,0,0.3)] flex items-center justify-center transition active:scale-95 cursor-pointer"
         >
-          {open ? <X className="w-6 h-6" aria-hidden="true" /> : <NewChatIcon className="w-8 h-8" />}
+          {open ? <X className="w-7 h-7" aria-hidden="true" /> : <NewChatIcon className="w-8 h-8" />}
         </button>
       </div>
     </>
@@ -142,12 +145,29 @@ export const AddFriendButton: React.FC = () => (
   </button>
 );
 
+/** The two people of a group as before, with a plus beside them. */
+const NewGroupIcon: React.FC = () => (
+  <svg viewBox="0 0 31 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-7 h-[22px]" aria-hidden="true">
+    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.128a4 4 0 0 1 0 7.744M22 21v-2a4 4 0 0 0-3-3.87" /><circle cx="9" cy="7" r="4" />
+    <path data-plus strokeWidth="2.4" d="M26 6v7M22.5 9.5h7" />
+  </svg>
+);
+
+/** The first line of the new conversation screen, over the friends. */
+export const NewGroupRow: React.FC = () => (
+  <button type="button" data-new-group onClick={() => chatStore.openPanel('new-group')} className="shrink-0 w-full px-3.5 py-2.5 flex items-center gap-3 text-right bg-[#d9f2e6] hover:bg-[#c8ead9] dark:bg-holyEmerald-500/15 dark:hover:bg-holyEmerald-500/25 transition-colors cursor-pointer">
+    <span className="w-11 h-11 shrink-0 rounded-full bg-regalGold-400 text-[#064e3b] flex items-center justify-center"><NewGroupIcon /></span>
+    <span className="font-bold text-sm text-[#064e3b] dark:text-holyEmerald-200">إنشاء مجموعة جديدة</span>
+  </button>
+);
+
 /** In place of the list of the chats: the friends there is no conversation with yet, found by what is written without asking the server. */
 export const NewChat: React.FC = () => {
   const app = useApp();
   const { friends, status, retry, isOnline } = useFriends();
   const [query, setQuery] = useState('');
   const { conversations, listStatus } = useChat();
+  const { on: hasGroups } = useGroups();
   const mine = withoutBlocked(friends, app.blockedPlayers || []);
   const inList = (f: any) => conversations.some((c) => c.player.id === f.id);
   const all = mine.filter((f: any) => !inList(f));
@@ -159,6 +179,7 @@ export const NewChat: React.FC = () => {
       <ScreenHeader title="محادثة جديدة" />
       {all.length > 0 && <SearchField value={query} onChange={setQuery} label="ابحث في أصدقائك" />}
       <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto flex flex-col pb-[env(safe-area-inset-bottom,0px)]">
+        {hasGroups && !wanted && <NewGroupRow />}
         {status === 'loading' || listStatus === 'loading' ? (
           <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل الأصدقاء"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>
         ) : status === 'error' ? (

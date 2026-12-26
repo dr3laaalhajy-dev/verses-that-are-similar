@@ -269,7 +269,7 @@ export default function GroupReportsPanel({ token, isFounder, canHandle, canBloc
                 <li key={r.id} data-group-report-card={r.id} className={`p-3.5 space-y-2.5 ${PAGE}`}>
                   <button type="button" aria-expanded={isOpen} onClick={() => void open(isOpen ? null : r.id)} className="w-full text-right space-y-2 cursor-pointer">
                     <span className="flex items-center gap-2.5">
-                      <GroupIcon icon={r.group.icon} color={r.group.color} className="w-9 h-9" iconClass="w-4 h-4" />
+                      <GroupIcon icon={r.group.icon} color={r.group.color} className="w-9 h-9" />
                       <span className="flex-1 min-w-0">
                         <span className={`block truncate text-[13px] font-bold ${STRONG}`}>{r.group.name}</span>
                         <span className={`flex flex-wrap items-center gap-x-2 text-[11px] ${FAINT}`}><span className="inline-flex items-center gap-1"><Icon className="w-3 h-3" aria-hidden="true" />{label}</span><span>{REPORT_REASON_LABELS[r.reason] || r.reason}</span><span dir="ltr" className="inline-flex items-center font-mono"><Hash className="w-3 h-3" aria-hidden="true" />{r.reportNumber}</span></span>

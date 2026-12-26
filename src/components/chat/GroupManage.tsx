@@ -1,12 +1,13 @@
 /** Looking after a group, for its leader and its admins: over the group, opened from its information. The server decides again. */
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Ban, Check, ChevronLeft, Crown, Flag, Loader2, MessageSquareOff, MessageSquare, Save, ShieldCheck, ShieldOff, UserMinus } from 'lucide-react';
+import { ArrowRight, Ban, Check, ChevronLeft, Clock, Crown, Flag, Link2, Loader2, MessageSquareOff, MessageSquare, Pencil, Save, Settings, ShieldCheck, ShieldOff, UserMinus, UserPlus } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { chatStore, type ChatPlayer } from '../../lib/chatStore';
 import { groupStore, type GroupInfo, type GroupMember, type GroupRole, type GroupSettings } from '../../lib/groupStore';
 import { Sheet } from '../profile/PlayerSafetySheets';
 import { EmptyChat, RetryButton } from './ChatList';
+import { CARD } from './ChatProfile';
 import { untilLabel } from './chatFormat';
 import type { ReportTarget } from './GroupReports';
 import { PlayerRow, ROWS } from './NewChat';
@@ -78,42 +79,76 @@ export const GroupEdit: React.FC<{ info: GroupInfo }> = ({ info }) => {
   );
 };
 
-type Choice = { name: keyof GroupSettings; title: string; hint: string; options: ReadonlyArray<{ value: string | number; label: string }>; leader?: boolean; links?: boolean };
+type Choice = { name: keyof GroupSettings; Icon: typeof Ban; title: string; hint: string; options: ReadonlyArray<{ value: string | number; label: string }>; leader?: boolean; links?: boolean };
 export const SETTING_CHOICES: readonly Choice[] = [
-  { name: 'write', title: 'من يكتب في المجموعة', hint: 'عند اختيار المشرفين يقرأ الأعضاء ولا يكتبون.', options: [{ value: 'all', label: 'الجميع' }, { value: 'admins', label: 'المشرفون فقط' }] },
-  { name: 'add', title: 'من يدعو أصدقاءه', hint: 'كل لاعب يدعو من أصدقائه هو.', options: [{ value: 'admins', label: 'المشرفون فقط' }, { value: 'all', label: 'الجميع' }] },
-  { name: 'slow', title: 'الوضع البطيء', hint: 'أقل وقت بين رسالتين للعضو. لا يشمل المشرفين.', options: [{ value: 0, label: 'بدون' }, { value: 10, label: '10 ثوانٍ' }, { value: 30, label: '30 ثانية' }, { value: 60, label: 'دقيقة' }] },
-  { name: 'edit', title: 'من يعدّل البيانات والإعدادات', hint: 'يغيّره القائد فقط.', leader: true, options: [{ value: 'admins', label: 'القائد والمشرفون' }, { value: 'leader', label: 'القائد فقط' }] },
-  { name: 'link', title: 'من يدير الرابط والطلبات', hint: 'يغيّره القائد فقط.', leader: true, links: true, options: [{ value: 'admins', label: 'القائد والمشرفون' }, { value: 'leader', label: 'القائد فقط' }] },
+  { name: 'write', Icon: Pencil, title: 'من يكتب في المجموعة', hint: 'عند اختيار المشرفين يقرأ الأعضاء ولا يكتبون.', options: [{ value: 'all', label: 'الجميع' }, { value: 'admins', label: 'المشرفون فقط' }] },
+  { name: 'add', Icon: UserPlus, title: 'من يدعو أصدقاءه', hint: 'كل لاعب يدعو من أصدقائه هو.', options: [{ value: 'admins', label: 'المشرفون فقط' }, { value: 'all', label: 'الجميع' }] },
+  { name: 'slow', Icon: Clock, title: 'الوضع البطيء', hint: 'أقل وقت بين رسالتين للعضو. لا يشمل المشرفين.', options: [{ value: 0, label: 'بدون' }, { value: 10, label: '10 ثوانٍ' }, { value: 30, label: '30 ثانية' }, { value: 60, label: 'دقيقة' }] },
+  { name: 'edit', Icon: Settings, title: 'من يعدّل البيانات والإعدادات', hint: 'يغيّره القائد فقط.', leader: true, options: [{ value: 'admins', label: 'القائد والمشرفون' }, { value: 'leader', label: 'القائد فقط' }] },
+  { name: 'link', Icon: Link2, title: 'من يدير الرابط والطلبات', hint: 'يغيّره القائد فقط.', leader: true, links: true, options: [{ value: 'admins', label: 'القائد والمشرفون' }, { value: 'leader', label: 'القائد فقط' }] },
 ];
 
+/** The choices of one setting, with the one in use marked. */
+export const SettingSheet: React.FC<{ choice: Choice; value: string | number; busy: string | number | null; onPick: (value: string | number) => void; onClose: () => void }> = ({ choice, value: used, busy, onPick, onClose }) => (
+  <Sheet title={choice.title} icon={<choice.Icon className="w-4 h-4" aria-hidden="true" />} onClose={onClose}>
+    <p className={`mb-3 ${NOTE}`}>{choice.hint}</p>
+    <div role="radiogroup" aria-label={choice.title} className="space-y-2">
+      {choice.options.map(({ value, label }) => {
+        const on = used === value;
+        return (
+          <button
+            key={value} type="button" role="radio" aria-checked={on} disabled={busy !== null} onClick={() => onPick(value)}
+            className={`w-full min-h-12 px-4 flex items-center justify-between rounded-[12px] border-[1.5px] text-sm font-bold text-right cursor-pointer transition-colors disabled:cursor-default ${
+              on ? 'bg-[#d1fae5]/60 dark:bg-holyEmerald-500/15 border-[#065f46] dark:border-holyEmerald-400 text-[#065f46] dark:text-holyEmerald-200' : 'bg-white dark:bg-obsidian-850 border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100'
+            }`}
+          >
+            <span>{label}</span>{busy === value ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : on && <Check className="w-4 h-4" aria-hidden="true" />}
+          </button>
+        );
+      })}
+    </div>
+  </Sheet>
+);
+
+/** A line for each setting with what it is now; its choices open over it. */
 export const GroupSettingsScreen: React.FC<{ info: GroupInfo }> = ({ info }) => {
-  const [busy, setBusy] = useState<string | null>(null);
+  const [open, setOpen] = useState<keyof GroupSettings | null>(null);
+  const [busy, setBusy] = useState<string | number | null>(null);
   const settings = info.settings;
   if (!settings) return null;
+  // The one of the links only while they are shown: the leader then has canLink
+  const mine = SETTING_CHOICES.filter((c) => (!c.leader || info.role === 'leader') && (!c.links || info.canLink));
+  const opened = mine.find((c) => c.name === open);
   const choose = async (name: keyof GroupSettings, value: string | number) => {
-    if (busy || settings[name] === value) return;
-    setBusy(`${name}:${value}`);
+    if (busy !== null) return;
+    if (settings[name] === value) { setOpen(null); return; }
+    setBusy(value);
     const error = await groupStore.saveSettings(info.groupId, { [name]: value });
     setBusy(null);
-    if (error) toast.error(error);
+    if (error) toast.error(error); else setOpen(null);
   };
   return (
     <GroupPanel title="إعدادات المجموعة">
       <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <div className="max-w-lg mx-auto space-y-6">
-          {/* The one of the links only while they are shown: the leader then has canLink */}
-          {SETTING_CHOICES.filter((c) => (!c.leader || info.role === 'leader') && (!c.links || info.canLink)).map((c) => (
-            <div key={c.name} role="radiogroup" aria-label={c.title} data-group-setting={c.name}>
-              <h3 className="text-sm font-bold text-[#1c1917] dark:text-regalGold-100">{c.title}</h3>
-              <p className={`mt-0.5 mb-2 ${NOTE}`}>{c.hint}</p>
-              <div className={`grid gap-2 ${c.options.length > 2 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'}`}>
-                {c.options.map(({ value, label }) => <Pick key={value} on={settings[c.name] === value} busy={busy === `${c.name}:${value}`} label={label} onClick={() => void choose(c.name, value)} />)}
+        <div className="max-w-lg mx-auto space-y-5">
+          {[{ title: 'الأعضاء', list: mine.filter((c) => !c.leader) }, { title: 'للقائد فقط', list: mine.filter((c) => c.leader) }].map(({ title, list }) => list.length > 0 && (
+            <section key={title} aria-label={title}>
+              <h3 className="mb-1.5 px-1 text-xs font-bold text-[#78716c] dark:text-regalGold-300/75">{title}</h3>
+              <div className={CARD}>
+                {list.map((c) => (
+                  <button key={c.name} type="button" data-group-setting={c.name} aria-haspopup="dialog" onClick={() => setOpen(c.name)} className="w-full min-h-14 px-3.5 py-2.5 flex items-center gap-3 text-right text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer transition-colors">
+                    <span className={`w-9 h-9 shrink-0 rounded-[12px] flex items-center justify-center ${c.leader ? 'bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300' : 'bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300'}`}><c.Icon className="w-[18px] h-[18px]" aria-hidden="true" /></span>
+                    <span className="flex-1 min-w-0 text-sm font-bold">{c.title}</span>
+                    <span className="shrink-0 text-xs font-bold text-[#065f46] dark:text-holyEmerald-300">{c.options.find((o) => o.value === settings[c.name])?.label}</span>
+                    <ChevronLeft className="w-4 h-4 shrink-0 text-[#a8a29e]" aria-hidden="true" />
+                  </button>
+                ))}
               </div>
-            </div>
+            </section>
           ))}
         </div>
       </div>
+      {opened && <SettingSheet choice={opened} value={settings[opened.name]!} busy={busy} onPick={(value) => void choose(opened.name, value)} onClose={() => { if (busy === null) setOpen(null); }} />}
     </GroupPanel>
   );
 };

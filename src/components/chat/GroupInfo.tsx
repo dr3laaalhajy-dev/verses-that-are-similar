@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Ban, Bell, BellOff, BookOpen, ChevronLeft, Crown, Eye, EyeOff, Flag, Link2, Loader2, Lock, LogOut, MessageSquareOff, MoreVertical, Pencil, Pin, PinOff, Settings, Trash2, UserPlus } from 'lucide-react';
+import { ArrowRight, Ban, Bell, BellOff, BookOpen, ChevronDown, ChevronLeft, Crown, Eye, EyeOff, Flag, Link2, Loader2, Lock, LogOut, MessageSquareOff, MoreVertical, Pencil, Pin, PinOff, Settings, Trash2, UserPlus } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appAlert, appConfirm } from '../../lib/appDialog';
 import { chatStore, isMuted } from '../../lib/chatStore';
@@ -58,6 +58,9 @@ export const LeaderLeaves: React.FC<{ others: GroupMember[]; busy: boolean; onLe
   );
 };
 
+/** The members the information of a group shows before "more" is pressed. */
+export const MEMBERS_FIRST = 6;
+
 /** Over the group, opened from its name. */
 export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number; onMute: () => void; onReport: (target: ReportTarget) => void; onBlock: (playerId: number) => void }> = ({ info, group, me, onMute, onReport, onBlock }) => {
   const app = useApp();
@@ -65,6 +68,8 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
   const [guide, setGuide] = useState(false);
   const [busy, setBusy] = useState(false);
   const [managing, setManaging] = useState<number | null>(null);
+  const [allMembers, setAllMembers] = useState(false);
+  const more = info.members.length - MEMBERS_FIRST;
   const managed = info.members.find((m) => m.player.id === managing);
   const id = info.groupId;
   const muted = isMuted(group);
@@ -113,7 +118,7 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
       </header>
       <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <div className="pt-1 px-4 flex flex-col items-center text-center">
-          <GroupIcon icon={info.icon} color={info.color} className="w-24 h-24 shadow-lg" iconClass="w-11 h-11" />
+          <GroupIcon icon={info.icon} color={info.color} className="w-24 h-24 shadow-lg" />
           <h3 className="mt-3 max-w-full text-xl font-bold [overflow-wrap:anywhere] text-[#1c1917] dark:text-regalGold-100">{info.name}</h3>
           <p className="mt-0.5 text-xs text-[#78716c] dark:text-regalGold-300/75">{membersLabel(info.members.length)}</p>
           {info.description && <p dir="auto" className="mt-3 max-w-lg text-sm leading-relaxed whitespace-pre-line [overflow-wrap:anywhere] text-[#57534e] dark:text-regalGold-200">{info.description}</p>}
@@ -139,7 +144,7 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
           <section aria-label="الأعضاء">
             <h4 className="mb-1.5 px-1 text-xs font-bold text-[#78716c] dark:text-regalGold-300/75">الأعضاء</h4>
             <ul className={CARD}>
-              {info.members.map((m) => (
+              {(allMembers ? info.members : info.members.slice(0, MEMBERS_FIRST)).map((m) => (
                 <li key={m.player.id} className="flex items-center">
                   <button type="button" disabled={m.player.id === me} onClick={() => app.handleOpenPlayerProfile(m.player)} className="flex-1 min-w-0 min-h-14 px-3.5 py-2 flex items-center gap-3 text-right cursor-pointer disabled:cursor-default hover:enabled:bg-[#faf8f2] dark:hover:enabled:bg-obsidian-850">
                     <Avatar member={m} />
@@ -154,6 +159,14 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
                   )}
                 </li>
               ))}
+              {more > 0 && (
+                <li>
+                  <button type="button" data-more-members onClick={() => setAllMembers(!allMembers)} aria-expanded={allMembers} className="w-full min-h-12 px-3.5 flex items-center justify-center gap-2 text-sm font-bold text-[#065f46] dark:text-holyEmerald-300 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer">
+                    <span>{allMembers ? 'إظهار أقل' : `إظهار المزيد (${more})`}</span>
+                    <ChevronDown className={`w-4 h-4 transition-transform ${allMembers ? 'rotate-180' : ''}`} aria-hidden="true" />
+                  </button>
+                </li>
+              )}
             </ul>
           </section>
           <div className={CARD}>

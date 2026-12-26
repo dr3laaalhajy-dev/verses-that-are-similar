@@ -54,15 +54,17 @@ export const GROUP_MSG = {
   reportRate: 'أرسلت بلاغات كثيرة اليوم، حاول غداً',
   evidenceGone: 'حُذفت هذه الرسالة منذ أكثر من ثلاثة أيام، ولم تبق منها نسخة للبلاغ',
   notYourself: 'لا يمكنك تنفيذ هذا على نفسك',
-  pollQuestion: `اكتب سؤال الاستطلاع، حتى ${POLL_QUESTION_MAX} حرف`,
-  pollOptions: `للاستطلاع من ${POLL_OPTIONS_MIN} إلى ${POLL_OPTIONS_MAX} خيارات، كل منها حتى ${POLL_OPTION_MAX} حرفاً`,
-  pollRepeated: 'في الاستطلاع خياران متطابقان',
-  pollsFull: `يمكن فتح ${GROUP_LIMITS.openPolls} استطلاعات معاً على الأكثر. أغلق واحداً أولاً`,
-  pollClosed: 'انتهى التصويت في هذا الاستطلاع',
+  pollQuestion: `اكتب السؤال، حتى ${POLL_QUESTION_MAX} حرف`,
+  pollOptions: `اكتب من ${POLL_OPTIONS_MIN} إلى ${POLL_OPTIONS_MAX} خيارات، كل منها حتى ${POLL_OPTION_MAX} حرفاً`,
+  pollRepeated: 'كتبت خيارين متطابقين',
+  pollsFull: `يمكن فتح ${GROUP_LIMITS.openPolls} استطلاعات وأسئلة معاً على الأكثر. أغلق واحداً أولاً`,
+  pollClosed: 'انتهى الوقت، ولم يعد التصويت أو الجواب ممكناً',
+  quizAnswered: 'أجبت عن هذا السؤال من قبل، ولا يمكن تغيير الجواب',
+  ownQuiz: 'أنت كتبت هذا السؤال وتعرف جوابه، فلا يمكنك الإجابة عنه',
   pinsFull: `يمكن تثبيت ${GROUP_LIMITS.maxPinned} رسائل على الأكثر. ألغِ تثبيت رسالة أولاً`,
 } as const;
 
-/** What the functions of SQL 43, 44, 46, 47 and 49 answer, and what the player is told. */
+/** What the functions of SQL 43, 44, 46, 47, 49 and 51 answer, and what the player is told. */
 const REFUSALS: Record<string, [status: number, code: string, message: string]> = {
   invalid: [400, 'GROUP_BAD_REQUEST', GROUP_MSG.badRequest],
   not_found: [404, 'GROUP_NOT_FOUND', GROUP_MSG.notFound],
@@ -91,6 +93,8 @@ const REFUSALS: Record<string, [status: number, code: string, message: string]> 
   self: [400, 'GROUP_SELF', GROUP_MSG.notYourself],
   polls_full: [409, 'GROUP_POLLS_FULL', GROUP_MSG.pollsFull],
   closed: [409, 'GROUP_POLL_CLOSED', GROUP_MSG.pollClosed],
+  answered: [409, 'GROUP_QUIZ_ANSWERED', GROUP_MSG.quizAnswered],
+  own_quiz: [403, 'GROUP_OWN_QUIZ', GROUP_MSG.ownQuiz],
   pins_full: [409, 'GROUP_PINS_FULL', GROUP_MSG.pinsFull],
 };
 /** An answer that is not listed is a failure, never a success. `own`: another text for one of them. */

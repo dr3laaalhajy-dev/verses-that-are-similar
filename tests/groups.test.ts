@@ -114,7 +114,7 @@ const EVERY: Record<string, Row> = {
   'group-forward': { groupId: 1, seq: 1, to: [{ friendId: 2, clientId: randomUUID() }] },
   // Phase 5 (SQL 47)
   'group-report': { groupId: 1, kind: 'group', reason: 'other' }, 'group-past': {},
-  'group-poll-create': { groupId: 1, clientId: randomUUID(), question: 'س؟', options: ['نعم', 'لا'], multiple: false, duration: 'day' }, 'group-vote': { groupId: 1, seq: 1, choices: [1] }, 'group-poll-close': { groupId: 1, seq: 1 },
+  'group-poll-create': { groupId: 1, clientId: randomUUID(), question: 'س؟', options: ['نعم', 'لا'], seconds: 60, maxChoices: 1 }, 'group-vote': { groupId: 1, seq: 1, choices: [1] }, 'group-poll-close': { groupId: 1, seq: 1 },
   // Phase 3 (SQL 44)
   'group-remove': { groupId: 1, playerId: 2 }, 'group-update': { groupId: 1, name: 'اسم' }, 'group-settings': { groupId: 1, write: 'admins' }, 'group-role': { groupId: 1, playerId: 2, role: 'admin' },
   'group-mute-member': { groupId: 1, playerId: 2, hours: 1 }, 'group-banned': { groupId: 1 }, 'group-unban': { groupId: 1, playerId: 2 }, 'group-link': { groupId: 1 }, 'group-link-new': { groupId: 1 },
@@ -1284,7 +1284,9 @@ describe('one message (phase 4, SQL 46)', () => {
     const { message } = await ok(3, 'group-send', { groupId: g, clientId: randomUUID(), ayah: { surah: 2, ayah: 255 }, replyTo: 11 });
     assert.deepEqual([message.ayah, message.body, message.replyTo.seq], [{ surah: 2, ayah: 255 }, 'آية سورة البقرة رقم 255', 11]);
     assert.match((await db.all('group_messages')).find((m) => Number(m.seq) === message.seq)!.body, /^v1:/);
-    for (const bad of [{ ayah: { surah: 2, ayah: 287 } }, { ayah: null }, { ayah: { surah: '2', ayah: 1 } }, { ayah: { surah: 2, ayah: 1 }, body: 'نص' }]) {
+    const leaf = (await ok(3, 'group-send', { groupId: g, clientId: randomUUID(), page: 255 })).message;
+    assert.deepEqual([leaf.page, leaf.body, leaf.ayah], [255, 'صفحة 255 من المصحف', undefined]);
+    for (const bad of [{ page: 605 }, { page: '5' }, { page: null }, { page: 5, body: 'نص' }, { ayah: { surah: 2, ayah: 287 } }, { ayah: null }, { ayah: { surah: '2', ayah: 1 } }, { ayah: { surah: 2, ayah: 1 }, body: 'نص' }]) {
       assert.equal((await api(3, 'group-send', { groupId: g, clientId: randomUUID(), ...bad })).status, 400, JSON.stringify(bad));
     }
   });

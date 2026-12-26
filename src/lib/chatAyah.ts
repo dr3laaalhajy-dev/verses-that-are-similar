@@ -3,14 +3,14 @@
  * Mushaf of this device, so they are never the ones a sender typed.
  */
 import { toast } from '../contexts/AppContext';
-import { getPageNumber } from '../services/PageRepository';
+import { getPageNumber, pageBoundaries, surahStartPages } from '../services/PageRepository';
 import { getAyahText } from '../services/AyahSelectionService';
-import { SURAH_AYAHS, readAyahRef, surahName, type AyahRef } from '../../api/_lib/chatContent';
+import { MUSHAF_PAGES, SURAH_AYAHS, readAyahRef, readPageRef, surahName, type AyahRef } from '../../api/_lib/chatContent';
 import { ALL_QURAN_SURAHS } from '../../api/_lib/quranScope';
 import { normalizeArabicText } from '../utils/arabic';
 import { inRoom, leaveChat } from './chatChallenge';
 
-export { SURAH_AYAHS, readAyahRef, surahName, type AyahRef };
+export { MUSHAF_PAGES, SURAH_AYAHS, readAyahRef, readPageRef, surahName, type AyahRef };
 
 /** The words of the verse, or '' when there is no such verse. */
 export const ayahWords = (ref: AyahRef): string => (readAyahRef(ref) ? getAyahText(ref.surah, ref.ayah) : '');
@@ -42,4 +42,23 @@ export function openAyah(app: any, value: AyahRef): void {
   app.openWird(getPageNumber(ref.surah, ref.ayah));
   // Changing the page takes the choice off, so it comes after that
   setTimeout(() => app.setSelectedAyah(ref), 60);
+}
+
+/** The surahs on a page, in words. */
+export function pageSurahs(page: number): string {
+  const first = pageBoundaries[page - 1]?.startSurah;
+  if (!first) return '';
+  const names: string[] = [];
+  for (let id = first; id <= 114 && (id === first || surahStartPages[id] === page); id++) names.push(surahName(id));
+  return `${names.length === 1 ? 'سورة' : names.length === 2 ? 'سورتا' : 'سور'} ${names.join(' و')}`;
+}
+export const surahPage = (surah: number): number => surahStartPages[surah];
+
+/** The page, by the app's own way to a page. */
+export function openPage(app: any, value: number): void {
+  const page = readPageRef(value);
+  if (!page) return;
+  if (inRoom(app)) { toast.error('اخرج من غرفتك الحالية أولاً'); return; }
+  leaveChat(app);
+  app.openWird(page);
 }

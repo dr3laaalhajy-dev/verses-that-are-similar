@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { BookOpen, ListChecks, Reply, SendHorizontal, X } from 'lucide-react';
+import { BookOpen, Reply, SendHorizontal, X } from 'lucide-react';
+import { PollIcon } from './PollLogo';
 import { CHAT_BODY_MAX, chatStore, type ChatQuote } from '../../lib/chatStore';
 import { shortText } from '../../lib/chatChallenge';
 
@@ -74,8 +75,8 @@ export const Composer: React.FC<{
         {onAyah && <button
           type="button"
           onClick={onAyah}
-          aria-label="إرسال آية"
-          title="إرسال آية"
+          aria-label="إرسال آية أو صفحة"
+          title="إرسال آية أو صفحة"
           aria-haspopup="dialog"
           className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
         >
@@ -84,12 +85,12 @@ export const Composer: React.FC<{
         {onPoll && <button
           type="button"
           onClick={onPoll}
-          aria-label="استطلاع"
-          title="استطلاع"
+          aria-label="استطلاع أو سؤال"
+          title="استطلاع أو سؤال"
           aria-haspopup="dialog"
           className="w-11 h-11 -mr-2 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
         >
-          <ListChecks className="w-5 h-5" aria-hidden="true" />
+          <PollIcon className="w-5 h-5" aria-hidden="true" />
         </button>}
         <textarea
           ref={field}

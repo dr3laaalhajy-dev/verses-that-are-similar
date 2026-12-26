@@ -17,11 +17,12 @@
 import { useSyncExternalStore } from 'react';
 import { readGroupRoute, type GroupPlace } from '../../api/_lib/groupNotificationText';
 import { onAppRoute } from './appRoute';
+import { serverNow } from './serverClock';
 import {
   CHAT_BODY_MAX, CHAT_TEXT, LIST_POLL_MS, THREAD_POLL_MS, browser, chatErrorText, chatStore, keptMessages, mergeNewestPage, newClientId, noneForwarded, readForwarded,
   type ChatDeps, type ChatPlayer, type ChatQuote, type ChatState, type ForwardTarget, type Forwarded, type MuteFor, type OutgoingMessage,
 } from './chatStore';
-import { CHAT_FORWARD_MAX, ayahLabel, readAyahRef, type AyahRef, type PollDuration, type PollText } from '../../api/_lib/chatContent';
+import { CHAT_FORWARD_MAX, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef, type PollText } from '../../api/_lib/chatContent';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 /** However many signals come, one group is not asked for more often. */
@@ -37,7 +38,7 @@ export type WhoCanAdd = 'ask' | 'friends' | 'anyone' | 'nobody';
 export interface GroupShape { name: string; icon: number; color: number }
 export interface GroupMessage {
   seq: number; kind: string; createdAt: string;
-  senderId?: number; mine?: boolean; body?: string; deleted?: boolean; ayah?: AyahRef; forwarded?: boolean;
+  senderId?: number; mine?: boolean; body?: string; deleted?: boolean; ayah?: AyahRef; page?: number; forwarded?: boolean;
   /** A challenge card (roomCards.ts). */
   card?: string;
   /** The words of a poll. How it stands is in GroupThreadState.polls. */
@@ -82,9 +83,13 @@ export type ReportAbout = { kind: 'message'; seq: number } | { kind: 'member'; p
 /** A group the player left, was removed from, or that was deleted, less than 72 hours ago: it can be reported until then. */
 export interface PastGroup extends GroupShape { groupId: number; how: 'left' | 'removed' | 'deleted'; until: string }
 export interface PastGroupPage extends PastGroup { messages: { seq: number; senderId: number; createdAt: string; body: string; deleted?: boolean }[]; players: Record<number, ChatPlayer> }
-/** How a poll stands: numbers only, and my own choices (from 1). */
-export interface PollResult { seq: number; multiple: boolean; closesAt: string | null; closed: boolean; voters: number; counts: number[]; mine: number[] }
-export interface NewPoll extends PollText { clientId: string; multiple: boolean; duration: PollDuration }
+/**
+ * How a poll stands: numbers only, and my own choices (from 1). quiz: a question with a right answer. While it is open its
+ * counts and its answer come only to who has answered it, and to who wrote it.
+ */
+export interface PollResult { seq: number; maxChoices: number; closesAt: string | null; closed: boolean; voters: number; counts?: number[]; mine: number[]; quiz?: true; answer?: number }
+/** seconds: null for no end. answer: the number of the right option (from 1), and then it is a question. */
+export interface NewPoll { question: string; options: string[]; clientId: string; seconds: number | null; maxChoices: number; answer?: number }
 export interface GroupThreadState {
   groupId: number;
   /** gone: deleted, or not a member any more. */
@@ -381,6 +386,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     const old = state.threads[id]?.polls ?? {};
     const news = polls.filter((p) => JSON.stringify(p) !== JSON.stringify(old[p.seq]));
     if (news.length) setThread(id, { polls: { ...old, ...Object.fromEntries(news.map((p) => [p.seq, p])) } });
+    if (news.some((p) => p.quiz)) schedule();
   }
   /** Loaded and still open: asked about again, wherever they are in the conversation. */
   function openPolls(id: number): Record<string, string> {
@@ -472,7 +478,10 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     clearTimeout(timer);
     const id = state.openId;
     if (!playerId || !state.on || !id || !deps.isActive() || state.threads[id]?.status === 'gone') return;
-    timer = setTimeout(() => void poll(), live.has(state.threads[id]?.channel ?? '') ? LIST_POLL_MS : THREAD_POLL_MS);
+    const usual = live.has(state.threads[id]?.channel ?? '') ? LIST_POLL_MS : THREAD_POLL_MS;
+    // A question whose time ends before that: its right answer is asked for then, not by all the members in the same moment
+    const ends = Object.values(state.threads[id]?.polls ?? {}).filter((p) => p.quiz && !p.closed && p.answer === undefined && p.closesAt).map((p) => Date.parse(p.closesAt!) - serverNow()).filter((ms) => ms > 0);
+    timer = setTimeout(() => void poll(), Math.min(usual, ...ends.map((ms) => ms + GROUP_SIGNAL_SPREAD_MS * (1 + deps.random()))));
   }
   async function poll(): Promise<void> {
     clearTimeout(timer);
@@ -518,7 +527,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       for (;;) {
         const next = state.outbox[id]?.find((m) => m.state === 'sending');
         if (!next) return;
-        const answer = await ask('group-send', { groupId: id, clientId: next.clientId, ...(next.ayah ? { ayah: next.ayah } : { body: next.body }), ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
+        const answer = await ask('group-send', { groupId: id, clientId: next.clientId, ...(next.ayah ? { ayah: next.ayah } : next.page ? { page: next.page } : { body: next.body }), ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
         if (asker !== playerId || !state.on) return;
         if (!answer.ok) {
           if (answer.status === 404) { lose(id); return; }
@@ -553,7 +562,11 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     const ayah = readAyahRef(value);
     return ayah ? enqueue(id, { body: ayahLabel(ayah), ayah }, replyTo) : Promise.resolve();
   }
-  function enqueue(id: number, content: Pick<OutgoingMessage, 'body' | 'ayah'>, replyTo?: ChatQuote): Promise<void> {
+  function sendPage(id: number, value: number, replyTo?: ChatQuote): Promise<void> {
+    const page = readPageRef(value);
+    return page ? enqueue(id, { body: pageLabel(page), page }, replyTo) : Promise.resolve();
+  }
+  function enqueue(id: number, content: Pick<OutgoingMessage, 'body' | 'ayah' | 'page'>, replyTo?: ChatQuote): Promise<void> {
     setOutbox(id, [...(state.outbox[id] ?? []), {
       clientId: newClientId(), ...content, createdAt: new Date().toISOString(), state: deps.isOnline() ? 'sending' : 'waiting', ...(replyTo ? { replyTo } : {}),
     }]);
@@ -906,7 +919,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   return {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    start, poll, changed, setLive, setOnline, refreshList, refreshInfo, open, close, send, sendAyah, retry, discard, loadOlder, loadUntil, markRead, reveal,
+    start, poll, changed, setLive, setOnline, refreshList, refreshInfo, open, close, send, sendAyah, sendPage, retry, discard, loadOlder, loadUntil, markRead, reveal,
     vote, closePoll, createPoll, react, pin, deleteForMe, deleteForAll, forward,
     create, setPrefs, leave, transfer, invite, loadInvites, answerInvite, setWhoCanAdd, setNotify, closeWarning, getDraft, setDraft,
     update, saveSettings, setRole, muteMember, remove, unban, destroy, loadLink, newLink, stopLink, loadRequests, answerRequest, loadBanned,

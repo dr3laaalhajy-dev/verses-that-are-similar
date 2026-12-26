@@ -913,6 +913,19 @@ describe('verses and forwarding (phase 7)', () => {
     assert.ok(!JSON.stringify(pushes).includes('البقرة'));
   });
 
+  test('a page of the Mushaf: its number only, forwarded too; one that does not exist is refused', async () => {
+    const page = (value: any, more: Row = {}) => chat(1, 'chat-send', { friendId: 2, clientId: randomUUID(), page: value, ...more });
+    for (const bad of [0, 605, -1, 1.5, '5', null, {}, [5], true]) assert.equal((await page(bad)).status, 400, JSON.stringify(bad));
+    assert.equal((await page(5, { body: 'ومعها كلام' })).status, 400); assert.equal(saved().length, 0);
+    const r = await page(604);
+    assert.deepEqual([r.status, r.body.message.page, r.body.message.body, r.body.message.ayah], [200, 604, 'صفحة 604 من المصحف', undefined]);
+    const { packContent, readContent } = await import('../api/_lib/chatContent.ts');
+    for (const c of [{ text: 'صفحة 5 من المصحف', page: 5 }, { text: 'صفحة 604 من المصحف', page: 604, forwarded: true }]) assert.deepEqual(readContent(packContent(c)), c);
+    for (const bad of ['\u0001m1;g=0\u0001', '\u0001m1;g=605\u0001', '\u0001m1;g=05\u0001', '\u0001m1;g=5\u0001x', '\u0001m1;a=2:255;g=5\u0001']) assert.equal(readContent(bad), null, JSON.stringify(bad));
+    const { chatWordKind } = await import('../api/_lib/chatWords.ts');
+    for (let n = 1; n <= 604; n++) assert.equal(chatWordKind(`صفحة ${n} من المصحف`), null);
+  });
+
   test('a verse that does not exist, or in another form: refused, nothing saved', async () => {
     for (const bad of [{ surah: 0, ayah: 1 }, { surah: 115, ayah: 1 }, { surah: 1, ayah: 8 }, { surah: 2, ayah: 287 }, { surah: 2, ayah: 0 }, { surah: 2, ayah: 1.5 },
       { surah: '2', ayah: '255' }, { surah: 2 }, {}, [], null, 'x', 5, { surah: -1, ayah: 1 }]) {

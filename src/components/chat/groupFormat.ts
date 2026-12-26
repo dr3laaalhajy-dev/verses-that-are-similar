@@ -24,6 +24,32 @@ export function votersLabel(n: number): string {
   return n <= 10 ? `صوّت ${n} لاعبين` : `صوّت ${n} لاعباً`;
 }
 
+/** Of a question: how many answered, and how many of them were right. null: not told yet. */
+export function answeredLabel(n: number, right: number | null): string {
+  if (n === 0) return 'لم يجب أحد بعد';
+  if (n === 1) return right === null ? 'أجاب لاعب واحد' : right ? 'أجاب لاعب واحد إجابة صحيحة' : 'أجاب لاعب واحد إجابة غير صحيحة';
+  const all = n === 2 ? 'أجاب لاعبان' : n <= 10 ? `أجاب ${n} لاعبين` : `أجاب ${n} لاعباً`;
+  if (right === null) return all;
+  return right === 0 ? `${all}، ولا إجابة صحيحة` : right === n ? `${all}، وكلها إجابات صحيحة` : `${all}، والإجابات الصحيحة ${right}`;
+}
+
+const part = (n: number, one: string, two: string, few: string, many: string) => (n === 1 ? one : n === 2 ? two : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`);
+/** After "بعد": 90 is "دقيقة و30 ثانية". */
+export function durationLabel(seconds: number): string {
+  const [days, hours, minutes, rest] = [Math.floor(seconds / 86_400), Math.floor((seconds % 86_400) / 3600), Math.floor((seconds % 3600) / 60), seconds % 60];
+  return [
+    days && part(days, 'يوم', 'يومين', 'أيام', 'يوماً'), hours && part(hours, 'ساعة', 'ساعتين', 'ساعات', 'ساعة'),
+    minutes && part(minutes, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة'), rest && part(rest, 'ثانية', 'ثانيتين', 'ثوانٍ', 'ثانية'),
+  ].filter(Boolean).join(' و');
+}
+
+/** A countdown: 0:09, 4:59, 1:02:03, and the whole days in words before it. */
+export function countdown(seconds: number): { days: string; clock: string } {
+  const [days, hours, minutes, rest] = [Math.floor(seconds / 86_400), Math.floor((seconds % 86_400) / 3600), Math.floor((seconds % 3600) / 60), seconds % 60];
+  const two = (n: number) => String(n).padStart(2, '0');
+  return { days: days ? part(days, 'يوم', 'يومان', 'أيام', 'يوماً') : '', clock: days || hours ? `${hours}:${two(minutes)}:${two(rest)}` : `${minutes}:${two(rest)}` };
+}
+
 /** The name of today. Who deleted their account is not in the list of players. */
 export const nameOf = (players: Record<number, ChatPlayer>, id: number | null | undefined): string =>
   (id && players[id]?.name) || 'لاعب محذوف';
