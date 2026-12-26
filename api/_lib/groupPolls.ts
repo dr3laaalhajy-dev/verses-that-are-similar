@@ -1,5 +1,7 @@
 /**
- * The polls of a group: making one, voting, closing. See groups.ts and SQL 49.
+ * The polls of a group, and its questions with a right answer: making one, voting or answering, closing. See groups.ts, SQL 49 and 51.
+ * The right answer is a number in the database, never in the message. It is sent only to who answered, to who wrote the
+ * question, and to everyone when it is closed (group_poll_stands): the app of the others has nothing to find.
  * The question and the options are the text of a message, encrypted like any other (chatContent.ts): it is answered,
  * pinned, deleted and reported as a message. Never forwarded: its votes belong to this group.
  * Who voted for what is told to nobody, the leader neither: the answers hold numbers, and the choices of who asks.
@@ -7,7 +9,7 @@
 import type { VercelResponse } from '@vercel/node';
 import { cleanChatBody } from './chat.js';
 import {
-  POLL_DURATIONS, POLL_OPTIONS_MAX, POLL_OPTIONS_MIN, POLL_OPTION_MAX, POLL_QUESTION_MAX, pollLabel, pollLine, samePollOption, type PollText,
+  POLL_MINUTES_MAX, POLL_OPTIONS_MAX, POLL_OPTIONS_MIN, POLL_OPTION_MAX, POLL_QUESTION_MAX, pollLabel, pollLine, samePollOption, type PollText,
 } from './chatContent.js';
 import { cleanUuid, positive } from './support.js';
 import { GROUP_MSG, callGroup, refuse, signalGroup } from './groupCommon.js';
@@ -31,11 +33,17 @@ export function cleanPoll(input: any): PollText | { error: string } {
 export async function createPoll(me: number, input: any, res: VercelResponse) {
   const groupId = positive(input?.groupId);
   const clientId = cleanUuid(input?.clientId);
-  if (!groupId || !clientId || typeof input.multiple !== 'boolean' || !POLL_DURATIONS.includes(input.duration)) return res.status(400).json({ error: GROUP_MSG.badRequest });
-  const poll = cleanPoll(input);
-  if ('error' in poll) return res.status(400).json({ error: poll.error });
+  const { minutes, maxChoices, answer: right } = input ?? {};
+  const count = (value: unknown, max: number) => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= max;
+  if (!groupId || !clientId || !(minutes === null || count(minutes, POLL_MINUTES_MAX))) return res.status(400).json({ error: GROUP_MSG.badRequest });
+  const words = cleanPoll(input);
+  if ('error' in words) return res.status(400).json({ error: words.error });
+  const quiz = right !== undefined;
+  // A question has one right answer, and one is chosen
+  if (!count(maxChoices, words.options.length) || (quiz && (maxChoices !== 1 || !count(right, words.options.length)))) return res.status(400).json({ error: GROUP_MSG.badRequest });
+  const poll: PollText = quiz ? { ...words, quiz: true } : words;
   const answer = await deliverToGroup(me, { groupId, clientId }, { text: pollLabel(poll), poll }, undefined, undefined, {
-    p_options: poll.options.length, p_multiple: input.multiple, p_duration: input.duration,
+    p_options: poll.options.length, p_max: maxChoices, p_minutes: minutes, p_answer: quiz ? right : null,
   });
   if (answer.status !== 200) return res.status(answer.status).json(answer.body);
   return res.status(200).json({ ...answer.body, polls: await pollResults(me, groupId, [answer.body.message.seq]) });
@@ -48,14 +56,14 @@ async function changed(me: number, groupId: number, seq: number, result: any, re
   return res.status(200).json({ success: true, polls });
 }
 
-/** choices: all of them now, not what was added. An empty list takes the vote back. */
+/** choices: all of them now, not what was added. An empty list takes the vote back. To a question: one, and for good. */
 export async function voteInPoll(me: number, input: any, res: VercelResponse) {
   const groupId = positive(input?.groupId);
   const seq = positive(input?.seq);
   const choices: unknown = input?.choices;
   if (!groupId || !seq || !Array.isArray(choices) || choices.length > POLL_OPTIONS_MAX || new Set(choices).size !== choices.length
     || !choices.every((c) => Number.isInteger(c) && c >= 1 && c <= POLL_OPTIONS_MAX)) return res.status(400).json({ error: GROUP_MSG.badRequest });
-  return changed(me, groupId, seq, await callGroup('group_vote', { p_group: groupId, p_player: me, p_seq: seq, p_choices: choices }), res);
+  return changed(me, groupId, seq, await callGroup('group_poll_answer', { p_group: groupId, p_player: me, p_seq: seq, p_choices: choices }), res);
 }
 
 export async function closePoll(me: number, input: any, res: VercelResponse) {

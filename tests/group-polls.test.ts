@@ -1,5 +1,5 @@
 /**
- * The polls of the groups (api/_lib/groupPolls.ts, SQL 49), through api/friends.ts. Offline: helpers/groups-db.ts.
+ * The polls of the groups (api/_lib/groupPolls.ts, SQL 49 and 51), through api/friends.ts. Offline: helpers/groups-db.ts.
  * GROUPS_TEST_DB runs the same tests on a Postgres that holds the SQL files (see that helper).
  *   node --import tsx --experimental-test-module-mocks --test tests/group-polls.test.ts
  */
@@ -22,7 +22,7 @@ let signals: { name: string; message: any }[] = [];
 let broken = false;
 const proxyDb: any = {
   from: (t: string) => db.client.from(t),
-  rpc: async (n: string, a: any) => (broken && n === 'group_poll_results' ? { data: null, error: { code: 'XX000', message: 'down' } } : db.client.rpc(n, a)),
+  rpc: async (n: string, a: any) => (broken && n === 'group_poll_stands' ? { data: null, error: { code: 'XX000', message: 'down' } } : db.client.rpc(n, a)),
   channel: (name: string) => ({ send: async (message: any) => { signals.push({ name, message }); return 'ok'; } }), removeChannel: async () => ({}),
 };
 let friends: any;
@@ -66,7 +66,7 @@ async function run(method: string, action: string, input: Row, as: number | null
 }
 const api = (as: number | null, action: string, input: Row = {}) => run('POST', action, input, as);
 const code = async (r: Promise<any>) => { const { status, body, log } = await r; return status === 200 ? 'ok' : body?.code ?? `${status} ${body?.error ?? log}`; };
-const POLL = { question: 'متى نلتقي؟', options: ['بعد الفجر', 'بعد العصر', 'بعد العشاء'], multiple: false, duration: 'day' };
+const POLL = { question: 'متى نلتقي؟', options: ['بعد الفجر', 'بعد العصر', 'بعد العشاء'], minutes: 1440, maxChoices: 1 };
 const create = (as = 1001, more: Row = {}) => api(as, 'group-poll-create', { groupId: group, clientId: randomUUID(), ...POLL, ...more });
 const made = async (as?: number, more?: Row): Promise<number> => { const r = await create(as, more); assert.equal(r.status, 200, JSON.stringify(r)); return r.body.message.seq; };
 const vote = (as: number | null, seq: any, choices: any, more: Row = {}) => api(as, 'group-vote', { groupId: group, seq, choices, ...more });
@@ -84,7 +84,7 @@ describe('making one', () => {
     assert.deepEqual([m.kind, m.mine, m.poll], ['poll', true, { question: POLL.question, options: POLL.options }]);
     assert.equal(m.body, 'استطلاع: متى نلتقي؟\n1. بعد الفجر\n2. بعد العصر\n3. بعد العشاء');
     const [p] = r.body.polls;
-    assert.deepEqual([p.seq, p.multiple, p.closed, p.voters, p.counts, p.mine], [m.seq, false, false, 0, [0, 0, 0], []]);
+    assert.deepEqual([p.seq, p.maxChoices, p.closed, p.voters, p.counts, p.mine], [m.seq, 1, false, 0, [0, 0, 0], []]);
     assert.ok(Math.abs(Date.parse(p.closesAt) - Date.now() - DAY) < MIN);
     const row = (await db.all('group_messages')).find((x) => Number(x.seq) === m.seq)!;
     assert.match(row.body, /^v1:/);
@@ -93,19 +93,19 @@ describe('making one', () => {
     assert.deepEqual([seen.kind, seen.poll, seen.senderId, seen.mine], ['poll', m.poll, 1001, false]);
   });
   test('the dates', async () => {
-    for (const [duration, ms] of [['hour', HOUR], ['week', 7 * DAY]] as const) assert.ok(Math.abs(Date.parse((await create(1001, { duration })).body.polls[0].closesAt) - Date.now() - ms) < MIN, duration);
-    assert.equal((await create(1001, { duration: 'none', multiple: true })).body.polls[0].closesAt, null);
+    for (const [minutes, ms] of [[1, HOUR / 60], [45, 0.75 * HOUR], [10_080, 7 * DAY]] as const) assert.ok(Math.abs(Date.parse((await create(1001, { minutes })).body.polls[0].closesAt) - Date.now() - ms) < MIN, `${minutes}`);
+    assert.equal((await create(1001, { minutes: null, maxChoices: 3 })).body.polls[0].closesAt, null);
   });
   test('the lengths are checked by character before anything is encrypted', async () => {
     const long = '𝟙'.repeat(200); const option = '𝟙'.repeat(80);
     const r = await create(1001, { question: long, options: [option, ...'ابجدح'.split('').map((c) => c + option.slice(2))] });
     assert.deepEqual([r.status, r.body.message?.poll?.question === long, r.body.message?.poll?.options.length], [200, true, 6], JSON.stringify(r.body).slice(0, 200));
     const no = async (more: Row, words: RegExp) => { const x = await create(1001, more); assert.equal(x.status, 400, JSON.stringify(more)); assert.match(x.body.error, words); };
-    await no({ question: long + 'ا' }, /سؤال الاستطلاع/);
-    for (const question of ['', '  \n', '\u200f', undefined, 5]) await no({ question }, /سؤال الاستطلاع/);
+    await no({ question: long + 'ا' }, /اكتب السؤال/);
+    for (const question of ['', '  \n', '\u200f', undefined, 5]) await no({ question }, /اكتب السؤال/);
     for (const options of [['أ'], [], undefined, 'أب', ['أ', ''], ['أ', 5], ['أ', option + 'ا'], ['1', '2', '3', '4', '5', '6', '7']]) await no({ options }, /خيارات/);
-    for (const options of [['نعم', ' نعم '], ['نعم', 'لا', 'نعم\u200f']]) await no({ options }, /متطابقان/);
-    for (const bad of [{ multiple: 'true' }, { multiple: undefined }, { duration: 'year' }, { duration: undefined }, { clientId: 'x' }, { groupId: 'x' }]) await no(bad, /طلب غير صالح/);
+    for (const options of [['نعم', ' نعم '], ['نعم', 'لا', 'نعم\u200f']]) await no({ options }, /متطابقين/);
+    for (const bad of [{ maxChoices: '1' }, { maxChoices: undefined }, { maxChoices: 0 }, { maxChoices: 4 }, { minutes: 0 }, { minutes: 1.5 }, { minutes: 10_081 }, { minutes: '60' }, { minutes: undefined }, { answer: 0 }, { answer: 4 }, { answer: null }, { answer: '1' }, { answer: 1, maxChoices: 2 }, { clientId: 'x' }, { groupId: 'x' }]) await no(bad, /طلب غير صالح/);
     assert.equal((await db.all('group_polls')).length, 1);
   });
   test('the leader and the admins; not a member, a stranger, a muted admin, nor in a suspended group', async () => {
@@ -169,10 +169,23 @@ describe('voting', () => {
     assert.deepEqual([(await stands(1004, seq)).mine, (await stands(1005, seq)).mine], [[1], []]);
   });
   test('several choices; what does not fit is refused and changes nothing', async () => {
-    const many = await made(1001, { multiple: true }); const one = await made();
-    assert.deepEqual((await vote(1003, many, [3, 1])).body.polls[0], { seq: many, multiple: true, closesAt: (await stands(1003, many)).closesAt, closed: false, voters: 1, counts: [1, 0, 1], mine: [1, 3] });
+    const many = await made(1001, { maxChoices: 3 }); const one = await made();
+    assert.deepEqual((await vote(1003, many, [3, 1])).body.polls[0], { seq: many, maxChoices: 3, closesAt: (await stands(1003, many)).closesAt, closed: false, voters: 1, counts: [1, 0, 1], mine: [1, 3] });
     for (const [seq, choices] of [[one, [1, 2]], [many, [4]], [many, [1, 1]], [many, [0]], [many, ['1']], [many, [1.5]], [many, '1'], [many, null], [many, [1, 2, 3, 4, 5, 6, 7]], ['x', [1]]]) assert.equal((await vote(1003, seq, choices)).status, 400, JSON.stringify(choices));
     assert.deepEqual((await stands(1003, many)).counts, [1, 0, 1]);
+  });
+  test('no more than the poll takes; one made before SQL 51 stays as it was', async () => {
+    const two = await made(1001, { maxChoices: 2 });
+    assert.deepEqual([await code(vote(1003, two, [1, 2, 3])), await code(vote(1003, two, [1, 3])), (await stands(1003, two)).mine, await code(vote(1003, two, []))], ['GROUP_BAD_REQUEST', 'ok', [1, 3], 'ok']);
+    const { GROUP_LIMITS } = await import('../api/_lib/groupLimits.ts');
+    const old = async (p_multiple: boolean) => {
+      const body = (await db.all('group_messages')).find((m) => Number(m.seq) === two)!.body;
+      const { data } = await db.client.rpc('group_poll_create', { p_group: group, p_player: 1001, p_client_id: randomUUID(), p_body: body, p_options: 3, p_multiple, p_duration: 'day', p_limits: GROUP_LIMITS });
+      return Number(data.seq);
+    };
+    const [one, many] = [await old(false), await old(true)];
+    assert.deepEqual([(await stands(1003, one)).maxChoices, (await stands(1003, many)).maxChoices], [1, 3]);
+    assert.deepEqual([await code(vote(1003, one, [1, 2])), await code(vote(1003, one, [2])), await code(vote(1003, one, [])), await code(vote(1003, many, [1, 2, 3]))], ['GROUP_BAD_REQUEST', 'ok', 'ok', 'ok']);
   });
   test('who may: also the muted, and where only the admins write; not a stranger, who left, nor in a suspended group', async () => {
     const seq = await made();
@@ -199,7 +212,7 @@ describe('voting', () => {
     assert.deepEqual([await code(vote(1003, seq, [2])), await code(vote(1003, seq, [])), await stands(1003, seq).then((p) => [p.closed, p.counts])], ['GROUP_POLL_CLOSED', 'GROUP_POLL_CLOSED', [true, [1, 0, 0]]]);
   });
   test('together: several players, and the same player twice', async () => {
-    const seq = await made(1001, { multiple: true }); const all = [1001, 1002, 1003, 1004, 1005];
+    const seq = await made(1001, { maxChoices: 3 }); const all = [1001, 1002, 1003, 1004, 1005];
     const r = await Promise.all(all.map((id, i) => vote(id, seq, [1 + (i % 3)])));
     assert.deepEqual([r.map((x) => x.status), (await stands(1001, seq)).voters, (await stands(1001, seq)).counts], [[200, 200, 200, 200, 200], 5, [2, 2, 1]]);
     const one = await made(); await Promise.all([vote(1003, one, [1]), vote(1003, one, [2])]);
@@ -268,15 +281,68 @@ describe('as a message', () => {
   });
 });
 
+describe('a question with a right answer', () => {
+  const QUIZ = { question: 'كم آية في سورة الكوثر؟', options: ['آيتان', 'ثلاث', 'أربع'], answer: 2 };
+  test('the answer is kept as a number, and told to nobody who has not answered: not in the message, nor how it stands', async () => {
+    const r = await create(1001, QUIZ);
+    assert.deepEqual([r.status, r.body.message.poll, r.body.message.body.startsWith('سؤال: ')], [200, { question: QUIZ.question, options: QUIZ.options, quiz: true }, true], JSON.stringify(r.body));
+    assert.deepEqual([r.body.polls[0].quiz, r.body.polls[0].answer, r.body.polls[0].counts, r.body.polls[0].maxChoices], [true, 2, [0, 0, 0], 1], 'who wrote it knows');
+    const seq = r.body.message.seq;
+    await vote(1004, seq, [2]);
+    for (const as of [1002, 1003]) {
+      const p = await stands(as, seq);
+      assert.deepEqual(p, { seq, maxChoices: 1, closesAt: p.closesAt, closed: false, voters: 1, mine: [], quiz: true }, 'an admin neither');
+      assert.doesNotMatch(JSON.stringify(await page(as)), /"answer"|"counts"/);
+    }
+  });
+  test('one answer, for good: right or wrong at once, the same again is no failure, another is refused', async () => {
+    const seq = await made(1001, QUIZ); signals = [];
+    const wrong = (await vote(1003, seq, [3])).body.polls[0];
+    assert.deepEqual([wrong.mine, wrong.answer, wrong.counts, wrong.voters], [[3], 2, [0, 0, 1], 1]);
+    assert.deepEqual([(await vote(1004, seq, [2])).body.polls[0].counts, signals.length], [[0, 1, 1], 2]);
+    assert.deepEqual([await code(vote(1003, seq, [2])), await code(vote(1003, seq, [])), await code(vote(1003, seq, [3])), await code(vote(1005, seq, [])), await code(vote(1005, seq, [1, 2])), await code(vote(1005, seq, [4]))],
+      ['GROUP_QUIZ_ANSWERED', 'GROUP_BAD_REQUEST', 'ok', 'GROUP_BAD_REQUEST', 'GROUP_BAD_REQUEST', 'GROUP_BAD_REQUEST']);
+    const both = await Promise.all([vote(1005, seq, [1]), vote(1005, seq, [2])]);
+    assert.deepEqual([both.map((x) => x.status).sort(), (await stands(1005, seq)).mine.length, (await stands(1005, seq)).voters], [[200, 409], 1, 3]);
+    assert.equal(signals.length, 3);
+  });
+  test('who wrote it does not answer; another admin and the muted do; not a stranger, nor who joined after it', async () => {
+    const seq = await made(1002, QUIZ);
+    await seat(1003, { write_muted_until: ago(-HOUR) }); await seat(1005, { from_seq: seq });
+    assert.deepEqual([await code(vote(1002, seq, [2])), await code(vote(1001, seq, [2])), await code(vote(1003, seq, [1])), await code(vote(1006, seq, [2])), await code(vote(1005, seq, [2]))],
+      ['GROUP_OWN_QUIZ', 'ok', 'ok', 'GROUP_NOT_FOUND', 'GROUP_NO_MESSAGE']);
+    assert.deepEqual((await stands(1002, seq)).counts, [1, 1, 0]);
+  });
+  test('closed, or past its time: the right answer comes to everybody, and no more answers', async () => {
+    const [closed, ended] = [await made(1001, QUIZ), await made(1001, QUIZ)];
+    await close(1001, closed); await closesAt(ended, ago(1));
+    for (const seq of [closed, ended]) {
+      const p = await stands(1003, seq);
+      assert.deepEqual([p.closed, p.answer, p.counts, p.mine], [true, 2, [0, 0, 0], []]);
+      assert.equal(await code(vote(1003, seq, [2])), 'GROUP_POLL_CLOSED');
+    }
+  });
+  test('the same request again: the first answer stays', async () => {
+    const clientId = randomUUID();
+    const first = await create(1001, { ...QUIZ, clientId }); const again = await create(1001, { ...QUIZ, answer: 3, minutes: 5, clientId });
+    assert.deepEqual([again.body.duplicate, again.body.polls[0].answer, again.body.polls[0].closesAt], [true, 2, first.body.polls[0].closesAt]);
+  });
+  test('before SQL 51: only the polls fail', async () => {
+    const seq = await made(); await db.without51();
+    for (const r of [await create(), await vote(1003, seq, [1])]) assert.deepEqual([r.status, r.body.code], [503, 'GROUPS_UNAVAILABLE']);
+    assert.deepEqual([await code(close(1001, seq)), (await page(1003)).polls, (await page(1003)).messages.length], ['ok', undefined, 1]);
+  });
+});
+
 test('no answer tells of a player: not who voted, nor who closed it', async () => {
-  const seq = await made(1002, { multiple: true });
+  const seq = await made(1002, { maxChoices: 3 });
   const answers: any[] = [];
   for (const id of [1003, 1004]) answers.push((await vote(id, seq, [1, 2])).body);
   answers.push((await close(1001, seq)).body, (await vote(1005, seq, [1])).body, (await create(1003)).body);
   for (const as of [1001, 1002, 1005]) answers.push((await page(as)).polls);
   assert.equal(answers.at(-1)[0].voters, 2);
   assert.doesNotMatch(JSON.stringify(answers), /100[1-6]|لاعب \d/);
-  for (const p of answers.flatMap((a) => (Array.isArray(a) ? a : a.polls ?? []))) assert.deepEqual(Object.keys(p).sort(), ['closed', 'closesAt', 'counts', 'mine', 'multiple', 'seq', 'voters']);
+  for (const p of answers.flatMap((a) => (Array.isArray(a) ? a : a.polls ?? []))) assert.deepEqual(Object.keys(p).sort(), ['closed', 'closesAt', 'counts', 'maxChoices', 'mine', 'seq', 'voters']);
   // In the page itself: only who wrote it, as with every message
   const m = (await page(1005)).messages.at(-1);
   assert.deepEqual([m.senderId, /1001|1003|1004/.test(JSON.stringify(m))], [1002, false]);
@@ -285,6 +351,7 @@ test('no answer tells of a player: not who voted, nor who closed it', async () =
 test('the form of a poll inside the text: it opens as it was packed, and a broken one is not a poll', () => {
   const poll = { question: 'س؟', options: ['1. أ', 'استطلاع: ب'] };
   assert.deepEqual(readContent(packContent({ text: '', poll }))!.poll, poll);
-  for (const bad of ['\u0001m1;p\u0001س', '\u0001m1;p\u0001س\nأ', '\u0001m1;p\u0001س\nأ\n', '\u0001m1;p\u0001س\n1\n2\n3\n4\n5\n6\n7', '\u0001m1;p\u0001']) assert.equal(readContent(bad), null, JSON.stringify(bad));
+  assert.deepEqual(readContent(packContent({ text: '', poll: { ...poll, quiz: true } }))!.poll, { ...poll, quiz: true });
+  for (const bad of ['\u0001m1;r\u0001س\nأ\nب', '\u0001m1;p\u0001س', '\u0001m1;p\u0001س\nأ', '\u0001m1;p\u0001س\nأ\n', '\u0001m1;p\u0001س\n1\n2\n3\n4\n5\n6\n7', '\u0001m1;p\u0001']) assert.equal(readContent(bad), null, JSON.stringify(bad));
   assert.equal(readContent('استطلاع: س؟\n1. أ\n2. ب')!.poll, undefined, 'typed by a player');
 });

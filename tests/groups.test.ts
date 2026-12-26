@@ -114,7 +114,7 @@ const EVERY: Record<string, Row> = {
   'group-forward': { groupId: 1, seq: 1, to: [{ friendId: 2, clientId: randomUUID() }] },
   // Phase 5 (SQL 47)
   'group-report': { groupId: 1, kind: 'group', reason: 'other' }, 'group-past': {},
-  'group-poll-create': { groupId: 1, clientId: randomUUID(), question: 'س؟', options: ['نعم', 'لا'], multiple: false, duration: 'day' }, 'group-vote': { groupId: 1, seq: 1, choices: [1] }, 'group-poll-close': { groupId: 1, seq: 1 },
+  'group-poll-create': { groupId: 1, clientId: randomUUID(), question: 'س؟', options: ['نعم', 'لا'], minutes: 60, maxChoices: 1 }, 'group-vote': { groupId: 1, seq: 1, choices: [1] }, 'group-poll-close': { groupId: 1, seq: 1 },
   // Phase 3 (SQL 44)
   'group-remove': { groupId: 1, playerId: 2 }, 'group-update': { groupId: 1, name: 'اسم' }, 'group-settings': { groupId: 1, write: 'admins' }, 'group-role': { groupId: 1, playerId: 2, role: 'admin' },
   'group-mute-member': { groupId: 1, playerId: 2, hours: 1 }, 'group-banned': { groupId: 1 }, 'group-unban': { groupId: 1, playerId: 2 }, 'group-link': { groupId: 1 }, 'group-link-new': { groupId: 1 },

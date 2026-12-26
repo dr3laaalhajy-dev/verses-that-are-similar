@@ -24,6 +24,23 @@ export function votersLabel(n: number): string {
   return n <= 10 ? `صوّت ${n} لاعبين` : `صوّت ${n} لاعباً`;
 }
 
+/** Of a question: how many answered, and how many of them were right. */
+export function answeredLabel(n: number, right: number): string {
+  if (n === 0) return 'لم يجب أحد بعد';
+  if (n === 1) return right ? 'أجاب لاعب واحد إجابة صحيحة' : 'أجاب لاعب واحد إجابة غير صحيحة';
+  const all = n === 2 ? 'أجاب لاعبان' : n <= 10 ? `أجاب ${n} لاعبين` : `أجاب ${n} لاعباً`;
+  return right === 0 ? `${all}، ولا إجابة صحيحة` : right === n ? `${all}، وكلها إجابات صحيحة` : `${all}، والإجابات الصحيحة ${right}`;
+}
+
+/** After "بعد": 90 is "ساعة و30 دقيقة". */
+export function minutesLabel(minutes: number): string {
+  const part = (n: number, one: string, two: string, few: string, many: string) => (n === 1 ? one : n === 2 ? two : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`);
+  const [days, hours, rest] = [Math.floor(minutes / 1440), Math.floor((minutes % 1440) / 60), minutes % 60];
+  return [
+    days && part(days, 'يوم', 'يومين', 'أيام', 'يوماً'), hours && part(hours, 'ساعة', 'ساعتين', 'ساعات', 'ساعة'), rest && part(rest, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة'),
+  ].filter(Boolean).join(' و');
+}
+
 /** The name of today. Who deleted their account is not in the list of players. */
 export const nameOf = (players: Record<number, ChatPlayer>, id: number | null | undefined): string =>
   (id && players[id]?.name) || 'لاعب محذوف';

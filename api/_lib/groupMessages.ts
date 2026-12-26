@@ -76,7 +76,8 @@ export const pageOf = async (me: number, groupId: number, limit: number, { befor
   (await callGroup('group_page', { p_group: groupId, p_player: me, p_since: readableSince(), p_before: before, p_until: until, p_limit: limit, p_pinned: pinned })) || [];
 export const oneMessage = async (me: number, groupId: number, seq: number): Promise<any | null> => (await pageOf(me, groupId, 1, { before: seq + 1, until: seq }))[0] ?? null;
 
-export interface PollResult { seq: number; multiple: boolean; closesAt: string | null; closed: boolean; voters: number; counts: number[]; mine: number[] }
+/** quiz: a question with a right answer. counts and answer are left out of it for who has not answered while it is open. */
+export interface PollResult { seq: number; maxChoices: number; closesAt: string | null; closed: boolean; voters: number; counts?: number[]; mine: number[]; quiz?: true; answer?: number }
 /**
  * How the polls stand, for this player: numbers only, and their own choices. No other player is in the answer, nor who closed it.
  * A failure is only a poll without its numbers: the messages are still read.
@@ -84,8 +85,11 @@ export interface PollResult { seq: number; multiple: boolean; closesAt: string |
 export async function pollResults(me: number, groupId: number, seqs: number[]): Promise<PollResult[]> {
   if (!seqs.length) return [];
   try {
-    const rows: any[] = (await callGroup('group_poll_results', { p_group: groupId, p_player: me, p_seqs: [...new Set(seqs)] })) || [];
-    return rows.map((r) => ({ seq: Number(r.seq), multiple: r.multiple, closesAt: r.closes_at ?? null, closed: r.closed, voters: Number(r.voters), counts: r.counts.map(Number), mine: r.mine.map(Number) }));
+    const rows: any[] = (await callGroup('group_poll_stands', { p_group: groupId, p_player: me, p_seqs: [...new Set(seqs)] })) || [];
+    return rows.map((r) => ({
+      seq: Number(r.seq), maxChoices: Number(r.max_choices), closesAt: r.closes_at ?? null, closed: r.closed, voters: Number(r.voters), mine: r.mine.map(Number),
+      ...(r.counts ? { counts: r.counts.map(Number) } : {}), ...(r.quiz ? { quiz: true as const } : {}), ...(r.answer ? { answer: Number(r.answer) } : {}),
+    }));
   } catch (e: any) {
     console.error(`[groups] poll results failed: ${e?.message}`);
     return [];
@@ -125,7 +129,7 @@ export async function deliverToGroup(me: number, { groupId, clientId }: GroupTar
   // The place, the role, the mute, the rate and a repeat are checked there, in one transaction with the saving
   const saved = { p_group: groupId, p_client_id: clientId, p_body: sealGroup(packContent(content), groupId, me), p_limits: GROUP_LIMITS };
   const result = await (poll
-    ? callGroup('group_poll_create', { ...saved, p_player: me, ...poll })
+    ? callGroup('group_poll_make', { ...saved, p_player: me, ...poll })
     : callGroup(answered ? 'group_send_reply' : 'group_send', { ...saved, p_sender: me, ...(answered ? { p_reply_to: answered } : {}) }));
   if (result?.status !== 'sent' && result?.status !== 'duplicate') return refusal(result, { rate_limited: GROUP_MSG.sendRate });
   // With its quote. It is saved already: a failure here is only a quote that comes with the next page

@@ -21,8 +21,8 @@
  *   POST group-delete-for-all { groupId, seq }               mine within an hour; the leader any, an admin those of members, always
  *   POST group-pin-message    { groupId, seq, pinned }       the leader and the admins, three at most
  *   POST group-forward        { groupId, seq, to: [{ friendId | groupId, clientId }] }   to 1 to 5 friends and groups
- * Polls (groupPolls.ts, SQL 49). How they stand comes with group-messages, in `polls`: numbers, never who:
- *   POST group-poll-create { groupId, clientId, question, options, multiple, duration }   the leader and the admins; hour, day, week or none
+ * Polls, and questions with a right answer (groupPolls.ts, SQL 49 and 51). How they stand comes with group-messages, in `polls`: numbers, never who:
+ *   POST group-poll-create { groupId, clientId, question, options, minutes, maxChoices, answer? }   the leader and the admins; minutes null: no end; answer: the number of the right one, and then it is a question
  *   POST group-vote        { groupId, seq, choices }         all my choices now, from 1; [] takes the vote back; also who is muted
  *   POST group-poll-close  { groupId, seq }                  who made it, the leader or an admin; for good
  * Roles and settings (groupRoles.ts, SQL 44):
@@ -84,7 +84,7 @@ const ACTIONS_44: ReadonlySet<string> = new Set([...LINK_ACTIONS, 'group-update'
 const ACTIONS_46: ReadonlySet<string> = new Set(['group-react', 'group-pin-message', 'group-delete-for-me', 'group-delete-for-all', 'group-forward']);
 /** The same for SQL 47. */
 const ACTIONS_47: ReadonlySet<string> = new Set(['group-report']);
-/** The same for SQL 49. */
+/** The same for SQL 49, and 51 after it. */
 const ACTIONS_49: ReadonlySet<string> = new Set(['group-poll-create', 'group-vote', 'group-poll-close']);
 export const GROUP_ACTIONS: ReadonlySet<string> = new Set([
   ...READS, ...ACTIONS_44, ...ACTIONS_46, ...ACTIONS_47, ...ACTIONS_49, 'group-create', 'group-send', 'group-read', 'group-prefs', 'group-leave', 'group-transfer', 'group-delete', 'group-ban', 'group-remove',

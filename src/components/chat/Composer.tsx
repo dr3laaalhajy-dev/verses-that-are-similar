@@ -84,8 +84,8 @@ export const Composer: React.FC<{
         {onPoll && <button
           type="button"
           onClick={onPoll}
-          aria-label="استطلاع"
-          title="استطلاع"
+          aria-label="استطلاع أو سؤال"
+          title="استطلاع أو سؤال"
           aria-haspopup="dialog"
           className="w-11 h-11 -mr-2 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
         >

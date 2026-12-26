@@ -11,13 +11,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { chatStore, createChatStore } from '../src/lib/chatStore.ts';
 import { createGroupStore, groupStore } from '../src/lib/groupStore.ts';
 import { pollLabel } from '../api/_lib/chatContent.ts';
+import { answeredLabel, minutesLabel } from '../src/components/chat/groupFormat.ts';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const NOW = 1_800_000_100_000;
 const iso = (ms: number) => new Date(NOW + ms).toISOString();
 const tick = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
 const POLL = { question: 'متى نلتقي؟', options: ['بعد الفجر', 'بعد العصر', 'بعد العشاء'] };
-const result = (over: any = {}) => ({ seq: 2, multiple: false, closesAt: iso(3_600_000), closed: false, voters: 4, counts: [3, 1, 0], mine: [] as number[], ...over });
+const result = (over: any = {}) => ({ seq: 2, maxChoices: 1, closesAt: iso(3_600_000), closed: false, voters: 4, counts: [3, 1, 0], mine: [] as number[], ...over });
 const message = (seq: number, over: any = {}): any => ({ seq, kind: 'poll', senderId: 2, mine: false, body: pollLabel(POLL), poll: POLL, createdAt: iso(-60_000), ...over });
 const PLAYERS: any = { 1: { id: 1, name: 'أحمد' }, 2: { id: 2, name: 'سعد' } };
 const stops: (() => void)[] = [];
@@ -90,6 +91,18 @@ describe('the store', () => {
     await store.vote(5, 2, [2]); go(); await running; await tick();
     assert.deepEqual(t().polls![2].mine, [2]);
   });
+  test('a question: when its time ends the right answer is asked for then, also with live signals; once', async () => {
+    const { store, server, asked, t } = await setup();
+    const quiz = { seq: 2, maxChoices: 1, closesAt: iso(20_000), closed: false, voters: 1, mine: [], quiz: true };
+    server.polls[2] = quiz; store.setLive('k', true); await tick();
+    assert.deepEqual([t().polls![2].quiz, t().polls![2].answer], [true, undefined]);
+    const n = asked().length;
+    mock.timers.tick(20_500); await tick(); assert.equal(asked().length, n, 'not before its end');
+    server.polls[2] = { ...quiz, closed: true, answer: 2, counts: [0, 1, 0] };
+    mock.timers.tick(600); await tick();
+    assert.deepEqual([asked().length, t().polls![2].answer], [n + 1, 2]);
+    mock.timers.tick(30_000); await tick(); assert.equal(asked().length, n + 1);
+  });
   test('refused: the words of the server, and the poll is read again', async () => {
     const { store, server, asked, t } = await setup();
     server.fail['group-vote'] = [409, { code: 'GROUP_POLL_CLOSED', error: 'انتهى التصويت في هذا الاستطلاع' }]; server.polls[2] = result({ closed: true });
@@ -99,7 +112,7 @@ describe('the store', () => {
   });
   test('making and closing', async () => {
     const { store, server, t } = await setup();
-    const poll = { ...POLL, multiple: false, duration: 'day' as const, clientId: 'c1' };
+    const poll = { ...POLL, minutes: 45, maxChoices: 1, clientId: 'c1' };
     assert.equal(await store.createPoll(5, poll), null);
     assert.deepEqual([t().messages.at(-1)!.seq, t().polls![9].voters, t().warned, store.getState().groups[0].lastMessage!.seq], [9, 0, true, 9]);
     assert.deepEqual(server.calls.find((c) => c.action === 'group-poll-create'), { action: 'group-poll-create', groupId: 5, ...poll });
@@ -134,7 +147,7 @@ describe('the screens', () => {
     assert.deepEqual([...html.matchAll(/data-poll-bar="(\d)" style="width:(\d+)%"/g)].map((m) => [m[1], m[2]]), [['1', '75'], ['2', '25'], ['3', '0']]);
     for (const words of ['متى نلتقي؟', 'بعد العصر', '3 (75%)', 'صوّت 4 لاعبين', 'مفتوح حتى', 'لا تظهر أسماء المصوّتين']) assert.ok(plain(html).includes(words), words);
     assert.deepEqual(buttons(html), ['تصويت']); assert.match(html, /<button[^>]* disabled=""/);
-    assert.equal(card(result({ multiple: true })).match(/type="checkbox"/g)!.length, 3);
+    assert.equal(card(result({ maxChoices: 3 })).match(/type="checkbox"/g)!.length, 3);
   });
   test('voted: my choice is marked, with the buttons that change it and take it back', () => {
     const html = card(result({ mine: [2] }));
@@ -166,7 +179,7 @@ describe('the screens', () => {
     try { return draw(T.GroupThread, { thread: thread(over), outgoing: [], onBack() {} }); } finally { mocks.forEach((m) => m.mock.restore()); }
   };
   test('in the group: who may close it, and the button that makes one', () => {
-    const has = (over: any, m: any = {}) => { const html = page({ info: info(over), messages: [message(2, m)] }); return [html.includes('إغلاق الاستطلاع'), html.includes('aria-label="استطلاع"'), html.includes('>تصويت<')]; };
+    const has = (over: any, m: any = {}) => { const html = page({ info: info(over), messages: [message(2, m)] }); return [html.includes('إغلاق الاستطلاع'), html.includes('aria-label="استطلاع أو سؤال"'), html.includes('>تصويت<')]; };
     assert.deepEqual(has({}), [false, false, true]);
     assert.deepEqual(has({}, { mine: true, senderId: 1 }), [true, false, true], 'made while an admin');
     assert.deepEqual(has({ role: 'admin', canPoll: true }), [true, true, true]);
@@ -184,12 +197,46 @@ describe('the screens', () => {
     assert.match(src, /!item\.card && canReact && !item\.poll[^\n]*label: 'إعادة توجيه'/); assert.equal(src.slice(src.indexOf('const menuItems'), src.indexOf("thread.status === 'gone' ||")).match(/item\.poll/g)!.length, 1);
   });
 
-  test('the sheet: two empty options, one choice, a day; the private chat has no such button', () => {
-    const html = draw(S.PollSheet, { create: async () => null, onClose() {}, onDone() {} });
-    assert.equal(html.match(/placeholder="الخيار \d"/g)!.length, 2); assert.doesNotMatch(html, /حذف الخيار/);
-    assert.deepEqual([...html.matchAll(/aria-checked="true"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => plain(m[1]).trim()), ['خيار واحد', 'يوم']);
-    for (const words of ['ساعة', 'أسبوع', 'بلا موعد', 'أكثر من خيار', 'إضافة خيار', 'إرسال الاستطلاع']) assert.ok(plain(html).includes(words), words);
+  test('several choices: how many is said on the card', () => {
+    assert.match(plain(card(result({ maxChoices: 2 }))), /استطلاع، اختر حتى 2/); assert.match(plain(card(result({ maxChoices: 3 }))), /يمكن اختيار أكثر من خيار/);
+  });
+  const QUIZ = { question: 'كم آية في سورة الكوثر؟', options: ['آيتان', 'ثلاث', 'أربع'], quiz: true };
+  const asked = (over: any = {}, props: any = {}) => card({ seq: 2, maxChoices: 1, closesAt: iso(3_600_000), closed: false, voters: 10, mine: [], quiz: true, ...over }, { poll: QUIZ, ...props });
+  test('a question not answered yet: no numbers and no hint, one answer, and it says it is for good', () => {
+    const html = asked();
+    assert.equal(html.match(/type="radio"/g)!.length, 3); assert.deepEqual(buttons(html), ['إرسال الجواب']);
+    assert.doesNotMatch(html, /%|data-poll-bar|data-quiz-verdict|الجواب الصحيح/); assert.match(plain(html), /لا يمكن تغييره بعد إرساله/);
+  });
+  test('answered: right or wrong, the right one is marked, and nothing to change', () => {
+    const wrong = asked({ mine: [3], answer: 2, counts: [1, 7, 2] });
+    assert.match(wrong, /data-quiz-verdict="wrong"/); assert.deepEqual(buttons(wrong), []); assert.doesNotMatch(wrong, /<input/);
+    for (const words of ['جوابك غير صحيح. الصحيح: ثلاث', 'أجاب 10 لاعبين، والإجابات الصحيحة 7', '7 (70%)', 'لا تظهر أسماء من أجابوا']) assert.ok(plain(wrong).includes(words), words);
+    const good = asked({ mine: [2], answer: 2, counts: [1, 7, 2] });
+    assert.match(good, /data-quiz-verdict="right"/); assert.match(plain(good), /جوابك صحيح/);
+  });
+  test('who wrote it: the answer and the numbers, no field; closed: the right one for who did not answer; past its time and nothing from the server yet', () => {
+    const author = asked({ answer: 2, counts: [1, 7, 2] }, { onClose: vote });
+    assert.deepEqual(buttons(author), ['إغلاق السؤال']); assert.doesNotMatch(author, /<input|data-quiz-verdict/);
+    const closed = asked({ closed: true, answer: 2, counts: [0, 0, 0], voters: 0 });
+    assert.deepEqual(buttons(closed), []); assert.match(plain(closed), /ثلاث ، الجواب الصحيح[\s\S]*لم يجب أحد/);
+    assert.match(plain(asked({ closesAt: iso(-1000) })), /يظهر الجواب الصحيح بعد لحظات/);
+  });
+
+  test('the sheet: written inside the card; a poll of one choice and an hour, or a question whose right answer is pressed', () => {
+    const sheet = (props: any = {}) => draw(S.PollSheet, { create: async () => null, onClose() {}, onDone() {}, ...props });
+    const html = sheet();
+    assert.equal(html.match(/placeholder="الخيار \d"/g)!.length, 2); assert.doesNotMatch(html, /حذف الخيار|هو الجواب الصحيح/);
+    assert.match(html, /data-poll-draft/); assert.match(html, /data-max-choices[^>]*>1</); assert.match(html, /id="poll-minutes"[^>]*value="60"/);
+    assert.deepEqual([...html.matchAll(/aria-checked="true"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => plain(m[1]).trim()), ['استطلاع رأي']);
+    for (const words of ['سؤال وجواب', 'اختر خياراً واحداً · ينتهي بعد ساعة', 'المدة بالدقائق', 'بلا موعد', 'إضافة خيار', 'إرسال الاستطلاع']) assert.ok(plain(html).includes(words), words);
+    const quiz = sheet({ startQuiz: true });
+    assert.equal(quiz.match(/هو الجواب الصحيح"/g)!.length, 2); assert.doesNotMatch(quiz, /data-max-choices/); assert.match(plain(quiz), /سؤال جديد[\s\S]*يجيب اللاعب مرة واحدة[\s\S]*إرسال السؤال/);
     assert.doesNotMatch(read('src/components/chat/ChatThread.tsx'), /onPoll|PollSheet/);
+  });
+  test('the minutes: any number up to a week, in both digits, and how long that is', () => {
+    assert.deepEqual(['45', ' ٤٥ ', '۹۰', '10080', '0', '10081', '', '1.5', '-3', 'ساعة'].map(S.minutesOf), [45, 45, 90, 10080, null, null, null, null, null, null]);
+    assert.deepEqual([1, 2, 5, 45, 60, 90, 120, 1440, 2880, 10080].map(minutesLabel), ['دقيقة', 'دقيقتين', '5 دقائق', '45 دقيقة', 'ساعة', 'ساعة و30 دقيقة', 'ساعتين', 'يوم', 'يومين', '7 أيام']);
+    assert.deepEqual([[0, 0], [1, 1], [2, 0], [3, 3], [12, 5]].map(([n, r]) => answeredLabel(n, r)), ['لم يجب أحد بعد', 'أجاب لاعب واحد إجابة صحيحة', 'أجاب لاعبان، ولا إجابة صحيحة', 'أجاب 3 لاعبين، وكلها إجابات صحيحة', 'أجاب 12 لاعباً، والإجابات الصحيحة 5']);
   });
   test('what is to be put right, in words; the same rules as the server', () => {
     const says = (question: string, options: string[]) => S.pollProblem({ question, options });

@@ -21,7 +21,7 @@ import {
   CHAT_BODY_MAX, CHAT_TEXT, LIST_POLL_MS, THREAD_POLL_MS, browser, chatErrorText, chatStore, keptMessages, mergeNewestPage, newClientId, noneForwarded, readForwarded,
   type ChatDeps, type ChatPlayer, type ChatQuote, type ChatState, type ForwardTarget, type Forwarded, type MuteFor, type OutgoingMessage,
 } from './chatStore';
-import { CHAT_FORWARD_MAX, ayahLabel, readAyahRef, type AyahRef, type PollDuration, type PollText } from '../../api/_lib/chatContent';
+import { CHAT_FORWARD_MAX, ayahLabel, readAyahRef, type AyahRef, type PollText } from '../../api/_lib/chatContent';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 /** However many signals come, one group is not asked for more often. */
@@ -82,9 +82,13 @@ export type ReportAbout = { kind: 'message'; seq: number } | { kind: 'member'; p
 /** A group the player left, was removed from, or that was deleted, less than 72 hours ago: it can be reported until then. */
 export interface PastGroup extends GroupShape { groupId: number; how: 'left' | 'removed' | 'deleted'; until: string }
 export interface PastGroupPage extends PastGroup { messages: { seq: number; senderId: number; createdAt: string; body: string; deleted?: boolean }[]; players: Record<number, ChatPlayer> }
-/** How a poll stands: numbers only, and my own choices (from 1). */
-export interface PollResult { seq: number; multiple: boolean; closesAt: string | null; closed: boolean; voters: number; counts: number[]; mine: number[] }
-export interface NewPoll extends PollText { clientId: string; multiple: boolean; duration: PollDuration }
+/**
+ * How a poll stands: numbers only, and my own choices (from 1). quiz: a question with a right answer. While it is open its
+ * counts and its answer come only to who has answered it, and to who wrote it.
+ */
+export interface PollResult { seq: number; maxChoices: number; closesAt: string | null; closed: boolean; voters: number; counts?: number[]; mine: number[]; quiz?: true; answer?: number }
+/** minutes: null for no end. answer: the number of the right option (from 1), and then it is a question. */
+export interface NewPoll { question: string; options: string[]; clientId: string; minutes: number | null; maxChoices: number; answer?: number }
 export interface GroupThreadState {
   groupId: number;
   /** gone: deleted, or not a member any more. */
@@ -381,6 +385,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     const old = state.threads[id]?.polls ?? {};
     const news = polls.filter((p) => JSON.stringify(p) !== JSON.stringify(old[p.seq]));
     if (news.length) setThread(id, { polls: { ...old, ...Object.fromEntries(news.map((p) => [p.seq, p])) } });
+    if (news.some((p) => p.quiz)) schedule();
   }
   /** Loaded and still open: asked about again, wherever they are in the conversation. */
   function openPolls(id: number): Record<string, string> {
@@ -472,7 +477,10 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     clearTimeout(timer);
     const id = state.openId;
     if (!playerId || !state.on || !id || !deps.isActive() || state.threads[id]?.status === 'gone') return;
-    timer = setTimeout(() => void poll(), live.has(state.threads[id]?.channel ?? '') ? LIST_POLL_MS : THREAD_POLL_MS);
+    const usual = live.has(state.threads[id]?.channel ?? '') ? LIST_POLL_MS : THREAD_POLL_MS;
+    // A question whose time ends before that: its right answer is asked for then, not by all the members in the same moment
+    const ends = Object.values(state.threads[id]?.polls ?? {}).filter((p) => p.quiz && !p.closed && p.answer === undefined && p.closesAt).map((p) => Date.parse(p.closesAt!) - Date.now()).filter((ms) => ms > 0);
+    timer = setTimeout(() => void poll(), Math.min(usual, ...ends.map((ms) => ms + GROUP_SIGNAL_SPREAD_MS * (1 + deps.random()))));
   }
   async function poll(): Promise<void> {
     clearTimeout(timer);

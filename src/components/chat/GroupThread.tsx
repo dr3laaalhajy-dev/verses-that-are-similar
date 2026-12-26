@@ -214,7 +214,8 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
     return !error;
   }, [groupId]);
   const closePoll = useCallback(async (id: string) => {
-    const sure = await appConfirm('يتوقف التصويت وتبقى النتيجة ظاهرة للأعضاء. لا يمكن فتحه من جديد.', { title: 'إغلاق الاستطلاع', confirmLabel: 'إغلاق', cancelLabel: 'إلغاء' });
+    const quiz = groupStore.getState().threads[groupId]?.polls?.[Number(id)]?.quiz;
+    const sure = await appConfirm(quiz ? 'لا يجيب أحد بعد الآن، ويظهر الجواب الصحيح لكل الأعضاء. لا يمكن فتحه من جديد.' : 'يتوقف التصويت وتبقى النتيجة ظاهرة للأعضاء. لا يمكن فتحه من جديد.', { title: quiz ? 'إغلاق السؤال' : 'إغلاق الاستطلاع', confirmLabel: 'إغلاق', cancelLabel: 'إلغاء' });
     if (!sure) return;
     const error = await groupStore.closePoll(groupId, Number(id));
     if (error) toast.error(error);
