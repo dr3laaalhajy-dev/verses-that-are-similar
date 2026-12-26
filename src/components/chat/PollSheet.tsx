@@ -1,12 +1,13 @@
 import React, { useRef, useState } from 'react';
-import { CircleCheck, CircleHelp, Clock, ListChecks, Loader2, Minus, Plus, SendHorizontal, X } from 'lucide-react';
+import { CircleCheck, Loader2, Minus, Plus, SendHorizontal, Timer, X } from 'lucide-react';
 import {
-  POLL_MINUTES_MAX, POLL_OPTIONS_MAX, POLL_OPTIONS_MIN, POLL_OPTION_MAX, POLL_QUESTION_MAX, pollLine, samePollOption, type PollText,
+  POLL_OPTIONS_MAX, POLL_OPTIONS_MIN, POLL_OPTION_MAX, POLL_QUESTION_MAX, POLL_SECONDS_MAX, POLL_SECONDS_MIN, pollLine, samePollOption, type PollText,
 } from '../../../api/_lib/chatContent';
 import { appConfirm } from '../../lib/appDialog';
 import { newClientId } from '../../lib/chatStore';
 import type { NewPoll } from '../../lib/groupStore';
-import { minutesLabel } from './groupFormat';
+import { PollIcon, QuizIcon } from './PollLogo';
+import { durationLabel } from './groupFormat';
 import { Sheet } from '../profile/PlayerSafetySheets';
 
 const FIELD = 'w-full rounded-[11px] bg-white dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-sm text-right text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#a8a29e] focus:outline-none focus:border-[#065f46] dark:focus:border-holyEmerald-400';
@@ -32,11 +33,11 @@ const Left: React.FC<{ text: string; max: number }> = ({ text, max }) => {
   return left > 20 ? null : <p role="status" className={`mt-1 text-[11px] ${left < 0 ? 'font-bold text-[#b91c1c] dark:text-rose-300' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>{left < 0 ? `أطول من المسموح بـ ${-left} حرف` : `بقي ${left} حرف`}</p>;
 };
 
-/** What was typed as minutes, also in Arabic digits; null while it is not a number that is taken. */
-export function minutesOf(typed: string): number | null {
+/** The seconds of what was typed, also in Arabic digits; null while it is not a time that is taken. */
+export function secondsOf(typed: string, unit: 'seconds' | 'minutes'): number | null {
   const plain = typed.trim().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
-  const n = /^\d{1,5}$/.test(plain) ? Number(plain) : 0;
-  return n >= 1 && n <= POLL_MINUTES_MAX ? n : null;
+  const n = /^\d{1,6}$/.test(plain) ? Number(plain) * (unit === 'minutes' ? 60 : 1) : 0;
+  return n >= POLL_SECONDS_MIN && n <= POLL_SECONDS_MAX ? n : null;
 }
 
 /**
@@ -51,6 +52,7 @@ export const PollSheet: React.FC<{ create: (poll: NewPoll) => Promise<string | n
   const [right, setRight] = useState<number | null>(null);
   const [most, setMost] = useState(1);
   const [typed, setTyped] = useState('60');
+  const [unit, setUnit] = useState<'seconds' | 'minutes'>('minutes');
   const [endless, setEndless] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -63,8 +65,8 @@ export const PollSheet: React.FC<{ create: (poll: NewPoll) => Promise<string | n
   /** Never more than the options that are written. */
   const limit = Math.max(POLL_OPTIONS_MIN, filled.length);
   const maxChoices = quiz ? 1 : Math.min(most, limit);
-  const minutes = minutesOf(typed);
-  const ends = endless ? 'بلا موعد' : minutes ? `ينتهي بعد ${minutesLabel(minutes)}` : 'اكتب المدة بالدقائق';
+  const seconds = secondsOf(typed, unit);
+  const ends = endless ? 'بلا موعد' : seconds ? `ينتهي بعد ${durationLabel(seconds)}` : 'اكتب المدة';
 
   const leave = async () => {
     if (busy) return;
@@ -76,9 +78,9 @@ export const PollSheet: React.FC<{ create: (poll: NewPoll) => Promise<string | n
     const text = { question: pollLine(question), options: filled.map((o) => pollLine(o.text)) };
     const answer = filled.findIndex((o) => o.key === right) + 1;
     const problem = pollProblem(text) ?? (quiz && !answer ? 'اضغط الدائرة بجانب الجواب الصحيح' : null)
-      ?? (!endless && !minutes ? `اكتب المدة بالدقائق، من 1 إلى ${POLL_MINUTES_MAX} (أسبوع)` : null);
+      ?? (!endless && !seconds ? `اكتب المدة رقماً صحيحاً: من ${unit === 'minutes' ? `1 إلى ${POLL_SECONDS_MAX / 60} دقيقة` : `${POLL_SECONDS_MIN} إلى ${POLL_SECONDS_MAX} ثانية`} (أسبوع)` : null);
     if (problem) { setError(problem); return; }
-    const poll = { ...text, minutes: endless ? null : minutes, maxChoices, ...(quiz ? { answer } : {}) };
+    const poll = { ...text, seconds: endless ? null : seconds, maxChoices, ...(quiz ? { answer } : {}) };
     const what = JSON.stringify(poll);
     if (sent.current.what !== what) sent.current = { what, clientId: newClientId() };
     setBusy(true);
@@ -89,10 +91,10 @@ export const PollSheet: React.FC<{ create: (poll: NewPoll) => Promise<string | n
   };
 
   return (
-    <Sheet title={quiz ? 'سؤال جديد' : 'استطلاع جديد'} icon={quiz ? <CircleHelp className="w-4 h-4 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" /> : <ListChecks className="w-4 h-4 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" />} onClose={() => void leave()}>
+    <Sheet title={quiz ? 'سؤال جديد' : 'استطلاع جديد'} icon={quiz ? <QuizIcon className="w-4 h-4 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" /> : <PollIcon className="w-4 h-4 text-[#065f46] dark:text-holyEmerald-400" aria-hidden="true" />} onClose={() => void leave()}>
       <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="space-y-3">
         <div role="radiogroup" aria-label="النوع" className="flex gap-1 p-1 rounded-[14px] bg-[#f3eee1] dark:bg-obsidian-850">
-          {[{ value: false, label: 'استطلاع رأي', Icon: ListChecks }, { value: true, label: 'سؤال وجواب', Icon: CircleHelp }].map(({ value, label, Icon }) => (
+          {[{ value: false, label: 'استطلاع رأي', Icon: PollIcon }, { value: true, label: 'سؤال وجواب', Icon: QuizIcon }].map(({ value, label, Icon }) => (
             <button key={label} type="button" role="radio" aria-checked={quiz === value} onClick={() => { setQuiz(value); setError(null); }} className={`flex-1 min-h-11 px-2 rounded-[11px] inline-flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer transition-colors ${quiz === value ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white' : 'text-[#57534e] dark:text-regalGold-200'}`}>
               <Icon className="w-4 h-4" aria-hidden="true" />{label}
             </button>
@@ -146,10 +148,15 @@ export const PollSheet: React.FC<{ create: (poll: NewPoll) => Promise<string | n
             </div>
           )}
           <div className={BOX}>
-            <label htmlFor="poll-minutes" className={LABEL}>المدة بالدقائق</label>
+            <label htmlFor="poll-time" className={LABEL}>المدة</label>
             <div className="mt-2 relative">
-              <Clock className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-[#065f46] dark:text-holyEmerald-400 pointer-events-none" aria-hidden="true" />
-              <input id="poll-minutes" type="text" inputMode="numeric" autoComplete="off" maxLength={5} disabled={endless} value={endless ? '' : typed} placeholder={endless ? 'بلا موعد' : 'مثل: 45'} onChange={(e) => { setTyped(e.target.value); setError(null); }} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} className={`h-11 pr-9 pl-3 font-bold tabular-nums disabled:opacity-60 ${FIELD}`} />
+              <Timer className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-[#065f46] dark:text-holyEmerald-400 pointer-events-none" aria-hidden="true" />
+              <input id="poll-time" type="text" inputMode="numeric" autoComplete="off" maxLength={6} disabled={endless} value={endless ? '' : typed} placeholder={endless ? 'بلا موعد' : 'مثل: 30'} onChange={(e) => { setTyped(e.target.value); setError(null); }} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} className={`h-11 pr-9 pl-3 font-bold tabular-nums disabled:opacity-60 ${FIELD}`} />
+            </div>
+            <div role="radiogroup" aria-label="وحدة المدة" className="mt-2 flex gap-1 p-1 rounded-[12px] bg-[#f3eee1] dark:bg-obsidian-850">
+              {([['seconds', 'ثوانٍ'], ['minutes', 'دقائق']] as const).map(([value, label]) => (
+                <button key={value} type="button" role="radio" aria-checked={unit === value} disabled={endless} onClick={() => { setUnit(value); setError(null); }} className={`flex-1 min-h-10 rounded-[9px] text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default ${unit === value ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white' : 'text-[#57534e] dark:text-regalGold-200'}`}>{label}</button>
+              ))}
             </div>
           </div>
         </div>

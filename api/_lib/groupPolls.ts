@@ -9,7 +9,7 @@
 import type { VercelResponse } from '@vercel/node';
 import { cleanChatBody } from './chat.js';
 import {
-  POLL_MINUTES_MAX, POLL_OPTIONS_MAX, POLL_OPTIONS_MIN, POLL_OPTION_MAX, POLL_QUESTION_MAX, pollLabel, pollLine, samePollOption, type PollText,
+  POLL_OPTIONS_MAX, POLL_OPTIONS_MIN, POLL_OPTION_MAX, POLL_QUESTION_MAX, POLL_SECONDS_MAX, POLL_SECONDS_MIN, pollLabel, pollLine, samePollOption, type PollText,
 } from './chatContent.js';
 import { cleanUuid, positive } from './support.js';
 import { GROUP_MSG, callGroup, refuse, signalGroup } from './groupCommon.js';
@@ -33,9 +33,9 @@ export function cleanPoll(input: any): PollText | { error: string } {
 export async function createPoll(me: number, input: any, res: VercelResponse) {
   const groupId = positive(input?.groupId);
   const clientId = cleanUuid(input?.clientId);
-  const { minutes, maxChoices, answer: right } = input ?? {};
+  const { seconds, maxChoices, answer: right } = input ?? {};
   const count = (value: unknown, max: number) => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= max;
-  if (!groupId || !clientId || !(minutes === null || count(minutes, POLL_MINUTES_MAX))) return res.status(400).json({ error: GROUP_MSG.badRequest });
+  if (!groupId || !clientId || !(seconds === null || (count(seconds, POLL_SECONDS_MAX) && seconds >= POLL_SECONDS_MIN))) return res.status(400).json({ error: GROUP_MSG.badRequest });
   const words = cleanPoll(input);
   if ('error' in words) return res.status(400).json({ error: words.error });
   const quiz = right !== undefined;
@@ -43,7 +43,7 @@ export async function createPoll(me: number, input: any, res: VercelResponse) {
   if (!count(maxChoices, words.options.length) || (quiz && (maxChoices !== 1 || !count(right, words.options.length)))) return res.status(400).json({ error: GROUP_MSG.badRequest });
   const poll: PollText = quiz ? { ...words, quiz: true } : words;
   const answer = await deliverToGroup(me, { groupId, clientId }, { text: pollLabel(poll), poll }, undefined, undefined, {
-    p_options: poll.options.length, p_max: maxChoices, p_minutes: minutes, p_answer: quiz ? right : null,
+    p_options: poll.options.length, p_max: maxChoices, p_seconds: seconds, p_answer: quiz ? right : null,
   });
   if (answer.status !== 200) return res.status(answer.status).json(answer.body);
   return res.status(200).json({ ...answer.body, polls: await pollResults(me, groupId, [answer.body.message.seq]) });

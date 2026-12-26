@@ -673,12 +673,12 @@ export class FakeGroupsDb implements GroupsDb {
   }
 
   // --- 51 -----------------------------------------------------------------------
-  group_poll_make({ p_options, p_max, p_minutes, p_answer, ...rest }: any) {
-    if (!(p_options >= 2 && p_options <= 6) || !(p_max >= 1 && p_max <= p_options) || (p_minutes !== null && !(p_minutes >= 1 && p_minutes <= 10080))
+  group_poll_make({ p_options, p_max, p_seconds, p_answer, ...rest }: any) {
+    if (!(p_options >= 2 && p_options <= 6) || !(p_max >= 1 && p_max <= p_options) || (p_seconds !== null && !(p_seconds >= 5 && p_seconds <= 604_800))
       || (p_answer !== null && (!(p_answer >= 1 && p_answer <= p_options) || p_max !== 1))) return { status: 'invalid' };
     const result: any = this.group_poll_create({ ...rest, p_options, p_multiple: p_max > 1, p_duration: 'none' });
     if (result.status !== 'sent') return result;
-    const closes_at = p_minutes === null ? null : new Date(Date.parse(result.created_at) + p_minutes * MIN).toISOString();
+    const closes_at = p_seconds === null ? null : new Date(Date.parse(result.created_at) + p_seconds * 1000).toISOString();
     Object.assign(this.poll(rest.p_group, result.seq)!, { max_choices: p_max, answer: p_answer, closes_at });
     return { ...result, closes_at };
   }

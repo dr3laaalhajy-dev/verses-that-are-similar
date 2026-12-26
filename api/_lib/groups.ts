@@ -22,7 +22,7 @@
  *   POST group-pin-message    { groupId, seq, pinned }       the leader and the admins, three at most
  *   POST group-forward        { groupId, seq, to: [{ friendId | groupId, clientId }] }   to 1 to 5 friends and groups
  * Polls, and questions with a right answer (groupPolls.ts, SQL 49 and 51). How they stand comes with group-messages, in `polls`: numbers, never who:
- *   POST group-poll-create { groupId, clientId, question, options, minutes, maxChoices, answer? }   the leader and the admins; minutes null: no end; answer: the number of the right one, and then it is a question
+ *   POST group-poll-create { groupId, clientId, question, options, seconds, maxChoices, answer? }   the leader and the admins; seconds null: no end; answer: the number of the right one, and then it is a question
  *   POST group-vote        { groupId, seq, choices }         all my choices now, from 1; [] takes the vote back; also who is muted
  *   POST group-poll-close  { groupId, seq }                  who made it, the leader or an admin; for good
  * Roles and settings (groupRoles.ts, SQL 44):

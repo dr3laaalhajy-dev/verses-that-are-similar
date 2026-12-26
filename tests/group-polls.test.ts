@@ -66,7 +66,7 @@ async function run(method: string, action: string, input: Row, as: number | null
 }
 const api = (as: number | null, action: string, input: Row = {}) => run('POST', action, input, as);
 const code = async (r: Promise<any>) => { const { status, body, log } = await r; return status === 200 ? 'ok' : body?.code ?? `${status} ${body?.error ?? log}`; };
-const POLL = { question: 'متى نلتقي؟', options: ['بعد الفجر', 'بعد العصر', 'بعد العشاء'], minutes: 1440, maxChoices: 1 };
+const POLL = { question: 'متى نلتقي؟', options: ['بعد الفجر', 'بعد العصر', 'بعد العشاء'], seconds: 86_400, maxChoices: 1 };
 const create = (as = 1001, more: Row = {}) => api(as, 'group-poll-create', { groupId: group, clientId: randomUUID(), ...POLL, ...more });
 const made = async (as?: number, more?: Row): Promise<number> => { const r = await create(as, more); assert.equal(r.status, 200, JSON.stringify(r)); return r.body.message.seq; };
 const vote = (as: number | null, seq: any, choices: any, more: Row = {}) => api(as, 'group-vote', { groupId: group, seq, choices, ...more });
@@ -93,8 +93,8 @@ describe('making one', () => {
     assert.deepEqual([seen.kind, seen.poll, seen.senderId, seen.mine], ['poll', m.poll, 1001, false]);
   });
   test('the dates', async () => {
-    for (const [minutes, ms] of [[1, HOUR / 60], [45, 0.75 * HOUR], [10_080, 7 * DAY]] as const) assert.ok(Math.abs(Date.parse((await create(1001, { minutes })).body.polls[0].closesAt) - Date.now() - ms) < MIN, `${minutes}`);
-    assert.equal((await create(1001, { minutes: null, maxChoices: 3 })).body.polls[0].closesAt, null);
+    for (const [seconds, ms] of [[5, 5000], [30, 30_000], [2700, 0.75 * HOUR], [604_800, 7 * DAY]] as const) assert.ok(Math.abs(Date.parse((await create(1001, { seconds })).body.polls[0].closesAt) - Date.now() - ms) < 4000, `${seconds}`);
+    assert.equal((await create(1001, { seconds: null, maxChoices: 3 })).body.polls[0].closesAt, null);
   });
   test('the lengths are checked by character before anything is encrypted', async () => {
     const long = '𝟙'.repeat(200); const option = '𝟙'.repeat(80);
@@ -105,7 +105,7 @@ describe('making one', () => {
     for (const question of ['', '  \n', '\u200f', undefined, 5]) await no({ question }, /اكتب السؤال/);
     for (const options of [['أ'], [], undefined, 'أب', ['أ', ''], ['أ', 5], ['أ', option + 'ا'], ['1', '2', '3', '4', '5', '6', '7']]) await no({ options }, /خيارات/);
     for (const options of [['نعم', ' نعم '], ['نعم', 'لا', 'نعم\u200f']]) await no({ options }, /متطابقين/);
-    for (const bad of [{ maxChoices: '1' }, { maxChoices: undefined }, { maxChoices: 0 }, { maxChoices: 4 }, { minutes: 0 }, { minutes: 1.5 }, { minutes: 10_081 }, { minutes: '60' }, { minutes: undefined }, { answer: 0 }, { answer: 4 }, { answer: null }, { answer: '1' }, { answer: 1, maxChoices: 2 }, { clientId: 'x' }, { groupId: 'x' }]) await no(bad, /طلب غير صالح/);
+    for (const bad of [{ maxChoices: '1' }, { maxChoices: undefined }, { maxChoices: 0 }, { maxChoices: 4 }, { seconds: 0 }, { seconds: 4 }, { seconds: 7.5 }, { seconds: 604_801 }, { seconds: '60' }, { seconds: undefined }, { answer: 0 }, { answer: 4 }, { answer: null }, { answer: '1' }, { answer: 1, maxChoices: 2 }, { clientId: 'x' }, { groupId: 'x' }]) await no(bad, /طلب غير صالح/);
     assert.equal((await db.all('group_polls')).length, 1);
   });
   test('the leader and the admins; not a member, a stranger, a muted admin, nor in a suspended group', async () => {
@@ -324,7 +324,7 @@ describe('a question with a right answer', () => {
   });
   test('the same request again: the first answer stays', async () => {
     const clientId = randomUUID();
-    const first = await create(1001, { ...QUIZ, clientId }); const again = await create(1001, { ...QUIZ, answer: 3, minutes: 5, clientId });
+    const first = await create(1001, { ...QUIZ, clientId }); const again = await create(1001, { ...QUIZ, answer: 3, seconds: 5, clientId });
     assert.deepEqual([again.body.duplicate, again.body.polls[0].answer, again.body.polls[0].closesAt], [true, 2, first.body.polls[0].closesAt]);
   });
   test('before SQL 51: only the polls fail', async () => {

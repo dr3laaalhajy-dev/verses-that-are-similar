@@ -1,9 +1,11 @@
 import React, { useEffect, useId, useState } from 'react';
-import { Check, CircleAlert, CircleCheck, CircleHelp, CircleStop, CircleX, ListChecks, Loader2, Lock, Pencil, Undo2 } from 'lucide-react';
+import { Check, CircleCheck, CircleStop, CircleX, Loader2, Lock, Pencil, Timer, Undo2 } from 'lucide-react';
 import type { PollText } from '../../../api/_lib/chatContent';
 import type { PollResult } from '../../lib/groupStore';
 import { dayLabel, timeLabel, untilLabel } from './chatFormat';
-import { answeredLabel, votersLabel } from './groupFormat';
+import { serverNow } from '../../lib/serverClock';
+import { PollLogo } from './PollLogo';
+import { answeredLabel, countdown, votersLabel } from './groupFormat';
 
 const MAIN = 'min-h-11 px-3 rounded-[12px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-default';
 const OTHER = 'min-h-11 px-2 rounded-[12px] bg-white dark:bg-obsidian-800 border-[0.5px] border-[#cfc6ae] dark:border-regalGold-500/30 text-[#1c1917] dark:text-regalGold-100 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-default';
@@ -13,7 +15,7 @@ const TIMER_MAX = 2 ** 31 - 1;
 
 /** True from the moment of its date, also while the card is on the screen and nothing is asked. */
 function useEnded(closesAt: string | null | undefined): boolean {
-  const left = () => (closesAt ? Date.parse(closesAt) - Date.now() : Infinity);
+  const left = () => (closesAt ? Date.parse(closesAt) - serverNow() : Infinity);
   const [, again] = useState(0);
   useEffect(() => {
     const ms = left();
@@ -23,6 +25,24 @@ function useEnded(closesAt: string | null | undefined): boolean {
   });
   return left() <= 0;
 }
+
+/** What is left, second by second. The card itself is drawn again only at the end. Not read out at each second. */
+const Countdown: React.FC<{ closesAt: string }> = ({ closesAt }) => {
+  const [, again] = useState(0);
+  const ms = Math.max(0, Date.parse(closesAt) - serverNow());
+  useEffect(() => {
+    if (ms <= 0) return undefined;
+    const timer = setTimeout(() => again((n) => n + 1), (ms % 1000) + 10);
+    return () => clearTimeout(timer);
+  });
+  const seconds = Math.ceil(ms / 1000);
+  const { days, clock } = countdown(seconds);
+  return (
+    <span role="timer" aria-label="الوقت المتبقي" data-poll-left={seconds} className={`shrink-0 inline-flex items-center gap-1 px-2 h-6 rounded-full text-xs font-bold tabular-nums ${seconds <= 10 ? 'bg-[#fee2e2] dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-300' : 'bg-white dark:bg-obsidian-850 text-[#065f46] dark:text-holyEmerald-300'}`}>
+      <Timer className="w-3.5 h-3.5" aria-hidden="true" />{days && <span>{days} و</span>}<bdi dir="ltr">{clock}</bdi>
+    </span>
+  );
+};
 
 /** Of the players who voted: with several choices the parts are more than the whole. */
 export const pollShare = (count: number, voters: number): number => (voters > 0 ? Math.round((count / voters) * 100) : 0);
@@ -89,16 +109,14 @@ export const PollCard: React.FC<PollCardProps> = ({ id, poll, result, onVote, on
   return (
     <div data-poll={!result ? 'unknown' : closed ? 'closed' : 'open'} role="group" aria-label={`${quiz ? 'سؤال' : 'استطلاع'}: ${poll.question}`} dir="rtl" className="py-0.5 text-right text-[#1c1917] dark:text-regalGold-100">
       <div className="flex items-start gap-2.5">
-        <span aria-hidden="true" className={`w-10 h-10 shrink-0 rounded-[12px] flex items-center justify-center ${closed ? 'bg-[#efeae0] dark:bg-obsidian-800 text-[#78716c] dark:text-regalGold-300/75' : 'bg-[#064e3b] dark:bg-holyEmerald-600 text-regalGold-300'}`}>
-          {quiz ? <CircleHelp className="w-5 h-5" /> : <ListChecks className="w-5 h-5" />}
-        </span>
+        <PollLogo quiz={quiz} closed={closed} />
         <div className="flex-1 min-w-0">
           <p className="text-[11px] leading-4 text-[#57534e] dark:text-regalGold-300/80">{kind}</p>
           <p dir="auto" className="text-right text-sm font-bold leading-relaxed [overflow-wrap:anywhere]">{poll.question}</p>
         </div>
         {result && (
-          <button type="button" onClick={() => setNoted((on) => !on)} aria-expanded={noted} aria-controls={noted ? notesId : undefined} aria-label={quiz ? 'معلومات عن السؤال' : 'معلومات عن الاستطلاع'} className="w-11 h-11 -mt-2 -ml-2 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-300 cursor-pointer">
-            <CircleAlert className="w-5 h-5" aria-hidden="true" />
+          <button type="button" onClick={() => setNoted((on) => !on)} aria-expanded={noted} aria-controls={noted ? notesId : undefined} aria-label={quiz ? 'معلومات عن السؤال' : 'معلومات عن الاستطلاع'} className="w-11 h-11 -mt-2 -ml-2 shrink-0 rounded-full flex items-center justify-center cursor-pointer">
+            <span aria-hidden="true" className={`w-7 h-7 rounded-full flex items-center justify-center text-lg leading-none font-black ${noted ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white' : 'bg-regalGold-400 text-[#064e3b]'}`}>!</span>
           </button>
         )}
       </div>
@@ -107,7 +125,7 @@ export const PollCard: React.FC<PollCardProps> = ({ id, poll, result, onVote, on
           {pollNotes(result, ended, quiz).map((note) => <li key={note}>{note}</li>)}
         </ul>
       )}
-      <div role={picking && !many ? 'radiogroup' : 'group'} aria-label="الخيارات" className="mt-2 pt-1 border-t-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
+      <div role={picking && !many ? 'radiogroup' : 'group'} aria-label="الخيارات" className="mt-2.5 space-y-1.5">
         {poll.options.map((option, i) => {
           const n = i + 1;
           const on = picking ? picked.includes(n) : mine.includes(n);
@@ -117,7 +135,10 @@ export const PollCard: React.FC<PollCardProps> = ({ id, poll, result, onVote, on
           const share = pollShare(count, result?.voters ?? 0);
           const body = (
             <>
-              <span className="flex items-start gap-2">
+              {result?.counts && (
+                <span aria-hidden="true" data-poll-bar={n} style={{ width: `${share}%` }} className={`absolute inset-y-0 right-0 transition-[width] duration-300 motion-reduce:transition-none ${isRight ? 'bg-[#a7f3d0] dark:bg-holyEmerald-500/35' : isWrong ? 'bg-[#fecaca] dark:bg-rose-500/30' : mine.includes(n) ? 'bg-[#bfe3d3] dark:bg-holyEmerald-500/30' : 'bg-[#e7e0cc] dark:bg-obsidian-700'}`} />
+              )}
+              <span className="relative flex items-start gap-2">
                 {right !== undefined ? (
                   <span aria-hidden="true" className="mt-0.5 w-5 h-5 shrink-0">{isRight ? <CircleCheck className="w-5 h-5 text-[#047857] dark:text-holyEmerald-300" /> : isWrong && <CircleX className="w-5 h-5 text-[#b91c1c] dark:text-rose-300" />}</span>
                 ) : (picking || mine.length > 0) && (
@@ -130,19 +151,15 @@ export const PollCard: React.FC<PollCardProps> = ({ id, poll, result, onVote, on
                 {!picking && on && <span className="sr-only">{quiz ? '، جوابك' : '، خيارك'}</span>}
                 {result?.counts && <span className="shrink-0 text-[11px] leading-6 tabular-nums text-[#57534e] dark:text-regalGold-300/80"><span className="sr-only">، الأصوات: </span><b className="text-[#1c1917] dark:text-regalGold-100">{count}</b> <bdi>({share}%)</bdi></span>}
               </span>
-              {result?.counts && (
-                <span aria-hidden="true" className="mt-1 block h-1.5 rounded-full overflow-hidden bg-[#e7e0cc] dark:bg-obsidian-700">
-                  <span data-poll-bar={n} style={{ width: `${share}%` }} className={`block h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none ${isRight ? 'bg-[#059669]' : isWrong ? 'bg-[#dc2626] dark:bg-rose-400' : mine.includes(n) ? 'bg-[#064e3b] dark:bg-holyEmerald-400' : 'bg-[#8aa79a] dark:bg-holyEmerald-400/50'}`} />
-                </span>
-              )}
             </>
           );
+          const box = `relative block min-h-11 px-2.5 py-2.5 rounded-[12px] overflow-hidden bg-white dark:bg-obsidian-850 border ${isRight ? 'border-[#059669] dark:border-holyEmerald-400' : isWrong ? 'border-[#dc2626] dark:border-rose-400' : on ? 'border-[#064e3b] dark:border-holyEmerald-400' : 'border-[#e7e0cc] dark:border-regalGold-500/20'}`;
           return picking ? (
-            <label key={n} className="relative block min-h-11 px-1.5 py-1.5 -mx-1.5 rounded-[10px] cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#065f46] dark:has-[:focus-visible]:ring-holyEmerald-400">
+            <label key={n} className={`${box} cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#065f46] dark:has-[:focus-visible]:ring-holyEmerald-400`}>
               <input type={many ? 'checkbox' : 'radio'} name={`poll-${id}`} checked={on} disabled={busy || (full && !on)} onChange={(e) => pick(n, e.target.checked)} className="absolute top-2 right-2 w-5 h-5 opacity-0 cursor-pointer" />
               {body}
             </label>
-          ) : <div key={n} data-poll-mine={on ? n : undefined} className="min-h-11 py-1.5">{body}</div>;
+          ) : <div key={n} data-poll-mine={on ? n : undefined} className={box}>{body}</div>;
         })}
       </div>
       {picking ? (
@@ -163,13 +180,13 @@ export const PollCard: React.FC<PollCardProps> = ({ id, poll, result, onVote, on
           {mine.includes(right) ? 'جوابك صحيح، أحسنت' : <>جوابك غير صحيح. الصحيح: <bdi>{poll.options[right - 1]}</bdi></>}
         </p>
       )}
-      {!result ? <p className={SMALL}>تعذر عرض النتيجة الآن.</p> : (closed || !(quiz && picking)) && (
-        <p role="status" className={`${SMALL} flex items-center gap-1.5`}>
-          {closed && <><Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><b className="shrink-0">مغلق</b></>}
+      {!result ? <p className={SMALL}>تعذر عرض النتيجة الآن.</p> : (
+        <div className={`${SMALL} flex flex-wrap items-center gap-x-2 gap-y-1`}>
+          {closed ? <span role="status" className="shrink-0 inline-flex items-center gap-1 font-bold"><Lock className="w-3.5 h-3.5" aria-hidden="true" />مغلق</span> : result.closesAt && <Countdown closesAt={result.closesAt} />}
           <span>{quiz
-            ? closed && right === undefined ? 'يظهر الجواب الصحيح بعد لحظات' : answeredLabel(result.voters, right ? result.counts?.[right - 1] ?? 0 : 0)
+            ? closed && right === undefined ? 'يظهر الجواب الصحيح بعد لحظات' : answeredLabel(result.voters, right ? result.counts?.[right - 1] ?? 0 : null)
             : closed && result.voters === 0 ? 'لم يصوّت أحد' : votersLabel(result.voters)}</span>
-        </p>
+        </div>
       )}
       {result && onClose && !closed && (
         <button type="button" onClick={() => void close()} disabled={busy} className="mt-1 w-full min-h-11 rounded-[12px] text-xs font-bold text-[#b91c1c] dark:text-rose-300 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-default">

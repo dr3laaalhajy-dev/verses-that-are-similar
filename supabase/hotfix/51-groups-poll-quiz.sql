@@ -4,7 +4,7 @@
 -- لا يُشغَّل قبل المراجعة. يُشغَّل بعد 49، على matin-test أولاً، ثم على الإنتاج بموافقة. لا يحتاج 50.
 -- يُشغَّل قبل نشر الكود الذي يستعمله: من دونه تتوقف الاستطلاعات وحدها، وتبقى المجموعات تعمل.
 --
--- (أ) مدة الاستطلاع بالدقائق (من دقيقة إلى 10080، أي أسبوع، أو بلا موعد)، وأقصى عدد يختاره اللاعب.
+-- (أ) مدة الاستطلاع بالثواني (من 5 ثوانٍ إلى أسبوع، أو بلا موعد)، وأقصى عدد يختاره اللاعب.
 -- (ب) سؤال وجواب: استطلاع له جواب صحيح واحد.
 --
 -- عمودان جديدان في group_polls، فارغان في كل استطلاع سابق، فيبقى كما كان:
@@ -61,10 +61,12 @@ ALTER TABLE public.group_polls ADD  CONSTRAINT group_polls_answer_check
 
 -- 2) الدوال ---------------------------------------------------------------------
 
--- p_max: أقصى عدد يختاره اللاعب. p_minutes: المدة، وفارغ يعني بلا موعد. p_answer: رقم الجواب الصحيح، وفارغ يعني استطلاع رأي.
+-- p_max: أقصى عدد يختاره اللاعب. p_seconds: المدة، وفارغ يعني بلا موعد. p_answer: رقم الجواب الصحيح، وفارغ يعني استطلاع رأي.
 -- الموعد من وقت الرسالة بساعة القاعدة
-CREATE OR REPLACE FUNCTION public.group_poll_make(
-  p_group bigint, p_player integer, p_client_id uuid, p_body text, p_options integer, p_max integer, p_minutes integer, p_answer integer, p_limits jsonb
+-- النسخة الأولى من هذا الملف كانت بالدقائق: تُحذف إن كانت قد شُغّلت، وإلا فلا أثر للسطر
+DROP FUNCTION IF EXISTS public.group_poll_make(bigint, integer, uuid, text, integer, integer, integer, integer, jsonb);
+CREATE FUNCTION public.group_poll_make(
+  p_group bigint, p_player integer, p_client_id uuid, p_body text, p_options integer, p_max integer, p_seconds integer, p_answer integer, p_limits jsonb
 )
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -76,14 +78,14 @@ declare
   v_closes timestamptz;
 begin
   if p_options is null or p_options not between 2 and 6 or p_max is null or p_max not between 1 and p_options
-     or (p_minutes is not null and p_minutes not between 1 and 10080)
+     or (p_seconds is not null and p_seconds not between 5 and 604800)
      or (p_answer is not null and (p_answer not between 1 and p_options or p_max <> 1)) then
     return jsonb_build_object('status', 'invalid');
   end if;
   v_result := public.group_poll_create(p_group, p_player, p_client_id, p_body, p_options, p_max > 1, 'none', p_limits);
   -- الطلب نفسه مرة ثانية: يبقى كما حُفظ أول مرة
   if v_result ->> 'status' <> 'sent' then return v_result; end if;
-  v_closes := (v_result ->> 'created_at')::timestamptz + make_interval(mins => p_minutes);
+  v_closes := (v_result ->> 'created_at')::timestamptz + make_interval(secs => p_seconds);
   update public.group_polls p set max_choices = p_max, answer = p_answer, closes_at = v_closes
    where p.group_id = p_group and p.seq = (v_result ->> 'seq')::bigint;
   return v_result || jsonb_build_object('closes_at', v_closes);

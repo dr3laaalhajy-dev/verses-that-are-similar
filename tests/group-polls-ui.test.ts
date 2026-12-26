@@ -11,7 +11,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { chatStore, createChatStore } from '../src/lib/chatStore.ts';
 import { createGroupStore, groupStore } from '../src/lib/groupStore.ts';
 import { pollLabel } from '../api/_lib/chatContent.ts';
-import { answeredLabel, minutesLabel } from '../src/components/chat/groupFormat.ts';
+import { answeredLabel, countdown, durationLabel } from '../src/components/chat/groupFormat.ts';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const NOW = 1_800_000_100_000;
@@ -112,7 +112,7 @@ describe('the store', () => {
   });
   test('making and closing', async () => {
     const { store, server, t } = await setup();
-    const poll = { ...POLL, minutes: 45, maxChoices: 1, clientId: 'c1' };
+    const poll = { ...POLL, seconds: 45, maxChoices: 1, clientId: 'c1' };
     assert.equal(await store.createPoll(5, poll), null);
     assert.deepEqual([t().messages.at(-1)!.seq, t().polls![9].voters, t().warned, store.getState().groups[0].lastMessage!.seq], [9, 0, true, 9]);
     assert.deepEqual(server.calls.find((c) => c.action === 'group-poll-create'), { action: 'group-poll-create', groupId: 5, ...poll });
@@ -140,7 +140,7 @@ describe('the screens', () => {
   const vote = async () => true;
   const card = (r: any, over: any = {}) => draw(C.PollCard, { id: '2', poll: POLL, result: r, onVote: vote, ...over });
   /** Those with words: not the mark of the notes. */
-  const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => plain(m[1]).trim()).filter(Boolean);
+  const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => plain(m[1]).trim()).filter((words) => words && words !== '!');
 
   test('not voted yet: the choices as fields, the numbers and their bars, until when, and one button that waits for a choice', () => {
     const html = card(result());
@@ -238,16 +238,37 @@ describe('the screens', () => {
     const sheet = (props: any = {}) => draw(S.PollSheet, { create: async () => null, onClose() {}, onDone() {}, ...props });
     const html = sheet();
     assert.equal(html.match(/placeholder="الخيار \d"/g)!.length, 2); assert.doesNotMatch(html, /حذف الخيار|هو الجواب الصحيح/);
-    assert.match(html, /data-poll-draft/); assert.match(html, /data-max-choices[^>]*>1</); assert.match(html, /id="poll-minutes"[^>]*value="60"/);
-    assert.deepEqual([...html.matchAll(/aria-checked="true"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => plain(m[1]).trim()), ['استطلاع رأي']);
-    for (const words of ['سؤال وجواب', 'اختر خياراً واحداً · ينتهي بعد ساعة', 'المدة بالدقائق', 'بلا موعد', 'إضافة خيار', 'إرسال الاستطلاع']) assert.ok(plain(html).includes(words), words);
+    assert.match(html, /data-poll-draft/); assert.match(html, /data-max-choices[^>]*>1</); assert.match(html, /id="poll-time"[^>]*value="60"/);
+    assert.deepEqual([...html.matchAll(/aria-checked="true"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => plain(m[1]).trim()), ['استطلاع رأي', 'دقائق']);
+    for (const words of ['سؤال وجواب', 'اختر خياراً واحداً · ينتهي بعد ساعة', 'المدة', 'ثوانٍ', 'دقائق', 'بلا موعد', 'إضافة خيار', 'إرسال الاستطلاع']) assert.ok(plain(html).includes(words), words);
     const quiz = sheet({ startQuiz: true });
     assert.equal(quiz.match(/هو الجواب الصحيح"/g)!.length, 2); assert.doesNotMatch(quiz, /data-max-choices/); assert.match(plain(quiz), /سؤال جديد[\s\S]*يجيب اللاعب مرة واحدة[\s\S]*إرسال السؤال/);
     assert.doesNotMatch(read('src/components/chat/ChatThread.tsx'), /onPoll|PollSheet/);
   });
-  test('the minutes: any number up to a week, in both digits, and how long that is', () => {
-    assert.deepEqual(['45', ' ٤٥ ', '۹۰', '10080', '0', '10081', '', '1.5', '-3', 'ساعة'].map(S.minutesOf), [45, 45, 90, 10080, null, null, null, null, null, null]);
-    assert.deepEqual([1, 2, 5, 45, 60, 90, 120, 1440, 2880, 10080].map(minutesLabel), ['دقيقة', 'دقيقتين', '5 دقائق', '45 دقيقة', 'ساعة', 'ساعة و30 دقيقة', 'ساعتين', 'يوم', 'يومين', '7 أيام']);
+  test('the time: seconds or minutes, up to a week, in both digits; in words, and as a countdown', () => {
+    assert.deepEqual(['45', ' ٤٥ ', '۹۰', '10080', '0', '10081', '', '0.5', '-3', 'ساعة'].map((x) => S.secondsOf(x, 'minutes')), [2700, 2700, 5400, 604800, null, null, null, null, null, null]);
+    assert.deepEqual(['5', '٣٠', '604800', '4', '604801'].map((x) => S.secondsOf(x, 'seconds')), [5, 30, 604800, null, null]);
+    assert.deepEqual([5, 30, 60, 90, 120, 3600, 5400, 86400, 172800, 604800].map(durationLabel), ['5 ثوانٍ', '30 ثانية', 'دقيقة', 'دقيقة و30 ثانية', 'دقيقتين', 'ساعة', 'ساعة و30 دقيقة', 'يوم', 'يومين', '7 أيام']);
+    assert.deepEqual([0, 9, 299, 3723, 176_409].map((n) => countdown(n)), [{ days: '', clock: '0:00' }, { days: '', clock: '0:09' }, { days: '', clock: '4:59' }, { days: '', clock: '1:02:03' }, { days: 'يومان', clock: '1:00:09' }]);
+  });
+  test('the countdown is before the number of votes; none without a date or when it is over; red in its last seconds', () => {
+    const html = card(result({ closesAt: iso(299_000) }));
+    assert.match(html, /role="timer"[^>]*data-poll-left="299"/); assert.match(plain(html), /4:59\s+صوّت 4 لاعبين/); assert.doesNotMatch(html, /#b91c1c/);
+    assert.match(card(result({ closesAt: iso(9000) })), /data-poll-left="9" class="[^"]*#b91c1c/);
+    for (const over of [{ closesAt: null }, { closesAt: iso(-1) }, { closed: true }]) assert.doesNotMatch(card(result(over)), /role="timer"/);
+    assert.match(plain(asked()), /1:00:00\s+أجاب 10 لاعبين/, 'how many answered is told, not how many were right');
+    assert.match(card(result(), {}), /data-poll-logo="poll"/); assert.match(asked(), /data-poll-logo="quiz"/);
+  });
+  test('a phone whose clock is wrong counts by the clock of the server', async () => {
+    const { keepServerTime } = await import('../src/lib/serverClock.ts');
+    try {
+      keepServerTime(NOW - 60_000);
+      assert.match(card(result({ closesAt: iso(-60_000 + 30_000) })), /data-poll-left="30"/);
+      assert.match(card(result({ closesAt: iso(-60_001) })), /data-poll="closed"/);
+    } finally { keepServerTime(NOW); }
+  });
+  test('of a question, in words', () => {
+    assert.deepEqual([1, 5].map((n) => answeredLabel(n, null)), ['أجاب لاعب واحد', 'أجاب 5 لاعبين']);
     assert.deepEqual([[0, 0], [1, 1], [2, 0], [3, 3], [12, 5]].map(([n, r]) => answeredLabel(n, r)), ['لم يجب أحد بعد', 'أجاب لاعب واحد إجابة صحيحة', 'أجاب لاعبان، ولا إجابة صحيحة', 'أجاب 3 لاعبين، وكلها إجابات صحيحة', 'أجاب 12 لاعباً، والإجابات الصحيحة 5']);
   });
   test('what is to be put right, in words; the same rules as the server', () => {

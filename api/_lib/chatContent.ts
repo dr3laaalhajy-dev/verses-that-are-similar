@@ -57,8 +57,9 @@ export const POLL_QUESTION_MAX = 200;
 export const POLL_OPTION_MAX = 80;
 export const POLL_OPTIONS_MIN = 2;
 export const POLL_OPTIONS_MAX = 6;
-/** How long it is open, in minutes: up to a week, or null for no end. */
-export const POLL_MINUTES_MAX = 10_080;
+/** How long it is open, in seconds: up to a week, or null for no end. */
+export const POLL_SECONDS_MIN = 5;
+export const POLL_SECONDS_MAX = 604_800;
 /** The question and an option are one line each. */
 export const pollLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 /** Two options that look the same are the same. */
