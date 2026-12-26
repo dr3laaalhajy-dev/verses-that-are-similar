@@ -140,7 +140,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
           {...(choosing ? {} : press)}
           className={`min-w-0 ${light ? 'flex-1' : ''} px-3 py-2 rounded-[16px] shadow-xs transition-shadow duration-500 ${found ? 'ring-3 ring-regalGold-400' : ''} ${
             light
-              ? `border-[0.5px] ${verseTone(theme, mine)} ${joined ? '' : mine ? 'rounded-tl-[5px]' : 'rounded-tr-[5px]'} ${status === 'failed' ? 'opacity-85' : ''}`
+              ? `border-[0.5px] ${ballot ? 'bg-white dark:bg-obsidian-900 border-[#e5e2da] dark:border-regalGold-500/20' : verseTone(theme, mine)} ${joined ? '' : mine ? 'rounded-tl-[5px]' : 'rounded-tr-[5px]'} ${status === 'failed' ? 'opacity-85' : ''}`
               : mine
               ? `${CHAT_THEMES[theme].bubble} text-white ${joined ? '' : 'rounded-tl-[5px]'} ${status === 'failed' ? 'opacity-85' : ''}`
               : `bg-white dark:bg-obsidian-850 text-[#1c1917] dark:text-regalGold-100 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 ${joined ? '' : 'rounded-tr-[5px]'}`

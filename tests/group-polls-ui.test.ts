@@ -140,7 +140,7 @@ describe('the screens', () => {
   const vote = async () => true;
   const card = (r: any, over: any = {}) => draw(C.PollCard, { id: '2', poll: POLL, result: r, onVote: vote, ...over });
   /** Those with words: not the mark of the notes. */
-  const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => plain(m[1]).trim()).filter((words) => words && words !== '!');
+  const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => plain(m[1]).trim()).filter((words) => words && words !== 'تفاصيل');
 
   test('not voted yet: the choices as fields, the numbers and their bars, until when, and one button that waits for a choice', () => {
     const html = card(result());
@@ -199,7 +199,7 @@ describe('the screens', () => {
   });
 
   test('the notes are behind a mark in the corner, closed at first: until when, what may be chosen, no names', () => {
-    for (const [html, name] of [[card(result()), 'معلومات عن الاستطلاع'], [card(result(), { poll: { ...POLL, quiz: true } }), 'معلومات عن السؤال']]) {
+    for (const [html, name] of [[card(result()), 'تفاصيل الاستطلاع'], [card(result(), { poll: { ...POLL, quiz: true } }), 'تفاصيل السؤال']]) {
       assert.match(html, new RegExp(`aria-expanded="false"[^>]*aria-label="${name}"`)); assert.doesNotMatch(html, /data-poll-notes|لا تظهر أسماء|مفتوح|لا يمكن تغييره/);
     }
     assert.doesNotMatch(card(undefined), /aria-expanded/);

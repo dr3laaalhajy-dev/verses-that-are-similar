@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
-import { Check, CircleCheck, CircleStop, CircleX, Loader2, Lock, Pencil, Timer, Undo2 } from 'lucide-react';
+import { Check, CircleCheck, CircleStop, CircleX, Info, Loader2, Lock, Pencil, Timer, Undo2 } from 'lucide-react';
 import type { PollText } from '../../../api/_lib/chatContent';
 import type { PollResult } from '../../lib/groupStore';
 import { dayLabel, timeLabel, untilLabel } from './chatFormat';
@@ -38,7 +38,7 @@ const Countdown: React.FC<{ closesAt: string }> = ({ closesAt }) => {
   const seconds = Math.ceil(ms / 1000);
   const { days, clock } = countdown(seconds);
   return (
-    <span role="timer" aria-label="الوقت المتبقي" data-poll-left={seconds} className={`shrink-0 inline-flex items-center gap-1 px-2 h-6 rounded-full text-xs font-bold tabular-nums ${seconds <= 10 ? 'bg-[#fee2e2] dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-300' : 'bg-white dark:bg-obsidian-850 text-[#065f46] dark:text-holyEmerald-300'}`}>
+    <span role="timer" aria-label="الوقت المتبقي" data-poll-left={seconds} className={`shrink-0 inline-flex items-center gap-1 px-2 h-6 rounded-full text-xs font-bold tabular-nums ${seconds <= 10 ? 'bg-[#fee2e2] dark:bg-rose-500/15 text-[#b91c1c] dark:text-rose-300' : 'bg-[#f3f1ea] dark:bg-obsidian-800 text-[#065f46] dark:text-holyEmerald-300'}`}>
       <Timer className="w-3.5 h-3.5" aria-hidden="true" />{days && <span>{days} و</span>}<bdi dir="ltr">{clock}</bdi>
     </span>
   );
@@ -115,8 +115,8 @@ export const PollCard: React.FC<PollCardProps> = ({ id, poll, result, onVote, on
           <p dir="auto" className="text-right text-sm font-bold leading-relaxed [overflow-wrap:anywhere]">{poll.question}</p>
         </div>
         {result && (
-          <button type="button" onClick={() => setNoted((on) => !on)} aria-expanded={noted} aria-controls={noted ? notesId : undefined} aria-label={quiz ? 'معلومات عن السؤال' : 'معلومات عن الاستطلاع'} className="w-11 h-11 -mt-2 -ml-2 shrink-0 rounded-full flex items-center justify-center cursor-pointer">
-            <span aria-hidden="true" className={`w-7 h-7 rounded-full flex items-center justify-center text-lg leading-none font-black ${noted ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white' : 'bg-regalGold-400 text-[#064e3b]'}`}>!</span>
+          <button type="button" onClick={() => setNoted((on) => !on)} aria-expanded={noted} aria-controls={noted ? notesId : undefined} aria-label={quiz ? 'تفاصيل السؤال' : 'تفاصيل الاستطلاع'} className="h-11 -mt-2 shrink-0 flex items-center cursor-pointer">
+            <span aria-hidden="true" className={`h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-bold ${noted ? 'bg-[#064e3b] dark:bg-holyEmerald-600 text-white' : 'bg-[#e6efea] dark:bg-holyEmerald-500/15 text-[#064e3b] dark:text-holyEmerald-300'}`}><Info className="w-3.5 h-3.5" />تفاصيل</span>
           </button>
         )}
       </div>
@@ -136,7 +136,7 @@ export const PollCard: React.FC<PollCardProps> = ({ id, poll, result, onVote, on
           const body = (
             <>
               {result?.counts && (
-                <span aria-hidden="true" data-poll-bar={n} style={{ width: `${share}%` }} className={`absolute inset-y-0 right-0 transition-[width] duration-300 motion-reduce:transition-none ${isRight ? 'bg-[#a7f3d0] dark:bg-holyEmerald-500/35' : isWrong ? 'bg-[#fecaca] dark:bg-rose-500/30' : mine.includes(n) ? 'bg-[#bfe3d3] dark:bg-holyEmerald-500/30' : 'bg-[#e7e0cc] dark:bg-obsidian-700'}`} />
+                <span aria-hidden="true" data-poll-bar={n} style={{ width: `${share}%` }} className={`absolute inset-y-0 right-0 transition-[width] duration-300 motion-reduce:transition-none ${isRight ? 'bg-[#a7f3d0] dark:bg-holyEmerald-500/35' : isWrong ? 'bg-[#fecaca] dark:bg-rose-500/30' : mine.includes(n) ? 'bg-[#c4e6d7] dark:bg-holyEmerald-500/30' : 'bg-[#efece4] dark:bg-obsidian-700'}`} />
               )}
               <span className="relative flex items-start gap-2">
                 {right !== undefined ? (
@@ -153,7 +153,7 @@ export const PollCard: React.FC<PollCardProps> = ({ id, poll, result, onVote, on
               </span>
             </>
           );
-          const box = `relative block min-h-11 px-2.5 py-2.5 rounded-[12px] overflow-hidden bg-white dark:bg-obsidian-850 border ${isRight ? 'border-[#059669] dark:border-holyEmerald-400' : isWrong ? 'border-[#dc2626] dark:border-rose-400' : on ? 'border-[#064e3b] dark:border-holyEmerald-400' : 'border-[#e7e0cc] dark:border-regalGold-500/20'}`;
+          const box = `relative block min-h-11 px-2.5 py-2.5 rounded-[12px] overflow-hidden bg-white dark:bg-obsidian-850 border ${isRight ? 'border-[#059669] dark:border-holyEmerald-400' : isWrong ? 'border-[#dc2626] dark:border-rose-400' : on ? 'border-[#064e3b] dark:border-holyEmerald-400' : 'border-[#e5e2da] dark:border-regalGold-500/20'}`;
           return picking ? (
             <label key={n} className={`${box} cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#065f46] dark:has-[:focus-visible]:ring-holyEmerald-400`}>
               <input type={many ? 'checkbox' : 'radio'} name={`poll-${id}`} checked={on} disabled={busy || (full && !on)} onChange={(e) => pick(n, e.target.checked)} className="absolute top-2 right-2 w-5 h-5 opacity-0 cursor-pointer" />

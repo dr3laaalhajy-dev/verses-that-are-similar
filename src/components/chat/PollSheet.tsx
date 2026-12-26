@@ -100,7 +100,7 @@ export const PollSheet: React.FC<{ create: (poll: NewPoll) => Promise<string | n
             </button>
           ))}
         </div>
-        <div data-poll-draft className="p-3 rounded-[18px] rounded-bl-[5px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 space-y-2">
+        <div data-poll-draft className="p-3 rounded-[18px] rounded-bl-[5px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e5e2da] dark:border-regalGold-500/20 space-y-2">
           <div>
             <textarea id="poll-question" rows={2} dir={question ? 'auto' : 'rtl'} value={question} onChange={(e) => { setQuestion(e.target.value); setError(null); }} placeholder="اكتب سؤالك هنا" aria-label="السؤال" className={`px-3 py-2.5 resize-none leading-relaxed font-bold ${FIELD}`} />
             <Left text={question} max={POLL_QUESTION_MAX} />
@@ -110,7 +110,7 @@ export const PollSheet: React.FC<{ create: (poll: NewPoll) => Promise<string | n
               const isRight = quiz && right === o.key;
               return (
                 <li key={o.key}>
-                  <div className={`flex items-center rounded-[11px] bg-white dark:bg-obsidian-850 border-[1.5px] focus-within:border-[#065f46] dark:focus-within:border-holyEmerald-400 ${isRight ? 'border-[#059669] dark:border-holyEmerald-400' : 'border-transparent'}`}>
+                  <div className={`flex items-center rounded-[11px] bg-white dark:bg-obsidian-850 border-[1.5px] focus-within:border-[#065f46] dark:focus-within:border-holyEmerald-400 ${isRight ? 'border-[#059669] dark:border-holyEmerald-400' : 'border-[#e5e2da] dark:border-regalGold-500/20'}`}>
                     {quiz ? (
                       <button type="button" aria-pressed={isRight} onClick={() => { setRight(o.key); setError(null); }} aria-label={`الخيار ${i + 1} هو الجواب الصحيح`} className="w-11 h-11 shrink-0 flex items-center justify-center cursor-pointer">
                         {isRight ? <CircleCheck className="w-6 h-6 text-[#059669] dark:text-holyEmerald-300" aria-hidden="true" /> : <span aria-hidden="true" className="w-5 h-5 rounded-full border-[1.5px] border-[#a8a29e] dark:border-regalGold-300/50" />}
