@@ -6,7 +6,7 @@
 import type { VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { CHAT_BODY_MAX, CHAT_MSG, CHAT_PAGE_SIZE, CHAT_RETENTION_DAYS, OPEN_MS, cleanChatBody, type Answer, type GroupTarget } from './chat.js';
-import { ayahLabel, packContent, readAyahRef, readContent, type ChatContent } from './chatContent.js';
+import { ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, type ChatContent } from './chatContent.js';
 import { UNREADABLE_TEXT, openChat, sealChat } from './chatCrypto.js';
 import { isNotThereYet } from './chatSwitches.js';
 import { chatWordKind } from './chatWords.js';
@@ -61,7 +61,7 @@ export function shownMessages(rows: any[], me: number) {
     const content = text === null ? null : readContent(text);
     return {
       ...mine, body: content?.text ?? UNREADABLE_TEXT,
-      ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}), ...(content?.poll ? { poll: content.poll } : {}),
+      ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.page ? { page: content.page } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}), ...(content?.poll ? { poll: content.poll } : {}),
       ...reactionsOf(row), ...quoteOf(row, me),
     };
   });
@@ -110,6 +110,10 @@ export async function sendToGroup(me: number, input: any, res: VercelResponse) {
     // A verse has no words beside it
     if (!ayah || (input.body ?? '') !== '') return res.status(400).json({ error: GROUP_MSG.badRequest });
     content = { text: ayahLabel(ayah), ayah };
+  } else if (input.page !== undefined) {
+    const page = readPageRef(input.page);
+    if (!page || (input.body ?? '') !== '') return res.status(400).json({ error: GROUP_MSG.badRequest });
+    content = { text: pageLabel(page), page };
   } else {
     content = { text: cleanChatBody(input.body) };
     if (!content.text) return res.status(400).json({ error: GROUP_MSG.empty });

@@ -448,8 +448,10 @@ describe('one message', () => {
     assert.deepEqual([last('group-send').body, last('group-send').replyTo, t().messages.at(-1)!.replyTo!.seq], ['نعم', 2, 2]);
     await store.sendAyah(5, { surah: 2, ayah: 255 }); await tick();
     assert.deepEqual([last('group-send').ayah, last('group-send').body, 'replyTo' in last('group-send')], [{ surah: 2, ayah: 255 }, undefined, false]);
+    await store.sendPage(5, 604); await tick();
+    assert.deepEqual([last('group-send').page, last('group-send').body, last('group-send').ayah], [604, undefined, undefined]);
     const n = server.calls.length;
-    await store.sendAyah(5, { surah: 2, ayah: 999 });
+    await store.sendPage(5, 605); await store.sendAyah(5, { surah: 2, ayah: 999 });
     assert.equal(server.calls.length, n, 'no such verse');
     server.fail['group-send'] = refused(429, 'RATE_LIMITED');
     await store.sendAyah(5, { surah: 1, ayah: 1 }, { seq: 2, mine: false, body: 'm2', senderId: 2 }); await tick();
@@ -642,7 +644,7 @@ describe('what the screens show', () => {
     assert.match(html, /3 أعضاء/);
     assert.match(html, /اليوم|أمس|\d/);
     assert.match(html, /<textarea/);
-    assert.match(html, /aria-label="إرسال آية"/);
+    assert.match(html, /aria-label="إرسال آية أو صفحة"/);
   });
   test('gone, suspended, muted, for the admins only: told, without a field', () => {
     const html = (over: any) => show(T.GroupThread, { thread: thread(over), outgoing: [], onBack() {} }, { on: true });

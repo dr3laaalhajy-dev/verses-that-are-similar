@@ -1284,7 +1284,9 @@ describe('one message (phase 4, SQL 46)', () => {
     const { message } = await ok(3, 'group-send', { groupId: g, clientId: randomUUID(), ayah: { surah: 2, ayah: 255 }, replyTo: 11 });
     assert.deepEqual([message.ayah, message.body, message.replyTo.seq], [{ surah: 2, ayah: 255 }, 'آية سورة البقرة رقم 255', 11]);
     assert.match((await db.all('group_messages')).find((m) => Number(m.seq) === message.seq)!.body, /^v1:/);
-    for (const bad of [{ ayah: { surah: 2, ayah: 287 } }, { ayah: null }, { ayah: { surah: '2', ayah: 1 } }, { ayah: { surah: 2, ayah: 1 }, body: 'نص' }]) {
+    const leaf = (await ok(3, 'group-send', { groupId: g, clientId: randomUUID(), page: 255 })).message;
+    assert.deepEqual([leaf.page, leaf.body, leaf.ayah], [255, 'صفحة 255 من المصحف', undefined]);
+    for (const bad of [{ page: 605 }, { page: '5' }, { page: null }, { page: 5, body: 'نص' }, { ayah: { surah: 2, ayah: 287 } }, { ayah: null }, { ayah: { surah: '2', ayah: 1 } }, { ayah: { surah: 2, ayah: 1 }, body: 'نص' }]) {
       assert.equal((await api(3, 'group-send', { groupId: g, clientId: randomUUID(), ...bad })).status, 400, JSON.stringify(bad));
     }
   });

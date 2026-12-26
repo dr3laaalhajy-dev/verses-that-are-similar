@@ -75,8 +75,8 @@ export const Composer: React.FC<{
         {onAyah && <button
           type="button"
           onClick={onAyah}
-          aria-label="إرسال آية"
-          title="إرسال آية"
+          aria-label="إرسال آية أو صفحة"
+          title="إرسال آية أو صفحة"
           aria-haspopup="dialog"
           className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
         >

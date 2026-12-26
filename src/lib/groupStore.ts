@@ -22,7 +22,7 @@ import {
   CHAT_BODY_MAX, CHAT_TEXT, LIST_POLL_MS, THREAD_POLL_MS, browser, chatErrorText, chatStore, keptMessages, mergeNewestPage, newClientId, noneForwarded, readForwarded,
   type ChatDeps, type ChatPlayer, type ChatQuote, type ChatState, type ForwardTarget, type Forwarded, type MuteFor, type OutgoingMessage,
 } from './chatStore';
-import { CHAT_FORWARD_MAX, ayahLabel, readAyahRef, type AyahRef, type PollText } from '../../api/_lib/chatContent';
+import { CHAT_FORWARD_MAX, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef, type PollText } from '../../api/_lib/chatContent';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 /** However many signals come, one group is not asked for more often. */
@@ -38,7 +38,7 @@ export type WhoCanAdd = 'ask' | 'friends' | 'anyone' | 'nobody';
 export interface GroupShape { name: string; icon: number; color: number }
 export interface GroupMessage {
   seq: number; kind: string; createdAt: string;
-  senderId?: number; mine?: boolean; body?: string; deleted?: boolean; ayah?: AyahRef; forwarded?: boolean;
+  senderId?: number; mine?: boolean; body?: string; deleted?: boolean; ayah?: AyahRef; page?: number; forwarded?: boolean;
   /** A challenge card (roomCards.ts). */
   card?: string;
   /** The words of a poll. How it stands is in GroupThreadState.polls. */
@@ -527,7 +527,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       for (;;) {
         const next = state.outbox[id]?.find((m) => m.state === 'sending');
         if (!next) return;
-        const answer = await ask('group-send', { groupId: id, clientId: next.clientId, ...(next.ayah ? { ayah: next.ayah } : { body: next.body }), ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
+        const answer = await ask('group-send', { groupId: id, clientId: next.clientId, ...(next.ayah ? { ayah: next.ayah } : next.page ? { page: next.page } : { body: next.body }), ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
         if (asker !== playerId || !state.on) return;
         if (!answer.ok) {
           if (answer.status === 404) { lose(id); return; }
@@ -562,7 +562,11 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     const ayah = readAyahRef(value);
     return ayah ? enqueue(id, { body: ayahLabel(ayah), ayah }, replyTo) : Promise.resolve();
   }
-  function enqueue(id: number, content: Pick<OutgoingMessage, 'body' | 'ayah'>, replyTo?: ChatQuote): Promise<void> {
+  function sendPage(id: number, value: number, replyTo?: ChatQuote): Promise<void> {
+    const page = readPageRef(value);
+    return page ? enqueue(id, { body: pageLabel(page), page }, replyTo) : Promise.resolve();
+  }
+  function enqueue(id: number, content: Pick<OutgoingMessage, 'body' | 'ayah' | 'page'>, replyTo?: ChatQuote): Promise<void> {
     setOutbox(id, [...(state.outbox[id] ?? []), {
       clientId: newClientId(), ...content, createdAt: new Date().toISOString(), state: deps.isOnline() ? 'sending' : 'waiting', ...(replyTo ? { replyTo } : {}),
     }]);
@@ -915,7 +919,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   return {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    start, poll, changed, setLive, setOnline, refreshList, refreshInfo, open, close, send, sendAyah, retry, discard, loadOlder, loadUntil, markRead, reveal,
+    start, poll, changed, setLive, setOnline, refreshList, refreshInfo, open, close, send, sendAyah, sendPage, retry, discard, loadOlder, loadUntil, markRead, reveal,
     vote, closePoll, createPoll, react, pin, deleteForMe, deleteForAll, forward,
     create, setPrefs, leave, transfer, invite, loadInvites, answerInvite, setWhoCanAdd, setNotify, closeWarning, getDraft, setDraft,
     update, saveSettings, setRole, muteMember, remove, unban, destroy, loadLink, newLink, stopLink, loadRequests, answerRequest, loadBanned,

@@ -8,6 +8,7 @@
  *                                                           this number; open: it is in front of the player now
  *   POST chat-send      { friendId, clientId, body, replyTo? }   clientId: a uuid made on the device
  *                       { friendId, clientId, ayah: { surah, ayah }, replyTo? }   a verse, by its numbers only
+ *                       { friendId, clientId, page, replyTo? }   a page of the Mushaf, by its number only
  *   POST chat-forward   { conversationId, seq, to: [{ friendId, clientId }] }   a copy of a message I can see, to 1 to 5
  *                                                           friends. Each one is sent like any message of mine.
  *                                                           Also { groupId, clientId }: a group of mine (groupMessageActions.ts)
@@ -42,7 +43,7 @@ import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isReportReason } from './playerSafety.js';
 import { deletedText, keepDeletedText, saveMessageReport, warnAboutWords } from './chatSafety.js';
 import { UNREADABLE_TEXT, chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
-import { CARD_NOT_FORWARDED, CHAT_FORWARD_MAX, ayahLabel, packContent, readAyahRef, readContent, type ChatContent } from './chatContent.js';
+import { CARD_NOT_FORWARDED, CHAT_FORWARD_MAX, ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, type ChatContent } from './chatContent.js';
 import { getHiddenPresencePlayerIds } from './notificationPrefs.js';
 import { channelName, notifyNewMessage, signalChange } from './chatLive.js';
 import { CHAT_SETTINGS_ROW_ID } from './chatSwitches.js';
@@ -204,7 +205,7 @@ async function readReceiptHiders(ids: number[]): Promise<Set<number>> {
 const wordsOf = (opened: string): string => readContent(opened)?.text ?? UNREADABLE_TEXT;
 const shownContent = (opened: string) => {
   const content = readContent(opened);
-  return { body: content?.text ?? UNREADABLE_TEXT, ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}) };
+  return { body: content?.text ?? UNREADABLE_TEXT, ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.page ? { page: content.page } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}) };
 };
 
 const shownMessage = (row: any, me: number) => ({
@@ -460,6 +461,10 @@ async function sendMessage(me: number, body: any, res: VercelResponse) {
     // A verse has no words beside it
     if (!ayah || (body.body ?? '') !== '') return res.status(400).json({ error: CHAT_MSG.badRequest });
     content = { text: ayahLabel(ayah), ayah };
+  } else if (body.page !== undefined) {
+    const page = readPageRef(body.page);
+    if (!page || (body.body ?? '') !== '') return res.status(400).json({ error: CHAT_MSG.badRequest });
+    content = { text: pageLabel(page), page };
   } else {
     content = { text: cleanChatBody(body.body) };
     if (!content.text) return res.status(400).json({ error: CHAT_MSG.empty });

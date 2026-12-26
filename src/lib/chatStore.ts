@@ -13,7 +13,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { hasPlayerToken } from './playerSession';
-import { CHAT_FORWARD_MAX, ayahLabel, readAyahRef, type AyahRef } from '../../api/_lib/chatContent';
+import { CHAT_FORWARD_MAX, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef } from '../../api/_lib/chatContent';
 
 export const THREAD_POLL_MS = 10_000;
 export const LIST_POLL_MS = 60_000;
@@ -43,6 +43,8 @@ export interface ChatMessage { seq: number; mine: boolean; body: string; created
   replyTo?: ChatQuote;
   /** A verse. `body` says the same in words. */
   ayah?: AyahRef;
+  /** A page of the Mushaf. */
+  page?: number;
   forwarded?: boolean;
   /** A challenge card: its number (roomCards.ts). `body` says it in words. */
   card?: string;
@@ -66,7 +68,7 @@ export interface ChatConversation {
 export type MuteFor = '8h' | 'week' | 'always' | 'off';
 export const isMuted = (c?: Pick<ChatConversation, 'mutedUntil'>, now = Date.now()): boolean => Boolean(c?.mutedUntil) && Date.parse(c!.mutedUntil!) > now;
 /** waiting: no connection, sent by itself when it is back. failed: waits for the player. */
-export interface OutgoingMessage { clientId: string; body: string; createdAt: string; state: 'sending' | 'waiting' | 'failed'; error?: string; replyTo?: ChatQuote; ayah?: AyahRef }
+export interface OutgoingMessage { clientId: string; body: string; createdAt: string; state: 'sending' | 'waiting' | 'failed'; error?: string; replyTo?: ChatQuote; ayah?: AyahRef; page?: number }
 /** One friend or group a message is forwarded to. The number stays the same when it is tried again. */
 export type ForwardTarget = { friendId: number; clientId: string } | { groupId: number; clientId: string };
 /** One number for both kinds: a group is below zero. */
@@ -86,10 +88,11 @@ export function readForwarded(to: ForwardTarget[], results: any[]): Forwarded {
 export const keptMessages = (items: unknown): OutgoingMessage[] =>
   (Array.isArray(items) ? items : []).filter((m) => typeof m?.body === 'string' && typeof m?.clientId === 'string').map((m) => {
     const ayah = readAyahRef(m.ayah);
+    const page = readPageRef(m.page);
     return {
       clientId: m.clientId, body: m.body, createdAt: String(m.createdAt), state: 'failed' as const, error: CHAT_TEXT.notSent,
       ...(Number(m.replyTo?.seq) > 0 ? { replyTo: { seq: Number(m.replyTo.seq), mine: m.replyTo.mine === true, body: String(m.replyTo.body ?? ''), ...(Number(m.replyTo.senderId) > 0 ? { senderId: Number(m.replyTo.senderId) } : {}) } } : {}),
-      ...(ayah ? { ayah } : {}),
+      ...(ayah ? { ayah } : {}), ...(page ? { page } : {}),
     };
   });
 export interface ChatThreadState {
@@ -512,7 +515,7 @@ export function createChatStore(deps: ChatDeps = browser) {
       for (;;) {
         const next = state.outbox[friendId]?.find((m) => m.state === 'sending');
         if (!next) return;
-        const answer = await ask('chat-send', { friendId, clientId: next.clientId, ...(next.ayah ? { ayah: next.ayah } : { body: next.body }), ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
+        const answer = await ask('chat-send', { friendId, clientId: next.clientId, ...(next.ayah ? { ayah: next.ayah } : next.page ? { page: next.page } : { body: next.body }), ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
         if (asker !== playerId) return;
         if (!answer.ok) {
           const waits = answer.status === 0 && !deps.isOnline();
@@ -545,7 +548,11 @@ export function createChatStore(deps: ChatDeps = browser) {
     const ayah = readAyahRef(value);
     return ayah ? enqueue(friendId, { body: ayahLabel(ayah), ayah }, replyTo) : Promise.resolve();
   }
-  function enqueue(friendId: number, content: Pick<OutgoingMessage, 'body' | 'ayah'>, replyTo?: ChatQuote): Promise<void> {
+  function sendPage(friendId: number, value: number, replyTo?: ChatQuote): Promise<void> {
+    const page = readPageRef(value);
+    return page ? enqueue(friendId, { body: pageLabel(page), page }, replyTo) : Promise.resolve();
+  }
+  function enqueue(friendId: number, content: Pick<OutgoingMessage, 'body' | 'ayah' | 'page'>, replyTo?: ChatQuote): Promise<void> {
     const item: OutgoingMessage = {
       clientId: newClientId(), ...content, createdAt: new Date().toISOString(), state: deps.isOnline() ? 'sending' : 'waiting',
       ...(replyTo ? { replyTo } : {}),
@@ -845,7 +852,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
     ride: (r: ListRider | null) => { rider = r; },
     allow, start, poll, changed, setLive, setOnline, openList, openScreen, openThread, openMessage, targetReached, openFromLink, openPanel, closeThread, close,
-    askCard, send, sendAyah, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, searchAll, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
+    askCard, send, sendAyah, sendPage, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, searchAll, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
   };
 }
 

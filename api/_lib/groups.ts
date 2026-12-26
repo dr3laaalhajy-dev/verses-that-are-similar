@@ -8,6 +8,7 @@
  *   POST group-create    { clientId, name, description?, icon?, color? }
  *   POST group-send      { groupId, clientId, body, replyTo? }   clientId: a uuid made on the device
  *                        { groupId, clientId, ayah: { surah, ayah }, replyTo? }   a verse, by its numbers only
+ *                        { groupId, clientId, page, replyTo? }   a page of the Mushaf, by its number only
  *   POST group-read      { groupId, seq }
  *   POST group-prefs     { groupId, mute?, pinned?, hidden? }   for me only; mute: 8h, week, always or off
  *   POST group-leave     { groupId }                         the leader's place goes to the oldest admin, then member

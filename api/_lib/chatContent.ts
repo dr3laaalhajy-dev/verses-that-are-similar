@@ -9,12 +9,13 @@
  *   \u0001m1;f\u0001<text>      forwarded
  *   \u0001m1;a=2:255\u0001      a verse: only the two numbers, never its words
  *   \u0001m1;f;a=2:255\u0001    a forwarded verse
+ *   \u0001m1;g=255\u0001        a page of the Mushaf: only its number. Forwarded: \u0001m1;f;g=255\u0001
  *   \u0001m1;c=<uuid>\u0001     a challenge card: only its number (roomCards.ts). Never forwarded
  *   \u0001m1;p\u0001<lines>      a poll of a group: the question, then each option, one line each (groupPolls.ts). Never forwarded
  *
  * A player cannot write one of these: cleanChatBody takes the control characters out of every text.
  * The answers of the server never hold this form. They hold `body`, always words to read, and beside it
- * `ayah`, `forwarded`, `card` and `poll`: an older app does not know these and shows the words.
+ * `ayah`, `page`, `forwarded`, `card` and `poll`: an older app does not know these and shows the words.
  */
 import { ALL_QURAN_SURAHS } from './quranScope.js';
 
@@ -22,7 +23,7 @@ export interface AyahRef { surah: number; ayah: number }
 /** Its words only. The votes and the date are in the database (SQL 49). */
 /** quiz: a question with a right answer. Which one is right is never here: the server says it after the answer. */
 export interface PollText { question: string; options: string[]; quiz?: true }
-export interface ChatContent { text: string; ayah?: AyahRef; forwarded?: boolean; card?: string; poll?: PollText }
+export interface ChatContent { text: string; ayah?: AyahRef; page?: number; forwarded?: boolean; card?: string; poll?: PollText }
 
 /** Friends in one chat-forward. */
 export const CHAT_FORWARD_MAX = 5;
@@ -48,6 +49,11 @@ export const surahName = (surah: number): string => ALL_QURAN_SURAHS[surah - 1]?
 /** The verse in words: for an older app, the list, the search, and a report. */
 export const ayahLabel = ({ surah, ayah }: AyahRef): string => `آية سورة ${surahName(surah)} رقم ${ayah}`;
 
+export const MUSHAF_PAGES = 604;
+/** A page that exists, or null. A number only: "2" is refused. */
+export const readPageRef = (value: unknown): number | null => (Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MUSHAF_PAGES ? value as number : null);
+export const pageLabel = (page: number): string => `صفحة ${page} من المصحف`;
+
 /** A card in words. */
 export const CARD_LABEL = 'دعوة إلى تحدٍّ جماعي';
 /** What forwarding one answers. */
@@ -69,17 +75,17 @@ export const pollLabel = ({ question, options, quiz }: PollText): string => `${q
 export const POLL_NOT_FORWARDED = { code: 'POLL_NOT_FORWARDED', error: 'لا يمكن إعادة توجيه الاستطلاع' } as const;
 
 const MARK = '\u0001';
-const FORM = /^\u0001m1(;f)?(?:;a=([1-9]\d{0,2}):([1-9]\d{0,2}))?\u0001([\s\S]*)$/;
+const FORM = /^\u0001m1(;f)?(?:;a=([1-9]\d{0,2}):([1-9]\d{0,2})|;g=([1-9]\d{0,2}))?\u0001([\s\S]*)$/;
 /** p: a poll. q: a question with a right answer, which is not in the text (SQL 51). */
 const POLL_FORM = /^\u0001m1;([pq])\u0001([^\u0001]+)$/;
 const CARD_FORM = /^\u0001m1;c=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\u0001$/;
 
 /** What is encrypted and saved. */
-export function packContent({ text, ayah, forwarded, card, poll }: ChatContent): string {
+export function packContent({ text, ayah, page, forwarded, card, poll }: ChatContent): string {
   if (poll) return `${MARK}m1;${poll.quiz ? 'q' : 'p'}${MARK}${[poll.question, ...poll.options].join('\n')}`;
   if (card) return `${MARK}m1;c=${card}${MARK}`;
-  if (!ayah && !forwarded) return text;
-  return `${MARK}m1${forwarded ? ';f' : ''}${ayah ? `;a=${ayah.surah}:${ayah.ayah}` : ''}${MARK}${ayah ? '' : text}`;
+  if (!ayah && !page && !forwarded) return text;
+  return `${MARK}m1${forwarded ? ';f' : ''}${ayah ? `;a=${ayah.surah}:${ayah.ayah}` : page ? `;g=${page}` : ''}${MARK}${ayah || page ? '' : text}`;
 }
 
 /** The opened text of a message. null: it has the mark but not the form (never written by this version). */
@@ -95,9 +101,13 @@ export function readContent(opened: string): ChatContent | null {
     const poll: PollText = { question, options, ...(form === 'q' ? { quiz: true as const } : {}) };
     return { text: pollLabel(poll), poll };
   }
-  const [, forwarded, surah, ayah, text] = FORM.exec(opened) ?? [];
-  if (text === undefined || (!forwarded && !surah)) return null;
+  const [, forwarded, surah, ayah, leaf, text] = FORM.exec(opened) ?? [];
+  if (text === undefined || (!forwarded && !surah && !leaf)) return null;
   const flag = forwarded ? { forwarded: true } : {};
+  if (leaf) {
+    const page = readPageRef(Number(leaf));
+    return page && !text ? { text: pageLabel(page), page, ...flag } : null;
+  }
   if (!surah) return text ? { text, ...flag } : null;
   const ref = readAyahRef({ surah: Number(surah), ayah: Number(ayah) });
   return ref && !text ? { text: ayahLabel(ref), ayah: ref, ...flag } : null;

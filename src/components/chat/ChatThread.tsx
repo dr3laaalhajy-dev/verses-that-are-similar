@@ -4,7 +4,7 @@ import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { copyTextToClipboard, shouldBroadcastPresence } from '../../lib/userPreferences';
 import { inRoom, joinByCard, readChallenge, joinChallenge, shortText, startChallenge } from '../../lib/chatChallenge';
-import { ayahToCopy, openAyah, readAyahRef, type AyahRef } from '../../lib/chatAyah';
+import { ayahToCopy, openAyah, openPage, readAyahRef, type AyahRef } from '../../lib/chatAyah';
 import { CHAT_DELETE_FOR_ALL_MS, CHAT_DELETED_REPORT_MS, chatStore, isMuted, messageStatus, useChat, type ChatMessage, type ChatQuote, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
 import { groupStore, useGroups } from '../../lib/groupStore';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
@@ -84,7 +84,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
       ...m, id: String(m.seq),
       status: m.mine && !m.deleted ? messageStatus(m.seq, otherDeliveredSeq, otherReadSeq, m.delivered) : undefined,
     })),
-    ...outgoing.map((m) => ({ id: m.clientId, seq: null, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error, replyTo: m.replyTo, ayah: m.ayah })),
+    ...outgoing.map((m) => ({ id: m.clientId, seq: null, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error, replyTo: m.replyTo, ayah: m.ayah, page: m.page })),
   ], [messages, outgoing, otherDeliveredSeq, otherReadSeq]);
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -265,6 +265,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const join = useCallback((code: string) => joinChallenge(appRef.current, code), []);
   const pressCard = useCallback((cardId: string) => joinByCard(() => appRef.current, cardId), []);
   const showAyah = useCallback((ayah: AyahRef) => openAyah(appRef.current, ayah), []);
+  const showPage = useCallback((page: number) => openPage(appRef.current, page), []);
 
   const menuItems = (item: Item | null): MenuItem[] => {
     const trash = <Trash2 className="w-4 h-4" aria-hidden="true" />;
@@ -395,7 +396,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
                       quoteSeq={item.replyTo?.seq} quoteName={item.replyTo && (item.replyTo.missing ? 'رد على رسالة' : item.replyTo.mine ? 'أنت' : player.name)}
                       quoteText={item.replyTo && (item.replyTo.missing ? 'الرسالة غير متاحة' : shortText(item.replyTo.body))}
                       onQuote={goTo} found={found !== null && item.seq === found} onJoin={canChallenge ? join : undefined} onGroup={links ? groupStore.openLink : undefined}
-                      ayah={item.ayah} onAyah={showAyah} forwarded={item.forwarded} theme={theme}
+                      ayah={item.ayah} onAyah={showAyah} page={item.page} onPage={showPage} forwarded={item.forwarded} theme={theme}
                       card={item.card} cardHost={item.mine ? 'أنت' : player.name} sentAt={item.createdAt} onCard={pressCard} inRoom={inRoom(app)}
                       onReply={extras && !readOnly && item.seq !== null ? answer : undefined}
                     />
@@ -458,7 +459,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
         <ChatSearch player={player} onClose={() => chatStore.openPanel(null)} onChoose={(seq) => { chatStore.openPanel(null); void goTo(seq); }} />
       )}
       {sheet === 'ayah' && !readOnly && (
-        <AyahPicker name={player.name} theme={theme} onClose={() => setSheet(null)} onSend={(ayah) => { void chatStore.sendAyah(friendId, ayah, reply ?? undefined); setSheet(null); setReply(null); toEnd(); }} />
+        <AyahPicker page={app.currentPage} onSendPage={(page) => { void chatStore.sendPage(friendId, page, reply ?? undefined); setSheet(null); setReply(null); toEnd(); }} name={player.name} theme={theme} onClose={() => setSheet(null)} onSend={(ayah) => { void chatStore.sendAyah(friendId, ayah, reply ?? undefined); setSheet(null); setReply(null); toEnd(); }} />
       )}
       {forwarding && (
         <ForwardSheet
