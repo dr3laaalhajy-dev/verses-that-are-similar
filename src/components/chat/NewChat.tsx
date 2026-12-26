@@ -155,7 +155,7 @@ const NewGroupIcon: React.FC = () => (
 
 /** The first line of the new conversation screen, over the friends. */
 export const NewGroupRow: React.FC = () => (
-  <button type="button" data-new-group onClick={() => chatStore.openPanel('new-group')} className="shrink-0 w-full px-3.5 py-2.5 flex items-center gap-3 text-right bg-[#d9f2e6] hover:bg-[#c8ead9] dark:bg-holyEmerald-500/15 dark:hover:bg-holyEmerald-500/25 transition-colors cursor-pointer">
+  <button type="button" data-new-group onClick={() => chatStore.openPanel('new-group')} className="shrink-0 w-full px-3.5 py-2.5 flex items-center gap-3 text-right bg-[#effaf5] hover:bg-[#ddf3e8] dark:bg-holyEmerald-500/15 dark:hover:bg-holyEmerald-500/25 transition-colors cursor-pointer">
     <span className="w-11 h-11 shrink-0 rounded-full bg-holyEmerald-600 text-white flex items-center justify-center"><NewGroupIcon /></span>
     <span className="font-bold text-sm text-[#064e3b] dark:text-holyEmerald-200">إنشاء مجموعة جديدة</span>
   </button>
