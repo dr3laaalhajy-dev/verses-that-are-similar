@@ -89,7 +89,7 @@ export const NewGroup: React.FC = () => {
 
   return (
     <>
-      <ScreenHeader title="مجموعة جديدة" onBack={() => chatStore.openPanel('new')} />
+      <ScreenHeader title="إنشاء مجموعة جديدة" onBack={() => chatStore.openPanel('new')} />
       <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="flex-1 min-h-0 flex flex-col">
         <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto p-4 space-y-5">
           <GroupFields draft={draft} onChange={(d) => { setDraft(d); setError(null); }} />

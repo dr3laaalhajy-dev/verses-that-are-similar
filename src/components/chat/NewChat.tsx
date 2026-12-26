@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Loader2, MessageSquarePlus, Search, UserPlus, Users, X } from 'lucide-react';
+import { ArrowRight, Loader2, MessageSquarePlus, Search, UserPlus, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { chatStore, useChat } from '../../lib/chatStore';
 import { useGroups } from '../../lib/groupStore';
@@ -145,11 +145,19 @@ export const AddFriendButton: React.FC = () => (
   </button>
 );
 
+/** The two people of a group as before, with a plus beside them. */
+const NewGroupIcon: React.FC = () => (
+  <svg viewBox="0 0 31 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-7 h-[22px]" aria-hidden="true">
+    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.128a4 4 0 0 1 0 7.744M22 21v-2a4 4 0 0 0-3-3.87" /><circle cx="9" cy="7" r="4" />
+    <path data-plus strokeWidth="2.4" d="M26 6v7M22.5 9.5h7" />
+  </svg>
+);
+
 /** The first line of the new conversation screen, over the friends. */
 export const NewGroupRow: React.FC = () => (
-  <button type="button" data-new-group onClick={() => chatStore.openPanel('new-group')} className="shrink-0 w-full px-3.5 py-2.5 flex items-center gap-3 text-right hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors cursor-pointer">
-    <span className="w-11 h-11 shrink-0 rounded-full bg-[#064e3b] dark:bg-holyEmerald-600 text-white flex items-center justify-center"><Users className="w-5 h-5" aria-hidden="true" /></span>
-    <span className="font-bold text-sm text-[#1c1917] dark:text-regalGold-100">مجموعة جديدة</span>
+  <button type="button" data-new-group onClick={() => chatStore.openPanel('new-group')} className="shrink-0 w-full px-3.5 py-2.5 flex items-center gap-3 text-right bg-[#d9f2e6] hover:bg-[#c8ead9] dark:bg-holyEmerald-500/15 dark:hover:bg-holyEmerald-500/25 transition-colors cursor-pointer">
+    <span className="w-11 h-11 shrink-0 rounded-full bg-regalGold-400 text-[#064e3b] flex items-center justify-center"><NewGroupIcon /></span>
+    <span className="font-bold text-sm text-[#064e3b] dark:text-holyEmerald-200">إنشاء مجموعة جديدة</span>
   </button>
 );
 

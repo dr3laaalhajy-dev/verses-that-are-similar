@@ -617,7 +617,7 @@ describe('what the screens show', () => {
   });
   test('a new group begins in the new conversation, over the friends; not while the groups are hidden', () => {
     const page = (on: boolean) => show(W.ChatWindow, {}, { on }, { panel: 'new' });
-    assert.match(page(true), /محادثة جديدة<\/h2>[\s\S]*data-new-group[\s\S]*مجموعة جديدة/);
+    assert.match(page(true), /محادثة جديدة<\/h2>[\s\S]*data-new-group[\s\S]*data-plus[\s\S]*إنشاء مجموعة جديدة/);
     assert.doesNotMatch(page(false), /data-new-group/);
     const src = read('src/components/chat/NewChat.tsx');
     assert.ok(src.indexOf('<NewGroupRow />') < src.indexOf('<GroupTitle>أصدقاء لم تراسلهم بعد'));
