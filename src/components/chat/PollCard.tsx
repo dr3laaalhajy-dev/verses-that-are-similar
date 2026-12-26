@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Check, CircleCheck, CircleHelp, CircleStop, CircleX, ListChecks, Loader2, Lock, Pencil, Undo2 } from 'lucide-react';
+import React, { useEffect, useId, useState } from 'react';
+import { Check, CircleAlert, CircleCheck, CircleHelp, CircleStop, CircleX, ListChecks, Loader2, Lock, Pencil, Undo2 } from 'lucide-react';
 import type { PollText } from '../../../api/_lib/chatContent';
 import type { PollResult } from '../../lib/groupStore';
 import { dayLabel, timeLabel, untilLabel } from './chatFormat';
@@ -7,6 +7,7 @@ import { answeredLabel, votersLabel } from './groupFormat';
 
 const MAIN = 'min-h-11 px-3 rounded-[12px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-default';
 const OTHER = 'min-h-11 px-2 rounded-[12px] bg-white dark:bg-obsidian-800 border-[0.5px] border-[#cfc6ae] dark:border-regalGold-500/30 text-[#1c1917] dark:text-regalGold-100 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-default';
+const SMALL = 'mt-2 text-[11px] leading-[18px] text-[#57534e] dark:text-regalGold-300/80';
 /** A longer timer than this fires at once. */
 const TIMER_MAX = 2 ** 31 - 1;
 
@@ -32,6 +33,16 @@ export function pollState(r: PollResult, ended: boolean): string {
   return r.closesAt ? `مفتوح حتى ${untilLabel(r.closesAt)}` : 'مفتوح بلا موعد';
 }
 
+/** What is behind the mark in the corner of the card: until when, what may be chosen, and that no names are shown. */
+export function pollNotes(r: PollResult, ended: boolean, quiz: boolean): string[] {
+  const open = !ended && !r.closed;
+  return [
+    pollState(r, ended),
+    ...(!open ? [] : quiz ? ['لك جواب واحد، ولا يمكن تغييره بعد إرساله'] : [r.maxChoices > 1 ? `يمكنك اختيار ${r.maxChoices} خيارات على الأكثر`.replace('2 خيارات', 'خيارين') : 'لك خيار واحد', 'يمكنك تغيير صوتك أو سحبه قبل الإغلاق']),
+    quiz ? 'لا تظهر أسماء من أجابوا' : 'لا تظهر أسماء المصوّتين',
+  ];
+}
+
 export interface PollCardProps {
   id: string;
   poll: PollText;
@@ -51,6 +62,8 @@ export const PollCard: React.FC<PollCardProps> = ({ id, poll, result, onVote, on
   const [picked, setPicked] = useState<number[]>([]);
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [noted, setNoted] = useState(false);
+  const notesId = useId();
   const quiz = Boolean(result?.quiz ?? poll.quiz);
   /** The right one, from the server only: after my answer, when it is closed, or because I wrote the question. */
   const right = result?.answer;
@@ -83,7 +96,17 @@ export const PollCard: React.FC<PollCardProps> = ({ id, poll, result, onVote, on
           <p className="text-[11px] leading-4 text-[#57534e] dark:text-regalGold-300/80">{kind}</p>
           <p dir="auto" className="text-right text-sm font-bold leading-relaxed [overflow-wrap:anywhere]">{poll.question}</p>
         </div>
+        {result && (
+          <button type="button" onClick={() => setNoted((on) => !on)} aria-expanded={noted} aria-controls={noted ? notesId : undefined} aria-label={quiz ? 'معلومات عن السؤال' : 'معلومات عن الاستطلاع'} className="w-11 h-11 -mt-2 -ml-2 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-300 cursor-pointer">
+            <CircleAlert className="w-5 h-5" aria-hidden="true" />
+          </button>
+        )}
       </div>
+      {result && noted && (
+        <ul id={notesId} data-poll-notes className="mt-2 px-3 py-2 rounded-[10px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-1 text-[11px] leading-[18px] text-[#44403c] dark:text-regalGold-200">
+          {pollNotes(result, ended, quiz).map((note) => <li key={note}>{note}</li>)}
+        </ul>
+      )}
       <div role={picking && !many ? 'radiogroup' : 'group'} aria-label="الخيارات" className="mt-2 pt-1 border-t-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20">
         {poll.options.map((option, i) => {
           const n = i + 1;
@@ -140,17 +163,14 @@ export const PollCard: React.FC<PollCardProps> = ({ id, poll, result, onVote, on
           {mine.includes(right) ? 'جوابك صحيح، أحسنت' : <>جوابك غير صحيح. الصحيح: <bdi>{poll.options[right - 1]}</bdi></>}
         </p>
       )}
-      {result ? (
-        <div className="mt-2 text-[11px] leading-[18px] text-[#57534e] dark:text-regalGold-300/80">
-          <p role="status" className={`flex items-center gap-1.5 ${closed ? 'font-bold' : ''}`}>{closed && <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}<span>{pollState(result, ended)}</span></p>
-          {quiz ? (
-            <>
-              <p>{picking ? 'لك جواب واحد، ولا يمكن تغييره بعد إرساله.' : closed && right === undefined ? 'انتهى الوقت، ويظهر الجواب الصحيح بعد لحظات.' : `${answeredLabel(result.voters, right ? result.counts?.[right - 1] ?? 0 : 0)}.`}</p>
-              <p>لا تظهر أسماء من أجابوا.</p>
-            </>
-          ) : <p>{closed && result.voters === 0 ? 'لم يصوّت أحد' : votersLabel(result.voters)}. لا تظهر أسماء المصوّتين.</p>}
-        </div>
-      ) : <p className="mt-2 text-[11px] leading-[18px] text-[#57534e] dark:text-regalGold-300/80">تعذر عرض النتيجة الآن.</p>}
+      {!result ? <p className={SMALL}>تعذر عرض النتيجة الآن.</p> : (closed || !(quiz && picking)) && (
+        <p role="status" className={`${SMALL} flex items-center gap-1.5`}>
+          {closed && <><Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><b className="shrink-0">مغلق</b></>}
+          <span>{quiz
+            ? closed && right === undefined ? 'يظهر الجواب الصحيح بعد لحظات' : answeredLabel(result.voters, right ? result.counts?.[right - 1] ?? 0 : 0)
+            : closed && result.voters === 0 ? 'لم يصوّت أحد' : votersLabel(result.voters)}</span>
+        </p>
+      )}
       {result && onClose && !closed && (
         <button type="button" onClick={() => void close()} disabled={busy} className="mt-1 w-full min-h-11 rounded-[12px] text-xs font-bold text-[#b91c1c] dark:text-rose-300 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-default">
           <CircleStop className="w-4 h-4" aria-hidden="true" />{quiz ? 'إغلاق السؤال' : 'إغلاق الاستطلاع'}

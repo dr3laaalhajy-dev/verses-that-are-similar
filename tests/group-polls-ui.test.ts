@@ -139,13 +139,14 @@ describe('the screens', () => {
   const plain = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const vote = async () => true;
   const card = (r: any, over: any = {}) => draw(C.PollCard, { id: '2', poll: POLL, result: r, onVote: vote, ...over });
-  const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => plain(m[1]).trim());
+  /** Those with words: not the mark of the notes. */
+  const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => plain(m[1]).trim()).filter(Boolean);
 
   test('not voted yet: the choices as fields, the numbers and their bars, until when, and one button that waits for a choice', () => {
     const html = card(result());
     assert.equal(html.match(/type="radio"/g)!.length, 3);
     assert.deepEqual([...html.matchAll(/data-poll-bar="(\d)" style="width:(\d+)%"/g)].map((m) => [m[1], m[2]]), [['1', '75'], ['2', '25'], ['3', '0']]);
-    for (const words of ['متى نلتقي؟', 'بعد العصر', '3 (75%)', 'صوّت 4 لاعبين', 'مفتوح حتى', 'لا تظهر أسماء المصوّتين']) assert.ok(plain(html).includes(words), words);
+    for (const words of ['متى نلتقي؟', 'بعد العصر', '3 (75%)', 'صوّت 4 لاعبين']) assert.ok(plain(html).includes(words), words);
     assert.deepEqual(buttons(html), ['تصويت']); assert.match(html, /<button[^>]* disabled=""/);
     assert.equal(card(result({ maxChoices: 3 })).match(/type="checkbox"/g)!.length, 3);
   });
@@ -157,10 +158,10 @@ describe('the screens', () => {
   test('closed, or past its date with no answer from the server: the result alone', () => {
     for (const r of [result({ closed: true, mine: [1] }), result({ closesAt: iso(-1000), mine: [1] })]) {
       const html = card(r, { onClose: vote });
-      assert.deepEqual(buttons(html), []); assert.doesNotMatch(html, /<input/); assert.match(html, /data-poll="closed"/); assert.match(plain(html), /مغلق، وموعد انتهائه/); assert.match(html, /data-poll-mine="1"/);
+      assert.deepEqual(buttons(html), []); assert.doesNotMatch(html, /<input/); assert.match(html, /data-poll="closed"/); assert.match(plain(html), /مغلق/); assert.match(html, /data-poll-mine="1"/);
     }
-    assert.match(plain(card(result({ closesAt: null }))), /مفتوح بلا موعد/);
-    assert.match(plain(card(result({ closesAt: null, closed: true, voters: 0, counts: [0, 0, 0] }))), /مغلق [\s\S]*لم يصوّت أحد\./);
+    assert.match(plain(card(result({ closesAt: null }))), /صوّت 4/);
+    assert.match(plain(card(result({ closesAt: null, closed: true, voters: 0, counts: [0, 0, 0] }))), /مغلق [\s\S]*لم يصوّت أحد/);
   });
   test('who may not vote, and no numbers from the server: read only', () => {
     assert.deepEqual(buttons(card(result(), { onVote: undefined })), []);
@@ -197,6 +198,17 @@ describe('the screens', () => {
     assert.match(src, /!item\.card && canReact && !item\.poll[^\n]*label: 'إعادة توجيه'/); assert.equal(src.slice(src.indexOf('const menuItems'), src.indexOf("thread.status === 'gone' ||")).match(/item\.poll/g)!.length, 1);
   });
 
+  test('the notes are behind a mark in the corner, closed at first: until when, what may be chosen, no names', () => {
+    for (const [html, name] of [[card(result()), 'معلومات عن الاستطلاع'], [card(result(), { poll: { ...POLL, quiz: true } }), 'معلومات عن السؤال']]) {
+      assert.match(html, new RegExp(`aria-expanded="false"[^>]*aria-label="${name}"`)); assert.doesNotMatch(html, /data-poll-notes|لا تظهر أسماء|مفتوح|لا يمكن تغييره/);
+    }
+    assert.doesNotMatch(card(undefined), /aria-expanded/);
+    const notes = (over: any, quiz = false, ended = false) => C.pollNotes(result(over), ended, quiz);
+    assert.deepEqual(notes({ closesAt: null }), ['مفتوح بلا موعد', 'لك خيار واحد', 'يمكنك تغيير صوتك أو سحبه قبل الإغلاق', 'لا تظهر أسماء المصوّتين']);
+    assert.deepEqual([2, 3].map((maxChoices) => notes({ maxChoices })[1]), ['يمكنك اختيار خيارين على الأكثر', 'يمكنك اختيار 3 خيارات على الأكثر']);
+    assert.deepEqual(notes({ closesAt: null }, true), ['مفتوح بلا موعد', 'لك جواب واحد، ولا يمكن تغييره بعد إرساله', 'لا تظهر أسماء من أجابوا']);
+    assert.deepEqual(notes({ closesAt: null, closed: true }, true), ['مغلق', 'لا تظهر أسماء من أجابوا']); assert.match(notes({})[0], /^مفتوح حتى /); assert.match(notes({ closesAt: iso(-1000) }, false, true)[0], /^مغلق، وموعد انتهائه /);
+  });
   test('several choices: how many is said on the card', () => {
     assert.match(plain(card(result({ maxChoices: 2 }))), /استطلاع، اختر حتى 2/); assert.match(plain(card(result({ maxChoices: 3 }))), /يمكن اختيار أكثر من خيار/);
   });
@@ -205,12 +217,12 @@ describe('the screens', () => {
   test('a question not answered yet: no numbers and no hint, one answer, and it says it is for good', () => {
     const html = asked();
     assert.equal(html.match(/type="radio"/g)!.length, 3); assert.deepEqual(buttons(html), ['إرسال الجواب']);
-    assert.doesNotMatch(html, /%|data-poll-bar|data-quiz-verdict|الجواب الصحيح/); assert.match(plain(html), /لا يمكن تغييره بعد إرساله/);
+    assert.doesNotMatch(html, /%|data-poll-bar|data-quiz-verdict|الجواب الصحيح/);
   });
   test('answered: right or wrong, the right one is marked, and nothing to change', () => {
     const wrong = asked({ mine: [3], answer: 2, counts: [1, 7, 2] });
     assert.match(wrong, /data-quiz-verdict="wrong"/); assert.deepEqual(buttons(wrong), []); assert.doesNotMatch(wrong, /<input/);
-    for (const words of ['جوابك غير صحيح. الصحيح: ثلاث', 'أجاب 10 لاعبين، والإجابات الصحيحة 7', '7 (70%)', 'لا تظهر أسماء من أجابوا']) assert.ok(plain(wrong).includes(words), words);
+    for (const words of ['جوابك غير صحيح. الصحيح: ثلاث', 'أجاب 10 لاعبين، والإجابات الصحيحة 7', '7 (70%)']) assert.ok(plain(wrong).includes(words), words);
     const good = asked({ mine: [2], answer: 2, counts: [1, 7, 2] });
     assert.match(good, /data-quiz-verdict="right"/); assert.match(plain(good), /جوابك صحيح/);
   });
