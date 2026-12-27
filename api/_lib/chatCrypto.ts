@@ -20,7 +20,8 @@ const SEALED = /^(v\d{1,3}):([\w-]{16}):([\w-]{22}):([\w-]+)$/;
 /** In the place of one message that does not open, among others that do. */
 export const UNREADABLE_TEXT = 'تعذر عرض هذه الرسالة';
 
-function keyOf(version: string): Buffer | null {
+/** Also the root of the keys of the images (chatImageCrypto.ts). */
+export function keyOf(version: string): Buffer | null {
   const value = String((KEYS[version] && process.env[KEYS[version]]) || '').trim();
   return /^[0-9a-f]{64}$/i.test(value) ? Buffer.from(value, 'hex') : null;
 }
