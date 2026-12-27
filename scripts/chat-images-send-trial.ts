@@ -1,6 +1,6 @@
 /**
- * Stage 4 of the images of the chat, for real: the two routes of api/_lib/chatImages.ts through api/friends.ts, on matin-test
- * and the trial bucket. It refuses any other project or bucket, and stops if chat_images already holds a row.
+ * Stages 4 and 5 of the images of the chat, for real: the routes of api/_lib/chatImages.ts through api/friends.ts, then the
+ * state of the app (src/lib/chatStore.ts) over the same routes, on matin-test and the trial bucket. It refuses any other project or bucket, and stops if chat_images already holds a row.
  *
  * It uses the accounts test-player-2, 4, 5 and 6. The conversations 4-5 and 2-4 are made for it, muted (no notification), and it
  * stops if one of them exists. Its sessions are rows of their own: nobody is signed out. The switch of the images (row 16) is on
@@ -32,6 +32,8 @@ const { hashSessionToken } = await import('../api/_lib/playerSession.js');
 const { IMAGE_LIMITS } = await import('../api/_lib/chatImages.js');
 const { sealChat } = await import('../api/_lib/chatCrypto.js');
 const friends = (await import('../api/friends.js')).default as any;
+const { createChatStore } = await import('../src/lib/chatStore.js');
+const { prepareImage } = await import('../src/lib/chatImage.js');
 
 const must = async (query: PromiseLike<{ data: any; error: any }>): Promise<any> => {
   const { data, error } = await query;
@@ -73,7 +75,7 @@ globalThis.fetch = (async (address: any, init: any) => {
 }) as typeof fetch;
 
 const ask = async (as: number, action: string, input: Record<string, any> = {}) => {
-  const isGet = action === 'chat-image' || action === 'chat-messages';
+  const isGet = ['chat-image', 'chat-messages', 'chat-list'].includes(action);
   const headers: Record<string, string> = {};
   const res: any = {
     statusCode: 200, body: undefined, setHeader(k: string, v: string) { headers[k.toLowerCase()] = v; }, status(c: number) { this.statusCode = c; return this; },
@@ -213,6 +215,49 @@ try {
     await closed(5, seq); assert.equal((await open(4, seq)).status, 200);
   });
   await check('إعادة توجيه الصورة مرفوضة', async () => { refused(await ask(4, 'chat-forward', { conversationId: conversations[0], seq: 1, to: [{ friendId: 2, clientId: randomUUID() }] }), 403, 'IMAGE_NOT_FORWARDED'); });
+
+  console.log('\n-- كود التطبيق نفسه مع الخادم');
+  const isGet = (action: string) => ['chat-list', 'chat-messages', 'chat-image'].includes(action);
+  /** The chat of the app as this player, without a screen. */
+  const app = (as: number) => {
+    const store = createChatStore({
+      fetch: async (url, init) => {
+        const { action, ...input } = init?.body ? JSON.parse(String(init.body)) : Object.fromEntries(new URL(url, 'http://x').searchParams);
+        assert.equal(!init?.body, isGet(action), action);
+        const r = await ask(as, action, input);
+        return Buffer.isBuffer(r.body) ? new Response(new Uint8Array(r.body), { status: r.status, headers: r.headers }) : new Response(JSON.stringify(r.body), { status: r.status });
+      },
+      storage: () => null, hasToken: () => true, isActive: () => true, isOnline: () => true,
+    });
+    store.allow(true); store.start(as);
+    return store;
+  };
+  const until = async (what: string, ok: () => unknown) => { for (let n = 0; n < 100; n += 1) { if (ok()) return; await new Promise((done) => setTimeout(done, 100)); } throw new Error(`لم يحدث: ${what}`); };
+  const player = (id: number) => ({ id, name: names.get(id)! });
+  const opened = async (as: number, friend: number) => { const store = app(as); await until('القائمة', () => store.getState().visible); store.openThread(player(friend)); await until('المحادثة', () => store.getState().threads[friend]?.status === 'ready'); return store; };
+  await check('من التطبيق: صورة كبيرة تُصغَّر وتُرسل، ويفتحها الصديق بكود التطبيق', async () => {
+    await rest();
+    const photo = await sharp(randomBytes(2000 * 1500 * 3), { raw: { width: 2000, height: 1500, channels: 3 } }).blur(3).withExif({ IFD3: { GPSLatitude: '31/1 57/1 0/1' } }).jpeg().toBuffer();
+    const small = await prepareImage(new Blob([new Uint8Array(photo)]), async () => ({
+      width: 2000, height: 1500, close() {}, draw: async (size, quality) => new Blob([new Uint8Array(await sharp(photo).resize(size.width, size.height).jpeg({ quality: Math.round(quality * 100) }).toBuffer())], { type: 'image/jpeg' }),
+    }));
+    const [from, to] = [await opened(4, 5), await opened(5, 4)];
+    try {
+      assert.ok(from.getState().images); await from.sendImage(5, small); assert.deepEqual(from.getState().outbox, {});
+      const sentSeq = from.getState().threads[5].messages.at(-1)!.seq;
+      await to.poll(); const got = to.getState().threads[4].messages.at(-1)!; assert.deepEqual([got.seq, got.mine, got.image], [sentSeq, false, { width: 1280, height: 960 }]);
+      for (const [part, width] of [['thumb', 320], ['full', 1280]] as const) {
+        const { blob, error } = await to.openImage(4, sentSeq, part); assert.ok(blob, error);
+        const { width: w, exif } = await sharp(Buffer.from(await blob.arrayBuffer())).metadata(); assert.deepEqual([w, exif], [width, undefined]);
+      }
+      assert.equal(await to.setImagesOff(4, true), null);
+      const { openFriendId } = from.getState(); assert.equal(openFriendId, 5); await from.poll(); assert.equal(from.getState().threads[5].imagesOff, true, 'يعرف قبل اختيار صورة');
+      await from.sendImage(5, small); assert.equal(from.getState().outbox[5][0].error, 'هذا الصديق لا يستقبل الصور');
+      assert.equal(await to.setImagesOff(4, false), null); await from.retry(5, from.getState().outbox[5][0].clientId); assert.deepEqual(from.getState().outbox, {});
+      await setSwitch({ ...switchBefore, chatImagesVisible: false });
+      try { await from.poll(); from.openList(); await until('إخفاء الصور', () => !from.getState().images); assert.equal(from.getState().visible, true, 'الشات باق'); } finally { await setSwitch({ ...switchBefore, chatImagesVisible: true }); }
+    } finally { from.start(null); to.start(null); }
+  });
   await check('حُذفت عند الطرفين: لا تُفتح لأحد', async () => {
     await must(db.from('chat_messages').update({ created_at: ago(60_000) }).eq('conversation_id', conversations[0]).eq('seq', 1));
     assert.equal((await ask(4, 'chat-delete-for-all', { conversationId: conversations[0], seq: 1 })).status, 200); await closed(4, 1); await closed(5, 1);

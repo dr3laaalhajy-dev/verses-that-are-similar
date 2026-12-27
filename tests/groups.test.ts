@@ -790,7 +790,7 @@ describe('for the screens (phase 2)', () => {
     await switches(true, true);
     await db.without43();
     assert.deepEqual(await groupsBeside(1, true), {});
-    assert.match(read('api/friends.ts'), /handleChatAction\(action, req, res, \(me\) => groupsBeside\(me, req\.query\.groups === '1'\), forwardToGroup\)/);
+    assert.match(read('api/friends.ts'), /handleChatAction\(action, req, res, async \(me\) => Object\.assign\(\{\}, \.\.\.\(await Promise\.all\(\[groupsBeside\(me, req\.query\.groups === '1'\), imagesBeside\(me\)\]\)\)\), forwardToGroup\)/);
   });
 
   test('a limit is told in its own words', async () => {

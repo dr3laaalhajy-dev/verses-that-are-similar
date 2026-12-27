@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { BookOpen, Reply, SendHorizontal, X } from 'lucide-react';
+import { BookOpen, ImagePlus, Reply, SendHorizontal, X } from 'lucide-react';
 import { PollIcon } from './PollLogo';
 import { CHAT_BODY_MAX, chatStore, type ChatQuote } from '../../lib/chatStore';
 import { shortText } from '../../lib/chatChallenge';
@@ -25,7 +25,9 @@ export const Composer: React.FC<{
   onAyah?: () => void;
   /** Opens the making of a poll. undefined: no button. */
   onPoll?: () => void;
-}> = ({ friendId, name, onSent, store = chatStore, reply, replyName = name, onCancelReply, onTyping, onAyah, onPoll }) => {
+  /** Chooses an image. undefined: no button. */
+  onImage?: () => void;
+}> = ({ friendId, name, onSent, store = chatStore, reply, replyName = name, onCancelReply, onTyping, onAyah, onPoll, onImage }) => {
   const [text, setText] = useState(() => store.getDraft(friendId));
   const field = useRef<HTMLTextAreaElement>(null);
   const length = [...text.trim()].length;
@@ -81,6 +83,15 @@ export const Composer: React.FC<{
           className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
         >
           <BookOpen className="w-5 h-5" aria-hidden="true" />
+        </button>}
+        {onImage && <button
+          type="button"
+          onClick={onImage}
+          aria-label="إرسال صورة"
+          title="إرسال صورة"
+          className="w-11 h-11 -mr-2 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
+        >
+          <ImagePlus className="w-5 h-5" aria-hidden="true" />
         </button>}
         {onPoll && <button
           type="button"

@@ -3,6 +3,8 @@
  * Served by api/friends.ts (no new top-level function):
  *   POST chat-image-send  { friendId, clientId, image, thumb, replyTo? }   two JPEG files in base64, drawn small by the app
  *   GET  chat-image       conversationId, seq, part: thumb or full         the bytes, as image/jpeg
+ *   POST chat-image-off   { friendId, off }        "I receive no images from this friend". Mine alone, and one way
+ * With chat-list, only while the images are shown (imagesBeside): images, and the friends of that choice.
  *
  * The device never names an image. Sending: the number is made here, and is tied to the sender, the friend and the number
  * of the request (chat_image_begin). Opening: the app names a message; the number comes from inside its encrypted text.
@@ -19,7 +21,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { extractBearerToken, sessionFailureStatus, verifyPlayerSession } from './playerSession.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
-import { CHAT_MSG, DELETED_BODY, deliverToFriend, membership, otherPlace, readTarget, visibleMessage, type FriendTarget } from './chat.js';
+import { CHAT_MSG, DELETED_BODY, deliverToFriend, membership, otherPlace, othersIn, readTarget, visibleMessage, type FriendTarget } from './chat.js';
 import { IMAGE_LABEL, readContent, type ChatContent } from './chatContent.js';
 import { chatKeyReady, openChat } from './chatCrypto.js';
 import { isNotThereYet, readImagesVisible } from './chatSwitches.js';
@@ -28,7 +30,7 @@ import { openImagePart, partRange, sealImage, type ImagePart } from './chatImage
 import { FULL_IMAGE, THUMB_IMAGE, cleanJpeg, type ImageLimits } from './chatImageFile.js';
 import { must, positive } from './support.js';
 
-export const CHAT_IMAGE_ACTIONS: ReadonlySet<string> = new Set(['chat-image-send', 'chat-image']);
+export const CHAT_IMAGE_ACTIONS: ReadonlySet<string> = new Set(['chat-image-send', 'chat-image', 'chat-image-off']);
 
 /** Section 5 of the design. Given to the functions of SQL 52, which count: a missing one stops the action. */
 export const IMAGE_LIMITS = {
@@ -73,6 +75,31 @@ function refuse(res: VercelResponse, status: unknown) {
 }
 const notFound = (res: VercelResponse) => refuse(res, 'not_yours');
 
+const ready = () => chatKeyReady() && b2Ready();
+
+/** Beside the list of the chats (api/friends.ts). Nothing at all while the images are hidden. It never throws. */
+export async function imagesBeside(me: number): Promise<Record<string, unknown>> {
+  try {
+    if (!ready() || !(await readImagesVisible())) return {};
+    const places = await must<any[]>(supabaseAdmin.from('chat_members').select('conversation_id').eq('player_id', me).eq('images_off', true));
+    const imagesOffIds = await othersIn(me, (places || []).map((p) => p.conversation_id));
+    return { images: true, ...(imagesOffIds.length ? { imagesOffIds } : {}) };
+  } catch (e: any) {
+    // Before SQL 52 there is nothing to show
+    if (!isNotThereYet(e?.message)) console.error(`[chatImages] beside the chats failed: ${String(e?.message).slice(0, 60)}`);
+    return {};
+  }
+}
+
+/** The friend is not told: they see it when they are about to attach an image. */
+async function setImagesOff(me: number, body: any, res: VercelResponse) {
+  const friendId = positive(body?.friendId);
+  if (!friendId || friendId > 2 ** 31 - 1 || friendId === me || typeof body.off !== 'boolean') return refuse(res, 'invalid');
+  const result = await must<any>(supabaseAdmin.rpc('chat_set_images', { p_player: me, p_other: friendId, p_off: body.off }));
+  if (result !== 'ok') return res.status(404).json({ error: CHAT_MSG.notFound });
+  return res.status(200).json({ success: true, off: body.off });
+}
+
 export async function handleChatImageAction(action: string, req: VercelRequest, res: VercelResponse) {
   const isRead = action === 'chat-image';
   if (req.method !== (isRead ? 'GET' : 'POST')) return res.status(405).json({ error: 'Method not allowed' });
@@ -81,12 +108,13 @@ export async function handleChatImageAction(action: string, req: VercelRequest, 
   // Without a token: a message only (no tokenRequired), so the app does not sign the player out.
   if (!check) return res.status(401).json({ code: 'CHAT_AUTH_REQUIRED', error: CHAT_MSG.auth });
   if (check.ok === false) return res.status(sessionFailureStatus(check.code)).json({ code: check.code });
-  if (!chatKeyReady() || !b2Ready()) {
+  if (action !== 'chat-image-off' && !ready()) {
     console.error('[chatImages] stopped: CHAT_ENCRYPTION_KEY or the variables of B2 are missing or wrong');
     return res.status(503).json({ code: 'IMAGES_UNAVAILABLE', error: IMAGE_MSG.unavailable });
   }
   const me = check.session.playerId;
   try {
+    if (action === 'chat-image-off') return await setImagesOff(me, req.body, res);
     return isRead ? await openImage(me, req.query, res) : await sendImage(me, req.body, res);
   } catch (e: any) {
     console.error(`[chatImages] ${action} failed: ${e instanceof B2Error ? e.message : isNotThereYet(e?.message) ? 'SQL 52 is missing' : String(e?.message).slice(0, 60)}`);

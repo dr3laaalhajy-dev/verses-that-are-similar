@@ -73,6 +73,8 @@ const functions: Record<string, (a: any) => any> = {
     return { status: 'ok', id: row.id };
   },
   chat_image_count_read: () => 'ok',
+  chat_list: () => [],
+  chat_set_images({ p_player: me, p_other: to, p_off: off }) { if (!pairOf(me, to)) return 'not_allowed'; place(me, to).images_off = off; return 'ok'; },
   chat_send({ p_sender: me, p_recipient: to, p_client_id: client, p_body: body }) {
     const again = rows('chat_messages').find((m) => m.sender_id === me && m.client_id === client);
     if (again) return again.conversation_id === pairOf(me, to)?.id ? { ...again, status: 'duplicate' } : { status: 'invalid' };
@@ -410,6 +412,27 @@ describe('opening: one same answer for every reason, neither counted nor read', 
     await send(1, 2);
     const [a, b] = [...files.keys()]; files.set(a, files.get(b)!);
     refused(await open(2, 1), 503, 'IMAGES_UNAVAILABLE');
+  });
+});
+
+describe('what the app asks to draw its screens (stage 5)', () => {
+  const list = async (as: number) => (await ask(as, 'chat-list')).body;
+  test('the list says that the images are shown, only while both switches and B2 are there', async () => {
+    assert.equal((await list(1)).images, true);
+    for (const turn of [() => switches(true, false), () => { tables.system_settings.pop(); }, () => { delete process.env.B2_KEY_ID; }]) {
+      switches(true, true); turn(); const body = await list(1); assert.ok(!('images' in body) && !('imagesOffIds' in body));
+    }
+  });
+  test('"no images from this friend": mine alone, one way, told to the friend only in the open conversation', async () => {
+    const set = (off: any, friendId: any = 1) => ask(2, 'chat-image-off', { friendId, off });
+    assert.deepEqual((await set(true)).body, { success: true, off: true });
+    assert.deepEqual((await list(2)).imagesOffIds, [1]); assert.equal((await list(1)).imagesOffIds, undefined);
+    const page = async (as: number) => (await ask(as, 'chat-messages', { conversationId: 1 })).body.imagesOff;
+    assert.deepEqual([await page(1), await page(2)], [true, undefined]);
+    refused(await send(1, 2), 403, 'IMAGES_OFF'); assert.equal((await send(2, 1)).status, 200);
+    await set(false); assert.equal(await page(1), undefined); assert.equal((await send(1, 2)).status, 200);
+    assert.equal((await set(true, 4)).status, 404); for (const bad of [await set('yes'), await set(true, 2), await set(true, 'x')]) refused(bad, 400, 'IMAGE_BAD_REQUEST');
+    switches(true, false); refused(await set(true), 403, 'CHAT_IMAGES_HIDDEN');
   });
 });
 

@@ -299,7 +299,7 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
 }
 
 /** The other players of these conversations. */
-async function othersIn(me: number, conversationIds: any[]): Promise<number[]> {
+export async function othersIn(me: number, conversationIds: any[]): Promise<number[]> {
   if (conversationIds.length === 0) return [];
   const others = await must<any[]>(
     supabaseAdmin.from('chat_members').select('player_id').in('conversation_id', conversationIds).neq('player_id', me)
@@ -438,6 +438,8 @@ async function readMessages(me: number, mine: any, conversationId: number, input
     otherReadSeq: receipts ? Number(other?.read_seq) || 0 : null,
     // false: the friendship ended, or a block from the profile ended it (the answer does not say which)
     canSend,
+    // The friend receives no images from this player: told before one is chosen (chatImages.ts)
+    ...(other?.images_off ? { imagesOff: true } : {}),
     ...(hasExtras(mine) ? { extras: true } : {}),
     ...(channel ? { channel } : {}),
   });

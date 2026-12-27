@@ -12,12 +12,17 @@
  * - Drafts and the outbox are kept on this device, for this player only.
  */
 import { useSyncExternalStore } from 'react';
+import { IMAGE_TEXT, jpegBlob, jpegUrl, type ImageSize, type ReadyImage } from './chatImage';
 import { hasPlayerToken } from './playerSession';
-import { CHAT_FORWARD_MAX, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef } from '../../api/_lib/chatContent';
+import { CHAT_FORWARD_MAX, IMAGE_LABEL, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef } from '../../api/_lib/chatContent';
 
 export const THREAD_POLL_MS = 10_000;
 export const LIST_POLL_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 20_000;
+/** An image on a slow connection. */
+const IMAGE_TIMEOUT_MS = 60_000;
+/** Images kept while the app is open, so that scrolling back does not ask for them again. */
+const KEPT_IMAGES = { thumb: 120, full: 10 };
 export const CHAT_BODY_MAX = 1000;
 /** Messages in one request of deleting (CHAT_DELETE_MAX of the server). */
 export const CHAT_DELETE_MAX = 100;
@@ -48,6 +53,8 @@ export interface ChatMessage { seq: number; mine: boolean; body: string; created
   forwarded?: boolean;
   /** A challenge card: its number (roomCards.ts). `body` says it in words. */
   card?: string;
+  /** An image: its size only. Its bytes are asked for by the number of the message. src: sent from here a moment ago. */
+  image?: ImageSize & { src?: string };
 }
 /** The answered message as it is now. missing: deleted, or not mine to see. */
 export interface ChatQuote { seq: number; mine: boolean; body: string; missing?: boolean; /** In a group. */ senderId?: number }
@@ -68,7 +75,9 @@ export interface ChatConversation {
 export type MuteFor = '8h' | 'week' | 'always' | 'off';
 export const isMuted = (c?: Pick<ChatConversation, 'mutedUntil'>, now = Date.now()): boolean => Boolean(c?.mutedUntil) && Date.parse(c!.mutedUntil!) > now;
 /** waiting: no connection, sent by itself when it is back. failed: waits for the player. */
-export interface OutgoingMessage { clientId: string; body: string; createdAt: string; state: 'sending' | 'waiting' | 'failed'; error?: string; replyTo?: ChatQuote; ayah?: AyahRef; page?: number }
+export interface OutgoingMessage { clientId: string; body: string; createdAt: string; state: 'sending' | 'waiting' | 'failed'; error?: string; replyTo?: ChatQuote; ayah?: AyahRef; page?: number;
+  /** An image, with its small one to show. It is not kept when the app closes: it is chosen again. */
+  image?: ImageSize & { src: string } }
 /** One friend or group a message is forwarded to. The number stays the same when it is tried again. */
 export type ForwardTarget = { friendId: number; clientId: string } | { groupId: number; clientId: string };
 /** One number for both kinds: a group is below zero. */
@@ -114,6 +123,8 @@ export interface ChatThreadState {
   newFrom: number | null;
   /** The secret name of its Realtime channel. null: none with this friend now. */
   channel: string | null;
+  /** The friend receives no images from this player. */
+  imagesOff?: boolean;
 }
 /** What is open over the conversation. */
 /** Over the open conversation, or in place of the list (`new`, `add`, `requests`). */
@@ -146,6 +157,10 @@ export interface ChatState {
   target: { friendId: number; seq: number } | null;
   /** The server has replies, reactions, muting and pinning (SQL 40). */
   extras: boolean;
+  /** The images are shown (system_settings rows 12 and 16). false: nothing of them is on the screen, and nothing is asked. */
+  images: boolean;
+  /** The friends this player receives no images from. */
+  imagesOffIds: number[];
   /** Chosen since the app was opened. The rest are read from the device. */
   themes: Record<number, ChatTheme>;
 }
@@ -155,7 +170,7 @@ const SHOWN_KEY = 'matin_chat_shown';
 
 const EMPTY: ChatState = {
   on: false, visible: false, online: true, listStatus: 'loading', conversations: [], blockedIds: [], threads: {}, outbox: {}, isOpen: false, openFriendId: null,
-  panel: null, target: null, extras: false, themes: {},
+  panel: null, target: null, extras: false, images: false, imagesOffIds: [], themes: {},
 };
 
 export const CHAT_TEXT = {
@@ -169,6 +184,9 @@ export const CHAT_TEXT = {
 
 export type FoundMessage = ChatMessage & { conversationId: number; player: ChatPlayer };
 export interface SearchAnswer<T> { results: T[]; partial: boolean; error?: string }
+
+/** blob, or why not. gone: asking again does not help. */
+export interface ImageAnswer { blob?: Blob; error?: string; gone?: boolean }
 
 interface Answer { ok: boolean; status: number; code?: string; error: string; body: any }
 
@@ -280,6 +298,17 @@ export function createChatStore(deps: ChatDeps = browser) {
   let wanted: number | null = null;
   /** conversationId -> the last message reported as read. */
   const reported = new Map<number, number>();
+  /** clientId -> the image waiting to be sent. */
+  const pictures = new Map<string, ReadyImage>();
+  /** "conversation:message" -> the image, the last used at the end. */
+  const seenImages = { thumb: new Map<string, Blob>(), full: new Map<string, Blob>() };
+  const imageWork = new Map<string, Promise<ImageAnswer>>();
+  const keepImage = (key: string, part: 'thumb' | 'full', blob: Blob) => {
+    const all = seenImages[part];
+    all.delete(key);
+    all.set(key, blob);
+    if (all.size > KEPT_IMAGES[part]) all.delete(all.keys().next().value!);
+  };
 
   const set = (patch: Partial<ChatState>) => {
     state = { ...state, ...patch };
@@ -306,7 +335,12 @@ export function createChatStore(deps: ChatDeps = browser) {
     const outbox = { ...state.outbox, [friendId]: items };
     if (items.length === 0) delete outbox[friendId];
     set({ outbox });
-    keep(outboxKey(), Object.keys(outbox).length ? JSON.stringify(outbox) : '');
+    if (pictures.size) {
+      const waiting = new Set(Object.values(outbox).flat().map((m) => m.clientId));
+      for (const id of [...pictures.keys()]) if (!waiting.has(id)) pictures.delete(id);
+    }
+    const texts = Object.entries(outbox).map(([id, list]) => [id, list.filter((m) => !m.image)] as const).filter(([, list]) => list.length);
+    keep(outboxKey(), texts.length ? JSON.stringify(Object.fromEntries(texts)) : '');
   };
   const patchOutgoing = (friendId: number, clientId: string, patch: Partial<OutgoingMessage>) =>
     setOutbox(friendId, (state.outbox[friendId] ?? []).map((m) => (m.clientId === clientId ? { ...m, ...patch } : m)));
@@ -331,7 +365,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     shownOpen = null;
     epoch += 1;
     keep(SHOWN_KEY, '');
-    set({ on: false, visible: false, isOpen: false, openFriendId: null, panel: null, conversations: [], threads: {} });
+    set({ on: false, visible: false, isOpen: false, openFriendId: null, panel: null, conversations: [], threads: {}, images: false });
   }
   /** The switch, each time the app reads its settings. */
   function allow(on: boolean) {
@@ -341,11 +375,17 @@ export function createChatStore(deps: ChatDeps = browser) {
     void poll();
   }
 
-  async function ask(action: string, input: Record<string, any> = {}, method: 'GET' | 'POST' = 'POST', keepalive = false): Promise<Answer> {
+  /** A switch was turned off meanwhile. */
+  function heardCode(code: unknown) {
+    if (code === 'CHAT_HIDDEN') turnOff();
+    if (code === 'CHAT_IMAGES_HIDDEN' && state.images) set({ images: false });
+  }
+
+  async function ask(action: string, input: Record<string, any> = {}, method: 'GET' | 'POST' = 'POST', keepalive = false, timeout = REQUEST_TIMEOUT_MS): Promise<Answer> {
     if (!state.on) return { ok: false, status: 0, error: CHAT_TEXT.failed, body: null };
     const asker = playerId;
     const stop = new AbortController();
-    const limit = setTimeout(() => stop.abort(), REQUEST_TIMEOUT_MS);
+    const limit = setTimeout(() => stop.abort(), timeout);
     try {
       const res = method === 'GET'
         ? await deps.fetch(`/api/friends?${new URLSearchParams({ action, ...input })}`, { signal: stop.signal })
@@ -354,7 +394,7 @@ export function createChatStore(deps: ChatDeps = browser) {
         });
       const body = await res.json().catch(() => null);
       const code = body?.code;
-      if (code === 'CHAT_HIDDEN' && asker === playerId) turnOff();
+      if (asker === playerId) heardCode(code);
       // An answer without a body we know (a proxy page, for example) is a failure too
       const ok = res.ok && body !== null;
       return { ok, status: res.status, code, error: ok ? '' : chatErrorText(res.status, body), body };
@@ -403,7 +443,7 @@ export function createChatStore(deps: ChatDeps = browser) {
       }
       set({
         visible: true, listStatus: 'ready', listError: undefined, threads, blockedIds: answer.body.blockedIds || [],
-        extras: state.extras || answer.body.extras === true,
+        extras: state.extras || answer.body.extras === true, images: answer.body.images === true, imagesOffIds: answer.body.imagesOffIds || [],
         conversations: inOrder(conversations.map((c) => ((reported.get(c.conversationId) ?? 0) >= c.lastMessage.seq ? { ...c, unread: 0 } : c))),
       });
       rider?.heard(answer.body);
@@ -470,7 +510,7 @@ export function createChatStore(deps: ChatDeps = browser) {
         ...mergeNewestPage(thread.messages, thread.hasMore, messages, page.hasMore),
         status: 'ready', error: undefined, myReadSeq: page.myReadSeq,
         otherDeliveredSeq: page.otherDeliveredSeq, otherReadSeq: page.otherReadSeq, canSend: page.canSend !== false,
-        channel: page.channel || null,
+        channel: page.channel || null, imagesOff: page.imagesOff === true,
         newFrom: thread.newFrom ?? (page.messages.find((m: ChatMessage) => !m.mine && m.seq > page.myReadSeq)?.seq ?? 0),
       });
       if (page.extras && !state.extras) set({ extras: true });
@@ -528,17 +568,27 @@ export function createChatStore(deps: ChatDeps = browser) {
       for (;;) {
         const next = state.outbox[friendId]?.find((m) => m.state === 'sending');
         if (!next) return;
-        const answer = await ask('chat-send', { friendId, clientId: next.clientId, ...(next.ayah ? { ayah: next.ayah } : next.page ? { page: next.page } : { body: next.body }), ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
+        const picture = next.image ? pictures.get(next.clientId) : undefined;
+        const answer = next.image ? await sendPicture(friendId, next, picture) : await ask('chat-send', { friendId, clientId: next.clientId, ...(next.ayah ? { ayah: next.ayah } : next.page ? { page: next.page } : { body: next.body }), ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
         if (asker !== playerId) return;
         if (!answer.ok) {
           const waits = answer.status === 0 && !deps.isOnline();
           patchOutgoing(friendId, next.clientId, waits ? { state: 'waiting', error: undefined } : { state: 'failed', error: answer.error });
           // Blocked on another device: the list brings the bar
           if (answer.code === 'CHAT_BLOCKED_BY_ME') void refreshList();
+          if (answer.code === 'IMAGES_OFF') setThread(friendId, { imagesOff: true });
           continue;
         }
         epoch += 1;
-        putSent(friendId, answer.body);
+        if (picture) {
+          // Already here: not asked for again
+          const key = `${answer.body.conversationId}:${answer.body.message?.seq}`;
+          keepImage(key, 'thumb', jpegBlob(picture.thumb));
+          keepImage(key, 'full', jpegBlob(picture.image));
+        }
+        const { message } = answer.body;
+        // It does not leave the screen for a moment while the message takes its number
+        putSent(friendId, next.image && message?.image ? { ...answer.body, message: { ...message, image: next.image } } : answer.body);
         setOutbox(friendId, (state.outbox[friendId] ?? []).filter((m) => m.clientId !== next.clientId));
         putInList(friendId);
       }
@@ -549,6 +599,10 @@ export function createChatStore(deps: ChatDeps = browser) {
     pumping.set(friendId, work);
     return work;
   }
+
+  const sendPicture = (friendId: number, { clientId, replyTo }: OutgoingMessage, picture?: ReadyImage): Promise<Answer> => (picture
+    ? ask('chat-image-send', { friendId, clientId, image: picture.image, thumb: picture.thumb, ...(replyTo ? { replyTo: replyTo.seq } : {}) }, 'POST', false, IMAGE_TIMEOUT_MS)
+    : Promise.resolve({ ok: false, status: 400, error: IMAGE_TEXT.chooseAgain, body: null }));
 
   function send(friendId: number, text: string, replyTo?: ChatQuote): Promise<void> {
     const body = text.trim();
@@ -565,9 +619,16 @@ export function createChatStore(deps: ChatDeps = browser) {
     const page = readPageRef(value);
     return page ? enqueue(friendId, { body: pageLabel(page), page }, replyTo) : Promise.resolve();
   }
-  function enqueue(friendId: number, content: Pick<OutgoingMessage, 'body' | 'ayah' | 'page'>, replyTo?: ChatQuote): Promise<void> {
+  /** Shown at once, from this device. */
+  function sendImage(friendId: number, picture: ReadyImage, replyTo?: ChatQuote): Promise<void> {
+    if (!state.images) return Promise.resolve();
+    const clientId = newClientId();
+    pictures.set(clientId, picture);
+    return enqueue(friendId, { body: IMAGE_LABEL, image: { width: picture.width, height: picture.height, src: jpegUrl(picture.thumb) } }, replyTo, clientId);
+  }
+  function enqueue(friendId: number, content: Pick<OutgoingMessage, 'body' | 'ayah' | 'page' | 'image'>, replyTo?: ChatQuote, clientId = newClientId()): Promise<void> {
     const item: OutgoingMessage = {
-      clientId: newClientId(), ...content, createdAt: new Date().toISOString(), state: deps.isOnline() ? 'sending' : 'waiting',
+      clientId, ...content, createdAt: new Date().toISOString(), state: deps.isOnline() ? 'sending' : 'waiting',
       ...(replyTo ? { replyTo } : {}),
     };
     setOutbox(friendId, [...(state.outbox[friendId] ?? []), item]);
@@ -800,6 +861,49 @@ export function createChatStore(deps: ChatDeps = browser) {
     return null;
   }
 
+  /** "I receive no images from this friend", or again I do. The friend is not told. */
+  async function setImagesOff(friendId: number, off: boolean): Promise<string | null> {
+    const answer = await ask('chat-image-off', { friendId, off });
+    if (!answer.ok) return answer.error;
+    epoch += 1;
+    set({ imagesOffIds: [...state.imagesOffIds.filter((id) => id !== friendId), ...(off ? [friendId] : [])] });
+    return null;
+  }
+
+  /** The bytes of an image, by its message. Asked for once, and kept while the app is open. */
+  function openImage(friendId: number, seq: number, part: 'thumb' | 'full'): Promise<ImageAnswer> {
+    const conversationId = state.threads[friendId]?.conversationId;
+    if (!conversationId || !state.images) return Promise.resolve({ error: IMAGE_TEXT.notShown });
+    const key = `${conversationId}:${seq}`;
+    const known = seenImages[part].get(key);
+    if (known) { keepImage(key, part, known); return Promise.resolve({ blob: known }); }
+    const running = imageWork.get(`${key}:${part}`);
+    if (running) return running;
+    const asker = playerId;
+    const work = (async (): Promise<ImageAnswer> => {
+      const stop = new AbortController();
+      const limit = setTimeout(() => stop.abort(), IMAGE_TIMEOUT_MS);
+      try {
+        const res = await deps.fetch(`/api/friends?${new URLSearchParams({ action: 'chat-image', conversationId: String(conversationId), seq: String(seq), part })}`, { signal: stop.signal });
+        if (res.ok && res.headers.get('content-type')?.startsWith('image/jpeg')) {
+          const blob = await res.blob();
+          if (asker !== playerId) return { error: IMAGE_TEXT.notShown };
+          keepImage(key, part, blob);
+          return { blob };
+        }
+        const body = await res.json().catch(() => null);
+        if (asker === playerId) heardCode(body?.code);
+        return { error: res.ok ? IMAGE_TEXT.notShown : chatErrorText(res.status, body ?? { error: IMAGE_TEXT.notShown }), ...(body?.code === 'IMAGE_NOT_FOUND' ? { gone: true } : {}) };
+      } catch {
+        return { error: IMAGE_TEXT.notShown };
+      } finally {
+        clearTimeout(limit);
+      }
+    })().finally(() => { if (imageWork.get(`${key}:${part}`) === work) imageWork.delete(`${key}:${part}`); });
+    imageWork.set(`${key}:${part}`, work);
+    return work;
+  }
+
   const closeWarning = (friendId: number) => setThread(friendId, { warned: false });
 
   /** To the admins: the server takes its own copy of the message. */
@@ -854,6 +958,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     shownOpen = null;
     listing = null;
     refreshing.clear(); pumping.clear(); olderWork.clear(); reported.clear();
+    pictures.clear(); imageWork.clear(); seenImages.thumb.clear(); seenImages.full.clear();
     const shown = Boolean(next) && deps.hasToken() && kept(SHOWN_KEY) === '1';
     state = { ...EMPTY, on: state.on || shown, visible: shown, online: deps.isOnline(), outbox: next ? keptOutbox() : {} };
     listeners.forEach((l) => l());
@@ -865,7 +970,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
     ride: (r: ListRider | null) => { rider = r; },
     allow, start, poll, changed, setLive, setOnline, openList, openScreen, openThread, openMessage, targetReached, openFromLink, openPanel, closeThread, close,
-    askCard, send, sendAyah, sendPage, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, searchAll, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
+    askCard, send, sendAyah, sendPage, sendImage, setImagesOff, openImage, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, searchAll, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
   };
 }
 
