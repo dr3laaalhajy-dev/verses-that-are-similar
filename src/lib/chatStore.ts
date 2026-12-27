@@ -203,6 +203,15 @@ export function mergeNewestPage<T extends { seq: number }>(
   return { messages: [...older, ...page], hasMore: older.length > 0 ? hadMore : pageHasMore };
 }
 
+/**
+ * While a message of mine is on its way, the page may already hold it, and it would be shown twice: my messages
+ * after the last one known here wait. What the other wrote is shown at once.
+ */
+export function withoutOnTheWay<T extends { seq: number; mine?: boolean }>(loaded: T[], page: T[]): T[] {
+  const lastMine = loaded.reduce((last, m) => (m.mine ? Math.max(last, m.seq) : last), 0);
+  return page.filter((m) => !m.mine || m.seq <= lastMine);
+}
+
 /** Pinned first, then the newest. */
 export const inOrder = (list: ChatConversation[]): ChatConversation[] => [...list].sort((a, b) =>
   Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || Date.parse(b.lastMessage.createdAt) - Date.parse(a.lastMessage.createdAt));
@@ -261,6 +270,10 @@ export function createChatStore(deps: ChatDeps = browser) {
   let listing: Promise<boolean> | null = null;
   let rider: ListRider | null = null;
   const refreshing = new Map<number, Promise<void>>();
+  /** friendId -> how many requests of it are on their way, and the newest one whose answer is on the screen. */
+  const flying = new Map<number, number>();
+  const applied = new Map<number, number>();
+  let turns = 0;
   const pumping = new Map<number, Promise<void>>();
   const olderWork = new Map<number, Promise<void>>();
   /** The conversation the server knows as open here: it sends no notifications of it. */
@@ -423,9 +436,12 @@ export function createChatStore(deps: ChatDeps = browser) {
     set({ conversations: inOrder([item, ...state.conversations.filter((c) => c !== old)]) });
   }
 
-  function refreshThread(friendId: number): Promise<void> {
+  /** now: beside one that is already on its way. Its answer may be older than what is asked for. */
+  function refreshThread(friendId: number, now = false): Promise<void> {
     const running = refreshing.get(friendId);
-    if (running) return running;
+    if (running && !now) return running;
+    let turn = 0;
+    flying.set(friendId, (flying.get(friendId) ?? 0) + 1);
     const work = (async () => {
       // A conversation not known yet: the list says whether there is one
       if (!state.threads[friendId]?.conversationId) {
@@ -440,21 +456,27 @@ export function createChatStore(deps: ChatDeps = browser) {
       }
       const conversationId = state.threads[friendId].conversationId!;
       const answer = await fresh(() => {
+        turn = ++turns;
         const inFront = state.isOpen && state.openFriendId === friendId && deps.isActive();
         if (inFront && state.extras) shownOpen = conversationId;
         return ask('chat-messages', { conversationId: String(conversationId), ...(inFront ? { open: '1' } : {}) }, 'GET');
       });
       const thread = state.threads[friendId];
-      // While a message is on its way the page may already hold it: it would be shown twice
-      if (!answer || !thread || pumping.has(friendId)) return;
+      if (!answer || !thread || turn < (applied.get(friendId) ?? 0)) return;
+      const sending = pumping.has(friendId);
+      // The first page is not cut: it comes when the message was sent
+      if (sending && (thread.status !== 'ready' || !answer.ok)) return;
       if (!answer.ok) {
         if (answer.status === 404) setThread(friendId, { conversationId: null, status: 'ready', messages: [], hasMore: false });
         else if (thread.status !== 'ready') setThread(friendId, { status: 'error', error: answer.error });
         return;
       }
       const page = answer.body;
+      const messages: ChatMessage[] = sending ? withoutOnTheWay(thread.messages, page.messages) : page.messages;
+      if (sending && !messages.length) return;
+      applied.set(friendId, turn);
       setThread(friendId, {
-        ...mergeNewestPage(thread.messages, thread.hasMore, page.messages, page.hasMore),
+        ...mergeNewestPage(thread.messages, thread.hasMore, messages, page.hasMore),
         status: 'ready', error: undefined, myReadSeq: page.myReadSeq,
         otherDeliveredSeq: page.otherDeliveredSeq, otherReadSeq: page.otherReadSeq, canSend: page.canSend !== false,
         channel: page.channel || null,
@@ -462,7 +484,10 @@ export function createChatStore(deps: ChatDeps = browser) {
       });
       if (page.extras && !state.extras) set({ extras: true });
       putInList(friendId);
-    })().finally(() => { refreshing.delete(friendId); });
+    })().finally(() => {
+      if (refreshing.get(friendId) === work) refreshing.delete(friendId);
+      flying.set(friendId, Math.max(0, (flying.get(friendId) ?? 0) - 1));
+    });
     refreshing.set(friendId, work);
     return work;
   }
@@ -745,8 +770,9 @@ export function createChatStore(deps: ChatDeps = browser) {
       await refreshList();
       return;
     }
-    await refreshing.get(friendId);
-    await refreshThread(friendId);
+    // At once, beside the one on its way. Many signals together: two requests, and one after them
+    if ((flying.get(friendId) ?? 0) < 2) await refreshThread(friendId, true);
+    else { await refreshing.get(friendId); await refreshThread(friendId); }
     // The signal does not say which message: older ones on the screen may have changed too
     const thread = state.threads[friendId];
     const page = thread?.messages.at(-30);
@@ -840,7 +866,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     listedAt = 0;
     shownOpen = null;
     listing = null;
-    refreshing.clear(); pumping.clear(); olderWork.clear(); reported.clear();
+    refreshing.clear(); flying.clear(); applied.clear(); pumping.clear(); olderWork.clear(); reported.clear();
     const shown = Boolean(next) && deps.hasToken() && kept(SHOWN_KEY) === '1';
     state = { ...EMPTY, on: state.on || shown, visible: shown, online: deps.isOnline(), outbox: next ? keptOutbox() : {} };
     listeners.forEach((l) => l());

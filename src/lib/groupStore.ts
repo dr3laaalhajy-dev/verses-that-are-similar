@@ -19,7 +19,7 @@ import { readGroupRoute, type GroupPlace } from '../../api/_lib/groupNotificatio
 import { onAppRoute } from './appRoute';
 import { serverNow } from './serverClock';
 import {
-  CHAT_BODY_MAX, CHAT_TEXT, LIST_POLL_MS, THREAD_POLL_MS, browser, chatErrorText, chatStore, keptMessages, mergeNewestPage, newClientId, noneForwarded, readForwarded,
+  CHAT_BODY_MAX, CHAT_TEXT, LIST_POLL_MS, THREAD_POLL_MS, browser, chatErrorText, chatStore, keptMessages, mergeNewestPage, newClientId, withoutOnTheWay, noneForwarded, readForwarded,
   type ChatDeps, type ChatPlayer, type ChatQuote, type ChatState, type ForwardTarget, type Forwarded, type MuteFor, type OutgoingMessage,
 } from './chatStore';
 import { CHAT_FORWARD_MAX, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef, type PollText } from '../../api/_lib/chatContent';
@@ -30,6 +30,16 @@ const REQUEST_TIMEOUT_MS = 20_000;
 export const GROUP_SIGNAL_GAP_MS = 2000;
 /** The members do not all ask in the same moment. */
 export const GROUP_SIGNAL_SPREAD_MS = 1000;
+/** The most members of a group (maxMembers in api/_lib/groupLimits.ts). */
+const FULL_GROUP = 30;
+/**
+ * Both are for a full group. A smaller one waits less, by its members, and its messages come sooner: the server
+ * is asked no more often for it than for a full one.
+ */
+export const groupPace = (members = FULL_GROUP): { gap: number; spread: number } => {
+  const part = Math.min(1, Math.max(members, 6) / FULL_GROUP);
+  return { gap: Math.ceil(GROUP_SIGNAL_GAP_MS * part), spread: Math.ceil(GROUP_SIGNAL_SPREAD_MS * part) };
+};
 
 /** Older open polls asked about with each refresh. The server takes as many. */
 const OPEN_POLLS_ASKED = 20;
@@ -407,14 +417,18 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
         return ask('group-messages', { groupId: String(id), ...(inFront ? { open: '1' } : {}), ...openPolls(id) }, 'GET');
       });
       const thread = state.threads[id];
-      // While a message is on its way the page may already hold it: it would be shown twice
-      if (!answer || !thread || pumping.has(id)) return;
+      if (!answer || !thread) return;
+      const sending = pumping.has(id);
+      // The first page is not cut: it comes when the message was sent
+      if (sending && (thread.status !== 'ready' || !answer.ok)) return;
       if (!answer.ok) {
         if (answer.status === 404) lose(id);
         else if (thread.status !== 'ready') setThread(id, { status: 'error', error: answer.error });
         return;
       }
       const page = answer.body;
+      const messages: GroupMessage[] = sending ? withoutOnTheWay<GroupMessage>(thread.messages, page.messages) : page.messages;
+      if (sending && !messages.length) return;
       const known = thread.messages.at(-1)?.seq ?? 0;
       // The members, the roles or what may be done changed
       const news = page.messages.some((m: GroupMessage) => m.kind === 'system' && m.seq > known) || (page.channel || null) !== thread.channel;
@@ -423,7 +437,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       const gone = new Map<number, boolean>((page.gone ?? []).map((g: any) => [g.seq, g.byAdmin === true]));
       const loaded = gone.size ? thread.messages.map((m) => (gone.has(m.seq) && !m.deleted ? erased(m, gone.get(m.seq)!) : withoutQuote(m, (seq) => gone.has(seq)))) : thread.messages;
       setThread(id, {
-        ...mergeNewestPage<GroupMessage>(loaded, thread.hasMore, shown(id, page.messages), page.hasMore),
+        ...mergeNewestPage<GroupMessage>(loaded, thread.hasMore, shown(id, messages), page.hasMore),
         pinned: shown(id, page.pinned ?? []), extras: page.extras === true,
         status: 'ready', error: undefined, myReadSeq: page.myReadSeq, channel: page.channel || null,
         newFrom: thread.newFrom ?? (page.messages.find((m: GroupMessage) => m.kind !== 'system' && !m.mine && m.seq > page.myReadSeq)?.seq ?? 0),
@@ -506,7 +520,8 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   function changed(channel: string) {
     const id = state.openId;
     if (!state.on || !id || state.threads[id]?.channel !== channel || !deps.isActive() || signals.has(id)) return;
-    const wait = Math.max(deps.random() * GROUP_SIGNAL_SPREAD_MS, (askedAt.get(id) ?? 0) + GROUP_SIGNAL_GAP_MS - Date.now());
+    const { gap, spread } = groupPace(state.threads[id]?.info?.members.length ?? state.groups.find((g) => g.groupId === id)?.members);
+    const wait = Math.max(deps.random() * spread, (askedAt.get(id) ?? 0) + gap - Date.now());
     signals.set(id, setTimeout(() => {
       signals.delete(id);
       // One already on its way may be older than the signal

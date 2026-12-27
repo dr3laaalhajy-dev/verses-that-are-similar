@@ -24,14 +24,29 @@ export async function quietly(what: string, work: () => Promise<unknown>): Promi
   }
 }
 
+/**
+ * What the player does not wait for: the signal and the notifications, once the message is saved. On Vercel it
+ * goes on after the answer (waitUntil, the same way as @vercel/functions). Without that it is waited for, or the
+ * server could stop in the middle of it.
+ */
+export async function afterAnswer(work: Promise<unknown>): Promise<void> {
+  const safe = work.catch((e: any) => { console.warn(`[chat] after the answer: ${e?.code || e?.name || 'error'}`); });
+  const context = (globalThis as any)[Symbol.for('@vercel/request-context')]?.get?.();
+  if (typeof context?.waitUntil === 'function') context.waitUntil(safe);
+  else await safe;
+}
+
 /** The name of the channel. undefined before SQL 40. */
 export const channelName = (conversation: any): string | undefined =>
   (typeof conversation?.live_key === 'string' && conversation.live_key.length >= 32 ? `chat-${conversation.live_key}` : undefined);
 
-/** "Something changed": nothing else, not even who or where. */
-export const signalChange = (conversationId: number): Promise<void> => quietly('signal', async () => {
-  const { data } = await supabaseAdmin.from('chat_conversations').select('*').eq('id', conversationId).maybeSingle();
-  const name = channelName(data);
+const channelOfConversation = async (conversationId: number): Promise<string | undefined> =>
+  channelName((await supabaseAdmin.from('chat_conversations').select('*').eq('id', conversationId).maybeSingle()).data);
+/** "Something changed": nothing else, not even who or where. to: asked first, may the friend hear of it? */
+export const signalChange = (conversationId: number, to?: Promise<boolean>): Promise<void> => quietly('signal', async () => {
+  // Both at once: the friend sees the message one step sooner
+  const [name, may] = await Promise.all([channelOfConversation(conversationId), to ?? true]);
+  if (!may) return;
   if (name) await sendChanged(name);
 });
 /** The empty signal on a channel, by its secret name. */

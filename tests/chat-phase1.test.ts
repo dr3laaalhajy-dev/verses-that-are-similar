@@ -149,6 +149,8 @@ const proxyDb: any = {
 };
 let pings: Row[] = [];
 let pushes: Row[] = [];
+/** The notification to the phone takes this long. */
+let slowPush: Promise<void> | undefined;
 
 let friends: any;
 let C: typeof import('../api/_lib/chat.ts');
@@ -158,7 +160,7 @@ const token: Record<number, string> = {};
 
 before(async () => {
   mock.module(new URL('../api/_lib/supabaseAdmin.ts', import.meta.url).href, { namedExports: { supabaseAdmin: proxyDb }, defaultExport: proxyDb });
-  mock.module(new URL('../api/_lib/broadcastNotification.ts', import.meta.url).href, { namedExports: { broadcastNotification: async (p: any) => { pushes.push(p); } } });
+  mock.module(new URL('../api/_lib/broadcastNotification.ts', import.meta.url).href, { namedExports: { broadcastNotification: async (p: any) => { pushes.push(p); await slowPush; } } });
   C = await import('../api/_lib/chat.ts');
   S = await import('../api/_lib/playerSession.ts');
   M = await import('../api/_lib/playerTokenMode.ts');
@@ -209,6 +211,14 @@ const texts = (r: any) => r.body.messages.map((m: any) => m.body);
 const messagesOf = (as: number, input: Row = {}) => chat(as, 'chat-messages', { conversationId: 1, ...input });
 
 const list = async (as: number) => (await chat(as, 'chat-list')).body;
+
+const CONTEXT = Symbol.for('@vercel/request-context');
+/** As on Vercel: what is left for after the answer. */
+async function onVercel<T>(run: (later: Promise<unknown>[]) => Promise<T>): Promise<T> {
+  const later: Promise<unknown>[] = [];
+  (globalThis as any)[CONTEXT] = { get: () => ({ waitUntil: (work: Promise<unknown>) => { later.push(work); } }) };
+  try { return await run(later); } finally { delete (globalThis as any)[CONTEXT]; }
+}
 
 const EVERY: Record<string, Row> = {
   'chat-list': {}, 'chat-messages': { conversationId: 1 }, 'chat-send': { friendId: 2, clientId: randomUUID(), body: 'x' },
@@ -830,6 +840,46 @@ describe('replies, reactions, deleting for both, search, muting (SQL 40)', () =>
     assert.ok(pushes[0].savedNotification, 'nothing is saved in the notifications');
     assert.ok(!JSON.stringify([pings, pushes]).includes('كلام سري') && !JSON.stringify(pings).includes('Alice'));
     assert.equal(db.rows('notifications').length, 0);
+  });
+
+  test('the sender is answered, and the friend signalled, while the notification is still on its way', async () => {
+    let arrived!: () => void;
+    slowPush = new Promise((r) => { arrived = r; });
+    try {
+      await onVercel(async (later) => {
+        pings = []; pushes = [];
+        const r = await send(1, 2, 'سريعة');
+        assert.deepEqual([r.status, r.body.message.body, later.length], [200, 'سريعة', 1]);
+        await new Promise((done) => setTimeout(done, 5));
+        assert.deepEqual([pings.length, pushes.length], [1, 1]);
+        let finished = false;
+        void later[0].then(() => { finished = true; });
+        await new Promise((done) => setTimeout(done, 5));
+        assert.equal(finished, false, 'the server is kept until it is sent');
+        arrived(); await later[0];
+      });
+      // A failure after the answer is nobody's
+      await onVercel(async (later) => {
+        const real = proxyDb.channel;
+        proxyDb.channel = () => { throw new Error('realtime is down'); };
+        try { assert.equal((await send(1, 2)).status, 200); await Promise.all(later); } finally { proxyDb.channel = real; }
+      });
+    } finally { slowPush = undefined; }
+  });
+
+  test('after the answer too: nothing to a friend who blocked, and "read" is told only when both show it', async () => {
+    await onVercel(async (later) => {
+      await chat(2, 'chat-block', { friendId: 1, blocked: true });
+      pings = []; pushes = [];
+      assert.equal((await send(1, 2)).status, 200); await Promise.all(later);
+      assert.deepEqual([pings, pushes], [[], []]);
+      await chat(2, 'chat-block', { friendId: 1, blocked: false });
+      await chat(2, 'chat-read', { conversationId: 1, seq: 1 }); await Promise.all(later);
+      assert.equal(pings.length, 1);
+      db.rows('chat_settings').push({ player_id: 1, hide_read_receipts: true });
+      await chat(2, 'chat-read', { conversationId: 1, seq: 1 }); await Promise.all(later);
+      assert.equal(pings.length, 1);
+    });
   });
 
   test('the friend has the conversation open: the signal, no notification; again once it is left, or a while after', async () => {

@@ -201,6 +201,8 @@ export async function permanentlyDeletePlayer(
  */
 export async function getPendingDeletionPlayerIds(db: any): Promise<Set<number>> {
   const ids = new Set<number>();
+  // Beside the other read: every message sent waits for both
+  const fallback = readFallbackMap(db);
 
   try {
     const { data, error } = await db
@@ -218,7 +220,7 @@ export async function getPendingDeletionPlayerIds(db: any): Promise<Set<number>>
     // ignore missing column
   }
 
-  const map = await readFallbackMap(db);
+  const map = await fallback;
   for (const key of Object.keys(map)) {
     const n = Number(key);
     if (Number.isInteger(n) && n > 0) ids.add(n);

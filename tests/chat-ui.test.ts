@@ -374,6 +374,61 @@ describe('the new features', () => {
     assert.equal(count('chat-list'), lists + 1, 'not in the background');
   });
 
+  /** The next answers of the server to an action wait until they are let go, each with what the server held when it was asked. */
+  const holding = (server: any, action: string) => {
+    const waiting: (() => void)[] = [];
+    server.fail[action] = () => {
+      const messages = structuredClone(server.messages);
+      return new Promise((go) => waiting.push(() => go(action === 'chat-messages'
+        ? [200, { conversationId: 7, messages, hasMore: false, myReadSeq: 0, otherDeliveredSeq: 0, otherReadSeq: 0, canSend: true, channel: CHANNEL }] : undefined)));
+    };
+    return waiting;
+  };
+
+  test('my message is on the screen before the server answers, and is there once after it', async () => {
+    const { store, server, out, bob } = await open(1);
+    const held = holding(server, 'chat-send');
+    const work = store.send(2, 'فوراً');
+    assert.deepEqual(out().map((m) => [m.body, m.state]), [['فوراً', 'sending']], 'in the same moment');
+    await tick(); held[0](); await work; await tick();
+    assert.deepEqual([out().length, bob().messages.map((m) => m.body)], [0, ['m1', 'فوراً']]);
+  });
+
+  test('what the friend writes shows while a message of mine is on its way, and mine is not twice', async () => {
+    const { store, server, out, bob } = await open(1);
+    const held = holding(server, 'chat-send');
+    const work = store.send(2, 'x'); await tick();
+    // Saved already, but its answer is late; then the friend wrote
+    server.messages.push(msg(2, true, 'x'), msg(3));
+    await store.changed(CHANNEL);
+    assert.deepEqual([bob().messages.map((m) => m.seq), out().length], [[1, 3], 1]);
+    server.fail['chat-send'] = () => undefined;
+    server.ids.set(out()[0].clientId, server.messages[1]);
+    held[0](); await work; await tick();
+    assert.deepEqual([bob().messages.map((m) => m.seq), out().length], [[1, 2, 3], 0]);
+  });
+
+  test('a signal does not wait for a request already on its way, and the older answer undoes nothing', async () => {
+    const { store, server, bob, count } = await open(1);
+    const held = holding(server, 'chat-messages');
+    const before = count('chat-messages');
+    const slow = store.changed(CHANNEL); await tick();
+    server.messages.push(msg(2));
+    const quick = store.changed(CHANNEL); await tick();
+    assert.equal(held.length, 2, 'asked at once');
+    held[1](); await quick;
+    assert.equal(bob().messages.at(-1)!.seq, 2, 'shown while the first is still on its way');
+    held[0](); await slow;
+    assert.equal(bob().messages.at(-1)!.seq, 2, 'the older answer came last');
+    // Many signals together: two at a time, never one each
+    held.length = 0;
+    const many = Array.from({ length: 20 }, () => store.changed(CHANNEL)); await tick();
+    assert.equal(held.length, 2);
+    delete server.fail['chat-messages'];
+    held.forEach((go) => go()); await Promise.all(many);
+    assert.ok(count('chat-messages') - before <= 6, String(count('chat-messages') - before));
+  });
+
   test('the channel is up: asked once a minute; it went down: every 10 seconds again', async () => {
     const { store, count } = await open();
     const asked = async (ms: number) => { const n = count('chat-messages'); mock.timers.tick(ms); await tick(); return count('chat-messages') - n; };
