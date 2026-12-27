@@ -943,4 +943,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
 /** Only the switch: for what does not need the rest. */
 export const useChatOn = (): boolean => useSyncExternalStore(chatStore.subscribe, () => chatStore.getState().on, () => chatStore.getState().on);
+/** The images are shown to this player: for what speaks of them outside the chat. */
+export const useChatImages = (): boolean => useSyncExternalStore(chatStore.subscribe, () => chatStore.getState().images, () => chatStore.getState().images);
 export const useChat = (): ChatState => useSyncExternalStore(chatStore.subscribe, chatStore.getState, chatStore.getState);

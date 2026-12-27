@@ -829,6 +829,8 @@ describe('what the screens show', () => {
     assert.match(on, /رابط الدعوة/); assert.doesNotMatch(off, /رابط الدعوة/);
     assert.match(on, /role="dialog"[\s\S]*الأدوار[\s\S]*من يضيفك[\s\S]*من يرى ماذا[\s\S]*ما يراه المشرف وما لا يراه[\s\S]*الإبلاغ والحظر والمغادرة/);
     assert.match(on, /dark:text-regalGold-200/);
+    // The images only while they are shown
+    assert.doesNotMatch(on, /aria-label="الصور"/); assert.match(show(GroupGuide, { onClose() {} }, { on: true, links: true }, { images: true }), /aria-label="الصور"/);
     const text = GROUP_GUIDE_PARTS.flatMap((p: any) => p.lines).join(' ');
     assert.doesNotMatch(text, /\p{Extended_Pictographic}|طرف إلى طرف/u);
     assert.ok(text.includes(`بعد ${/CHAT_RETENTION_DAYS = (\d+)/.exec(read('api/_lib/chat.ts'))![1]} يوماً`));

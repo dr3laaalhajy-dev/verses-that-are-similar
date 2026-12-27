@@ -1,6 +1,7 @@
 /** The short guide of the groups, in one sheet: text only. What it says is checked in tests/groups-ui.test.ts. */
 import React from 'react';
-import { BookOpen, Crown, Eye, Flag, Link2, ShieldCheck, UserPlus } from 'lucide-react';
+import { BookOpen, Crown, Eye, Flag, Image, Link2, ShieldCheck, UserPlus } from 'lucide-react';
+import { useChatImages } from '../../lib/chatStore';
 import { useGroups } from '../../lib/groupStore';
 import { Sheet } from '../profile/PlayerSafetySheets';
 
@@ -25,6 +26,12 @@ export const GROUP_GUIDE_PARTS: readonly GuidePart[] = [
     'العضو الجديد لا يرى ما كُتب قبل انضمامه.',
     'لا تظهر الرسالة بعد 60 يوماً من إرسالها.',
   ] },
+  { id: 'images', title: 'الصور', Icon: Image, lines: [
+    'الصور مغلقة في كل مجموعة حتى يفتحها القائد من إعدادات المجموعة، للمشرفين فقط أو للجميع. وإذا أغلقها تبقى الصور السابقة.',
+    'يرى صورتك كل الأعضاء، ومنهم من ليس صديقك. فلا ترسل صورة فيها عنوانك أو مدرستك أو وثائقك، ولا صورة شخص آخر دون موافقته.',
+    'لا يمكن إعادة توجيه الصورة، ولا تظهر بعد 60 يوماً من إرسالها. وإذا حُذفت عند الجميع تختفي فوراً ويُحذف ملفها بعد 72 ساعة.',
+    'صورة مسيئة: اضغط عليها مطولاً ثم "إبلاغ عن الصورة". لا تنسخها ولا ترسلها لأحد.',
+  ] },
   { id: 'admin', title: 'ما يراه المشرف وما لا يراه', Icon: ShieldCheck, lines: [
     'يرى ما يراه كل عضو، ومعه قائمة المحظورين، وطلبات الانضمام إن كانت إدارتها متاحة له.',
     'لا يرى من صوّت لأي خيار، ولا من أبلغ، ولا نص الرسائل المحذوفة، ولا محادثاتك الخاصة. والقائد مثله في ذلك.',
@@ -38,10 +45,11 @@ export const GROUP_GUIDE_PARTS: readonly GuidePart[] = [
 
 export const GroupGuide: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { links } = useGroups();
+  const images = useChatImages();
   return (
     <Sheet title="دليل المجموعات" icon={<BookOpen className="w-4 h-4 text-[#065f46] dark:text-holyEmerald-300" aria-hidden="true" />} onClose={onClose}>
       <div data-group-guide className="space-y-4">
-        {GROUP_GUIDE_PARTS.filter((p) => p.id !== 'link' || links).map(({ id, title, Icon, lines }) => (
+        {GROUP_GUIDE_PARTS.filter((p) => (p.id !== 'link' || links) && (p.id !== 'images' || images)).map(({ id, title, Icon, lines }) => (
           <section key={id} aria-label={title}>
             <h4 className="flex items-center gap-2 text-sm font-bold text-[#1c1917] dark:text-regalGold-100"><Icon className="w-4 h-4 shrink-0 text-[#065f46] dark:text-holyEmerald-300" aria-hidden="true" /><span>{title}</span></h4>
             <ul className="mt-1.5 pr-5 list-disc space-y-1 text-xs leading-relaxed text-[#57534e] dark:text-regalGold-200 marker:text-[#a8a29e]">
