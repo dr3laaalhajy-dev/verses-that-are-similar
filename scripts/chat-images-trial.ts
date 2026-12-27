@@ -49,7 +49,7 @@ const check = async (name: string, work: () => Promise<void>) => {
 };
 
 // The numbers of the design (section 5)
-const LIMITS = { accountHours: 24, perMinute: 3, perHour: 10, perDay: 20, groupPerDay: 30, appPerDay: 200, readsPerDay: 400, appReadsPerDay: 2250, appReadBytesPerDay: 150_000_000 };
+const { IMAGE_LIMITS: LIMITS } = await import('../api/_lib/chatImages.js');
 const LOOSE = { ...LIMITS, perMinute: 500, perHour: 500, perDay: 500 };
 type Target = { friend?: number; group?: number };
 const begin = async (sender: number, { friend, group }: Target, clientId = randomUUID(), limits: object = LOOSE) =>

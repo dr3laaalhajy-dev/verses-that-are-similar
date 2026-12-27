@@ -11,6 +11,8 @@ export const SUPPORT_SETTINGS_ROW_ID = 13;
 /** SQL 43: the groups, and their invitation links. */
 export const GROUPS_SETTINGS_ROW_ID = 14;
 export const GROUP_LINKS_SETTINGS_ROW_ID = 15;
+/** SQL 52: the images of the chat. */
+export const IMAGES_SETTINGS_ROW_ID = 16;
 
 const HIDDEN = { chatVisible: false, supportVisible: false };
 
@@ -41,6 +43,18 @@ export async function readGroupSwitches(db: any = supabaseAdmin): Promise<GroupS
     return { groups, links: groups && settings(GROUP_LINKS_SETTINGS_ROW_ID)?.groupInviteLinks === true };
   } catch {
     return { groups: false, links: false };
+  }
+}
+
+/** The images of the chat: their own switch, and only while the chat itself is shown. Hidden unless both say so. */
+export async function readImagesVisible(db: any = supabaseAdmin): Promise<boolean> {
+  try {
+    const { data, error } = await db.from('system_settings').select('*').in('id', [CHAT_SETTINGS_ROW_ID, IMAGES_SETTINGS_ROW_ID]);
+    if (error || !Array.isArray(data)) return false;
+    const settings = (id: number) => data.find((r: any) => Number(r.id) === id)?.version_control;
+    return settings(CHAT_SETTINGS_ROW_ID)?.chatVisible === true && settings(IMAGES_SETTINGS_ROW_ID)?.chatImagesVisible === true;
+  } catch {
+    return false;
   }
 }
 

@@ -43,7 +43,7 @@ import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isReportReason } from './playerSafety.js';
 import { deletedText, keepDeletedText, saveMessageReport, warnAboutWords } from './chatSafety.js';
 import { UNREADABLE_TEXT, chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
-import { CARD_NOT_FORWARDED, CHAT_FORWARD_MAX, ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, type ChatContent } from './chatContent.js';
+import { CARD_NOT_FORWARDED, CHAT_FORWARD_MAX, IMAGE_NOT_FORWARDED, ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, type ChatContent } from './chatContent.js';
 import { getHiddenPresencePlayerIds } from './notificationPrefs.js';
 import { afterAnswer, channelName, notifyNewMessage, signalChange } from './chatLive.js';
 import { CHAT_SETTINGS_ROW_ID } from './chatSwitches.js';
@@ -159,7 +159,7 @@ async function must<T = any>(query: PromiseLike<{ data: any; error: any }>): Pro
 }
 
 /** This player's place in the conversation, or null when they are not in it. */
-async function membership(conversationId: number, me: number): Promise<any | null> {
+export async function membership(conversationId: number, me: number): Promise<any | null> {
   return must(
     supabaseAdmin.from('chat_members').select('*').eq('conversation_id', conversationId).eq('player_id', me).maybeSingle()
   );
@@ -205,7 +205,9 @@ async function readReceiptHiders(ids: number[]): Promise<Set<number>> {
 const wordsOf = (opened: string): string => readContent(opened)?.text ?? UNREADABLE_TEXT;
 const shownContent = (opened: string) => {
   const content = readContent(opened);
-  return { body: content?.text ?? UNREADABLE_TEXT, ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.page ? { page: content.page } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}) };
+  return { body: content?.text ?? UNREADABLE_TEXT, ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.page ? { page: content.page } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}),
+    // Its size only, to keep its place. The number of the image is never answered (chatImages.ts)
+    ...(content?.image ? { image: { width: content.image.width, height: content.image.height } } : {}) };
 };
 
 const shownMessage = (row: any, me: number) => ({
@@ -448,7 +450,7 @@ export interface GroupTarget { groupId: number; clientId: string }
 export type ToGroup = (me: number, target: GroupTarget, content: ChatContent) => Promise<Answer>;
 
 /** The friend and the number made on the device, or null. */
-function readTarget(me: number, value: any): FriendTarget | null {
+export function readTarget(me: number, value: any): FriendTarget | null {
   const friendId = positive(value?.friendId);
   const clientId = typeof value?.clientId === 'string' && UUID.test(value.clientId) ? value.clientId.toLowerCase() : null;
   return friendId && friendId <= MAX_PLAYER_ID && friendId !== me && clientId ? { friendId, clientId } : null;
@@ -560,6 +562,7 @@ async function forwardMessage(me: number, mine: any, conversationId: number, inp
   const content = opened === null ? null : readContent(opened);
   if (!content) throw new Error('the forwarded message did not open');
   if (content.card) return res.status(403).json(CARD_NOT_FORWARDED);
+  if (content.image) return res.status(403).json(IMAGE_NOT_FORWARDED);
 
   return res.status(200).json({ results: await forwardTo(me, targets, content, toGroup) });
 }
@@ -591,7 +594,7 @@ async function tellFriend(friendId: number, conversationId: number, notify: () =
 /** The columns of SQL 40 are there. */
 const hasExtras = (place: any): boolean => place?.muted_until !== undefined;
 
-async function otherPlace(conversationId: number, me: number): Promise<any | null> {
+export async function otherPlace(conversationId: number, me: number): Promise<any | null> {
   return must<any>(supabaseAdmin.from('chat_members').select('*').eq('conversation_id', conversationId).neq('player_id', me).maybeSingle());
 }
 /** Something changed in a message the friend may be looking at. One they never got, or hid: nothing, even after a block ended. */
@@ -732,7 +735,7 @@ async function messageInSight(me: number, mine: any, conversationId: number, seq
   const message = await must<any>(
     supabaseAdmin
       .from('chat_messages')
-      .select('sender_id, body, created_at, hidden_for_sender, hidden_for_recipient')
+      .select('sender_id, client_id, body, created_at, hidden_for_sender, hidden_for_recipient')
       .eq('conversation_id', conversationId)
       .eq('seq', seq)
       .gt('seq', Number(mine.cleared_seq) || 0)
@@ -743,7 +746,7 @@ async function messageInSight(me: number, mine: any, conversationId: number, seq
   return (Number(message.sender_id) === me ? message.hidden_for_sender : message.hidden_for_recipient) ? null : message;
 }
 /** Only one that still has its text. */
-async function visibleMessage(me: number, mine: any, conversationId: number, seq: number): Promise<any | null> {
+export async function visibleMessage(me: number, mine: any, conversationId: number, seq: number): Promise<any | null> {
   const message = await messageInSight(me, mine, conversationId, seq);
   return message?.body === DELETED_BODY ? null : message;
 }
