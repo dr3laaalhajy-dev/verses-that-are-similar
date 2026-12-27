@@ -12,17 +12,14 @@
  * - Drafts and the outbox are kept on this device, for this player only.
  */
 import { useSyncExternalStore } from 'react';
-import { IMAGE_TEXT, jpegBlob, jpegUrl, type ImageSize, type ReadyImage } from './chatImage';
+import { IMAGE_TEXT, jpegUrl, type ImageSize, type ReadyImage } from './chatImage';
+import { IMAGE_TIMEOUT_MS, createImageShelf, type ImageAnswer } from './chatImageShelf';
 import { hasPlayerToken } from './playerSession';
 import { CHAT_FORWARD_MAX, IMAGE_LABEL, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef } from '../../api/_lib/chatContent';
 
 export const THREAD_POLL_MS = 10_000;
 export const LIST_POLL_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 20_000;
-/** An image on a slow connection. */
-const IMAGE_TIMEOUT_MS = 60_000;
-/** Images kept while the app is open, so that scrolling back does not ask for them again. */
-const KEPT_IMAGES = { thumb: 120, full: 10 };
 export const CHAT_BODY_MAX = 1000;
 /** Messages in one request of deleting (CHAT_DELETE_MAX of the server). */
 export const CHAT_DELETE_MAX = 100;
@@ -185,9 +182,6 @@ export const CHAT_TEXT = {
 export type FoundMessage = ChatMessage & { conversationId: number; player: ChatPlayer };
 export interface SearchAnswer<T> { results: T[]; partial: boolean; error?: string }
 
-/** blob, or why not. gone: asking again does not help. */
-export interface ImageAnswer { blob?: Blob; error?: string; gone?: boolean }
-
 interface Answer { ok: boolean; status: number; code?: string; error: string; body: any }
 
 /** What to tell the player: the server's own words, or ours when it sent none. */
@@ -300,15 +294,8 @@ export function createChatStore(deps: ChatDeps = browser) {
   const reported = new Map<number, number>();
   /** clientId -> the image waiting to be sent. */
   const pictures = new Map<string, ReadyImage>();
-  /** "conversation:message" -> the image, the last used at the end. */
-  const seenImages = { thumb: new Map<string, Blob>(), full: new Map<string, Blob>() };
-  const imageWork = new Map<string, Promise<ImageAnswer>>();
-  const keepImage = (key: string, part: 'thumb' | 'full', blob: Blob) => {
-    const all = seenImages[part];
-    all.delete(key);
-    all.set(key, blob);
-    if (all.size > KEPT_IMAGES[part]) all.delete(all.keys().next().value!);
-  };
+  /** The images that were shown or sent, by "conversation:message". */
+  const shelf = createImageShelf({ fetch: (url, init) => deps.fetch(url, init), errorText: chatErrorText, heard: (code) => heardCode(code) });
 
   const set = (patch: Partial<ChatState>) => {
     state = { ...state, ...patch };
@@ -580,12 +567,7 @@ export function createChatStore(deps: ChatDeps = browser) {
           continue;
         }
         epoch += 1;
-        if (picture) {
-          // Already here: not asked for again
-          const key = `${answer.body.conversationId}:${answer.body.message?.seq}`;
-          keepImage(key, 'thumb', jpegBlob(picture.thumb));
-          keepImage(key, 'full', jpegBlob(picture.image));
-        }
+        if (picture) shelf.putSent(`${answer.body.conversationId}:${answer.body.message?.seq}`, picture);
         const { message } = answer.body;
         // It does not leave the screen for a moment while the message takes its number
         putSent(friendId, next.image && message?.image ? { ...answer.body, message: { ...message, image: next.image } } : answer.body);
@@ -870,38 +852,11 @@ export function createChatStore(deps: ChatDeps = browser) {
     return null;
   }
 
-  /** The bytes of an image, by its message. Asked for once, and kept while the app is open. */
+  /** The bytes of an image, by its message. */
   function openImage(friendId: number, seq: number, part: 'thumb' | 'full'): Promise<ImageAnswer> {
     const conversationId = state.threads[friendId]?.conversationId;
     if (!conversationId || !state.images) return Promise.resolve({ error: IMAGE_TEXT.notShown });
-    const key = `${conversationId}:${seq}`;
-    const known = seenImages[part].get(key);
-    if (known) { keepImage(key, part, known); return Promise.resolve({ blob: known }); }
-    const running = imageWork.get(`${key}:${part}`);
-    if (running) return running;
-    const asker = playerId;
-    const work = (async (): Promise<ImageAnswer> => {
-      const stop = new AbortController();
-      const limit = setTimeout(() => stop.abort(), IMAGE_TIMEOUT_MS);
-      try {
-        const res = await deps.fetch(`/api/friends?${new URLSearchParams({ action: 'chat-image', conversationId: String(conversationId), seq: String(seq), part })}`, { signal: stop.signal });
-        if (res.ok && res.headers.get('content-type')?.startsWith('image/jpeg')) {
-          const blob = await res.blob();
-          if (asker !== playerId) return { error: IMAGE_TEXT.notShown };
-          keepImage(key, part, blob);
-          return { blob };
-        }
-        const body = await res.json().catch(() => null);
-        if (asker === playerId) heardCode(body?.code);
-        return { error: res.ok ? IMAGE_TEXT.notShown : chatErrorText(res.status, body ?? { error: IMAGE_TEXT.notShown }), ...(body?.code === 'IMAGE_NOT_FOUND' ? { gone: true } : {}) };
-      } catch {
-        return { error: IMAGE_TEXT.notShown };
-      } finally {
-        clearTimeout(limit);
-      }
-    })().finally(() => { if (imageWork.get(`${key}:${part}`) === work) imageWork.delete(`${key}:${part}`); });
-    imageWork.set(`${key}:${part}`, work);
-    return work;
+    return shelf.open(`${conversationId}:${seq}`, { conversationId: String(conversationId), seq: String(seq) }, part);
   }
 
   const closeWarning = (friendId: number) => setThread(friendId, { warned: false });
@@ -958,7 +913,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     shownOpen = null;
     listing = null;
     refreshing.clear(); pumping.clear(); olderWork.clear(); reported.clear();
-    pictures.clear(); imageWork.clear(); seenImages.thumb.clear(); seenImages.full.clear();
+    pictures.clear(); shelf.clear();
     const shown = Boolean(next) && deps.hasToken() && kept(SHOWN_KEY) === '1';
     state = { ...EMPTY, on: state.on || shown, visible: shown, online: deps.isOnline(), outbox: next ? keptOutbox() : {} };
     listeners.forEach((l) => l());

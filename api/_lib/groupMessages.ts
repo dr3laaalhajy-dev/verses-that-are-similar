@@ -63,6 +63,8 @@ export function shownMessages(rows: any[], me: number) {
     return {
       ...mine, body: content?.text ?? UNREADABLE_TEXT,
       ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.page ? { page: content.page } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}), ...(content?.poll ? { poll: content.poll } : {}),
+      // Its size only: the bytes are asked for by the number of the message (chatImages.ts)
+      ...(content?.image ? { image: { width: content.image.width, height: content.image.height } } : {}),
       ...reactionsOf(row), ...quoteOf(row, me),
     };
   });
@@ -126,7 +128,7 @@ export async function sendToGroup(me: number, input: any, res: VercelResponse) {
 }
 
 /**
- * The only way a message comes into a group: written, a verse, a card, a poll, an answer or forwarded. notify: another notification than "new messages".
+ * The only way a message comes into a group: written, a verse, an image, a card, a poll, an answer or forwarded. notify: another notification than "new messages".
  * poll: what the database keeps of a poll beside its text. It is never an answer to a message.
  */
 export async function deliverToGroup(me: number, { groupId, clientId }: GroupTarget, content: ChatContent, replyTo?: unknown, notify?: () => Promise<void>, poll?: Record<string, unknown>): Promise<Answer> {

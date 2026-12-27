@@ -276,7 +276,7 @@ describe('sending', () => {
     ['the friend does not receive my images', () => { place(2, 1).images_off = true; return send(1, 2); }, 403, 'IMAGES_OFF'],
     ['to myself', () => send(1, 1), 400, 'IMAGE_BAD_REQUEST'],
     ['no friend', () => send(1, 2, { friendId: undefined }), 400, 'IMAGE_BAD_REQUEST'],
-    ['a group: not in this stage', () => send(1, 2, { groupId: 3 }), 400, 'IMAGE_BAD_REQUEST'],
+    ['a group beside the friend, while the groups are hidden', () => send(1, 2, { groupId: 3 }), 403, 'GROUPS_HIDDEN'],
     ['a request number that is not one', () => send(1, 2, { clientId: 'x' }), 400, 'IMAGE_BAD_REQUEST'],
     ['no small image', () => send(1, 2, { thumb: undefined }), 400, 'IMAGE_BAD_FILE'],
     ['text in place of an image', () => send(1, 2, { image: Buffer.from('<script>').toString('base64') }), 400, 'IMAGE_BAD_FILE'],
@@ -557,7 +557,7 @@ describe('the report of an image (stage 6)', () => {
 
   test('stopped by an admin: no image goes out, before any upload; texts and older images go on; lifted, it goes', async () => {
     await send(1, 2); b2 = [];
-    assert.deepEqual((await stop(2)).body, { success: true, stopped: true }); assert.equal((await stop(1)).status, 200, 'again: the same');
+    assert.deepEqual((await stop(2)).body, { success: true, stopped: true, imagesStopped: 'admin' }); assert.equal((await stop(1)).status, 200, 'again: the same');
     const r = await send(1, 2); refused(r, 403, 'IMAGES_STOPPED'); assert.match(r.body.error, /متوقف في حسابك/); assert.deepEqual(b2, []); assert.equal(rows('chat_images').length, 1);
     assert.equal((await ask(1, 'chat-send', { friendId: 2, clientId: randomUUID(), body: 'سلام' })).status, 200); assert.equal((await open(2)).status, 200); assert.equal((await send(2, 1)).status, 200, 'the other still sends');
     const list = (await asAdmin(1, {})).body; assert.deepEqual(list.stoppedImages, [{ id: 1, name: 'P1', username: 'p1' }]);

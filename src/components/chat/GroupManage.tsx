@@ -1,6 +1,6 @@
 /** Looking after a group, for its leader and its admins: over the group, opened from its information. The server decides again. */
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Ban, Check, ChevronLeft, Clock, Crown, Flag, Link2, Loader2, MessageSquareOff, MessageSquare, Pencil, Save, Settings, ShieldCheck, ShieldOff, UserMinus, UserPlus } from 'lucide-react';
+import { ArrowRight, Ban, Check, ChevronLeft, Clock, Crown, Flag, Image as ImageIcon, Link2, Loader2, MessageSquareOff, MessageSquare, Pencil, Save, Settings, ShieldCheck, ShieldOff, UserMinus, UserPlus } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { chatStore, type ChatPlayer } from '../../lib/chatStore';
@@ -79,13 +79,16 @@ export const GroupEdit: React.FC<{ info: GroupInfo }> = ({ info }) => {
   );
 };
 
-type Choice = { name: keyof GroupSettings; Icon: typeof Ban; title: string; hint: string; options: ReadonlyArray<{ value: string | number; label: string }>; leader?: boolean; links?: boolean };
+type Choice = { name: keyof GroupSettings; Icon: typeof Ban; title: string; hint: string; options: ReadonlyArray<{ value: string | number; label: string }>; leader?: boolean; links?: boolean;
+  /** Only while the server tells of it: the images are shown. */
+  images?: boolean };
 export const SETTING_CHOICES: readonly Choice[] = [
   { name: 'write', Icon: Pencil, title: 'من يكتب في المجموعة', hint: 'عند اختيار المشرفين يقرأ الأعضاء ولا يكتبون.', options: [{ value: 'all', label: 'الجميع' }, { value: 'admins', label: 'المشرفون فقط' }] },
   { name: 'add', Icon: UserPlus, title: 'من يدعو أصدقاءه', hint: 'كل لاعب يدعو من أصدقائه هو.', options: [{ value: 'admins', label: 'المشرفون فقط' }, { value: 'all', label: 'الجميع' }] },
   { name: 'slow', Icon: Clock, title: 'الوضع البطيء', hint: 'أقل وقت بين رسالتين للعضو. لا يشمل المشرفين.', options: [{ value: 0, label: 'بدون' }, { value: 10, label: '10 ثوانٍ' }, { value: 30, label: '30 ثانية' }, { value: 60, label: 'دقيقة' }] },
   { name: 'edit', Icon: Settings, title: 'من يعدّل البيانات والإعدادات', hint: 'يغيّره القائد فقط.', leader: true, options: [{ value: 'admins', label: 'القائد والمشرفون' }, { value: 'leader', label: 'القائد فقط' }] },
   { name: 'link', Icon: Link2, title: 'من يدير الرابط والطلبات', hint: 'يغيّره القائد فقط.', leader: true, links: true, options: [{ value: 'admins', label: 'القائد والمشرفون' }, { value: 'leader', label: 'القائد فقط' }] },
+  { name: 'images', Icon: ImageIcon, title: 'الصور', hint: 'من يرسل الصور في المجموعة. يراها كل الأعضاء، وتبقى الصور السابقة عند الإغلاق. يغيّره القائد فقط.', leader: true, images: true, options: [{ value: 'none', label: 'لا أحد' }, { value: 'admins', label: 'المشرفون فقط' }, { value: 'all', label: 'الجميع' }] },
 ];
 
 /** The choices of one setting, with the one in use marked. */
@@ -117,7 +120,7 @@ export const GroupSettingsScreen: React.FC<{ info: GroupInfo }> = ({ info }) => 
   const settings = info.settings;
   if (!settings) return null;
   // The one of the links only while they are shown: the leader then has canLink
-  const mine = SETTING_CHOICES.filter((c) => (!c.leader || info.role === 'leader') && (!c.links || info.canLink));
+  const mine = SETTING_CHOICES.filter((c) => (!c.leader || info.role === 'leader') && (!c.links || info.canLink) && (!c.images || settings.images !== undefined));
   const opened = mine.find((c) => c.name === open);
   const choose = async (name: keyof GroupSettings, value: string | number) => {
     if (busy !== null) return;

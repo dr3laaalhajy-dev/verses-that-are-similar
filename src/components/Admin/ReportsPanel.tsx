@@ -322,7 +322,7 @@ export default function ReportsPanel({
     const name = at(player.username) || player.name;
     askConfirm(
       stopped ? 'إيقاف الصور' : 'السماح بالصور',
-      stopped ? `لن يستطيع ${name} إرسال صور في المحادثات حتى ترفع الإيقاف. رسائله النصية تستمر.` : `رفع الإيقاف عن ${name}، فيستطيع إرسال الصور من جديد؟`,
+      stopped ? `لن يستطيع ${name} إرسال صور في المحادثات ولا في المجموعات حتى ترفع الإيقاف. رسائله النصية تستمر.` : `رفع الإيقاف عن ${name}، فيستطيع إرسال الصور من جديد؟`,
       async () => {
         setBusyId(`images-${player.id}`);
         setError(null);

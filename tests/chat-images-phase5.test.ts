@@ -242,7 +242,6 @@ describe('while the images are hidden', () => {
     const screen = read('src/components/chat/ChatThread.tsx');
     for (const guard of ['onImage={images ? attachImage : undefined}', '{images && !readOnly && (', '{images && picked && !readOnly && (', '{images && viewing && (', 'image={images ? item.image : undefined}', 'onImagesOff={images && ']) assert.ok(screen.includes(guard), guard);
   });
-  test('the groups have no button yet', () => assert.ok(!/onImage|chat-image/.test(read('src/components/chat/GroupThread.tsx'))));
 });
 
 describe('the report (stage 6)', () => {
@@ -253,7 +252,6 @@ describe('the report (stage 6)', () => {
     assert.ok(html(ReportMessageSheet, { target: BOB, text: 'صورة', about: 'image', onClose() {} }).includes('هذه الصورة وحدها'));
     const { IMAGE_REASON_OPTIONS } = await import('../src/lib/playerBlocks.ts'); assert.deepEqual(IMAGE_REASON_OPTIONS.map((o) => o.value), [...read('api/_lib/playerSafety.ts').match(/IMAGE_REPORT_REASONS = \[(.*?)\]/)![1].matchAll(/'(\w+)'/g)].map((m) => m[1]));
     const screen = read('src/components/chat/ChatThread.tsx'); assert.ok(screen.includes("about: !images ? undefined : item.deleted ? 'either' : item.image ? 'image' : undefined"), 'hidden: as before'); assert.ok(screen.includes("body: 'صورة', about: 'image'"));
-    assert.ok(!/child_danger|IMAGE_REASON|MESSAGE_REPORT_REASONS/.test(read('src/components/chat/GroupReports.tsx')), 'the groups: not yet');
   });
   const REPORT = { id: 'r1', reason: 'child_danger', note: null, status: 'new', createdAt: '', reviewedAt: null, reporter: null, reported: { ...BOB }, message: { body: 'صورة', sentAt: null, image: { width: 900, height: 600 } } };
   test('for the admin: covered, a warning, and a button that stops the images. No link to save it', async () => {

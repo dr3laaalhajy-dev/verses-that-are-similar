@@ -1,12 +1,12 @@
 /**
- * Admin dashboard, inside a report about an image of the chat. Covered until the admin asks for it, and asked from the server
+ * Admin dashboard, inside a report about an image of the chat or of a group. Covered until the admin asks for it, and asked from the server
  * only then: each opening is in the activity log. Nothing to save it with, and covering it again forgets it.
  * Server: api/_lib/chatImageAdmin.ts.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, ImageOff, Loader2 } from 'lucide-react';
 
-export default function ReportedImage({ reportId, size, token }: { reportId: string; size: { width: number; height: number }; token: string }) {
+export default function ReportedImage({ reportId, size, token, section = 'reports' }: { reportId: string; size: { width: number; height: number }; token: string; /** Whose reports: each has its own permission. */ section?: 'reports' | 'groups' }) {
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -18,7 +18,7 @@ export default function ReportedImage({ reportId, size, token }: { reportId: str
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`/api/admin?action=reports&view=image&reportId=${encodeURIComponent(reportId)}`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(`/api/admin?action=${section}&view=image&reportId=${encodeURIComponent(reportId)}`, { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok || !res.headers.get('content-type')?.startsWith('image/jpeg')) throw new Error((await res.json().catch(() => null))?.message || 'تعذر فتح الصورة');
       const blob = await res.blob();
       if (here.current) setUrl(URL.createObjectURL(blob));
