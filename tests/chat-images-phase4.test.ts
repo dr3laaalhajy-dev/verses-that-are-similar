@@ -1,5 +1,5 @@
 /**
- * The images of the chat, stage 4 (docs/chat-images-design.md): sending and opening, between friends. One test for every refusal.
+ * The images of the chat, stages 4 and 6 (docs/chat-images-design.md): sending, opening and reporting, between friends. One test for every refusal.
  * Offline: a small database and a small bucket in memory. chat_image_begin and chat_send are short copies in JavaScript, so
  * these tests check the routes; scripts/chat-images-send-trial.ts tries the same routes on matin-test and the trial bucket.
  * Run: node --experimental-test-module-mocks --import tsx --test tests/chat-images-phase4.test.ts
@@ -25,12 +25,16 @@ let calls: string[] = [];
 let onUpload: (() => void) | undefined;
 /** 'update chat_images', 'rpc chat_send': fails once. */
 let failOnce: string | null = null;
+/** Tables of a SQL file that has not run. */
+let missing = new Set<string>();
 
 function query(table: string): any {
   const tests: ((r: Row) => boolean)[] = [];
   let [op, payload, max, sort]: [string, any, number, string | null] = ['select', null, Infinity, null];
   const on = (f: (r: Row) => boolean) => { tests.push(f); return q; };
   const run = () => {
+    if (missing.has(table)) return { data: null, error: { code: 'PGRST205' } };
+    if (op === 'insert' && table === 'player_reports' && rows(table).some((r) => r.reporter_id === payload.reporter_id && r.chat_conversation_id === payload.chat_conversation_id && r.chat_seq === payload.chat_seq)) return { data: null, error: { code: '23505' } };
     if (failOnce === `${op} ${table}`) { failOnce = null; return { data: null, error: { code: '08006' } }; }
     if (op === 'insert') { const added = [payload].flat().map((p: Row) => ({ id: rows(table).length + 1, revoked_at: null, ...p })); rows(table).push(...added); return { data: structuredClone(added), error: null }; }
     let found = rows(table).filter((r) => tests.every((t) => t(r)));
@@ -73,6 +77,16 @@ const functions: Record<string, (a: any) => any> = {
     return { status: 'ok', id: row.id };
   },
   chat_image_count_read: () => 'ok',
+  chat_image_keep({ p_image, p_report_kind, p_report }) {
+    assert.equal(p_report_kind, 'chat');
+    const live = rows('chat_images').find((i) => i.id === p_image && i.kind === 'live');
+    let copy = rows('chat_images').find((i) => i.kind === 'evidence' && i.report_id === p_report);
+    if (copy?.version_id) return { status: 'done', id: copy.id };
+    if (!live || live.dropped || !live.version_id) return { status: 'gone' };
+    if (!copy) rows('chat_images').push(copy = { id: randomUUID(), kind: 'evidence', sender_id: live.sender_id, source_id: live.id, report_kind: 'chat', report_id: p_report, version_id: null, dropped: false, thumb_bytes: live.thumb_bytes, full_bytes: live.full_bytes });
+    return { status: 'ok', id: copy.id, version: live.version_id };
+  },
+  chat_image_kept({ p_evidence, p_version }) { const copy = rows('chat_images').find((i) => i.id === p_evidence); if (!copy) return false; copy.version_id = p_version; return true; },
   chat_list: () => [],
   chat_set_images({ p_player: me, p_other: to, p_off: off }) { if (!pairOf(me, to)) return 'not_allowed'; place(me, to).images_off = off; return 'ok'; },
   chat_send({ p_sender: me, p_recipient: to, p_client_id: client, p_body: body }) {
@@ -108,6 +122,8 @@ let b2Down: string | null = null;
 const realFetch = globalThis.fetch;
 
 let friends: any;
+let admin: any;
+let signAdmin: (payload: object) => string;
 let I: typeof import('../api/_lib/chatImages.ts');
 let X: typeof import('../api/_lib/chatCrypto.ts');
 let S: typeof import('../api/_lib/playerSession.ts');
@@ -124,6 +140,8 @@ before(async () => {
   S = await import('../api/_lib/playerSession.ts');
   (await import('../api/_lib/playerTokenMode.ts')).__setPlayerTokenModeForTests('off');
   friends = (await import('../api/friends.ts')).default;
+  admin = (await import('../api/admin.ts')).default;
+  signAdmin = (await import('../api/_lib/jwt.ts')).signAdminToken;
   [picture, small] = await Promise.all([draw(600, 400), draw(240, 160)]);
   [image, thumb] = [picture.toString('base64'), small.toString('base64')];
   globalThis.fetch = (async (address: string, init: any) => {
@@ -132,6 +150,13 @@ before(async () => {
     const name = decodeURIComponent(url.pathname).replace('/made-up-test/', '');
     b2.push({ method: init.method, name });
     if (b2Down === init.method) return new Response('', { status: 503 });
+    const from = init.headers['x-amz-copy-source'];
+    if (from) {
+      const [, source, version] = /^\/made-up-test\/(.+)\?versionId=(.+)$/.exec(from)!;
+      if (!files.has(`${source}@${version}`)) return new Response('', { status: 404 });
+      files.set(`${name}@v${b2.length}`, files.get(`${source}@${version}`)!);
+      return new Response('<CopyObjectResult/>', { headers: { 'x-amz-version-id': `v${b2.length}` } });
+    }
     if (init.method === 'PUT') { files.set(`${name}@v${b2.length}`, Buffer.from(init.body)); onUpload?.(); return new Response('', { headers: { 'x-amz-version-id': `v${b2.length}` } }); }
     const key = `${name}@${url.searchParams.get('versionId')}`;
     if (!files.has(key)) return new Response('', { status: 404 });
@@ -146,7 +171,7 @@ const switches = (chatVisible: any, chatImagesVisible: any) => { tables.system_s
 
 // 1 is a friend of 2 and 5, with a conversation each (1 and 2). 4 is nobody's friend; 2 and 5 are not friends.
 beforeEach(async () => {
-  tables = {}; instead = {}; calls = []; onUpload = undefined; failOnce = null; signals = 0; pushes = [];
+  tables = {}; instead = {}; calls = []; onUpload = undefined; failOnce = null; missing = new Set(); signals = 0; pushes = [];
   files = new Map(); b2 = []; b2Down = null;
   Object.assign(process.env, B2_ENV);
   S.__clearSessionCacheForTests();
@@ -162,7 +187,8 @@ beforeEach(async () => {
   switches(true, true);
 });
 
-async function ask(as: number | null, action: string, input: Row = {}, method = action === 'chat-image' || action === 'chat-messages' || action === 'chat-list' ? 'GET' : 'POST') {
+const ask = (as: number | null, action: string, input: Row = {}, method = action === 'chat-image' || action === 'chat-messages' || action === 'chat-list' ? 'GET' : 'POST') => call(friends, as ? token[as] : null, action, input, method);
+async function call(handler: any, bearer: string | null, action: string, input: Row, method: string) {
   const headers: Record<string, string> = {};
   const res: any = {
     statusCode: 200, body: undefined, setHeader(k: string, v: string) { headers[k.toLowerCase()] = v; }, status(c: number) { this.statusCode = c; return this; },
@@ -172,8 +198,8 @@ async function ask(as: number | null, action: string, input: Row = {}, method = 
   const lines: string[] = [];
   console.error = console.warn = console.log = (...a: any[]) => { lines.push(a.join(' ')); };
   try {
-    await friends({
-      method, headers: as ? { authorization: `Bearer ${token[as]}` } : {},
+    await handler({
+      method, headers: bearer ? { authorization: `Bearer ${bearer}` } : {},
       query: method === 'GET' ? { action, ...Object.fromEntries(Object.entries(input).map(([k, v]) => [k, String(v)])) } : {}, body: method === 'GET' ? undefined : { action, ...input },
     }, res);
   } finally { Object.assign(console, saved); }
@@ -433,6 +459,131 @@ describe('what the app asks to draw its screens (stage 5)', () => {
     await set(false); assert.equal(await page(1), undefined); assert.equal((await send(1, 2)).status, 200);
     assert.equal((await set(true, 4)).status, 404); for (const bad of [await set('yes'), await set(true, 2), await set(true, 'x')]) refused(bad, 400, 'IMAGE_BAD_REQUEST');
     switches(true, false); refused(await set(true), 403, 'CHAT_IMAGES_HIDDEN');
+  });
+});
+
+describe('the report of an image (stage 6)', () => {
+  const report = (as: number, more: Row = {}) => ask(as, 'chat-report', { conversationId: 1, seq: 1, reason: 'indecent_image', ...more });
+  const copies = () => rows('chat_images').filter((i) => i.kind === 'evidence');
+  const reportRow = () => rows('player_reports')[0];
+  /** 1 the founder, 2 a co-founder, 3 a plain admin, 4 a co-founder without the reports, 5 one who only reads them. */
+  const asAdmin = (id: number, input: Row, method = 'GET') => call(admin, signAdmin({ adminId: id, tv: 0 }), 'reports', input, method);
+  const see = (id: number, reportId = reportRow().id) => asAdmin(id, { view: 'image', reportId });
+  const stop = (id: number, input: Row = {}) => asAdmin(id, { op: 'images-stop', playerId: 1, stopped: true, ...input }, 'POST');
+  const logged = () => rows('admin_activity_logs').map((l) => l.action);
+  /** An open report about a child, by this player. */
+  const child = (reporter_id: number | null, status = 'new', reported_id = 1) => rows('player_reports').push({ id: randomUUID(), reporter_id, reported_id, reason: 'child_danger', status, created_at: ago(0), chat_seq: 90 + rows('player_reports').length });
+  beforeEach(() => {
+    const one = (id: number, role: string, permissions: any = null) => rows('admins').push({ id, name: `A${id}`, username: `a${id}`, role, permissions, canManageUsers: false, revoked_at: null, token_version: 0 });
+    one(1, 'FOUNDER'); one(2, 'CO_FOUNDER'); one(3, 'ADMIN'); one(4, 'CO_FOUNDER', { reports: [] }); one(5, 'CO_FOUNDER', { reports: ['view'] });
+  });
+
+  test('saved with both new reasons, and the file is copied to evidence/ inside B2, still encrypted', async () => {
+    for (const reason of ['indecent_image', 'child_danger', 'other']) {
+      tables.chat_images = []; tables.player_reports = []; tables.chat_messages = []; pairOf(1, 2)!.last_seq = 0;
+      await send(1, 2); b2 = [];
+      const r = await report(2, { reason });
+      assert.deepEqual([r.status, r.body.success, r.log], [200, true, '']);
+      const [copy] = copies(); const live = rows('chat_images')[0];
+      assert.deepEqual([copy.source_id, copy.report_id, copy.sender_id, reportRow().reason, reportRow().reported_id], [live.id, reportRow().id, 1, reason, 1]);
+      assert.deepEqual(b2, [{ method: 'PUT', name: `evidence/${copy.id}` }]); assert.ok(files.has(`evidence/${copy.id}@${copy.version_id}`));
+      assert.ok(!JSON.stringify([r.body, reportRow()]).includes(live.id), 'its number is told to nobody, and is encrypted in the report');
+    }
+  });
+  test('refused: a new reason about words, about a player, in a group; a reason that is none; my own; twice; not in the conversation', async () => {
+    await send(1, 2); await ask(1, 'chat-send', { friendId: 2, clientId: randomUUID(), body: 'سلام' });
+    const words = await report(2, { seq: 2, reason: 'child_danger' }); assert.equal(words.status, 400); assert.match(words.body.error, /ليست صورة/);
+    assert.equal((await ask(2, 'report-player', { playerId: 1, reason: 'child_danger' })).status, 400);
+    const { isReportReason } = await import('../api/_lib/playerSafety.ts'); assert.equal(isReportReason('child_danger'), false, 'groupReports.ts asks this one');
+    assert.equal((await report(2, { reason: 'nonsense' })).status, 400); assert.equal((await report(1)).status, 400); assert.equal((await report(5)).status, 404);
+    assert.equal(rows('player_reports').length, 0); assert.equal((await report(2)).status, 200); assert.equal((await report(2)).status, 409);
+    assert.deepEqual([rows('player_reports').length, copies().length], [1, 1]);
+  });
+  test('deleted for both: within 72 hours the image still goes with the report; later neither', async () => {
+    await send(1, 2); await ask(1, 'chat-delete-for-all', { conversationId: 1, seq: 1 }); await closed(2);
+    assert.equal((await report(2)).status, 200); assert.ok(copies()[0].version_id);
+    assert.equal((await see(1)).status, 200);
+    tables.player_reports = []; tables.chat_deleted_texts = []; assert.equal((await report(2)).status, 410); assert.equal(rows('player_reports').length, 0);
+  });
+  test('the row is not the image of this message: the report is saved, and nothing is copied', async () => {
+    for (const change of [{ sender_id: 5 }, { friend_id: 5 }, { client_id: 'x' }, { dropped: true }]) {
+      tables.chat_images = []; tables.player_reports = []; tables.chat_messages = []; pairOf(1, 2)!.last_seq = 0;
+      await send(1, 2); Object.assign(rows('chat_images')[0], change);
+      assert.equal((await report(2)).status, 200); assert.equal(copies().length, 0);
+    }
+  });
+  test('B2 does not copy: the report is saved all the same, and the copy is made when an admin opens it', async () => {
+    await send(1, 2); b2Down = 'PUT';
+    const r = await report(2); assert.equal(r.status, 200); assert.match(r.log, /waits for its copy/); assert.ok(!r.log.includes(rows('chat_images')[0].id));
+    assert.equal(copies()[0].version_id, null); assert.equal((await see(1)).status, 503);
+    b2Down = null; assert.equal((await see(1)).status, 200); assert.ok(copies()[0].version_id);
+  });
+  test('a copy that was not recorded does not stay in B2', async () => {
+    await send(1, 2); failOnce = 'rpc chat_image_kept'; assert.equal((await report(2)).status, 200); assert.deepEqual([...files.keys()].filter((n) => n.startsWith('evidence/')), []);
+  });
+  test('the images hidden again: an image can still be reported', async () => { await send(1, 2); switches(true, false); assert.equal((await report(2)).status, 200); assert.ok(copies()[0].version_id); });
+
+  test('the admin sees the copy, not the original, and each opening is logged before it', async () => {
+    await send(1, 2); await report(2);
+    const live = rows('chat_images')[0]; files.delete(`live/${live.id}@${live.version_id}`); tables.chat_images = copies(); tables.chat_messages = []; b2 = [];
+    for (const id of [1, 2, 5]) {
+      const r = await see(id); assert.equal(r.status, 200); const { width, format } = await sharp(r.body).metadata(); assert.deepEqual([width, format], [600, 'jpeg']);
+      assert.equal(r.headers['content-type'], 'image/jpeg'); assert.match(r.headers['cache-control'], /no-store/); assert.equal(r.headers['x-content-type-options'], 'nosniff');
+    }
+    assert.ok(b2.every((x) => x.method === 'GET' && x.name.startsWith('evidence/')));
+    const lines = rows('admin_activity_logs'); assert.deepEqual(logged(), Array(3).fill('open_report_image')); assert.deepEqual([lines[0].target_type, lines[0].target_id, lines[0].actor_admin_id], ['report', reportRow().id, 1]);
+  });
+  test('who may not: a plain admin, one without the reports, no token. Nothing is read or logged', async () => {
+    await send(1, 2); await report(2); b2 = [];
+    for (const id of [3, 4]) assert.equal((await see(id)).status, 403);
+    assert.equal((await call(admin, null, 'reports', { view: 'image', reportId: reportRow().id }, 'GET')).status, 401); assert.equal((await call(admin, token[2], 'reports', { view: 'image', reportId: reportRow().id }, 'GET')).status, 401);
+    assert.deepEqual([b2, logged()], [[], []]);
+  });
+  test('what does not open: no such report, one about words, and a copy past its time', async () => {
+    await send(1, 2); await report(2);
+    for (const id of [randomUUID(), 'x']) assert.equal((await see(1, id)).status, 404);
+    rows('player_reports').push({ id: '11111111-1111-4111-8111-111111111111', reported_id: 1, chat_seq: 2, chat_body: X.sealChat('سلام', 1) }, { id: '21111111-1111-4111-8111-111111111111', reported_id: 1 });
+    for (const id of ['11111111-1111-4111-8111-111111111111', '21111111-1111-4111-8111-111111111111']) assert.equal((await see(1, id)).status, 400);
+    copies()[0].source_id = randomUUID(); assert.equal((await see(1)).status, 410, 'the copy of another image');
+    copies()[0].source_id = rows('chat_images')[0].id; copies()[0].dropped = true; assert.equal((await see(1)).status, 410);
+    copies()[0].dropped = false; reportRow().chat_body = null; assert.equal((await see(1)).status, 410); assert.deepEqual(logged(), []);
+  });
+  test('the list says that it is an image, its size and nothing more', async () => {
+    await send(1, 2); await report(2);
+    const { body } = await asAdmin(1, {}); assert.deepEqual([body.reports[0].message.body, body.reports[0].message.image], ['صورة', { width: 600, height: 400 }]);
+    for (const i of rows('chat_images')) assert.ok(!JSON.stringify(body).includes(i.id));
+    assert.equal((await asAdmin(3, {})).body.reports?.[0]?.message, undefined);
+  });
+
+  test('stopped by an admin: no image goes out, before any upload; texts and older images go on; lifted, it goes', async () => {
+    await send(1, 2); b2 = [];
+    assert.deepEqual((await stop(2)).body, { success: true, stopped: true }); assert.equal((await stop(1)).status, 200, 'again: the same');
+    const r = await send(1, 2); refused(r, 403, 'IMAGES_STOPPED'); assert.match(r.body.error, /متوقف في حسابك/); assert.deepEqual(b2, []); assert.equal(rows('chat_images').length, 1);
+    assert.equal((await ask(1, 'chat-send', { friendId: 2, clientId: randomUUID(), body: 'سلام' })).status, 200); assert.equal((await open(2)).status, 200); assert.equal((await send(2, 1)).status, 200, 'the other still sends');
+    const list = (await asAdmin(1, {})).body; assert.deepEqual(list.stoppedImages, [{ id: 1, name: 'P1', username: 'p1' }]);
+    await stop(1, { stopped: false }); assert.equal((await send(1, 2)).status, 200);
+    assert.deepEqual(logged(), ['stop_player_images', 'resume_player_images']); assert.deepEqual([rows('admin_activity_logs')[0].target_type, rows('admin_activity_logs')[0].target_name], ['player', 'P1']);
+  });
+  test('stopped while the file was going up: no message, and the file is gone', async () => {
+    onUpload = () => { rows('chat_image_stops').push({ player_id: 1 }); }; refused(await send(1, 2), 403, 'IMAGES_STOPPED'); nothingLeft();
+  });
+  test('stopped after an image was sent, and only the answer was lost: the same request gets its message', async () => {
+    const clientId = randomUUID(); await send(1, 2, { clientId }); await stop(1); const r = await send(1, 2, { clientId }); assert.deepEqual([r.status, r.body.message.seq], [200, 1]);
+  });
+  test('who may stop: only who handles the reports', async () => {
+    for (const id of [3, 4, 5]) assert.equal((await stop(id)).status, 403); assert.equal(rows('chat_image_stops').length, 0);
+    for (const bad of [{ playerId: 'x' }, { stopped: 'yes' }, { playerId: undefined }]) assert.equal((await stop(1, bad)).status, 400); assert.equal((await stop(1, { playerId: 77 })).status, 404);
+  });
+  test('two players with an open report about a child: stopped by itself until the review. One, the same twice, a closed one, or a deleted reporter: not', async () => {
+    const goes = async () => { tables.chat_images = []; return (await send(1, 2)).status; };
+    child(2); assert.equal(await goes(), 200); child(2); assert.equal(await goes(), 200); child(5, 'reviewed'); assert.equal(await goes(), 200); child(null); assert.equal(await goes(), 200); child(5, 'new', 2); assert.equal(await goes(), 200);
+    child(5); refused(await send(1, 2), 403, 'IMAGES_STOPPED');
+    const { reports, stoppedImages } = (await asAdmin(1, {})).body; assert.equal(reports.find((r: any) => r.reported.id === 1).reported.imagesStopped, 'auto'); assert.equal(stoppedImages, undefined);
+    rows('player_reports').at(-1)!.status = 'reviewed'; assert.equal(await goes(), 200);
+  });
+  test('before SQL 53: images are sent, and stopping says which file is needed. Any other failure of the check stops the sending', async () => {
+    missing.add('chat_image_stops'); assert.equal((await send(1, 2)).status, 200); const r = await stop(1); assert.equal(r.status, 503); assert.match(r.body.message, /53-chat-images-safety/); assert.equal((await asAdmin(1, {})).status, 200);
+    missing.clear(); failOnce = 'select chat_image_stops'; refused(await send(1, 2), 503, 'IMAGES_UNAVAILABLE');
   });
 });
 

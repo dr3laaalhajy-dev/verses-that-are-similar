@@ -21,7 +21,8 @@
  *   POST chat-search    { conversationId?, text }           without a conversation: in all of the player's. A POST: the words stay out of the logs of addresses
  *   POST chat-delete-conversation { conversationId }        empties the conversation, for me only
  *   POST chat-report    { conversationId, seq, reason, note? }   one message of the other, to the admins;
- *                                                           also one they deleted for both, for 72 hours
+ *                                                           also one they deleted for both, for 72 hours.
+ *                                                           Of an image, the file is copied too (chatImageEvidence.ts)
  *   POST chat-block     { friendId, blocked }               stops the chat with a friend; the friendship stays
  *
  * Who is blocked is never told. In the chat: their messages are saved for them alone (silent_blocked) and
@@ -40,7 +41,8 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 import { extractBearerToken, sessionFailureStatus, verifyPlayerSession } from './playerSession.js';
 import { attachAvatarIds } from './playerAvatar.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
-import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isReportReason } from './playerSafety.js';
+import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isImageReason, isReportReason } from './playerSafety.js';
+import { keepReportedImage } from './chatImageEvidence.js';
 import { deletedText, keepDeletedText, saveMessageReport, warnAboutWords } from './chatSafety.js';
 import { UNREADABLE_TEXT, chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
 import { CARD_NOT_FORWARDED, CHAT_FORWARD_MAX, IMAGE_NOT_FORWARDED, ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, type ChatContent } from './chatContent.js';
@@ -757,7 +759,8 @@ export async function visibleMessage(me: number, mine: any, conversationId: numb
 async function reportMessage(me: number, mine: any, conversationId: number, input: any, res: VercelResponse) {
   const seq = positive(input?.seq);
   if (!seq) return res.status(400).json({ error: CHAT_MSG.badRequest });
-  if (!isReportReason(input.reason)) return res.status(400).json({ error: SAFETY_MSG.badReason });
+  const reason = input.reason;
+  if (!isReportReason(reason) && !isImageReason(reason)) return res.status(400).json({ error: SAFETY_MSG.badReason });
   const note = cleanReportNote(input.note);
   if (note && note.length > REPORT_NOTE_MAX) return res.status(400).json({ error: SAFETY_MSG.noteTooLong });
   const message = await messageInSight(me, mine, conversationId, seq);
@@ -769,8 +772,11 @@ async function reportMessage(me: number, mine: any, conversationId: number, inpu
 
   const text = openChat(stored, Number(message.sender_id));
   if (text === null) throw new Error('the reported message did not open');
-  const saved = await saveMessageReport({ reporter: me, conversationId, seq, reason: input.reason, note, message: { ...message, body: wordsOf(text) } });
+  const isImage = Boolean(readContent(text)?.image);
+  if (isImageReason(reason) && !isImage) return res.status(400).json({ error: SAFETY_MSG.notAnImage });
+  const saved = await saveMessageReport({ reporter: me, conversationId, seq, reason, note, message: { ...message, body: isImage ? text : wordsOf(text) } });
   if (saved === 'repeated') return res.status(409).json({ error: CHAT_MSG.reportRepeated });
+  if (isImage) await keepReportedImage(me, saved.id, { ...message, body: stored });
   return res.status(200).json({ success: true, message: SAFETY_MSG.reported });
 }
 

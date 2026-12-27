@@ -1,4 +1,6 @@
 import { readWordWarnings, reportedMessage } from './_lib/chatSafety.js';
+import { handleImagesStop, handleReportImage, stoppedPlayers } from './_lib/chatImageAdmin.js';
+import { imageStops } from './_lib/chatImageEvidence.js';
 import { compareAdminUsersList } from './_lib/ranking.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
@@ -1511,6 +1513,7 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
 // Player reports (SQL 13). Any admin adminAuth accepts (FOUNDER, CO_FOUNDER, ADMIN).
 //   GET              newest first (200 at most) and the number of 'new' reports
 //   GET &view=chat-warnings[&playerId]  the warnings of the chat's word filter: counts, or one player's
+//   GET &view=image&reportId, POST {op: 'images-stop'}  the image of a report, and stopping a player's images (chatImageAdmin.ts)
 //   POST {reportId, status: 'reviewed' | 'dismissed', replyTemplate?, replyText?}
 // Blocking the reported player is the users action (isBlocked), with its own rules.
 // ---------------------------------------------------------------------------
@@ -1531,6 +1534,10 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       console.error('[admin/reports] chat warnings failed');
       return res.status(500).json({ message: 'تعذر تحميل تنبيهات المحادثات' });
     }
+  }
+  if ((req.method === 'GET' && req.query.view === 'image') || (req.method === 'POST' && req.body?.op === 'images-stop')) {
+    if (!seesMessages) return res.status(403).json({ message: NOT_ALLOWED });
+    return req.method === 'GET' ? handleReportImage(req, res, currentAdmin) : handleImagesStop(req, res, currentAdmin);
   }
   if (req.method === 'GET') {
     // '*': the reply columns depend on which SQL files ran (19, 23). Only the fields below go out.
@@ -1553,6 +1560,11 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     const fallbackReplies = await readFallbackReportReplies(supabaseAdmin);
 
     const list = Array.isArray(rows) ? rows : [];
+    if (list.length >= REPORTS_LIMIT) {
+      // "A child in danger" is never too old for the list while it is open
+      const { data: urgent } = await supabaseAdmin.from('player_reports').select('*').eq('reason', 'child_danger').eq('status', 'new').limit(REPORTS_LIMIT);
+      list.push(...(urgent || []).filter((r: any) => !list.some((x: any) => x.id === r.id)));
+    }
     const baseTotal = Math.max(Number(totalCount ?? list.length), list.length);
     const ids = [...new Set(list.flatMap((r: any) => [r.reporter_id, r.reported_id]).filter((n: any) => Number.isSafeInteger(Number(n)) && Number(n) > 0).map(Number))];
     const players = new Map<number, any>();
@@ -1564,15 +1576,26 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       if (pErr) return res.status(500).json({ message: 'تعذر تحميل البلاغات' });
       for (const p of data || []) players.set(Number(p.id), p);
     }
+    let stops: Awaited<ReturnType<typeof imageStops>> = new Map();
+    let stoppedImages: Awaited<ReturnType<typeof stoppedPlayers>> = [];
+    if (seesMessages) {
+      try {
+        [stops, stoppedImages] = await Promise.all([imageStops([...players.keys()]), stoppedPlayers()]);
+      } catch {
+        console.error('[admin/reports] the stopped images were not read');
+      }
+    }
     const who = (id: any, withBlocked: boolean) => {
       const p = id == null ? null : players.get(Number(id));
       if (!p) return null;
       const out: any = { id: Number(p.id), name: p.name ?? '', username: p.username ?? '' };
       if (withBlocked) out.isBlocked = !!p.isBlocked;
+      if (withBlocked && stops.has(out.id)) out.imagesStopped = stops.get(out.id);
       return out;
     };
     return res.status(200).json({
       newCount: count ?? 0,
+      ...(stoppedImages.length ? { stoppedImages } : {}),
       reports: list.map((r: any, idx: number) => {
         const fb = fallbackReplies[String(r.id)];
         const reply = r.admin_reply ?? fb?.reply ?? null;

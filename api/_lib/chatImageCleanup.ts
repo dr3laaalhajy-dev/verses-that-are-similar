@@ -7,7 +7,8 @@
  * Never log the name of a file or its version.
  */
 import { isNotThereYet } from './chatSwitches.js';
-import { B2Error, EVIDENCE_PREFIX, LIVE_PREFIX, copyFile, deleteFile } from './b2Storage.js';
+import { B2Error, EVIDENCE_PREFIX, LIVE_PREFIX, deleteFile } from './b2Storage.js';
+import { copyEvidence } from './chatImageEvidence.js';
 
 const BATCH = 50;
 const AT_ONCE = 10;
@@ -51,14 +52,7 @@ export async function purgeChatImages(db: any, now = Date.now()): Promise<ImageC
       const sources = await run<any[]>(db.from('chat_images').select('id, version_id').in('id', waiting.map((w) => w.source_id)).eq('dropped', false)) || [];
       const versions = new Map(sources.map((s) => [s.id, s.version_id]));
       await inTurns(waiting.filter((w) => versions.get(w.source_id)), Date.now() + TIME_MS, async (row) => {
-        const name = EVIDENCE_PREFIX + row.id;
-        const version = await copyFile(LIVE_PREFIX + row.source_id, versions.get(row.source_id), name);
-        // Not recorded: nothing would ever delete this copy
-        const kept = await run(db.rpc('chat_image_kept', { p_evidence: row.id, p_version: version })).catch((e) => e);
-        if (kept !== true) {
-          await deleteFile(name, version);
-          throw kept instanceof Error ? kept : new Error('not kept');
-        }
+        await copyEvidence(db, row.id, row.source_id, versions.get(row.source_id)!);
         done.copied += 1;
       });
     }],

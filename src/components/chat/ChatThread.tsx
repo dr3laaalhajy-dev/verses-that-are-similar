@@ -52,7 +52,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const { player, messages, hasMore, loadingOlder, otherDeliveredSeq, otherReadSeq } = thread;
   const friendId = player.id;
   const [menu, setMenu] = useState<{ item: Item | null; at: MenuPoint } | null>(null);
-  const [sheet, setSheet] = useState<'report' | 'block' | 'mute' | 'ayah' | { seq: number; body: string } | null>(null);
+  const [sheet, setSheet] = useState<'report' | 'block' | 'mute' | 'ayah' | { seq: number; body: string; about?: 'image' | 'either' } | null>(null);
   /** The message being forwarded. */
   const [forwarding, setForwarding] = useState<{ seq: number; body: string } | null>(null);
   const app = useApp();
@@ -316,7 +316,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     if (item.seq !== null) list.push({ label: 'تحديد', icon: select, onSelect: () => setChosen(new Set([item.seq!])) });
     if (item.status === 'failed') list.push({ label: 'إعادة المحاولة', icon: <RotateCw className="w-4 h-4" aria-hidden="true" />, onSelect: () => retry(item.id) });
     if (item.seq !== null && !item.mine && (!item.deleted || Date.now() - Date.parse(item.createdAt) < CHAT_DELETED_REPORT_MS)) {
-      list.push({ label: 'إبلاغ عن الرسالة', icon: flag, onSelect: () => setSheet({ seq: item.seq!, body: item.deleted ? 'رسالة محذوفة. إن بقيت نسختها لدى الخادم تصل إلى الإدارة مع بلاغك.' : item.body }) });
+      list.push({ label: images && item.image ? 'إبلاغ عن الصورة' : 'إبلاغ عن الرسالة', icon: flag, onSelect: () => setSheet({ seq: item.seq!, body: item.deleted ? 'رسالة محذوفة. إن بقيت نسختها لدى الخادم تصل إلى الإدارة مع بلاغك.' : item.body, about: !images ? undefined : item.deleted ? 'either' : item.image ? 'image' : undefined }) });
     }
     if (item.seq !== null) list.push({ label: 'حذف لي', icon: trash, danger: true, onSelect: () => void deleteForMe(item.seq!) });
     if (extras && item.seq !== null && item.mine && !item.deleted && Date.now() - Date.parse(item.createdAt) < CHAT_DELETE_FOR_ALL_MS) {
@@ -478,7 +478,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
       {images && viewing && (
         <ImageViewer
           key={viewing.seq} seq={viewing.seq} size={viewing.size} name={player.name} load={loadImage} onClose={closeImage}
-          onReport={viewing.mine ? undefined : () => { const { seq } = viewing; setViewing(null); setSheet({ seq, body: 'صورة' }); }}
+          onReport={viewing.mine ? undefined : () => { const { seq } = viewing; setViewing(null); setSheet({ seq, body: 'صورة', about: 'image' }); }}
         />
       )}
       {menu && <ChatMenu at={menu.at} items={menuItems(menu.item)} onClose={() => setMenu(null)}>
@@ -514,7 +514,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
       {sheet === 'block' && <BlockSheet target={player} isBlocked={blockedByMe} onClose={() => setSheet(null)} onChanged={onBlockChanged} />}
       {sheet && typeof sheet === 'object' && (
         <ReportMessageSheet
-          target={player} text={sheet.body} onClose={() => setSheet(null)}
+          target={player} text={sheet.body} about={sheet.about} onClose={() => setSheet(null)}
           submit={(reason, note) => chatStore.reportMessage(friendId, sheet.seq, reason, note)}
         />
       )}

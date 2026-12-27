@@ -1,5 +1,5 @@
 /**
- * The images of the chat, stage 5 (docs/chat-images-design.md): the app, between friends. Making an image small, sending
+ * The images of the chat, stages 5 and 6 (docs/chat-images-design.md): the app, between friends. Making an image small, sending
  * and opening it, every refusal in words, and nothing at all on the screen while the images are hidden. Offline.
  * The canvas of a browser is not here: sharp draws in its place, and the check of the server reads what comes out.
  * Run: node --import tsx --test tests/chat-images-phase5.test.ts
@@ -243,6 +243,33 @@ describe('while the images are hidden', () => {
     for (const guard of ['onImage={images ? attachImage : undefined}', '{images && !readOnly && (', '{images && picked && !readOnly && (', '{images && viewing && (', 'image={images ? item.image : undefined}', 'onImagesOff={images && ']) assert.ok(screen.includes(guard), guard);
   });
   test('the groups have no button yet', () => assert.ok(!/onImage|chat-image/.test(read('src/components/chat/GroupThread.tsx'))));
+});
+
+describe('the report (stage 6)', () => {
+  test('of an image: its two reasons and "other"; of words: as before; of a deleted one: all of them', async () => {
+    const { ReportMessageSheet } = await import('../src/components/profile/PlayerSafetySheets.tsx');
+    const reasons = (about?: string) => [...html(ReportMessageSheet, { target: BOB, text: 'صورة', about, submit: async () => ({}), onClose() {} }).matchAll(/data-report-reason="(\w+)"/g)].map((m) => m[1]);
+    assert.deepEqual(reasons(), ['offensive_behavior', 'other']); assert.deepEqual(reasons('image'), ['indecent_image', 'child_danger', 'other']); assert.deepEqual(reasons('either'), ['offensive_behavior', 'indecent_image', 'child_danger', 'other']);
+    assert.ok(html(ReportMessageSheet, { target: BOB, text: 'صورة', about: 'image', onClose() {} }).includes('هذه الصورة وحدها'));
+    const { IMAGE_REASON_OPTIONS } = await import('../src/lib/playerBlocks.ts'); assert.deepEqual(IMAGE_REASON_OPTIONS.map((o) => o.value), [...read('api/_lib/playerSafety.ts').match(/IMAGE_REPORT_REASONS = \[(.*?)\]/)![1].matchAll(/'(\w+)'/g)].map((m) => m[1]));
+    const screen = read('src/components/chat/ChatThread.tsx'); assert.ok(screen.includes("about: !images ? undefined : item.deleted ? 'either' : item.image ? 'image' : undefined"), 'hidden: as before'); assert.ok(screen.includes("body: 'صورة', about: 'image'"));
+    assert.ok(!/child_danger|IMAGE_REASON|MESSAGE_REPORT_REASONS/.test(read('src/components/chat/GroupReports.tsx')), 'the groups: not yet');
+  });
+  const REPORT = { id: 'r1', reason: 'child_danger', note: null, status: 'new', createdAt: '', reviewedAt: null, reporter: null, reported: { ...BOB }, message: { body: 'صورة', sentAt: null, image: { width: 900, height: 600 } } };
+  test('for the admin: covered, a warning, and a button that stops the images. No link to save it', async () => {
+    const { ReportCard } = await import('../src/components/Admin/ReportsPanel.tsx');
+    const card = (report: object, more: object = {}) => html(ReportCard, { report: { ...REPORT, ...report }, canManageUsers: false, busy: false, onReply() {}, onBlock() {}, onImagesStop() {}, token: 't', ...more });
+    const out = card({}); assert.ok(out.includes('data-reported-image="covered"') && out.includes('صورة مغطاة') && !out.includes('<img')); assert.ok(out.includes('data-report-urgent') && out.includes('لا تنسخ الصورة') && out.includes('خطر على طفل') && out.includes('إيقاف الصور'));
+    const read_only = card({}, { canHandle: false }); assert.ok(!read_only.includes('images-stop') && read_only.includes('covered'));
+    assert.ok(card({ reported: { ...BOB, imagesStopped: 'admin' } }).includes('السماح بالصور')); const auto = card({ reported: { ...BOB, imagesStopped: 'auto' } }); assert.ok(auto.includes('تلقائياً حتى المراجعة') && auto.includes('إيقاف الصور'));
+    const words = card({ reason: 'other', message: { body: 'سلام', sentAt: null } }); assert.ok(!words.includes('images-stop') && !words.includes('data-reported-image') && !words.includes('data-report-urgent'));
+    assert.ok(!/download|href=/.test(read('src/components/Admin/ReportedImage.tsx')));
+  });
+  test('an open report about a child comes first', async () => {
+    const { isUrgent } = await import('../src/components/Admin/ReportsPanel.tsx');
+    assert.deepEqual([isUrgent({ reason: 'child_danger', status: 'new' }), isUrgent({ reason: 'child_danger', status: 'reviewed' }), isUrgent({ reason: 'indecent_image', status: 'new' })], [true, false, false]);
+  });
+  test('in "my reports" the reason is in words', () => assert.match(read('src/components/Settings/MyReportsPage.tsx'), /\[\.\.\.REPORT_REASON_OPTIONS, \.\.\.IMAGE_REASON_OPTIONS\]/));
 });
 
 describe('what is on the screen', () => {

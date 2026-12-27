@@ -27,6 +27,7 @@ import { chatKeyReady, openChat } from './chatCrypto.js';
 import { isNotThereYet, readImagesVisible } from './chatSwitches.js';
 import { B2Error, LIVE_PREFIX, b2Ready, deleteFile, getPart, putFile } from './b2Storage.js';
 import { openImagePart, partRange, sealImage, type ImagePart } from './chatImageCrypto.js';
+import { imageOfMessage, imageStops } from './chatImageEvidence.js';
 import { FULL_IMAGE, THUMB_IMAGE, cleanJpeg, type ImageLimits } from './chatImageFile.js';
 import { must, positive } from './support.js';
 
@@ -44,6 +45,8 @@ export const IMAGE_MSG = {
   badFile: 'تعذر قراءة هذه الصورة، اختر صورة أخرى',
   tooLarge: 'الصورة كبيرة، اختر صورة أصغر',
   imagesOff: 'هذا الصديق لا يستقبل الصور',
+  /** By an admin or by the open reports: the same words. */
+  stopped: 'إرسال الصور متوقف في حسابك حالياً',
   tooNew: 'يمكنك إرسال الصور بعد يوم من إنشاء حسابك',
   rate: 'أرسلت صوراً كثيرة، انتظر قليلاً ثم حاول',
   dayFull: `أرسلت ${IMAGE_LIMITS.perDay} صورة اليوم، وهو الحد الأعلى. حاول غداً`,
@@ -59,6 +62,7 @@ const REFUSALS: Record<string, [status: number, code: string, message: string]> 
   blocked_by_me: [403, 'CHAT_BLOCKED_BY_ME', CHAT_MSG.blockedByMe],
   not_friends: [403, 'CHAT_NOT_ALLOWED', CHAT_MSG.notAllowed],
   images_off: [403, 'IMAGES_OFF', IMAGE_MSG.imagesOff],
+  stopped: [403, 'IMAGES_STOPPED', IMAGE_MSG.stopped],
   too_new: [403, 'IMAGE_TOO_NEW', IMAGE_MSG.tooNew],
   rate_limited: [429, 'IMAGE_RATE_LIMIT', IMAGE_MSG.rate],
   day_full: [429, 'IMAGE_DAY_FULL', IMAGE_MSG.dayFull],
@@ -131,18 +135,20 @@ function readFile(value: unknown, limits: ImageLimits) {
 
 /**
  * Just before the message is saved: is this image the one of this sender, to this friend, of this very request, whole, not
- * on its way out, and in no message yet? And does the friend still receive images from this player? null: yes to all.
+ * on its way out, and in no message yet? Does the friend still receive images from this player, and was the player not
+ * stopped meanwhile? null: yes to all.
  * chat_image_begin asked most of it before the upload, which takes seconds. used: the message is there already.
  */
-export async function imageRefusal(me: number, { friendId, clientId }: FriendTarget, imageId: string): Promise<'not_yours' | 'images_off' | 'used' | null> {
+export async function imageRefusal(me: number, { friendId, clientId }: FriendTarget, imageId: string): Promise<'not_yours' | 'images_off' | 'stopped' | 'used' | null> {
   const mine = (table: string) => must<any[]>(supabaseAdmin.from(table).select('seq').eq('sender_id', me).eq('client_id', clientId).limit(1));
-  const [row, inChat, inGroup, pair] = await Promise.all([
+  const [row, inChat, inGroup, pair, stops] = await Promise.all([
     must<any>(supabaseAdmin.from('chat_images').select('*').eq('id', imageId).maybeSingle()), mine('chat_messages'), mine('group_messages'),
-    must<any>(supabaseAdmin.from('chat_conversations').select('id').eq('player_low', Math.min(me, friendId)).eq('player_high', Math.max(me, friendId)).maybeSingle()),
+    must<any>(supabaseAdmin.from('chat_conversations').select('id').eq('player_low', Math.min(me, friendId)).eq('player_high', Math.max(me, friendId)).maybeSingle()), imageStops([me]),
   ]);
   if (!row || row.kind !== 'live' || Number(row.sender_id) !== me || row.client_id !== clientId || Number(row.friend_id) !== friendId || row.group_id != null
     || !row.version_id || row.dropped) return 'not_yours';
   if (inChat?.length || inGroup?.length) return 'used';
+  if (stops.has(me)) return 'stopped';
   return pair && (await membership(Number(pair.id), friendId))?.images_off ? 'images_off' : null;
 }
 
@@ -175,8 +181,13 @@ async function sendImage(me: number, body: any, res: VercelResponse) {
     return res.status(400).json({ code: 'IMAGE_BAD_FILE', error: IMAGE_MSG.badFile });
   }
 
-  const leaving = await getPendingDeletionPlayerIds(supabaseAdmin);
+  const [leaving, stops] = await Promise.all([getPendingDeletionPlayerIds(supabaseAdmin), imageStops([me])]);
   if (leaving.has(target.friendId)) return refuse(res, 'not_friends');
+  if (stops.has(me)) {
+    // Sent before that, and only the answer was lost
+    const sent = await must<any[]>(supabaseAdmin.from('chat_messages').select('seq').eq('sender_id', me).eq('client_id', target.clientId).limit(1));
+    return sent?.length ? await answerAgain(me, target, body.replyTo, res) : refuse(res, 'stopped');
+  }
   const begun = await must<any>(supabaseAdmin.rpc('chat_image_begin', { p_sender: me, p_friend: target.friendId, p_group: null, p_client_id: target.clientId, p_limits: IMAGE_LIMITS }));
   if (begun?.status === 'sent') return await answerAgain(me, target, body.replyTo, res);
   if (begun?.status !== 'ok') return refuse(res, begun?.status);
@@ -232,18 +243,6 @@ async function answerAgain(me: number, target: FriendTarget, replyTo: unknown, r
   // chat_send finds it by its number and saves nothing. To another friend: refused there
   const answer = await deliverToFriend(me, target, content ?? { text: IMAGE_LABEL }, replyTo);
   return res.status(answer.status).json(answer.body);
-}
-
-/** The row of the image this message points to, or null. message: one this player can see. other: the player at the other side. */
-export async function imageOfMessage(me: number, other: number, message: any): Promise<any | null> {
-  const sender = Number(message.sender_id);
-  const opened = openChat(message.body, sender);
-  const id = opened === null ? undefined : readContent(opened)?.image?.id;
-  if (!id) return null;
-  const row = await must<any>(supabaseAdmin.from('chat_images').select('*').eq('id', id).maybeSingle());
-  const to = sender === me ? other : me;
-  return row && row.kind === 'live' && Number(row.sender_id) === sender && row.client_id === message.client_id && Number(row.friend_id) === to
-    && row.group_id == null && row.version_id && !row.dropped ? row : null;
 }
 
 /** In the chat or from the profile. Their own images stay open to them: else the block would show at once. */

@@ -9,9 +9,10 @@
  * Loads once when the tab opens and on "تحديث" (no effect depends on the data it sets).
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Ban, Flag, Hash, Loader2, MessageCircle, RefreshCw, Search, X } from 'lucide-react';
+import { AlertCircle, Ban, Flag, Hash, ImageOff, Loader2, MessageCircle, RefreshCw, Search, X } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 import ChatWarnings from './ChatWarnings';
+import ReportedImage from './ReportedImage';
 import { useChatOn } from '../../lib/chatStore';
 import { ReviewBox, SavedReply, type ReplyPayload } from './ReportReplyBox';
 
@@ -20,6 +21,8 @@ export interface AdminReportPlayer {
   name: string;
   username: string;
   isBlocked?: boolean;
+  /** Sends no images in the chat. admin: until it is lifted. auto: by two open reports about a child, until they are reviewed. */
+  imagesStopped?: 'admin' | 'auto';
 }
 
 export interface AdminReport {
@@ -36,7 +39,7 @@ export interface AdminReport {
   reported: AdminReportPlayer | null;
   /** The report is about one chat message: the server's copy of it. body null: deleted, 6 months after the review,
    *  or unreadable: the server's key does not open it. */
-  message?: { body: string | null; sentAt: string | null; unreadable?: boolean };
+  message?: { body: string | null; sentAt: string | null; unreadable?: boolean; image?: { width: number; height: number } };
 }
 
 export type ReportSection = 'players' | 'messages';
@@ -51,7 +54,11 @@ export const REPORT_REASON_LABELS: Record<string, string> = {
   offensive_behavior: 'سلوك مسيء',
   cheating: 'غش',
   other: 'أخرى',
+  indecent_image: 'صورة غير لائقة',
+  child_danger: 'خطر على طفل',
 };
+/** Open, and about a child: before every other. */
+export const isUrgent = (r: Pick<AdminReport, 'reason' | 'status'>): boolean => r.reason === 'child_danger' && r.status === 'new';
 
 export const REPORT_STATUS_LABELS: Record<string, string> = {
   new: 'جديد',
@@ -84,6 +91,8 @@ export function ReportCard({
   busy,
   onReply,
   onBlock,
+  onImagesStop,
+  token = '',
 }: {
   report: AdminReport;
   reportNumber?: number;
@@ -93,16 +102,23 @@ export function ReportCard({
   busy: boolean;
   onReply: (r: AdminReport, reply: ReplyPayload) => void;
   onBlock: (r: AdminReport) => void;
+  onImagesStop?: (player: AdminReportPlayer, stopped: boolean) => void;
+  /** To open a reported image. */
+  token?: string;
 }) {
   const reporter = report.reporter ? at(report.reporter.username) || report.reporter.name : 'حساب محذوف';
   const reported = report.reported ? at(report.reported.username) || report.reported.name : 'حساب محذوف';
   const displayNumber = reportNumber ?? report.reportNumber;
   const canBlock = canManageUsers && !!report.reported && !report.reported.isBlocked;
+  const image = report.message?.image;
+  const stopped = report.reported?.imagesStopped;
+  const canStopImages = canHandle && !!onImagesStop && !!report.reported && (!!image || stopped === 'admin');
 
   return (
     <div
       data-report-card={report.id}
-      className="bg-white dark:bg-obsidian-900 p-3.5 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-2.5"
+      data-report-urgent={isUrgent(report) || undefined}
+      className={`bg-white dark:bg-obsidian-900 p-3.5 rounded-[16px] space-y-2.5 ${isUrgent(report) ? 'border-2 border-[#b91c1c]' : 'border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20'}`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 font-bold text-[13px] text-[#1c1917] dark:text-regalGold-100 min-w-0">
@@ -128,13 +144,18 @@ export function ReportCard({
       {report.message && (
         <div data-reported-message className="rounded-xl p-2.5 border-r-2 border-[#b91c1c] bg-[#fee2e2]/40 dark:bg-rose-500/10 text-xs">
           <div className="mb-1 flex flex-wrap justify-between gap-1 text-[10px] font-bold text-[#78716c] dark:text-regalGold-300/75">
-            <span>الرسالة المبلَّغ عنها</span>
+            <span>{image ? 'الصورة المبلَّغ عنها' : 'الرسالة المبلَّغ عنها'}</span>
             {report.message.sentAt && <span>{formatTime(report.message.sentAt)}</span>}
           </div>
-          {report.message.body === null
+          {image
+            ? <ReportedImage reportId={report.id} size={image} token={token} />
+            : report.message.body === null
             ? <p className="text-[#78716c] dark:text-regalGold-300/75">{report.message.unreadable ? 'تعذر فك تشفير الرسالة: تحقق من مفتاح تشفير المحادثات على الخادم' : 'حُذفت نسخة الرسالة بعد انتهاء مدة حفظها'}</p>
             : <p dir="auto" className="text-[#1c1917] dark:text-regalGold-100 whitespace-pre-wrap break-words">{report.message.body}</p>}
         </div>
+      )}
+      {isUrgent(report) && (
+        <p className="text-[11px] leading-relaxed font-bold text-[#b91c1c] dark:text-rose-300">لا تنسخ الصورة ولا تصورها ولا ترسلها لأحد. إن كان الخطر حقيقياً فاحظر الحساب وأبلغ الجهة المختصة.</p>
       )}
       {report.note && (
         <p className="text-xs text-[#57534e] dark:text-regalGold-200 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 rounded-xl p-2.5 break-words">
@@ -148,6 +169,9 @@ export function ReportCard({
         {report.reported?.isBlocked && (
           <span className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fee2e2] text-[#b91c1c] font-bold">محظور</span>
         )}
+        {stopped && (
+          <span data-images-stopped={stopped} className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">{stopped === 'admin' ? 'صوره موقوفة' : 'صوره موقوفة تلقائياً حتى المراجعة'}</span>
+        )}
       </div>
       <div className="text-[11px] text-[#a8a29e]">{formatTime(report.createdAt)}</div>
 
@@ -158,8 +182,8 @@ export function ReportCard({
           <ReviewBox key={report.id} busy={busy} onSend={(reply) => onReply(report, reply)} />
         </div>
       )}
-      {(canBlock || busy) && (
-        <div className="flex items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+      {(canBlock || canStopImages || busy) && (
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
           {canBlock && (
             <button
               type="button"
@@ -170,6 +194,18 @@ export function ReportCard({
             >
               <Ban className="w-3.5 h-3.5" />
               <span>حظر اللاعب</span>
+            </button>
+          )}
+          {canStopImages && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onImagesStop!(report.reported!, stopped !== 'admin')}
+              data-report-action="images-stop"
+              className="px-3 py-1.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 text-[#57534e] dark:text-regalGold-200 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+            >
+              <ImageOff className="w-3.5 h-3.5" />
+              <span>{stopped === 'admin' ? 'السماح بالصور' : 'إيقاف الصور'}</span>
             </button>
           )}
           {busy && <Loader2 className="w-4 h-4 animate-spin text-[#78716c]" />}
@@ -196,6 +232,8 @@ export default function ReportsPanel({
 }) {
   const chatOn = useChatOn();
   const [reports, setReports] = useState<AdminReport[]>([]);
+  /** Whose images an admin stopped, also when their report is no longer in the list. */
+  const [stoppedImages, setStoppedImages] = useState<AdminReportPlayer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -213,6 +251,7 @@ export default function ReportsPanel({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.message || 'تعذر تحميل البلاغات');
       setReports(Array.isArray(data.reports) ? data.reports : []);
+      setStoppedImages(Array.isArray(data.stoppedImages) ? data.stoppedImages : []);
       onNewCount?.(Number(data.newCount) || 0);
     } catch (e: any) {
       setError(e?.message || 'تعذر تحميل البلاغات');
@@ -279,6 +318,33 @@ export default function ReportsPanel({
     }
   };
 
+  const stopImages = (player: AdminReportPlayer, stopped: boolean) => {
+    const name = at(player.username) || player.name;
+    askConfirm(
+      stopped ? 'إيقاف الصور' : 'السماح بالصور',
+      stopped ? `لن يستطيع ${name} إرسال صور في المحادثات حتى ترفع الإيقاف. رسائله النصية تستمر.` : `رفع الإيقاف عن ${name}، فيستطيع إرسال الصور من جديد؟`,
+      async () => {
+        setBusyId(`images-${player.id}`);
+        setError(null);
+        try {
+          const res = await fetch('/api/admin?action=reports', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ op: 'images-stop', playerId: player.id, stopped }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data?.message || 'تعذر تنفيذ الطلب');
+          // Also what the open reports say about the player now
+          await load();
+        } catch (e: any) {
+          setError(e?.message || 'تعذر تنفيذ الطلب');
+        } finally {
+          setBusyId(null);
+        }
+      }
+    );
+  };
+
   const block = (r: AdminReport) => {
     const target = r.reported;
     if (!target) return;
@@ -341,7 +407,7 @@ export default function ReportsPanel({
       return hay.includes(q);
     });
   }, [numberedReports, searchQuery, statusFilter]);
-  const filteredReports = matching.filter((r) => sectionOf(r) === section);
+  const filteredReports = matching.filter((r) => sectionOf(r) === section).sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)));
   const other = SECTIONS.find((s) => s.id !== section)!;
   const inOther = matching.length - filteredReports.length;
   const filtering = !!searchQuery || statusFilter !== 'ALL';
@@ -443,6 +509,20 @@ export default function ReportsPanel({
 
       {chatOn && <ChatWarnings token={token} />}
 
+      {stoppedImages.length > 0 && (
+        <details data-stopped-images className="bg-white dark:bg-obsidian-900 px-3.5 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs text-[#1c1917] dark:text-regalGold-100">
+          <summary className="py-3 font-bold cursor-pointer">لاعبون أوقفت الإدارة صورهم: {stoppedImages.length}</summary>
+          <ul className="pb-2">
+            {stoppedImages.map((p) => (
+              <li key={p.id} className="min-h-11 flex items-center justify-between gap-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+                <span dir="ltr" className="truncate">{at(p.username) || p.name}</span>
+                {canHandle && <button type="button" disabled={busyId !== null} onClick={() => stopImages(p, false)} className="min-h-9 px-2 font-bold text-[#047857] dark:text-holyEmerald-300 cursor-pointer disabled:opacity-50">السماح بالصور</button>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       {error && (
         <div data-reports-error className="p-3 rounded-xl bg-[#fee2e2]/70 border-[0.5px] border-[#fecaca] text-[#b91c1c] text-xs font-medium flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
@@ -490,7 +570,9 @@ export default function ReportsPanel({
               reportNumber={r.reportNumber}
               canManageUsers={canManageUsers}
               canHandle={canHandle}
-              busy={busyId === r.id}
+              busy={busyId === r.id || (r.reported !== null && busyId === `images-${r.reported.id}`)}
+              token={token}
+              onImagesStop={stopImages}
               onReply={(x, reply) => void close(x, reply)}
               onBlock={block}
             />
