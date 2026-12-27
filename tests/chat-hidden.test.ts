@@ -162,14 +162,14 @@ describe('the daily job', () => {
     for (const code of ['PGRST205', '42P01']) {
       db.missing = code;
       const { code: status, body, lines } = await daily();
-      assert.deepEqual([status, body.success, body.chat, body.support, lines], [200, true, { messages: 0, failed: [] }, { failed: [] }, []], code);
+      assert.deepEqual([status, body.success, body.chat, body.support, body.images, lines], [200, true, { messages: 0, failed: [] }, { failed: [] }, { deleted: 0, left: 0, copied: 0, failed: [] }, []], code);
     }
   });
   test('after them: every step runs', async () => {
     db.missing = null;
     const { body, touched } = await daily();
     assert.equal(body.success, true);
-    for (const name of ['player_reports', 'chat_word_warnings', 'chat_deleted_texts', 'chat_purge_old', 'support_tickets', 'support_ratings', 'support_requeue']) assert.ok(touched.includes(name), name);
+    for (const name of ['player_reports', 'chat_word_warnings', 'chat_deleted_texts', 'chat_purge_old', 'support_tickets', 'support_ratings', 'support_requeue', 'chat_images_take', 'chat_image_usage']) assert.ok(touched.includes(name), name);
   });
   test('any other failure is still told', async () => {
     db.missing = '57014';

@@ -4,6 +4,8 @@
  *
  * 1) Reads .env.test.local (never committed) and refuses to start if anything points to
  *    production (scripts/dev-test/check-env.mjs). Values are never printed.
+ *    .env.images.test.local, when it is there, adds the trial bucket of the chat's images, and is
+ *    checked too (scripts/dev-test/check-images-env.mjs). Without it the images do not work.
  * 2) Starts Vite on http://localhost:3002. vite.config.ts serves /api/* from the api/ handlers
  *    (no Vercel account needed). With MATIN_DEV_TEST=1 it loads no .env / .env.local file, so the
  *    only Supabase values are the checked ones from .env.test.local.
@@ -17,6 +19,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { checkTestEnv } from './dev-test/check-env.mjs';
+import { IMAGES_ENV_FILE, checkImagesEnv } from './dev-test/check-images-env.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ENV_FILE = join(ROOT, '.env.test.local');
@@ -46,6 +49,12 @@ for (const f of ['.env', '.env.local']) {
 
 const result = checkTestEnv(vars, { productionValues });
 if (!result.ok) fail(result.errors);
+const imagesFile = join(ROOT, IMAGES_ENV_FILE);
+const imagesVars = existsSync(imagesFile) ? dotenv.parse(readFileSync(imagesFile)) : null;
+if (imagesVars) {
+  const images = checkImagesEnv(imagesVars, { productionValues });
+  if (!images.ok) fail(images.errors);
+}
 for (const w of result.warnings) console.warn(`⚠️  ${w}`);
 
 const url = String(vars.SUPABASE_URL).trim().replace(/\/+$/, '');
@@ -64,15 +73,16 @@ try {
 
 console.log(`✅ ملف البيئة سليم: المشروع matin-test (${result.ref}).`);
 if (vars.CHAT_ENCRYPTION_KEY) console.log('✅ مفتاح تشفير المحادثات موجود وصيغته سليمة.');
+console.log(imagesVars ? 'حاوية تجربة الصور: موجودة وسليمة.' : `صور الشات لا تعمل محلياً: الملف ${IMAGES_ENV_FILE} غير موجود. بقية التطبيق يعمل.`);
 if (checkOnly) process.exit(0);
 
 // A clean environment: nothing Supabase / Firebase / Vercel / secrets from the shell.
 const env = {};
 for (const [k, val] of Object.entries(process.env)) {
-  if (/^(VITE_|NEXT_PUBLIC_|SUPABASE|FIREBASE|VERCEL|DATABASE_URL|DIRECT_URL|JWT_SECRET|CRON_SECRET|REQUIRE_PLAYER_TOKEN|CHAT_ENCRYPTION_KEY|MATIN_)/.test(k)) continue;
+  if (/^(VITE_|NEXT_PUBLIC_|SUPABASE|FIREBASE|VERCEL|DATABASE_URL|DIRECT_URL|JWT_SECRET|CRON_SECRET|REQUIRE_PLAYER_TOKEN|CHAT_ENCRYPTION_KEY|B2_|MATIN_)/.test(k)) continue;
   env[k] = val;
 }
-for (const [k, val] of Object.entries(vars)) {
+for (const [k, val] of Object.entries({ ...vars, ...imagesVars })) {
   if (String(val).trim() !== '') env[k] = String(val).trim();
 }
 env.MATIN_DEV_TEST = '1';

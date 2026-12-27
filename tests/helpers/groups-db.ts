@@ -104,6 +104,8 @@ class Query {
   order(c: string, o?: any) { this.sort = [c, o?.ascending === false ? -1 : 1]; return this; }
   limit(n: number) { this.max = n; return this; }
   private run(): { data: any; error: any } {
+    // Until a test has it (SQL 55): the age of nobody is asked
+    if (this.table === 'chat_age_confirmations' && !this.db.tables[this.table]) return { data: null, error: { code: 'PGRST205' } };
     if ((this.db.missing && TABLES.includes(this.table)) || (this.db.missing44 && TABLES_44.includes(this.table)) || (this.db.missing46 && TABLES_46.includes(this.table)) || (this.db.missing47 && TABLES_47.includes(this.table)) || (this.db.missing49 && TABLES_49.includes(this.table))) return { data: null, error: { code: 'PGRST205' } };
     if (this.db.missing50 && this.table === 'group_player_settings' && (/\bnotify\b/.test(this.columns) || (this.payload && 'notify' in this.payload))) return { data: null, error: { code: '42703' } };
     const rows = this.db.rows(this.table);
@@ -181,7 +183,26 @@ export class FakeGroupsDb implements GroupsDb {
   private member(g: number, p: number, active = true) { return this.rows('group_members').find((m) => m.group_id === g && m.player_id === p && (!active || m.status === 'active')); }
   private active(g: number) { return this.rows('group_members').filter((m) => m.group_id === g && m.status === 'active'); }
   private blocked(a: number, b: number) { return this.rows('player_blocks').some((x) => (x.blocker_id === a && x.blocked_id === b) || (x.blocker_id === b && x.blocked_id === a)); }
-  private ok(p: number) { return this.rows('players').some((x) => x.id === p && !x.isBlocked && !x.scheduledDeleteAt); }
+  /** SQL 55: undefined until a test has it. SQL 56: who is closed is not added, and leaves every group at that moment. */
+  private closed(p: number) { return (this.tables.chat_age_confirmations ?? []).some((r) => r.player_id === p && r.withdrawn_at); }
+  private closeAge(player_id: number, withdrawn_by: number | null) {
+    this.tables.chat_age_confirmations = this.rows('chat_age_confirmations').filter((r) => r.player_id !== player_id).concat({ player_id, confirmed_at: null, withdrawn_at: at(), withdrawn_by });
+    for (const m of this.rows('group_members').filter((x) => x.player_id === player_id && x.status === 'active' && this.alive(x.group_id))) this.group_end_membership({ p_group: m.group_id, p_actor: player_id, p_target: player_id, p_how: 'left' });
+    this.cancel((i) => i.player_id === player_id || i.inviter_id === player_id);
+    this.rows('group_join_requests').filter((r) => r.player_id === player_id && r.status === 'pending').forEach((r) => Object.assign(r, { status: 'canceled', answered_at: at() }));
+  }
+  chat_age_deny({ p_player }: any) {
+    const row = this.rows('chat_age_confirmations').find((r) => r.player_id === p_player);
+    if (row) return !row.withdrawn_at ? 'confirmed' : row.withdrawn_by === null ? 'denied' : 'withdrawn';
+    this.closeAge(p_player, null);
+    return 'denied';
+  }
+  chat_age_withdraw({ p_player, p_admin, p_withdrawn }: any) {
+    if (p_withdrawn) { this.closeAge(p_player, p_admin); return 'changed'; }
+    this.tables.chat_age_confirmations = this.rows('chat_age_confirmations').filter((r) => r.player_id !== p_player);
+    return 'changed';
+  }
+  private ok(p: number) { return !this.closed(p) && this.rows('players').some((x) => x.id === p && !x.isBlocked && !x.scheduledDeleteAt); }
   private count(p: number, owned: boolean) { return this.rows('group_members').filter((m) => m.player_id === p && m.status === 'active' && this.alive(m.group_id) && (!owned || m.role === 'leader')).length; }
   private log(group_id: number, kind: string, actor_id: number | null, target_id: number | null = null) { this.add('group_events', { group_id, kind, actor_id, target_id }); }
   private note(group: number, event: string, actor_id: number | null, target_id: number | null) {

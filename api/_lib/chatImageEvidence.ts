@@ -1,0 +1,88 @@
+/**
+ * The image of a reported message, and who is stopped from sending images (docs/chat-images-design.md, stage 6; SQL 52 and 53).
+ * For the messages of a group: groupImages.ts.
+ * Without anything of chat.ts, which uses this file.
+ *
+ * The report is saved first. Then the file is copied inside B2, still encrypted, to evidence/: the original can then be
+ * deleted with its message. A copy that failed is tried again in the night (chatImageCleanup.ts) and when an admin opens it.
+ * Which image it is comes from inside the encrypted text of the message, never from the app, and is checked like an opening.
+ */
+import { supabaseAdmin } from './supabaseAdmin.js';
+import { openChat } from './chatCrypto.js';
+import { readContent } from './chatContent.js';
+import { isNotThereYet } from './chatSwitches.js';
+import { B2Error, EVIDENCE_PREFIX, LIVE_PREFIX, copyFile, deleteFile } from './b2Storage.js';
+import { must } from './support.js';
+
+/** So many different players, each with an open report "a child in danger", from the chat or a group: the images of the player stop until the review. */
+export const CHILD_REPORTS_TO_STOP = 2;
+const CHILD = 'child_danger';
+
+/** The row of the image this message points to, or null. message: one this player can see. other: the player at the other side. */
+export async function imageOfMessage(me: number, other: number, message: any): Promise<any | null> {
+  const sender = Number(message.sender_id);
+  const opened = openChat(message.body, sender);
+  const id = opened === null ? undefined : readContent(opened)?.image?.id;
+  if (!id) return null;
+  const row = await must<any>(supabaseAdmin.from('chat_images').select('*').eq('id', id).maybeSingle());
+  const to = sender === me ? other : me;
+  return row && row.kind === 'live' && Number(row.sender_id) === sender && row.client_id === message.client_id && Number(row.friend_id) === to
+    && row.group_id == null && row.version_id && !row.dropped ? row : null;
+}
+
+/** Copies the file and records it. A copy that is not recorded is deleted: nothing would ever delete it. */
+export async function copyEvidence(db: any, evidenceId: string, sourceId: string, version: string): Promise<void> {
+  const name = EVIDENCE_PREFIX + evidenceId;
+  const copy = await copyFile(LIVE_PREFIX + sourceId, version, name);
+  const { data, error } = await db.rpc('chat_image_kept', { p_evidence: evidenceId, p_version: copy });
+  if (!error && data === true) return;
+  await deleteFile(name, copy);
+  throw new Error(String(error?.code || 'not kept'));
+}
+
+/** kept: the copy is there. gone: no file is left to copy. Throws when it did not work this time. */
+export async function keepEvidence(reportId: string, imageId: string, kind: 'chat' | 'group' = 'chat'): Promise<'kept' | 'gone'> {
+  const held = await must<any>(supabaseAdmin.rpc('chat_image_keep', { p_image: imageId, p_report_kind: kind, p_report: reportId }));
+  if (held?.status === 'done') return 'kept';
+  if (held?.status === 'gone') return 'gone';
+  if (held?.status !== 'ok') throw new Error('chat_image_keep');
+  await copyEvidence(supabaseAdmin, held.id, imageId, held.version);
+  return 'kept';
+}
+
+/** After the report was saved. Never throws: the report is there without its image too. */
+export async function keepReportedImage(me: number, reportId: string, message: any): Promise<void> {
+  try {
+    const row = await imageOfMessage(me, Number(message.sender_id), message);
+    if (row) await keepEvidence(reportId, row.id);
+  } catch (e: any) {
+    console.error(`[chatImages] the image of a report waits for its copy (${e instanceof B2Error ? e.message : String(e?.message).slice(0, 16)})`);
+  }
+}
+
+/** A table that is not there yet (SQL 53) has nobody. */
+const unlessMissing = async (query: PromiseLike<{ data: any; error: any }>): Promise<any[]> => {
+  const { data, error } = await query;
+  if (error && !isNotThereYet(error.code)) throw new Error(String(error.code || 'db'));
+  return data || [];
+};
+
+/** admin: until an admin lifts it. auto: by the open reports, until they are reviewed. The player is not told which. */
+export type ImageStop = 'admin' | 'auto';
+export async function imageStops(players: number[]): Promise<Map<number, ImageStop>> {
+  const stops = new Map<number, ImageStop>();
+  if (players.length === 0) return stops;
+  const openIn = (table: string) => unlessMissing(supabaseAdmin.from(table).select('reporter_id, reported_id').eq('reason', CHILD).eq('status', 'new').in('reported_id', players));
+  const [inChat, inGroups, stopped] = await Promise.all([
+    openIn('player_reports'), openIn('group_reports'),
+    unlessMissing(supabaseAdmin.from('chat_image_stops').select('player_id').in('player_id', players)),
+  ]);
+  // One player who reported in both places is one
+  const open = [...inChat, ...inGroups];
+  for (const id of players) {
+    const by = new Set(open.filter((r) => Number(r.reported_id) === id && r.reporter_id != null).map((r) => Number(r.reporter_id)));
+    if (by.size >= CHILD_REPORTS_TO_STOP) stops.set(id, 'auto');
+  }
+  for (const r of stopped) stops.set(Number(r.player_id), 'admin');
+  return stops;
+}

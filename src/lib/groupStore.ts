@@ -19,10 +19,12 @@ import { readGroupRoute, type GroupPlace } from '../../api/_lib/groupNotificatio
 import { onAppRoute } from './appRoute';
 import { serverNow } from './serverClock';
 import {
-  CHAT_BODY_MAX, CHAT_TEXT, LIST_POLL_MS, THREAD_POLL_MS, browser, chatErrorText, chatStore, keptMessages, mergeNewestPage, newClientId, withoutOnTheWay, noneForwarded, readForwarded,
+  CHAT_BODY_MAX, CHAT_TEXT, LIST_POLL_MS, THREAD_POLL_MS, browser, chatErrorText, chatOpen, chatStore, keptMessages, mergeNewestPage, newClientId, withoutOnTheWay, noneForwarded, readForwarded,
   type ChatDeps, type ChatPlayer, type ChatQuote, type ChatState, type ForwardTarget, type Forwarded, type MuteFor, type OutgoingMessage,
 } from './chatStore';
-import { CHAT_FORWARD_MAX, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef, type PollText } from '../../api/_lib/chatContent';
+import { IMAGE_TEXT, jpegUrl, type ImageSize, type ReadyImage } from './chatImage';
+import { IMAGE_TIMEOUT_MS, createImageShelf, type ImageAnswer } from './chatImageShelf';
+import { CHAT_FORWARD_MAX, IMAGE_LABEL, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef, type PollText } from '../../api/_lib/chatContent';
 import { setAddress } from './backLayers';
 
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -42,6 +44,10 @@ export interface GroupMessage {
   senderId?: number; mine?: boolean; body?: string; deleted?: boolean; ayah?: AyahRef; page?: number; forwarded?: boolean;
   /** A challenge card (roomCards.ts). */
   card?: string;
+  /** An image: its size only. src: sent from here a moment ago. */
+  image?: ImageSize & { src?: string };
+  /** There was an image, and the administration deleted it. `body` says so. */
+  imageRemoved?: true;
   /** The words of a poll. How it stands is in GroupThreadState.polls. */
   poll?: PollText;
   /** For the leader and the admins: one of a player they blocked, without its text. */
@@ -62,7 +68,9 @@ export interface GroupSummary extends GroupShape {
 }
 /** mutedUntil: for the leader and the admins only. */
 export interface GroupMember { player: ChatPlayer; role: GroupRole; joinedAt: string; mutedUntil?: string }
-export interface GroupSettings { write: 'all' | 'admins'; add: 'admins' | 'all'; slow: 0 | 10 | 30 | 60; join: 'direct' | 'approve'; edit: 'admins' | 'leader'; link: 'admins' | 'leader' }
+export interface GroupSettings { write: 'all' | 'admins'; add: 'admins' | 'all'; slow: 0 | 10 | 30 | 60; join: 'direct' | 'approve'; edit: 'admins' | 'leader'; link: 'admins' | 'leader';
+  /** Who sends images. Not there while the images are hidden. */
+  images?: 'none' | 'admins' | 'all' }
 export interface GroupInfo extends GroupShape {
   groupId: number; description: string; createdAt: string; role: GroupRole; canWrite: boolean; canAdd: boolean; suspended?: boolean;
   writeMutedUntil?: string; maxMembers: number; members: GroupMember[];
@@ -71,6 +79,8 @@ export interface GroupInfo extends GroupShape {
   canLink?: boolean; requests?: number;
   /** The leader and the admins, from a server that has polls. */
   canPoll?: boolean;
+  /** This player may send images here now. */
+  canImage?: boolean;
   /** For the leader and the admins. */
   settings?: GroupSettings;
 }
@@ -83,7 +93,7 @@ export interface GroupInvite { inviteId: number; createdAt: string; inviter: Cha
 export type ReportAbout = { kind: 'message'; seq: number } | { kind: 'member'; playerId: number } | { kind: 'group' };
 /** A group the player left, was removed from, or that was deleted, less than 72 hours ago: it can be reported until then. */
 export interface PastGroup extends GroupShape { groupId: number; how: 'left' | 'removed' | 'deleted'; until: string }
-export interface PastGroupPage extends PastGroup { messages: { seq: number; senderId: number; createdAt: string; body: string; deleted?: boolean }[]; players: Record<number, ChatPlayer> }
+export interface PastGroupPage extends PastGroup { messages: { seq: number; senderId: number; createdAt: string; body: string; deleted?: boolean; image?: boolean }[]; players: Record<number, ChatPlayer> }
 /**
  * How a poll stands: numbers only, and my own choices (from 1). quiz: a question with a right answer. While it is open its
  * counts and its answer come only to who has answered it, and to who wrote it.
@@ -155,7 +165,7 @@ export const groupChannels = (s: GroupsState): string[] => {
 
 export interface GroupDeps extends ChatDeps { random: () => number; /** What lives as long as the tab. */ tab?: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null }
 /** The part of chatStore.ts that this store follows. */
-export type ChatSide = Pick<typeof chatStore, 'getState' | 'subscribe' | 'ride' | 'poll' | 'closeThread' | 'openList' | 'openPanel' | 'openScreen'>;
+export type ChatSide = Pick<typeof chatStore, 'getState' | 'subscribe' | 'ride' | 'poll' | 'closeThread' | 'openList' | 'openPanel' | 'openScreen' | 'heardCode' | 'askAge'>;
 
 /** The message with my reaction changed to n. 0: none. */
 export function withReaction(m: GroupMessage, n: number): GroupMessage {
@@ -195,6 +205,16 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   const reported = new Map<number, number>();
   /** groupId -> texts of blocked players that this leader or admin asked to see. */
   const revealed = new Map<number, Map<number, GroupMessage>>();
+  /** clientId -> the image waiting to be sent. */
+  const pictures = new Map<string, ReadyImage>();
+  /** The images that were shown or sent, by "group:message". */
+  const shelf = createImageShelf({ fetch: (url, init) => deps.fetch(url, init), errorText: chatErrorText, heard: (code) => heardOfImages(code) });
+  /** Turned off since: the list of the chats says so to both. */
+  const heardOfImages = (code: unknown) => {
+    if (code === 'CHAT_IMAGES_HIDDEN') void chat.poll();
+    // The age is asked for the chat and the groups together
+    if (code === 'AGE_REQUIRED' || code === 'AGE_DENIED' || code === 'AGE_WITHDRAWN') chat.heardCode(code);
+  };
   /** groupId -> a signal that waits for its turn, and when the group was last asked for. */
   const signals = new Map<number, ReturnType<typeof setTimeout>>();
   const askedAt = new Map<number, number>();
@@ -229,7 +249,13 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     const outbox = { ...state.outbox, [id]: items };
     if (items.length === 0) delete outbox[id];
     set({ outbox });
-    keep(outboxKey(), Object.keys(outbox).length ? JSON.stringify(outbox) : '');
+    if (pictures.size) {
+      const waiting = new Set(Object.values(outbox).flat().map((m) => m.clientId));
+      for (const key of [...pictures.keys()]) if (!waiting.has(key)) pictures.delete(key);
+    }
+    // An image is not kept when the app closes: it is chosen again
+    const texts = Object.entries(outbox).map(([key, list]) => [key, list.filter((m) => !m.image)] as const).filter(([, list]) => list.length);
+    keep(outboxKey(), texts.length ? JSON.stringify(Object.fromEntries(texts)) : '');
   };
   const patchOutgoing = (id: number, clientId: string, patch: Partial<OutgoingMessage>) =>
     setOutbox(id, (state.outbox[id] ?? []).map((m) => (m.clientId === clientId ? { ...m, ...patch } : m)));
@@ -282,6 +308,8 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     if (!place) return;
     wanted = place;
     if (state.on) void openWanted();
+    // After the answer the list comes, and opens it
+    else if (playerId) chat.askAge();
   }
   /** A group the player is not in any more, or that was deleted: the list. */
   async function openWanted(): Promise<void> {
@@ -298,6 +326,8 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     if (group && chat.getState().isOpen) open(group.groupId);
   }
   const rider = {
+    waiting: () => { try { return wanted !== null || Boolean(readGroupLink(deps.tab?.()?.getItem(GROUP_LINK_KEY) ?? '')); } catch { return wanted !== null; } },
+    forget: () => { wanted = null; takeLink(); },
     ask: (): Record<string, string> => { riding = epoch; return state.on ? { groups: '1' } : {}; },
     heard: (body: any) => {
       if (!playerId || !chat.getState().visible) return;
@@ -316,17 +346,18 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     },
   };
 
-  async function ask(action: string, input: Record<string, any> = {}, method: 'GET' | 'POST' = 'POST', keepalive = false): Promise<Answer> {
+  async function ask(action: string, input: Record<string, any> = {}, method: 'GET' | 'POST' = 'POST', keepalive = false, timeout = REQUEST_TIMEOUT_MS): Promise<Answer> {
     if (!state.on) return { ok: false, status: 0, error: CHAT_TEXT.failed, body: null };
     const asker = playerId;
     const stop = new AbortController();
-    const limit = setTimeout(() => stop.abort(), REQUEST_TIMEOUT_MS);
+    const limit = setTimeout(() => stop.abort(), timeout);
     try {
       const res = method === 'GET'
         ? await deps.fetch(`/api/friends?${new URLSearchParams({ action, ...input })}`, { signal: stop.signal })
         : await deps.fetch('/api/friends', { method, keepalive, signal: stop.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...input }) });
       const body = await res.json().catch(() => null);
       if (body?.code === 'GROUPS_HIDDEN' && asker === playerId) turnOff();
+      if (asker === playerId) heardOfImages(body?.code);
       if (body?.code === 'GROUP_LINKS_OFF' && asker === playerId && state.links) set({ links: false });
       const ok = res.ok && body !== null;
       return { ok, status: res.status, code: body?.code, error: ok ? '' : chatErrorText(res.status, body), body };
@@ -532,10 +563,12 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       for (;;) {
         const next = state.outbox[id]?.find((m) => m.state === 'sending');
         if (!next) return;
-        const answer = await ask('group-send', { groupId: id, clientId: next.clientId, ...(next.ayah ? { ayah: next.ayah } : next.page ? { page: next.page } : { body: next.body }), ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
+        const picture = next.image ? pictures.get(next.clientId) : undefined;
+        const answer = next.image ? await sendPicture(id, next, picture) : await ask('group-send', { groupId: id, clientId: next.clientId, ...(next.ayah ? { ayah: next.ayah } : next.page ? { page: next.page } : { body: next.body }), ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
         if (asker !== playerId || !state.on) return;
         if (!answer.ok) {
-          if (answer.status === 404) { lose(id); return; }
+          // An image that was refused is not the group that is gone
+          if (answer.status === 404 && answer.code !== 'IMAGE_NOT_FOUND') { lose(id); return; }
           const waits = answer.status === 0 && !deps.isOnline();
           patchOutgoing(id, next.clientId, waits ? { state: 'waiting', error: undefined } : { state: 'failed', error: answer.error });
           // Muted, suspended, or for the admins only since the group was opened: the bar says so
@@ -543,7 +576,10 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
           continue;
         }
         epoch += 1;
-        putSent(id, answer.body.message, answer.body.warning);
+        const { message } = answer.body;
+        if (picture) shelf.putSent(`${id}:${message?.seq}`, picture);
+        // It does not leave the screen for a moment while the message takes its number
+        putSent(id, next.image && message?.image ? { ...message, image: next.image } : message, answer.body.warning);
         setOutbox(id, (state.outbox[id] ?? []).filter((m) => m.clientId !== next.clientId));
         putInList(id);
       }
@@ -556,6 +592,9 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     pumping.set(id, work);
     return work;
   }
+  const sendPicture = (id: number, { clientId, replyTo }: OutgoingMessage, picture?: ReadyImage): Promise<Answer> => (picture
+    ? ask('chat-image-send', { groupId: id, clientId, image: picture.image, thumb: picture.thumb, ...(replyTo ? { replyTo: replyTo.seq } : {}) }, 'POST', false, IMAGE_TIMEOUT_MS)
+    : Promise.resolve({ ok: false, status: 400, error: IMAGE_TEXT.chooseAgain, body: null }));
   function send(id: number, text: string, replyTo?: ChatQuote): Promise<void> {
     const body = text.trim();
     if (!body || [...body].length > CHAT_BODY_MAX) return Promise.resolve();
@@ -571,9 +610,21 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     const page = readPageRef(value);
     return page ? enqueue(id, { body: pageLabel(page), page }, replyTo) : Promise.resolve();
   }
-  function enqueue(id: number, content: Pick<OutgoingMessage, 'body' | 'ayah' | 'page'>, replyTo?: ChatQuote): Promise<void> {
+  /** Shown at once, from this device. */
+  function sendImage(id: number, picture: ReadyImage, replyTo?: ChatQuote): Promise<void> {
+    if (!chat.getState().images) return Promise.resolve();
+    const clientId = newClientId();
+    pictures.set(clientId, picture);
+    return enqueue(id, { body: IMAGE_LABEL, image: { width: picture.width, height: picture.height, src: jpegUrl(picture.thumb) } }, replyTo, clientId);
+  }
+  /** The bytes of an image, by its message. One of a player I blocked: only after I asked to see the message. */
+  function openImage(id: number, seq: number, part: 'thumb' | 'full'): Promise<ImageAnswer> {
+    if (!state.on || !chat.getState().images) return Promise.resolve({ error: IMAGE_TEXT.notShown });
+    return shelf.open(`${id}:${seq}`, { groupId: String(id), seq: String(seq), ...(revealed.get(id)?.has(seq) ? { reveal: '1' } : {}) }, part);
+  }
+  function enqueue(id: number, content: Pick<OutgoingMessage, 'body' | 'ayah' | 'page' | 'image'>, replyTo?: ChatQuote, clientId = newClientId()): Promise<void> {
     setOutbox(id, [...(state.outbox[id] ?? []), {
-      clientId: newClientId(), ...content, createdAt: new Date().toISOString(), state: deps.isOnline() ? 'sending' : 'waiting', ...(replyTo ? { replyTo } : {}),
+      clientId, ...content, createdAt: new Date().toISOString(), state: deps.isOnline() ? 'sending' : 'waiting', ...(replyTo ? { replyTo } : {}),
     }]);
     return pump(id);
   }
@@ -906,7 +957,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   }
   /** Goes with the chat: hidden with it, and closed when a private conversation opens or the window closes. */
   function follow(c: ChatState) {
-    if (state.on && !c.visible) { turnOff(); return; }
+    if (state.on && !chatOpen(c)) { turnOff(); return; }
     if (state.openId && (!c.isOpen || c.openFriendId)) close();
   }
   chat.ride(rider);
@@ -917,14 +968,14 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     const next = id === null || id === undefined || id === '' ? null : String(id);
     if (next === playerId) return;
     playerId = next;
-    refreshing.clear(); pumping.clear(); olderWork.clear(); reading.clear();
+    refreshing.clear(); pumping.clear(); olderWork.clear(); reading.clear(); pictures.clear(); shelf.clear();
     turnOff();
   }
 
   return {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    start, poll, changed, setLive, setOnline, refreshList, refreshInfo, open, close, send, sendAyah, sendPage, retry, discard, loadOlder, loadUntil, markRead, reveal,
+    start, poll, changed, setLive, setOnline, refreshList, refreshInfo, open, close, send, sendAyah, sendPage, sendImage, openImage, retry, discard, loadOlder, loadUntil, markRead, reveal,
     vote, closePoll, createPoll, react, pin, deleteForMe, deleteForAll, forward,
     create, setPrefs, leave, transfer, invite, loadInvites, answerInvite, setWhoCanAdd, setNotify, closeWarning, getDraft, setDraft,
     update, saveSettings, setRole, muteMember, remove, unban, destroy, loadLink, newLink, stopLink, loadRequests, answerRequest, loadBanned,

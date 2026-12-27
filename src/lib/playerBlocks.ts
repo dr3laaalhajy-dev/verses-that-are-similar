@@ -41,13 +41,19 @@ export interface MyReportItem {
   unread?: boolean;
 }
 
-export type ReportReason = 'offensive_name' | 'offensive_behavior' | 'cheating' | 'other';
+export type ReportReason = 'offensive_name' | 'offensive_behavior' | 'cheating' | 'other' | 'indecent_image' | 'child_danger';
 
 export const REPORT_REASON_OPTIONS: ReadonlyArray<{ value: ReportReason; label: string }> = [
   { value: 'offensive_name', label: 'اسم مسيء' },
   { value: 'offensive_behavior', label: 'سلوك مسيء' },
   { value: 'cheating', label: 'غش' },
   { value: 'other', label: 'أخرى' },
+];
+
+/** Only about an image of the chat. */
+export const IMAGE_REASON_OPTIONS: ReadonlyArray<{ value: ReportReason; label: string }> = [
+  { value: 'indecent_image', label: 'صورة غير لائقة' },
+  { value: 'child_danger', label: 'خطر على طفل' },
 ];
 
 export const REPORT_NOTE_MAX = 200;

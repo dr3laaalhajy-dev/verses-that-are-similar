@@ -50,6 +50,8 @@ class Query {
   order() { return this; }
   limit(n: number) { this.max = n; return this; }
   private run(): any {
+    // Until a test has it (SQL 55): the age of nobody is asked
+    if (this.table === 'chat_age_confirmations' && !tables[this.table]) return { data: null, error: { code: 'PGRST205' } };
     if (failing[this.table]) return { data: null, error: { code: failing[this.table] } };
     const all = rows(this.table);
     if (this.op === 'insert') {

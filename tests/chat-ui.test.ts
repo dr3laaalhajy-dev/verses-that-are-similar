@@ -827,7 +827,7 @@ describe('verses and forwarding', () => {
 
   test('in the menu of a message the server has and that is not deleted; an invitation is not forwarded', () => {
     const screen = read('src/components/chat/ChatThread.tsx');
-    assert.match(screen, /item\.seq !== null && !item\.deleted && !readChallenge\(item\.body\)\) list\.push\(\{ label: 'إعادة توجيه'/);
+    assert.match(screen, /item\.seq !== null && !item\.deleted && !item\.image && !item\.imageRemoved && !readChallenge\(item\.body\)\) list\.push\(\{ label: 'إعادة توجيه'/);
     assert.doesNotMatch(read('src/lib/chatAyah.ts') + read('src/components/chat/AyahCard.tsx'), /MushafPage/);
   });
 });
@@ -909,8 +909,8 @@ describe('what is shown', () => {
   });
 
   test('every way in is behind the switch', () => {
-    assert.match(read('src/components/friends/FriendsModal.tsx'), /chat\.visible && \([\s\S]{0,120}onClick=\{chatStore\.openList\}/);
-    assert.match(read('src/components/friends/FriendsModal.tsx'), /chat\.visible && \([\s\S]{0,140}chatStore\.openThread\(friend\)/);
+    assert.match(read('src/components/friends/FriendsModal.tsx'), /chatOffered\(chat\) && \([\s\S]{0,120}onClick=\{chatStore\.openList\}/);
+    assert.match(read('src/components/friends/FriendsModal.tsx'), /chatOffered\(chat\) && \([\s\S]{0,140}chatStore\.openThread\(friend\)/);
     assert.match(read('src/components/chat/ChatWindow.tsx'), /const isOpen = state\.visible && state\.isOpen;/);
   });
 

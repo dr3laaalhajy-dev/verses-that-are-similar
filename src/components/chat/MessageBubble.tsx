@@ -1,12 +1,14 @@
 import React, { memo } from 'react';
-import { AlertCircle, Ban, Check, CheckCheck, Clock, Forward, MoreVertical, Reply, RotateCw, Swords, Users } from 'lucide-react';
+import { AlertCircle, Ban, Check, CheckCheck, Clock, Forward, MoreVertical, ImageOff, Reply, RotateCw, Swords, Users } from 'lucide-react';
 import type { MessageStatus } from '../../lib/chatStore';
 import { readChallenge } from '../../lib/chatChallenge';
 import { groupLinkIn, type PollResult } from '../../lib/groupStore';
 import { readAyahRef, readPageRef, type AyahRef } from '../../lib/chatAyah';
 import type { PollText } from '../../../api/_lib/chatContent';
 import type { ChatTheme } from '../../lib/chatStore';
+import type { ImageSize } from '../../lib/chatImage';
 import { AyahCard } from './AyahCard';
+import { ChatImage, type LoadImage } from './ChatImage';
 import { PageCard } from './PageCard';
 import { PollCard } from './PollCard';
 import { RoomCard } from './RoomCard';
@@ -71,6 +73,13 @@ export interface MessageBubbleProps {
   page?: number;
   onPage?: (page: number) => void;
   forwarded?: boolean;
+  /** An image. imageSrc: one sent from this device just now, or still on its way. */
+  image?: ImageSize;
+  imageSrc?: string;
+  /** Deleted by the administration: `body` says so, quietly. */
+  imageRemoved?: boolean;
+  loadImage?: LoadImage;
+  onImage?: (id: string) => void;
   /** A challenge card: its number, who sent it and when. */
   card?: string;
   cardHost?: string;
@@ -92,11 +101,14 @@ export interface MessageBubbleProps {
   onSender?: (id: string) => void;
 }
 
-export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, reactions, deletedByAdmin, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, onGroup, ayah, onAyah, page, onPage, forwarded, card, cardHost = '', sentAt = '', onCard, inRoom, poll, pollResult, onVote, onClosePoll, theme = 'mint', onReply, sender, onSender }) => {
+export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, reactions, deletedByAdmin, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, onGroup, ayah, onAyah, page, onPage, forwarded, image, imageSrc, imageRemoved, loadImage, onImage, card, cardHost = '', sentAt = '', onCard, inRoom, poll, pollResult, onVote, onClosePoll, theme = 'mint', onReply, sender, onSender }) => {
   const verse = deleted ? null : readAyahRef(ayah);
   const leaf = deleted ? null : readPageRef(page);
   const roomCard = deleted ? undefined : card;
   const ballot = deleted ? undefined : poll;
+  const picture = deleted ? undefined : image;
+  /** null: not on the server yet. */
+  const seq = /^\d+$/.test(id) ? Number(id) : null;
   /** A verse, a page, a challenge card and a poll have light colours of their own. */
   const light = Boolean(verse || leaf || roomCard || ballot);
   /** White on the dark colour of the theme: mine, but for those. */
@@ -143,7 +155,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
       <div className={`[transform:translateX(var(--pull,0px))] transition-transform duration-200 group-data-[pulling]:transition-none flex items-center gap-1 ${verse ? 'w-[420px] max-w-[92%] sm:max-w-[80%]' : roomCard || leaf ? 'w-[290px] max-w-[92%]' : ballot ? 'w-[330px] max-w-[92%]' : 'max-w-[84%] sm:max-w-[74%]'} ${mine ? 'flex-row-reverse' : ''}`}>
         <div
           {...(choosing ? {} : press)}
-          className={`min-w-0 ${light ? 'flex-1' : ''} px-3 py-2 rounded-[16px] shadow-xs transition-shadow duration-500 ${found ? 'ring-3 ring-regalGold-400' : ''} ${
+          className={`min-w-0 ${light ? 'flex-1' : ''} ${picture ? 'p-1.5' : 'px-3 py-2'} rounded-[16px] shadow-xs transition-shadow duration-500 ${found ? 'ring-3 ring-regalGold-400' : ''} ${
             light
               ? `border-[0.5px] ${ballot ? 'bg-white dark:bg-obsidian-900 border-[#e5e2da] dark:border-regalGold-500/20' : verseTone(theme, mine)} ${joined ? '' : mine ? 'rounded-tl-[5px]' : 'rounded-tr-[5px]'} ${status === 'failed' ? 'opacity-85' : ''}`
               : mine
@@ -171,6 +183,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
           )}
           {deleted ? (
             <p className="flex items-center gap-1.5 text-[13px] italic opacity-75"><Ban className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>{deletedByAdmin ? 'حذف أحد المشرفين هذه الرسالة' : 'حُذفت هذه الرسالة'}</span></p>
+          ) : imageRemoved ? (
+            <p data-image-removed className="flex items-center gap-1.5 text-[13px] italic opacity-75"><ImageOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>{body}</span></p>
           ) : verse ? (
             <AyahCard ayah={verse} theme={theme} onOpen={choosing || !onAyah ? undefined : () => onAyah(verse)} />
           ) : leaf ? (
@@ -179,6 +193,11 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
             <RoomCard id={roomCard} host={cardHost} mine={mine} sentAt={sentAt} inRoom={inRoom} onJoin={choosing ? undefined : onCard} />
           ) : ballot ? (
             <PollCard id={id} poll={ballot} result={pollResult} onVote={choosing ? undefined : onVote} onClose={choosing ? undefined : onClosePoll} />
+          ) : picture ? (
+            <ChatImage
+              size={picture} seq={seq} local={imageSrc} sending={status === 'sending'} mine={mine} load={loadImage}
+              onOpen={choosing || seq === null || !onImage ? undefined : () => onImage(id)}
+            />
           ) : code ? (
             <div data-chat-challenge className="w-[210px] max-w-full py-1 flex flex-col items-center gap-2 text-center">
               <span className="w-11 h-11 rounded-full bg-regalGold-400 text-[#064e3b] flex items-center justify-center"><Swords className="w-6 h-6" aria-hidden="true" /></span>

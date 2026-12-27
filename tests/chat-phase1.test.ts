@@ -48,6 +48,8 @@ class Query {
   order(c: string, o?: any) { this.sort = [c, o?.ascending !== false]; return this; }
   limit(n: number) { this.max = n; return this; }
   private run(): { data: any; error: any } {
+    // Until a test has it (SQL 55): the age of nobody is asked
+    if (this.table === 'chat_age_confirmations' && !this.db.tables[this.table]) return { data: null, error: { code: 'PGRST205' } };
     if (this.db.failing.has(this.table)) return { data: null, error: { code: '42P01', message: 'relation does not exist' } };
     if (this.db.before38 && this.asked.includes('chat_blocked')) return { data: null, error: { code: '42703' } };
     const rows = this.db.rows(this.table);

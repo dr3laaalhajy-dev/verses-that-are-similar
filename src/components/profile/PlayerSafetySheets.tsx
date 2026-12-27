@@ -6,6 +6,7 @@ import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Ban, CheckCircle2, Flag, Loader2, X } from 'lucide-react';
 import {
+  IMAGE_REASON_OPTIONS,
   REPORT_NOTE_MAX,
   REPORT_REASON_OPTIONS,
   REPORT_SENT_MESSAGE,
@@ -139,17 +140,19 @@ export function ReportPlayerForm({ target, roomId, reasons = REPORT_REASON_OPTIO
 }
 
 /** One message of a conversation. The server copies the message itself. */
-export function ReportMessageSheet({ target, text, submit, onClose }: {
+export function ReportMessageSheet({ target, text, about = 'text', submit, onClose }: {
   target: SafetyTarget;
   text: string;
+  /** either: a deleted one, and the app no longer knows which it was. */
+  about?: 'text' | 'image' | 'either';
   submit: (reason: ReportReason, note: string) => Promise<SafetyResult>;
   onClose: () => void;
 }) {
   return (
-    <Sheet title="إبلاغ عن رسالة" icon={<Flag className="w-4 h-4 text-[#b91c1c]" />} onClose={onClose}>
+    <Sheet title={about === 'image' ? 'إبلاغ عن صورة' : 'إبلاغ عن رسالة'} icon={<Flag className="w-4 h-4 text-[#b91c1c]" />} onClose={onClose}>
       <blockquote dir="auto" className="mb-2 max-h-24 overflow-y-auto px-3 py-2 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-xs leading-relaxed text-[#1c1917] dark:text-regalGold-100 whitespace-pre-wrap break-words">{text}</blockquote>
-      <p className="mb-3 text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75">ترى الإدارة هذه الرسالة وحدها، ولا ترى بقية المحادثة. ولا يعرف صاحبها أنك أبلغت.</p>
-      <ReportPlayerForm target={target} reasons={MESSAGE_REASONS} submit={submit} onClose={onClose} />
+      <p className="mb-3 text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75">ترى الإدارة {about === 'image' ? 'هذه الصورة وحدها' : 'هذه الرسالة وحدها'}، ولا ترى بقية المحادثة. ولا يعرف صاحبها أنك أبلغت.</p>
+      <ReportPlayerForm target={target} reasons={MESSAGE_REPORT_REASONS[about]} submit={submit} onClose={onClose} />
     </Sheet>
   );
 }
@@ -157,6 +160,11 @@ export const MESSAGE_REASONS: ReadonlyArray<{ value: ReportReason; label: string
   { value: 'offensive_behavior', label: 'كلام مسيء' },
   { value: 'other', label: 'أخرى' },
 ];
+export const MESSAGE_REPORT_REASONS = {
+  text: MESSAGE_REASONS,
+  image: [...IMAGE_REASON_OPTIONS, MESSAGE_REASONS[1]],
+  either: [MESSAGE_REASONS[0], ...IMAGE_REASON_OPTIONS, MESSAGE_REASONS[1]],
+};
 
 export function ReportSheet({ target, onClose }: { target: SafetyTarget; onClose: () => void }) {
   return (

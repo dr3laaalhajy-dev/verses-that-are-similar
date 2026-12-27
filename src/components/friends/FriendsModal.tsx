@@ -9,7 +9,7 @@ import { withoutBlocked } from '../../lib/playerBlocks';
 import { shouldBroadcastPresence } from '../../lib/userPreferences';
 import { friendsRealtimeService } from '../../services/friendsRealtimeService';
 import { PlayerAvatar } from '../common/PlayerAvatar';
-import { chatStore, unreadTotal, useChat } from '../../lib/chatStore';
+import { chatOffered, chatStore, unreadTotal, useChat } from '../../lib/chatStore';
 import { countLabel } from '../chat/chatFormat';
 import { SearchResultAction } from './SearchResultAction';
 import { respondToRequest } from './useFriends';
@@ -311,7 +311,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                 )}
               </button>
 
-              {chat.visible && (
+              {chatOffered(chat) && (
                 <button
                   type="button"
                   onClick={chatStore.openList}
@@ -397,7 +397,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                               // The friends are read again each time the window opens: a request accepted since the search counts
                               isFriend={player.status === 'ACCEPTED' || friendsList.some((f) => f.id === player.id)}
                               isSent={player.status === 'PENDING_SENT'}
-                              chatVisible={chat.visible}
+                              chatVisible={chatOffered(chat)}
                               isBusy={sendingId === player.id}
                               onAdd={() => handleSendRequest(player)}
                               onChat={() => { chatStore.openThread(player); handleSearch(''); onClose(); }}
@@ -493,7 +493,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                                 {!canSeePresence ? 'التواجد مخفي' : isOnline ? 'دعوة للتحدي' : 'غير متصل'}
                               </button>
                             )}
-                            {chat.visible && (
+                            {chatOffered(chat) && (
                               <button
                                 type="button"
                                 onClick={() => chatStore.openThread(friend)}

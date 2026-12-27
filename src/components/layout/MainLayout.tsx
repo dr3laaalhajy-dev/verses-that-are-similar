@@ -19,7 +19,7 @@ import { PlayerAvatar } from '../common/PlayerAvatar';
 import { showRoomExitButtons } from '../../lib/roomExitButtons';
 import { WelcomeGate } from '../auth/WelcomeGate';
 import { ChatButton } from '../chat/ChatButton';
-import { useChat } from '../../lib/chatStore';
+import { chatOffered, useChat } from '../../lib/chatStore';
 
 export interface MainLayoutProps {
   children: React.ReactNode;
@@ -32,7 +32,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
   const [pendingFriendRequestsCount, setPendingFriendRequestsCount] = useState<number>(() => app.pendingFriendRequestsCount || 0);
 
   // With the chat shown, the friends and their requests are inside it, and its button carries both numbers
-  const isChatVisible = useChat().visible;
+  const chat = useChat();
+  // One button of the two, never both: the chat button also while it waits for the answer about the age (ChatButton.tsx)
+  const isChatVisible = chatOffered(chat);
 
   // Sync state when updated via AppContext (e.g. from FriendsModal accept/reject actions)
   useEffect(() => {
@@ -220,7 +222,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
 
               <ChatButton />
 
-              {/* Friends & Challenge Invites System Button (only while the chat is hidden) */}
+              {/* Friends & Challenge Invites System Button (while the chat is hidden, or not open to this player) */}
               {app.playerName && !isChatVisible && (
                 <button
                   type="button"

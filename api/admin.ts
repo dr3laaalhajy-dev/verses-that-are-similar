@@ -1,4 +1,8 @@
 import { readWordWarnings, reportedMessage } from './_lib/chatSafety.js';
+import { handleImageDelete, handleImagesStop, handleReportImage, reportsWithoutImage, stoppedPlayers } from './_lib/chatImageAdmin.js';
+import { ageStates } from './_lib/chatAge.js';
+import { ageLock, handleAgeWithdraw, withdrawnPlayers } from './_lib/chatAgeAdmin.js';
+import { imageStops } from './_lib/chatImageEvidence.js';
 import { compareAdminUsersList } from './_lib/ranking.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
@@ -1511,6 +1515,9 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
 // Player reports (SQL 13). Any admin adminAuth accepts (FOUNDER, CO_FOUNDER, ADMIN).
 //   GET              newest first (200 at most) and the number of 'new' reports
 //   GET &view=chat-warnings[&playerId]  the warnings of the chat's word filter: counts, or one player's
+//   GET &view=image&reportId, POST {op: 'images-stop'}  the image of a report, and stopping a player's images (chatImageAdmin.ts)
+//   POST {op: 'image-delete', reportId}  the original of a reported image, for both sides
+//   POST {op: 'age-withdraw', playerId | username, withdrawn}  a player who turns out to be younger than 13 (chatAgeAdmin.ts)
 //   POST {reportId, status: 'reviewed' | 'dismissed', replyTemplate?, replyText?}
 // Blocking the reported player is the users action (isBlocked), with its own rules.
 // ---------------------------------------------------------------------------
@@ -1531,6 +1538,12 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       console.error('[admin/reports] chat warnings failed');
       return res.status(500).json({ message: 'تعذر تحميل تنبيهات المحادثات' });
     }
+  }
+  const what = req.method === 'POST' ? req.body?.op : undefined;
+  const op = what === 'images-stop' ? handleImagesStop : what === 'image-delete' ? handleImageDelete : what === 'age-withdraw' ? handleAgeWithdraw : undefined;
+  if (op || (req.method === 'GET' && req.query.view === 'image')) {
+    if (!seesMessages) return res.status(403).json({ message: NOT_ALLOWED });
+    return op ? op(req, res, currentAdmin) : handleReportImage(req, res, currentAdmin);
   }
   if (req.method === 'GET') {
     // '*': the reply columns depend on which SQL files ran (19, 23). Only the fields below go out.
@@ -1553,6 +1566,11 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     const fallbackReplies = await readFallbackReportReplies(supabaseAdmin);
 
     const list = Array.isArray(rows) ? rows : [];
+    if (list.length >= REPORTS_LIMIT) {
+      // "A child in danger" is never too old for the list while it is open
+      const { data: urgent } = await supabaseAdmin.from('player_reports').select('*').eq('reason', 'child_danger').eq('status', 'new').limit(REPORTS_LIMIT);
+      list.push(...(urgent || []).filter((r: any) => !list.some((x: any) => x.id === r.id)));
+    }
     const baseTotal = Math.max(Number(totalCount ?? list.length), list.length);
     const ids = [...new Set(list.flatMap((r: any) => [r.reporter_id, r.reported_id]).filter((n: any) => Number.isSafeInteger(Number(n)) && Number(n) > 0).map(Number))];
     const players = new Map<number, any>();
@@ -1564,15 +1582,34 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       if (pErr) return res.status(500).json({ message: 'تعذر تحميل البلاغات' });
       for (const p of data || []) players.set(Number(p.id), p);
     }
+    let stops: Awaited<ReturnType<typeof imageStops>> = new Map();
+    let stoppedImages: Awaited<ReturnType<typeof stoppedPlayers>> = [];
+    let withdrawnAges: Awaited<ReturnType<typeof withdrawnPlayers>> = [];
+    let ages: Awaited<ReturnType<typeof ageStates>> = new Map();
+    let imageGone = new Set<string>();
+    if (seesMessages) {
+      // The reports are read without any of these too
+      const quietly = (what: string, work: Promise<void>) => work.catch(() => console.error(`[admin/reports] ${what} not read`));
+      await Promise.all([
+        quietly('the stopped images were', Promise.all([imageStops([...players.keys()]), stoppedPlayers()]).then(([s, p]) => { stops = s; stoppedImages = p; })),
+        quietly('the withdrawn ages were', Promise.all([withdrawnPlayers(), ageStates([...players.keys()])]).then(([p, a]) => { withdrawnAges = p; ages = a; })),
+        quietly('the reported images were', reportsWithoutImage(list).then((g) => { imageGone = g; })),
+      ]);
+    }
     const who = (id: any, withBlocked: boolean) => {
       const p = id == null ? null : players.get(Number(id));
       if (!p) return null;
       const out: any = { id: Number(p.id), name: p.name ?? '', username: p.username ?? '' };
       if (withBlocked) out.isBlocked = !!p.isBlocked;
+      if (withBlocked && stops.has(out.id)) out.imagesStopped = stops.get(out.id);
+      const lock = withBlocked ? ageLock(ages.get(out.id)) : undefined;
+      if (lock) out.ageWithdrawn = lock;
       return out;
     };
     return res.status(200).json({
       newCount: count ?? 0,
+      ...(stoppedImages.length ? { stoppedImages } : {}),
+      ...(withdrawnAges.length ? { withdrawnAges } : {}),
       reports: list.map((r: any, idx: number) => {
         const fb = fallbackReplies[String(r.id)];
         const reply = r.admin_reply ?? fb?.reply ?? null;
@@ -1588,7 +1625,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
           ...(reply ? { adminReply: reply, adminRepliedAt: repliedAt } : {}),
           reporter: who(r.reporter_id, false),
           reported: who(r.reported_id, true),
-          ...(seesMessages ? reportedMessage(r) : {}),
+          ...(seesMessages ? reportedMessage(r, imageGone.has(String(r.id))) : {}),
         };
       }),
     });

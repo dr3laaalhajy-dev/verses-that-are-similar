@@ -28,7 +28,7 @@
  *   POST group-poll-close  { groupId, seq }                  who made it, the leader or an admin; for good
  * Roles and settings (groupRoles.ts, SQL 44):
  *   POST group-update    { groupId, name?, description?, icon?, color? }
- *   POST group-settings  { groupId, write?, add?, slow?, join?, edit?, link? }   edit and link: the leader only
+ *   POST group-settings  { groupId, write?, add?, slow?, join?, edit?, link?, images? }   edit, link and images (SQL 54): the leader only
  *   POST group-role      { groupId, playerId, role }         admin or member; the leader only
  *   POST group-mute-member { groupId, playerId, hours }      0, 1, 8, 24 or 168
  *   GET  group-banned    groupId                             the leader and the admins
@@ -61,7 +61,8 @@ import { extractBearerToken, requirePlayer } from './playerSession.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { chatKeyReady } from './chatCrypto.js';
 import { MUTE_FOR } from './chat.js';
-import { isNotThereYet, readGroupSwitches, type GroupSwitches } from './chatSwitches.js';
+import { isNotThereYet, readGroupSwitches, readImagesVisible, type GroupSwitches } from './chatSwitches.js';
+import { ageRefusal } from './chatAge.js';
 import { cleanUuid, must, positive } from './support.js';
 import { GROUP_COLORS, GROUP_ICONS, GROUP_LIMITS } from './groupLimits.js';
 import { GROUP_MSG, callGroup, channelOf, cleanDescription, cleanName, people, placeIn, playerId, refuse, signalGroup, type Place } from './groupCommon.js';
@@ -69,7 +70,8 @@ import { deleteInGroup, forwardFromGroup, hideInGroup, pinInGroup, reactInGroup 
 import { markGroupRead, pageOf, playersOf, readGroupMessages, readableSince, sendToGroup, shownMessages } from './groupMessages.js';
 import { closePoll, createPoll, voteInPoll } from './groupPolls.js';
 import { answerInvite, invitesWaiting, inviteToGroup, myInvites, saveAddSetting } from './groupInvites.js';
-import { bannedFrom, muteMember, saveGroupSettings, setRole, settingsOf, unban, updateGroup } from './groupRoles.js';
+import { bannedFrom, muteMember, saveGroupSettings, setRole, settingsShown, unban, updateGroup } from './groupRoles.js';
+import { whyNoImages } from './groupImages.js';
 import { pastGroups, reportInGroup } from './groupReports.js';
 import { notifyRemoved } from './groupNotifications.js';
 import { answerRequest, mayLink, newLink, readLink, readRequests, requestCounts, stopLink, useLink } from './groupLinks.js';
@@ -104,6 +106,8 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
   const session = await requirePlayer(req, res);
   if (!session) return;
   const me = session.playerId;
+  const young = await ageRefusal(me);
+  if (young) return res.status(young.status).json(young.body);
   if (!chatKeyReady()) {
     console.error('[groups] stopped: CHAT_ENCRYPTION_KEY is missing or is not 64 hex characters');
     return res.status(503).json({ code: 'GROUPS_STOPPED', error: GROUP_MSG.stopped });
@@ -279,7 +283,7 @@ async function groupInfo(me: number, { group }: Place, { links }: GroupSwitches,
   }
   const mine = members.find((m) => Number(m.player_id) === me);
   if (!mine) return refuse(res, { status: 'not_found' });
-  const [players, leaving] = await Promise.all([people(members.map((m) => m.player_id)), getPendingDeletionPlayerIds(supabaseAdmin)]);
+  const [players, leaving, images] = await Promise.all([people(members.map((m) => m.player_id)), getPendingDeletionPlayerIds(supabaseAdmin), readImagesVisible()]);
   const staff = mine.role !== 'member';
   const mutedUntil = Date.parse(mine.write_muted_until) > Date.now() ? mine.write_muted_until : null;
   const running = !group.suspended_at;
@@ -295,7 +299,8 @@ async function groupInfo(me: number, { group }: Place, { links }: GroupSwitches,
     canAdd: running && (staff || group.settings?.add === 'all'),
     canEdit: running && (mine.role === 'leader' || (staff && group.settings?.edit !== 'leader')),
     ...(canLink ? { canLink: true, requests: (await requestCounts([groupId], me))[groupId] ?? 0 } : {}),
-    ...(staff ? { settings: settingsOf(group.settings) } : {}),
+    ...(images && canWrite && !whyNoImages({ group, mine }) ? { canImage: true } : {}),
+    ...(staff ? { settings: settingsShown(group.settings, images) } : {}),
     ...(mutedUntil ? { writeMutedUntil: mutedUntil } : {}),
     maxMembers: GROUP_LIMITS.maxMembers,
     // An account in its three days before deletion is not shown, like in the friends list

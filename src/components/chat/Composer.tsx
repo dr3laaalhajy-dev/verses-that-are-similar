@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { BookOpen, Reply, SendHorizontal, X } from 'lucide-react';
+import { BookOpen, ImagePlus, Plus, Reply, SendHorizontal, X } from 'lucide-react';
+import { ChatMenu, type MenuPoint } from './ChatMenu';
 import { PollIcon } from './PollLogo';
 import { CHAT_BODY_MAX, chatStore, type ChatQuote } from '../../lib/chatStore';
 import { shortText } from '../../lib/chatChallenge';
@@ -25,9 +26,14 @@ export const Composer: React.FC<{
   onAyah?: () => void;
   /** Opens the making of a poll. undefined: no button. */
   onPoll?: () => void;
-}> = ({ friendId, name, onSent, store = chatStore, reply, replyName = name, onCancelReply, onTyping, onAyah, onPoll }) => {
+  /** Chooses an image. undefined: no button. */
+  onImage?: () => void;
+}> = ({ friendId, name, onSent, store = chatStore, reply, replyName = name, onCancelReply, onTyping, onAyah, onPoll, onImage }) => {
   const [text, setText] = useState(() => store.getDraft(friendId));
   const field = useRef<HTMLTextAreaElement>(null);
+  /** Three buttons leave no room for the field on a small phone: one that opens them. */
+  const inMenu = Boolean(onAyah && onImage && onPoll);
+  const [menu, setMenu] = useState<MenuPoint | null>(null);
   const length = [...text.trim()].length;
   const tooLong = length > CHAT_BODY_MAX;
 
@@ -72,7 +78,19 @@ export const Composer: React.FC<{
         </div>
       )}
       <div className="flex items-end gap-2">
-        {onAyah && <button
+        {inMenu && <button
+          type="button"
+          onClick={(e) => { const at = e.currentTarget.getBoundingClientRect(); setMenu({ x: at.left + at.width / 2, y: at.top }); }}
+          aria-label="إرسال صورة أو آية أو استطلاع"
+          title="إرسال صورة أو آية أو استطلاع"
+          aria-haspopup="menu"
+          aria-expanded={menu !== null}
+          data-chat-attach
+          className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
+        >
+          <Plus className="w-6 h-6" aria-hidden="true" />
+        </button>}
+        {!inMenu && onAyah && <button
           type="button"
           onClick={onAyah}
           aria-label="إرسال آية أو صفحة"
@@ -82,7 +100,16 @@ export const Composer: React.FC<{
         >
           <BookOpen className="w-5 h-5" aria-hidden="true" />
         </button>}
-        {onPoll && <button
+        {!inMenu && onImage && <button
+          type="button"
+          onClick={onImage}
+          aria-label="إرسال صورة"
+          title="إرسال صورة"
+          className="w-11 h-11 -mr-2 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
+        >
+          <ImagePlus className="w-5 h-5" aria-hidden="true" />
+        </button>}
+        {!inMenu && onPoll && <button
           type="button"
           onClick={onPoll}
           aria-label="استطلاع أو سؤال"
@@ -119,6 +146,13 @@ export const Composer: React.FC<{
           <SendHorizontal className="w-5 h-5 rotate-180" aria-hidden="true" />
         </button>
       </div>
+      {inMenu && menu && (
+        <ChatMenu at={menu} onClose={() => setMenu(null)} items={[
+          { label: 'صورة', icon: <ImagePlus className="w-4 h-4" aria-hidden="true" />, onSelect: onImage! },
+          { label: 'آية أو صفحة', icon: <BookOpen className="w-4 h-4" aria-hidden="true" />, onSelect: onAyah! },
+          { label: 'استطلاع أو سؤال', icon: <PollIcon className="w-4 h-4" aria-hidden="true" />, onSelect: onPoll! },
+        ]} />
+      )}
     </form>
   );
 };

@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock, FileWarning, Flag, Hash, Loader2, MessageSquareReply, RefreshCw } from 'lucide-react';
 import {
+  IMAGE_REASON_OPTIONS,
   atUsername,
   fetchMyReports,
   markReportsSeen,
@@ -16,7 +17,7 @@ import { QUESTION_REPORT_REASON_LABELS, isQuranQuestion, quranDisplay } from '..
 export const MY_REPORTS_EMPTY_TEXT = 'لم تقم بإرسال أي بلاغات';
 
 const REASON_LABELS: Record<string, string> = Object.fromEntries(
-  REPORT_REASON_OPTIONS.map((o) => [o.value, o.label])
+  [...REPORT_REASON_OPTIONS, ...IMAGE_REASON_OPTIONS].map((o) => [o.value, o.label])
 );
 
 type TypeFilter = 'ALL' | 'question' | 'player' | 'group';

@@ -9,6 +9,8 @@
  * - the daily deletion: messages after two months, deleted texts after 72 hours, copies six months after the review, old warnings.
  */
 import { supabaseAdmin } from './supabaseAdmin.js';
+import { randomUUID } from 'node:crypto';
+import { IMAGE_LABEL, readContent } from './chatContent.js';
 import { isNotThereYet } from './chatSwitches.js';
 import { openChat, sealChat } from './chatCrypto.js';
 import { chatWordKind, type ChatWordKind } from './chatWords.js';
@@ -63,12 +65,14 @@ export async function deletedText(conversationId: number, seq: number): Promise<
   return data?.body ?? null;
 }
 
-/** Saves the report with the copy (body: the open text). 'repeated': this player already reported this message. */
+/** Saves the report with the copy (body: the open text) and answers its id. 'repeated': this player already reported this message. */
 export async function saveMessageReport(report: {
   reporter: number; conversationId: number; seq: number; reason: string; note: string | null;
   message: { sender_id: number; body: string; created_at: string };
-}): Promise<'saved' | 'repeated'> {
+}): Promise<{ id: string } | 'repeated'> {
+  const id = randomUUID();
   const { error } = await supabaseAdmin.from('player_reports').insert({
+    id,
     reporter_id: report.reporter,
     reported_id: Number(report.message.sender_id),
     reason: report.reason,
@@ -78,7 +82,7 @@ export async function saveMessageReport(report: {
     chat_body: sealChat(report.message.body, Number(report.message.sender_id)),
     chat_sent_at: report.message.created_at,
   });
-  if (!error) return 'saved';
+  if (!error) return { id };
   if (error.code === '23505') return 'repeated';
   throw new Error(code(error));
 }
@@ -86,11 +90,14 @@ export async function saveMessageReport(report: {
 /** A report about one message, not about the player as a whole. */
 export const isMessageReport = (row: any): boolean => row?.chat_seq != null;
 
-/** What an admin sees of the reported message. body null: the copy was deleted, or (unreadable) the key does not open it. */
-export function reportedMessage(row: any) {
+/** What an admin sees of the reported message. image: its size, and it is opened apart (chatImageAdmin.ts). body null: the copy was deleted, or (unreadable) the key does not open it. imageGone: it is in the chat no more. */
+export function reportedMessage(row: any, imageGone = false) {
   if (!isMessageReport(row)) return {};
-  const body = row.chat_body == null ? null : openChat(row.chat_body, Number(row.reported_id));
-  return { message: { body, sentAt: row.chat_sent_at ?? null, ...(row.chat_body != null && body === null ? { unreadable: true } : {}) } };
+  const opened = row.chat_body == null ? null : openChat(row.chat_body, Number(row.reported_id));
+  // Of a report about an image the copy is its mark; of any other, plain words
+  const image = opened === null ? undefined : readContent(opened)?.image;
+  const body = image ? IMAGE_LABEL : opened;
+  return { message: { body, sentAt: row.chat_sent_at ?? null, ...(row.chat_body != null && body === null ? { unreadable: true } : {}), ...(image ? { image: { width: image.width, height: image.height, ...(imageGone ? { removed: true } : {}) } } : {}) } };
 }
 
 const playerNames = async (ids: number[]) => {

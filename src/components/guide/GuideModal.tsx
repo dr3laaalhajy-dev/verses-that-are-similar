@@ -20,6 +20,7 @@ import {
   type GuideIcon, type GuideTopic,
 } from '../../content/guide';
 import { useBackLayer } from '../../lib/backLayers';
+import { useChatImages } from '../../lib/chatStore';
 
 export const GUIDE_ICONS: Record<GuideIcon, LucideIcon> = {
   book: BookOpen,
@@ -97,9 +98,10 @@ interface GuideModalProps {
 /** The sections of one topic: plain numbered rows, all closed at first, one open at a time. */
 const TopicSections: React.FC<{ topic: GuideTopic }> = ({ topic }) => {
   const [openId, setOpenId] = useState<string | null>(null);
+  const images = useChatImages();
   return (
     <div className="divide-y-[0.5px] divide-[#e7e5e4]">
-      {topic.sections.map((section, index) => {
+      {topic.sections.filter((s) => s.needs !== 'chat-images' || images).map((section, index) => {
         const isOpenSection = openId === section.id;
         const panelId = `guide-${topic.id}-${section.id}`;
         const Sign = isOpenSection ? Minus : Plus;

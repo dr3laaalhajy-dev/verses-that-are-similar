@@ -29,6 +29,7 @@ import {
 import { purgeOldChat } from './_lib/chatSafety.js';
 import { purgeOldSupport } from './_lib/support.js';
 import { purgeOldGroups } from './_lib/groupSafety.js';
+import { purgeChatImages } from './_lib/chatImageCleanup.js';
 import { purgeExpiredReminders } from './_lib/reminderCleanup.js';
 import { isExpiredReminder } from './_lib/dailyReminders.js';
 import { purgeTokenWarnings } from './_lib/playerTokenWarnings.js';
@@ -182,12 +183,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const deletions = purgeExpiredPendingDeletions(supabaseAdmin);
       // After the accounts: it also puts right a group that a deletion left without a leader
       const oldGroups = deletions.then(() => {}, () => {}).then(() => purgeOldGroups(supabaseAdmin));
+      // Last: a file is deleted when its message is gone
+      const oldImages = Promise.all([oldChat, oldGroups]).then(() => purgeChatImages(supabaseAdmin));
       try {
         const result = await deletions;
         await purgeTokenWarnings(supabaseAdmin);
-        return res.status(200).json({ success: true, ...result, chat: await oldChat, support: await oldSupport, groups: await oldGroups, reminders: await oldReminders });
+        return res.status(200).json({ success: true, ...result, chat: await oldChat, support: await oldSupport, groups: await oldGroups, reminders: await oldReminders, images: await oldImages });
       } finally {
-        await Promise.all([oldChat, oldSupport, oldReminders, oldGroups]);
+        await Promise.all([oldChat, oldSupport, oldReminders, oldGroups, oldImages]);
       }
     }
 

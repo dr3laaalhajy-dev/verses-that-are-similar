@@ -21,7 +21,8 @@
  *   POST chat-search    { conversationId?, text }           without a conversation: in all of the player's. A POST: the words stay out of the logs of addresses
  *   POST chat-delete-conversation { conversationId }        empties the conversation, for me only
  *   POST chat-report    { conversationId, seq, reason, note? }   one message of the other, to the admins;
- *                                                           also one they deleted for both, for 72 hours
+ *                                                           also one they deleted for both, for 72 hours.
+ *                                                           Of an image, the file is copied too (chatImageEvidence.ts)
  *   POST chat-block     { friendId, blocked }               stops the chat with a friend; the friendship stays
  *
  * Who is blocked is never told. In the chat: their messages are saved for them alone (silent_blocked) and
@@ -40,14 +41,16 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 import { extractBearerToken, sessionFailureStatus, verifyPlayerSession } from './playerSession.js';
 import { attachAvatarIds } from './playerAvatar.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
-import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isReportReason } from './playerSafety.js';
+import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isImageReason, isReportReason } from './playerSafety.js';
+import { keepReportedImage } from './chatImageEvidence.js';
 import { deletedText, keepDeletedText, saveMessageReport, warnAboutWords } from './chatSafety.js';
 import { UNREADABLE_TEXT, chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
-import { CARD_NOT_FORWARDED, CHAT_FORWARD_MAX, ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, type ChatContent } from './chatContent.js';
+import { CARD_NOT_FORWARDED, CHAT_FORWARD_MAX, IMAGE_NOT_FORWARDED, ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, type ChatContent } from './chatContent.js';
 import { getHiddenPresencePlayerIds } from './notificationPrefs.js';
 import { afterAnswer, channelName, notifyNewMessage, signalChange } from './chatLive.js';
 import { CHAT_SETTINGS_ROW_ID } from './chatSwitches.js';
 import { normalizeArabicText } from './arabicText.js';
+import { ageRefusal, ageState, isClosed } from './chatAge.js';
 
 export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
   'chat-list',
@@ -159,7 +162,7 @@ async function must<T = any>(query: PromiseLike<{ data: any; error: any }>): Pro
 }
 
 /** This player's place in the conversation, or null when they are not in it. */
-async function membership(conversationId: number, me: number): Promise<any | null> {
+export async function membership(conversationId: number, me: number): Promise<any | null> {
   return must(
     supabaseAdmin.from('chat_members').select('*').eq('conversation_id', conversationId).eq('player_id', me).maybeSingle()
   );
@@ -205,7 +208,9 @@ async function readReceiptHiders(ids: number[]): Promise<Set<number>> {
 const wordsOf = (opened: string): string => readContent(opened)?.text ?? UNREADABLE_TEXT;
 const shownContent = (opened: string) => {
   const content = readContent(opened);
-  return { body: content?.text ?? UNREADABLE_TEXT, ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.page ? { page: content.page } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}) };
+  return { body: content?.text ?? UNREADABLE_TEXT, ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.page ? { page: content.page } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}),
+    // Its size only, to keep its place. The number of the image is never answered (chatImages.ts)
+    ...(content?.image ? { image: { width: content.image.width, height: content.image.height } } : {}), ...(content?.imageRemoved ? { imageRemoved: true } : {}) };
 };
 
 const shownMessage = (row: any, me: number) => ({
@@ -264,6 +269,8 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
   if (!check) return res.status(401).json({ code: 'CHAT_AUTH_REQUIRED', error: CHAT_MSG.auth });
   if (check.ok === false) return res.status(sessionFailureStatus(check.code)).json({ code: check.code });
   const me = check.session.playerId;
+  const young = await ageRefusal(me);
+  if (young) return res.status(young.status).json(young.body);
   if (!chatKeyReady()) {
     console.error('[chat] stopped: CHAT_ENCRYPTION_KEY is missing or is not 64 hex characters');
     return res.status(503).json({ code: 'CHAT_STOPPED', error: CHAT_MSG.stopped });
@@ -297,7 +304,7 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
 }
 
 /** The other players of these conversations. */
-async function othersIn(me: number, conversationIds: any[]): Promise<number[]> {
+export async function othersIn(me: number, conversationIds: any[]): Promise<number[]> {
   if (conversationIds.length === 0) return [];
   const others = await must<any[]>(
     supabaseAdmin.from('chat_members').select('player_id').in('conversation_id', conversationIds).neq('player_id', me)
@@ -436,6 +443,8 @@ async function readMessages(me: number, mine: any, conversationId: number, input
     otherReadSeq: receipts ? Number(other?.read_seq) || 0 : null,
     // false: the friendship ended, or a block from the profile ended it (the answer does not say which)
     canSend,
+    // The friend receives no images from this player: told before one is chosen (chatImages.ts)
+    ...(other?.images_off ? { imagesOff: true } : {}),
     ...(hasExtras(mine) ? { extras: true } : {}),
     ...(channel ? { channel } : {}),
   });
@@ -448,7 +457,7 @@ export interface GroupTarget { groupId: number; clientId: string }
 export type ToGroup = (me: number, target: GroupTarget, content: ChatContent) => Promise<Answer>;
 
 /** The friend and the number made on the device, or null. */
-function readTarget(me: number, value: any): FriendTarget | null {
+export function readTarget(me: number, value: any): FriendTarget | null {
   const friendId = positive(value?.friendId);
   const clientId = typeof value?.clientId === 'string' && UUID.test(value.clientId) ? value.clientId.toLowerCase() : null;
   return friendId && friendId <= MAX_PLAYER_ID && friendId !== me && clientId ? { friendId, clientId } : null;
@@ -480,7 +489,9 @@ async function sendMessage(me: number, body: any, res: VercelResponse, leaving?:
 /** The only way a message is sent: friendship, block, rate, encryption, filter, signal and notification. notify: another notification than "a new message". */
 export async function deliverToFriend(me: number, { friendId, clientId }: FriendTarget, content: ChatContent, replyTo?: unknown, notify = () => notifyNewMessage(me, friendId), leaving = getPendingDeletionPlayerIds(supabaseAdmin)): Promise<Answer> {
   const notAllowed = { status: 403, body: { code: 'CHAT_NOT_ALLOWED', error: CHAT_MSG.notAllowed } };
-  if ((await leaving).has(friendId)) return notAllowed;
+  // Nor to an account closed for its age. One that has not answered yet finds the message after its "yes"
+  const [gone, age] = await Promise.all([leaving, ageState(friendId)]);
+  if (gone.has(friendId) || isClosed(age)) return notAllowed;
 
   // Friendship, block, rate and repeat are checked there, in one transaction with the saving. It does not
   // tell that a message was saved silently, so nothing below can.
@@ -560,6 +571,7 @@ async function forwardMessage(me: number, mine: any, conversationId: number, inp
   const content = opened === null ? null : readContent(opened);
   if (!content) throw new Error('the forwarded message did not open');
   if (content.card) return res.status(403).json(CARD_NOT_FORWARDED);
+  if (content.image || content.imageRemoved) return res.status(403).json(IMAGE_NOT_FORWARDED);
 
   return res.status(200).json({ results: await forwardTo(me, targets, content, toGroup) });
 }
@@ -585,13 +597,14 @@ async function tellFriend(friendId: number, conversationId: number, notify: () =
   const asked = membership(conversationId, friendId).catch(() => null);
   const signal = signalChange(conversationId, asked.then((place) => Boolean(place) && !place.chat_blocked));
   const place = await asked;
-  await Promise.all([signal, !place || place.chat_blocked || mutedNow(place) || openNow(place) ? null : notify()]);
+  const quiet = !place || place.chat_blocked || mutedNow(place) || openNow(place) || await ageState(friendId) !== 'confirmed';
+  await Promise.all([signal, quiet ? null : notify()]);
 }
 
 /** The columns of SQL 40 are there. */
 const hasExtras = (place: any): boolean => place?.muted_until !== undefined;
 
-async function otherPlace(conversationId: number, me: number): Promise<any | null> {
+export async function otherPlace(conversationId: number, me: number): Promise<any | null> {
   return must<any>(supabaseAdmin.from('chat_members').select('*').eq('conversation_id', conversationId).neq('player_id', me).maybeSingle());
 }
 /** Something changed in a message the friend may be looking at. One they never got, or hid: nothing, even after a block ended. */
@@ -732,7 +745,7 @@ async function messageInSight(me: number, mine: any, conversationId: number, seq
   const message = await must<any>(
     supabaseAdmin
       .from('chat_messages')
-      .select('sender_id, body, created_at, hidden_for_sender, hidden_for_recipient')
+      .select('sender_id, client_id, body, created_at, hidden_for_sender, hidden_for_recipient')
       .eq('conversation_id', conversationId)
       .eq('seq', seq)
       .gt('seq', Number(mine.cleared_seq) || 0)
@@ -743,7 +756,7 @@ async function messageInSight(me: number, mine: any, conversationId: number, seq
   return (Number(message.sender_id) === me ? message.hidden_for_sender : message.hidden_for_recipient) ? null : message;
 }
 /** Only one that still has its text. */
-async function visibleMessage(me: number, mine: any, conversationId: number, seq: number): Promise<any | null> {
+export async function visibleMessage(me: number, mine: any, conversationId: number, seq: number): Promise<any | null> {
   const message = await messageInSight(me, mine, conversationId, seq);
   return message?.body === DELETED_BODY ? null : message;
 }
@@ -752,7 +765,8 @@ async function visibleMessage(me: number, mine: any, conversationId: number, seq
 async function reportMessage(me: number, mine: any, conversationId: number, input: any, res: VercelResponse) {
   const seq = positive(input?.seq);
   if (!seq) return res.status(400).json({ error: CHAT_MSG.badRequest });
-  if (!isReportReason(input.reason)) return res.status(400).json({ error: SAFETY_MSG.badReason });
+  const reason = input.reason;
+  if (!isReportReason(reason) && !isImageReason(reason)) return res.status(400).json({ error: SAFETY_MSG.badReason });
   const note = cleanReportNote(input.note);
   if (note && note.length > REPORT_NOTE_MAX) return res.status(400).json({ error: SAFETY_MSG.noteTooLong });
   const message = await messageInSight(me, mine, conversationId, seq);
@@ -764,8 +778,11 @@ async function reportMessage(me: number, mine: any, conversationId: number, inpu
 
   const text = openChat(stored, Number(message.sender_id));
   if (text === null) throw new Error('the reported message did not open');
-  const saved = await saveMessageReport({ reporter: me, conversationId, seq, reason: input.reason, note, message: { ...message, body: wordsOf(text) } });
+  const isImage = Boolean(readContent(text)?.image);
+  if (isImageReason(reason) && !isImage) return res.status(400).json({ error: SAFETY_MSG.notAnImage });
+  const saved = await saveMessageReport({ reporter: me, conversationId, seq, reason, note, message: { ...message, body: isImage ? text : wordsOf(text) } });
   if (saved === 'repeated') return res.status(409).json({ error: CHAT_MSG.reportRepeated });
+  if (isImage) await keepReportedImage(me, saved.id, { ...message, body: stored });
   return res.status(200).json({ success: true, message: SAFETY_MSG.reported });
 }
 

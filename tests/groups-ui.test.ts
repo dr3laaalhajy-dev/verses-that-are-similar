@@ -754,7 +754,9 @@ describe('what the screens show', () => {
     assert.deepEqual(page({}), ['write', 'add', 'slow', 'edit']);
     assert.deepEqual(page({ role: 'admin', canLink: true }), ['write', 'add', 'slow']);
     const names = Object.fromEntries(M.SETTING_CHOICES.map((c: any) => [c.name, c.options.map((o: any) => o.value).sort()]));
-    assert.deepEqual(names, { write: ['admins', 'all'], add: ['admins', 'all'], slow: [0, 10, 30, 60], edit: ['admins', 'leader'], link: ['admins', 'leader'] });
+    assert.deepEqual(names, { write: ['admins', 'all'], add: ['admins', 'all'], slow: [0, 10, 30, 60], edit: ['admins', 'leader'], link: ['admins', 'leader'], images: ['admins', 'all', 'none'] });
+    assert.deepEqual(page({ settings: { ...SETTINGS, images: 'none' } }), ['write', 'add', 'slow', 'edit', 'images'], 'while the server tells of it');
+    assert.deepEqual(page({ role: 'admin', settings: { ...SETTINGS, images: 'none' } }), ['write', 'add', 'slow']);
     const list = show(M.GroupSettingsScreen, { info: info({ canEdit: true, canLink: true, settings: { ...SETTINGS, write: 'admins', slow: 30 } }) });
     assert.match(list, /الأعضاء<\/h3>[\s\S]*من يكتب في المجموعة[\s\S]*المشرفون فقط[\s\S]*الوضع البطيء[\s\S]*30 ثانية[\s\S]*للقائد فقط<\/h3>/, 'what each is now, on its line');
     assert.doesNotMatch(list, /role="radio"/, 'the choices are closed');
@@ -827,6 +829,8 @@ describe('what the screens show', () => {
     assert.match(on, /رابط الدعوة/); assert.doesNotMatch(off, /رابط الدعوة/);
     assert.match(on, /role="dialog"[\s\S]*الأدوار[\s\S]*من يضيفك[\s\S]*من يرى ماذا[\s\S]*ما يراه المشرف وما لا يراه[\s\S]*الإبلاغ والحظر والمغادرة/);
     assert.match(on, /dark:text-regalGold-200/);
+    // The images only while they are shown
+    assert.doesNotMatch(on, /aria-label="الصور"/); assert.match(show(GroupGuide, { onClose() {} }, { on: true, links: true }, { images: true }), /aria-label="الصور"/);
     const text = GROUP_GUIDE_PARTS.flatMap((p: any) => p.lines).join(' ');
     assert.doesNotMatch(text, /\p{Extended_Pictographic}|طرف إلى طرف/u);
     assert.ok(text.includes(`بعد ${/CHAT_RETENTION_DAYS = (\d+)/.exec(read('api/_lib/chat.ts'))![1]} يوماً`));

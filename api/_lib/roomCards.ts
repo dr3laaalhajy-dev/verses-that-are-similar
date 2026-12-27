@@ -29,6 +29,7 @@ import { GROUP_LIMITS } from './groupLimits.js';
 import { deliverToGroup } from './groupMessages.js';
 import { notifyGroupCard } from './groupNotifications.js';
 import { INVITE_TTL_MS, ROOM_WRITE_TRIES, isInside, updatePlayersProgress, wasKicked } from './roomProgress.js';
+import { ageRefusal } from './chatAge.js';
 import { cleanUuid, must, positive } from './support.js';
 
 export const ROOM_CARD_ACTIONS: ReadonlySet<string> = new Set(['card-send', 'card-press', 'card-state']);
@@ -78,6 +79,8 @@ export async function handleRoomCardAction(action: string, req: VercelRequest, r
   const session = await requirePlayer(req, res);
   if (!session) return;
   const me = session.playerId;
+  const young = await ageRefusal(me);
+  if (young) return res.status(young.status).json(young.body);
   if (!chatKeyReady()) {
     console.error('[cards] stopped: CHAT_ENCRYPTION_KEY is missing or is not 64 hex characters');
     return res.status(503).json({ code: 'CHAT_STOPPED', error: CHAT_MSG.stopped });

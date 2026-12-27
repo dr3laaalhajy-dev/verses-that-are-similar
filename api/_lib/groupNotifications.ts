@@ -6,20 +6,21 @@
  *   who muted or hid the group, has it open now or blocked the writer, not of a stopped group, and each at most once in
  *   five minutes (an answer to a message of theirs: one minute).
  * - The bell keeps one line of messages for each member and group, which the next one replaces and opening the group removes.
- * - Nothing to who turned off the notifications of the groups (SQL 50), of the friends, or all of them.
+ * - Nothing to who has not confirmed the age of the chat (chatAge.ts, SQL 55), nor to who turned off the notifications of the groups (SQL 50), of the friends, or all of them.
  * The switches of the chat and the groups were read by whoever calls; the suspension comes from the admins, so it reads them.
  */
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { broadcastNotification } from './broadcastNotification.js';
 import { quietly } from './chatLive.js';
 import { isNotThereYet, readGroupSwitches } from './chatSwitches.js';
+import { confirmedOf } from './chatAge.js';
 import { must } from './support.js';
 import { getOptedOutPlayerIds } from './notificationPrefs.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { signalNotifications } from './notificationSignal.js';
 import { isInside, wasKicked } from './roomProgress.js';
 import {
-  GROUP_INVITES_ROUTE, GROUP_LIST_ROUTE, groupAddedText, groupCardText, groupInviteText, groupMessagesText, groupRemovedText, groupRequestsText, groupRoute, groupSuspendedText,
+  GROUP_INVITES_ROUTE, GROUP_LIST_ROUTE, GROUP_TITLES, groupAddedText, groupCardText, groupInviteText, groupMessagesText, groupRemovedText, groupRequestsText, groupRoute, groupSuspendedText,
   type GroupNotificationText,
 } from './groupNotificationText.js';
 
@@ -49,7 +50,8 @@ const signalEach = (ids: number[]) =>
   Promise.all(Array.from({ length: Math.ceil(ids.length / SIGNAL_CHUNK) }, (_, i) => signalNotifications(ids.slice(i * SIGNAL_CHUNK, (i + 1) * SIGNAL_CHUNK))));
 
 async function tell(players: number[], { text, route, type, tag, replaces, push }: Told): Promise<void> {
-  const wanted = [...new Set(players)];
+  // Only to who confirmed the age of the chat
+  const wanted = await confirmedOf([...new Set(players)]);
   if (!wanted.length) return;
   const [friendsOff, groupsOff] = await Promise.all([getOptedOutPlayerIds('friends', supabaseAdmin), turnedOff(wanted)]);
   const ids = wanted.filter((id) => !friendsOff.has(id) && !groupsOff.includes(id));
@@ -109,6 +111,12 @@ const nameOf = async (groupId: number): Promise<string | undefined> =>
 /** The group is in front of this player: what the bell says of its messages is over. */
 export const forgetGroupMessages = (me: number, name: string): Promise<void> => quietly('group notification', async () => {
   if ((await erase(groupMessagesText(name), [me]))?.length) await signalNotifications([me]);
+});
+
+/** The chat was closed for this player: nothing of the groups stays in the bell. */
+export const forgetGroupNotifications = (me: number): Promise<void> => quietly('group notification', async () => {
+  const gone = await must<any[]>(supabaseAdmin.from('notifications').delete().eq('receiver_id', String(me)).in('title', [...GROUP_TITLES]).select('id'));
+  if (gone?.length) await signalNotifications([me]);
 });
 
 /** added: in at once, without being asked. */

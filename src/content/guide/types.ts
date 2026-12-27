@@ -21,6 +21,8 @@ export interface GuideSection {
   icon: GuideIcon;
   title: string;
   items: string[];
+  /** Shown only while this feature is shown to the player (GuideModal). */
+  needs?: 'chat-images';
 }
 
 /** One topic of the guide (opened alone by its "دليل" button, or from the full guide). */

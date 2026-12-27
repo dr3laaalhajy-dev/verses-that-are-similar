@@ -790,7 +790,7 @@ describe('for the screens (phase 2)', () => {
     await switches(true, true);
     await db.without43();
     assert.deepEqual(await groupsBeside(1, true), {});
-    assert.match(read('api/friends.ts'), /handleChatAction\(action, req, res, \(me\) => groupsBeside\(me, req\.query\.groups === '1'\), forwardToGroup\)/);
+    assert.match(read('api/friends.ts'), /handleChatAction\(action, req, res, async \(me\) => Object\.assign\(\{\}, \.\.\.\(await Promise\.all\(\[groupsBeside\(me, req\.query\.groups === '1'\), imagesBeside\(me\)\]\)\)\), forwardToGroup\)/);
   });
 
   test('a limit is told in its own words', async () => {
@@ -1355,8 +1355,8 @@ describe('one message (phase 4, SQL 46)', () => {
     assert.ok(!JSON.stringify(await page(1, g)).includes('رسالة 13') && !JSON.stringify(await ok(1, 'group-list')).includes('رسالة 13'));
     // Nothing more can be done to it
     assert.deepEqual([await react(3, g, 13, 1), await pin(1, g, 13), (await api(3, 'group-forward', { groupId: g, seq: 13, to: [{ friendId: 1, clientId: randomUUID() }] })).body.code], ['GROUP_NO_MESSAGE', 'GROUP_NO_MESSAGE', 'GROUP_NO_MESSAGE']);
-    // No file reads the copy yet: only its daily deletion, and the function that writes it
-    for (const file of readdirSync(new URL('../api/_lib/', import.meta.url)).filter((n) => n.endsWith('.ts') && n !== 'groupSafety.ts')) assert.ok(!read(`api/_lib/${file}`).includes("from('group_deleted_texts')"), file);
+    // Read by its daily deletion, and for the report of an image (groupImages.ts): never answered
+    for (const file of readdirSync(new URL('../api/_lib/', import.meta.url)).filter((n) => n.endsWith('.ts') && !['groupSafety.ts', 'groupImages.ts'].includes(n))) assert.ok(!read(`api/_lib/${file}`).includes("from('group_deleted_texts')"), file);
     await safety.purgeOldGroups(proxyDb); assert.equal((await db.all('group_deleted_texts')).length, 1);
     await db.set('group_deleted_texts', { seq: 13 }, { deleted_at: ago(73 * HOUR) });
     await safety.purgeOldGroups(proxyDb); assert.equal((await db.all('group_deleted_texts')).length, 0);
