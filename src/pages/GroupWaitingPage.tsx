@@ -10,6 +10,7 @@ import { HubHeader, HubBadge } from '../components/hub/HubList';
 import { View } from '../types/challenges';
 import { LiveReactionsOverlay } from '../components/LiveReactionsOverlay';
 import { GroupCreatePage } from './GroupCreatePage';
+import { roomInvitePayload } from '../lib/roomInvite';
 import { friendsRealtimeService } from '../services/friendsRealtimeService';
 import { supabase } from '../services/supabase';
 import { joinRoomChannel } from '../lib/roomChannel';
@@ -697,21 +698,11 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
         console.warn('Could not verify DND status with backend:', checkErr);
       }
 
-      await friendsRealtimeService.sendRoomInvite(friendTarget, {
-        roomId: room.id,
-        roomCode: room.code,
-        roomName: room.name || 'غرفة التحدي',
-        hostName: playerName || 'صديقك',
-        hostUsername: playerUsername || undefined,
-        senderTarget: senderTarget,
-        senderId: app?.playerId,
-        isPrivate: room.isPrivate,
-        password: room.password,
-        isInvite: true,
-        invitedUserId: friend.id,
-        gameMode: room.gameMode,
-        timestamp: Date.now()
-      });
+      await friendsRealtimeService.sendRoomInvite(friendTarget, roomInvitePayload(
+        room,
+        { id: app?.playerId, name: playerName, username: playerUsername, target: senderTarget },
+        friend,
+      ));
 
       // Requirement 1 & 2: Set sent status with 10-second initial timeout timer
       // unless the friend's answer is already here.
