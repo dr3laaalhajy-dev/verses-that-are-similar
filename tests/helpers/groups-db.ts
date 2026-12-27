@@ -98,6 +98,8 @@ class Query {
       const sides = [...text.matchAll(/and\(([^)]*)\)/g)].map((m) => m[1].split(',').map((one) => one.split('.')));
       return this.on((r) => sides.some((all) => all.every(([c, op, v]) => (String(r[c]) === v) === (op === 'eq'))));
     }
+    // "a.eq.1,b.eq.1"
+    if (/^\w+\.eq\.[^,()]+(,\w+\.eq\.[^,()]+)*$/.test(text)) return this.on((r) => text.split(',').map((one) => one.split('.')).some(([c, , v]) => String(r[c]) === v));
     const ids = /^sender_id\.is\.null,sender_id\.not\.in\.\(([\d,]+)\)$/.exec(text)![1].split(',');
     return this.on((r) => r.sender_id === null || !ids.includes(String(r.sender_id)));
   }

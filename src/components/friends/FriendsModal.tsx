@@ -7,6 +7,7 @@ import { StreakFlame } from '../StreakFlame';
 import { useApp, toast } from '../../contexts/AppContext';
 import { withoutBlocked } from '../../lib/playerBlocks';
 import { shouldBroadcastPresence } from '../../lib/userPreferences';
+import { lastSeenText, presenceStore, useFriendsPresence } from '../../lib/presenceStore';
 import { friendsRealtimeService } from '../../services/friendsRealtimeService';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { chatOffered, chatStore, unreadTotal, useChat } from '../../lib/chatStore';
@@ -43,6 +44,8 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   const chat = useChat();
   const unreadMessages = unreadTotal(chat);
   const canSeePresence = shouldBroadcastPresence(app?.librarySettings);
+  // From the server a friend without a state is shown by name alone, and can be invited all the same
+  const byServer = useFriendsPresence(isOpen) === 'server';
   const [activeTab, setActiveTab] = useState<'friends' | 'requests' | 'search'>('friends');
   const [friendsList, setFriendsList] = useState<any[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<any[]>([]);
@@ -94,6 +97,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
 
   const renderPresenceDot = (online: boolean) => {
     if (!canSeePresence) return null;
+    if (byServer && !online) return null;
     return (
       <span
         data-presence-dot={online ? 'online' : 'offline'}
@@ -105,8 +109,14 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     );
   };
 
-  const renderPresenceBadge = (online: boolean) => {
+  const renderPresenceBadge = (online: boolean, player: any) => {
     if (!canSeePresence) return null;
+    if (byServer && !online) {
+      const state = presenceStore.stateOf(player?.id);
+      return typeof state === 'number' ? (
+        <span data-presence-badge="seen" className="text-[10px] text-[#78716c] dark:text-regalGold-300/75">{lastSeenText(state)}</span>
+      ) : null;
+    }
     return online ? (
       <span
         data-presence-badge="online"
@@ -336,7 +346,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                 className="px-3 py-2 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 flex items-center gap-2 text-[11px] text-[#57534e] dark:text-regalGold-300/85"
               >
                 <EyeOff className="w-3.5 h-3.5 shrink-0 text-[#92400e] dark:text-amber-300" aria-hidden="true" />
-                <span>أنت في وضع «غير متصل» — حالة اتصال الأصدقاء مخفية عنك، ولن تصلك دعوات الغرف.</span>
+                <span>{byServer ? 'أخفيت حالتك، فلا تظهر لك حالة أصدقائك.' : 'أنت في وضع «غير متصل» — حالة اتصال الأصدقاء مخفية عنك، ولن تصلك دعوات الغرف.'}</span>
               </div>
             )}
             {/* 1. Search Results */}
@@ -375,7 +385,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                                 <span className="font-bold text-xs sm:text-sm text-[#1c1917] dark:text-regalGold-100 truncate">
                                   {player.name}
                                 </span>
-                                {renderPresenceBadge(isOnline)}
+                                {renderPresenceBadge(isOnline, player)}
                               </div>
                               <div className="flex items-center gap-2 text-[10px] text-[#78716c] dark:text-regalGold-300/75 mt-0.5 flex-wrap">
                                 {player.uniquePlayerId && (
@@ -449,7 +459,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                                 <span className="font-bold text-xs sm:text-sm text-[#1c1917] dark:text-regalGold-100 truncate">
                                   {friend.name}
                                 </span>
-                                {renderPresenceBadge(isOnline)}
+                                {renderPresenceBadge(isOnline, friend)}
                               </div>
                               <div className="flex items-center gap-2 text-[10px] text-[#78716c] dark:text-regalGold-300/75 mt-0.5 flex-wrap">
                                 {friend.uniquePlayerId && (
@@ -470,7 +480,17 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                           </button>
 
                           <div className="shrink-0 flex items-center gap-1.5">
-                            {isInRoomLobby && onInviteFriendToRoom && (
+                            {isInRoomLobby && onInviteFriendToRoom && byServer && (
+                              <button
+                                type="button"
+                                onClick={() => onInviteFriendToRoom(friend)}
+                                title="دعوة للغرفة"
+                                className="px-2.5 py-1.5 rounded-[10px] text-[11px] font-bold transition-colors active:scale-95 bg-[#064e3b] hover:bg-[#053e2f] text-white cursor-pointer"
+                              >
+                                دعوة للتحدي
+                              </button>
+                            )}
+                            {isInRoomLobby && onInviteFriendToRoom && !byServer && (
                               <button
                                 type="button"
                                 onClick={() => onInviteFriendToRoom(friend)}

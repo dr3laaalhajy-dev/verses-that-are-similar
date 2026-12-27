@@ -145,6 +145,7 @@ import { shuffled as shuffleList } from '../lib/shuffle';
 import { choiceAnswer, progressScoreField, serverAnswerVerdict, surahAnswer, verdictCorrection } from '../lib/roomAnswer';
 import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
 import { chatStore } from '../lib/chatStore';
+import { presenceStore, usePresenceMode } from '../lib/presenceStore';
 import { backLayers, setAddress, useBackLayer } from '../lib/backLayers';
 import { asksBeforeLeaving, askToLeave, LEAVE_GAME_TEXT, LEAVE_ROOM_TEXT, viewDepth, viewParent } from '../lib/viewLayers';
 import { openFriends } from '../lib/openFriends';
@@ -511,6 +512,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         hideGroupChallengeRef.current = newSettings.hideGroupChallenge;
         setSystemSettings(newSettings);
         // Not in the kept settings: the support stays hidden when they cannot be read, and the chat keeps its own note (chatStore.ts)
+        // Not said: a server from before it
+        presenceStore.settingsRead(data.chatPrivacy === undefined ? false : data.chatPrivacy);
         chatStore.allow(data.chatVisible === true);
         supportStore.allow(data.supportVisible === true);
         try {
@@ -521,10 +524,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (e) {
       console.warn('Failed to fetch settings (offline fallback active):', e);
     }
+    presenceStore.settingsRead(null);
   }, []);
 
   useEffect(() => {
     fetchSettings();
+    // The answer never came: the online state does not wait for it
+    const limit = setTimeout(() => presenceStore.settingsRead(null), 10_000);
+    return () => clearTimeout(limit);
   }, [fetchSettings]);
 
   const fetchWhoAmICategories = useCallback(async () => {
@@ -2125,6 +2132,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const lastSyncedNotifPrefsRef = useRef<string>('');
+  const presenceMode = usePresenceMode();
+  // Once the server gives the online states, the setting is the server's (presenceStore.ts)
+  const ownPresenceShown = shouldBroadcastPresence(librarySettings);
+  const ownPresenceRef = useRef(ownPresenceShown);
+  useEffect(() => {
+    presenceStore.connect({
+      shown: () => ownPresenceRef.current,
+      apply: (shown) => setLibrarySettings((was) => ({ ...was, showOnlineStatus: shown })),
+      failed: (message) => toast.error(message),
+    });
+  }, []);
+  useEffect(() => {
+    if (ownPresenceRef.current === ownPresenceShown) return;
+    ownPresenceRef.current = ownPresenceShown;
+    presenceStore.changed(ownPresenceShown);
+  }, [ownPresenceShown]);
+  useEffect(() => { presenceStore.setPlayer(playerName || playerUsername ? playerId : null); }, [playerId, playerName, playerUsername]);
 
   useEffect(() => {
     const normalized = normalizeUserPreferences(librarySettings);
@@ -2150,8 +2174,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       occasions: upcomingOccasions,
     });
 
-    if (playerId) {
-      const syncKey = `${String(playerId)}:${overallEnabled}:${adhkarEnabled}:${occasionsEnabled}:${streakEnabled}:${friendsEnabled}:${presenceEnabled}`;
+    // Until the mode is known, nobody can say whose setting it is
+    if (playerId && presenceMode !== 'unknown') {
+      const ownPresence = presenceMode === 'server' ? {} : { showOnlineStatus: presenceEnabled };
+      const syncKey = `${String(playerId)}:${overallEnabled}:${adhkarEnabled}:${occasionsEnabled}:${streakEnabled}:${friendsEnabled}:${presenceMode === 'server' ? 'server' : presenceEnabled}`;
       if (lastSyncedNotifPrefsRef.current !== syncKey) {
         lastSyncedNotifPrefsRef.current = syncKey;
         fetch('/api/notifications?action=sync-preferences', {
@@ -2164,12 +2190,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             occasionsNotifications: occasionsEnabled,
             streakNotifications: streakEnabled,
             friendNotifications: friendsEnabled,
-            showOnlineStatus: presenceEnabled,
+            ...ownPresence,
           }),
         }).catch(() => {});
       }
     }
-  }, [librarySettings, upcomingOccasions, playerId]);
+  }, [librarySettings, upcomingOccasions, playerId, presenceMode]);
   const [currentPage, setCurrentPage] = useState<number>(() => {
     try {
       const saved = localStorage.getItem('quran_last_read_page');
@@ -5306,7 +5332,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if ((!playerName && !playerUsername) || !showOnlineStatus) {
       friendsRealtimeService.stopPresence();
-      return;
+      if (presenceMode !== 'server') return;
     }
 
     // Auto-fetch uniquePlayerId & id if not stored locally
@@ -5327,6 +5353,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .catch(() => {});
     }
 
+    // The server gives the states: nothing is announced from here
+    if (presenceMode === 'server') friendsRealtimeService.stopPresence();
+    if (presenceMode !== 'old') return;
+
     // Start Presence tracking
     friendsRealtimeService.startPresence({
       uniquePlayerId,
@@ -5334,7 +5364,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       name: playerName,
       activeFrame: userAchievement
     });
-  }, [playerName, playerUsername, uniquePlayerId, playerId, userAchievement, showOnlineStatus]);
+  }, [playerName, playerUsername, uniquePlayerId, playerId, userAchievement, showOnlineStatus, presenceMode]);
 
   // Consolidated Root Global Room Invites Listener (Depends ONLY on user identifier)
   useEffect(() => {

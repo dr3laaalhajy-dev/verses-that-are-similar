@@ -97,9 +97,10 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   itemsRef.current = items;
 
   const lastSeq = messages.length ? messages[messages.length - 1].seq : 0;
-  // Whoever hides being online neither shows nor sees "typing"
+  // Whoever hides it neither shows nor sees "typing". Before the server says so it follows the "online" setting
+  const mayType = thread.typing ?? shouldBroadcastPresence(app.librarySettings);
   const lastTheirs = messages.reduce((last, m) => (m.mine ? last : m.seq), 0);
-  const [typing, tellTyping] = useTyping(readOnly || !shouldBroadcastPresence(app.librarySettings) ? null : thread.channel, lastTheirs);
+  const [typing, tellTyping] = useTyping(readOnly || !mayType ? null : thread.channel, lastTheirs);
   const newCount = atEnd ? 0 : messages.filter((m) => !m.mine && m.seq > seenSeq).length;
 
   const toEnd = useCallback((smooth = false) => {
