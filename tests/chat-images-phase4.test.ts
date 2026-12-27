@@ -766,7 +766,9 @@ describe('the age (SQL 55)', () => {
     }
     refused(await confirm(1), 403, 'AGE_DENIED'); assert.deepEqual((await deny(1)).body, { success: true }, 'twice: the same');
     assert.deepEqual(rows('chat_age_confirmations').find((r) => r.player_id === 1), kept, 'as it was answered');
-    b2 = []; for (const r of [await say(2, 1), await send(2, 1)]) assert.equal(r.status, 403); assert.deepEqual(b2, []); await new Promise((r) => setImmediate(r)); assert.equal(pushes.length, 0);
+    b2 = []; const card = { friendId: 1, clientId: randomUUID(), ayah: { surah: 1, ayah: 1 } };
+    const usual = await say(2, 77); // any other reason: not a friend
+    for (const r of [await say(2, 1), await ask(2, 'chat-send', card), await send(2, 1)]) { assert.equal(r.status, 403); assert.deepEqual([r.body.code, r.body.error], [usual.body.code, usual.body.error], 'the same words, nothing of the age'); } assert.deepEqual(b2, []); await new Promise((r) => setImmediate(r)); assert.equal(pushes.length, 0);
     assert.ok(!String((await ask(1, 'list', {}, 'GET')).body?.code).startsWith('AGE'), 'the friends go on'); assert.deepEqual(logged(), [], 'not an action of an admin');
   });
   test('"no" does not touch an earlier "yes" or the withdrawal of an admin. What is not a "no" keeps nothing', async () => {

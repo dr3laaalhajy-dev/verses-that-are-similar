@@ -4,7 +4,7 @@
  *
  *   node --env-file=.env.test.local --import tsx scripts/chat-age-trial.ts
  */
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 // @ts-ignore no types: a plain script
 import { ALLOWED_VARS, CHAT_KEY_VAR, checkTestEnv } from './dev-test/check-env.mjs';
@@ -39,6 +39,16 @@ const probe = await db.from('chat_age_confirmations').select('*').eq('player_id'
 if (probe.error && probe.error.code !== 'PGRST205') stop(`تعذر فحص SQL 55 (${probe.error.code})`);
 const has55 = !probe.error;
 const before = probe.data?.[0];
+// SQL 56 would take the account out of them
+const places = (await must(db.from('group_members').select('group_id').eq('player_id', ME).eq('status', 'active'))).map((m: any) => m.group_id);
+if (has55 && places.length && (await must(db.from('groups').select('id').in('id', places).is('deleted_at', null))).length) stop('حساب الاختبار عضو في مجموعة، والتجربة تُخرجه منها');
+let group: number | undefined;
+// What closing takes from the account besides: put back at the end
+const GROUP_TITLES = [...(await import('../api/_lib/groupNotificationText.js')).GROUP_TITLES];
+const bell = await must(db.from('notifications').select('*').eq('receiver_id', String(ME)).in('title', GROUP_TITLES));
+const waiting = { group_invites: 'inviter_id', group_join_requests: 'player_id' } as const;
+const pending = await Promise.all((['group_invites', 'group_join_requests'] as const).map(async (table) => [table, await must(db.from(table).select('*').eq('status', 'pending').or(`player_id.eq.${ME},${waiting[table]}.eq.${ME}`))] as const));
+let has56 = true;
 
 const call = async (handler: any, bearer: string, action: string, input: Record<string, any>, method = 'POST') => {
   const res: any = { statusCode: 200, body: undefined, setHeader() {}, status(c: number) { this.statusCode = c; return this; }, json(b: any) { this.body = b; return this; }, send(b: any) { this.body = b; return this; }, end() { return this; } };
@@ -77,11 +87,23 @@ try {
       await code(withdraw('handles', false), 200); await code(list(), 403, 'AGE_REQUIRED');
     });
     await check('"نعم": يُفتح، ومرة ثانية لا تغيّر شيئاً، و"لا" بعدها لا تقفله', async () => { await code(confirm(), 200); await code(list(), 200); await code(confirm(), 200); assert.equal((await code(deny(), 200)).confirmed, true); await code(list(), 200); });
+    await check('يخرج من مجموعته عند القفل، ولا يُدعى إليها، ولا يُراسل. الرد عام', async () => {
+      const LEADER = 1; const leader = randomBytes(32).toString('base64url');
+      sessions.push((await must(db.from('player_sessions').insert({ player_id: LEADER, token_hash: hashSessionToken(leader), created_at: at, last_used_at: at, expires_at: new Date(Date.now() + 3600_000).toISOString() }).select('id')))[0].id);
+      group = (await must(db.from('groups').insert({ name: 'تجربة آلية', created_by: LEADER, client_id: randomUUID() }).select('id')))[0].id;
+      await must(db.from('group_members').insert([{ group_id: group, player_id: LEADER, role: 'leader' }, { group_id: group, player_id: ME, role: 'member' }]));
+      await code(withdraw('handles', true), 200);
+      const [mine] = await must(db.from('group_members').select('status').eq('group_id', group).eq('player_id', ME));
+      const invite = await call(friends, leader, 'group-invite', { groupId: group, playerId: ME }); assert.deepEqual([invite[0], invite[1]], [403, 'GROUP_NOT_ALLOWED']);
+      const said = await call(friends, leader, 'chat-send', { friendId: ME, clientId: randomUUID(), body: 'x' }); assert.equal(said[0], 403); assert.doesNotMatch(JSON.stringify([invite[2], said[2]]), /AGE_WITHDRAWN|AGE_DENIED|عمر/);
+      await code(withdraw('handles', false), 200); await code(confirm(), 200);
+      has56 = mine.status === 'left'; if (!has56) console.log('  الخروج من المجموعة ينتظر تشغيل SQL 56 هنا');
+    });
     await check('من يقرأ البلاغات فقط لا يسحب', async () => { assert.equal((await withdraw('reads', true))[0], 403); await code(list(), 200); });
     await check('سُحب: مرفوض فوراً ولا يفتحه بنفسه. بعد الرفع يُسأل من جديد. والاثنان في السجل', async () => {
       await code(withdraw('handles', true), 200); await code(list(), 403, 'AGE_WITHDRAWN'); await code(confirm(), 403, 'AGE_WITHDRAWN'); await code(deny(), 403, 'AGE_WITHDRAWN');
       await code(withdraw('handles', false), 200); await code(list(), 403, 'AGE_REQUIRED'); await code(confirm(), 200); await code(list(), 200);
-      assert.deepEqual((await must(db.from('admin_activity_logs').select('action').eq('actor_admin_id', admins.handles.id))).map((l: any) => l.action).sort(), ['restore_chat_age', 'restore_chat_age', 'withdraw_chat_age']);
+      assert.deepEqual((await must(db.from('admin_activity_logs').select('action').eq('actor_admin_id', admins.handles.id))).map((l: any) => l.action).sort(), ['restore_chat_age', 'restore_chat_age', 'restore_chat_age', 'withdraw_chat_age', 'withdraw_chat_age']);
     });
   }
 } catch (e: any) {
@@ -89,6 +111,9 @@ try {
 } finally {
   await check('التنظيف', async () => {
     if (has55) { await must(db.from('chat_age_confirmations').delete().eq('player_id', ME)); if (before) await must(db.from('chat_age_confirmations').insert(before)); }
+    for (const [table, rows] of pending) for (const { id, status, answered_at } of rows) await must(db.from(table).update({ status, answered_at }).eq('id', id));
+    if (bell.length) await must(db.from('notifications').upsert(bell));
+    if (group) { await must(db.from('group_events').delete().eq('group_id', group)); await must(db.from('groups').delete().eq('id', group)); }
     const ids = Object.values(admins).map((a) => a.id);
     if (ids.length) { await must(db.from('admin_activity_logs').delete().in('actor_admin_id', ids)); await must(db.from('admins').delete().in('id', ids)); }
     if (sessions.length) await must(db.from('player_sessions').delete().in('id', sessions));

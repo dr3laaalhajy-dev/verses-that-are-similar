@@ -501,4 +501,25 @@ describe('the age in the groups (SQL 55)', () => {
   test('confirmed: the group is there as it was', { skip: REAL ? 'the fake alone' : false }, async () => {
     const seq = await sent(3); ran(4); assert.equal((await open(4, seq)).status, 200); assert.equal((await ok(4, 'group-messages', { groupId: G })).messages.some((m: any) => m.seq === seq), true);
   });
+  // What the others meet: SQL 56, for real in supabase/hotfix, here through the routes
+  const no = (id: number) => run(friends, 'POST', { action: 'chat-age-deny', deny: true }, token[id]);
+  const names = async (as: number) => (await ok(as, 'group-info', { groupId: G })).members.map((m: any) => m.player.id).sort();
+  test('"no": out of every group at once, as who left; the messages stay, a leader is followed, the bell is cleared of groups', { skip: REAL ? 'the fake alone' : false }, async () => {
+    ran(2, 4, 5); const seq = await sent(4); (db as any).tables.chat_age_confirmations = (await db.all('chat_age_confirmations')); await db.put('notifications', { receiver_id: '1', title: 'رسائل المجموعات', body: 'رسائل جديدة في مجموعة G' }); await db.put('notifications', { receiver_id: '1', title: 'طلب صداقة', body: 'x' }); await db.put('notifications', { receiver_id: '2', title: 'رسائل المجموعات', body: 'رسائل جديدة في مجموعة G' });
+    const done = await no(1); assert.deepEqual([done.status, done.body], [200, { success: true }]); forgetAge();
+    const info = await ok(2, 'group-info', { groupId: G }); assert.equal(info.role, 'leader', 'the oldest admin leads'); assert.ok(!info.members.some((m: any) => m.player.id === 1));
+    const bell = async (id: string) => [...new Set((await db.all('notifications')).filter((n) => n.receiver_id === id).map((n) => n.title))]; assert.deepEqual([await bell('1'), await bell('2')], [['طلب صداقة'], ['رسائل المجموعات']]);
+    const { messages } = await ok(2, 'group-messages', { groupId: G }); assert.ok(messages.some((m: any) => m.seq === seq)); assert.ok(messages.some((m: any) => m.event === 'left' || m.system?.event === 'left' || JSON.stringify(m).includes('"left"')), 'the usual words'); assert.doesNotMatch(JSON.stringify([info, messages]), /AGE|withdrawn|13 سنة|عمر/);
+  });
+  test('closed, by the player or an admin: nobody adds, invites or accepts them, with the refusal of any other reason', { skip: REAL ? 'the fake alone' : false }, async () => {
+    ran(1, 2); await db.put('friendships', { user_id: 1, friend_id: 5, status: 'ACCEPTED' }); await db.put('friendships', { user_id: 1, friend_id: 6, status: 'ACCEPTED' });
+    const invite = (player: number) => run(friends, 'POST', { action: 'group-invite', groupId: G, playerId: player }, token[1]);
+    await db.put('group_player_settings', { player_id: 6, who_can_add: 'nobody' }); const usual = await invite(6); assert.equal(usual.status, 403);
+    for (const by of [null, 1]) { await stop(5, by); const r = await invite(5); assert.deepEqual([r.status, r.body], [usual.status, usual.body]); }
+    await db.put('group_join_requests', { group_id: G, player_id: 5, status: 'pending', created_at: ago(1), expires_at: ago(-HOUR) }); await db.put('system_settings', { id: 15, version_control: { groupInviteLinks: true } });
+    const [request] = await db.all('group_join_requests'); const answer = await run(friends, 'POST', { action: 'group-request-answer', requestId: request.id, accept: true }, token[1]); assert.equal(answer.status, 410); assert.doesNotMatch(JSON.stringify(answer.body), /عمر|13|AGE/); assert.ok(!(await names(1)).includes(5));
+  });
+  test('not answered yet: stays in the groups, and may be invited', { skip: REAL ? 'the fake alone' : false }, async () => {
+    ran(1); await db.put('friendships', { user_id: 1, friend_id: 5, status: 'ACCEPTED' }); assert.ok((await names(1)).includes(3)); assert.equal((await run(friends, 'POST', { action: 'group-invite', groupId: G, playerId: 5 }, token[1])).status, 200);
+  });
 });

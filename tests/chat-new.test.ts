@@ -42,7 +42,7 @@ describe('a player found by the search', () => {
     click({}); click({ isFriend: true }); click({ isSent: true }); click({ isFriend: true, chatVisible: false });
     assert.deepEqual(done, ['add', 'chat']);
     const modal = read('src/components/friends/FriendsModal.tsx');
-    assert.match(modal, /chatVisible=\{chat\.visible\}/);
+    assert.match(modal, /chatVisible=\{chatOffered\(chat\)\}/);
     assert.match(modal, /onAdd=\{\(\) => handleSendRequest\(player\)\}/, 'the request of before');
     assert.match(modal, /onChat=\{\(\) => \{ chatStore\.openThread\(player\); handleSearch\(''\); onClose\(\); \}\}/);
   });

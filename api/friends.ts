@@ -12,7 +12,8 @@ import { decideKhatmaPages, khatmaSummary, utcDay, type KhatmaRow } from './_lib
 import { SAFETY_ACTIONS, handleSafetyAction, isBlockedBetween, MSG as SAFETY_MSG } from './_lib/playerSafety.js';
 import { QUESTION_REPORT_ACTIONS, handleQuestionReport } from './_lib/questionReports.js';
 import { CHAT_ACTIONS, handleChatAction } from './_lib/chat.js';
-import { CHAT_AGE_ACTIONS, handleChatAgeAction } from './_lib/chatAge.js';
+import { CHAT_AGE_ACTIONS } from './_lib/chatAge.js';
+import { handleChatAgeAction } from './_lib/chatAgeAnswer.js';
 import { CHAT_IMAGE_ACTIONS, handleChatImageAction, imagesBeside } from './_lib/chatImages.js';
 import { forwardToGroup } from './_lib/groupMessageActions.js';
 import { GROUP_ACTIONS, groupsBeside, handleGroupAction } from './_lib/groups.js';

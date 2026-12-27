@@ -28,6 +28,16 @@ function show(visible: boolean, unread: number[] = [], requests = 0) {
 }
 
 describe('the chat button of the top bar', () => {
+  test('by the answer about the age: there until it and after a "yes", at every width; not after a "no" or a withdrawal', () => {
+    for (const [age, there] of [['ok', true], ['required', true], ['denied', false], ['withdrawn', false]] as const) {
+      const m = mock.method(chatStore, 'getState', () => ({ ...atFirst, visible: true, age }) as any);
+      try { const html = renderToStaticMarkup(React.createElement(ui.ChatButton)); assert.equal(html.includes('data-chat-button'), there, age); assert.ok(!html.includes('hidden ') || !/max-lg:hidden/.test(html)); } finally { m.mock.restore(); }
+    }
+    // The friends button by the opposite of the same rule: never both, never neither
+    const layout = read('src/components/layout/MainLayout.tsx'); assert.match(layout, /isChatVisible = chatOffered\(chat\)/); assert.doesNotMatch(layout, /max-lg:hidden/); assert.match(read('src/components/chat/ChatButton.tsx'), /if \(!chatOffered\(chat\)\) return null/);
+    const friends = read('src/components/friends/FriendsModal.tsx'); assert.doesNotMatch(friends, /chat\.visible/); assert.match(read('src/pages/GroupWaitingPage.tsx'), /useChatOffered\(\)/);
+  });
+
   test('only once the chat is known to be shown, and it asks for nothing itself', () => {
     assert.equal(atFirst.visible, false);
     assert.equal(show(false, [4], 2), '');

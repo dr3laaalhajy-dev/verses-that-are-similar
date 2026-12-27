@@ -5,15 +5,15 @@
  *
  * Every route of the chat, its images, the groups and the challenge cards asks ageRefusal right after the session, before anything
  * is read or written. No birth date is asked for or kept: only the answer and its time.
+ * Closed for the age: the player also leaves every group (SQL 56), and nobody can write to them or add them, with the same refusal as for
+ * any other reason. One that has not answered yet stays where they are.
  * An admin withdraws it from an account that turns out to be younger (chatAgeAdmin.ts), and it cannot be confirmed again until that is lifted.
  *
  * Before SQL 55 nobody is asked and the chat works as before: so the file runs before this code is published. Any other failure of
  * the database refuses.
  */
-import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
-import { extractBearerToken, requirePlayer } from './playerSession.js';
-import { isNotThereYet, readChatSwitches } from './chatSwitches.js';
+import { isNotThereYet } from './chatSwitches.js';
 
 export const CHAT_AGE_ACTIONS: ReadonlySet<string> = new Set(['chat-age-confirm', 'chat-age-deny']);
 export const AGE_MSG = {
@@ -65,7 +65,7 @@ export const confirmedOf = async (players: number[]): Promise<number[]> => {
   return players.filter((id) => states.get(id) === 'confirmed');
 };
 
-const REFUSALS = {
+export const REFUSALS = {
   required: { code: 'AGE_REQUIRED', error: AGE_MSG.required },
   denied: { code: 'AGE_DENIED', error: AGE_MSG.denied },
   withdrawn: { code: 'AGE_WITHDRAWN', error: AGE_MSG.withdrawn },
@@ -79,27 +79,4 @@ export async function ageRefusal(player: number): Promise<{ status: number; body
     console.error(`[chatAge] not read (${String(e?.message).slice(0, 16)})`);
     return { status: 503, body: { code: 'AGE_UNAVAILABLE', error: AGE_MSG.failed } };
   }
-}
-
-/**
- * POST chat-age-confirm { confirm: true }: "yes". POST chat-age-deny { deny: true }: "no". Once: the first answer stays. The player is
- * the one of the token. A "no" after a "yes" (from another device) changes nothing, and is told: confirmed.
- */
-export async function handleChatAgeAction(action: string, req: VercelRequest, res: VercelResponse) {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-  if (!(await readChatSwitches()).chatVisible) return res.status(403).json({ code: 'CHAT_HIDDEN', error: AGE_MSG.hidden });
-  // Without a token: a message only (no tokenRequired), so the app does not sign the player out.
-  if (!extractBearerToken(req)) return res.status(401).json({ code: 'CHAT_AUTH_REQUIRED', error: AGE_MSG.auth });
-  const session = await requirePlayer(req, res);
-  if (!session) return;
-  const isNo = action === 'chat-age-deny';
-  if (req.body?.[isNo ? 'deny' : 'confirm'] !== true) return res.status(400).json({ error: AGE_MSG.badRequest });
-  const { data, error } = await supabaseAdmin.rpc(isNo ? 'chat_age_deny' : 'chat_age_confirm', { p_player: session.playerId });
-  if (isNo && !error && data === 'denied') return res.status(200).json({ success: true });
-  if (isNo && !error && data === 'confirmed') return res.status(200).json({ success: true, confirmed: true });
-  // Before SQL 55 nobody is asked. A "no" that was not kept is never told as kept
-  if (!isNo && (!error ? data === 'ok' : isNotThereYet(error.code))) return res.status(200).json({ success: true });
-  if (!error && (data === 'withdrawn' || data === 'denied')) return res.status(403).json(REFUSALS[data as 'denied' | 'withdrawn']);
-  console.error(`[chatAge] the answer was not kept (${String(error?.code || data).slice(0, 16)})`);
-  return res.status(503).json({ code: 'AGE_UNAVAILABLE', error: AGE_MSG.failed });
 }

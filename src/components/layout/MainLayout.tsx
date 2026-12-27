@@ -19,7 +19,7 @@ import { PlayerAvatar } from '../common/PlayerAvatar';
 import { showRoomExitButtons } from '../../lib/roomExitButtons';
 import { WelcomeGate } from '../auth/WelcomeGate';
 import { ChatButton } from '../chat/ChatButton';
-import { chatOpen, useChat } from '../../lib/chatStore';
+import { chatOffered, useChat } from '../../lib/chatStore';
 
 export interface MainLayoutProps {
   children: React.ReactNode;
@@ -33,9 +33,8 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
 
   // With the chat shown, the friends and their requests are inside it, and its button carries both numbers
   const chat = useChat();
-  const isChatVisible = chatOpen(chat);
-  /** Not asked for the age yet: on a small screen its place is of the chat button, which asks (ChatButton.tsx) */
-  const chatAsksFirst = chat.visible && chat.age === 'required' && !chat.ageLater;
+  // One button of the two, never both: the chat button also while it waits for the answer about the age (ChatButton.tsx)
+  const isChatVisible = chatOffered(chat);
 
   // Sync state when updated via AppContext (e.g. from FriendsModal accept/reject actions)
   useEffect(() => {
@@ -228,7 +227,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 <button
                   type="button"
                   onClick={() => app.setIsFriendsModalOpen(true)}
-                  className={`${chatAsksFirst ? 'max-lg:hidden ' : ''}relative h-9 w-9 sm:w-auto px-0 sm:px-2.5 flex items-center justify-center gap-1.5 rounded-[11px] bg-white/10 hover:bg-white/18 dark:bg-obsidian-900 dark:hover:bg-obsidian-850 text-white dark:text-regalGold-200 border-[0.5px] border-white/15 dark:border-regalGold-500/25 transition-colors text-xs font-bold active:scale-95 cursor-pointer shrink-0`}
+                  className="relative h-9 w-9 sm:w-auto px-0 sm:px-2.5 flex items-center justify-center gap-1.5 rounded-[11px] bg-white/10 hover:bg-white/18 dark:bg-obsidian-900 dark:hover:bg-obsidian-850 text-white dark:text-regalGold-200 border-[0.5px] border-white/15 dark:border-regalGold-500/25 transition-colors text-xs font-bold active:scale-95 cursor-pointer shrink-0"
                   title="نظام الأصدقاء والتحديات"
                   aria-label="الأصدقاء"
                 >

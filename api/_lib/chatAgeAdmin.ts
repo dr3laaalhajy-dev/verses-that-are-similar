@@ -2,14 +2,16 @@
  * Withdrawing the confirmation of an account that turns out to be younger than 13, and opening an account again (SQL 55). Part of
  * /api/admin?action=reports and ?action=groups, whose permissions api/admin.ts has checked: 'handle' of the reports of either.
  *   POST op: 'age-withdraw' { playerId | username, withdrawn }
- * Withdrawn: the chat, the groups and the images stop for the player at once, and their messages stay. Lifted, whether an admin
- * closed it or the player's own "no" did: the player is asked again.
+ * Withdrawn: the chat, the groups and the images stop for the player at once, who also leaves every group (SQL 56); their messages stay. Lifted, whether an admin
+ * closed it or the player's own "no" did: the player is asked again,
+ * and is not back in the groups by itself.
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import type { CurrentAdmin } from './adminAuth.js';
 import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
 import { ageState, forgetAge, isClosed, type AgeState } from './chatAge.js';
+import { closing } from './chatAgeAnswer.js';
 import { isNotThereYet } from './chatSwitches.js';
 import { escapeLikePattern } from './playerSecurity.js';
 import { must, positive } from './support.js';
@@ -49,7 +51,8 @@ export async function handleAgeWithdraw(req: VercelRequest, res: VercelResponse,
     // For the words of the log
     forgetAge(id);
     const own = !withdrawn && await ageState(id) === 'denied';
-    const done = await must<any>(supabaseAdmin.rpc('chat_age_withdraw', { p_player: id, p_admin: Number(admin.id), p_withdrawn: withdrawn }));
+    const change = () => must<any>(supabaseAdmin.rpc('chat_age_withdraw', { p_player: id, p_admin: Number(admin.id), p_withdrawn: withdrawn }));
+    const done = withdrawn ? await closing(id, change, (r) => r === 'changed') : await change();
     if (done === 'not_found') return refuse(res, 404, AGE_ADMIN_MSG.noPlayer);
     if (done !== 'changed' && done !== 'same') throw new Error('chat_age_withdraw');
     forgetAge(id);

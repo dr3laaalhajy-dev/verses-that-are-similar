@@ -166,18 +166,20 @@ export interface ChatState {
   age: 'ok' | 'required' | 'denied' | 'withdrawn';
   /** The question is on the screen (AgeGate.tsx). */
   ageAsk: boolean;
-  /** Closed the question without an answer, since the app was opened: the friends have their button again. Kept nowhere. */
-  ageLater: boolean;
 }
 /** The chat is open to this player: the friends and their requests are inside it. */
 export const chatOpen = (s: Pick<ChatState, 'visible' | 'age'>): boolean => s.visible && s.age === 'ok';
+/** Answered "no", or withdrawn: no way into the chat is shown. */
+export const chatClosed = (s: Pick<ChatState, 'age'>): boolean => s.age === 'denied' || s.age === 'withdrawn';
+/** Its button, in the place of the friends button: open to the player, or waiting for the answer about the age. Never both buttons. */
+export const chatOffered = (s: Pick<ChatState, 'visible' | 'age'>): boolean => s.visible && !chatClosed(s);
 
 /** The chat was shown here last time: the next start shows its button at once, not the friends button first. The server still decides. */
 const SHOWN_KEY = 'matin_chat_shown';
 
 const EMPTY: ChatState = {
   on: false, visible: false, online: true, listStatus: 'loading', conversations: [], blockedIds: [], threads: {}, outbox: {}, isOpen: false, openFriendId: null,
-  panel: null, target: null, extras: false, images: false, imagesOffIds: [], themes: {}, age: 'ok', ageAsk: false, ageLater: false,
+  panel: null, target: null, extras: false, images: false, imagesOffIds: [], themes: {}, age: 'ok', ageAsk: false,
 };
 
 export const CHAT_TEXT = {
@@ -377,7 +379,8 @@ export function createChatStore(deps: ChatDeps = browser) {
     if (state.isOpen) { const player = state.openFriendId === null ? undefined : state.threads[state.openFriendId]?.player; afterAge = player ? () => openThread(player) : openList; }
     clearTimeout(timer);
     shownOpen = null;
-    keep(SHOWN_KEY, '1');
+    // Closed: the next start does not show the button before the server answers
+    keep(SHOWN_KEY, age === 'required' ? '1' : '');
     set({ visible: true, age, ageAsk: opening, isOpen: false, openFriendId: null, panel: null, target: null, conversations: [], threads: {}, listStatus: 'loading', images: false });
   }
   /** Whatever opens the chat asks first. True: it does not open now. */
@@ -398,7 +401,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     afterAge = null;
     ageTurn += 1;
     listing = null;
-    set({ age: 'ok', ageAsk: false, ageLater: false, listStatus: 'loading' });
+    set({ age: 'ok', ageAsk: false, listStatus: 'loading' });
     open?.();
     void refreshList().then(schedule);
     return null;
@@ -414,7 +417,8 @@ export function createChatStore(deps: ChatDeps = browser) {
     wanted = null;
     rider?.forget?.();
     // "Yes" was said before, on another device: it stays, and nothing opens
-    if (answer.body?.confirmed) { listing = null; set({ age: 'ok', ageAsk: false, ageLater: false, listStatus: 'loading' }); void refreshList().then(schedule); return null; }
+    if (answer.body?.confirmed) { listing = null; set({ age: 'ok', ageAsk: false, listStatus: 'loading' }); void refreshList().then(schedule); return null; }
+    keep(SHOWN_KEY, '');
     set({ age: 'denied' });
     return null;
   }
@@ -423,7 +427,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     afterAge = null;
     wanted = null;
     rider?.forget?.();
-    set({ ageAsk: false, ageLater: true });
+    set({ ageAsk: false });
   }
   /** The switch, each time the app reads its settings. */
   function allow(on: boolean) {
@@ -1024,6 +1028,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 
 /** Only the switch: for what does not need the rest. */
 export const useChatOn = (): boolean => useSyncExternalStore(chatStore.subscribe, () => chatStore.getState().on, () => chatStore.getState().on);
+/** For a way into the chat outside it: not for an account closed for its age. */
+export const useChatOffered = (): boolean => { const read = () => { const s = chatStore.getState(); return s.on && !chatClosed(s); }; return useSyncExternalStore(chatStore.subscribe, read, read); };
 /** The images are shown to this player: for what speaks of them outside the chat. */
 export const useChatImages = (): boolean => useSyncExternalStore(chatStore.subscribe, () => chatStore.getState().images, () => chatStore.getState().images);
 export const useChat = (): ChatState => useSyncExternalStore(chatStore.subscribe, chatStore.getState, chatStore.getState);

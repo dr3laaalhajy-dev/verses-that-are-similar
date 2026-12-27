@@ -20,7 +20,7 @@ import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { signalNotifications } from './notificationSignal.js';
 import { isInside, wasKicked } from './roomProgress.js';
 import {
-  GROUP_INVITES_ROUTE, GROUP_LIST_ROUTE, groupAddedText, groupCardText, groupInviteText, groupMessagesText, groupRemovedText, groupRequestsText, groupRoute, groupSuspendedText,
+  GROUP_INVITES_ROUTE, GROUP_LIST_ROUTE, GROUP_TITLES, groupAddedText, groupCardText, groupInviteText, groupMessagesText, groupRemovedText, groupRequestsText, groupRoute, groupSuspendedText,
   type GroupNotificationText,
 } from './groupNotificationText.js';
 
@@ -111,6 +111,12 @@ const nameOf = async (groupId: number): Promise<string | undefined> =>
 /** The group is in front of this player: what the bell says of its messages is over. */
 export const forgetGroupMessages = (me: number, name: string): Promise<void> => quietly('group notification', async () => {
   if ((await erase(groupMessagesText(name), [me]))?.length) await signalNotifications([me]);
+});
+
+/** The chat was closed for this player: nothing of the groups stays in the bell. */
+export const forgetGroupNotifications = (me: number): Promise<void> => quietly('group notification', async () => {
+  const gone = await must<any[]>(supabaseAdmin.from('notifications').delete().eq('receiver_id', String(me)).in('title', [...GROUP_TITLES]).select('id'));
+  if (gone?.length) await signalNotifications([me]);
 });
 
 /** added: in at once, without being asked. */

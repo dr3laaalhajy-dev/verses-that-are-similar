@@ -6,6 +6,7 @@
 import React, { useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { chatStore, useChat, type ChatState } from '../../lib/chatStore';
+import { useApp } from '../../contexts/AppContext';
 import { GlobalModalWrapper, ModalButton } from '../common/GlobalModalWrapper';
 
 export const AGE_TEXT = {
@@ -17,23 +18,29 @@ export const AGE_TEXT = {
   denied: 'الشات والمجموعات والصور غير متاحة لحسابك. اللعب والأصدقاء وبقية التطبيق كالمعتاد.\nإن كان في الجواب خطأ فراسل الدعم.',
   withdrawn: 'الشات والمجموعات والصور غير متاحة لحسابك، فقد أوقفتها الإدارة. اللعب والأصدقاء وبقية التطبيق كالمعتاد.\nإن كان في الأمر خطأ فراسل الدعم.',
   close: 'حسناً',
+  friends: 'فتح الأصدقاء',
 } as const;
 type Answer = 'yes' | 'no';
 
-export const AgeActions: React.FC<{ age: ChatState['age']; busy: Answer | null; error: string | null; onAnswer: (answer: Answer) => void; onLeave: () => void }> = ({ age, busy, error, onAnswer, onLeave }) => (
+export const AgeActions: React.FC<{ age: ChatState['age']; busy: Answer | null; error: string | null; onAnswer: (answer: Answer) => void; onLeave: () => void; onFriends: () => void }> = ({ age, busy, error, onAnswer, onLeave, onFriends }) => (
   <div data-chat-age={age} className="space-y-2.5">
     {error && <p role="alert" className="text-xs font-bold leading-relaxed text-[#b91c1c] dark:text-rose-300">{error}</p>}
     {age !== 'required' ? <ModalButton fullWidth onClick={onLeave}>{AGE_TEXT.close}</ModalButton> : (
+      <>
       <div className="flex gap-2.5">
         {(['yes', 'no'] as const).map((answer) => (
           <ModalButton key={answer} fullWidth variant="secondary" className="flex-1 min-h-12" loading={busy === answer} disabled={busy !== null} onClick={() => onAnswer(answer)}>{AGE_TEXT[answer]}</ModalButton>
         ))}
       </div>
+      {/* The chat button has the place of the friends button until the answer: this way in stays without one */}
+      <button type="button" data-chat-age-friends disabled={busy !== null} onClick={onFriends} className="w-full min-h-11 text-xs font-bold text-[#57534e] dark:text-zinc-300 underline underline-offset-4 cursor-pointer disabled:opacity-50">{AGE_TEXT.friends}</button>
+      </>
     )}
   </div>
 );
 
 export const AgeGate: React.FC = () => {
+  const app = useApp();
   const { age, ageAsk } = useChat();
   const [busy, setBusy] = useState<Answer | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +58,7 @@ export const AgeGate: React.FC = () => {
     <GlobalModalWrapper
       isOpen onClose={leave} icon={<ShieldCheck className="w-6 h-6" strokeWidth={2.1} aria-hidden="true" />}
       title={asks ? AGE_TEXT.title : AGE_TEXT.closedTitle} subtitle={asks ? AGE_TEXT.body : AGE_TEXT[age]}
-      footer={<AgeActions age={age} busy={busy} error={asks ? error : null} onAnswer={(said) => void answer(said)} onLeave={leave} />}
+      footer={<AgeActions age={age} busy={busy} error={asks ? error : null} onAnswer={(said) => void answer(said)} onLeave={leave} onFriends={() => { leave(); app.setIsFriendsModalOpen(true); }} />}
     />
   );
 };

@@ -909,8 +909,8 @@ describe('what is shown', () => {
   });
 
   test('every way in is behind the switch', () => {
-    assert.match(read('src/components/friends/FriendsModal.tsx'), /chat\.visible && \([\s\S]{0,120}onClick=\{chatStore\.openList\}/);
-    assert.match(read('src/components/friends/FriendsModal.tsx'), /chat\.visible && \([\s\S]{0,140}chatStore\.openThread\(friend\)/);
+    assert.match(read('src/components/friends/FriendsModal.tsx'), /chatOffered\(chat\) && \([\s\S]{0,120}onClick=\{chatStore\.openList\}/);
+    assert.match(read('src/components/friends/FriendsModal.tsx'), /chatOffered\(chat\) && \([\s\S]{0,140}chatStore\.openThread\(friend\)/);
     assert.match(read('src/components/chat/ChatWindow.tsx'), /const isOpen = state\.visible && state\.isOpen;/);
   });
 

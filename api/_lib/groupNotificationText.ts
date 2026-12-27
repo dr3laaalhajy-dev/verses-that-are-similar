@@ -16,6 +16,9 @@ const ADDED_TITLE = 'أُضفت إلى مجموعة';
 const REMOVED_TITLE = 'خروج من مجموعة';
 const SUSPENDED_TITLE = 'إيقاف مجموعة';
 
+/** Of every notification of the groups. */
+export const GROUP_TITLES: readonly string[] = [GROUP_MESSAGES_TITLE, GROUP_REQUESTS_TITLE, GROUP_CARD_TITLE, GROUP_INVITE_TITLE, ADDED_TITLE, REMOVED_TITLE, SUSPENDED_TITLE];
+
 export interface GroupNotificationText { title: string; body: string }
 export const groupMessagesText = (group: string): GroupNotificationText => ({ title: GROUP_MESSAGES_TITLE, body: MESSAGES_BODY + group });
 export const groupRequestsText = (group: string): GroupNotificationText => ({ title: GROUP_REQUESTS_TITLE, body: REQUESTS_BODY + group });

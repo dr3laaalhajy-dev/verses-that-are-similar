@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { chatOpen, chatStore, createChatStore } from '../src/lib/chatStore.ts';
+import { chatOffered, chatOpen, chatStore, createChatStore } from '../src/lib/chatStore.ts';
 import { GROUP_LINK_KEY, createGroupStore } from '../src/lib/groupStore.ts';
 import { AGE_TEXT, AgeActions } from '../src/components/chat/AgeGate.tsx';
 import { MessageBubble } from '../src/components/chat/MessageBubble.tsx';
@@ -67,11 +67,11 @@ describe('the question', () => {
     const a = await app('required', { saved, start: false }); a.groups.start(1); a.chat.allow(true); a.chat.start(1); a.chat.openThread(BOB); assert.equal(a.s().isOpen, true, 'the app remembers that the chat is shown');
     await settle(); assert.deepEqual([a.s().isOpen, a.s().ageAsk], [false, true]); await a.chat.confirmAge(); await settle(); assert.deepEqual([a.s().isOpen, a.s().openFriendId], [true, 2]); a.end();
   });
-  test('closed without an answer: where the player was, nothing is sent or kept, nothing opens later by itself, and the friends keep their button. Pressing the chat asks again', async () => {
+  test('closed without an answer: where the player was, nothing is sent or kept, and nothing opens later by itself. Pressing the chat asks again', async () => {
     const a = await app('required'); a.chat.openThread(BOB); const [sent, kept] = [a.server.calls.length, JSON.stringify([...a.saved])]; a.chat.leaveAge(); await settle(); assert.deepEqual([a.server.calls.length, JSON.stringify([...a.saved]), a.server.age], [sent, kept, 'required']);
-    assert.deepEqual([a.s().ageAsk, a.s().isOpen, a.s().age, a.s().ageLater], [false, false, 'required', true]);
-    const next = await app('required', { saved: a.saved }); assert.equal(next.s().ageLater, false, 'kept nowhere'); next.end();
-    a.chat.openList(); assert.equal(a.s().ageAsk, true); assert.equal(await a.chat.confirmAge(), null); await settle(); assert.deepEqual([a.s().openFriendId, a.s().isOpen, a.s().ageLater], [null, true, false]); a.end();
+    assert.deepEqual([a.s().ageAsk, a.s().isOpen, a.s().age, chatOffered(a.s())], [false, false, 'required', true]);
+    const next = await app('required', { saved: a.saved }); assert.deepEqual([next.s().age, next.s().ageAsk, chatOffered(next.s())], ['required', false, true], 'its button is still there'); next.end();
+    a.chat.openList(); assert.equal(a.s().ageAsk, true); assert.equal(await a.chat.confirmAge(), null); await settle(); assert.deepEqual([a.s().openFriendId, a.s().isOpen], [null, true]); a.end();
   });
   test('"no": the chat stays closed and says so, nothing opens, and it is not asked again, on this device or another', async () => {
     const a = await app('required'); a.chat.openThread(BOB); assert.equal(await a.chat.denyAge(), null); await settle();
@@ -83,6 +83,13 @@ describe('the question', () => {
   test('"no" not saved: told, and still asked. "No" after a "yes" on another device: the "yes" stays, and nothing opens', async () => {
     const a = await app('required'); a.chat.openList(); a.server.down = true; assert.match(String(await a.chat.denyAge()), /حاول مرة أخرى/); assert.deepEqual([a.s().age, a.s().ageAsk], ['required', true]);
     a.server.down = false; a.server.age = 'ok'; assert.equal(await a.chat.denyAge(), null); await settle(); assert.deepEqual([a.s().age, a.s().ageAsk, a.s().isOpen, a.s().conversations.length], ['ok', false, false, 1]); a.end();
+  });
+  test('one button of the two in the top bar: the chat until the answer and after a "yes", the friends after a "no" or a withdrawal, also at the next start before the server answers; lifted: the chat again', async () => {
+    for (const [age, offered] of [['required', true], ['ok', true], ['denied', false], ['withdrawn', false]] as const) {
+      const a = await app(age); assert.equal(chatOffered(a.s()), offered, age); a.end();
+      const next = await app(age, { saved: a.saved, start: false }); next.server.down = true; next.groups.start(1); next.chat.allow(true); next.chat.start(1); assert.equal(chatOffered(next.s()), offered, `${age}, at once`); next.end();
+    }
+    const a = await app('required'); a.chat.openList(); await a.chat.denyAge(); assert.equal(chatOffered(a.s()), false); a.chat.leaveAge(); a.server.age = 'required'; await a.chat.poll(); await settle(); assert.deepEqual([chatOffered(a.s()), a.s().ageAsk], [true, false]); a.chat.openList(); assert.equal(a.s().ageAsk, true); a.end();
   });
   test('it was not saved: told in words, and still asked', async () => {
     const a = await app('required'); a.chat.openList(); a.server.down = true; assert.match(String(await a.chat.confirmAge()), /حاول مرة أخرى/); assert.deepEqual([a.s().ageAsk, a.s().age, a.s().isOpen], [true, 'required', false]);
@@ -104,10 +111,10 @@ describe('the question', () => {
 });
 
 describe('on the screen', () => {
-  const show = (props: any) => html(AgeActions, { busy: null, error: null, onAnswer() {}, onLeave() {}, ...props });
+  const show = (props: any) => html(AgeActions, { busy: null, error: null, onAnswer() {}, onLeave() {}, onFriends() {}, ...props });
   test('"yes" and "no", alike; one button alone for an account that is closed, with calm words', () => {
     assert.deepEqual([AGE_TEXT.title, AGE_TEXT.yes, AGE_TEXT.no], ['هل عمرك 13 سنة أو أكثر؟', 'نعم', 'لا']);
-    const asks = show({ age: 'required' }); const buttons = [...asks.matchAll(/<button[^>]*class="([^"]*)"[^>]*>([^<]*)<\/button>/g)]; assert.deepEqual(buttons.map((b) => b[2]), ['نعم', 'لا']); assert.equal(buttons[0][1], buttons[1][1], 'neither is pushed'); assert.ok(!asks.includes('ليس الآن')); assert.ok(show({ age: 'required', error: 'خطأ' }).includes('role="alert"'));
+    const asks = show({ age: 'required' }); const buttons = [...asks.matchAll(/<button[^>]*class="([^"]*)"[^>]*>([^<]*)<\/button>/g)]; assert.deepEqual(buttons.map((b) => b[2]), ['نعم', 'لا', 'فتح الأصدقاء']); assert.equal(buttons[0][1], buttons[1][1], 'neither is pushed'); assert.ok(!asks.includes('ليس الآن')); assert.ok(show({ age: 'required', error: 'خطأ' }).includes('role="alert"'));
     for (const age of ['denied', 'withdrawn'] as const) { const closed = show({ age }); assert.ok(closed.includes(AGE_TEXT.close) && !closed.includes('نعم')); assert.equal(closed.match(/<button/g)?.length, 1); assert.match(AGE_TEXT[age], /غير متاحة لحسابك/); }
     assert.match(AGE_TEXT.body, /ولا نطلب تاريخ ميلادك/); assert.match(AGE_TEXT.body, /اللعب والأصدقاء/);
   });
@@ -115,8 +122,8 @@ describe('on the screen', () => {
     const overlays = read('src/components/common/GlobalOverlays.tsx'); assert.ok(overlays.includes('<AgeGate />')); assert.equal(chatStore.getState().ageAsk, false);
     assert.match(read('src/components/chat/AgeGate.tsx'), /if \(!ageAsk \|\| age === 'ok'\) return null/);
   });
-  test('the friends stay reachable: their button until the chat is open to the player, and their own window', () => {
-    assert.match(read('src/components/layout/MainLayout.tsx'), /isChatVisible = chatOpen\(chat\)/); assert.match(read('src/lib/openFriends.ts'), /if \(chatOpen\(chatStore\.getState\(\)\)\)/);
+  test('the friends stay reachable: their button when the chat is closed for the account, a way from the question, and their own window', () => {
+    assert.match(read('src/components/layout/MainLayout.tsx'), /isChatVisible = chatOffered\(chat\)/); assert.match(read('src/lib/openFriends.ts'), /if \(chatOpen\(chatStore\.getState\(\)\)\)/);
   });
   test('the card of a challenge from the waiting room asks too', () => assert.match(read('src/pages/GroupWaitingPage.tsx'), /if \(!chatStore\.askAge\(open\)\) open\(\)/));
   test('an image an admin deleted: calm words, for both sides, and no picture', () => {

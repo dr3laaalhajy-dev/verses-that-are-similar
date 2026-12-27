@@ -21,7 +21,7 @@ import { shouldBroadcastPresence } from '../lib/userPreferences';
 import { RoomPasswordChip } from '../components/room/RoomPassword';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
 import { appConfirm } from '../lib/appDialog';
-import { chatStore, useChatOn } from '../lib/chatStore';
+import { chatStore, useChatOffered } from '../lib/chatStore';
 import { SendCardSheet } from '../components/room/SendCardSheet';
 import { useBackLayer } from '../lib/backLayers';
 
@@ -65,7 +65,7 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
   const app = useApp();
   const [isInviteDropdownOpen, setIsInviteDropdownOpen] = useState(false);
   // The challenge card goes through the chat: not there while the chat is hidden
-  const chatVisible = useChatOn();
+  const chatVisible = useChatOffered();
   const [isCardSheetOpen, setIsCardSheetOpen] = useState(false);
   const [friendsList, setFriendsList] = useState<any[]>([]);
   const [isLoadingFriends, setIsLoadingFriends] = useState(false);
