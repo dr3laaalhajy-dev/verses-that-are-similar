@@ -103,7 +103,7 @@ export const islamicCategoriesList: CategoryMeta[] = [
     id: 'history',
     title: 'التاريخ الإسلامي',
     icon: '/icons/icon-history.svg',
-    description: 'سير الخلفاء الراشدين والعهود الإسلامية من النبوة حتى العصر الحديث',
+    description: 'سير الخلفاء الراشدين والعهود الإسلامية من النبوة حتى العهد العثماني',
     topicsCount: (historyData as unknown as IslamicCategory).topics.length,
     type: 'custom',
   },

@@ -140,7 +140,7 @@ import { useWindowSize } from "../hooks/useWindowSize";
 import { View, VALID_VIEWS, Difficulty, Verse, VerseCardProps } from "../types/challenges";
 import { getBestSubsequenceMatch, getSpeedQuestionDuration } from "../utils/challengeHelpers";
 import { correctOptionIndexes, isChosenOptionCorrect, optionText } from '../../api/_lib/optionMatch';
-import { deleteTwoOptions, deleteTwoTargets, mergeRoomRow, roomQuestionList, roomQuestionMode, roomResumeIndex, sendRoomAnswer } from '../lib/roomUi';
+import { deleteTwoOptions, deleteTwoTargets, mergeRoomRow, roomQuestionList, roomQuestionMode, roomResumeIndex, roomResumeState, sendRoomAnswer } from '../lib/roomUi';
 import { shuffled as shuffleList } from '../lib/shuffle';
 import { choiceAnswer, progressScoreField, serverAnswerVerdict, surahAnswer, verdictCorrection } from '../lib/roomAnswer';
 import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
@@ -148,6 +148,7 @@ import { chatStore } from '../lib/chatStore';
 import { openFriends } from '../lib/openFriends';
 import { supportStore } from '../lib/supportStore';
 import { fetchPlayerAvatarId } from '../lib/playerAvatar';
+import { saveRoomPosition } from '../lib/roomPosition';
 import { isRoomId, saveRoomCodeFromLocation, takePendingRoomCode } from '../lib/roomLink';
 import { isValidAvatarId } from '../../api/_lib/avatars';
 import { isRevealPhaseActive } from '../../api/_lib/roundReveal';
@@ -1165,6 +1166,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // 1v1 State
   const roomRef = useRef<any>(null);
+  /** The ASYNC room whose question is on screen now (null: none). */
+  const asyncRoomOnScreenRef = useRef<string | null>(null);
   /**
    * A room response that arrived after a wait belongs to the room still on screen. A late answer
    * for the previous room (play again: results -> new room) must never bring it back or jump to
@@ -2364,6 +2367,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // room, so a closure would keep the index of the moment it subscribed).
   const currentChallengeIndexRef = useRef(0);
   currentChallengeIndexRef.current = currentChallengeIndex;
+
+  /**
+   * ASYNC room ("تلقائي فردي"): puts this player back on their own question with the time they had
+   * left and the tallies the server holds. Used by every way back into the room.
+   */
+  const restoreAsyncRoom = (data: any, questions: any[]) => {
+    const back = roomResumeState(data, playerName, playerUsername, questions.length);
+    setCurrentChallengeIndex(back.index);
+    setSkillsType(roomQuestionMode(questions[back.index] || questions[0]));
+    setSessionCorrect(back.correct);
+    setSessionWrong(back.wrong);
+    setSessionScore(back.score);
+    setSelectedOption(null);
+    setMatchedIds(new Set());
+    setSurahFeedbackData(null);
+    setDiscoveredBonusSurahs([]);
+    setSurahBonusInput('');
+    setSkillsFeedback(back.done);
+    setHasAnsweredCurrentQuestion(back.done);
+    if (back.timeLeft > 0) setSpeedTimeLeft(back.timeLeft);
+  };
   const [streakInfo, setStreakInfo] = useState<StreakInfo>(() => {
     const local = readLocalStreak();
     return calculateStreakInfo(local.streak, local.lastStreakDay);
@@ -3438,8 +3462,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       const data = await res.json();
       if (res.ok) {
+        const sameRoom = String(roomRef.current?.id ?? '') === String(data.id);
         setRoom(data);
         setPrivateRoomModal({ isOpen: false, room: null, password: '', error: undefined });
+        // Already on their question (the resume button opens the room, then its address joins it
+        // again): the room is refreshed and the question on screen stays.
+        if (data.status === 'PLAYING' && data.transitionMode === 'ASYNC' && asyncRoomOnScreenRef.current === String(data.id)) return;
         if (data.status === 'PLAYING') {
           // The current question's own type decides the screen (a mixed room has no single mode).
           const curQType = String(((data.challenges || [])[data.currentQuestionIndex || 0] || {}).type || '').toUpperCase();
@@ -3462,11 +3490,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setSessionCorrect(0);
           setSessionScore(0);
           setSessionWrong(0);
-          setSessionMistakes([]);
+          if (!(sameRoom && data.transitionMode === 'ASYNC')) setSessionMistakes([]);
           setSkillsFeedback(false);
           setSelectedOption(null);
           setMatchedIds(new Set());
           setChallengesLoading(false);
+          // A player who was in this ASYNC room continues from their own question, not the first.
+          if (data.transitionMode === 'ASYNC') restoreAsyncRoom(data, mapped);
           setView('challenge');
         } else {
           setView('group_waiting');
@@ -4636,6 +4666,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             if (roomTime > 0) {
               setSpeedTimeLeft(roomTime);
             }
+            // Back on the waiting screen (Back button) in the middle of an ASYNC room: their own question.
+            if (data.transitionMode === 'ASYNC') restoreAsyncRoom(data, mapped);
 
             setView('challenge');
           } else if (view === 'challenge' && data.status === 'PLAYING') {
@@ -5135,6 +5167,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
 
           setSkillsType(detectedMode);
+          if (data.transitionMode === 'ASYNC') restoreAsyncRoom(data, mapped);
           setIsRoomLoading(false);
           setView('challenge');
         })
@@ -5515,18 +5548,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
     }).catch(err => console.error('Error sending presence on resume:', err));
 
-    const pIdStr = String(targetRoom.participants?.find((p: any) => p.name === playerName || p.username === playerUsername)?.id);
-    const myProg = targetRoom.playersProgress?.[pIdStr] || {};
-
-    if (targetRoom.transitionMode === 'ASYNC') {
-      // In ASYNC mode: resume from exact question where this player left off
-      const resumeIndex = myProg.playerCurrentQuestionIndex ?? 0;
-      setCurrentChallengeIndex(Math.min(resumeIndex, Math.max(0, (mapped.length || 1) - 1)));
-    } else {
-      // In SYNC mode: sync directly to the room's current active question index
-      // Missed questions are not presented; score for missed questions remains 0
-      setCurrentChallengeIndex(targetRoom.currentQuestionIndex || 0);
-    }
+    // ASYNC: this player's own question. SYNC: the room's current question; missed questions are not
+    // presented and score 0.
+    const isAsyncRoom = targetRoom.transitionMode === 'ASYNC';
+    const resumeIndex = roomResumeIndex(targetRoom, playerName, playerUsername, mapped.length);
+    setCurrentChallengeIndex(resumeIndex);
 
     setHasAnsweredCurrentQuestion(false);
     setSkillsFeedback(false);
@@ -5547,7 +5573,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    const curQ = mapped[targetRoom.currentQuestionIndex || 0];
+    const curQ = mapped[resumeIndex];
     if (curQ) {
       const mode = curQ.type === 'SURAH' ? 'surah' : (curQ.type === 'STANDARD' || curQ.type === 'AUDIO') ? 'audio' : 'complete';
       if (
@@ -5562,6 +5588,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       setSkillsType(mode);
     }
+    // After the clock above: it counts from the room's start, which an ASYNC player's question does not.
+    if (isAsyncRoom) restoreAsyncRoom(targetRoom, mapped);
 
     setActiveRunningRoom(null);
     setView('challenge');
@@ -5776,6 +5804,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     return () => clearInterval(interval);
   }, [view, isSpeedGameOver, isComplete, isSpeedMode, stopListening, skillsFeedback, isFreezeActive, isRoomRevealActive, room?.timePerQuestion, room?.id, room?.status, currentChallengeIndex]);
+
+  // ASYNC room: the question on screen and its remaining time, for a player who leaves and comes back.
+  const asyncRoomOnScreen = room?.id && room.transitionMode === 'ASYNC' && room.status === 'PLAYING' &&
+    view === 'challenge' && challengeMode !== 'daily' ? String(room.id) : null;
+  asyncRoomOnScreenRef.current = asyncRoomOnScreen;
+  useEffect(() => {
+    if (asyncRoomOnScreen) saveRoomPosition({ roomId: asyncRoomOnScreen, index: currentChallengeIndex, timeLeft: speedTimeLeft });
+  }, [asyncRoomOnScreen, currentChallengeIndex, speedTimeLeft]);
 
   // Freeze Time local 10-second countdown
   useEffect(() => {

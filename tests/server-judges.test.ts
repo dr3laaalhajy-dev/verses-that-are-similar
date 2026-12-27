@@ -604,6 +604,35 @@ describe('timing (server clock) and question order', () => {
   });
 });
 
+describe('ASYNC: a player who leaves and comes back is counted once', () => {
+  const RIGHT = { answer: { optionText: 'الصلاة' } };
+  const THIRTY = Array.from({ length: 30 }, () => DB_COMPLETION);
+
+  test('30 questions, 9 answered, the app asks to advance the room, all 30 sent again: 30 right, not 39', async () => {
+    seedQuestions('ASYNC', 2, THIRTY); // P2 is still playing: the room stays open
+    for (let q = 0; q < 9; q++) await send(1, q, RIGHT);
+    const r = await call({ action: 'advance-question', roomId: 'r', playerId: 1, questionIndex: 0 });
+    assert.equal(r.statusCode, 200);
+    assert.equal(prog(1).playerCurrentQuestionIndex, 9, 'still on their own next question');
+    assert.equal(Object.keys(room().currentAnswers).length, 9, 'the answers are kept');
+    for (let q = 0; q < 30; q++) await send(1, q, RIGHT);
+    assert.deepEqual([prog(1).correctCount, prog(1).answersCount, prog(1).score], [30, 30, 30]);
+  });
+
+  test('a second start of a running ASYNC room keeps the answers', async () => {
+    seedQuestions('ASYNC', 2, THIRTY);
+    await send(1, 0, RIGHT);
+    assert.equal((await call({ action: 'start', roomId: 'r' })).statusCode, 200);
+    assert.equal(Object.keys(room().currentAnswers).length, 1);
+  });
+
+  test('SYNC still advances', async () => {
+    seedQuestions('SYNC', 2, QS, { timePerQuestion: 20, questionStartTime: Date.now() - 60_000 });
+    await call({ action: 'advance-question', roomId: 'r', playerId: 1, questionIndex: 0 });
+    assert.equal(room().currentQuestionIndex, 1);
+  });
+});
+
 describe('submit-progress: the sent score is limited', () => {
   const progressCall = (pid: number, score: any, extra: Row = {}) =>
     call({ action: 'submit-progress', roomId: 'r', playerId: pid, progress: 50, score, ...extra });

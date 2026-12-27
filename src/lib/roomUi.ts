@@ -1,6 +1,6 @@
 /**
  * Small pure rules for the group room screen (used by src/contexts/AppContext.tsx and the game pages):
- *  - roomResumeIndex: which question a player returns to after a reload
+ *  - roomResumeIndex / roomResumeState: what a player comes back to after a reload or leaving the screen
  *  - sendRoomAnswer: a SYNC answer sent with retries; any refusal re-syncs the room quietly
  *  - roomQuestionList / roomQuestionMode / mergeRoomRow: realtime moves to the next question with
  *    the room's own question list, never another list
@@ -8,24 +8,76 @@
  */
 import { correctOptionIndexes } from '../../api/_lib/optionMatch';
 import type { PostResult } from './postWithRetry';
+import { readRoomPosition, type RoomPosition } from './roomPosition';
 
-// ── 1. Reload ──
+// ── 1. Reload / return to the room ──
+
+/** This player's entry among the room's participants (name, or username in any letter case). */
+function roomMe(room: any, playerName?: string | null, playerUsername?: string | null): any {
+  return (Array.isArray(room?.participants) ? room.participants : []).find((p: any) =>
+    (playerName && p?.name === playerName) ||
+    (playerUsername && p?.username && String(p.username).toLowerCase() === String(playerUsername).toLowerCase())) || null;
+}
 
 /**
- * The question to show after a reload. ASYNC: the player's own next question,
- * playersProgress[me].playerCurrentQuestionIndex as in handleResumeActiveRoom (the room's
- * currentQuestionIndex is not moved in ASYNC rooms), clamped to the room's questions. SYNC: the
- * room's current question, as before.
+ * The question to show when the player comes back (reload, resume button, link, waiting screen).
+ * ASYNC: the player's own next question, playersProgress[me].playerCurrentQuestionIndex (the room's
+ * currentQuestionIndex is not moved in ASYNC rooms), clamped to the room's questions. Audio
+ * questions send no answer, so those this device already passed (saved position) are passed again.
+ * SYNC: the room's current question, as before.
  */
-export function roomResumeIndex(room: any, playerName?: string | null, playerUsername?: string | null, total?: number): number {
+export function roomResumeIndex(
+  room: any, playerName?: string | null, playerUsername?: string | null, total?: number,
+  saved: RoomPosition | null = readRoomPosition(room?.id),
+): number {
   const count = Math.max(1, Number(total) || (Array.isArray(room?.challenges) ? room.challenges.length : 0) || 1);
   const clamp = (i: number) => Math.min(Math.max(0, Math.floor(Number(i) || 0)), count - 1);
   if (room?.transitionMode !== 'ASYNC') return room?.currentQuestionIndex || 0; // SYNC: unchanged
-  const me = (Array.isArray(room?.participants) ? room.participants : []).find((p: any) =>
-    (playerName && p?.name === playerName) ||
-    (playerUsername && p?.username && String(p.username).toLowerCase() === String(playerUsername).toLowerCase()));
-  const myProg = me ? (room?.playersProgress || {})[String(me.id)] || {} : {};
-  return clamp(myProg.playerCurrentQuestionIndex ?? 0);
+  const me = roomMe(room, playerName, playerUsername);
+  if (!me) return 0;
+  let index = clamp((room?.playersProgress || {})[String(me.id)]?.playerCurrentQuestionIndex ?? 0);
+  const questions = Array.isArray(room?.challenges) ? room.challenges : [];
+  while (saved && index < clamp(saved.index) && questions[index] && roomQuestionMode(questions[index]) === 'audio') index++;
+  return index;
+}
+
+/** Seconds a returning player has at least, so the question is not over before it is read. */
+export const RESUME_MIN_SECONDS = 5;
+
+export interface RoomResume {
+  index: number;
+  /** Every question is already answered: the last one is shown closed. */
+  done: boolean;
+  /** Seconds for the question; 0 when the room has no timer. */
+  timeLeft: number;
+  correct: number;
+  wrong: number;
+  score: number;
+}
+
+/**
+ * Everything an ASYNC player comes back to: their question, the time they had left on it, and the
+ * tallies the server already holds (read, never added again).
+ */
+export function roomResumeState(
+  room: any, playerName?: string | null, playerUsername?: string | null, total?: number,
+  saved: RoomPosition | null = readRoomPosition(room?.id),
+): RoomResume {
+  const index = roomResumeIndex(room, playerName, playerUsername, total, saved);
+  const count = Number(total) || (Array.isArray(room?.challenges) ? room.challenges.length : 0);
+  const me = roomMe(room, playerName, playerUsername);
+  const mine = (me && (room?.playersProgress || {})[String(me.id)]) || {};
+  const correct = Math.max(0, Number(mine.correctCount) || 0);
+  const roomTime = Math.max(0, Number(room?.timePerQuestion) || 0);
+  const left = saved && saved.index === index && saved.timeLeft > 0 ? saved.timeLeft : roomTime;
+  return {
+    index,
+    done: Boolean(mine.finishTime) || (count > 0 && Number(mine.playerCurrentQuestionIndex) >= count),
+    timeLeft: roomTime > 0 ? Math.min(roomTime, Math.max(RESUME_MIN_SECONDS, left)) : 0,
+    correct,
+    wrong: Math.max(0, (Number(mine.answersCount) || 0) - correct),
+    score: Math.max(0, Number(mine.score) || 0),
+  };
 }
 
 // ── 2. SYNC answer ──
