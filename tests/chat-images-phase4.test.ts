@@ -12,7 +12,7 @@ import sharp from 'sharp';
 
 type Row = Record<string, any>;
 process.env.CHAT_ENCRYPTION_KEY = 'ab'.repeat(32); // made up
-const B2_ENV = { B2_S3_ENDPOINT: 's3.eu-central-003.backblazeb2.com', B2_BUCKET: 'made-up-test', B2_KEY_ID: 'made-up-id', B2_APPLICATION_KEY: 'made-up-secret' };
+const B2_ENV = { B2_S3_ENDPOINT: 's3.made-up-001.backblazeb2.com', B2_BUCKET: 'made-up-test', B2_KEY_ID: 'made-up-id', B2_APPLICATION_KEY: 'made-up-secret' };
 const DAY = 24 * 60 * 60 * 1000;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 

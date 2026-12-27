@@ -12,6 +12,8 @@ import { GlobalModalWrapper, ModalButton } from '../common/GlobalModalWrapper';
 export const AGE_TEXT = {
   title: 'هل عمرك 13 سنة أو أكثر؟',
   body: 'نسألك مرة واحدة قبل الشات والمجموعات والصور. نحفظ جوابك، ولا يتغير بعد ذلك إلا من الإدارة. ولا نطلب تاريخ ميلادك.\nاللعب والأصدقاء متاحان لك في كل الأحوال.',
+  /** Above the two buttons: what "no" does, before it is pressed. */
+  ifNo: 'إذا اخترت "لا" فستخرج من مجموعاتك، ولن تعمل ميزات التواصل في حسابك إلا بعد مراجعة الإدارة.',
   yes: 'نعم',
   no: 'لا',
   closedTitle: 'متين شات غير متاح لحسابك',
@@ -27,7 +29,8 @@ export const AgeActions: React.FC<{ age: ChatState['age']; busy: Answer | null; 
     {error && <p role="alert" className="text-xs font-bold leading-relaxed text-[#b91c1c] dark:text-rose-300">{error}</p>}
     {age !== 'required' ? <ModalButton fullWidth onClick={onLeave}>{AGE_TEXT.close}</ModalButton> : (
       <>
-      <div className="flex gap-2.5">
+      <p id="chat-age-if-no" data-chat-age-if-no className="text-xs leading-relaxed text-[#57534e] dark:text-zinc-300">{AGE_TEXT.ifNo}</p>
+      <div role="group" aria-describedby="chat-age-if-no" className="flex gap-2.5">
         {(['yes', 'no'] as const).map((answer) => (
           <ModalButton key={answer} fullWidth variant="secondary" className="flex-1 min-h-12" loading={busy === answer} disabled={busy !== null} onClick={() => onAnswer(answer)}>{AGE_TEXT[answer]}</ModalButton>
         ))}

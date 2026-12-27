@@ -15,7 +15,7 @@ const { purgeChatImages } = await import('../api/_lib/chatImageCleanup.js');
 const DAY = 24 * 60 * 60 * 1000;
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 type Row = Record<string, any>;
-const ENV: Record<string, string> = { B2_S3_ENDPOINT: 's3.eu-central-003.backblazeb2.com', B2_BUCKET: 'made-up-test', B2_KEY_ID: 'made-up-id', B2_APPLICATION_KEY: 'made-up-secret' };
+const ENV: Record<string, string> = { B2_S3_ENDPOINT: 's3.made-up-001.backblazeb2.com', B2_BUCKET: 'made-up-test', B2_KEY_ID: 'made-up-id', B2_APPLICATION_KEY: 'made-up-secret' };
 const real = { fetch: globalThis.fetch, error: console.error, env: { ...process.env } };
 
 let images: Row[];

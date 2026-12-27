@@ -36,7 +36,7 @@ describe('the signature is the one of the examples AWS published', () => {
 });
 
 describe('the calls to B2', () => {
-  const ENV = { B2_S3_ENDPOINT: 's3.eu-central-003.backblazeb2.com', B2_BUCKET: 'made-up-test', B2_KEY_ID: 'made-up-id', B2_APPLICATION_KEY: 'made-up-secret' };
+  const ENV = { B2_S3_ENDPOINT: 's3.made-up-001.backblazeb2.com', B2_BUCKET: 'made-up-test', B2_KEY_ID: 'made-up-id', B2_APPLICATION_KEY: 'made-up-secret' };
   const realFetch = globalThis.fetch;
   let files: Map<string, Buffer>;
   let calls: { method: string; url: URL; headers: Record<string, string> }[];
@@ -82,7 +82,7 @@ describe('the calls to B2', () => {
     await deleteFile(name, v);
     assert.deepEqual(await getPart(copy, copied, 0, 500), bytes);
     await assert.rejects(getPart(name, v, 0, 1), failed('missing'));
-    assert.ok(calls.every((c) => c.url.host === ENV.B2_S3_ENDPOINT && c.headers.Authorization.includes('/eu-central-003/s3/')));
+    assert.ok(calls.every((c) => c.url.host === ENV.B2_S3_ENDPOINT && c.headers.Authorization.includes('/made-up-001/s3/')));
   });
 
   test('a delete always names the version, and a file that is gone is deleted', async () => {

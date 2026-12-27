@@ -120,7 +120,7 @@ describe('refuses anything that is not matin-test', () => {
 });
 
 describe('the trial bucket of the images, in its own file', () => {
-  const b2 = { B2_S3_ENDPOINT: 's3.eu-central-003.backblazeb2.com', B2_BUCKET: 'made-up-test-1', B2_KEY_ID: 'made-up-key-id-0001', B2_APPLICATION_KEY: 'made-up-secret-0001' };
+  const b2 = { B2_S3_ENDPOINT: 's3.made-up-001.backblazeb2.com', B2_BUCKET: 'made-up-test-1', B2_KEY_ID: 'made-up-key-id-0001', B2_APPLICATION_KEY: 'made-up-secret-0001' };
   const refused = (over: Record<string, string>, opts?: any) => checkImagesEnv({ ...b2, ...over }, opts).errors.join();
   test('the four variables and a bucket named test are ok', () => assert.deepEqual(checkImagesEnv(b2), { ok: true, errors: [] }));
   test('a bucket not named test is refused, also when test is only a part of a word', () => {

@@ -16,7 +16,7 @@ import { FakeGroupsDb, type GroupsDb, type Row } from './helpers/groups-db.ts';
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 process.env.CHAT_ENCRYPTION_KEY = 'cd'.repeat(32); // made up
 process.env.JWT_SECRET ||= 'made-up-secret-for-these-tests-only-0123456789';
-Object.assign(process.env, { B2_S3_ENDPOINT: 's3.eu-central-003.backblazeb2.com', B2_BUCKET: 'made-up-test', B2_KEY_ID: 'made-up-id', B2_APPLICATION_KEY: 'made-up-secret' });
+Object.assign(process.env, { B2_S3_ENDPOINT: 's3.made-up-001.backblazeb2.com', B2_BUCKET: 'made-up-test', B2_KEY_ID: 'made-up-id', B2_APPLICATION_KEY: 'made-up-secret' });
 const HOUR = 3600_000;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const REAL = process.env.GROUPS_TEST_DB;
