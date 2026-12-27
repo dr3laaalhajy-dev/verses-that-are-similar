@@ -160,7 +160,7 @@ const AQSA = {
     const listen = kit.audio.update;
     kit.audio.update = (seconds, visitor, renderer, place) => {
       listen(seconds, visitor, renderer, place);
-      birds.update(seconds, visitor, renderer, air.ownBird(seconds));
+      birds.update(seconds, visitor, renderer, air.ownBird(seconds), kit.audio);
     };
     return buildAqsa(kit);
   },

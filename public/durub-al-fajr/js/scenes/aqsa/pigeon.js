@@ -77,6 +77,7 @@ attribute vec3 tint;
 varying vec3 vTint;
 varying vec3 vNormal;
 void main(){ vTint=tint; vNormal=normal; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`;
+const PLACED = VERTEX.replace("viewMatrix*vec4", "modelViewMatrix*vec4"); // for a mesh that is moved as a whole
 // Lit by the sun and the sky of the scene, and softened on phones as its buildings are (settings.js).
 const FRAGMENT = `
 uniform vec3 uSun,uSunDir,uFill,uGround;
@@ -94,8 +95,11 @@ const SHADE = `
 varying vec3 vTint;
 void main(){ float r=length(vTint.xy); gl_FragColor=vec4(0.,0.,0.,vTint.z*smoothstep(1.,.2,r)); }`;
 
+export const lit = (uniforms) => new ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, side: 2 });
+export const shade = () => new ShaderMaterial({ vertexShader: PLACED, fragmentShader: SHADE, side: 2, transparent: true, depthWrite: false });
+
 /** Points of a mesh that is filled anew every frame. */
-function moving(count, faces, material) {
+export function moving(count, faces, material) {
   const geometry = new BufferGeometry();
   const arrays = {};
   for (const name of ["position", "normal", "tint"]) {
@@ -111,9 +115,9 @@ function moving(count, faces, material) {
 /** most: how many pigeons at the same time. uniforms: the light of the scene. */
 export function pigeons(most, uniforms) {
   const faces = Array.from({ length: most }, (_, k) => model.faces.map((i) => i + k * POINTS)).flat();
-  const birds = moving(most * POINTS, faces, new ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, side: 2 }));
+  const birds = moving(most * POINTS, faces, lit(uniforms));
   // Phones draw no shadows: a soft dark spot under each bird stands in for one.
-  const spots = moving(most * 4, Array.from({ length: most }, (_, k) => [0, 1, 2, 0, 2, 3].map((i) => i + k * 4)).flat(), new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: SHADE, side: 2, transparent: true, depthWrite: false }));
+  const spots = moving(most * 4, Array.from({ length: most }, (_, k) => [0, 1, 2, 0, 2, 3].map((i) => i + k * 4)).flat(), shade());
   spots.mesh.renderOrder = 11;
   let used = 0;
   let spotted = 0;

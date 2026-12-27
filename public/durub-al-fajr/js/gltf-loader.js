@@ -36,7 +36,7 @@ const _v1 = new Vector3();
 const _q0 = new Quaternion();
 const _q1 = new Quaternion();
 
-const IS_MOBILE_GLTF =
+export const IS_MOBILE_GLTF =
   typeof window !== "undefined" &&
   Boolean(
     window.matchMedia?.("(pointer: coarse)")?.matches ||

@@ -1000,7 +1000,7 @@ disposeMesh(m){m.visible=!1,this.scene.remove(m);if(m.userData?.movable){const a
 createTexturedAvatarMat(tex,variant={}){
   const [cr,cg,cb]=variant.clothRgb||[1,1,1];
   const [hr,hg,hb]=variant.headRgb||[1,1,1];
-  return l1(ne,"#define USE_AVATAR_TEX\n"+go,{
+  return l1(ne,"#define USE_AVATAR_TEX\n"+SC.shader(go),{
     ...this.uniforms,
     uAvatarTex:{value:tex},
     uFaceTileOffset:{value:new Ze$1(variant.tileU||0,variant.tileV||0)},

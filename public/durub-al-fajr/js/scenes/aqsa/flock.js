@@ -10,6 +10,7 @@ export const SPOTS = [
 export const FLOCKS = 7;
 export const BIRDS = 9; // in each flock
 export const SCARE = 5.5; // metres at which a pigeon flies up
+export const TAME = 2.2; // the same while they are being fed
 const ALARM = 6; // and takes along those within so many metres of it
 const SPREAD = 3.4; // metres around the middle of the flock
 const SPEED = 8.5;
@@ -31,6 +32,57 @@ export function flocks(random = Math.random) {
       return { flock, x, z, y: groundHeight(x, z), yaw: between(0, 6.28), pitch: 0, roll: 0, spread: 0, flap: 0, nod: 0, coat: COATS[(i * 3 + flock.spot) % COATS.length], state: "stand", wait: between(0, 3), beat: between(0, 6), alarm: Infinity, size: between(0.95, 1.1) };
     }));
 
+  let keeper = null; // the man who feeds them: they are not afraid of him, but step aside
+  let seeds = null; // { spot, x, z } while he throws
+  let grains = []; // the seeds themselves: { x, z, lies, taken, eaten }
+  let fright = false; // the visitor has driven away those he feeds
+  const isFed = (flock) => seeds !== null && flock.spot === seeds.spot;
+  const fromKeeper = (x, z) => (keeper ? Math.hypot(x - keeper.x, z - keeper.z) : Infinity);
+  /** A place of the flock where he does not stand. */
+  function clearPlace(spot) {
+    let at = place(spot);
+    for (let i = 0; i < 6 && fromKeeper(...at) < 1.2; i++) at = place(spot);
+    return at;
+  }
+  function walkTo(bird, goal, haste) {
+    Object.assign(bird, { state: "walk", goal, haste, wait: 6, beat: 0 });
+  }
+  const BEAK = 0.17; // metres from the middle of a pigeon to where it pecks
+  /** To the nearest seed nobody else goes for, or, when none lies there, to a place among the others. */
+  function toSeeds(bird) {
+    bird.seed = null;
+    let least = Infinity;
+    for (const seed of grains) {
+      if (!seed.lies || seed.taken || fromKeeper(seed.x, seed.z) < 0.9) continue;
+      const far = Math.hypot(seed.x - bird.x, seed.z - bird.z) + between(0, 0.5);
+      if (far < least) [least, bird.seed] = [far, seed];
+    }
+    if (bird.seed) {
+      bird.seed.taken = true;
+      const [dx, dz] = [bird.seed.x - bird.x, bird.seed.z - bird.z];
+      const far = Math.hypot(dx, dz) || 1;
+      const go = Math.max(0.06, far - BEAK);
+      return walkTo(bird, [bird.x + (dx / far) * go, bird.z + (dz / far) * go], far > 1.2 ? between(2.2, 2.8) : between(1.1, 1.6));
+    }
+    const [a, r] = [between(0, 6.28), 0.3 + 1 * Math.sqrt(random())];
+    const goal = [seeds.x + Math.sin(a) * r, seeds.z + Math.cos(a) * r];
+    if (fromKeeper(...goal) > 0.9) walkTo(bird, goal, Math.hypot(bird.x - seeds.x, bird.z - seeds.z) > 1.4 ? between(2, 2.8) : 1);
+    else bird.wait = 0;
+  }
+  /** Fed birds are close together, but not inside one another. */
+  function makeRoom(bird, dt) {
+    for (const other of birds) {
+      if (other === bird || other.flock !== bird.flock || other.state === "fly") continue;
+      const [dx, dz] = [bird.x - other.x, bird.z - other.z];
+      const apart = Math.hypot(dx, dz);
+      if (apart > 0.24 || apart < 1e-4) continue;
+      const push = Math.min(0.24 - apart, 0.35 * dt) / apart;
+      bird.x += dx * push;
+      bird.z += dz * push;
+      bird.y = groundHeight(bird.x, bird.z);
+    }
+  }
+
   /** A free place away from the visitor, one of the nearest three. */
   function leave(flock, visitor) {
     const [east, north] = SPOTS[flock.spot];
@@ -41,8 +93,10 @@ export function flocks(random = Math.random) {
   }
 
   function startle(bird, visitor) {
+    if (bird.seed) bird.seed.taken = false;
+    bird.seed = null;
     const away = Math.atan2(bird.x - visitor.x, bird.z - visitor.z) + between(-0.7, 0.7);
-    const [x, z] = place(SPOTS[bird.flock.spot]);
+    const [x, z] = clearPlace(SPOTS[bird.flock.spot]);
     Object.assign(bird, {
       state: "fly", alarm: Infinity, nod: 0, speed: 2.5, climb: 3.2, over: between(6, 11),
       path: [[bird.x + Math.sin(away) * between(12, 20), bird.z + Math.cos(away) * between(12, 20)], [x, z]],
@@ -53,13 +107,21 @@ export function flocks(random = Math.random) {
   function onGround(bird, dt) {
     bird.wait -= dt;
     bird.beat += dt;
+    const close = fromKeeper(bird.x, bird.z);
+    if (close < 0.8 && !(bird.state === "walk" && bird.haste > 2.9)) {
+      // Out from under his feet, to the side.
+      const away = Math.atan2(bird.x - keeper.x, bird.z - keeper.z) + between(-0.5, 0.5);
+      if (bird.seed) bird.seed.taken = false;
+      bird.seed = null;
+      walkTo(bird, [bird.x + Math.sin(away) * 0.9, bird.z + Math.cos(away) * 0.9], 3);
+    }
     if (bird.state === "walk") {
       const [dx, dz] = [bird.goal[0] - bird.x, bird.goal[1] - bird.z];
       const far = Math.hypot(dx, dz);
       if (far > 0.05 && bird.wait > 0) {
         const want = Math.atan2(-dx, -dz);
         bird.yaw += Math.atan2(Math.sin(want - bird.yaw), Math.cos(want - bird.yaw)) * Math.min(1, dt * 6);
-        const step = Math.min(far, 0.38 * dt);
+        const step = Math.min(far, 0.38 * (bird.haste ?? 1) * dt);
         bird.x += (dx / far) * step;
         bird.z += (dz / far) * step;
         bird.y = groundHeight(bird.x, bird.z);
@@ -67,10 +129,21 @@ export function flocks(random = Math.random) {
         return;
       }
       bird.wait = 0;
+      if (bird.seed) {
+        // It has reached its seed: a few pecks.
+        Object.assign(bird, { state: "peck", beat: 0, wait: between(0.7, 1.4), haste: 1 });
+      }
     }
     bird.nod = bird.state === "peck" ? Math.max(0, Math.sin(bird.beat * 7)) * 1.25 : bird.nod * Math.exp(-dt * 8);
     if (bird.wait > 0) return;
-    const what = random();
+    if (bird.seed) {
+      bird.seed.eaten = true;
+      bird.seed = null;
+    }
+    const more = () => grains.some((seed) => seed.lies && !seed.taken);
+    if (isFed(bird.flock) && (Math.hypot(bird.x - seeds.x, bird.z - seeds.z) > 1.4 || more() || random() < 0.3)) return toSeeds(bird);
+    const what = isFed(bird.flock) ? random() * 0.5 : random();
+    bird.haste = 1;
     bird.state = what < 0.45 ? "peck" : what < 0.75 ? "walk" : "stand";
     bird.beat = 0;
     bird.wait = bird.state === "walk" ? 6 : between(1, 3.5);
@@ -120,6 +193,36 @@ export function flocks(random = Math.random) {
 
   return {
     birds,
+    /** The man and, while he feeds a flock, where his seeds fall: { spot, x, z }, and the seeds. */
+    attend(man, food, thrownSeeds = []) {
+      keeper = man;
+      grains = thrownSeeds;
+      if (food && !isFed({ spot: food.spot })) {
+        seeds = food;
+        fright = false;
+        // They notice one after the other.
+        for (const bird of birds) if (bird.flock.spot === food.spot && bird.state !== "fly") bird.wait = Math.min(bird.wait, between(0.3, 2.4));
+      } else seeds = food;
+    },
+    /** A handful is in the air: heads up, and those without a seed run. */
+    thrown() {
+      for (const bird of birds) if (isFed(bird.flock) && bird.state !== "fly" && !bird.seed) bird.wait = Math.min(bird.wait, between(0.6, 1.3));
+    },
+    /** Has the visitor driven away the birds he feeds? */
+    fled: () => fright,
+    /** Is this the place of any flock, even one still on its way there? */
+    lives: (spot) => all.some((flock) => flock.spot === spot),
+    /** Brings the nearest settled flock to a spot that has none, unless the visitor stands there. */
+    call(spot, visitor) {
+      const [east, north] = SPOTS[spot];
+      if (all.some((flock) => flock.spot === spot) || Math.hypot(visitor.x - east, visitor.z + north) < SCARE + SPREAD) return;
+      const far = (flock) => Math.hypot(SPOTS[flock.spot][0] - east, SPOTS[flock.spot][1] - north);
+      const settled = all.filter((flock) => birds.every((bird) => bird.flock !== flock || (bird.state !== "fly" && bird.alarm === Infinity)));
+      const flock = settled.sort((a, b) => far(a) - far(b))[0];
+      if (!flock) return;
+      flock.spot = spot;
+      for (const bird of birds) if (bird.flock === flock) bird.alarm = between(0.1, 1.6);
+    },
     /** visitor: x, y, z. Pigeons are not afraid of another pigeon. */
     update(dt, visitor, afraid = true) {
       for (const bird of birds) {
@@ -127,8 +230,9 @@ export function flocks(random = Math.random) {
           inAir(bird, dt);
           continue;
         }
-        if (afraid && bird.alarm === Infinity && Math.abs(visitor.y - bird.y) < 3 && Math.hypot(bird.x - visitor.x, bird.z - visitor.z) < SCARE) {
+        if (afraid && bird.alarm === Infinity && Math.abs(visitor.y - bird.y) < 3 && Math.hypot(bird.x - visitor.x, bird.z - visitor.z) < (isFed(bird.flock) ? TAME : SCARE)) {
           bird.alarm = between(0, 0.15);
+          if (isFed(bird.flock)) fright = true;
           const still = birds.filter((other) => other.flock === bird.flock && other.state !== "fly");
           // Those already in the air have chosen the next place.
           if (still.length === BIRDS && still.every((other) => other === bird || other.alarm === Infinity)) leave(bird.flock, visitor);
@@ -136,7 +240,10 @@ export function flocks(random = Math.random) {
         }
         bird.alarm -= dt;
         if (bird.alarm <= 0) startle(bird, visitor);
-        else onGround(bird, dt);
+        else {
+          onGround(bird, dt);
+          if (isFed(bird.flock)) makeRoom(bird, dt);
+        }
       }
     },
   };

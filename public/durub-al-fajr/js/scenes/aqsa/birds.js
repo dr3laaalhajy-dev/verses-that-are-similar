@@ -1,21 +1,26 @@
 // Puts the pigeons into the scene: moves them every frame and draws those that can be seen.
+// The man who feeds them comes with them (walker.js).
 import { flocks, BIRDS, FLOCKS } from "./flock.js";
 import { pigeons } from "./pigeon.js";
 import { groundHeight } from "./plan.js";
+import { addWalker } from "./walker.js";
 
 const SEEN = 110; // metres; a pigeon further away is smaller than a dot
 
 export function addBirds() {
   const flock = flocks();
+  const walker = addWalker(flock);
   let drawn = null;
   return {
     flock,
-    /** view: the engine's renderer. self: the pigeon the visitor has become, if any. */
-    update(dt, visitor, view, self = null) {
+    walker,
+    /** view: the engine's renderer. self: the pigeon the visitor has become, if any. audio: for the man's steps. */
+    update(dt, visitor, view, self = null, audio = null) {
       if (!drawn) {
         drawn = pigeons(FLOCKS * BIRDS + 1, view.uniforms);
         view.scene.add(...drawn.meshes);
       }
+      walker.update(Math.min(dt, 0.1), visitor, view, Boolean(self), audio);
       flock.update(Math.min(dt, 0.1), visitor, !self);
       const eye = view.camera.position;
       drawn.begin();
