@@ -213,7 +213,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   const heardOfImages = (code: unknown) => {
     if (code === 'CHAT_IMAGES_HIDDEN') void chat.poll();
     // The age is asked for the chat and the groups together
-    if (code === 'AGE_REQUIRED' || code === 'AGE_WITHDRAWN') chat.heardCode(code);
+    if (code === 'AGE_REQUIRED' || code === 'AGE_DENIED' || code === 'AGE_WITHDRAWN') chat.heardCode(code);
   };
   /** groupId -> a signal that waits for its turn, and when the group was last asked for. */
   const signals = new Map<number, ReturnType<typeof setTimeout>>();

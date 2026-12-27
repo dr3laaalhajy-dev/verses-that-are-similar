@@ -1,7 +1,7 @@
 /**
- * Asked once, before the first way into the chat, the groups or the images: "I am 13 or older" (api/_lib/chatAge.ts, SQL 55).
- * "Not now" goes back to where the player was: the game and the friends need no answer. No birth date is asked for.
- * The server refuses without the answer, so nothing here protects by itself.
+ * "Are you 13 or older?", yes or no, asked once before the first way into the chat, the groups or the images (api/_lib/chatAge.ts, SQL 55).
+ * "No" is kept and closes them for the account: only the administration changes it. Closing the window without an answer keeps nothing.
+ * The game and the friends need no answer, and no birth date is asked for. The server refuses, so nothing here protects by itself.
  */
 import React, { useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
@@ -9,46 +9,49 @@ import { chatStore, useChat, type ChatState } from '../../lib/chatStore';
 import { GlobalModalWrapper, ModalButton } from '../common/GlobalModalWrapper';
 
 export const AGE_TEXT = {
-  title: 'قبل دخول متين شات',
-  body: 'الشات والمجموعات والصور لمن عمره 13 سنة أو أكثر. نسألك مرة واحدة فقط، ولا نطلب تاريخ ميلادك.\nاللعب والأصدقاء متاحان لك في كل الأحوال.',
-  confirm: 'أؤكد أن عمري 13 سنة أو أكثر',
-  later: 'ليس الآن',
-  stoppedTitle: 'متين شات متوقف في هذا الحساب',
-  stopped: 'الشات والمجموعات والصور لمن عمره 13 سنة أو أكثر، وقد أوقفتها الإدارة في هذا الحساب. اللعب والأصدقاء وبقية التطبيق كالمعتاد.\nإن كان في الأمر خطأ فراسل الدعم.',
+  title: 'هل عمرك 13 سنة أو أكثر؟',
+  body: 'نسألك مرة واحدة قبل الشات والمجموعات والصور. نحفظ جوابك، ولا يتغير بعد ذلك إلا من الإدارة. ولا نطلب تاريخ ميلادك.\nاللعب والأصدقاء متاحان لك في كل الأحوال.',
+  yes: 'نعم',
+  no: 'لا',
+  closedTitle: 'متين شات غير متاح لحسابك',
+  denied: 'الشات والمجموعات والصور غير متاحة لحسابك. اللعب والأصدقاء وبقية التطبيق كالمعتاد.\nإن كان في الجواب خطأ فراسل الدعم.',
+  withdrawn: 'الشات والمجموعات والصور غير متاحة لحسابك، فقد أوقفتها الإدارة. اللعب والأصدقاء وبقية التطبيق كالمعتاد.\nإن كان في الأمر خطأ فراسل الدعم.',
   close: 'حسناً',
 } as const;
+type Answer = 'yes' | 'no';
 
-export const AgeActions: React.FC<{ age: ChatState['age']; busy: boolean; error: string | null; onConfirm: () => void; onLeave: () => void }> = ({ age, busy, error, onConfirm, onLeave }) => (
+export const AgeActions: React.FC<{ age: ChatState['age']; busy: Answer | null; error: string | null; onAnswer: (answer: Answer) => void; onLeave: () => void }> = ({ age, busy, error, onAnswer, onLeave }) => (
   <div data-chat-age={age} className="space-y-2.5">
     {error && <p role="alert" className="text-xs font-bold leading-relaxed text-[#b91c1c] dark:text-rose-300">{error}</p>}
-    {age === 'withdrawn' ? <ModalButton fullWidth onClick={onLeave}>{AGE_TEXT.close}</ModalButton> : (
-      <>
-        <ModalButton fullWidth loading={busy} onClick={onConfirm}>{AGE_TEXT.confirm}</ModalButton>
-        <ModalButton fullWidth variant="secondary" disabled={busy} onClick={onLeave}>{AGE_TEXT.later}</ModalButton>
-      </>
+    {age !== 'required' ? <ModalButton fullWidth onClick={onLeave}>{AGE_TEXT.close}</ModalButton> : (
+      <div className="flex gap-2.5">
+        {(['yes', 'no'] as const).map((answer) => (
+          <ModalButton key={answer} fullWidth variant="secondary" className="flex-1 min-h-12" loading={busy === answer} disabled={busy !== null} onClick={() => onAnswer(answer)}>{AGE_TEXT[answer]}</ModalButton>
+        ))}
+      </div>
     )}
   </div>
 );
 
 export const AgeGate: React.FC = () => {
   const { age, ageAsk } = useChat();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<Answer | null>(null);
   const [error, setError] = useState<string | null>(null);
   const leave = () => { if (busy) return; setError(null); chatStore.leaveAge(); };
-  const agree = async () => {
-    setBusy(true);
+  const answer = async (said: Answer) => {
+    setBusy(said);
     setError(null);
-    const problem = await chatStore.confirmAge();
-    setBusy(false);
+    const problem = await (said === 'yes' ? chatStore.confirmAge() : chatStore.denyAge());
+    setBusy(null);
     setError(problem);
   };
   if (!ageAsk || age === 'ok') return null;
-  const stopped = age === 'withdrawn';
+  const asks = age === 'required';
   return (
     <GlobalModalWrapper
       isOpen onClose={leave} icon={<ShieldCheck className="w-6 h-6" strokeWidth={2.1} aria-hidden="true" />}
-      title={stopped ? AGE_TEXT.stoppedTitle : AGE_TEXT.title} subtitle={stopped ? AGE_TEXT.stopped : AGE_TEXT.body}
-      footer={<AgeActions age={age} busy={busy} error={stopped ? null : error} onConfirm={() => void agree()} onLeave={leave} />}
+      title={asks ? AGE_TEXT.title : AGE_TEXT.closedTitle} subtitle={asks ? AGE_TEXT.body : AGE_TEXT[age]}
+      footer={<AgeActions age={age} busy={busy} error={asks ? error : null} onAnswer={(said) => void answer(said)} onLeave={leave} />}
     />
   );
 };

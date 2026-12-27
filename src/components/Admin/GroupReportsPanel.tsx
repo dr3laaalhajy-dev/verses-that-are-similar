@@ -10,7 +10,7 @@ import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/admi
 import { GroupIcon } from '../chat/GroupIcon';
 import { ROLE_LABEL } from '../chat/groupFormat';
 import type { GroupRole } from '../../lib/groupStore';
-import { AGE_CONFIRM, IMAGE_DELETE_CONFIRM, REPORT_REASON_LABELS, REPORT_STATUS_LABELS, isUrgent, type AdminReportPlayer } from './ReportsPanel';
+import { AGE_CONFIRM, AGE_LOCK_LABEL, ageButtonLabel, IMAGE_DELETE_CONFIRM, REPORT_REASON_LABELS, REPORT_STATUS_LABELS, isUrgent, type AdminReportPlayer } from './ReportsPanel';
 import ReportedImage from './ReportedImage';
 import { ReviewBox, SavedReply, type ReplyPayload } from './ReportReplyBox';
 
@@ -144,13 +144,14 @@ export const GroupReportBody: React.FC<{
           </ul>
         </details>
       )}
+      {report.reported?.ageWithdrawn && <p data-age-withdrawn={report.reported.ageWithdrawn} className="w-fit text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">{AGE_LOCK_LABEL[report.reported.ageWithdrawn]}</p>}
       {(canHandle || canBlock) && (
         <div className="flex flex-wrap gap-1.5">
           {canHandle && state === 'active' && <button type="button" data-group-action="suspend" disabled={busy} onClick={() => onSuspend(true)} className={`${BUTTON} ${RED}`}><PauseCircle className="w-3.5 h-3.5" aria-hidden="true" />إيقاف المجموعة</button>}
           {canHandle && state === 'suspended' && <button type="button" data-group-action="resume" disabled={busy} onClick={() => onSuspend(false)} className={`${BUTTON} ${CALM}`}><PlayCircle className="w-3.5 h-3.5" aria-hidden="true" />رفع الإيقاف</button>}
           {canHandle && isFounder && (state === 'active' || state === 'suspended') && <button type="button" data-group-action="delete" disabled={busy} onClick={onDelete} className={`${BUTTON} ${RED}`}><Trash2 className="w-3.5 h-3.5" aria-hidden="true" />حذف المجموعة</button>}
           {canHandle && onImageDelete && ofImage && !imageGone && <button type="button" data-group-action="image-delete" disabled={busy} onClick={onImageDelete} className={`${BUTTON} ${RED}`}><Trash2 className="w-3.5 h-3.5" aria-hidden="true" />حذف الصورة</button>}
-          {canHandle && onAge && report.reported && <button type="button" data-group-action="age-withdraw" disabled={busy} onClick={() => onAge(report.reported!, !report.reported!.ageWithdrawn)} className={`${BUTTON} ${CALM}`}><UserX className="w-3.5 h-3.5" aria-hidden="true" />{report.reported.ageWithdrawn ? 'رفع سحب التأكيد' : 'سحب تأكيد العمر'}</button>}
+          {canHandle && onAge && report.reported && <button type="button" data-group-action="age-withdraw" disabled={busy} onClick={() => onAge(report.reported!, !report.reported!.ageWithdrawn)} className={`${BUTTON} ${CALM}`}><UserX className="w-3.5 h-3.5" aria-hidden="true" />{ageButtonLabel(report.reported.ageWithdrawn)}</button>}
           {canStopImages && <button type="button" data-group-action="images-stop" disabled={busy} onClick={() => onImagesStop!(report.reported!, stopped !== 'admin')} className={`${BUTTON} ${CALM}`}><ImageOff className="w-3.5 h-3.5" aria-hidden="true" />{stopped === 'admin' ? 'السماح بالصور' : 'إيقاف الصور'}</button>}
           {canBlock && stoppable.map((p) => <button key={p.id} type="button" data-group-action="block" disabled={busy} onClick={() => onBlock(p)} className={`${BUTTON} ${RED}`}><Ban className="w-3.5 h-3.5" aria-hidden="true" /><span>حظر {p.id === report.reported?.id ? 'اللاعب' : 'القائد'} <bdi>{nameOf(p)}</bdi></span></button>)}
         </div>
@@ -253,7 +254,7 @@ export default function GroupReportsPanel({ token, isFounder, canHandle, canBloc
   }));
   const changeAge = (p: AdminReportPlayer, withdrawn: boolean) => askConfirm(...AGE_CONFIRM(nameOf(p), withdrawn), () => void run(async () => {
     await ask('', { op: 'age-withdraw', playerId: p.id, withdrawn });
-    return (d) => ({ ...d, report: { ...d.report, reported: d.report.reported?.id === p.id ? { ...d.report.reported, ageWithdrawn: withdrawn } : d.report.reported } });
+    return (d) => ({ ...d, report: { ...d.report, reported: d.report.reported?.id === p.id ? { ...d.report.reported, ageWithdrawn: withdrawn ? 'admin' as const : undefined } : d.report.reported } });
   }));
   const reply = (r: GroupReport, payload: ReplyPayload) => void run(async () => {
     const done = await ask('', { op: 'close', reportId: r.id, ...payload });

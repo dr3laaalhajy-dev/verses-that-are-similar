@@ -33,7 +33,7 @@ import { GROUP_MSG, refusal } from './groupCommon.js';
 import { groupImageRefusal, groupImageToOpen } from './groupImages.js';
 import { deliverToGroup, openGroup } from './groupMessages.js';
 import { FULL_IMAGE, THUMB_IMAGE, cleanJpeg, type ImageLimits } from './chatImageFile.js';
-import { ageRefusal, ageState } from './chatAge.js';
+import { ageRefusal, ageState, isClosed } from './chatAge.js';
 import { cleanUuid, must, positive } from './support.js';
 
 export const CHAT_IMAGE_ACTIONS: ReadonlySet<string> = new Set(['chat-image-send', 'chat-image', 'chat-image-off']);
@@ -201,7 +201,7 @@ function toFriend(me: number, target: FriendTarget, replyTo: unknown): Destinati
   const leaving = () => (asked ??= getPendingDeletionPlayerIds(supabaseAdmin));
   return {
     clientId: target.clientId, to: { p_friend: target.friendId, p_group: null },
-    first: async () => ((await leaving()).has(target.friendId) || await ageState(target.friendId) === 'withdrawn' ? 'not_friends' : null),
+    first: async () => ((await leaving()).has(target.friendId) || isClosed(await ageState(target.friendId)) ? 'not_friends' : null),
     again: async () => {
       const saved = await must<any>(supabaseAdmin.from('chat_messages').select('body').eq('sender_id', me).eq('client_id', target.clientId).maybeSingle());
       return saved && { content: saved.body === DELETED_BODY ? null : contentOf(openChat(saved.body, me)) };

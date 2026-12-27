@@ -12,8 +12,8 @@ export const ChatButton: React.FC = () => {
   if (!chat.visible) return null;
   // Friend requests are answered in there too, and the invitations to groups
   const open = chatOpen(chat);
-  /** "Not now", or stopped: on a small screen the friends have the place, and the chat is asked for in their window. */
-  const gaveWay = !open && (chat.ageLater || chat.age === 'withdrawn');
+  /** Closed without an answer, or not open to this account: on a small screen the friends have the place, and the chat is asked for in their window. */
+  const gaveWay = !open && (chat.ageLater || chat.age !== 'required');
   const waiting = unreadTotal(chat) + (app.pendingFriendRequestsCount || 0) + groupsWaiting(groups);
   return (
     <button

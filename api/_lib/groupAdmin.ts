@@ -24,7 +24,7 @@ import { isNotThereYet } from './chatSwitches.js';
 import { must, positive } from './support.js';
 import { callGroup, channelOf, signalGroup } from './groupCommon.js';
 import { openGroup } from './groupMessages.js';
-import { handleAgeWithdraw } from './chatAgeAdmin.js';
+import { ageLock, handleAgeWithdraw, type AgeLock } from './chatAgeAdmin.js';
 import { ageStates } from './chatAge.js';
 import { handleImageDelete, handleImagesStop, handleReportImage, imagesGone } from './chatImageAdmin.js';
 import { imageStops, type ImageStop } from './chatImageEvidence.js';
@@ -131,8 +131,8 @@ const stopOf = async (id: number): Promise<ImageStop | undefined> => {
 };
 
 /** The same: the buttons are there without it. */
-const isAgeWithdrawn = async (id: number): Promise<boolean> => {
-  try { return (await ageStates([id])).get(id) === 'withdrawn'; } catch { console.error('[groups] the age of a player was not read'); return false; }
+const ageLockOf = async (id: number): Promise<AgeLock | undefined> => {
+  try { return ageLock((await ageStates([id])).get(id)); } catch { console.error('[groups] the age of a player was not read'); return undefined; }
 };
 const isImageGone = async (id: string): Promise<boolean> => {
   try { return (await imagesGone([id])).has(id); } catch { console.error('[groups] the reported image was not looked for'); return false; }
@@ -176,10 +176,10 @@ async function openReport(admin: CurrentAdmin, id: unknown, res: VercelResponse)
   const RANK: Record<string, number> = { leader: 0, admin: 1, member: 2 };
   const out = shown(report, players, group);
   const [stop, young, gone] = await Promise.all([
-    out.reported && imageId ? stopOf(out.reported.id) : undefined, out.reported ? isAgeWithdrawn(out.reported.id) : false, imageId ? isImageGone(imageId) : false,
+    out.reported && imageId ? stopOf(out.reported.id) : undefined, out.reported ? ageLockOf(out.reported.id) : undefined, imageId ? isImageGone(imageId) : false,
   ]);
   return res.status(200).json({
-    report: stop || young ? { ...out, reported: { ...out.reported, ...(stop ? { imagesStopped: stop } : {}), ...(young ? { ageWithdrawn: true } : {}) } } : out,
+    report: stop || young ? { ...out, reported: { ...out.reported, ...(stop ? { imagesStopped: stop } : {}), ...(young ? { ageWithdrawn: young } : {}) } } : out,
     // removed: the image is in the group no more, and only the copy of the report is left
     messages: gone ? messages.map((m) => (m.image ? { ...m, image: { ...m.image, removed: true } } : m)) : messages,
     reports: { open: others.filter((r) => r.status === 'new').length, total: others.length },

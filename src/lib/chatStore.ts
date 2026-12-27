@@ -162,11 +162,11 @@ export interface ChatState {
   imagesOffIds: number[];
   /** Chosen since the app was opened. The rest are read from the device. */
   themes: Record<number, ChatTheme>;
-  /** What the server said of this player (SQL 55). required: asked once before the chat, the groups and the images. withdrawn: stopped by an admin. */
-  age: 'ok' | 'required' | 'withdrawn';
+  /** What the server said of this player (SQL 55). required: asked once before the chat, the groups and the images. denied: answered "no". withdrawn: stopped by an admin. */
+  age: 'ok' | 'required' | 'denied' | 'withdrawn';
   /** The question is on the screen (AgeGate.tsx). */
   ageAsk: boolean;
-  /** Answered "not now" on this device: the friends have their button again. */
+  /** Closed the question without an answer, since the app was opened: the friends have their button again. Kept nowhere. */
   ageLater: boolean;
 }
 /** The chat is open to this player: the friends and their requests are inside it. */
@@ -323,7 +323,6 @@ export function createChatStore(deps: ChatDeps = browser) {
 
   // --- kept on the device -------------------------------------------------
   const outboxKey = () => `matin_chat_outbox_${playerId}`;
-  const laterKey = () => `matin_chat_age_later_${playerId}`;
   const draftKey = (friendId: number) => `matin_chat_draft_${playerId}_${friendId}`;
   const themeKey = (friendId: number) => `matin_chat_theme_${playerId}_${friendId}`;
   const keep = (key: string, value: string) => {
@@ -372,7 +371,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     set({ on: false, visible: false, isOpen: false, openFriendId: null, panel: null, conversations: [], threads: {}, images: false, age: 'ok', ageAsk: false });
   }
   /** The server refused for the age: nothing of the chat stays on the screen. Asked now only if the player was opening it. */
-  function heardAge(age: 'required' | 'withdrawn') {
+  function heardAge(age: 'required' | 'denied' | 'withdrawn') {
     const opening = state.isOpen || state.ageAsk || wanted !== null || rider?.waiting?.() === true;
     // Pressed before the server had answered: opened after the confirmation
     if (state.isOpen) { const player = state.openFriendId === null ? undefined : state.threads[state.openFriendId]?.player; afterAge = player ? () => openThread(player) : openList; }
@@ -388,28 +387,42 @@ export function createChatStore(deps: ChatDeps = browser) {
     set({ ageAsk: true });
     return true;
   }
-  /** null, or what to tell the player. */
+  const ageKnown = (code?: string) => code === 'AGE_WITHDRAWN' || code === 'AGE_DENIED';
+  /** "Yes". null, or what to tell the player. */
   async function confirmAge(): Promise<string | null> {
     const asker = playerId;
     const answer = await ask('chat-age-confirm', { confirm: true });
     if (asker !== playerId) return null;
-    if (!answer.ok) return answer.code === 'AGE_WITHDRAWN' ? null : answer.error;
+    if (!answer.ok) return ageKnown(answer.code) ? null : answer.error;
     const open = afterAge;
     afterAge = null;
     ageTurn += 1;
     listing = null;
-    keep(laterKey(), '');
     set({ age: 'ok', ageAsk: false, ageLater: false, listStatus: 'loading' });
     open?.();
     void refreshList().then(schedule);
     return null;
   }
-  /** "Not now": back to where the player was, and nothing opens by itself later. */
+  /** "No": kept by the server, and the chat is closed for the account. The window then says so. null, or what to tell the player. */
+  async function denyAge(): Promise<string | null> {
+    const asker = playerId;
+    const answer = await ask('chat-age-deny', { deny: true });
+    if (asker !== playerId) return null;
+    if (!answer.ok) return ageKnown(answer.code) ? null : answer.error;
+    ageTurn += 1;
+    afterAge = null;
+    wanted = null;
+    rider?.forget?.();
+    // "Yes" was said before, on another device: it stays, and nothing opens
+    if (answer.body?.confirmed) { listing = null; set({ age: 'ok', ageAsk: false, ageLater: false, listStatus: 'loading' }); void refreshList().then(schedule); return null; }
+    set({ age: 'denied' });
+    return null;
+  }
+  /** Closed without an answer: back to where the player was, nothing is kept, and nothing opens by itself later. */
   function leaveAge() {
     afterAge = null;
     wanted = null;
     rider?.forget?.();
-    keep(laterKey(), '1');
     set({ ageAsk: false, ageLater: true });
   }
   /** The switch, each time the app reads its settings. */
@@ -425,6 +438,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     if (code === 'CHAT_HIDDEN') turnOff();
     if (code === 'CHAT_IMAGES_HIDDEN' && state.images) set({ images: false });
     if (code === 'AGE_REQUIRED') heardAge('required');
+    if (code === 'AGE_DENIED') heardAge('denied');
     if (code === 'AGE_WITHDRAWN') heardAge('withdrawn');
   }
 
@@ -981,7 +995,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     refreshing.clear(); pumping.clear(); olderWork.clear(); reported.clear();
     pictures.clear(); shelf.clear();
     const shown = Boolean(next) && deps.hasToken() && kept(SHOWN_KEY) === '1';
-    state = { ...EMPTY, on: state.on || shown, visible: shown, online: deps.isOnline(), outbox: next ? keptOutbox() : {}, ageLater: Boolean(next) && kept(laterKey()) === '1' };
+    state = { ...EMPTY, on: state.on || shown, visible: shown, online: deps.isOnline(), outbox: next ? keptOutbox() : {} };
     listeners.forEach((l) => l());
     if (next) void poll();
   }
@@ -990,7 +1004,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
     ride: (r: ListRider | null) => { rider = r; },
-    heardCode, askAge: (open: (() => void) | null = null) => heldForAge(open), confirmAge, leaveAge,
+    heardCode, askAge: (open: (() => void) | null = null) => heldForAge(open), confirmAge, denyAge, leaveAge,
     allow, start, poll, changed, setLive, setOnline, openList, openScreen, openThread, openMessage, targetReached, openFromLink, openPanel, closeThread, close,
     askCard, send, sendAyah, sendPage, sendImage, setImagesOff, openImage, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, searchAll, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
   };

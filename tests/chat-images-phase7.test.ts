@@ -483,15 +483,15 @@ describe('the age in the groups (SQL 55)', () => {
   let forgetAge: (id?: number) => void;
   /** The file has run, and these players have confirmed. */
   const ran = (...confirmed: number[]) => { (db as any).tables.chat_age_confirmations = confirmed.map((player_id) => ({ player_id, confirmed_at: ago(0), withdrawn_at: null })); forgetAge(); };
-  const stop = async (id: number) => { (db as any).tables.chat_age_confirmations = [...(await db.all('chat_age_confirmations')).filter((r) => r.player_id !== id), { player_id: id, confirmed_at: null, withdrawn_at: ago(0) }]; forgetAge(); };
+  const stop = async (id: number, withdrawn_by: number | null = 1) => { (db as any).tables.chat_age_confirmations = [...(await db.all('chat_age_confirmations')).filter((r) => r.player_id !== id), { player_id: id, confirmed_at: null, withdrawn_at: ago(0), withdrawn_by }]; forgetAge(); };
   beforeEach(async () => { forgetAge = (await import('../api/_lib/chatAge.ts')).forgetAge; forgetAge(); });
   after(() => forgetAge());
 
-  test('not confirmed, or withdrawn: every route of the groups and their images is refused, a member of long ago too, and nothing is touched', { skip: REAL ? 'the fake alone' : false }, async () => {
+  test('not answered, answered "no", or withdrawn: every route of the groups and their images is refused, a member of long ago too, and nothing is touched', { skip: REAL ? 'the fake alone' : false }, async () => {
     const seq = await sent(3); ran(1); await db.put('system_settings', { id: 15, version_control: { groupInviteLinks: true } });
     const { GROUP_ACTIONS } = await import('../api/_lib/groups.ts'); assert.ok(GROUP_ACTIONS.size > 20);
     const try1 = async (as: number, action: string) => { const input = { action, groupId: G, seq }; const r = await run(friends, 'POST', input, token[as]); return r.status === 405 ? run(friends, 'GET', input, token[as]) : r; };
-    for (const [code, turn] of [['AGE_REQUIRED', async () => {}], ['AGE_WITHDRAWN', () => stop(3)]] as const) {
+    for (const [code, turn] of [['AGE_REQUIRED', async () => {}], ['AGE_DENIED', () => stop(3, null)], ['AGE_WITHDRAWN', () => stop(3)]] as const) {
       await turn();
       for (const action of GROUP_ACTIONS) { asked = []; refused(await try1(3, action), 403, code); assert.ok(!asked.some((t) => /^group/.test(t)), action); }
       b2 = []; refused(await send(3), 403, code); refused(await open(3, seq), 403, code); assert.deepEqual(b2, []);

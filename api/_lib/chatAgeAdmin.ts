@@ -1,14 +1,15 @@
 /**
- * Withdrawing the confirmation of an account that turns out to be younger than 13, and lifting that (SQL 55). Part of
+ * Withdrawing the confirmation of an account that turns out to be younger than 13, and opening an account again (SQL 55). Part of
  * /api/admin?action=reports and ?action=groups, whose permissions api/admin.ts has checked: 'handle' of the reports of either.
  *   POST op: 'age-withdraw' { playerId | username, withdrawn }
- * Withdrawn: the chat, the groups and the images stop for the player at once, and their messages stay. Lifted: the player is asked again.
+ * Withdrawn: the chat, the groups and the images stop for the player at once, and their messages stay. Lifted, whether an admin
+ * closed it or the player's own "no" did: the player is asked again.
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import type { CurrentAdmin } from './adminAuth.js';
 import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
-import { forgetAge } from './chatAge.js';
+import { ageState, forgetAge, isClosed, type AgeState } from './chatAge.js';
 import { isNotThereYet } from './chatSwitches.js';
 import { escapeLikePattern } from './playerSecurity.js';
 import { must, positive } from './support.js';
@@ -20,6 +21,9 @@ export const AGE_ADMIN_MSG = {
   failed: 'تعذر تنفيذ الطلب، حاول مرة أخرى',
 } as const;
 const WITHDRAWN_MAX = 200;
+/** Who closed it: an admin, or the player's own "no". */
+export type AgeLock = 'admin' | 'player';
+export const ageLock = (state: AgeState | undefined): AgeLock | undefined => (isClosed(state) ? (state === 'denied' ? 'player' : 'admin') : undefined);
 const refuse = (res: VercelResponse, status: number, message: string) => res.status(status).json({ message });
 
 async function findPlayer(body: any): Promise<any | null> {
@@ -42,6 +46,9 @@ export async function handleAgeWithdraw(req: VercelRequest, res: VercelResponse,
     const player = await findPlayer(req.body);
     if (!player) return refuse(res, 404, AGE_ADMIN_MSG.noPlayer);
     const id = Number(player.id);
+    // For the words of the log
+    forgetAge(id);
+    const own = !withdrawn && await ageState(id) === 'denied';
     const done = await must<any>(supabaseAdmin.rpc('chat_age_withdraw', { p_player: id, p_admin: Number(admin.id), p_withdrawn: withdrawn }));
     if (done === 'not_found') return refuse(res, 404, AGE_ADMIN_MSG.noPlayer);
     if (done !== 'changed' && done !== 'same') throw new Error('chat_age_withdraw');
@@ -50,11 +57,11 @@ export async function handleAgeWithdraw(req: VercelRequest, res: VercelResponse,
     if (done === 'changed') {
       await logAdminActivity(supabaseAdmin, {
         actor: admin, action: withdrawn ? 'withdraw_chat_age' : 'restore_chat_age',
-        summary: withdrawn ? `سحب ${formatActorPhrase(admin)} تأكيد العمر من اللاعب: ${name}` : `رفع ${formatActorPhrase(admin)} سحب تأكيد العمر عن اللاعب: ${name}`,
+        summary: withdrawn ? `سحب ${formatActorPhrase(admin)} تأكيد العمر من اللاعب: ${name}` : `رفع ${formatActorPhrase(admin)} ${own ? 'قفل جواب "لا" عن العمر' : 'سحب تأكيد العمر'} عن اللاعب: ${name}`,
         targetType: 'player', targetId: id, targetName: name,
       });
     }
-    return res.status(200).json({ success: true, withdrawn, player: { id, name: player.name ?? '', username: player.username ?? '' } });
+    return res.status(200).json({ success: true, withdrawn, changed: done === 'changed', player: { id, name: player.name ?? '', username: player.username ?? '' } });
   } catch (e: any) {
     if (isNotThereYet(e?.message)) return refuse(res, 503, AGE_ADMIN_MSG.needsSql);
     console.error(`[chatAge] withdrawing failed (${String(e?.message).slice(0, 20)})`);
@@ -62,13 +69,16 @@ export async function handleAgeWithdraw(req: VercelRequest, res: VercelResponse,
   }
 }
 
-/** Those whose confirmation is withdrawn, the last first. Before SQL 55: nobody. */
-export async function withdrawnPlayers(): Promise<{ id: number; name: string; username: string }[]> {
-  const { data, error } = await supabaseAdmin.from('chat_age_confirmations').select('player_id, withdrawn_at').not('withdrawn_at', 'is', null)
-    .order('withdrawn_at', { ascending: false }).limit(WITHDRAWN_MAX);
-  if (error && !isNotThereYet(error.code)) throw new Error(String(error.code || 'db'));
-  const ids = (data || []).map((r: any) => Number(r.player_id));
-  if (ids.length === 0) return [];
-  const players = await must<any[]>(supabaseAdmin.from('players').select('id, name, username').in('id', ids)) || [];
-  return ids.flatMap((id) => players.filter((p) => Number(p.id) === id).map((p) => ({ id, name: p.name ?? '', username: p.username ?? '' })));
+/** The accounts that are closed, the last first: by an admin, then by the players' own "no", each up to WITHDRAWN_MAX. Before SQL 55: nobody. */
+export async function withdrawnPlayers(): Promise<{ id: number; name: string; username: string; ageWithdrawn: AgeLock }[]> {
+  const closed = () => supabaseAdmin.from('chat_age_confirmations').select('player_id, withdrawn_at').not('withdrawn_at', 'is', null);
+  const last = async (rows: any, by: AgeLock) => {
+    const { data, error } = await rows.order('withdrawn_at', { ascending: false }).limit(WITHDRAWN_MAX);
+    if (error && !isNotThereYet(error.code)) throw new Error(String(error.code || 'db'));
+    return (data || []).map((r: any) => ({ id: Number(r.player_id), by }));
+  };
+  const all: { id: number; by: AgeLock }[] = (await Promise.all([last(closed().not('withdrawn_by', 'is', null), 'admin'), last(closed().is('withdrawn_by', null), 'player')])).flat();
+  if (all.length === 0) return [];
+  const players = await must<any[]>(supabaseAdmin.from('players').select('id, name, username').in('id', all.map((p) => p.id))) || [];
+  return all.flatMap(({ id, by }) => players.filter((p) => Number(p.id) === id).map((p) => ({ id, name: p.name ?? '', username: p.username ?? '', ageWithdrawn: by })));
 }

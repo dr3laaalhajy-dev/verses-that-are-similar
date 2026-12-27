@@ -83,14 +83,20 @@ const functions: Record<string, (a: any) => any> = {
   chat_age_confirm({ p_player: id }) {
     if (!rows('players').some((p) => p.id === id)) return 'not_found';
     const row = rows('chat_age_confirmations').find((r) => r.player_id === id);
-    if (row) return row.withdrawn_at ? 'withdrawn' : 'ok';
+    if (row) return !row.withdrawn_at ? 'ok' : row.withdrawn_by == null ? 'denied' : 'withdrawn';
     rows('chat_age_confirmations').push({ player_id: id, confirmed_at: ago(0), withdrawn_at: null });
     return 'ok';
+  },
+  chat_age_deny({ p_player: id }) {
+    const row = rows('chat_age_confirmations').find((r) => r.player_id === id);
+    if (row) return !row.withdrawn_at ? 'confirmed' : row.withdrawn_by == null ? 'denied' : 'withdrawn';
+    rows('chat_age_confirmations').push({ player_id: id, confirmed_at: null, withdrawn_at: ago(0), withdrawn_by: null });
+    return 'denied';
   },
   chat_age_withdraw({ p_player: id, p_admin, p_withdrawn: on }) {
     if (!rows('players').some((p) => p.id === id)) return 'not_found';
     const row = rows('chat_age_confirmations').find((r) => r.player_id === id);
-    if (Boolean(row?.withdrawn_at) === on) return 'same';
+    if (on ? row?.withdrawn_by != null : !row?.withdrawn_at) return 'same';
     tables.chat_age_confirmations = rows('chat_age_confirmations').filter((r) => r !== row);
     if (on) rows('chat_age_confirmations').push({ player_id: id, confirmed_at: null, withdrawn_at: ago(0), withdrawn_by: p_admin });
     return 'changed';
@@ -690,6 +696,7 @@ describe('the age (SQL 55)', () => {
   const asAdmin = (id: number, input: Row, method = 'POST') => call(admin, signAdmin({ adminId: id, tv: 0 }), 'reports', input, method);
   const withdraw = (id: number, input: Row = {}) => asAdmin(id, { op: 'age-withdraw', playerId: 1, withdrawn: true, ...input });
   const confirm = (as: number | null, input: Row = { confirm: true }) => ask(as, 'chat-age-confirm', input);
+  const deny = (as: number | null, input: Row = { deny: true }) => ask(as, 'chat-age-deny', input);
   const say = (from: number, to: number) => ask(from, 'chat-send', { friendId: to, clientId: randomUUID(), body: 'سلام' });
   const logged = () => rows('admin_activity_logs').map((l) => l.action);
   const READS = ['chat-list', 'chat-messages', 'chat-image', 'chat-info', 'card-state', 'chat-search', 'chat-search-all'];
@@ -741,7 +748,7 @@ describe('the age (SQL 55)', () => {
   });
   test('withdrawn: refused everywhere at once and cannot confirm again; no message or image reaches them; lifted: asked again', async () => {
     ran(); await confirm(1); await confirm(2); await say(1, 2); const before = rows('chat_messages').length;
-    assert.deepEqual((await withdraw(2)).body, { success: true, withdrawn: true, player: { id: 1, name: 'P1', username: 'p1' } });
+    assert.deepEqual((await withdraw(2)).body, { success: true, withdrawn: true, changed: true, player: { id: 1, name: 'P1', username: 'p1' } });
     for (const r of [await ask(1, 'chat-list'), await send(1, 2), await open(1), await confirm(1)]) refused(r, 403, 'AGE_WITHDRAWN');
     b2 = []; for (const r of [await say(2, 1), await send(2, 1)]) assert.equal(r.status, 403); assert.deepEqual(b2, [], 'refused before the upload');
     assert.equal(rows('chat_messages').length, before, 'what was sent stays'); assert.equal((await ask(2, 'chat-list')).status, 200, 'the others go on');
@@ -749,10 +756,43 @@ describe('the age (SQL 55)', () => {
     assert.equal((await withdraw(1, { withdrawn: false })).body.withdrawn, false); refused(await ask(1, 'chat-list'), 403, 'AGE_REQUIRED'); await confirm(1); assert.equal((await say(2, 1)).status, 200);
     assert.deepEqual(logged(), ['withdraw_chat_age', 'restore_chat_age']); const [line] = rows('admin_activity_logs'); assert.deepEqual([line.target_type, line.target_name, line.actor_admin_id], ['player', 'P1', 2]);
   });
+  test('"no": kept, closes every route at once, is not asked again and never becomes a "yes" by itself; nothing reaches them', async () => {
+    await send(1, 2); await new Promise((r) => setImmediate(r)); assert.deepEqual(pushes.length, 1, 'to 2, before the answer'); pushes = []; ran(); await confirm(2); assert.deepEqual((await deny(1)).body, { success: true });
+    const kept = structuredClone(rows('chat_age_confirmations').find((r) => r.player_id === 1)!); assert.deepEqual([kept.confirmed_at, kept.withdrawn_by, Boolean(kept.withdrawn_at)], [null, null, true]);
+    const { CHAT_ACTIONS } = await import('../api/_lib/chat.ts'); const { ROOM_CARD_ACTIONS } = await import('../api/_lib/roomCards.ts');
+    for (const action of [...CHAT_ACTIONS, ...I.CHAT_IMAGE_ACTIONS, ...ROOM_CARD_ACTIONS]) {
+      const input = { friendId: 2, conversationId: 1, seq: 1 }; let r = await ask(1, action, input, 'POST'); if (r.status === 405) r = await ask(1, action, input, 'GET');
+      refused(r, 403, 'AGE_DENIED'); assert.match(r.body.error, /غير متاحة لحسابك/);
+    }
+    refused(await confirm(1), 403, 'AGE_DENIED'); assert.deepEqual((await deny(1)).body, { success: true }, 'twice: the same');
+    assert.deepEqual(rows('chat_age_confirmations').find((r) => r.player_id === 1), kept, 'as it was answered');
+    b2 = []; for (const r of [await say(2, 1), await send(2, 1)]) assert.equal(r.status, 403); assert.deepEqual(b2, []); await new Promise((r) => setImmediate(r)); assert.equal(pushes.length, 0);
+    assert.ok(!String((await ask(1, 'list', {}, 'GET')).body?.code).startsWith('AGE'), 'the friends go on'); assert.deepEqual(logged(), [], 'not an action of an admin');
+  });
+  test('"no" does not touch an earlier "yes" or the withdrawal of an admin. What is not a "no" keeps nothing', async () => {
+    ran(); assert.equal((await deny(null)).status, 401); for (const bad of [{}, { deny: 'true' }, { deny: false }, { confirm: true }]) assert.equal((await deny(1, bad)).status, 400);
+    assert.equal((await ask(1, 'chat-age-deny', { deny: true }, 'GET')).status, 405); assert.deepEqual(rows('chat_age_confirmations'), []);
+    await confirm(1); assert.deepEqual((await deny(1)).body, { success: true, confirmed: true }); assert.equal((await ask(1, 'chat-list')).status, 200);
+    await withdraw(1); refused(await deny(1), 403, 'AGE_WITHDRAWN'); assert.equal(rows('chat_age_confirmations')[0].withdrawn_by, 1);
+    for (const code of ['PGRST202', '08006']) { instead.chat_age_deny = { error: { code } }; refused(await deny(2), 503, 'AGE_UNAVAILABLE'); }
+  });
+  test('the administration tells a "no" of the player from a withdrawal, and opens either; then the player is asked again', async () => {
+    ran(); await deny(1); await withdraw(1, { playerId: 4 });
+    for (const reported_id of [1, 4]) rows('player_reports').push({ id: randomUUID(), reporter_id: 2, reported_id, reason: 'other', status: 'new', created_at: ago(0) });
+    const { withdrawnAges, reports } = (await asAdmin(1, {}, 'GET')).body;
+    assert.deepEqual(withdrawnAges.map((p: any) => [p.id, p.ageWithdrawn]), [[4, 'admin'], [1, 'player']]); assert.deepEqual(reports.map((r: any) => [r.reported.id, r.reported.ageWithdrawn]).sort(), [[1, 'player'], [4, 'admin']]);
+    for (const id of [3, 4, 5]) assert.equal((await withdraw(id, { withdrawn: false })).status, 403); refused(await confirm(1), 403, 'AGE_DENIED');
+    for (const id of [1, 4]) { assert.equal((await withdraw(2, { playerId: id, withdrawn: false })).body.changed, true); refused(await ask(id, 'chat-list'), 403, 'AGE_REQUIRED'); await confirm(id); assert.equal((await ask(id, 'chat-list')).status, 200); }
+    const [, no, taken] = rows('admin_activity_logs').map((l) => l.summary); assert.match(no, /قفل جواب "لا"/); assert.match(taken, /سحب تأكيد العمر/);
+    assert.equal((await withdraw(2, { withdrawn: false })).body.changed, false, 'nothing to open'); assert.equal(logged().length, 3);
+  });
+  test('an admin withdraws after a "no": it is the admin\'s from now on', async () => {
+    ran(); await deny(1); assert.equal((await withdraw(1)).body.changed, true); refused(await confirm(1), 403, 'AGE_WITHDRAWN'); refused(await ask(1, 'chat-list'), 403, 'AGE_WITHDRAWN');
+  });
   test('withdrawn before any confirmation, by the name of the account; the list says who, and the report too', async () => {
     ran(); assert.equal((await withdraw(1, { playerId: undefined, username: '@p4' })).status, 200); refused(await confirm(4), 403, 'AGE_WITHDRAWN');
     rows('player_reports').push({ id: randomUUID(), reporter_id: 2, reported_id: 4, reason: 'other', status: 'new', created_at: ago(0) });
-    const { withdrawnAges, reports } = (await asAdmin(1, {}, 'GET')).body; assert.deepEqual(withdrawnAges, [{ id: 4, name: 'P4', username: 'p4' }]); assert.equal(reports[0].reported.ageWithdrawn, true);
+    const { withdrawnAges, reports } = (await asAdmin(1, {}, 'GET')).body; assert.deepEqual(withdrawnAges, [{ id: 4, name: 'P4', username: 'p4', ageWithdrawn: 'admin' }]); assert.equal(reports[0].reported.ageWithdrawn, 'admin');
     assert.equal((await asAdmin(3, {}, 'GET')).body.withdrawnAges, undefined, 'a plain admin is not told');
   });
   test('who may withdraw: only who handles the reports. And what is not a request', async () => {

@@ -1,6 +1,7 @@
 import { readWordWarnings, reportedMessage } from './_lib/chatSafety.js';
 import { handleImageDelete, handleImagesStop, handleReportImage, reportsWithoutImage, stoppedPlayers } from './_lib/chatImageAdmin.js';
-import { handleAgeWithdraw, withdrawnPlayers } from './_lib/chatAgeAdmin.js';
+import { ageStates } from './_lib/chatAge.js';
+import { ageLock, handleAgeWithdraw, withdrawnPlayers } from './_lib/chatAgeAdmin.js';
 import { imageStops } from './_lib/chatImageEvidence.js';
 import { compareAdminUsersList } from './_lib/ranking.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -1584,24 +1585,25 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     let stops: Awaited<ReturnType<typeof imageStops>> = new Map();
     let stoppedImages: Awaited<ReturnType<typeof stoppedPlayers>> = [];
     let withdrawnAges: Awaited<ReturnType<typeof withdrawnPlayers>> = [];
+    let ages: Awaited<ReturnType<typeof ageStates>> = new Map();
     let imageGone = new Set<string>();
     if (seesMessages) {
       // The reports are read without any of these too
       const quietly = (what: string, work: Promise<void>) => work.catch(() => console.error(`[admin/reports] ${what} not read`));
       await Promise.all([
         quietly('the stopped images were', Promise.all([imageStops([...players.keys()]), stoppedPlayers()]).then(([s, p]) => { stops = s; stoppedImages = p; })),
-        quietly('the withdrawn ages were', withdrawnPlayers().then((p) => { withdrawnAges = p; })),
+        quietly('the withdrawn ages were', Promise.all([withdrawnPlayers(), ageStates([...players.keys()])]).then(([p, a]) => { withdrawnAges = p; ages = a; })),
         quietly('the reported images were', reportsWithoutImage(list).then((g) => { imageGone = g; })),
       ]);
     }
-    const withdrawnIds = new Set(withdrawnAges.map((p) => p.id));
     const who = (id: any, withBlocked: boolean) => {
       const p = id == null ? null : players.get(Number(id));
       if (!p) return null;
       const out: any = { id: Number(p.id), name: p.name ?? '', username: p.username ?? '' };
       if (withBlocked) out.isBlocked = !!p.isBlocked;
       if (withBlocked && stops.has(out.id)) out.imagesStopped = stops.get(out.id);
-      if (withBlocked && withdrawnIds.has(out.id)) out.ageWithdrawn = true;
+      const lock = withBlocked ? ageLock(ages.get(out.id)) : undefined;
+      if (lock) out.ageWithdrawn = lock;
       return out;
     };
     return res.status(200).json({

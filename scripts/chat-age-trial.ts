@@ -1,5 +1,5 @@
 /**
- * "I am 13 or older" (SQL 55), for real on matin-test, through api/friends.ts and api/admin.ts. Account test-player-6 and two admins of
+ * "Are you 13 or older?" (SQL 55), for real on matin-test, through api/friends.ts and api/admin.ts. Account test-player-6 and two admins of
  * its own; everything it made is deleted at the end. Before SQL 55 it checks that nobody is asked, and says so; after it, every case.
  *
  *   node --env-file=.env.test.local --import tsx scripts/chat-age-trial.ts
@@ -50,6 +50,7 @@ const sessions: string[] = [];
 const admins: Record<string, { id: number; token: string }> = {};
 const list = () => call(friends, token, 'chat-list', {}, 'GET');
 const confirm = () => call(friends, token, 'chat-age-confirm', { confirm: true });
+const deny = () => call(friends, token, 'chat-age-deny', { deny: true });
 const withdraw = (who: string, withdrawn: boolean) => call(admin, admins[who].token, 'reports', { op: 'age-withdraw', username: player.username, withdrawn });
 const code = async (r: Promise<readonly [number, any, any]>, status: number, name?: string) => { const [s, c, b] = await r; assert.deepEqual([s, c], [status, name], JSON.stringify(b)?.slice(0, 200)); return b; };
 
@@ -65,17 +66,22 @@ try {
     await check('قبل SQL 55: زر السحب يذكر الملف المطلوب، ولوحة البلاغات تعمل', async () => { assert.match((await code(withdraw('handles', true), 503)).message, /55-chat-age/); await code(call(admin, admins.handles.token, 'reports', {}, 'GET'), 200); });
   } else {
     await must(db.from('chat_age_confirmations').delete().eq('player_id', ME)); forgetAge();
-    await check('لم يؤكد: الشات والمجموعات والصور والبطاقات مرفوضة، والأصدقاء يعملون', async () => {
+    await check('لم يجب: الشات والمجموعات والصور والبطاقات مرفوضة، والأصدقاء يعملون', async () => {
       await code(list(), 403, 'AGE_REQUIRED'); await code(call(friends, token, 'chat-send', { friendId: 5, body: 'x' }), 403, 'AGE_REQUIRED'); await code(call(friends, token, 'card-state', {}, 'GET'), 403, 'AGE_REQUIRED');
       for (const [action, method] of [['group-list', 'GET'], ['chat-image', 'GET']]) assert.notEqual((await call(friends, token, action, {}, method))[0], 200);
       assert.ok(!String((await call(friends, token, 'list', {}, 'GET'))[1]).startsWith('AGE'));
     });
-    await check('أكّد: يُفتح، ومرة ثانية لا تغيّر شيئاً', async () => { await code(confirm(), 200); await code(list(), 200); await code(confirm(), 200); });
+    await check('"لا": يُقفل، ولا يتحول إلى "نعم"، ولوحة الإدارة تعرفه. بعد الرفع يُسأل من جديد', async () => {
+      await code(deny(), 200); await code(list(), 403, 'AGE_DENIED'); await code(confirm(), 403, 'AGE_DENIED'); await code(deny(), 200); await code(list(), 403, 'AGE_DENIED');
+      assert.equal((await code(call(admin, admins.handles.token, 'reports', {}, 'GET'), 200)).withdrawnAges.find((p: any) => p.id === ME)?.ageWithdrawn, 'player');
+      await code(withdraw('handles', false), 200); await code(list(), 403, 'AGE_REQUIRED');
+    });
+    await check('"نعم": يُفتح، ومرة ثانية لا تغيّر شيئاً، و"لا" بعدها لا تقفله', async () => { await code(confirm(), 200); await code(list(), 200); await code(confirm(), 200); assert.equal((await code(deny(), 200)).confirmed, true); await code(list(), 200); });
     await check('من يقرأ البلاغات فقط لا يسحب', async () => { assert.equal((await withdraw('reads', true))[0], 403); await code(list(), 200); });
-    await check('سُحب: مرفوض فوراً ولا يستطيع أن يؤكد. بعد الرفع يُسأل من جديد. والاثنان في السجل', async () => {
-      await code(withdraw('handles', true), 200); await code(list(), 403, 'AGE_WITHDRAWN'); await code(confirm(), 403, 'AGE_WITHDRAWN');
+    await check('سُحب: مرفوض فوراً ولا يفتحه بنفسه. بعد الرفع يُسأل من جديد. والاثنان في السجل', async () => {
+      await code(withdraw('handles', true), 200); await code(list(), 403, 'AGE_WITHDRAWN'); await code(confirm(), 403, 'AGE_WITHDRAWN'); await code(deny(), 403, 'AGE_WITHDRAWN');
       await code(withdraw('handles', false), 200); await code(list(), 403, 'AGE_REQUIRED'); await code(confirm(), 200); await code(list(), 200);
-      assert.deepEqual((await must(db.from('admin_activity_logs').select('action').eq('actor_admin_id', admins.handles.id))).map((l: any) => l.action).sort(), ['restore_chat_age', 'withdraw_chat_age']);
+      assert.deepEqual((await must(db.from('admin_activity_logs').select('action').eq('actor_admin_id', admins.handles.id))).map((l: any) => l.action).sort(), ['restore_chat_age', 'restore_chat_age', 'withdraw_chat_age']);
     });
   }
 } catch (e: any) {

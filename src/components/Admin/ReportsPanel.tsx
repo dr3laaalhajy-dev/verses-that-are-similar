@@ -23,13 +23,15 @@ export interface AdminReportPlayer {
   isBlocked?: boolean;
   /** Sends no images in the chat. admin: until it is lifted. auto: by two open reports about a child, until they are reviewed. */
   imagesStopped?: 'admin' | 'auto';
-  /** Younger than 13: an admin stopped the chat, the groups and the images for the account. */
-  ageWithdrawn?: boolean;
+  /** The chat, the groups and the images are closed for the account. admin: an admin withdrew it. player: the player's own "no" to being 13 or older. */
+  ageWithdrawn?: 'admin' | 'player';
 }
 /** Before the answer of an admin: what it does, in words. For both panels of reports. */
+export const AGE_LOCK_LABEL = { admin: 'الشات موقوف: سحبت الإدارة تأكيد العمر', player: 'الشات مقفل: أجاب اللاعب "لا" عن العمر' } as const;
+export const ageButtonLabel = (lock?: 'admin' | 'player') => (lock === 'admin' ? 'رفع سحب التأكيد' : lock === 'player' ? 'رفع قفل جواب "لا"' : 'سحب تأكيد العمر');
 export const AGE_CONFIRM = (name: string, withdrawn: boolean): [title: string, message: string] => (withdrawn
-  ? ['سحب تأكيد العمر', `يتوقف الشات والمجموعات والصور فوراً في حساب ${name}، ولا يستطيع أن يؤكد عمره من جديد حتى ترفع السحب. رسائله السابقة واللعب والأصدقاء لا تتغير.`]
-  : ['رفع سحب التأكيد', `رفع السحب عن ${name}؟ يُسأل عن عمره من جديد عند دخوله الشات.`]);
+  ? ['سحب تأكيد العمر', `يتوقف الشات والمجموعات والصور فوراً في حساب ${name}، ولا يستطيع أن يفتحها بنفسه حتى ترفع السحب. رسائله السابقة واللعب والأصدقاء لا تتغير.`]
+  : ['رفع القفل', `رفع قفل العمر عن ${name}؟ يُسأل عن عمره من جديد عند دخوله الشات، وتُفتح له الميزات إن أجاب "نعم".`]);
 export const IMAGE_DELETE_CONFIRM = 'تُحذف الصورة فوراً عند كل من يراها، وتظهر مكانها عبارة "تم حذف الصورة". لا يمكن التراجع. تبقى نسخة الدليل في هذا البلاغ.';
 
 export interface AdminReport {
@@ -184,7 +186,7 @@ export function ReportCard({
         {stopped && (
           <span data-images-stopped={stopped} className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">{stopped === 'admin' ? 'صوره موقوفة' : 'صوره موقوفة تلقائياً حتى المراجعة'}</span>
         )}
-        {report.reported?.ageWithdrawn && <span data-age-withdrawn className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">الشات موقوف: أصغر من 13</span>}
+        {report.reported?.ageWithdrawn && <span data-age-withdrawn={report.reported.ageWithdrawn} className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">{AGE_LOCK_LABEL[report.reported.ageWithdrawn]}</span>}
       </div>
       <div className="text-[11px] text-[#a8a29e]">{formatTime(report.createdAt)}</div>
 
@@ -242,7 +244,7 @@ export function ReportCard({
               className="px-3 py-1.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 text-[#57534e] dark:text-regalGold-200 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
             >
               <UserX className="w-3.5 h-3.5" />
-              <span>{report.reported!.ageWithdrawn ? 'رفع سحب التأكيد' : 'سحب تأكيد العمر'}</span>
+              <span>{ageButtonLabel(report.reported!.ageWithdrawn)}</span>
             </button>
           )}
           {busy && <Loader2 className="w-4 h-4 animate-spin text-[#78716c]" />}
@@ -271,7 +273,7 @@ export default function ReportsPanel({
   const [reports, setReports] = useState<AdminReport[]>([]);
   /** Whose images an admin stopped, also when their report is no longer in the list. */
   const [stoppedImages, setStoppedImages] = useState<AdminReportPlayer[]>([]);
-  /** Whose confirmation of the age is withdrawn. */
+  /** The accounts closed for the age, by an admin or by their own answer. */
   const [withdrawnAges, setWithdrawnAges] = useState<AdminReportPlayer[]>([]);
   const [ageName, setAgeName] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
@@ -393,10 +395,14 @@ export default function ReportsPanel({
     d.fileLeft ? 'اختفت الصورة من المحادثة، ويُحذف ملفها في تنظيف الليلة.' : 'حُذفت الصورة، وبقيت نسخة الدليل.')));
   const changeAge = (player: AdminReportPlayer, withdrawn: boolean) => askConfirm(...AGE_CONFIRM(at(player.username) || player.name, withdrawn), () => act(`age-${player.id}`, { op: 'age-withdraw', playerId: player.id, withdrawn }));
   /** Of an account without a report: a parent who wrote to the support, for example. */
-  const withdrawByName = () => {
+  const changeAgeByName = (withdrawn: boolean) => {
     const username = ageName.trim().replace(/^@/, '');
     if (!username) return;
-    askConfirm(...AGE_CONFIRM(at(username), true), () => act('age-name', { op: 'age-withdraw', username, withdrawn: true }, (d) => { setAgeName(''); return `سُحب تأكيد العمر من ${d.player?.name || at(username)}.`; }));
+    askConfirm(...AGE_CONFIRM(at(username), withdrawn), () => act('age-name', { op: 'age-withdraw', username, withdrawn }, (d) => {
+      setAgeName('');
+      const name = d.player?.name || at(username);
+      return !d.changed ? `لم يتغير شيء: حساب ${name} ${withdrawn ? 'مسحوب من قبل' : 'ليس عليه قفل'}.` : withdrawn ? `سُحب تأكيد العمر من ${name}.` : `رُفع القفل عن ${name}، ويُسأل عن عمره من جديد.`;
+    }));
   };
 
   const block = (r: AdminReport) => {
@@ -579,19 +585,20 @@ export default function ReportsPanel({
 
       {canHandle && (
         <details data-withdrawn-ages className="bg-white dark:bg-obsidian-900 px-3.5 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs text-[#1c1917] dark:text-regalGold-100">
-          <summary className="py-3 font-bold cursor-pointer">سحب تأكيد العمر{withdrawnAges.length > 0 && `: ${withdrawnAges.length}`}</summary>
+          <summary className="py-3 font-bold cursor-pointer">قفل العمر{withdrawnAges.length > 0 && `: ${withdrawnAges.length}`}</summary>
           <div className="pb-3 space-y-2.5">
-            <p className="leading-relaxed text-[#78716c] dark:text-regalGold-300/75">لحساب تبيّن أن صاحبه أصغر من 13 سنة. يتوقف له الشات والمجموعات والصور، ويبقى اللعب والأصدقاء.</p>
-            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); withdrawByName(); }}>
-              <input dir="ltr" value={ageName} onChange={(e) => setAgeName(e.target.value)} maxLength={60} autoComplete="off" aria-label="اسم المستخدم" placeholder="username" className="flex-1 min-w-0 min-h-11 px-3 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20" />
-              <button type="submit" disabled={busyId !== null || !ageName.trim()} className="min-h-11 px-3 rounded-xl bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold cursor-pointer disabled:opacity-50">سحب التأكيد</button>
+            <p className="leading-relaxed text-[#78716c] dark:text-regalGold-300/75">اسحب التأكيد من حساب تبيّن أن صاحبه أصغر من 13 سنة: يتوقف له الشات والمجموعات والصور، ويبقى اللعب والأصدقاء. وارفع القفل إن كان فيه خطأ، سواء سحبته الإدارة أو أجاب اللاعب "لا".</p>
+            <form className="flex flex-wrap gap-2" onSubmit={(e) => e.preventDefault()}>
+              <input dir="ltr" value={ageName} onChange={(e) => setAgeName(e.target.value)} maxLength={60} autoComplete="off" aria-label="اسم المستخدم" placeholder="username" className="basis-full sm:basis-0 flex-1 min-w-0 min-h-11 px-3 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20" />
+              <button type="button" onClick={() => changeAgeByName(true)} disabled={busyId !== null || !ageName.trim()} className="min-h-11 px-3 rounded-xl bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold cursor-pointer disabled:opacity-50">سحب التأكيد</button>
+              <button type="button" onClick={() => changeAgeByName(false)} disabled={busyId !== null || !ageName.trim()} className="min-h-11 px-3 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 font-bold cursor-pointer disabled:opacity-50">رفع القفل</button>
             </form>
             {withdrawnAges.length > 0 && (
               <ul>
                 {withdrawnAges.map((p) => (
                   <li key={p.id} className="min-h-11 flex items-center justify-between gap-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
-                    <span dir="ltr" className="truncate">{at(p.username) || p.name}</span>
-                    <button type="button" disabled={busyId !== null} onClick={() => changeAge(p, false)} className="min-h-9 px-2 font-bold text-[#047857] dark:text-holyEmerald-300 cursor-pointer disabled:opacity-50">رفع السحب</button>
+                    <span className="min-w-0"><bdi className="block truncate">{at(p.username) || p.name}</bdi><span data-age-lock={p.ageWithdrawn} className="block text-[10px] text-[#78716c] dark:text-regalGold-300/75">{p.ageWithdrawn === 'player' ? 'أجاب "لا" بنفسه' : 'سحبته الإدارة'}</span></span>
+                    <button type="button" disabled={busyId !== null} onClick={() => changeAge(p, false)} className="min-h-9 px-2 font-bold text-[#047857] dark:text-holyEmerald-300 cursor-pointer disabled:opacity-50">رفع القفل</button>
                   </li>
                 ))}
               </ul>

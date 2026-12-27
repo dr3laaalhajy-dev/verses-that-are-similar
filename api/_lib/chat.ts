@@ -50,7 +50,7 @@ import { getHiddenPresencePlayerIds } from './notificationPrefs.js';
 import { afterAnswer, channelName, notifyNewMessage, signalChange } from './chatLive.js';
 import { CHAT_SETTINGS_ROW_ID } from './chatSwitches.js';
 import { normalizeArabicText } from './arabicText.js';
-import { ageRefusal, ageState } from './chatAge.js';
+import { ageRefusal, ageState, isClosed } from './chatAge.js';
 
 export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
   'chat-list',
@@ -489,9 +489,9 @@ async function sendMessage(me: number, body: any, res: VercelResponse, leaving?:
 /** The only way a message is sent: friendship, block, rate, encryption, filter, signal and notification. notify: another notification than "a new message". */
 export async function deliverToFriend(me: number, { friendId, clientId }: FriendTarget, content: ChatContent, replyTo?: unknown, notify = () => notifyNewMessage(me, friendId), leaving = getPendingDeletionPlayerIds(supabaseAdmin)): Promise<Answer> {
   const notAllowed = { status: 403, body: { code: 'CHAT_NOT_ALLOWED', error: CHAT_MSG.notAllowed } };
-  // Nor to an account an admin stopped for its age. One that has not confirmed yet finds the message when it does
+  // Nor to an account closed for its age. One that has not answered yet finds the message after its "yes"
   const [gone, age] = await Promise.all([leaving, ageState(friendId)]);
-  if (gone.has(friendId) || age === 'withdrawn') return notAllowed;
+  if (gone.has(friendId) || isClosed(age)) return notAllowed;
 
   // Friendship, block, rate and repeat are checked there, in one transaction with the saving. It does not
   // tell that a message was saved silently, so nothing below can.
