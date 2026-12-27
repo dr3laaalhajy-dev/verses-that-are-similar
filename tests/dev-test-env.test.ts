@@ -54,6 +54,15 @@ describe('accepts a test project', () => {
       assert.ok(!errors.includes(value));
     }
   });
+  test('the trial bucket of the images: none is silent, a part of it is a warning, and a bucket not named test is refused', () => {
+    const b2 = { B2_S3_ENDPOINT: 's3.eu-central-003.backblazeb2.com', B2_BUCKET: 'made-up-test-1', B2_KEY_ID: 'made-up-key-id-0001', B2_APPLICATION_KEY: 'made-up-secret-0001' };
+    assert.deepEqual([checkTestEnv(good(b2)).ok, checkTestEnv(good(b2)).warnings], [true, []]);
+    assert.match(checkTestEnv(good({ ...b2, B2_KEY_ID: '' })).warnings.join(), /B2_KEY_ID/);
+    for (const name of ['made-up-images', 'latest-images']) assert.match(errorsOf(good({ ...b2, B2_BUCKET: name })), /B2_BUCKET/, name);
+    const same = errorsOf(good(b2), { productionValues: [b2.B2_APPLICATION_KEY] });
+    assert.match(same, /B2_APPLICATION_KEY/);
+    assert.ok(!same.includes(b2.B2_APPLICATION_KEY));
+  });
   test('JWT_SECRET empty is only a warning', () => {
     const r = checkTestEnv(good({ JWT_SECRET: '' }));
     assert.equal(r.ok, true);
