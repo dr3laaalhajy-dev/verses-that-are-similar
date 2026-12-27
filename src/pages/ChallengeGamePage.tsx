@@ -210,7 +210,9 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
   );
 
   const totalQuestions = room?.questionCount || challenges.length || room?.challenges?.length || 5;
-  const currentQuestionIdx = room?.currentQuestionIndex ?? currentChallengeIndex;
+  // ASYNC: this player's own question (the room itself stays on its first one).
+  const isAsyncRoom = room?.transitionMode === 'ASYNC';
+  const currentQuestionIdx = isAsyncRoom ? currentChallengeIndex : (room?.currentQuestionIndex ?? currentChallengeIndex);
   const isLastQuestion = currentQuestionIdx >= totalQuestions - 1;
   const roundState = getRoundState(room);
   const usesRevealMode = Boolean(room && room.transitionMode !== 'ASYNC' && !isWhoAmI && roundState);
@@ -477,6 +479,10 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
       return;
     }
 
+    // ASYNC: each player moves alone, and the server ends the room with the last player's last answer.
+    // Asking it to move the room sent every player back and counted their answers twice.
+    if (isAsyncRoom) return;
+
     if (isSyncRevealPhase) return;
     if (!hasAllAnswered) return;
 
@@ -542,7 +548,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
 
       return () => clearTimeout(timer);
     }
-  }, [hasAllAnswered, isSyncRevealPhase, room?.id, room?.status, isLastQuestion, isEffectiveHost, currentQuestionIdx, isWhoAmI, playerUsername, playerName, totalQuestions, setRoom, setView, router]);
+  }, [hasAllAnswered, isSyncRevealPhase, room?.id, room?.status, isAsyncRoom, isLastQuestion, isEffectiveHost, currentQuestionIdx, isWhoAmI, playerUsername, playerName, totalQuestions, setRoom, setView, router]);
   if (!currentChallenge) {
     return (
       <div className="flex flex-col items-center justify-center py-40">

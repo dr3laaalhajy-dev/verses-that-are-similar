@@ -1712,6 +1712,8 @@ async function handleStart(req: VercelRequest, res: VercelResponse) {
     }
     // Everyone who is in the room at the moment it starts plays: a player entering then is not lost.
     const started = await updatePlayersProgress(roomId as string, (progress, fresh) => {
+      // An ASYNC race already running is not started again: that would clear the answers given so far.
+      if (fresh.status === 'PLAYING' && fresh.transitionMode === 'ASYNC') return false
       if ((fresh.transitionMode || 'SYNC') !== 'ASYNC' && !isWhoAmIRoom(fresh)) {
         progress.__roundState = { phase: 'QUESTION', questionIndex: 0 }
       }
@@ -2027,6 +2029,14 @@ async function handleAdvanceQuestion(req: VercelRequest, res: VercelResponse) {
 
     // Guard against race conditions / double advancement:
     if (Number(questionIndex) !== room.currentQuestionIndex) {
+      const fullRoom = await getFullRoom(roomId as string, caller?.id ?? null)
+      return res.status(200).json(fullRoom)
+    }
+
+    // ASYNC: every player moves alone (submit-answer), the room itself has no current question to move.
+    // Moving it cleared everyone's answers and sent every player back, with their counts kept: the
+    // same questions were then answered and counted a second time (39 right out of 30).
+    if ((room as any).transitionMode === 'ASYNC') {
       const fullRoom = await getFullRoom(roomId as string, caller?.id ?? null)
       return res.status(200).json(fullRoom)
     }
