@@ -9,6 +9,7 @@ import { supabase } from '../services/supabase';
 import { pageBoundaries } from '../services/PageRepository';
 import { ALL_QURAN_SURAHS, getJuzsForSurah } from '../services/JuzRepository';
 import { usePushNotifications } from '../hooks/usePushNotifications';
+import { useBackLayer } from '../lib/backLayers';
 
 export interface UserWirdModalProps {
   isOpen: boolean;
@@ -25,6 +26,7 @@ export const UserWirdModal: React.FC<UserWirdModalProps> = ({
   currentPageNumber = 1,
   onNavigateToPage
 }) => {
+  useBackLayer(isOpen, onClose);
   const activeUserId = userId || localStorage.getItem('player_name') || localStorage.getItem('quran_player_name') || 'guest_user';
 
   const [pagesPerDay, setPagesPerDay] = useState<number>(4);

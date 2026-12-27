@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Share2, Printer, Download, Check, Award, CheckCircle2, Copy, Image as ImageIcon } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { inlineLegacyColors } from '../utils/html2canvasColors';
+import { useBackLayer } from '../lib/backLayers';
 
 export interface CertificateModalProps {
   isOpen: boolean;
@@ -30,6 +31,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
   certificateId,
   date
 }) => {
+  useBackLayer(isOpen, onClose);
   const certificateRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);

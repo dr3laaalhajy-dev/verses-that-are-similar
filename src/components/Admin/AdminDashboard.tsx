@@ -47,6 +47,7 @@ import {
   scrollAndGlowAdminTarget,
 } from '../../lib/adminActivityNavigation';
 import { supabase } from '../../services/supabase';
+import { useBackLayer } from '../../lib/backLayers';
 
 interface Verse {
   id: string;
@@ -692,6 +693,7 @@ export default function AdminDashboard({
   const [publishSuccessMessage, setPublishSuccessMessage] = useState<string | null>(null);
   const [publishErrorMessage, setPublishErrorMessage] = useState<string | null>(null);
   const [isPreviewUpdateModalOpen, setIsPreviewUpdateModalOpen] = useState(false);
+  useBackLayer(isPreviewUpdateModalOpen, () => setIsPreviewUpdateModalOpen(false));
 
   const fetchVersionControl = useCallback(async () => {
     try {
@@ -784,6 +786,7 @@ export default function AdminDashboard({
     }
   };
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  useBackLayer(isMobileSidebarOpen, () => setIsMobileSidebarOpen(false));
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   /** The form is above the list: each press of an edit button brings it into view, the same question again too. */
@@ -1052,6 +1055,7 @@ export default function AdminDashboard({
 
   // Modals for Users
   const [editingUser, setEditingUser] = useState<PlayerUser | null>(null);
+  useBackLayer(editingUser !== null, () => setEditingUser(null));
   const [editUserName, setEditUserName] = useState('');
   const [editUserUsername, setEditUserUsername] = useState('');
   const [editUserPoints, setEditUserPoints] = useState(0);
@@ -1059,6 +1063,7 @@ export default function AdminDashboard({
   const [isSavingUser, setIsSavingUser] = useState(false);
 
   const [resetPasswordUser, setResetPasswordUser] = useState<PlayerUser | null>(null);
+  useBackLayer(resetPasswordUser !== null, () => setResetPasswordUser(null));
   const [newUserPassword, setNewUserPassword] = useState('');
   const [showPasswordText, setShowPasswordText] = useState(false);
   const [isResettingPassword, setIsResettingPassword] = useState(false);

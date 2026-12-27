@@ -10,6 +10,7 @@ import { RetryButton } from '../chat/ChatList';
 import { forwardable, forwardableGroups, readFriends } from '../chat/ForwardSheet';
 import { GroupIcon } from '../chat/GroupIcon';
 import { membersLabel } from '../chat/groupFormat';
+import { useBackLayer } from '../../lib/backLayers';
 
 type Sent = 'sending' | 'sent' | { error: string };
 const note = 'py-8 text-center text-xs leading-relaxed text-[#78716c] dark:text-regalGold-300/75';
@@ -26,6 +27,7 @@ export const SendCardSheet: React.FC<{
   /** Given in the tests. */
   friends?: ChatPlayer[];
 }> = ({ roomId, insideIds, onClose, friends: given }) => {
+  useBackLayer(true, onClose);
   const app = useApp();
   const { blockedIds } = useChat();
   const { on: groupsOn, groups } = useGroups();

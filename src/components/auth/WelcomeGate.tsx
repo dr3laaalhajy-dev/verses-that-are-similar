@@ -15,6 +15,7 @@ import { peekPendingRoomCode } from '../../lib/roomLink';
 import { contactLinks, type ContactLink } from '../../constants/contact';
 import { BRAND_BACKGROUND } from '../../constants/brandBackground';
 import { useLoginCountdown, loginLockedText } from '../../lib/loginCountdown';
+import { useBackLayer } from '../../lib/backLayers';
 
 /** Shown under the terms checkbox when the form is sent without it. */
 export const TERMS_REQUIRED_MESSAGE = 'وافق على الشروط وسياسة الخصوصية للمتابعة';
@@ -105,51 +106,26 @@ export const WelcomeGate: React.FC = () => {
 
   const [step, setStep] = useState<'welcome' | 'form'>('welcome');
   const [isGuideOpen, setIsGuideOpen] = useState(false);
-  // True while the history entry added when the form opened is the current one.
-  const formEntryRef = useRef(false);
 
   // Each time the gate opens (first visit, after logout) it starts on the welcome step.
   useEffect(() => {
     if (isAuthModalOpen) {
       setStep('welcome');
-      formEntryRef.current = false;
     } else {
       setIsGuideOpen(false);
     }
   }, [isAuthModalOpen]);
 
-  // Back (browser or Android) from the form returns to the welcome step; forward reopens it.
-  useEffect(() => {
-    if (!isAuthModalOpen) return;
-    const onPop = (e: PopStateEvent) => {
-      const toForm = e.state?.welcomeStep === 'form';
-      formEntryRef.current = toForm;
-      setStep(toForm ? 'form' : 'welcome');
-    };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, [isAuthModalOpen]);
+  // Back (browser or Android) from the form returns to the welcome step.
+  useBackLayer(isAuthModalOpen && step === 'form', () => setStep('welcome'));
 
   const openForm = (mode: 'login' | 'register') => {
     app.setPlayerAuthMode(mode);
     app.setRegistrationError(null);
     setStep('form');
-    try {
-      // Same address and view: only marks the form step for the back button.
-      window.history.pushState({ ...(window.history.state || {}), welcomeStep: 'form' }, '', window.location.href);
-      formEntryRef.current = true;
-    } catch {
-      formEntryRef.current = false;
-    }
   };
 
-  const backToWelcome = () => {
-    if (formEntryRef.current) {
-      window.history.back(); // the popstate listener shows the welcome step
-    } else {
-      setStep('welcome');
-    }
-  };
+  const backToWelcome = () => setStep('welcome');
 
   const openPolicy = (tab: 'privacy' | 'terms') => {
     if (typeof app.openPrivacyModal === 'function') {

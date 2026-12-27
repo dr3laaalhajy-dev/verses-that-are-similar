@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useBackLayer } from '../../lib/backLayers';
 export type ModalType = 'default' | 'success' | 'alert' | 'danger' | 'invite';
 export type ModalButtonVariant = 'primary' | 'gold' | 'danger' | 'secondary' | 'outline';
 
@@ -143,6 +144,7 @@ export const GlobalModalWrapper: React.FC<GlobalModalWrapperProps> = ({
   headerClassName = '',
   headerContent,
 }) => {
+  useBackLayer(isOpen, () => (showCloseButton ? onClose() : false));
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {

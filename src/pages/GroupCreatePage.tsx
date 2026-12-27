@@ -16,6 +16,7 @@ import { WhoAmISettingsModal } from '../components/WhoAmISettingsModal';
 import { ROOM_MIN_QUESTIONS_WARNING, showRoomMinQuestionsWarning } from '../../api/_lib/roomRanking';
 import { GroupGuideButton } from '../components/GroupGuideModal';
 import { HubHeader, HubGroupLabel, HubGroup, HubBackButton } from '../components/hub/HubList';
+import { useBackLayer } from '../lib/backLayers';
 
 export interface GroupCreatePageProps {
   mode?: 'create' | 'edit';
@@ -339,6 +340,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
 
   // حالة النافذة المنبثقة المفتوحة حالياً (Modal State)
   const [activeModal, setActiveModal] = useState<'complete' | 'surah' | 'islamic' | 'audio' | 'who_am_i' | null>(null);
+  useBackLayer(activeModal !== null, () => setActiveModal(null));
 
   // منع تمرير الخلفية عند فتح أي نافذة إعدادات
   useEffect(() => {

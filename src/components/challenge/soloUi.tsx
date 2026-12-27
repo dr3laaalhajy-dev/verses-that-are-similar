@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { BookOpen, CheckCircle2, ListChecks, Mic, Snowflake, Timer, X, XCircle } from 'lucide-react';
 import { HubBadge } from '../hub/HubList';
+import { useBackLayer } from '../../lib/backLayers';
 
 export const SOLO_CARD =
   'bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20';
@@ -200,6 +201,7 @@ export function SoloSheet({ title, icon, onClose, children }: {
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  useBackLayer(true, onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);

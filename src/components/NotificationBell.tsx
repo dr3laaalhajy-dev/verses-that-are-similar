@@ -23,6 +23,7 @@ import { AdminInviteMessageModal } from './AdminInviteMessageModal';
 import { shownInBell } from '../lib/bellNotifications';
 import { watchBell } from '../lib/bellSignal';
 import { hasPlayerToken } from '../lib/playerSession';
+import { useBackLayer } from '../lib/backLayers';
 
 export { getNotificationTargetRoute, isNotificationAllowedByPreferences, type NotificationItem };
 
@@ -111,6 +112,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [isOpen, setIsOpen] = useState<boolean>(false);
+  useBackLayer(isOpen, () => setIsOpen(false));
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [readMap, setReadMap] = useState<ReadTimestampsMap>(() => getStoredReadMap());
   const [selectedAdminInvite, setSelectedAdminInvite] = useState<{

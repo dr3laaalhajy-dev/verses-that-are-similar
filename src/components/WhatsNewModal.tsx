@@ -15,6 +15,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useBackLayer } from '../lib/backLayers';
 
 export interface WhatsNewHighlight {
   title: string;
@@ -82,6 +83,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
   onClose,
   onNavigateRoute,
 }) => {
+  useBackLayer(isOpen && Boolean(album?.slides?.length), onClose);
   const [slideIndex, setSlideIndex] = useState(0);
   const touchStartXRef = useRef<number | null>(null);
 

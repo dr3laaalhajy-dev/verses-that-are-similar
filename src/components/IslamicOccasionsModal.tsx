@@ -14,6 +14,7 @@ import {
   DEFAULT_APP_PUBLIC_URL,
 } from '../services/IslamicOccasionsService';
 import { copyTextToClipboard } from '../lib/userPreferences';
+import { useBackLayer } from '../lib/backLayers';
 
 export interface IslamicOccasionsModalProps {
   isOpen: boolean;
@@ -43,6 +44,7 @@ export default function IslamicOccasionsModal({
   onOpenMushafPage,
   onOpenAdhkar,
 }: IslamicOccasionsModalProps) {
+  useBackLayer(isOpen, onClose);
   const titleId = useId();
 
   const safeOccasions = useMemo(() => {

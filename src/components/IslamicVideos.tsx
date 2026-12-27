@@ -30,6 +30,7 @@ import {
   VIDEO_CATEGORIES,
   INITIAL_ISLAMIC_VIDEOS
 } from '../data/islamicVideosData';
+import { useBackLayer } from '../lib/backLayers';
 
 interface IslamicVideosProps {
   onBack: () => void;
@@ -40,6 +41,7 @@ export const IslamicVideos: React.FC<IslamicVideosProps> = ({ onBack }) => {
   const [selectedSubCategory, setSelectedSubCategory] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeVideo, setActiveVideo] = useState<IslamicVideo | null>(null);
+  useBackLayer(activeVideo !== null, () => setActiveVideo(null));
   const [playerMode, setPlayerMode] = useState<'bottomSheet' | 'topSticky' | 'fullscreen'>('bottomSheet');
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => {
     try {

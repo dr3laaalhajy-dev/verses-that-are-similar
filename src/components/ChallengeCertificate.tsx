@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Download, Share2, Printer, CheckCircle2, Award, Copy, Check, Edit3, X, Image as ImageIcon } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { inlineLegacyColors } from '../utils/html2canvasColors';
+import { useBackLayer } from '../lib/backLayers';
 
 export interface ChallengeCertificateProps {
   playerName: string;
@@ -37,6 +38,7 @@ export const ChallengeCertificate: React.FC<ChallengeCertificateProps> = ({
   const certificateRef = useRef<HTMLDivElement>(null);
   const [playerName, setPlayerName] = useState(initialPlayerName || 'فارس القرآن');
   const [isEditingName, setIsEditingName] = useState(false);
+  useBackLayer(isEditingName, () => setIsEditingName(false));
   const [tempName, setTempName] = useState(playerName);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isSharingImage, setIsSharingImage] = useState(false);

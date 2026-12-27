@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Settings, X, Moon, Sun } from 'lucide-react';
+import { useBackLayer } from '../lib/backLayers';
 
 export interface LibrarySettingsModalProps {
   isOpen: boolean;
@@ -21,6 +22,7 @@ export const LibrarySettingsModal: React.FC<LibrarySettingsModalProps> = ({
   setSettings,
   showReadingMode = false
 }) => {
+  useBackLayer(isOpen, onClose);
   // Body scroll lock when modal is open
   useEffect(() => {
     if (isOpen) {

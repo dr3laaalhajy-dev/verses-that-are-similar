@@ -17,6 +17,7 @@ import {
   unblockPlayer,
   type ReportReason,
 } from '../../lib/playerBlocks';
+import { useBackLayer } from '../../lib/backLayers';
 
 export interface SafetyTarget {
   id: number;
@@ -25,6 +26,7 @@ export interface SafetyTarget {
 }
 
 export function Sheet({ title, icon, onClose, children }: { title: string; icon: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
+  useBackLayer(true, onClose);
   return (
     <div className="absolute inset-0 z-30 flex items-end bg-black/40" onClick={onClose} dir="rtl">
       <motion.div

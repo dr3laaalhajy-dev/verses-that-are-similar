@@ -20,6 +20,7 @@ import {
   type QuestionReportReason,
   type ReportableQuestion,
 } from '../../lib/questionReports';
+import { useBackLayer } from '../../lib/backLayers';
 
 export const QUESTION_REPORT_TITLE = 'بلّغ عن خطأ في السؤال';
 const LABEL = 'block text-xs font-bold text-[#78716c] dark:text-regalGold-300/75 mb-1.5';
@@ -230,6 +231,7 @@ export function QuestionReportButton({ questions, players = [], roomId, classNam
   onOpen?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  useBackLayer(open, () => setOpen(false));
   if (!questions.length && !players.length) return null;
   return (
     <>

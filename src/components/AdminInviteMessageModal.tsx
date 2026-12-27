@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, KeyRound, Loader2, ShieldCheck, X } from 'lucide-react';
+import { useBackLayer } from '../lib/backLayers';
 
 export interface AdminInviteMessageModalProps {
   isOpen: boolean;
@@ -27,6 +28,7 @@ export const AdminInviteMessageModal: React.FC<AdminInviteMessageModalProps> = (
   onGoToAdminPanel,
   onClose,
 }) => {
+  useBackLayer(isOpen, onClose);
   useEffect(() => {
     if (!isOpen || typeof document === 'undefined') return;
     document.documentElement.classList.add('overflow-hidden');

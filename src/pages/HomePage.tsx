@@ -16,6 +16,7 @@ import { quranData } from '../services/QuranRepository';
 import { pageBoundaries, juzStartPages } from '../services/PageRepository';
 import { useKhatmaView } from '../hooks/useKhatma';
 import { getTodayStreakDay, STREAK_DEADLINE_TEXT } from '../utils/streakManager';
+import { setAddress } from '../lib/backLayers';
 
 export interface HomePageProps {
   activeRunningRoom: any;
@@ -310,9 +311,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       app.setCurrentPage?.(targetPage);
       app.setIsPageModeActive?.(true);
       setView('mushaf');
-      if (typeof window !== 'undefined' && window.history) {
-        window.history.pushState({ page: targetPage }, '', `/mushaf?page=${targetPage}`);
-      }
+      setAddress(`/mushaf?page=${targetPage}`, 'mushaf');
     }
   };
 
@@ -802,9 +801,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 if (app.setSelectedAdhkarCategoryId) {
                   app.setSelectedAdhkarCategoryId('morning');
                 }
-                if (typeof window !== 'undefined' && window.history) {
-                  window.history.pushState({ view: 'adhkar', category: 'morning' }, '', '/adhkar/morning');
-                }
+                setAddress('/adhkar/morning', 'adhkar');
                 setView('adhkar');
               }}
               className="w-full flex items-center gap-3 px-3.5 py-3 bg-transparent text-right cursor-pointer hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-[-2px]"
@@ -827,9 +824,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 if (app.setSelectedAdhkarCategoryId) {
                   app.setSelectedAdhkarCategoryId('evening');
                 }
-                if (typeof window !== 'undefined' && window.history) {
-                  window.history.pushState({ view: 'adhkar', category: 'evening' }, '', '/adhkar/evening');
-                }
+                setAddress('/adhkar/evening', 'adhkar');
                 setView('adhkar');
               }}
               className="w-full flex items-center gap-3 px-3.5 py-3 bg-transparent text-right cursor-pointer hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 transition-colors focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-[-2px]"

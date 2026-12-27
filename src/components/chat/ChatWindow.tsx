@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { Settings, WifiOff, X } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
-import { chatStore, liveChannels, useChat, panelBefore } from '../../lib/chatStore';
+import { chatStore, liveChannels, useChat, panelBefore, type ChatPanel } from '../../lib/chatStore';
 import { groupChannels, groupStore, useGroups } from '../../lib/groupStore';
 import { MatinChatLogo } from './MatinChatLogo';
 import { EmptyChat } from './ChatList';
@@ -17,6 +17,7 @@ import { ChatSettings } from './ChatSettings';
 import { BlockedInChat, PastGroups } from './GroupReports';
 import { sendWaitingInvite } from '../../lib/chatChallenge';
 import { useChatChannels } from './useChatLive';
+import { useBackLayer } from '../../lib/backLayers';
 
 /** The part of the screen above the keyboard: on iPhone the keyboard covers a fixed window. */
 export function useAboveKeyboard(box: React.RefObject<HTMLDivElement | null>, isOpen: boolean) {
@@ -34,32 +35,20 @@ export function useAboveKeyboard(box: React.RefObject<HTMLDivElement | null>, is
   }, [box, isOpen]);
 }
 
-/**
- * Back (browser or Android) closes a player's profile over the chat, the conversation, then the window, and does not leave the page.
- * Only where the page's own history entry names the page shown now: going back to it changes nothing.
- */
-function useBackCloses(isOpen: boolean, view: string, closeProfile: (() => void) | null) {
-  const viewRef = useRef(view);
-  viewRef.current = view;
-  const profileRef = useRef(closeProfile);
-  profileRef.current = closeProfile;
-  useEffect(() => {
-    if (!isOpen || window.history.state?.view !== viewRef.current) return;
-    const mark = () => window.history.pushState({ ...window.history.state, chat: true }, '', window.location.href);
-    mark();
-    const onPop = () => {
-      if (profileRef.current) { profileRef.current(); mark(); return; }
-      const { openFriendId, panel } = chatStore.getState();
-      if (panel) { chatStore.openPanel(panelBefore(panel)); mark(); return; }
-      // On a wide screen the list is beside the conversation: one step closes both
-      if ((openFriendId || groupStore.getState().openId) && !window.matchMedia('(min-width: 768px)').matches) { chatStore.closeThread(); groupStore.close(); mark(); } else chatStore.close();
-    };
-    window.addEventListener('popstate', onPop);
-    return () => {
-      window.removeEventListener('popstate', onPop);
-      if (window.history.state?.chat) window.history.back();
-    };
-  }, [isOpen]);
+/** How many levels are open in the chat: the window, the conversation (on a phone), and the panels over them. */
+export function chatDepth(panel: ChatPanel, hasThread: boolean, isWide: boolean): number {
+  let depth = 1;
+  for (let p = panel; p; p = panelBefore(p)) depth += 1;
+  // On a wide screen the list is beside the conversation: one step closes both
+  return hasThread && !isWide ? depth + 1 : depth;
+}
+
+/** Back (browser or Android) closes a panel, the conversation, then the window, and does not leave the page. */
+export function chatBack() {
+  const { openFriendId, panel } = chatStore.getState();
+  if (panel) { chatStore.openPanel(panelBefore(panel)); return; }
+  if ((openFriendId || groupStore.getState().openId) && !window.matchMedia('(min-width: 768px)').matches) { chatStore.closeThread(); groupStore.close(); return; }
+  chatStore.close();
 }
 
 /** The chat over the page: on a phone the whole screen, on a wide one the list beside the conversation. */
@@ -78,7 +67,8 @@ export const ChatWindow: React.FC = () => {
   useEffect(() => sendWaitingInvite(app), [app.view, app.room?.code]);
   useChatChannels([...liveChannels(state), ...groupChannels(groups)]);
   useAboveKeyboard(box, isOpen);
-  useBackCloses(isOpen, app.view, app.selectedProfilePlayer ? app.handleClosePlayerProfile : null);
+  const isWide = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(min-width: 768px)').matches);
+  useBackLayer(isOpen ? chatDepth(state.panel, Boolean(state.openFriendId || groups.openId), isWide) : 0, chatBack);
   // A player's profile lies over the chat: a conversation opened by a notification is not left under it
   useEffect(() => { if (isOpen) app.handleClosePlayerProfile(); }, [isOpen, state.openFriendId, groups.openId]);
 

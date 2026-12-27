@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { HelpCircle, Check, X, Loader2 } from 'lucide-react';
 import { supabase } from '../services/supabase';
 import { visibleWhoAmISelection } from '../lib/whoAmI';
+import { useBackLayer } from '../lib/backLayers';
 
 export interface WhoAmISettingsPayload {
   isSelected: boolean;
@@ -44,6 +45,7 @@ export const WhoAmISettingsModal: React.FC<WhoAmISettingsModalProps> = ({
   title = 'إعدادات تحدي من أنا؟',
   isEmbedded = false
 }) => {
+  useBackLayer(Boolean(isOpen) && !isEmbedded, () => (onCancel || onClose)?.());
   // 1. الفئات المحددة (selectedCategories)
   const [selectedCategories, setSelectedCategories] = useState<string[]>(() => {
     return initialCategories && initialCategories.length > 0 ? initialCategories : [];

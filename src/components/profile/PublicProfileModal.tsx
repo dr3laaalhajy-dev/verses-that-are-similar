@@ -16,6 +16,7 @@ import { useApp, toast } from '../../contexts/AppContext';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { BlockSheet, ReportSheet } from './PlayerSafetySheets';
 import { appConfirm } from '../../lib/appDialog';
+import { useBackLayer } from '../../lib/backLayers';
 
 export interface PublicProfileModalProps {
   isOpen: boolean;
@@ -42,6 +43,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   currentViewer,
   onFriendshipStatusChange
 }) => {
+  useBackLayer(isOpen, onClose);
   const [profileData, setProfileData] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [actionLoading, setActionLoading] = useState<boolean>(false);

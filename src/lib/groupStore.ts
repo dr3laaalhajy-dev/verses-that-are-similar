@@ -23,6 +23,7 @@ import {
   type ChatDeps, type ChatPlayer, type ChatQuote, type ChatState, type ForwardTarget, type Forwarded, type MuteFor, type OutgoingMessage,
 } from './chatStore';
 import { CHAT_FORWARD_MAX, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef, type PollText } from '../../api/_lib/chatContent';
+import { setAddress } from './backLayers';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 /** However many signals come, one group is not asked for more often. */
@@ -943,7 +944,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     if (!readGroupRoute(window.location.pathname + window.location.search)) return;
     let shown = 'home';
     try { shown = sessionStorage.getItem('current_app_view') || 'home'; } catch { /* the first page */ }
-    window.history.replaceState({ view: shown }, '', shown === 'home' ? '/' : `/${shown}`);
+    setAddress(shown === 'home' ? '/' : `/${shown}`, shown);
   });
   window.addEventListener('online', () => groupStore.setOnline());
   // In the background: poll() finds the app inactive and stops. Back in front: at once.

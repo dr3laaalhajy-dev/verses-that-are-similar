@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Trophy, RotateCcw, ChevronLeft, CheckCircle2, Award, Lock, Play, Eye, ExternalLink, Loader2, WifiOff, Sprout, Zap, Flame } from 'lucide-react';
 import { HubScreen, HubHeader, HubGroupLabel, HubGroup, HubRow, HubBadge, HubBackButton, HubRowAction } from './hub/HubList';
@@ -10,6 +10,8 @@ import CertificateGenerator from './CertificateGenerator';
 import { recordMilestoneAnswer } from '../services/milestoneProgressService';
 import { supabase } from '../services/supabase';
 import { isOnline, enqueueSyncItem, syncOfflineData } from '../services/offlineSyncManager';
+import { useBackLayer } from '../lib/backLayers';
+import { askToLeave, LEAVE_GAME_TEXT } from '../lib/viewLayers';
 
 /** 60% of the questions (12 of 20); some topics have fewer than 20. */
 const passMark = (total: number) => Math.ceil((total * 3) / 5);
@@ -132,6 +134,21 @@ const IslamicQuiz: React.FC<{
       setSyncNotice('تم حفظ النتيجة محلياً وستتم مزامنتها عند عودة الاتصال');
     }
   };
+
+  // Back: the question, the topics, the level, the sections, then out of the quiz.
+  const topicsDepth = isSeerah ? 1 : 2;
+  const backDepth = gameStatus === 'categories' ? 0 : gameStatus === 'difficulty' ? 1 : gameStatus === 'levels' ? topicsDepth : topicsDepth + 1;
+  const statusRef = useRef(gameStatus);
+  statusRef.current = gameStatus;
+  useBackLayer(backDepth, () => {
+    if (gameStatus === 'playing') {
+      void askToLeave(LEAVE_GAME_TEXT).then((sure) => { if (sure && statusRef.current === 'playing') setGameStatus('levels'); });
+      return false;
+    }
+    if (gameStatus === 'result' || gameStatus === 'review') setGameStatus('levels');
+    else if (gameStatus === 'levels' && !isSeerah) setGameStatus('difficulty');
+    else setGameStatus('categories');
+  });
 
   const handleSaveChallengeCompletion = async (
     categoryToSave: string,

@@ -11,6 +11,7 @@ import {
 } from '../components/challenge/soloUi';
 import { QuestionReportButton } from '../components/challenge/QuestionReport';
 import type { ReportableQuestion } from '../lib/questionReports';
+import { useBackLayer } from '../lib/backLayers';
 
 export interface SkillsResultsPageProps {
   sessionCorrect: number;
@@ -153,6 +154,7 @@ export const SkillsResultsPage: React.FC<SkillsResultsPageProps> = ({
   // 1. Resilient internal state for details toggle
   const [showDetails, setShowDetails] = React.useState<boolean>(Boolean(externalShowMistakes));
   const [showCertificateModal, setShowCertificateModal] = React.useState<boolean>(false);
+  useBackLayer(showCertificateModal, () => setShowCertificateModal(false));
 
   // Sync with prop when external state changes
   React.useEffect(() => {

@@ -145,6 +145,8 @@ import { shuffled as shuffleList } from '../lib/shuffle';
 import { choiceAnswer, progressScoreField, serverAnswerVerdict, surahAnswer, verdictCorrection } from '../lib/roomAnswer';
 import { pickUnseen, readSeenQuestions, recordSeenQuestions } from '../lib/seenQuestions';
 import { chatStore } from '../lib/chatStore';
+import { backLayers, setAddress, useBackLayer } from '../lib/backLayers';
+import { asksBeforeLeaving, askToLeave, LEAVE_GAME_TEXT, LEAVE_ROOM_TEXT, viewDepth, viewParent } from '../lib/viewLayers';
 import { openFriends } from '../lib/openFriends';
 import { supportStore } from '../lib/supportStore';
 import { fetchPlayerAvatarId } from '../lib/playerAvatar';
@@ -245,7 +247,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return 'home';
   });
 
-  const isPoppingRef = useRef(false);
   const hideGroupChallengeRef = useRef<boolean>((() => {
     try {
       const saved = localStorage.getItem('cached_system_settings');
@@ -256,7 +257,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   })());
   const GROUP_ONLY_VIEWS: ReadonlySet<View> = new Set(['group_menu', 'group_waiting', 'group_game', 'group_create', 'group_join']);
 
-  const setView = useCallback((next: View | ((prev: View) => View), pushToHistory = true) => {
+  const setView = useCallback((next: View | ((prev: View) => View)) => {
     setViewState(prev => {
       const rawNextView = typeof next === 'function' ? next(prev) : next;
       const nextView: View = (hideGroupChallengeRef.current && GROUP_ONLY_VIEWS.has(rawNextView))
@@ -280,45 +281,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         sessionStorage.setItem('current_app_view', nextView);
       } catch (e) { }
 
-      if (typeof window !== 'undefined' && window.history) {
-        const cleanPath = nextView === 'home' ? '/' : `/${nextView}`;
-        if (pushToHistory && !isPoppingRef.current) {
-          window.history.pushState({ view: nextView }, '', cleanPath);
-        } else {
-          window.history.replaceState({ view: nextView }, '', cleanPath);
-        }
-      }
+      // The address only: how many steps back takes is decided by the layers (lib/backLayers.ts).
+      setAddress(nextView === 'home' ? '/' : `/${nextView}`, nextView);
       return nextView;
     });
   }, []);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.history) {
-      if (!window.history.state || window.history.state.view !== view) {
-        const cleanPath = view === 'home' ? '/' : `/${view}`;
-        window.history.replaceState({ view }, '', cleanPath);
-      }
-    }
-
-    const handlePopState = (e: PopStateEvent) => {
-      isPoppingRef.current = true;
-      const targetView = (e.state && e.state.view && VALID_VIEWS.includes(e.state.view))
-        ? (e.state.view as View)
-        : 'home';
-
-      try {
-        sessionStorage.setItem('current_app_view', targetView);
-      } catch (err) { }
-
-      setViewState(targetView);
-
-      setTimeout(() => {
-        isPoppingRef.current = false;
-      }, 50);
-    };
-
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    if (typeof window === 'undefined' || !window.history) return;
+    if (window.history.state?.view !== view) setAddress(view === 'home' ? '/' : `/${view}`, view);
   }, []);
   const [adminToken, setAdminToken] = useState<string | null>(localStorage.getItem('quran_admin_token'));
   const [isSuperAdmin, setIsSuperAdmin] = useState<boolean>(localStorage.getItem('quran_admin_super') === 'true');
@@ -2838,7 +2809,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // 0. Login / Auth route
       if (path === '/login' || path === '/auth') {
         setIsMushafFullscreen(false);
-        setView('home', false);
+        setView('home');
         return;
       }
 
@@ -2860,7 +2831,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         setIsMushafFullscreen(false);
         setIsPageModeActive(true);
-        setView('mushaf', false);
+        setView('mushaf');
         return;
       }
 
@@ -2892,7 +2863,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setSelectedAdhkarCategoryId(null);
         }
         setIsMushafFullscreen(false);
-        setView('adhkar', false);
+        setView('adhkar');
         return;
       }
 
@@ -2908,14 +2879,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // The address of the page under the chat again: Back closes the chat, and does not open it once more
           let shown = 'home';
           try { shown = sessionStorage.getItem('current_app_view') || 'home'; } catch (e) { }
-          window.history.replaceState({ view: shown }, '', shown === 'home' ? '/' : `/${shown}`);
+          setAddress(shown === 'home' ? '/' : `/${shown}`, shown);
         }
         return;
       }
 
       if (path === '/streak' || params.get('streak') === '1') {
         setIsMushafFullscreen(false);
-        setView('home', false);
+        setView('home');
         return;
       }
 
@@ -2940,28 +2911,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (path === '/hadith' || path.startsWith('/hadith/') || path === '/library/hadith' || path.startsWith('/library/hadith/')) {
         setIsMushafFullscreen(false);
         setSelectedHadith(null);
-        setView('hadith', false);
+        setView('hadith');
         return;
       }
 
       // 4. Book route (/book, /library/book)
       if (path === '/book' || path.startsWith('/book/') || path === '/library/book' || path.startsWith('/library/book/')) {
         setIsMushafFullscreen(false);
-        setView('book', false);
+        setView('book');
         return;
       }
 
       // 5. Encyclopedia route (/encyclopedia, /library/encyclopedia)
       if (path === '/encyclopedia' || path.startsWith('/encyclopedia/') || path === '/library/encyclopedia' || path.startsWith('/library/encyclopedia/')) {
         setIsMushafFullscreen(false);
-        setView('encyclopedia', false);
+        setView('encyclopedia');
         return;
       }
 
       // 6. Islamic Videos route (/islamic_videos, /library/islamic_videos, /library/videos)
       if (path === '/islamic_videos' || path.startsWith('/islamic_videos/') || path === '/library/islamic_videos' || path.startsWith('/library/islamic_videos/') || path === '/library/videos') {
         setIsMushafFullscreen(false);
-        setView('islamic_videos', false);
+        setView('islamic_videos');
         return;
       }
 
@@ -2972,7 +2943,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           sessionStorage.setItem('current_app_view', 'home');
           setSelectedAdhkarCategoryId(null);
           setIsMushafFullscreen(false);
-          setView('home', false);
+          setView('home');
           return;
         }
 
@@ -2980,15 +2951,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSelectedAdhkarCategoryId(null);
         setIsMushafFullscreen(false);
         if (savedView && VALID_VIEWS.includes(savedView as View) && savedView !== 'home') {
-          setView(savedView as View, false);
+          setView(savedView as View);
         } else {
           sessionStorage.setItem('current_app_view', 'home');
-          setView('home', false);
+          setView('home');
         }
         if (window.location.search && !params.get('roomId') && !params.get('code')) {
-          try {
-            window.history.replaceState({ view: 'home' }, '', '/');
-          } catch { }
+          setAddress('/', 'home');
         }
         return;
       }
@@ -2998,44 +2967,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (cleanPath === 'challenge/results' || cleanPath.startsWith('challenge/results')) {
         setIsMushafFullscreen(false);
-        setView('group_game', false);
+        setView('group_game');
         return;
       }
 
       if (rootSegment === 'leaderboard' || rootSegment === 'scores') {
         setIsMushafFullscreen(false);
-        setView('scores', false);
+        setView('scores');
         return;
       }
 
       if (rootSegment === 'challenges') {
         setIsMushafFullscreen(false);
-        setView('challenges', false);
+        setView('challenges');
         return;
       }
 
       if (rootSegment === 'library') {
         setIsMushafFullscreen(false);
-        setView('library', false);
+        setView('library');
         return;
       }
 
       if (rootSegment === 'settings') {
         setIsMushafFullscreen(false);
-        setView('settings', false);
+        setView('settings');
         return;
       }
 
       if (rootSegment === 'daily-chest-challenge' || rootSegment === 'chest-challenge') {
         setIsMushafFullscreen(false);
-        setView('daily_chest_challenge', false);
+        setView('daily_chest_challenge');
         return;
       }
 
       if (rootSegment === 'room') {
         if (hideGroupChallengeRef.current) {
           setIsMushafFullscreen(false);
-          setView('challenges', false);
+          setView('challenges');
           return;
         }
         if (typeof urlOrParams !== 'string') {
@@ -3056,29 +3025,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (rootSegment === 'admin') {
         setIsMushafFullscreen(false);
-        setView('admin', false);
+        setView('admin');
         return;
       }
 
       if (VALID_VIEWS.includes(rootSegment as View)) {
         setIsMushafFullscreen(false);
-        setView(rootSegment as View, false);
+        setView(rootSegment as View);
       }
     };
 
     // 1. Check URL parameters immediately on mount
     handleAppDeepLink();
 
-    // 2. Listen for deep link events from Service Worker, Window & popstate (when notification is clicked or history changes)
+    // 2. Listen for deep link events from the Service Worker and the window (a notification was pressed)
     const deepLinkListener = (event: MessageEvent) => {
       if (event.data?.type === 'DEEP_LINK_NAVIGATE') {
         const targetRoute = event.data.data?.route || event.data.route || event.data.url;
         handleAppDeepLink(targetRoute);
       }
-    };
-
-    const popstateListener = () => {
-      handleAppDeepLink();
     };
 
     const customNavigateListener = (e: any) => {
@@ -3092,7 +3057,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     if (typeof window !== 'undefined') {
       window.addEventListener('message', deepLinkListener);
-      window.addEventListener('popstate', popstateListener);
       window.addEventListener('app_navigate', customNavigateListener);
     }
 
@@ -3121,7 +3085,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       if (typeof window !== 'undefined') {
         window.removeEventListener('message', deepLinkListener);
-        window.removeEventListener('popstate', popstateListener);
         window.removeEventListener('app_navigate', customNavigateListener);
       }
     };
@@ -3132,10 +3095,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const safePage = Math.max(1, Math.min(604, target));
     setCurrentPage(safePage);
     setIsPageModeActive(true);
-    setView('mushaf', false);
-    if (typeof window !== 'undefined' && window.history) {
-      window.history.pushState({ page: safePage, view: 'mushaf' }, '', `/mushaf?page=${safePage}`);
-    }
+    setView('mushaf');
+    setAddress(`/mushaf?page=${safePage}`, 'mushaf');
   }, [currentPage, setView]);
 
   const fetchAvailableRooms = useCallback(async (showLoading = false) => {
@@ -3502,7 +3463,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setView('group_waiting');
         }
         toast.success('تم دخول الغرفة بنجاح');
-        window.history.replaceState({}, '', window.location.pathname);
+        setAddress(window.location.pathname);
       } else {
         const errMsg = data.message || 'فشل الانضمام للتحدي';
         if (privateRoomModal.isOpen) {
@@ -5022,7 +4983,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setActiveRunningRoom(null);
       setIncomingRoomInvite(null);
       if (view === 'group_join' || view === 'group_create' || view === 'group_waiting' || view === 'group_game' || view === 'group_menu') {
-        setView('challenges', false);
+        setView('challenges');
       }
       return;
     }
@@ -6754,6 +6715,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       moveToNextQuestion();
     }, advanceDelay);
   };
+
+  // ── The back button (lib/backLayers.ts): from a screen to the one it was opened from ──
+  const viewContext = { isDaily: challengeMode === 'daily', isDailyDone: Boolean(dailyCompleted), room };
+  const viewNowRef = useRef(view);
+  viewNowRef.current = view;
+  const leaveViewRef = useRef<() => void | false>(() => {});
+  leaveViewRef.current = () => {
+    const parent = viewParent(view, viewContext);
+    const leave = () => {
+      if (view === 'challenge' || view === 'speed_challenge') {
+        resetTranscript();
+        stopListening();
+      }
+      if (view === 'challenge' && viewContext.isDaily && viewContext.isDailyDone) {
+        setChallengeMode('normal');
+        setCurrentChallengeIndex(0);
+      }
+      setView(parent);
+    };
+    if (!asksBeforeLeaving(view, viewContext)) { leave(); return; }
+    const inRoom = view !== 'speed_challenge' && !viewContext.isDaily && Boolean(room?.id);
+    void askToLeave(inRoom ? LEAVE_ROOM_TEXT : LEAVE_GAME_TEXT).then((sure) => {
+      // The room may have ended, or the game moved to its results, while the question was open
+      if (sure && viewNowRef.current === view) leave();
+    });
+    return false;
+  };
+  const backDepth = viewDepth(view, viewContext);
+  useEffect(() => { backLayers()?.setView(backDepth, () => leaveViewRef.current()); }, [backDepth]);
+  // One group of adhkar is a level inside the list of groups.
+  useBackLayer(view === 'adhkar' && Boolean(selectedAdhkarCategoryId), () => {
+    setSelectedAdhkarCategoryId(null);
+    setAddress('/adhkar', 'adhkar');
+  });
+  useBackLayer(view === 'mushaf' && isMushafFullscreen, exitMushafFullscreen);
 
   const handleBackToHome = () => {
     if (view === 'challenge' && !isComplete) {

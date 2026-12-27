@@ -23,6 +23,7 @@ import {
 import { getPageNumber, juzStartPages } from '../services/PageRepository';
 import { stopAyahAudio } from '../lib/ayahAudio';
 import { renderQuranText } from '../utils/quranUtils';
+import { useBackLayer } from '../lib/backLayers';
 
 interface AyahActionSheetProps {
   selectedAyah: { surah: number; ayah: number };
@@ -52,6 +53,7 @@ export const AyahActionSheet: React.FC<AyahActionSheetProps> = ({
   onOpenEncyclopedia,
   darkMode,
 }) => {
+  useBackLayer(true, onClose);
   const [activeTab, setActiveTab] = useState<TabType>('tafseer');
   const [copied, setCopied] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);

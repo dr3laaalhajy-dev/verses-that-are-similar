@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Heart,
@@ -22,6 +22,8 @@ import { IslamicQuestion } from '../components/challenge/IslamicQuestion';
 import {
   SOLO_CARD, SOLO_MUTED, SOLO_PRIMARY_BUTTON, SOLO_RIGHT_BOX, SOLO_SECONDARY_BUTTON, SOLO_TEXT,
 } from '../components/challenge/soloUi';
+import { useBackLayer } from '../lib/backLayers';
+import { askToLeave, LEAVE_GAME_TEXT } from '../lib/viewLayers';
 
 // Helper: Convert to Arabic-Indic digits
 const toArabicIndic = (num: number | string): string => {
@@ -147,6 +149,13 @@ export const DailyChestChallengePage: React.FC = () => {
       app.setView('home');
     }
   };
+
+  const statusRef = useRef(gameStatus);
+  statusRef.current = gameStatus;
+  useBackLayer(gameStatus === 'playing', () => {
+    void askToLeave(LEAVE_GAME_TEXT).then((sure) => { if (sure && statusRef.current === 'playing') handleReturnHome(); });
+    return false;
+  });
 
   const handleClaimRewardAndExit = async () => {
     if (app?.claimDailyGiftReward) {
