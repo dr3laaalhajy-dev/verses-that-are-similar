@@ -30,16 +30,6 @@ const REQUEST_TIMEOUT_MS = 20_000;
 export const GROUP_SIGNAL_GAP_MS = 2000;
 /** The members do not all ask in the same moment. */
 export const GROUP_SIGNAL_SPREAD_MS = 1000;
-/** The most members of a group (maxMembers in api/_lib/groupLimits.ts). */
-const FULL_GROUP = 30;
-/**
- * Both are for a full group. A smaller one waits less, by its members, and its messages come sooner: the server
- * is asked no more often for it than for a full one.
- */
-export const groupPace = (members = FULL_GROUP): { gap: number; spread: number } => {
-  const part = Math.min(1, Math.max(members, 6) / FULL_GROUP);
-  return { gap: Math.ceil(GROUP_SIGNAL_GAP_MS * part), spread: Math.ceil(GROUP_SIGNAL_SPREAD_MS * part) };
-};
 
 /** Older open polls asked about with each refresh. The server takes as many. */
 const OPEN_POLLS_ASKED = 20;
@@ -520,8 +510,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   function changed(channel: string) {
     const id = state.openId;
     if (!state.on || !id || state.threads[id]?.channel !== channel || !deps.isActive() || signals.has(id)) return;
-    const { gap, spread } = groupPace(state.threads[id]?.info?.members.length ?? state.groups.find((g) => g.groupId === id)?.members);
-    const wait = Math.max(deps.random() * spread, (askedAt.get(id) ?? 0) + gap - Date.now());
+    const wait = Math.max(deps.random() * GROUP_SIGNAL_SPREAD_MS, (askedAt.get(id) ?? 0) + GROUP_SIGNAL_GAP_MS - Date.now());
     signals.set(id, setTimeout(() => {
       signals.delete(id);
       // One already on its way may be older than the signal

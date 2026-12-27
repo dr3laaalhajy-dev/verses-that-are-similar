@@ -10,9 +10,9 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { untilLabel } from '../src/components/chat/chatFormat.ts';
 import { LIST_POLL_MS, THREAD_POLL_MS, chatStore, createChatStore, panelBefore } from '../src/lib/chatStore.ts';
-import { GROUP_LINK_KEY, GROUP_SIGNAL_GAP_MS, groupPace, createGroupStore, groupChannels, groupLinkIn, groupLinkUrl, groupStore, groupsWaiting, readGroupLink, withReaction } from '../src/lib/groupStore.ts';
+import { GROUP_LINK_KEY, GROUP_SIGNAL_GAP_MS, createGroupStore, groupChannels, groupLinkIn, groupLinkUrl, groupStore, groupsWaiting, readGroupLink, withReaction } from '../src/lib/groupStore.ts';
 import { membersLabel, requestsLabel, runsOf, systemText } from '../src/components/chat/groupFormat.ts';
-import { GROUP_COLORS, GROUP_ICONS, GROUP_LIMITS } from '../api/_lib/groupLimits.ts';
+import { GROUP_COLORS, GROUP_ICONS } from '../api/_lib/groupLimits.ts';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const NOW = 1_800_000_100_000;
@@ -190,20 +190,6 @@ describe('the open group', () => {
     assert.equal(count('group-messages'), n);
     mock.timers.tick(GROUP_SIGNAL_GAP_MS); await tick();
     assert.deepEqual([count('group-messages'), t().messages.at(-1)!.body], [n + 1, 'm3']);
-  });
-  test('a small group hears sooner, a big one is spread as before, and the server is asked no more than for a full one', async () => {
-    assert.deepEqual([groupPace(3), groupPace(30), groupPace(500), groupPace()], [{ gap: 400, spread: 200 }, { gap: 2000, spread: 1000 }, { gap: 2000, spread: 1000 }, { gap: 2000, spread: 1000 }]);
-    assert.equal(GROUP_LIMITS.maxMembers, 30);
-    for (let n = 1; n <= 30; n++) assert.ok(n / groupPace(n).gap <= 30 / GROUP_SIGNAL_GAP_MS, String(n));
-    const small = await opened();
-    small.server.messages.push(text(3, 3)); small.store.changed(KEY);
-    mock.timers.tick(399); await tick(); assert.equal(small.t().messages.length, 2);
-    mock.timers.tick(1); await tick(); assert.equal(small.t().messages.length, 3);
-    const big = setup(); big.server.members = Array.from({ length: 30 }, (_, i) => (i % 3) + 1);
-    await big.begin(); big.chat.openList(); await tick(); big.store.open(5); await tick();
-    big.server.messages.push(text(3, 3)); big.store.changed(KEY);
-    mock.timers.tick(GROUP_SIGNAL_GAP_MS - 1); await tick(); assert.equal(big.t().messages.length, 2);
-    mock.timers.tick(1); await tick(); assert.equal(big.t().messages.length, 3);
   });
   test('what the others write shows while a message of mine is on its way, and mine is not twice', async () => {
     const { store, server, s, t } = await opened();
