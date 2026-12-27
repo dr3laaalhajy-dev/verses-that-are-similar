@@ -32,6 +32,7 @@ const { hashSessionToken } = await import('../api/_lib/playerSession.js');
 const { signAdminToken } = await import('../api/_lib/jwt.js');
 const { purgeChatImages } = await import('../api/_lib/chatImageCleanup.js');
 const friends = (await import('../api/friends.js')).default as any;
+const { confirmAge } = await import('./dev-test/confirm-age.js');
 const admin = (await import('../api/admin.js')).default as any;
 
 const must = async (query: PromiseLike<{ data: any; error: any }>): Promise<any> => {
@@ -54,7 +55,7 @@ const players = await must(db.from('players').select('id, username').in('id', PL
 if (PLAYERS.some((id) => players.find((p: any) => p.id === id)?.username !== `test-player-${id}`)) stop('حسابات الاختبار ليست كما يجب');
 for (const [low, high] of PAIRS) if ((await must(db.from('chat_conversations').select('id').eq('player_low', low).eq('player_high', high))).length) stop(`بين ${low} و${high} محادثة، والتجربة تحتاج مكاناً فارغاً`);
 if ((await must(db.from('player_blocks').select('blocker_id').in('blocker_id', PLAYERS).in('blocked_id', PLAYERS))).length) stop('بين حسابات التجربة حظر');
-if ((await must(db.from('chat_images').select('id').eq('sender_id', 4))).length || (await must(db.from('chat_image_usage').select('*').eq('player_id', 4))).length) stop('للاعب 4 صور من قبل');
+if ((await must(db.from('chat_images').select('id').eq('sender_id', 4))).length || (await must(db.from('chat_image_usage').select('*').in('player_id', [2, 4]))).length) stop('للاعب 4 صور من قبل، أو للاعب 2 أو 4 عدّ');
 const switchBefore = (await must(db.from('system_settings').select('version_control').eq('id', 16)))[0]?.version_control ?? stop('الصف 16 غير موجود');
 const wasOff = switchBefore.chatImagesVisible !== true;
 const setSwitch = (value: object) => must(db.from('system_settings').update({ version_control: value }).eq('id', 16));
@@ -103,7 +104,9 @@ const inB2 = (name: string) => getPart(name, seen.get(name)!, 0, 1).then(() => t
 const mine = () => must(db.from('player_reports').select('id').in('reporter_id', PLAYERS).in('chat_conversation_id', conversations));
 const rest = () => must(db.from('chat_images').update({ created_at: ago(2 * HOUR) }).eq('sender_id', 4).eq('kind', 'live'));
 
+let undoAge = async () => {};
 try {
+  undoAge = await confirmAge(db, PLAYERS);
   if (wasOff) await setSwitch({ ...switchBefore, chatImagesVisible: true });
   for (const player of PLAYERS) {
     token[player] = randomBytes(32).toString('base64url');
@@ -183,6 +186,29 @@ try {
     });
   }
 
+  console.log('\n-- حذف الصورة من الإدارة');
+  const target = await reportOf(2, 1, 1); const evidence = await copyOf(target.id); const original = LIVE_PREFIX + evidence.source_id;
+  const removing = (who: string) => asAdmin(who, { op: 'image-delete', reportId: target.id }, false);
+  const look = (as: number) => call(friends, token[as], 'chat-image', { conversationId: conversations[1], seq: 1, part: 'full' }, true);
+  await check('من لا يعالج البلاغات لا يحذف، ولا اللاعب', async () => {
+    for (const who of ['reads', 'none', 'plain']) assert.equal((await removing(who)).status, 403);
+    assert.equal((await call(admin, token[2], 'reports', { op: 'image-delete', reportId: target.id }, false)).status, 401); assert.ok(await inB2(original)); assert.equal((await look(2)).status, 200);
+  });
+  await check('B2 مقطوع عمداً: تختفي من المحادثة، وملفها يبقى للتنظيف. الضغط ثانية يكمل حذفه', async () => {
+    const real = process.env.B2_APPLICATION_KEY; const saved = console.error; console.error = () => {}; process.env.B2_APPLICATION_KEY = 'wrong-on-purpose';
+    try { const r = await removing('handles'); assert.deepEqual([r.status, r.body.fileLeft], [200, true], JSON.stringify(r.body)); } finally { process.env.B2_APPLICATION_KEY = real; console.error = saved; }
+    assert.equal((await look(2)).status, 404); assert.ok(await inB2(original)); assert.deepEqual((await removing('handles')).body, { success: true, removed: true }); assert.equal(await inB2(original), false);
+  });
+  await check('عند الطرفين "تم حذف الصورة"، ولا تُفتح، ونسخة الدليل تُفتح، والحذف في السجل', async () => {
+    for (const [as, friendId] of [[2, 4], [4, 2]]) {
+      const page = await call(friends, token[as], 'chat-messages', { conversationId: conversations[1], friendId }, true); const m = page.body.messages.find((x: any) => x.seq === 1);
+      assert.deepEqual([m.body, m.imageRemoved, m.image], ['تم حذف الصورة', true, undefined]); assert.equal((await look(as)).status, 404);
+    }
+    assert.equal((await must(db.from('chat_images').select('id').eq('id', evidence.source_id))).length, 0); assert.equal((await see('handles', target.id)).status, 200);
+    assert.ok((await must(db.from('admin_activity_logs').select('id').eq('action', 'delete_report_image').eq('target_id', target.id))).length >= 1);
+    assert.equal((await asAdmin('handles', {})).body.reports.find((x: any) => x.id === target.id).message.image.removed, true);
+  });
+
   console.log('\n-- نهاية النسخة');
   // chat_images_take looks at every row: only when those of others all have their message
   const others = await must(db.from('chat_images').select('kind, sender_id, client_id, created_at').neq('sender_id', 4));
@@ -201,6 +227,7 @@ try {
   console.log(`توقفت التجربة قبل آخرها: ${e?.message}`);
 } finally {
   console.log('\n-- التنظيف');
+  await check('تأكيد العمر كما كان', () => undoAge());
   await check('الصف 16 كما كان', async () => { if (wasOff) await setSwitch(switchBefore); assert.deepEqual((await must(db.from('system_settings').select('version_control').eq('id', 16)))[0].version_control, switchBefore); });
   await check('ملفات الحاوية', () => Promise.all([...seen].map(async ([name, version]) => { await deleteFile(name, version); assert.equal(await inB2(name), false); })));
   await check('البلاغات والصور والعدّ والمحادثتان والمشرفون والسجل والجلسات', async () => {
@@ -208,11 +235,11 @@ try {
     if (has53) await must(db.from('chat_image_stops').delete().eq('player_id', 4));
     await must(db.from('chat_images').delete().eq('sender_id', 4));
     // The count of the whole app is shared: only what this trial added is taken off
-    for (const used of await must(db.from('chat_image_usage').select('*').eq('player_id', 4))) {
+    for (const used of await must(db.from('chat_image_usage').select('*').in('player_id', [2, 4]))) {
       const [all] = await must(db.from('chat_image_usage').select('*').eq('player_id', 0).eq('day', used.day));
-      await must(db.from('chat_image_usage').update({ sent: Math.max(0, all.sent - used.sent) }).eq('player_id', 0).eq('day', used.day));
+      await must(db.from('chat_image_usage').update(Object.fromEntries(['sent', 'reads', 'read_bytes'].map((k) => [k, Math.max(0, all[k] - used[k])]))).eq('player_id', 0).eq('day', used.day));
     }
-    await must(db.from('chat_image_usage').delete().eq('player_id', 4));
+    await must(db.from('chat_image_usage').delete().in('player_id', [2, 4]));
     if (conversations.length) await must(db.from('chat_conversations').delete().in('id', conversations));
     const ids = Object.values(admins).map((a) => a.id);
     if (ids.length) { await must(db.from('admin_activity_logs').delete().in('actor_admin_id', ids)); await must(db.from('admins').delete().in('id', ids)); }

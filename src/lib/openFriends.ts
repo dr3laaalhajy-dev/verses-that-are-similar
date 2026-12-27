@@ -1,8 +1,8 @@
-import { chatStore } from './chatStore';
+import { chatOpen, chatStore } from './chatStore';
 
-/** The friends, or their requests: inside the chat, or in the friends window while the chat is hidden. Returns whether it was the chat. */
+/** The friends, or their requests: inside the chat, or in the friends window while the chat is hidden or waits for the player's age. Returns whether it was the chat. */
 export function openFriends(app: { setIsFriendsModalOpen: (open: boolean) => void }, requests: boolean): boolean {
-  if (chatStore.getState().visible) {
+  if (chatOpen(chatStore.getState())) {
     chatStore.openScreen(requests ? 'requests' : 'new');
     return true;
   }

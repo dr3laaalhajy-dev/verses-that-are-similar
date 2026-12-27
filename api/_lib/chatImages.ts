@@ -33,6 +33,7 @@ import { GROUP_MSG, refusal } from './groupCommon.js';
 import { groupImageRefusal, groupImageToOpen } from './groupImages.js';
 import { deliverToGroup, openGroup } from './groupMessages.js';
 import { FULL_IMAGE, THUMB_IMAGE, cleanJpeg, type ImageLimits } from './chatImageFile.js';
+import { ageRefusal, ageState } from './chatAge.js';
 import { cleanUuid, must, positive } from './support.js';
 
 export const CHAT_IMAGE_ACTIONS: ReadonlySet<string> = new Set(['chat-image-send', 'chat-image', 'chat-image-off']);
@@ -123,11 +124,13 @@ export async function handleChatImageAction(action: string, req: VercelRequest, 
   // Without a token: a message only (no tokenRequired), so the app does not sign the player out.
   if (!check) return res.status(401).json({ code: 'CHAT_AUTH_REQUIRED', error: CHAT_MSG.auth });
   if (check.ok === false) return res.status(sessionFailureStatus(check.code)).json({ code: check.code });
+  const me = check.session.playerId;
+  const young = await ageRefusal(me);
+  if (young) return res.status(young.status).json(young.body);
   if (action !== 'chat-image-off' && !ready()) {
     console.error('[chatImages] stopped: CHAT_ENCRYPTION_KEY or the variables of B2 are missing or wrong');
     return res.status(503).json({ code: 'IMAGES_UNAVAILABLE', error: IMAGE_MSG.unavailable });
   }
-  const me = check.session.playerId;
   const input: any = isRead ? req.query : req.body;
   if (action !== 'chat-image-off' && input?.groupId !== undefined && !(await readGroupSwitches()).groups) return res.status(403).json({ code: 'GROUPS_HIDDEN', error: GROUP_MSG.hidden });
   try {
@@ -191,14 +194,14 @@ interface Destination {
   deliver: (content: ChatContent) => Promise<Answer>;
   refuse: (res: VercelResponse, result: any) => unknown;
 }
-const contentOf = (opened: string | null): ChatContent | undefined => { const content = opened === null ? null : readContent(opened); return content?.image ? content : undefined; };
+const contentOf = (opened: string | null): ChatContent | null | undefined => { const content = opened === null ? null : readContent(opened); return content?.image ? content : content?.imageRemoved ? null : undefined; };
 
 function toFriend(me: number, target: FriendTarget, replyTo: unknown): Destination {
   let asked: Promise<Set<number>> | undefined;
   const leaving = () => (asked ??= getPendingDeletionPlayerIds(supabaseAdmin));
   return {
     clientId: target.clientId, to: { p_friend: target.friendId, p_group: null },
-    first: async () => ((await leaving()).has(target.friendId) ? 'not_friends' : null),
+    first: async () => ((await leaving()).has(target.friendId) || await ageState(target.friendId) === 'withdrawn' ? 'not_friends' : null),
     again: async () => {
       const saved = await must<any>(supabaseAdmin.from('chat_messages').select('body').eq('sender_id', me).eq('client_id', target.clientId).maybeSingle());
       return saved && { content: saved.body === DELETED_BODY ? null : contentOf(openChat(saved.body, me)) };

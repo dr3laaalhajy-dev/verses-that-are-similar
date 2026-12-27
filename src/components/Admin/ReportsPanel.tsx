@@ -9,7 +9,7 @@
  * Loads once when the tab opens and on "تحديث" (no effect depends on the data it sets).
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Ban, Flag, Hash, ImageOff, Loader2, MessageCircle, RefreshCw, Search, X } from 'lucide-react';
+import { AlertCircle, Ban, Flag, Hash, ImageOff, Loader2, MessageCircle, RefreshCw, Search, Trash2, UserX, X } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 import ChatWarnings from './ChatWarnings';
 import ReportedImage from './ReportedImage';
@@ -23,7 +23,14 @@ export interface AdminReportPlayer {
   isBlocked?: boolean;
   /** Sends no images in the chat. admin: until it is lifted. auto: by two open reports about a child, until they are reviewed. */
   imagesStopped?: 'admin' | 'auto';
+  /** Younger than 13: an admin stopped the chat, the groups and the images for the account. */
+  ageWithdrawn?: boolean;
 }
+/** Before the answer of an admin: what it does, in words. For both panels of reports. */
+export const AGE_CONFIRM = (name: string, withdrawn: boolean): [title: string, message: string] => (withdrawn
+  ? ['سحب تأكيد العمر', `يتوقف الشات والمجموعات والصور فوراً في حساب ${name}، ولا يستطيع أن يؤكد عمره من جديد حتى ترفع السحب. رسائله السابقة واللعب والأصدقاء لا تتغير.`]
+  : ['رفع سحب التأكيد', `رفع السحب عن ${name}؟ يُسأل عن عمره من جديد عند دخوله الشات.`]);
+export const IMAGE_DELETE_CONFIRM = 'تُحذف الصورة فوراً عند كل من يراها، وتظهر مكانها عبارة "تم حذف الصورة". لا يمكن التراجع. تبقى نسخة الدليل في هذا البلاغ.';
 
 export interface AdminReport {
   id: string;
@@ -39,7 +46,7 @@ export interface AdminReport {
   reported: AdminReportPlayer | null;
   /** The report is about one chat message: the server's copy of it. body null: deleted, 6 months after the review,
    *  or unreadable: the server's key does not open it. */
-  message?: { body: string | null; sentAt: string | null; unreadable?: boolean; image?: { width: number; height: number } };
+  message?: { body: string | null; sentAt: string | null; unreadable?: boolean; image?: { width: number; height: number; /** In the chat no more: only the copy of the report is left. */ removed?: boolean } };
 }
 
 export type ReportSection = 'players' | 'messages';
@@ -91,7 +98,7 @@ export function ReportCard({
   busy,
   onReply,
   onBlock,
-  onImagesStop,
+  onImagesStop, onImageDelete, onAge,
   token = '',
 }: {
   report: AdminReport;
@@ -103,6 +110,8 @@ export function ReportCard({
   onReply: (r: AdminReport, reply: ReplyPayload) => void;
   onBlock: (r: AdminReport) => void;
   onImagesStop?: (player: AdminReportPlayer, stopped: boolean) => void;
+  onImageDelete?: (r: AdminReport) => void;
+  onAge?: (player: AdminReportPlayer, withdrawn: boolean) => void;
   /** To open a reported image. */
   token?: string;
 }) {
@@ -112,6 +121,8 @@ export function ReportCard({
   const canBlock = canManageUsers && !!report.reported && !report.reported.isBlocked;
   const image = report.message?.image;
   const stopped = report.reported?.imagesStopped;
+  const canDeleteImage = canHandle && !!onImageDelete && !!image && !image.removed;
+  const canAge = canHandle && !!onAge && !!report.reported;
   const canStopImages = canHandle && !!onImagesStop && !!report.reported && (!!image || stopped === 'admin');
 
   return (
@@ -152,6 +163,7 @@ export function ReportCard({
             : report.message.body === null
             ? <p className="text-[#78716c] dark:text-regalGold-300/75">{report.message.unreadable ? 'تعذر فك تشفير الرسالة: تحقق من مفتاح تشفير المحادثات على الخادم' : 'حُذفت نسخة الرسالة بعد انتهاء مدة حفظها'}</p>
             : <p dir="auto" className="text-[#1c1917] dark:text-regalGold-100 whitespace-pre-wrap break-words">{report.message.body}</p>}
+          {image?.removed && <p data-image-gone className="mt-1.5 text-[11px] font-bold text-[#57534e] dark:text-regalGold-200">لم تعد الصورة في المحادثة، وهذه نسخة الدليل.</p>}
         </div>
       )}
       {isUrgent(report) && (
@@ -172,6 +184,7 @@ export function ReportCard({
         {stopped && (
           <span data-images-stopped={stopped} className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">{stopped === 'admin' ? 'صوره موقوفة' : 'صوره موقوفة تلقائياً حتى المراجعة'}</span>
         )}
+        {report.reported?.ageWithdrawn && <span data-age-withdrawn className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">الشات موقوف: أصغر من 13</span>}
       </div>
       <div className="text-[11px] text-[#a8a29e]">{formatTime(report.createdAt)}</div>
 
@@ -182,7 +195,7 @@ export function ReportCard({
           <ReviewBox key={report.id} busy={busy} onSend={(reply) => onReply(report, reply)} />
         </div>
       )}
-      {(canBlock || canStopImages || busy) && (
+      {(canBlock || canStopImages || canDeleteImage || canAge || busy) && (
         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
           {canBlock && (
             <button
@@ -206,6 +219,30 @@ export function ReportCard({
             >
               <ImageOff className="w-3.5 h-3.5" />
               <span>{stopped === 'admin' ? 'السماح بالصور' : 'إيقاف الصور'}</span>
+            </button>
+          )}
+          {canDeleteImage && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onImageDelete!(report)}
+              data-report-action="image-delete"
+              className="px-3 py-1.5 rounded-xl border-[0.5px] border-[#fecaca] bg-[#fee2e2]/50 text-[#b91c1c] hover:bg-[#fee2e2] dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>حذف الصورة</span>
+            </button>
+          )}
+          {canAge && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onAge!(report.reported!, !report.reported!.ageWithdrawn)}
+              data-report-action="age-withdraw"
+              className="px-3 py-1.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 text-[#57534e] dark:text-regalGold-200 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+            >
+              <UserX className="w-3.5 h-3.5" />
+              <span>{report.reported!.ageWithdrawn ? 'رفع سحب التأكيد' : 'سحب تأكيد العمر'}</span>
             </button>
           )}
           {busy && <Loader2 className="w-4 h-4 animate-spin text-[#78716c]" />}
@@ -234,6 +271,10 @@ export default function ReportsPanel({
   const [reports, setReports] = useState<AdminReport[]>([]);
   /** Whose images an admin stopped, also when their report is no longer in the list. */
   const [stoppedImages, setStoppedImages] = useState<AdminReportPlayer[]>([]);
+  /** Whose confirmation of the age is withdrawn. */
+  const [withdrawnAges, setWithdrawnAges] = useState<AdminReportPlayer[]>([]);
+  const [ageName, setAgeName] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -252,6 +293,7 @@ export default function ReportsPanel({
       if (!res.ok) throw new Error(data?.message || 'تعذر تحميل البلاغات');
       setReports(Array.isArray(data.reports) ? data.reports : []);
       setStoppedImages(Array.isArray(data.stoppedImages) ? data.stoppedImages : []);
+      setWithdrawnAges(Array.isArray(data.withdrawnAges) ? data.withdrawnAges : []);
       onNewCount?.(Number(data.newCount) || 0);
     } catch (e: any) {
       setError(e?.message || 'تعذر تحميل البلاغات');
@@ -318,31 +360,43 @@ export default function ReportsPanel({
     }
   };
 
+  /** One change by the server, then what the reports say now. */
+  const act = async (busyWith: string, body: object, done?: (data: any) => string | null) => {
+    setBusyId(busyWith);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin?action=reports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.message || 'تعذر تنفيذ الطلب');
+      await load();
+      setNotice(done?.(data) ?? null);
+    } catch (e: any) {
+      setError(e?.message || 'تعذر تنفيذ الطلب');
+    } finally {
+      setBusyId(null);
+    }
+  };
   const stopImages = (player: AdminReportPlayer, stopped: boolean) => {
     const name = at(player.username) || player.name;
     askConfirm(
       stopped ? 'إيقاف الصور' : 'السماح بالصور',
       stopped ? `لن يستطيع ${name} إرسال صور في المحادثات ولا في المجموعات حتى ترفع الإيقاف. رسائله النصية تستمر.` : `رفع الإيقاف عن ${name}، فيستطيع إرسال الصور من جديد؟`,
-      async () => {
-        setBusyId(`images-${player.id}`);
-        setError(null);
-        try {
-          const res = await fetch('/api/admin?action=reports', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-            body: JSON.stringify({ op: 'images-stop', playerId: player.id, stopped }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data?.message || 'تعذر تنفيذ الطلب');
-          // Also what the open reports say about the player now
-          await load();
-        } catch (e: any) {
-          setError(e?.message || 'تعذر تنفيذ الطلب');
-        } finally {
-          setBusyId(null);
-        }
-      }
+      () => act(`images-${player.id}`, { op: 'images-stop', playerId: player.id, stopped })
     );
+  };
+  const deleteImage = (r: AdminReport) => askConfirm('حذف الصورة', IMAGE_DELETE_CONFIRM, () => act(r.id, { op: 'image-delete', reportId: r.id }, (d) => (
+    d.fileLeft ? 'اختفت الصورة من المحادثة، ويُحذف ملفها في تنظيف الليلة.' : 'حُذفت الصورة، وبقيت نسخة الدليل.')));
+  const changeAge = (player: AdminReportPlayer, withdrawn: boolean) => askConfirm(...AGE_CONFIRM(at(player.username) || player.name, withdrawn), () => act(`age-${player.id}`, { op: 'age-withdraw', playerId: player.id, withdrawn }));
+  /** Of an account without a report: a parent who wrote to the support, for example. */
+  const withdrawByName = () => {
+    const username = ageName.trim().replace(/^@/, '');
+    if (!username) return;
+    askConfirm(...AGE_CONFIRM(at(username), true), () => act('age-name', { op: 'age-withdraw', username, withdrawn: true }, (d) => { setAgeName(''); return `سُحب تأكيد العمر من ${d.player?.name || at(username)}.`; }));
   };
 
   const block = (r: AdminReport) => {
@@ -523,6 +577,31 @@ export default function ReportsPanel({
         </details>
       )}
 
+      {canHandle && (
+        <details data-withdrawn-ages className="bg-white dark:bg-obsidian-900 px-3.5 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs text-[#1c1917] dark:text-regalGold-100">
+          <summary className="py-3 font-bold cursor-pointer">سحب تأكيد العمر{withdrawnAges.length > 0 && `: ${withdrawnAges.length}`}</summary>
+          <div className="pb-3 space-y-2.5">
+            <p className="leading-relaxed text-[#78716c] dark:text-regalGold-300/75">لحساب تبيّن أن صاحبه أصغر من 13 سنة. يتوقف له الشات والمجموعات والصور، ويبقى اللعب والأصدقاء.</p>
+            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); withdrawByName(); }}>
+              <input dir="ltr" value={ageName} onChange={(e) => setAgeName(e.target.value)} maxLength={60} autoComplete="off" aria-label="اسم المستخدم" placeholder="username" className="flex-1 min-w-0 min-h-11 px-3 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20" />
+              <button type="submit" disabled={busyId !== null || !ageName.trim()} className="min-h-11 px-3 rounded-xl bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold cursor-pointer disabled:opacity-50">سحب التأكيد</button>
+            </form>
+            {withdrawnAges.length > 0 && (
+              <ul>
+                {withdrawnAges.map((p) => (
+                  <li key={p.id} className="min-h-11 flex items-center justify-between gap-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+                    <span dir="ltr" className="truncate">{at(p.username) || p.name}</span>
+                    <button type="button" disabled={busyId !== null} onClick={() => changeAge(p, false)} className="min-h-9 px-2 font-bold text-[#047857] dark:text-holyEmerald-300 cursor-pointer disabled:opacity-50">رفع السحب</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </details>
+      )}
+
+      {notice && <div role="status" data-reports-notice className="p-3 rounded-xl bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 border-[0.5px] border-[#a7f3d0] dark:border-holyEmerald-500/30 text-[#065f46] dark:text-holyEmerald-300 text-xs font-medium">{notice}</div>}
+
       {error && (
         <div data-reports-error className="p-3 rounded-xl bg-[#fee2e2]/70 border-[0.5px] border-[#fecaca] text-[#b91c1c] text-xs font-medium flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
@@ -570,9 +649,11 @@ export default function ReportsPanel({
               reportNumber={r.reportNumber}
               canManageUsers={canManageUsers}
               canHandle={canHandle}
-              busy={busyId === r.id || (r.reported !== null && busyId === `images-${r.reported.id}`)}
+              busy={busyId === r.id || (r.reported !== null && (busyId === `images-${r.reported.id}` || busyId === `age-${r.reported.id}`))}
               token={token}
               onImagesStop={stopImages}
+              onImageDelete={deleteImage}
+              onAge={changeAge}
               onReply={(x, reply) => void close(x, reply)}
               onBlock={block}
             />

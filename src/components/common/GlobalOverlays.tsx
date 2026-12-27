@@ -21,6 +21,7 @@ import CertificateGenerator from '../CertificateGenerator';
 import { FriendsModal } from '../friends/FriendsModal';
 import { PublicProfileModal } from '../profile/PublicProfileModal';
 import { ChatWindow } from '../chat/ChatWindow';
+import { AgeGate } from '../chat/AgeGate';
 import { SupportWindow } from '../support/SupportWindow';
 import { RoomInviteModal } from '../friends/RoomInviteModal';
 import { GuideButton } from '../guide/GuideModal';
@@ -947,6 +948,7 @@ export const GlobalOverlays: React.FC = () => {
 
       {/* Chat between friends: over the friends window */}
       <ChatWindow />
+      <AgeGate />
 
       {/* 9. Public Profile Modal: over the chat, whose search opens it */}
       <PublicProfileModal

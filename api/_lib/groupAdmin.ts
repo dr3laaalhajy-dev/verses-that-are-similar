@@ -7,6 +7,8 @@
  *   GET  view=image   &reportId        the reported image, from the copy of the report (chatImageAdmin.ts). Logged too
  *   POST op: close | suspend, and for the founder: delete
  *   POST op: images-stop { playerId, stopped }    no new images from this player, in the chat and in every group
+ *   POST op: image-delete { reportId }            the original of the reported image, for the whole group (chatImageAdmin.ts)
+ *   POST op: age-withdraw { playerId, withdrawn } the player turns out to be younger than 13 (chatAgeAdmin.ts)
  *
  * Only what was reported: a group without a report does not exist here, and the only messages are the copies that
  * came with the report. Stopping a player is the users action (toggle-block), with its own permission.
@@ -22,7 +24,9 @@ import { isNotThereYet } from './chatSwitches.js';
 import { must, positive } from './support.js';
 import { callGroup, channelOf, signalGroup } from './groupCommon.js';
 import { openGroup } from './groupMessages.js';
-import { handleImagesStop, handleReportImage } from './chatImageAdmin.js';
+import { handleAgeWithdraw } from './chatAgeAdmin.js';
+import { ageStates } from './chatAge.js';
+import { handleImageDelete, handleImagesStop, handleReportImage, imagesGone } from './chatImageAdmin.js';
 import { imageStops, type ImageStop } from './chatImageEvidence.js';
 import { notifySuspended } from './groupNotifications.js';
 import { notifyReporterOfReply, replyPatch } from './reportReplies.js';
@@ -57,6 +61,8 @@ export async function handleAdminGroups(req: VercelRequest, res: VercelResponse,
       return refuse(res, 400, GROUP_ADMIN_MSG.badRequest);
     }
     if (what === 'images-stop') return await handleImagesStop(req, res, admin);
+    if (what === 'image-delete') return await handleImageDelete(req, res, admin, 'group');
+    if (what === 'age-withdraw') return await handleAgeWithdraw(req, res, admin);
     if (what === 'close') return await close(admin, req.body, res);
     if (what === 'suspend') return await suspend(admin, req.body, res);
     if (what === 'delete') return admin.role === 'FOUNDER' ? await remove(admin, req.body, res) : refuse(res, 403, NOT_ALLOWED);
@@ -124,6 +130,14 @@ const stopOf = async (id: number): Promise<ImageStop | undefined> => {
   try { return (await imageStops([id])).get(id); } catch { console.error('[groups] the stopped images were not read'); return undefined; }
 };
 
+/** The same: the buttons are there without it. */
+const isAgeWithdrawn = async (id: number): Promise<boolean> => {
+  try { return (await ageStates([id])).get(id) === 'withdrawn'; } catch { console.error('[groups] the age of a player was not read'); return false; }
+};
+const isImageGone = async (id: string): Promise<boolean> => {
+  try { return (await imagesGone([id])).has(id); } catch { console.error('[groups] the reported image was not looked for'); return false; }
+};
+
 async function openReport(admin: CurrentAdmin, id: unknown, res: VercelResponse) {
   const report = await reportById(id);
   if (!report) return refuse(res, 404, GROUP_ADMIN_MSG.noReport);
@@ -142,9 +156,11 @@ async function openReport(admin: CurrentAdmin, id: unknown, res: VercelResponse)
     report.reporter_id, report.reported_id, report.leader_id, ...evidence.map((m) => m.sender_id), ...seats.map((m) => m.player_id), ...events.flatMap((e) => [e.actor_id, e.target_id]),
   ]);
   const ready = chatKeyReady();
+  let imageId: string | undefined;
   const messages = evidence.map((m) => {
     const text = ready ? openGroup(m.body, groupId, Number(m.sender_id)) : null;
     const content = text === null ? null : readContent(text);
+    if (m.is_reported === true) imageId = content?.image?.id;
     return {
       seq: Number(m.seq), sentAt: m.sent_at, sender: players.get(Number(m.sender_id)) ?? null, reported: m.is_reported === true, wasDeleted: m.was_deleted === true,
       body: content?.text ?? null,
@@ -159,10 +175,13 @@ async function openReport(admin: CurrentAdmin, id: unknown, res: VercelResponse)
   });
   const RANK: Record<string, number> = { leader: 0, admin: 1, member: 2 };
   const out = shown(report, players, group);
-  const stop = out.reported && messages.some((m) => m.image) ? await stopOf(out.reported.id) : undefined;
+  const [stop, young, gone] = await Promise.all([
+    out.reported && imageId ? stopOf(out.reported.id) : undefined, out.reported ? isAgeWithdrawn(out.reported.id) : false, imageId ? isImageGone(imageId) : false,
+  ]);
   return res.status(200).json({
-    report: stop ? { ...out, reported: { ...out.reported, imagesStopped: stop } } : out,
-    messages,
+    report: stop || young ? { ...out, reported: { ...out.reported, ...(stop ? { imagesStopped: stop } : {}), ...(young ? { ageWithdrawn: true } : {}) } } : out,
+    // removed: the image is in the group no more, and only the copy of the report is left
+    messages: gone ? messages.map((m) => (m.image ? { ...m, image: { ...m.image, removed: true } } : m)) : messages,
     reports: { open: others.filter((r) => r.status === 'new').length, total: others.length },
     now: group ? {
       name: group.name, description: group.description, icon: group.icon, color: group.color, createdAt: group.created_at, suspendedAt: group.suspended_at ?? null,

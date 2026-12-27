@@ -21,7 +21,7 @@ import { shouldBroadcastPresence } from '../lib/userPreferences';
 import { RoomPasswordChip } from '../components/room/RoomPassword';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
 import { appConfirm } from '../lib/appDialog';
-import { useChatOn } from '../lib/chatStore';
+import { chatStore, useChatOn } from '../lib/chatStore';
 import { SendCardSheet } from '../components/room/SendCardSheet';
 import { useBackLayer } from '../lib/backLayers';
 
@@ -827,7 +827,7 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
             <button
               type="button"
               data-waiting-action="card"
-              onClick={() => setIsCardSheetOpen(true)}
+              onClick={() => { const open = () => setIsCardSheetOpen(true); if (!chatStore.askAge(open)) open(); }}
               className="w-full min-h-11 px-3 inline-flex items-center justify-center gap-2 rounded-xl bg-[#d1fae5] dark:bg-holyEmerald-500/15 border-[0.5px] border-[#065f46]/30 dark:border-holyEmerald-500/30 text-xs font-bold text-[#065f46] dark:text-holyEmerald-300 active:scale-[0.99] transition-all cursor-pointer"
             >
               <Send className="w-4 h-4 -scale-x-100" aria-hidden="true" />

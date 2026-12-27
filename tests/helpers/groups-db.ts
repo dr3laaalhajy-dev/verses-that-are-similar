@@ -104,6 +104,8 @@ class Query {
   order(c: string, o?: any) { this.sort = [c, o?.ascending === false ? -1 : 1]; return this; }
   limit(n: number) { this.max = n; return this; }
   private run(): { data: any; error: any } {
+    // Until a test has it (SQL 55): the age of nobody is asked
+    if (this.table === 'chat_age_confirmations' && !this.db.tables[this.table]) return { data: null, error: { code: 'PGRST205' } };
     if ((this.db.missing && TABLES.includes(this.table)) || (this.db.missing44 && TABLES_44.includes(this.table)) || (this.db.missing46 && TABLES_46.includes(this.table)) || (this.db.missing47 && TABLES_47.includes(this.table)) || (this.db.missing49 && TABLES_49.includes(this.table))) return { data: null, error: { code: 'PGRST205' } };
     if (this.db.missing50 && this.table === 'group_player_settings' && (/\bnotify\b/.test(this.columns) || (this.payload && 'notify' in this.payload))) return { data: null, error: { code: '42703' } };
     const rows = this.db.rows(this.table);

@@ -5,12 +5,12 @@
  * Stopping a player's account is the existing users action (toggle-block), for admins who may do it.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Ban, ChevronDown, Flag, Hash, ImageOff, Loader2, MessageCircle, PauseCircle, PlayCircle, RefreshCw, Trash2, User, Users } from 'lucide-react';
+import { AlertCircle, Ban, ChevronDown, Flag, Hash, ImageOff, Loader2, MessageCircle, PauseCircle, PlayCircle, RefreshCw, Trash2, User, UserX, Users } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 import { GroupIcon } from '../chat/GroupIcon';
 import { ROLE_LABEL } from '../chat/groupFormat';
 import type { GroupRole } from '../../lib/groupStore';
-import { REPORT_REASON_LABELS, REPORT_STATUS_LABELS, isUrgent, type AdminReportPlayer } from './ReportsPanel';
+import { AGE_CONFIRM, IMAGE_DELETE_CONFIRM, REPORT_REASON_LABELS, REPORT_STATUS_LABELS, isUrgent, type AdminReportPlayer } from './ReportsPanel';
 import ReportedImage from './ReportedImage';
 import { ReviewBox, SavedReply, type ReplyPayload } from './ReportReplyBox';
 
@@ -24,7 +24,7 @@ export interface GroupReport {
 export interface GroupReportDetails {
   report: GroupReport;
   /** body null: the server's key does not open it. */
-  messages: { seq: number; sentAt: string; sender: Player; reported: boolean; wasDeleted: boolean; body: string | null; /** Of the reported one only. */ image?: { width: number; height: number } }[];
+  messages: { seq: number; sentAt: string; sender: Player; reported: boolean; wasDeleted: boolean; body: string | null; /** Of the reported one only. */ image?: { width: number; height: number; removed?: boolean } }[];
   reports: { open: number; total: number };
   /** The group as it is now. null: erased. */
   now: null | {
@@ -90,11 +90,12 @@ const Who: React.FC<{ player: Player }> = ({ player }) => (
 export const GroupReportBody: React.FC<{
   details: GroupReportDetails; canHandle: boolean; canBlock: boolean; isFounder: boolean; busy: boolean;
   onSuspend: (suspended: boolean) => void; onDelete: () => void; onBlock: (player: AdminReportPlayer) => void; onReply: (reply: ReplyPayload) => void;
-  onImagesStop?: (player: AdminReportPlayer, stopped: boolean) => void; token?: string;
-}> = ({ details: { report, messages, reports, now }, canHandle, canBlock, isFounder, busy, onSuspend, onDelete, onBlock, onReply, onImagesStop, token = '' }) => {
+  onImagesStop?: (player: AdminReportPlayer, stopped: boolean) => void; onImageDelete?: () => void; onAge?: (player: AdminReportPlayer, withdrawn: boolean) => void; token?: string;
+}> = ({ details: { report, messages, reports, now }, canHandle, canBlock, isFounder, busy, onSuspend, onDelete, onBlock, onReply, onImagesStop, onImageDelete, onAge, token = '' }) => {
   const { state } = report.group;
   const leader = now?.members.find((m) => m.role === 'leader')?.player ?? report.leader;
   const ofImage = messages.some((m) => m.reported && m.image);
+  const imageGone = messages.some((m) => m.reported && m.image?.removed);
   const stopped = report.reported?.imagesStopped;
   const canStopImages = canHandle && Boolean(onImagesStop && report.reported && (ofImage || stopped === 'admin'));
   /** The reported player and the leader, once each. */
@@ -116,6 +117,7 @@ export const GroupReportBody: React.FC<{
           )}
           {isUrgent(report) && <p className="mt-1.5 text-[11px] leading-relaxed font-bold text-[#b91c1c] dark:text-rose-300">لا تنسخ الصورة ولا تصورها ولا ترسلها لأحد. إن كان الخطر حقيقياً فاحظر الحساب وأبلغ الجهة المختصة.</p>}
           {stopped && <p data-images-stopped={stopped} className="mt-1.5 w-fit text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">{stopped === 'admin' ? 'صور اللاعب موقوفة' : 'صور اللاعب موقوفة تلقائياً حتى المراجعة'}</p>}
+          {imageGone && <p data-image-gone className={`mt-1.5 text-[11px] font-bold ${FAINT}`}>لم تعد الصورة في المجموعة، وهذه نسخة الدليل.</p>}
         </section>
       )}
       <section aria-label="المجموعة" className={`p-2.5 space-y-1 ${SOFT}`}>
@@ -147,6 +149,8 @@ export const GroupReportBody: React.FC<{
           {canHandle && state === 'active' && <button type="button" data-group-action="suspend" disabled={busy} onClick={() => onSuspend(true)} className={`${BUTTON} ${RED}`}><PauseCircle className="w-3.5 h-3.5" aria-hidden="true" />إيقاف المجموعة</button>}
           {canHandle && state === 'suspended' && <button type="button" data-group-action="resume" disabled={busy} onClick={() => onSuspend(false)} className={`${BUTTON} ${CALM}`}><PlayCircle className="w-3.5 h-3.5" aria-hidden="true" />رفع الإيقاف</button>}
           {canHandle && isFounder && (state === 'active' || state === 'suspended') && <button type="button" data-group-action="delete" disabled={busy} onClick={onDelete} className={`${BUTTON} ${RED}`}><Trash2 className="w-3.5 h-3.5" aria-hidden="true" />حذف المجموعة</button>}
+          {canHandle && onImageDelete && ofImage && !imageGone && <button type="button" data-group-action="image-delete" disabled={busy} onClick={onImageDelete} className={`${BUTTON} ${RED}`}><Trash2 className="w-3.5 h-3.5" aria-hidden="true" />حذف الصورة</button>}
+          {canHandle && onAge && report.reported && <button type="button" data-group-action="age-withdraw" disabled={busy} onClick={() => onAge(report.reported!, !report.reported!.ageWithdrawn)} className={`${BUTTON} ${CALM}`}><UserX className="w-3.5 h-3.5" aria-hidden="true" />{report.reported.ageWithdrawn ? 'رفع سحب التأكيد' : 'سحب تأكيد العمر'}</button>}
           {canStopImages && <button type="button" data-group-action="images-stop" disabled={busy} onClick={() => onImagesStop!(report.reported!, stopped !== 'admin')} className={`${BUTTON} ${CALM}`}><ImageOff className="w-3.5 h-3.5" aria-hidden="true" />{stopped === 'admin' ? 'السماح بالصور' : 'إيقاف الصور'}</button>}
           {canBlock && stoppable.map((p) => <button key={p.id} type="button" data-group-action="block" disabled={busy} onClick={() => onBlock(p)} className={`${BUTTON} ${RED}`}><Ban className="w-3.5 h-3.5" aria-hidden="true" /><span>حظر {p.id === report.reported?.id ? 'اللاعب' : 'القائد'} <bdi>{nameOf(p)}</bdi></span></button>)}
         </div>
@@ -243,6 +247,14 @@ export default function GroupReportsPanel({ token, isFounder, canHandle, canBloc
       return (d) => ({ ...d, report: { ...d.report, reported: d.report.reported?.id === p.id ? { ...d.report.reported, imagesStopped: done.imagesStopped } : d.report.reported } });
     })
   );
+  const deleteImage = (r: GroupReport) => askConfirm('حذف الصورة', IMAGE_DELETE_CONFIRM, () => void run(async () => {
+    await ask('', { op: 'image-delete', reportId: r.id });
+    return (d) => ({ ...d, messages: d.messages.map((m) => (m.image ? { ...m, image: { ...m.image, removed: true } } : m)) });
+  }));
+  const changeAge = (p: AdminReportPlayer, withdrawn: boolean) => askConfirm(...AGE_CONFIRM(nameOf(p), withdrawn), () => void run(async () => {
+    await ask('', { op: 'age-withdraw', playerId: p.id, withdrawn });
+    return (d) => ({ ...d, report: { ...d.report, reported: d.report.reported?.id === p.id ? { ...d.report.reported, ageWithdrawn: withdrawn } : d.report.reported } });
+  }));
   const reply = (r: GroupReport, payload: ReplyPayload) => void run(async () => {
     const done = await ask('', { op: 'close', reportId: r.id, ...payload });
     return (d) => ({ ...d, report: { ...d.report, status: done.status, adminReply: done.adminReply, adminRepliedAt: done.adminRepliedAt } });
@@ -301,7 +313,7 @@ export default function GroupReportsPanel({ token, isFounder, canHandle, canBloc
                   {r.note && <p className={`p-2.5 text-xs [overflow-wrap:anywhere] ${SOFT} ${STRONG}`}>{r.note}</p>}
                   {r.adminReply && <SavedReply text={r.adminReply} repliedAt={r.adminRepliedAt ? when(r.adminRepliedAt) : ''} />}
                   {isOpen && (details ? (
-                    <GroupReportBody details={details} canHandle={canHandle} canBlock={canBlock} isFounder={isFounder} busy={busy} onSuspend={(on) => suspend(r, on)} onDelete={() => remove(r)} onBlock={block} onReply={(p) => reply(r, p)} onImagesStop={stopImages} token={token} />
+                    <GroupReportBody details={details} canHandle={canHandle} canBlock={canBlock} isFounder={isFounder} busy={busy} onSuspend={(on) => suspend(r, on)} onDelete={() => remove(r)} onBlock={block} onReply={(p) => reply(r, p)} onImagesStop={stopImages} onImageDelete={() => deleteImage(details.report)} onAge={changeAge} token={token} />
                   ) : <div className={`py-4 flex justify-center ${FAINT}`}><Loader2 className="w-5 h-5 animate-spin" aria-label="جاري فتح البلاغ" /></div>)}
                 </li>
               );

@@ -62,6 +62,7 @@ import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { chatKeyReady } from './chatCrypto.js';
 import { MUTE_FOR } from './chat.js';
 import { isNotThereYet, readGroupSwitches, readImagesVisible, type GroupSwitches } from './chatSwitches.js';
+import { ageRefusal } from './chatAge.js';
 import { cleanUuid, must, positive } from './support.js';
 import { GROUP_COLORS, GROUP_ICONS, GROUP_LIMITS } from './groupLimits.js';
 import { GROUP_MSG, callGroup, channelOf, cleanDescription, cleanName, people, placeIn, playerId, refuse, signalGroup, type Place } from './groupCommon.js';
@@ -105,6 +106,8 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
   const session = await requirePlayer(req, res);
   if (!session) return;
   const me = session.playerId;
+  const young = await ageRefusal(me);
+  if (young) return res.status(young.status).json(young.body);
   if (!chatKeyReady()) {
     console.error('[groups] stopped: CHAT_ENCRYPTION_KEY is missing or is not 64 hex characters');
     return res.status(503).json({ code: 'GROUPS_STOPPED', error: GROUP_MSG.stopped });

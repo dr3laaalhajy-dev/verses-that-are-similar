@@ -42,6 +42,8 @@ class Query {
   order(c: string) { this.newestFirst = c === 'seq'; return this; }
   limit() { return this; }
   private run(): any {
+    // SQL 55 has not run here: nobody is asked for their age (chat-images-phase4.test.ts does that)
+    if (this.table === 'chat_age_confirmations') return { data: null, error: { code: 'PGRST205' } };
     if (this.op === 'insert') { rows(this.table).push({ id: rows(this.table).length + 1, revoked_at: null, ...this.payload }); return { data: [structuredClone(rows(this.table).at(-1))], error: null }; }
     const found = rows(this.table).filter((r) => this.filters.every((f) => f(r)));
     if (this.newestFirst) found.sort((a, b) => b.seq - a.seq);

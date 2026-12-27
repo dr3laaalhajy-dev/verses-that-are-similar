@@ -52,6 +52,8 @@ export interface ChatMessage { seq: number; mine: boolean; body: string; created
   card?: string;
   /** An image: its size only. Its bytes are asked for by the number of the message. src: sent from here a moment ago. */
   image?: ImageSize & { src?: string };
+  /** There was an image, and the administration deleted it. `body` says so. */
+  imageRemoved?: true;
 }
 /** The answered message as it is now. missing: deleted, or not mine to see. */
 export interface ChatQuote { seq: number; mine: boolean; body: string; missing?: boolean; /** In a group. */ senderId?: number }
@@ -160,14 +162,22 @@ export interface ChatState {
   imagesOffIds: number[];
   /** Chosen since the app was opened. The rest are read from the device. */
   themes: Record<number, ChatTheme>;
+  /** What the server said of this player (SQL 55). required: asked once before the chat, the groups and the images. withdrawn: stopped by an admin. */
+  age: 'ok' | 'required' | 'withdrawn';
+  /** The question is on the screen (AgeGate.tsx). */
+  ageAsk: boolean;
+  /** Answered "not now" on this device: the friends have their button again. */
+  ageLater: boolean;
 }
+/** The chat is open to this player: the friends and their requests are inside it. */
+export const chatOpen = (s: Pick<ChatState, 'visible' | 'age'>): boolean => s.visible && s.age === 'ok';
 
 /** The chat was shown here last time: the next start shows its button at once, not the friends button first. The server still decides. */
 const SHOWN_KEY = 'matin_chat_shown';
 
 const EMPTY: ChatState = {
   on: false, visible: false, online: true, listStatus: 'loading', conversations: [], blockedIds: [], threads: {}, outbox: {}, isOpen: false, openFriendId: null,
-  panel: null, target: null, extras: false, images: false, imagesOffIds: [], themes: {},
+  panel: null, target: null, extras: false, images: false, imagesOffIds: [], themes: {}, age: 'ok', ageAsk: false, ageLater: false,
 };
 
 export const CHAT_TEXT = {
@@ -261,7 +271,8 @@ export interface ChatDeps {
 }
 
 /** What travels with the list of the chats (groupStore.ts): more to ask in the same request, and who hears the answer. */
-export interface ListRider { ask: () => Record<string, string>; heard: (body: any) => void }
+/** waiting: a group or a link was pressed, and waits for the list. forget: not any more. */
+export interface ListRider { ask: () => Record<string, string>; heard: (body: any) => void; waiting?: () => boolean; forget?: () => void }
 
 export const browser: ChatDeps = {
   fetch: (url, init) => window.fetch(url, init),
@@ -290,6 +301,10 @@ export function createChatStore(deps: ChatDeps = browser) {
   const live = new Set<string>();
   /** A friend whose notification was pressed: opened when the list is here. */
   let wanted: number | null = null;
+  /** What the player was opening when asked for their age: opened after the answer. */
+  let afterAge: (() => void) | null = null;
+  /** Grows with a confirmation: a refusal asked for before it is out of date. */
+  let ageTurn = 0;
   /** conversationId -> the last message reported as read. */
   const reported = new Map<number, number>();
   /** clientId -> the image waiting to be sent. */
@@ -308,6 +323,7 @@ export function createChatStore(deps: ChatDeps = browser) {
 
   // --- kept on the device -------------------------------------------------
   const outboxKey = () => `matin_chat_outbox_${playerId}`;
+  const laterKey = () => `matin_chat_age_later_${playerId}`;
   const draftKey = (friendId: number) => `matin_chat_draft_${playerId}_${friendId}`;
   const themeKey = (friendId: number) => `matin_chat_theme_${playerId}_${friendId}`;
   const keep = (key: string, value: string) => {
@@ -352,7 +368,49 @@ export function createChatStore(deps: ChatDeps = browser) {
     shownOpen = null;
     epoch += 1;
     keep(SHOWN_KEY, '');
-    set({ on: false, visible: false, isOpen: false, openFriendId: null, panel: null, conversations: [], threads: {}, images: false });
+    afterAge = null;
+    set({ on: false, visible: false, isOpen: false, openFriendId: null, panel: null, conversations: [], threads: {}, images: false, age: 'ok', ageAsk: false });
+  }
+  /** The server refused for the age: nothing of the chat stays on the screen. Asked now only if the player was opening it. */
+  function heardAge(age: 'required' | 'withdrawn') {
+    const opening = state.isOpen || state.ageAsk || wanted !== null || rider?.waiting?.() === true;
+    // Pressed before the server had answered: opened after the confirmation
+    if (state.isOpen) { const player = state.openFriendId === null ? undefined : state.threads[state.openFriendId]?.player; afterAge = player ? () => openThread(player) : openList; }
+    clearTimeout(timer);
+    shownOpen = null;
+    keep(SHOWN_KEY, '1');
+    set({ visible: true, age, ageAsk: opening, isOpen: false, openFriendId: null, panel: null, target: null, conversations: [], threads: {}, listStatus: 'loading', images: false });
+  }
+  /** Whatever opens the chat asks first. True: it does not open now. */
+  function heldForAge(open: (() => void) | null): boolean {
+    if (state.age === 'ok') return false;
+    afterAge = open;
+    set({ ageAsk: true });
+    return true;
+  }
+  /** null, or what to tell the player. */
+  async function confirmAge(): Promise<string | null> {
+    const asker = playerId;
+    const answer = await ask('chat-age-confirm', { confirm: true });
+    if (asker !== playerId) return null;
+    if (!answer.ok) return answer.code === 'AGE_WITHDRAWN' ? null : answer.error;
+    const open = afterAge;
+    afterAge = null;
+    ageTurn += 1;
+    listing = null;
+    keep(laterKey(), '');
+    set({ age: 'ok', ageAsk: false, ageLater: false, listStatus: 'loading' });
+    open?.();
+    void refreshList().then(schedule);
+    return null;
+  }
+  /** "Not now": back to where the player was, and nothing opens by itself later. */
+  function leaveAge() {
+    afterAge = null;
+    wanted = null;
+    rider?.forget?.();
+    keep(laterKey(), '1');
+    set({ ageAsk: false, ageLater: true });
   }
   /** The switch, each time the app reads its settings. */
   function allow(on: boolean) {
@@ -366,11 +424,14 @@ export function createChatStore(deps: ChatDeps = browser) {
   function heardCode(code: unknown) {
     if (code === 'CHAT_HIDDEN') turnOff();
     if (code === 'CHAT_IMAGES_HIDDEN' && state.images) set({ images: false });
+    if (code === 'AGE_REQUIRED') heardAge('required');
+    if (code === 'AGE_WITHDRAWN') heardAge('withdrawn');
   }
 
   async function ask(action: string, input: Record<string, any> = {}, method: 'GET' | 'POST' = 'POST', keepalive = false, timeout = REQUEST_TIMEOUT_MS): Promise<Answer> {
     if (!state.on) return { ok: false, status: 0, error: CHAT_TEXT.failed, body: null };
     const asker = playerId;
+    const turn = ageTurn;
     const stop = new AbortController();
     const limit = setTimeout(() => stop.abort(), timeout);
     try {
@@ -381,7 +442,7 @@ export function createChatStore(deps: ChatDeps = browser) {
         });
       const body = await res.json().catch(() => null);
       const code = body?.code;
-      if (asker === playerId) heardCode(code);
+      if (asker === playerId && turn === ageTurn) heardCode(code);
       // An answer without a body we know (a proxy page, for example) is a failure too
       const ok = res.ok && body !== null;
       return { ok, status: res.status, code, error: ok ? '' : chatErrorText(res.status, body), body };
@@ -417,7 +478,7 @@ export function createChatStore(deps: ChatDeps = browser) {
       const answer = await fresh(() => ask('chat-list', rider?.ask() ?? {}, 'GET'));
       if (!answer) return false;
       if (!answer.ok) {
-        if (state.visible) set(state.listStatus === 'ready' ? {} : { listStatus: 'error', listError: answer.error });
+        if (chatOpen(state)) set(state.listStatus === 'ready' ? {} : { listStatus: 'error', listError: answer.error });
         return false;
       }
       listedAt = Date.now();
@@ -429,7 +490,7 @@ export function createChatStore(deps: ChatDeps = browser) {
         if (thread) threads[c.player.id] = { ...thread, conversationId: c.conversationId, player: c.player };
       }
       set({
-        visible: true, listStatus: 'ready', listError: undefined, threads, blockedIds: answer.body.blockedIds || [],
+        visible: true, age: 'ok', ageAsk: false, listStatus: 'ready', listError: undefined, threads, blockedIds: answer.body.blockedIds || [],
         extras: state.extras || answer.body.extras === true, images: answer.body.images === true, imagesOffIds: answer.body.imagesOffIds || [],
         conversations: inOrder(conversations.map((c) => ((reported.get(c.conversationId) ?? 0) >= c.lastMessage.seq ? { ...c, unread: 0 } : c))),
       });
@@ -520,7 +581,8 @@ export function createChatStore(deps: ChatDeps = browser) {
   function schedule() {
     clearTimeout(timer);
     if (playerId) tellLeft();
-    if (!playerId || !state.on || !deps.isActive()) return;
+    // Refused for the age: asked again when the app comes back to the front, not every minute
+    if (!playerId || !state.on || state.age !== 'ok' || !deps.isActive()) return;
     const wait = !deps.hasToken() ? LIST_POLL_MS : state.isOpen && state.openFriendId && !live.has(state.threads[state.openFriendId]?.channel ?? '') ? THREAD_POLL_MS : LIST_POLL_MS;
     timer = setTimeout(() => void poll(), wait);
   }
@@ -869,6 +931,7 @@ export function createChatStore(deps: ChatDeps = browser) {
 
   // --- opening ------------------------------------------------------------
   function openThread(player: ChatPlayer) {
+    if (heldForAge(() => openThread(player))) return;
     const id = Number(player.id);
     const known = state.conversations.find((c) => c.player.id === id);
     const { name, username, uniquePlayerId, avatarId } = player;
@@ -886,6 +949,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   /** The conversation, on one of its messages. Read first: the message may be newer than what is loaded. */
   async function openMessage(player: ChatPlayer, seq: number): Promise<void> {
     openThread(player);
+    if (state.age !== 'ok') return;
     await refreshThread(player.id);
     if (state.isOpen && state.openFriendId === player.id && state.threads[player.id]?.status === 'ready') set({ target: { friendId: player.id, seq } });
   }
@@ -896,9 +960,9 @@ export function createChatStore(deps: ChatDeps = browser) {
     if (playerId && state.on && deps.hasToken()) void Promise.resolve(listing).then(() => { if (wanted) void refreshList(); });
   }
   const openPanel = (panel: ChatPanel) => set({ panel });
-  const openList = () => { set({ isOpen: true, openFriendId: null, panel: null }); void refreshList().then(schedule); };
+  const openList = () => { if (heldForAge(openList)) return; set({ isOpen: true, openFriendId: null, panel: null }); void refreshList().then(schedule); };
   /** The chat, on one of the screens that take the place of the list. */
-  const openScreen = (panel: 'new' | 'requests') => { openList(); set({ panel }); };
+  const openScreen = (panel: 'new' | 'requests') => { if (heldForAge(() => openScreen(panel))) return; openList(); set({ panel }); };
   const closeThread = () => { set({ openFriendId: null, panel: null, target: null }); schedule(); };
   const close = () => { set({ isOpen: false, openFriendId: null, panel: null, target: null }); schedule(); };
 
@@ -912,10 +976,12 @@ export function createChatStore(deps: ChatDeps = browser) {
     listedAt = 0;
     shownOpen = null;
     listing = null;
+    afterAge = null;
+    ageTurn += 1;
     refreshing.clear(); pumping.clear(); olderWork.clear(); reported.clear();
     pictures.clear(); shelf.clear();
     const shown = Boolean(next) && deps.hasToken() && kept(SHOWN_KEY) === '1';
-    state = { ...EMPTY, on: state.on || shown, visible: shown, online: deps.isOnline(), outbox: next ? keptOutbox() : {} };
+    state = { ...EMPTY, on: state.on || shown, visible: shown, online: deps.isOnline(), outbox: next ? keptOutbox() : {}, ageLater: Boolean(next) && kept(laterKey()) === '1' };
     listeners.forEach((l) => l());
     if (next) void poll();
   }
@@ -924,6 +990,7 @@ export function createChatStore(deps: ChatDeps = browser) {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
     ride: (r: ListRider | null) => { rider = r; },
+    heardCode, askAge: (open: (() => void) | null = null) => heldForAge(open), confirmAge, leaveAge,
     allow, start, poll, changed, setLive, setOnline, openList, openScreen, openThread, openMessage, targetReached, openFromLink, openPanel, closeThread, close,
     askCard, send, sendAyah, sendPage, sendImage, setImagesOff, openImage, forward, retry, discard, loadOlder, loadUntil, markRead, deleteForAll, react, setPrefs, search, searchAll, deleteForMe, deleteConversation, setBlocked, closeWarning, reportMessage, getDraft, setDraft, getTheme, setTheme,
   };

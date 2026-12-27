@@ -192,7 +192,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   }), []);
   /** Those still here: one may be gone meanwhile. */
   const chosenMessages = chosen ? messages.filter((m) => chosen.has(m.seq)) : [];
-  const withText = chosenMessages.filter((m) => !m.deleted && !m.image);
+  const withText = chosenMessages.filter((m) => !m.deleted && !m.image && !m.imageRemoved);
   const allChosen = chosenMessages.length === messages.length;
   const loadImage = useCallback((seq: number, part: 'thumb' | 'full') => chatStore.openImage(friendId, seq, part), [friendId]);
   const viewImage = useCallback((id: string) => {
@@ -310,9 +310,9 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     }
     const list: MenuItem[] = [];
     if (extras && !readOnly && item.seq !== null && !item.deleted) list.push({ label: 'رد', icon: <Reply className="w-4 h-4" aria-hidden="true" />, onSelect: () => setReply({ seq: item.seq!, mine: item.mine, body: item.body }) });
-    if (!item.deleted && !item.image) list.push({ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(textToCopy(item)) });
+    if (!item.deleted && !item.image && !item.imageRemoved) list.push({ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(textToCopy(item)) });
     // Also from a conversation that can only be read: it goes to other friends. An invitation is for one player, and a card for where it was sent. An image stays here
-    if (!item.card && item.seq !== null && !item.deleted && !item.image && !readChallenge(item.body)) list.push({ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) });
+    if (!item.card && item.seq !== null && !item.deleted && !item.image && !item.imageRemoved && !readChallenge(item.body)) list.push({ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) });
     if (item.seq !== null) list.push({ label: 'تحديد', icon: select, onSelect: () => setChosen(new Set([item.seq!])) });
     if (item.status === 'failed') list.push({ label: 'إعادة المحاولة', icon: <RotateCw className="w-4 h-4" aria-hidden="true" />, onSelect: () => retry(item.id) });
     if (item.seq !== null && !item.mine && (!item.deleted || Date.now() - Date.parse(item.createdAt) < CHAT_DELETED_REPORT_MS)) {
@@ -418,7 +418,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
                       quoteText={item.replyTo && (item.replyTo.missing ? 'الرسالة غير متاحة' : shortText(item.replyTo.body))}
                       onQuote={goTo} found={found !== null && item.seq === found} onJoin={canChallenge ? join : undefined} onGroup={links ? groupStore.openLink : undefined}
                       ayah={item.ayah} onAyah={showAyah} page={item.page} onPage={showPage} forwarded={item.forwarded} theme={theme}
-                      image={images ? item.image : undefined} imageSrc={item.imageSrc} loadImage={loadImage} onImage={viewImage}
+                      image={images ? item.image : undefined} imageSrc={item.imageSrc} imageRemoved={item.imageRemoved} loadImage={loadImage} onImage={viewImage}
                       card={item.card} cardHost={item.mine ? 'أنت' : player.name} sentAt={item.createdAt} onCard={pressCard} inRoom={inRoom(app)}
                       onReply={extras && !readOnly && item.seq !== null ? answer : undefined}
                     />
@@ -475,7 +475,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
           onSend={(image) => { void chatStore.sendImage(friendId, image, reply ?? undefined); setPicked(null); setReply(null); toEnd(); }}
         />
       )}
-      {images && viewing && (
+      {images && viewing && messages.some((m) => m.seq === viewing.seq && m.image && !m.deleted) && (
         <ImageViewer
           key={viewing.seq} seq={viewing.seq} size={viewing.size} name={player.name} load={loadImage} onClose={closeImage}
           onReport={viewing.mine ? undefined : () => { const { seq } = viewing; setViewing(null); setSheet({ seq, body: 'صورة', about: 'image' }); }}

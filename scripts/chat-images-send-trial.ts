@@ -32,6 +32,7 @@ const { hashSessionToken } = await import('../api/_lib/playerSession.js');
 const { IMAGE_LIMITS } = await import('../api/_lib/chatImages.js');
 const { sealChat } = await import('../api/_lib/chatCrypto.js');
 const friends = (await import('../api/friends.js')).default as any;
+const { confirmAge } = await import('./dev-test/confirm-age.js');
 const { createChatStore } = await import('../src/lib/chatStore.js');
 const { prepareImage } = await import('../src/lib/chatImage.js');
 
@@ -105,7 +106,9 @@ const place = (conversation: number, player: number, change: object) => must(db.
 /** With this changed for the time of the work. */
 const during = async (change: () => Promise<unknown>, back: () => Promise<unknown>, work: () => Promise<unknown>) => { await change(); try { await work(); } finally { await back(); } };
 
+let undoAge = async () => {};
 try {
+  undoAge = await confirmAge(db, PLAYERS);
   for (const player of PLAYERS) {
     token[player] = randomBytes(32).toString('base64url');
     const at = ago(0);
@@ -267,6 +270,7 @@ try {
   console.log(`توقفت التجربة قبل آخرها: ${e?.message}`);
 } finally {
   console.log('\n-- التنظيف');
+  await check('تأكيد العمر كما كان', () => undoAge());
   await check('الصف 16 كما كان', async () => { await setSwitch(switchBefore); assert.deepEqual((await must(db.from('system_settings').select('version_control').eq('id', 16)))[0].version_control, switchBefore); });
   await check('ملفات الحاوية', async () => {
     await Promise.all([...seen].map(async ([name, version]) => { await deleteFile(LIVE_PREFIX + name, version); assert.equal(await inB2(name), false); }));

@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { AlertCircle, Ban, Check, CheckCheck, Clock, Forward, MoreVertical, Reply, RotateCw, Swords, Users } from 'lucide-react';
+import { AlertCircle, Ban, Check, CheckCheck, Clock, Forward, MoreVertical, ImageOff, Reply, RotateCw, Swords, Users } from 'lucide-react';
 import type { MessageStatus } from '../../lib/chatStore';
 import { readChallenge } from '../../lib/chatChallenge';
 import { groupLinkIn, type PollResult } from '../../lib/groupStore';
@@ -76,6 +76,8 @@ export interface MessageBubbleProps {
   /** An image. imageSrc: one sent from this device just now, or still on its way. */
   image?: ImageSize;
   imageSrc?: string;
+  /** Deleted by the administration: `body` says so, quietly. */
+  imageRemoved?: boolean;
   loadImage?: LoadImage;
   onImage?: (id: string) => void;
   /** A challenge card: its number, who sent it and when. */
@@ -99,7 +101,7 @@ export interface MessageBubbleProps {
   onSender?: (id: string) => void;
 }
 
-export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, reactions, deletedByAdmin, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, onGroup, ayah, onAyah, page, onPage, forwarded, image, imageSrc, loadImage, onImage, card, cardHost = '', sentAt = '', onCard, inRoom, poll, pollResult, onVote, onClosePoll, theme = 'mint', onReply, sender, onSender }) => {
+export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, reactions, deletedByAdmin, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, onGroup, ayah, onAyah, page, onPage, forwarded, image, imageSrc, imageRemoved, loadImage, onImage, card, cardHost = '', sentAt = '', onCard, inRoom, poll, pollResult, onVote, onClosePoll, theme = 'mint', onReply, sender, onSender }) => {
   const verse = deleted ? null : readAyahRef(ayah);
   const leaf = deleted ? null : readPageRef(page);
   const roomCard = deleted ? undefined : card;
@@ -181,6 +183,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
           )}
           {deleted ? (
             <p className="flex items-center gap-1.5 text-[13px] italic opacity-75"><Ban className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>{deletedByAdmin ? 'حذف أحد المشرفين هذه الرسالة' : 'حُذفت هذه الرسالة'}</span></p>
+          ) : imageRemoved ? (
+            <p data-image-removed className="flex items-center gap-1.5 text-[13px] italic opacity-75"><ImageOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>{body}</span></p>
           ) : verse ? (
             <AyahCard ayah={verse} theme={theme} onOpen={choosing || !onAyah ? undefined : () => onAyah(verse)} />
           ) : leaf ? (

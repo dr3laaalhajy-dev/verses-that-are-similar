@@ -40,7 +40,7 @@ const NEAR_TOP = 160;
 interface Item {
   id: string; seq: number | null; kind: string; createdAt: string; senderId?: number; mine: boolean; body: string;
   status?: BubbleStatus; error?: string; deleted?: boolean; fromBlocked?: boolean; ayah?: AyahRef; page?: number; forwarded?: boolean; card?: string; poll?: PollText;
-  image?: ImageSize & { src?: string };
+  image?: ImageSize & { src?: string }; imageRemoved?: true;
   deletedByAdmin?: boolean; replyTo?: ChatQuote; reaction?: number; reactions?: { n: number; count: number }[];
   event?: string; actorId?: number | null; targetId?: number | null;
 }
@@ -264,9 +264,9 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   const isPinned = (seq: number | null) => pinned.some((m) => m.seq === seq);
   const menuItems = (item: Item): MenuItem[] => [
     ...(canAnswer && item.seq !== null && !item.deleted ? [{ label: 'رد', icon: <Reply className="w-4 h-4" aria-hidden="true" />, onSelect: () => answer(item.id) }] : []),
-    ...(!item.deleted && !item.image ? [{ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(item) }] : []),
+    ...(!item.deleted && !item.image && !item.imageRemoved ? [{ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(item) }] : []),
     // Also from a group where I may not write: it goes elsewhere. An invitation to a challenge is for one player, and a card, a poll or an image for where it was sent
-    ...(!item.card && canReact && !item.poll && !item.image && item.seq !== null && !item.deleted && !readChallenge(item.body) ? [{ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) }] : []),
+    ...(!item.card && canReact && !item.poll && !item.image && !item.imageRemoved && item.seq !== null && !item.deleted && !readChallenge(item.body) ? [{ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) }] : []),
     ...(canReact && info?.role !== 'member' && item.seq !== null && !item.deleted ? [isPinned(item.seq)
       ? { label: 'إلغاء التثبيت', icon: <PinOff className="w-4 h-4" aria-hidden="true" />, onSelect: () => void tell(groupStore.pin(groupId, item.seq!, false)) }
       : { label: 'تثبيت للجميع', icon: <Pin className="w-4 h-4" aria-hidden="true" />, onSelect: () => void tell(groupStore.pin(groupId, item.seq!, true)) }] : []),
@@ -346,7 +346,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
                   onMenu: openMenu, deleted: item.deleted, deletedByAdmin: item.deletedByAdmin, onGroup: links ? groupStore.openLink : undefined, ayah: item.ayah, onAyah: showAyah, page: item.page, onPage: showPage, forwarded: item.forwarded,
                   card: item.card, cardHost: item.mine ? 'أنت' : nameOf(players, item.senderId), sentAt: item.createdAt, onCard: pressCard, inRoom: inRoom(app),
                   poll: item.poll, pollResult: item.poll && item.seq !== null ? polls?.[item.seq] : undefined, onVote: item.poll && canVote ? vote : undefined,
-                  image: images ? item.image : undefined, imageSrc: item.image?.src, loadImage, onImage: viewImage,
+                  image: images ? item.image : undefined, imageSrc: item.image?.src, imageRemoved: item.imageRemoved, loadImage, onImage: viewImage,
                   onClosePoll: item.poll && canVote && (item.mine || info?.role !== 'member') ? closePoll : undefined,
                   reaction: item.reaction, reactions: item.reactions, found: found !== null && item.seq === found,
                   quoteSeq: quote?.seq, quoteName: quote && (quote.missing ? 'رد على رسالة' : quote.mine ? 'أنت' : nameOf(players, quote.senderId)),

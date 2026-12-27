@@ -12,6 +12,7 @@ import { decideKhatmaPages, khatmaSummary, utcDay, type KhatmaRow } from './_lib
 import { SAFETY_ACTIONS, handleSafetyAction, isBlockedBetween, MSG as SAFETY_MSG } from './_lib/playerSafety.js';
 import { QUESTION_REPORT_ACTIONS, handleQuestionReport } from './_lib/questionReports.js';
 import { CHAT_ACTIONS, handleChatAction } from './_lib/chat.js';
+import { CHAT_AGE_ACTIONS, handleChatAgeAction } from './_lib/chatAge.js';
 import { CHAT_IMAGE_ACTIONS, handleChatImageAction, imagesBeside } from './_lib/chatImages.js';
 import { forwardToGroup } from './_lib/groupMessageActions.js';
 import { GROUP_ACTIONS, groupsBeside, handleGroupAction } from './_lib/groups.js';
@@ -269,6 +270,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // images are shown (imagesBeside in api/_lib/chatImages.ts). A message
   // can be forwarded to a group (forwardToGroup).
   if (CHAT_ACTIONS.has(action)) return handleChatAction(action, req, res, async (me) => Object.assign({}, ...(await Promise.all([groupsBeside(me, req.query.groups === '1'), imagesBeside(me)]))), forwardToGroup);
+  // "I am 13 or older", once (api/_lib/chatAge.ts): all the routes of the chat, its images, the cards and the groups refuse before it.
+  if (CHAT_AGE_ACTIONS.has(action)) return handleChatAgeAction(req, res);
   // Its images (api/_lib/chatImages.ts): same rule, and a switch of their own besides.
   if (CHAT_IMAGE_ACTIONS.has(action)) return handleChatImageAction(action, req, res);
   // The challenge card, in a chat or a group (api/_lib/roomCards.ts): same rule.

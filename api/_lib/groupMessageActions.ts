@@ -54,7 +54,7 @@ export async function forwardFromGroup(me: number, { group }: Place, input: any,
   const content = opened === null ? null : readContent(opened);
   if (!content) throw new Error('the forwarded message did not open');
   if (content.card) return res.status(403).json(CARD_NOT_FORWARDED);
-  if (content.image) return res.status(403).json(IMAGE_NOT_FORWARDED);
+  if (content.image || content.imageRemoved) return res.status(403).json(IMAGE_NOT_FORWARDED);
   return res.status(200).json({ results: await forwardTo(me, targets, content, deliverToGroup) });
 }
 

@@ -64,7 +64,7 @@ export function shownMessages(rows: any[], me: number) {
       ...mine, body: content?.text ?? UNREADABLE_TEXT,
       ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.page ? { page: content.page } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}), ...(content?.poll ? { poll: content.poll } : {}),
       // Its size only: the bytes are asked for by the number of the message (chatImages.ts)
-      ...(content?.image ? { image: { width: content.image.width, height: content.image.height } } : {}),
+      ...(content?.image ? { image: { width: content.image.width, height: content.image.height } } : {}), ...(content?.imageRemoved ? { imageRemoved: true } : {}),
       ...reactionsOf(row), ...quoteOf(row, me),
     };
   });

@@ -240,7 +240,7 @@ describe('while the images are hidden', () => {
     const bubble = (over: object) => html(MessageBubble, { id: '1', body: 'صورة', mine: false, time: '1', joined: false, onMenu() {}, ...over });
     assert.ok(!bubble({}).includes('data-chat-image')); assert.ok(bubble({}).includes('>صورة</p>'));
     const screen = read('src/components/chat/ChatThread.tsx');
-    for (const guard of ['onImage={images ? attachImage : undefined}', '{images && !readOnly && (', '{images && picked && !readOnly && (', '{images && viewing && (', 'image={images ? item.image : undefined}', 'onImagesOff={images && ']) assert.ok(screen.includes(guard), guard);
+    for (const guard of ['onImage={images ? attachImage : undefined}', '{images && !readOnly && (', '{images && picked && !readOnly && (', '{images && viewing && messages.some(', 'image={images ? item.image : undefined}', 'onImagesOff={images && ']) assert.ok(screen.includes(guard), guard);
   });
 });
 
@@ -288,7 +288,7 @@ describe('what is on the screen', () => {
   });
   test('an image is neither copied nor forwarded; back closes the full view alone', () => {
     const screen = read('src/components/chat/ChatThread.tsx');
-    assert.ok(screen.includes("!item.deleted && !item.image) list.push({ label: 'نسخ'") && /!item\.image && !readChallenge\(item\.body\)\) list\.push\(\{ label: 'إعادة توجيه'/.test(screen));
+    assert.ok(screen.includes("!item.deleted && !item.image && !item.imageRemoved) list.push({ label: 'نسخ'") && /!item\.image && !item\.imageRemoved && !readChallenge\(item\.body\)\) list\.push\(\{ label: 'إعادة توجيه'/.test(screen));
     assert.match(read('src/components/chat/ImageViewer.tsx'), /useBackLayer\(true, onClose\)/);
   });
   test('the usual chooser of the system, no new package', () => {

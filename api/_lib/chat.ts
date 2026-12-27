@@ -50,6 +50,7 @@ import { getHiddenPresencePlayerIds } from './notificationPrefs.js';
 import { afterAnswer, channelName, notifyNewMessage, signalChange } from './chatLive.js';
 import { CHAT_SETTINGS_ROW_ID } from './chatSwitches.js';
 import { normalizeArabicText } from './arabicText.js';
+import { ageRefusal, ageState } from './chatAge.js';
 
 export const CHAT_ACTIONS: ReadonlySet<string> = new Set([
   'chat-list',
@@ -209,7 +210,7 @@ const shownContent = (opened: string) => {
   const content = readContent(opened);
   return { body: content?.text ?? UNREADABLE_TEXT, ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.page ? { page: content.page } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}),
     // Its size only, to keep its place. The number of the image is never answered (chatImages.ts)
-    ...(content?.image ? { image: { width: content.image.width, height: content.image.height } } : {}) };
+    ...(content?.image ? { image: { width: content.image.width, height: content.image.height } } : {}), ...(content?.imageRemoved ? { imageRemoved: true } : {}) };
 };
 
 const shownMessage = (row: any, me: number) => ({
@@ -268,6 +269,8 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
   if (!check) return res.status(401).json({ code: 'CHAT_AUTH_REQUIRED', error: CHAT_MSG.auth });
   if (check.ok === false) return res.status(sessionFailureStatus(check.code)).json({ code: check.code });
   const me = check.session.playerId;
+  const young = await ageRefusal(me);
+  if (young) return res.status(young.status).json(young.body);
   if (!chatKeyReady()) {
     console.error('[chat] stopped: CHAT_ENCRYPTION_KEY is missing or is not 64 hex characters');
     return res.status(503).json({ code: 'CHAT_STOPPED', error: CHAT_MSG.stopped });
@@ -486,7 +489,9 @@ async function sendMessage(me: number, body: any, res: VercelResponse, leaving?:
 /** The only way a message is sent: friendship, block, rate, encryption, filter, signal and notification. notify: another notification than "a new message". */
 export async function deliverToFriend(me: number, { friendId, clientId }: FriendTarget, content: ChatContent, replyTo?: unknown, notify = () => notifyNewMessage(me, friendId), leaving = getPendingDeletionPlayerIds(supabaseAdmin)): Promise<Answer> {
   const notAllowed = { status: 403, body: { code: 'CHAT_NOT_ALLOWED', error: CHAT_MSG.notAllowed } };
-  if ((await leaving).has(friendId)) return notAllowed;
+  // Nor to an account an admin stopped for its age. One that has not confirmed yet finds the message when it does
+  const [gone, age] = await Promise.all([leaving, ageState(friendId)]);
+  if (gone.has(friendId) || age === 'withdrawn') return notAllowed;
 
   // Friendship, block, rate and repeat are checked there, in one transaction with the saving. It does not
   // tell that a message was saved silently, so nothing below can.
@@ -566,7 +571,7 @@ async function forwardMessage(me: number, mine: any, conversationId: number, inp
   const content = opened === null ? null : readContent(opened);
   if (!content) throw new Error('the forwarded message did not open');
   if (content.card) return res.status(403).json(CARD_NOT_FORWARDED);
-  if (content.image) return res.status(403).json(IMAGE_NOT_FORWARDED);
+  if (content.image || content.imageRemoved) return res.status(403).json(IMAGE_NOT_FORWARDED);
 
   return res.status(200).json({ results: await forwardTo(me, targets, content, toGroup) });
 }
@@ -592,7 +597,8 @@ async function tellFriend(friendId: number, conversationId: number, notify: () =
   const asked = membership(conversationId, friendId).catch(() => null);
   const signal = signalChange(conversationId, asked.then((place) => Boolean(place) && !place.chat_blocked));
   const place = await asked;
-  await Promise.all([signal, !place || place.chat_blocked || mutedNow(place) || openNow(place) ? null : notify()]);
+  const quiet = !place || place.chat_blocked || mutedNow(place) || openNow(place) || await ageState(friendId) !== 'confirmed';
+  await Promise.all([signal, quiet ? null : notify()]);
 }
 
 /** The columns of SQL 40 are there. */

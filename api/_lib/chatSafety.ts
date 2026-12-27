@@ -90,14 +90,14 @@ export async function saveMessageReport(report: {
 /** A report about one message, not about the player as a whole. */
 export const isMessageReport = (row: any): boolean => row?.chat_seq != null;
 
-/** What an admin sees of the reported message. image: its size, and it is opened apart (chatImageAdmin.ts). body null: the copy was deleted, or (unreadable) the key does not open it. */
-export function reportedMessage(row: any) {
+/** What an admin sees of the reported message. image: its size, and it is opened apart (chatImageAdmin.ts). body null: the copy was deleted, or (unreadable) the key does not open it. imageGone: it is in the chat no more. */
+export function reportedMessage(row: any, imageGone = false) {
   if (!isMessageReport(row)) return {};
   const opened = row.chat_body == null ? null : openChat(row.chat_body, Number(row.reported_id));
   // Of a report about an image the copy is its mark; of any other, plain words
   const image = opened === null ? undefined : readContent(opened)?.image;
   const body = image ? IMAGE_LABEL : opened;
-  return { message: { body, sentAt: row.chat_sent_at ?? null, ...(row.chat_body != null && body === null ? { unreadable: true } : {}), ...(image ? { image: { width: image.width, height: image.height } } : {}) } };
+  return { message: { body, sentAt: row.chat_sent_at ?? null, ...(row.chat_body != null && body === null ? { unreadable: true } : {}), ...(image ? { image: { width: image.width, height: image.height, ...(imageGone ? { removed: true } : {}) } } : {}) } };
 }
 
 const playerNames = async (ids: number[]) => {

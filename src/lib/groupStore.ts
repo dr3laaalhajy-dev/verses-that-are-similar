@@ -19,7 +19,7 @@ import { readGroupRoute, type GroupPlace } from '../../api/_lib/groupNotificatio
 import { onAppRoute } from './appRoute';
 import { serverNow } from './serverClock';
 import {
-  CHAT_BODY_MAX, CHAT_TEXT, LIST_POLL_MS, THREAD_POLL_MS, browser, chatErrorText, chatStore, keptMessages, mergeNewestPage, newClientId, withoutOnTheWay, noneForwarded, readForwarded,
+  CHAT_BODY_MAX, CHAT_TEXT, LIST_POLL_MS, THREAD_POLL_MS, browser, chatErrorText, chatOpen, chatStore, keptMessages, mergeNewestPage, newClientId, withoutOnTheWay, noneForwarded, readForwarded,
   type ChatDeps, type ChatPlayer, type ChatQuote, type ChatState, type ForwardTarget, type Forwarded, type MuteFor, type OutgoingMessage,
 } from './chatStore';
 import { IMAGE_TEXT, jpegUrl, type ImageSize, type ReadyImage } from './chatImage';
@@ -46,6 +46,8 @@ export interface GroupMessage {
   card?: string;
   /** An image: its size only. src: sent from here a moment ago. */
   image?: ImageSize & { src?: string };
+  /** There was an image, and the administration deleted it. `body` says so. */
+  imageRemoved?: true;
   /** The words of a poll. How it stands is in GroupThreadState.polls. */
   poll?: PollText;
   /** For the leader and the admins: one of a player they blocked, without its text. */
@@ -163,7 +165,7 @@ export const groupChannels = (s: GroupsState): string[] => {
 
 export interface GroupDeps extends ChatDeps { random: () => number; /** What lives as long as the tab. */ tab?: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null }
 /** The part of chatStore.ts that this store follows. */
-export type ChatSide = Pick<typeof chatStore, 'getState' | 'subscribe' | 'ride' | 'poll' | 'closeThread' | 'openList' | 'openPanel' | 'openScreen'>;
+export type ChatSide = Pick<typeof chatStore, 'getState' | 'subscribe' | 'ride' | 'poll' | 'closeThread' | 'openList' | 'openPanel' | 'openScreen' | 'heardCode' | 'askAge'>;
 
 /** The message with my reaction changed to n. 0: none. */
 export function withReaction(m: GroupMessage, n: number): GroupMessage {
@@ -208,7 +210,11 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   /** The images that were shown or sent, by "group:message". */
   const shelf = createImageShelf({ fetch: (url, init) => deps.fetch(url, init), errorText: chatErrorText, heard: (code) => heardOfImages(code) });
   /** Turned off since: the list of the chats says so to both. */
-  const heardOfImages = (code: unknown) => { if (code === 'CHAT_IMAGES_HIDDEN') void chat.poll(); };
+  const heardOfImages = (code: unknown) => {
+    if (code === 'CHAT_IMAGES_HIDDEN') void chat.poll();
+    // The age is asked for the chat and the groups together
+    if (code === 'AGE_REQUIRED' || code === 'AGE_WITHDRAWN') chat.heardCode(code);
+  };
   /** groupId -> a signal that waits for its turn, and when the group was last asked for. */
   const signals = new Map<number, ReturnType<typeof setTimeout>>();
   const askedAt = new Map<number, number>();
@@ -302,6 +308,8 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     if (!place) return;
     wanted = place;
     if (state.on) void openWanted();
+    // After the answer the list comes, and opens it
+    else if (playerId) chat.askAge();
   }
   /** A group the player is not in any more, or that was deleted: the list. */
   async function openWanted(): Promise<void> {
@@ -318,6 +326,8 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     if (group && chat.getState().isOpen) open(group.groupId);
   }
   const rider = {
+    waiting: () => { try { return wanted !== null || Boolean(readGroupLink(deps.tab?.()?.getItem(GROUP_LINK_KEY) ?? '')); } catch { return wanted !== null; } },
+    forget: () => { wanted = null; takeLink(); },
     ask: (): Record<string, string> => { riding = epoch; return state.on ? { groups: '1' } : {}; },
     heard: (body: any) => {
       if (!playerId || !chat.getState().visible) return;
@@ -947,7 +957,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   }
   /** Goes with the chat: hidden with it, and closed when a private conversation opens or the window closes. */
   function follow(c: ChatState) {
-    if (state.on && !c.visible) { turnOff(); return; }
+    if (state.on && !chatOpen(c)) { turnOff(); return; }
     if (state.openId && (!c.isOpen || c.openFriendId)) close();
   }
   chat.ride(rider);

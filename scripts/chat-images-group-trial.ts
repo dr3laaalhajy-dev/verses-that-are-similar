@@ -32,6 +32,7 @@ const { hashSessionToken } = await import('../api/_lib/playerSession.js');
 const { signAdminToken } = await import('../api/_lib/jwt.js');
 const { purgeChatImages } = await import('../api/_lib/chatImageCleanup.js');
 const friends = (await import('../api/friends.js')).default as any;
+const { confirmAge } = await import('./dev-test/confirm-age.js');
 const admin = (await import('../api/admin.js')).default as any;
 
 const must = async (query: PromiseLike<{ data: any; error: any }>): Promise<any> => {
@@ -112,7 +113,9 @@ const inB2 = (name: string) => getPart(name, seen.get(name)!, 0, 1).then(() => t
 const reports: string[] = [];
 let has54 = false;
 
+let undoAge = async () => {};
 try {
+  undoAge = await confirmAge(db, PLAYERS);
   for (const [id, name] of SWITCH) if (was(id)[name] !== true) await must(db.from('system_settings').update({ version_control: { ...was(id), [name]: true } }).eq('id', id));
   await Promise.all(PLAYERS.map(async (player) => {
     token[player] = randomBytes(32).toString('base64url');
@@ -207,6 +210,15 @@ try {
     assert.equal((await report(2, a, 'child_danger')).status, 200); await sent(6); assert.equal((await report(4, b, 'child_danger')).status, 200); refused(await send(6), 403, 'IMAGES_STOPPED');
   });
 
+  await check('حذف الصورة من الإدارة: تختفي عن كل الأعضاء، وتبقى نسخة الدليل، ويُسجَّل. من يقرأ فقط لا يحذف', async () => {
+    const at = await sent(2); assert.equal((await report(6, at, 'indecent_image')).status, 200); const { id } = await reportOf(6, at); reports.push(id);
+    const row = await rowOf(at); const kept = await copyOf(id); const removing = (who: string) => asAdmin(who, { op: 'image-delete', reportId: id }, false);
+    for (const who of ['reads', 'none']) assert.equal((await removing(who)).status, 403); assert.equal((await open(6, at)).status, 200);
+    assert.deepEqual((await removing('handles')).body, { success: true, removed: true }); assert.equal(await inB2(LIVE_PREFIX + row.id), false); assert.ok(await inB2(EVIDENCE_PREFIX + kept.id));
+    for (const as of [2, 4, 6]) { await notThere(as, at); const m = (await ask(as, 'group-messages', { groupId: groups[0] }, true)).body.messages.find((x: any) => x.seq === at); assert.deepEqual([m.body, m.imageRemoved, m.image], ['تم حذف الصورة', true, undefined]); }
+    assert.equal((await asAdmin('handles', { view: 'image', reportId: id })).status, 200); assert.equal((await must(db.from('admin_activity_logs').select('id').eq('action', 'delete_report_image').eq('target_id', id))).length, 1);
+  });
+
   console.log('\n-- الحذف');
   // The cleaning looks at every row: only when, by its own rules (chat_images_take), it would leave those of others
   const others = await must(db.from('chat_images').select('*').not('sender_id', 'in', `(${COUNTED.join(',')})`));
@@ -244,6 +256,7 @@ try {
   console.log(`توقفت التجربة قبل آخرها: ${e?.message}`);
 } finally {
   console.log('\n-- التنظيف');
+  await check('تأكيد العمر كما كان', () => undoAge());
   await check('الصفان 14 و16 كما كانا', async () => {
     for (const [id, name] of SWITCH) if (was(id)[name] !== true) await must(db.from('system_settings').update({ version_control: was(id) }).eq('id', id));
     for (const r of await must(db.from('system_settings').select('id, version_control').in('id', [14, 16]))) assert.deepEqual(r.version_control, was(r.id));

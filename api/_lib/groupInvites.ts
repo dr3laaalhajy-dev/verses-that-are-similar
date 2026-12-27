@@ -6,6 +6,7 @@
 import type { VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
+import { ageState } from './chatAge.js';
 import { must, positive } from './support.js';
 import { GROUP_LIMITS } from './groupLimits.js';
 import { isNotThereYet } from './chatSwitches.js';
@@ -20,7 +21,9 @@ export async function inviteToGroup(me: number, input: any, res: VercelResponse)
   const target = playerId(input?.playerId);
   if (!groupId || !target || target === me) return res.status(400).json({ error: GROUP_MSG.badRequest });
   // Also before the columns of the scheduled deletion are there: it is kept elsewhere then
-  const leaving = (await getPendingDeletionPlayerIds(supabaseAdmin)).has(target);
+  const [pending, age] = await Promise.all([getPendingDeletionPlayerIds(supabaseAdmin), ageState(target)]);
+  // Nor an account an admin stopped for its age
+  const leaving = pending.has(target) || age === 'withdrawn';
   const result = leaving && (await isMember(groupId, me))
     ? { status: 'not_allowed' }
     : await callGroup('group_invite', { p_group: groupId, p_actor: me, p_target: target, p_limits: GROUP_LIMITS });

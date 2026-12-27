@@ -374,6 +374,21 @@ describe('the report', () => {
     const lines = (await db.all('admin_activity_logs')).filter((e) => e.action === 'open_report_image'); assert.deepEqual(lines.map((e) => [e.target_type, e.target_id]), Array(3).fill(['group_report', id]));
     for (const bad of ['x', randomUUID()]) assert.equal((await boss(10, 'GET', { view: 'image', reportId: bad })).status, 404);
   });
+  test('an admin deletes the image: gone for the whole group, calm words in its place, and the copy stays', async () => {
+    const seq = await sent(3); await report(4, seq, 'indecent_image'); const [{ id }] = await db.all('group_reports');
+    const next = await sent(4);
+    for (const as of [20, 40, 50]) assert.equal((await boss(as, 'POST', { op: 'image-delete', reportId: id })).status, 403);
+    for (const bad of ['x', randomUUID()]) assert.equal((await boss(30, 'POST', { op: 'image-delete', reportId: bad })).status, 404);
+    assert.equal((await open(4, seq)).status, 200, 'still there');
+    b2Down = true; const down = await boss(30, 'POST', { op: 'image-delete', reportId: id }); assert.deepEqual([down.status, down.body.fileLeft], [200, true]); b2Down = false; await closed(4, seq);
+    const r = await boss(30, 'POST', { op: 'image-delete', reportId: id }); assert.deepEqual([r.status, r.body], [200, { success: true, removed: true }]);
+    assert.deepEqual([(await images()).filter((i) => i.kind === 'live').length, (await copies()).length, files.size], [1, 1, 2]);
+    for (const as of [1, 3, 4]) { const m = (await ok(as, 'group-messages', { groupId: G })).messages.find((x: any) => x.seq === seq); assert.deepEqual([m.body, m.imageRemoved, m.image], ['تم حذف الصورة', true, undefined]); }
+    assert.equal((await open(3, next)).status, 200, 'the other image is as it was');
+    const seen = (await boss(40, 'GET', { view: 'report', reportId: id })).body.messages.at(-1); assert.equal(seen.image?.removed ?? (await boss(40, 'GET', { view: 'report', reportId: id })).body.messages.some((m: any) => m.image?.removed), true);
+    assert.equal((await boss(30, 'GET', { view: 'image', reportId: id })).status, 200); const lines = (await db.all('admin_activity_logs')).filter((e) => e.action === 'delete_report_image'); assert.deepEqual(lines.map((e) => [e.target_type, e.target_id]), Array(2).fill(['group_report', id]), 'the press that left a file, and the one that finished it');
+    refused(await api(3, 'group-forward', { groupId: G, seq, to: [{ friendId: 1, clientId: randomUUID() }] }), 403, 'IMAGE_NOT_FORWARDED');
+  });
   test('stopping the images from here: only who handles the reports; it holds in the groups and says so', async () => {
     const seq = await sent(3); await report(4, seq, 'indecent_image'); const [{ id }] = await db.all('group_reports');
     for (const as of [20, 40, 50]) assert.equal((await boss(as, 'POST', { op: 'images-stop', playerId: 3, stopped: true })).status, 403);
@@ -419,7 +434,7 @@ describe('the app', () => {
   });
   test('the screen of the group: everything of the images waits for the switch, and an image is not copied or forwarded', () => {
     const screen = read('src/components/chat/GroupThread.tsx');
-    for (const part of ['const canImage = images && info?.canImage === true;', 'onImage={canImage ? ', '{canImage && !readOnly && (', '{canImage && picked && !readOnly && (', '{images && viewed && (', 'image: images ? item.image : undefined', "!item.deleted && !item.image ? [{ label: 'نسخ'", '!item.poll && !item.image && item.seq']) assert.ok(screen.includes(part), part);
+    for (const part of ['const canImage = images && info?.canImage === true;', 'onImage={canImage ? ', '{canImage && !readOnly && (', '{canImage && picked && !readOnly && (', '{images && viewed && (', 'image: images ? item.image : undefined', "!item.deleted && !item.image && !item.imageRemoved ? [{ label: 'نسخ'", '!item.poll && !item.image && !item.imageRemoved && item.seq']) assert.ok(screen.includes(part), part);
   });
   test('the store: shown at once, one request, never written to the device, forgotten with the player', async () => {
     const { createChatStore } = await import('../src/lib/chatStore.ts'); const { createGroupStore } = await import('../src/lib/groupStore.ts');
@@ -462,4 +477,28 @@ test('SQL 54: one function of 44 with only the new setting in it, the leader\'s 
   assert.equal(f54.replace(/ +when 'images' then e\.value in \('"none"'::jsonb, '"admins"'::jsonb, '"all"'::jsonb\)\n/, '').replace("array['edit', 'link', 'images']", "array['edit', 'link']"), f44);
   const code = read('supabase/hotfix/54-chat-images-groups.sql').replace(/--.*$/gm, '');
   assert.equal([...code.matchAll(/CREATE OR REPLACE FUNCTION/g)].length, 1); assert.ok(!/SECURITY DEFINER|UPDATE public|DELETE FROM|DROP /.test(code));
+});
+
+describe('the age in the groups (SQL 55)', () => {
+  let forgetAge: (id?: number) => void;
+  /** The file has run, and these players have confirmed. */
+  const ran = (...confirmed: number[]) => { (db as any).tables.chat_age_confirmations = confirmed.map((player_id) => ({ player_id, confirmed_at: ago(0), withdrawn_at: null })); forgetAge(); };
+  const stop = async (id: number) => { (db as any).tables.chat_age_confirmations = [...(await db.all('chat_age_confirmations')).filter((r) => r.player_id !== id), { player_id: id, confirmed_at: null, withdrawn_at: ago(0) }]; forgetAge(); };
+  beforeEach(async () => { forgetAge = (await import('../api/_lib/chatAge.ts')).forgetAge; forgetAge(); });
+  after(() => forgetAge());
+
+  test('not confirmed, or withdrawn: every route of the groups and their images is refused, a member of long ago too, and nothing is touched', { skip: REAL ? 'the fake alone' : false }, async () => {
+    const seq = await sent(3); ran(1); await db.put('system_settings', { id: 15, version_control: { groupInviteLinks: true } });
+    const { GROUP_ACTIONS } = await import('../api/_lib/groups.ts'); assert.ok(GROUP_ACTIONS.size > 20);
+    const try1 = async (as: number, action: string) => { const input = { action, groupId: G, seq }; const r = await run(friends, 'POST', input, token[as]); return r.status === 405 ? run(friends, 'GET', input, token[as]) : r; };
+    for (const [code, turn] of [['AGE_REQUIRED', async () => {}], ['AGE_WITHDRAWN', () => stop(3)]] as const) {
+      await turn();
+      for (const action of GROUP_ACTIONS) { asked = []; refused(await try1(3, action), 403, code); assert.ok(!asked.some((t) => /^group/.test(t)), action); }
+      b2 = []; refused(await send(3), 403, code); refused(await open(3, seq), 403, code); assert.deepEqual(b2, []);
+    }
+    assert.equal((await open(1, seq)).status, 200, 'who confirmed goes on');
+  });
+  test('confirmed: the group is there as it was', { skip: REAL ? 'the fake alone' : false }, async () => {
+    const seq = await sent(3); ran(4); assert.equal((await open(4, seq)).status, 200); assert.equal((await ok(4, 'group-messages', { groupId: G })).messages.some((m: any) => m.seq === seq), true);
+  });
 });
