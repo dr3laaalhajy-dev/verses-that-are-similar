@@ -25,7 +25,9 @@ import {
   notifyFriendRequestAccepted,
   notifyFriendRequestReceived,
 } from './_lib/friendNotifications.js';
-import { getHiddenPresencePlayerIds } from './_lib/notificationPrefs.js';
+import { PRIVACY_ACTIONS, handlePrivacyAction } from './_lib/chatPrivacy.js';
+import { readPrivacyOn } from './_lib/chatSwitches.js';
+import { hiddenPresenceAmong } from './_lib/notificationPrefs.js';
 
 // Actions that act on behalf of a player (playerTokenMode `enforce`): the acting player comes from
 // the token and these fields (naming the actor, never the other player) must match it.
@@ -230,6 +232,12 @@ async function resolvePlayer(identifier?: string | number): Promise<any | null> 
   return null;
 }
 
+/** Who hides being online, for the apps that work it out themselves. Not there once the server does (SQL 60 and its switch), nor when the switch was not read. Setting not read: hidden. */
+async function hiddenFlagOf(players: number[]): Promise<(id: unknown) => { hideOnlineStatus?: boolean }> {
+  const [byServer, hiddenPresenceIds] = await Promise.all([readPrivacyOn(), hiddenPresenceAmong(players).catch(() => new Set(players))]);
+  return (id) => (byServer !== false ? {} : { hideOnlineStatus: hiddenPresenceIds.has(Number(id)) });
+}
+
 /**
  * Puts the token's player in the body's acting field. False: the refusal was sent. Without a token the
  * answer is a message only (no tokenRequired): the app does not sign the player out for it.
@@ -281,6 +289,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (SUPPORT_ACTIONS.has(action)) return handleSupportAction(action, req, res);
   // The groups of the chat (api/_lib/groups.ts): same rule, with a switch of their own.
   if (GROUP_ACTIONS.has(action)) return handleGroupAction(action, req, res);
+
+  // The three privacy settings of the chat, and the states of the friends (api/_lib/chatPrivacy.ts): same rule, with a switch of their own.
+  if (PRIVACY_ACTIONS.has(action)) return handlePrivacyAction(action, req, res);
 
   // Friends of friends (api/_lib/friendSuggestions.ts): always the token's own player.
   if (SUGGESTION_ACTIONS.has(action)) return handleFriendSuggestions(req, res);
@@ -415,10 +426,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
 
-      const hiddenPresenceIds = await getHiddenPresencePlayerIds(supabaseAdmin).catch(() => new Set<number>());
+      const hiddenFlag = await hiddenFlagOf((players || []).map((p) => Number(p.id)));
       const results = (players || []).map(p => ({
         ...p,
-        hideOnlineStatus: hiddenPresenceIds.has(Number(p.id)),
+        ...hiddenFlag(p.id),
         status: friendshipMap.get(p.id) || 'NONE'
       }));
 
@@ -665,7 +676,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const seenFriendIds = new Set<number>();
       const staleFriendshipIds: Array<string | number> = [];
       const pendingDeletionIds = await getPendingDeletionPlayerIds(supabaseAdmin);
-      const hiddenPresenceIds = await getHiddenPresencePlayerIds(supabaseAdmin).catch(() => new Set<number>());
+      const hiddenFlag = await hiddenFlagOf([...playerMap.keys()].map(Number));
 
       for (const f of (friendships || [])) {
         const reqId = Number(f.user_id || f.requesterId);
@@ -692,7 +703,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             seenFriendIds.add(friendData.id);
             friends.push({
               ...friendData,
-              hideOnlineStatus: hiddenPresenceIds.has(Number(friendData.id)),
+              ...hiddenFlag(friendData.id),
               friendshipId: f.id,
               since: f.createdAt || f.created_at
             });

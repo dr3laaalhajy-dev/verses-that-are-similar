@@ -329,6 +329,17 @@ export async function savePlayerPresencePref(
   await writeFallbackHiddenPresenceIds(filtered, db);
 }
 
+/** Which of these players hide that they are online. Throws when it cannot be read: the caller then takes them as hidden. */
+export async function hiddenPresenceAmong(players: number[], db: any = supabaseAdmin): Promise<Set<number>> {
+  const ids = [...new Set(players)];
+  if (ids.length === 0) return new Set();
+  const { data, error } = await db.from('player_notification_prefs').select('player_id, presence_enabled').in('player_id', ids);
+  if (!error && Array.isArray(data)) return new Set(data.filter((r: any) => r.presence_enabled === false).map((r: any) => Number(r.player_id)));
+  if (!isMissingTableOrColErr(error)) throw new Error(String(error?.code || 'db'));
+  const saved = new Set(await readFallbackHiddenPresenceIds(db));
+  return new Set(ids.filter((id) => saved.has(id)));
+}
+
 export async function getHiddenPresencePlayerIds(db: any = supabaseAdmin): Promise<Set<number>> {
   const hidden = new Set<number>();
   let useFallback = false;
