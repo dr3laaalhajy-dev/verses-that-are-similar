@@ -10,6 +10,7 @@ import {
   PrayerTimesDict,
   calculateTimesForCoordinates
 } from '../data/prayerCities';
+import { useBackLayer } from '../lib/backLayers';
 
 interface DashboardProps {
   streakCount: number;
@@ -247,6 +248,7 @@ const Dashboard: React.FC<DashboardProps> = ({ className = '' }) => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isSettingsOpen]);
+  useBackLayer(isSettingsOpen, () => setIsSettingsOpen(false));
 
   return (
     <div className={`w-full relative ${className}`} dir="rtl">

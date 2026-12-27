@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Swords, X, Play, Clock, Loader2, AlertCircle } from 'lucide-react';
 import { inviteSender, rememberDnd } from '../../lib/inviteDnd';
 import { friendsRealtimeService, type RoomInvitePayload } from '../../services/friendsRealtimeService';
+import { useBackLayer } from '../../lib/backLayers';
 
 export interface RoomInviteModalProps {
   invite: RoomInvitePayload | null;
@@ -27,6 +28,8 @@ export const RoomInviteModal: React.FC<RoomInviteModalProps> = ({
   const [timeLeft, setTimeLeft] = useState(10);
   const [doNotDisturb, setDoNotDisturb] = useState(false);
   const hasRespondedRef = useRef(false);
+  const declineRef = useRef<() => void>(() => {});
+  useBackLayer(Boolean(invite), () => declineRef.current());
 
   // Body scroll lock when invite modal is displayed
   useEffect(() => {
@@ -125,6 +128,8 @@ export const RoomInviteModal: React.FC<RoomInviteModalProps> = ({
 
     onDecline();
   };
+
+  declineRef.current = () => { void handleDeclineClick(); };
 
   const handleAcceptInviteClick = async () => {
     if (hasRespondedRef.current) return;

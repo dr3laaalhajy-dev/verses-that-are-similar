@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ShieldCheck, FileText, X, ExternalLink, Check } from 'lucide-react';
 import { PrivacyPolicy } from './PrivacyPolicy';
 import { TermsOfUse } from './TermsOfUse';
+import { useBackLayer } from '../lib/backLayers';
 
 interface PrivacyModalProps {
   isOpen: boolean;
@@ -27,6 +28,7 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
   onClose,
   initialTab = 'privacy',
 }) => {
+  useBackLayer(isOpen, onClose);
   const [activeTab, setActiveTab] = useState<PolicyTab>(initialTab);
   const tabRefs = useRef<Record<PolicyTab, HTMLButtonElement | null>>({ terms: null, privacy: null });
   const touchStart = useRef<{ x: number; y: number } | null>(null);

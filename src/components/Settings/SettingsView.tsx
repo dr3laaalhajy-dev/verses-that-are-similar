@@ -74,6 +74,7 @@ import {
   SETTINGS_PUSH_OFF_HINT,
   type SettingsPageId
 } from './SettingsMenu';
+import { useBackLayer } from '../../lib/backLayers';
 
 interface SettingsViewProps {
   playerName: string | null;
@@ -589,6 +590,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   // Inner page shown inside the settings screen ('main' = the grouped list).
   const [page, setPage] = useState<SettingsPageId>('main');
+  useBackLayer(page !== 'main', () => openPage('main'));
+  useBackLayer(showUsernameConfirmModal, () => { if (isUpdatingProfile) return false; setShowUsernameConfirmModal(false); });
+  useBackLayer(showOfflineConfirmModal, () => setShowOfflineConfirmModal(false));
+  useBackLayer(showLogoutConfirmModal, () => { if (isLoggingOut) return false; setShowLogoutConfirmModal(false); });
+  useBackLayer(showDeleteAccountModal, () => { if (isDeletingAccount) return false; setShowDeleteAccountModal(false); });
+  useBackLayer(showInstallModal, () => setShowInstallModal(false));
+  useBackLayer(showRateModal, () => setShowRateModal(false));
   const openPage = (next: SettingsPageId) => {
     setPage(next);
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 });

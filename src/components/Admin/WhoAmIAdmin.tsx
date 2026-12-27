@@ -7,6 +7,7 @@ import {
 import { composeWhoAmIAnswer, parseWhoAmIAnswer, WHO_AM_I_NAME_REQUIRED_MESSAGE } from '../../lib/whoAmI';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 import { appAlert } from '../../lib/appDialog';
+import { useBackLayer } from '../../lib/backLayers';
 
 interface Category {
   id: string;
@@ -97,6 +98,8 @@ export default function WhoAmIAdmin({ onNotify, editQuestion, onEditOpened, canA
 
   const [isQuestionModalOpen, setIsQuestionModalOpen] = useState(Boolean(editQuestion));
   useEffect(() => { if (editQuestion) onEditOpened?.(); }, []);
+  useBackLayer(isCategoryModalOpen, () => setIsCategoryModalOpen(false));
+  useBackLayer(isQuestionModalOpen, () => setIsQuestionModalOpen(false));
   // answer = the full name (required), titles = optional "لقب / لقب آخر". Saved together in the
   // same `answer` column as "الاسم الكامل / لقب" (no new column).
   const [questionForm, setQuestionForm] = useState<QuestionForm>(() => (editQuestion ? formOf(editQuestion) : {
@@ -112,6 +115,7 @@ export default function WhoAmIAdmin({ onNotify, editQuestion, onEditOpened, canA
     id: string;
     title: string;
   } | null>(null);
+  useBackLayer(Boolean(deleteConfirm?.isOpen), () => setDeleteConfirm(null));
 
   // Body scroll lock when any modal is open
   useEffect(() => {

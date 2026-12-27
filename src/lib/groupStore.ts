@@ -19,10 +19,11 @@ import { readGroupRoute, type GroupPlace } from '../../api/_lib/groupNotificatio
 import { onAppRoute } from './appRoute';
 import { serverNow } from './serverClock';
 import {
-  CHAT_BODY_MAX, CHAT_TEXT, LIST_POLL_MS, THREAD_POLL_MS, browser, chatErrorText, chatStore, keptMessages, mergeNewestPage, newClientId, noneForwarded, readForwarded,
+  CHAT_BODY_MAX, CHAT_TEXT, LIST_POLL_MS, THREAD_POLL_MS, browser, chatErrorText, chatStore, keptMessages, mergeNewestPage, newClientId, withoutOnTheWay, noneForwarded, readForwarded,
   type ChatDeps, type ChatPlayer, type ChatQuote, type ChatState, type ForwardTarget, type Forwarded, type MuteFor, type OutgoingMessage,
 } from './chatStore';
 import { CHAT_FORWARD_MAX, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef, type PollText } from '../../api/_lib/chatContent';
+import { setAddress } from './backLayers';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 /** However many signals come, one group is not asked for more often. */
@@ -406,14 +407,18 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
         return ask('group-messages', { groupId: String(id), ...(inFront ? { open: '1' } : {}), ...openPolls(id) }, 'GET');
       });
       const thread = state.threads[id];
-      // While a message is on its way the page may already hold it: it would be shown twice
-      if (!answer || !thread || pumping.has(id)) return;
+      if (!answer || !thread) return;
+      const sending = pumping.has(id);
+      // The first page is not cut: it comes when the message was sent
+      if (sending && (thread.status !== 'ready' || !answer.ok)) return;
       if (!answer.ok) {
         if (answer.status === 404) lose(id);
         else if (thread.status !== 'ready') setThread(id, { status: 'error', error: answer.error });
         return;
       }
       const page = answer.body;
+      const messages: GroupMessage[] = sending ? withoutOnTheWay<GroupMessage>(thread.messages, page.messages) : page.messages;
+      if (sending && !messages.length) return;
       const known = thread.messages.at(-1)?.seq ?? 0;
       // The members, the roles or what may be done changed
       const news = page.messages.some((m: GroupMessage) => m.kind === 'system' && m.seq > known) || (page.channel || null) !== thread.channel;
@@ -422,7 +427,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       const gone = new Map<number, boolean>((page.gone ?? []).map((g: any) => [g.seq, g.byAdmin === true]));
       const loaded = gone.size ? thread.messages.map((m) => (gone.has(m.seq) && !m.deleted ? erased(m, gone.get(m.seq)!) : withoutQuote(m, (seq) => gone.has(seq)))) : thread.messages;
       setThread(id, {
-        ...mergeNewestPage<GroupMessage>(loaded, thread.hasMore, shown(id, page.messages), page.hasMore),
+        ...mergeNewestPage<GroupMessage>(loaded, thread.hasMore, shown(id, messages), page.hasMore),
         pinned: shown(id, page.pinned ?? []), extras: page.extras === true,
         status: 'ready', error: undefined, myReadSeq: page.myReadSeq, channel: page.channel || null,
         newFrom: thread.newFrom ?? (page.messages.find((m: GroupMessage) => m.kind !== 'system' && !m.mine && m.seq > page.myReadSeq)?.seq ?? 0),
@@ -943,7 +948,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     if (!readGroupRoute(window.location.pathname + window.location.search)) return;
     let shown = 'home';
     try { shown = sessionStorage.getItem('current_app_view') || 'home'; } catch { /* the first page */ }
-    window.history.replaceState({ view: shown }, '', shown === 'home' ? '/' : `/${shown}`);
+    setAddress(shown === 'home' ? '/' : `/${shown}`, shown);
   });
   window.addEventListener('online', () => groupStore.setOnline());
   // In the background: poll() finds the app inactive and stops. Back in front: at once.

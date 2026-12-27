@@ -20,6 +20,7 @@ import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { quranData } from '../services/QuranRepository';
 import { normalizeArabicText } from '../utils/arabic';
+import { useBackLayer } from '../lib/backLayers';
 
 interface EncyclopediaProps {
   onBack: () => void;
@@ -61,6 +62,7 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
 
   // Searchable Surah picker state
   const [isSurahMenuOpen, setIsSurahMenuOpen] = useState<boolean>(false);
+  useBackLayer(isSurahMenuOpen, () => setIsSurahMenuOpen(false));
   const [surahSearch, setSurahSearch] = useState<string>('');
   const surahPickerRef = useRef<HTMLDivElement>(null);
   const surahSearchInputRef = useRef<HTMLInputElement>(null);

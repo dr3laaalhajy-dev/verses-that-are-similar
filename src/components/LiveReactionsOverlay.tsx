@@ -5,6 +5,7 @@ import { MessageCircle, Hourglass, Leaf, BookOpen, Heart, Moon, Sparkles, type L
 import { supabase } from '../services/supabase';
 import { useApp } from '../contexts/AppContext';
 import { isBlockedPlayer, type BlockedPlayer } from '../lib/playerBlocks';
+import { useBackLayer } from '../lib/backLayers';
 
 export type ReactionType = 'hurry' | 'forgive' | 'knowledge' | 'royal' | 'crescent' | 'spirit';
 
@@ -223,6 +224,7 @@ export const LiveReactionsOverlay: React.FC<LiveReactionsOverlayProps> = ({
   const [floatingReactions, setFloatingReactions] = useState<FloatingReactionInstance[]>([]);
   const [cooldownSeconds, setCooldownSeconds] = useState<number>(0);
   const [isPopoverOpen, setIsPopoverOpen] = useState<boolean>(false);
+  useBackLayer(isPopoverOpen, () => setIsPopoverOpen(false));
   const [computedAlign, setComputedAlign] = useState<'left' | 'right'>(align || 'left');
 
   useEffect(() => {

@@ -23,6 +23,7 @@ import { PlayerAvatar } from '../components/common/PlayerAvatar';
 import { appConfirm } from '../lib/appDialog';
 import { useChatOn } from '../lib/chatStore';
 import { SendCardSheet } from '../components/room/SendCardSheet';
+import { useBackLayer } from '../lib/backLayers';
 
 export interface FriendInviteStateItem {
   status: 'idle' | 'sent' | 'declined' | 'accepted';
@@ -93,6 +94,8 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
   // Room Info & Edit Modals State
   const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  useBackLayer(isInfoModalOpen, () => setIsInfoModalOpen(false));
+  useBackLayer(isEditModalOpen, () => setIsEditModalOpen(false));
   const [isSavingSettings, setIsSavingSettings] = useState(false);
 
   // Body scroll lock when modals are open

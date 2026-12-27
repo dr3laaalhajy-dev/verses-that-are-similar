@@ -89,7 +89,7 @@ describe('AppContext uses the kept code', () => {
 
   test('the code is kept while the app first renders, before the address is rewritten', () => {
     const keep = src.indexOf('useState(() => saveRoomCodeFromLocation());');
-    const rewrite = src.indexOf("window.history.replaceState({ view }, '', cleanPath);");
+    const rewrite = src.indexOf("if (window.history.state?.view !== view) setAddress(");
     assert.ok(keep > 0, 'kept in a state initializer');
     assert.ok(rewrite > 0);
     assert.ok(keep < rewrite, 'kept before the view sync that rewrites the address');

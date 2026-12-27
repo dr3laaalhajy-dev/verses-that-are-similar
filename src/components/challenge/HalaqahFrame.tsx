@@ -4,6 +4,7 @@
  */
 import React from 'react';
 import { X } from 'lucide-react';
+import { BackLayer } from '../../lib/backLayers';
 
 export const CARD = 'rounded-[18px] border border-[#e7e0cc] dark:border-obsidian-600 bg-white dark:bg-obsidian-900';
 export const PRIMARY =
@@ -43,6 +44,7 @@ export const HalaqahFrame: React.FC<HalaqahFrameProps> = ({ testId, title, icon,
     aria-label={title}
     className="fixed inset-0 z-[70] flex items-center justify-center bg-stone-950/50 [@media(min-height:600px)]:p-6"
   >
+    <BackLayer onBack={onClose} />
     <div className="w-full h-full [@media(min-height:600px)]:h-auto [@media(min-height:600px)]:max-h-full [@media(min-height:600px)]:max-w-4xl flex flex-col overflow-hidden [@media(min-height:600px)]:rounded-[22px] [@media(min-height:600px)]:border border-[#e7e0cc] dark:border-obsidian-600 bg-[#faf8f2] dark:bg-obsidian-950 text-[#1c1917] dark:text-zinc-100 text-right shadow-2xl">
       <header className="shrink-0 flex items-center gap-3 py-1.5 ps-[max(1rem,var(--edge-right,env(safe-area-inset-right)))] pe-[max(0.5rem,var(--edge-left,env(safe-area-inset-left)))] border-b border-[#e7e0cc] dark:border-obsidian-600 bg-white dark:bg-obsidian-900">
         <Tile>{icon}</Tile>

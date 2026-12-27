@@ -8,6 +8,7 @@ import { STREAK_RESTORE_COST } from '../utils/streakDay';
 import { streakLabel } from '../lib/streakWeek';
 import { StreakRing, StreakWeek } from './StreakWeek';
 import { GuideButton } from './guide/GuideModal';
+import { useBackLayer } from '../lib/backLayers';
 
 interface StreakModalProps {
   isOpen: boolean;
@@ -32,6 +33,7 @@ export const StreakModal: React.FC<StreakModalProps> = ({
   totalPoints,
   onRestore,
 }) => {
+  useBackLayer(isOpen, onClose);
   const [restoring, setRestoring] = useState(false);
   const titleId = useId();
 

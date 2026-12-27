@@ -10,6 +10,7 @@ import { supabase } from '../../services/supabase';
 import { defaultChallenges } from '../../data/defaultChallenges';
 import { isAdminGrantNotificationText, maskAdminGrantCodeInBody } from '../../lib/adminInviteMessage';
 import { appAlert, appConfirm } from '../../lib/appDialog';
+import { useBackLayer } from '../../lib/backLayers';
 
 export interface RegisteredUser {
   id: string | number;
@@ -526,6 +527,7 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
 
   // Edit Modal State
   const [editingItem, setEditingItem] = useState<NotificationHistoryItem | null>(null);
+  useBackLayer(editingItem !== null, () => setEditingItem(null));
   const [editTitle, setEditTitle] = useState('');
   const [editBody, setEditBody] = useState('');
   const [editTargetUrl, setEditTargetUrl] = useState('');

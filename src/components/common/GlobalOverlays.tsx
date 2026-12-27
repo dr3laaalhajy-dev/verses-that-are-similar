@@ -25,10 +25,14 @@ import { SupportWindow } from '../support/SupportWindow';
 import { RoomInviteModal } from '../friends/RoomInviteModal';
 import { GuideButton } from '../guide/GuideModal';
 import WhatsNewModal from '../WhatsNewModal';
+import { useBackLayer } from '../../lib/backLayers';
 
 export const GlobalOverlays: React.FC = () => {
   const app = useApp();
   const [aboutTab, setAboutTab] = React.useState<'overview' | 'team'>('overview');
+  useBackLayer(Boolean(app.showAboutModal), () => app.setShowAboutModal(false));
+  useBackLayer(Boolean(app.selectedHadith), () => app.setSelectedHadith(null));
+  useBackLayer(Boolean(!app.systemSettings?.hideGroupChallenge && app.privateRoomModal?.isOpen && app.privateRoomModal?.room), () => app.setPrivateRoomModal({ isOpen: false, room: null, password: '', error: undefined }));
 
   React.useEffect(() => {
     if (app.showAboutModal) {

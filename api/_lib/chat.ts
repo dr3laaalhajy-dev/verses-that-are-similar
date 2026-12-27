@@ -29,7 +29,7 @@
  * answered like anyone who is not a friend. Only who blocked is told to unblock.
  *
  * Refused while the switch (system_settings row 12) is hidden. Always with the player's session
- * (requirePlayer), whatever playerTokenMode says: no field of the request names the acting player.
+ * (verifyPlayerSession), whatever playerTokenMode says: no field of the request names the acting player.
  * A conversation of others and one that does not exist get the same 404.
  * A verse and a forwarded message are told inside the encrypted text (chatContent.ts): no column for them.
  * Nothing of a message is ever logged. Texts are encrypted before they are saved and opened only here, for
@@ -37,7 +37,7 @@
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
-import { extractBearerToken, requirePlayer } from './playerSession.js';
+import { extractBearerToken, sessionFailureStatus, verifyPlayerSession } from './playerSession.js';
 import { attachAvatarIds } from './playerAvatar.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isReportReason } from './playerSafety.js';
@@ -45,7 +45,7 @@ import { deletedText, keepDeletedText, saveMessageReport, warnAboutWords } from 
 import { UNREADABLE_TEXT, chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
 import { CARD_NOT_FORWARDED, CHAT_FORWARD_MAX, ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, type ChatContent } from './chatContent.js';
 import { getHiddenPresencePlayerIds } from './notificationPrefs.js';
-import { channelName, notifyNewMessage, signalChange } from './chatLive.js';
+import { afterAnswer, channelName, notifyNewMessage, signalChange } from './chatLive.js';
 import { CHAT_SETTINGS_ROW_ID } from './chatSwitches.js';
 import { normalizeArabicText } from './arabicText.js';
 
@@ -256,12 +256,14 @@ const withDelivered = (row: any, me: number, otherDeliveredSeq: number) => ({
 export async function handleChatAction(action: string, req: VercelRequest, res: VercelResponse, beside?: (me: number) => Promise<Record<string, unknown>>, toGroup?: ToGroup) {
   const isRead = action === 'chat-list' || action === 'chat-messages';
   if (req.method !== (isRead ? 'GET' : 'POST')) return res.status(405).json({ error: 'Method not allowed' });
-  if (!(await readChatVisible())) return res.status(403).json({ code: 'CHAT_HIDDEN', error: CHAT_MSG.hidden });
+  // Read together, and answered in this order
+  const leaving = action === 'chat-send' && extractBearerToken(req) ? getPendingDeletionPlayerIds(supabaseAdmin) : undefined;
+  const [visible, check] = await Promise.all([readChatVisible(), extractBearerToken(req) ? verifyPlayerSession(req) : null]);
+  if (!visible) return res.status(403).json({ code: 'CHAT_HIDDEN', error: CHAT_MSG.hidden });
   // Without a token: a message only (no tokenRequired), so the app does not sign the player out.
-  if (!extractBearerToken(req)) return res.status(401).json({ code: 'CHAT_AUTH_REQUIRED', error: CHAT_MSG.auth });
-  const session = await requirePlayer(req, res);
-  if (!session) return;
-  const me = session.playerId;
+  if (!check) return res.status(401).json({ code: 'CHAT_AUTH_REQUIRED', error: CHAT_MSG.auth });
+  if (check.ok === false) return res.status(sessionFailureStatus(check.code)).json({ code: check.code });
+  const me = check.session.playerId;
   if (!chatKeyReady()) {
     console.error('[chat] stopped: CHAT_ENCRYPTION_KEY is missing or is not 64 hex characters');
     return res.status(503).json({ code: 'CHAT_STOPPED', error: CHAT_MSG.stopped });
@@ -269,7 +271,7 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
 
   try {
     if (action === 'chat-list') return await listConversations(me, res, beside?.(me));
-    if (action === 'chat-send') return await sendMessage(me, req.body, res);
+    if (action === 'chat-send') return await sendMessage(me, req.body, res, leaving);
     if (action === 'chat-block') return await setBlock(me, req.body, res);
 
     const input: any = isRead ? req.query : req.body;
@@ -452,7 +454,7 @@ function readTarget(me: number, value: any): FriendTarget | null {
   return friendId && friendId <= MAX_PLAYER_ID && friendId !== me && clientId ? { friendId, clientId } : null;
 }
 
-async function sendMessage(me: number, body: any, res: VercelResponse) {
+async function sendMessage(me: number, body: any, res: VercelResponse, leaving?: Promise<Set<number>>) {
   const target = readTarget(me, body);
   if (!target) return res.status(400).json({ error: CHAT_MSG.badRequest });
   let content: ChatContent;
@@ -471,14 +473,14 @@ async function sendMessage(me: number, body: any, res: VercelResponse) {
     // By character, not by UTF-16 unit
     if ([...content.text].length > CHAT_BODY_MAX) return res.status(400).json({ error: CHAT_MSG.tooLong });
   }
-  const answer = await deliverToFriend(me, target, content, body.replyTo);
+  const answer = await deliverToFriend(me, target, content, body.replyTo, undefined, leaving);
   return res.status(answer.status).json(answer.body);
 }
 
 /** The only way a message is sent: friendship, block, rate, encryption, filter, signal and notification. notify: another notification than "a new message". */
-export async function deliverToFriend(me: number, { friendId, clientId }: FriendTarget, content: ChatContent, replyTo?: unknown, notify = () => notifyNewMessage(me, friendId)): Promise<Answer> {
+export async function deliverToFriend(me: number, { friendId, clientId }: FriendTarget, content: ChatContent, replyTo?: unknown, notify = () => notifyNewMessage(me, friendId), leaving = getPendingDeletionPlayerIds(supabaseAdmin)): Promise<Answer> {
   const notAllowed = { status: 403, body: { code: 'CHAT_NOT_ALLOWED', error: CHAT_MSG.notAllowed } };
-  if ((await getPendingDeletionPlayerIds(supabaseAdmin)).has(friendId)) return notAllowed;
+  if ((await leaving).has(friendId)) return notAllowed;
 
   // Friendship, block, rate and repeat are checked there, in one transaction with the saving. It does not
   // tell that a message was saved silently, so nothing below can.
@@ -493,7 +495,7 @@ export async function deliverToFriend(me: number, { friendId, clientId }: Friend
       const quote = await saveReply(me, conversationId, Number(result.seq), replyTo);
       const [warning] = await Promise.all([
         warnAboutWords(me, friendId, content.text, result.status === 'sent'),
-        result.status === 'sent' ? tellFriend(me, friendId, conversationId, notify) : null,
+        result.status === 'sent' ? afterAnswer(tellFriend(friendId, conversationId, notify)) : null,
       ]);
       return {
         status: 200,
@@ -579,10 +581,11 @@ async function saveReply(me: number, conversationId: number, seq: number, value:
 }
 
 /** Nothing to a friend who blocked this player in the chat. The answer to the sender never says so. */
-async function tellFriend(me: number, friendId: number, conversationId: number, notify: () => Promise<void>): Promise<void> {
-  const place = await membership(conversationId, friendId).catch(() => null);
-  if (!place || place.chat_blocked) return;
-  await Promise.all([signalChange(conversationId), mutedNow(place) || openNow(place) ? null : notify()]);
+async function tellFriend(friendId: number, conversationId: number, notify: () => Promise<void>): Promise<void> {
+  const asked = membership(conversationId, friendId).catch(() => null);
+  const signal = signalChange(conversationId, asked.then((place) => Boolean(place) && !place.chat_blocked));
+  const place = await asked;
+  await Promise.all([signal, !place || place.chat_blocked || mutedNow(place) || openNow(place) ? null : notify()]);
 }
 
 /** The columns of SQL 40 are there. */
@@ -612,7 +615,7 @@ async function deleteForAll(me: number, mine: any, conversationId: number, seqVa
       .update({ body: DELETED_BODY, reply_seq: null, sender_reaction: 0, recipient_reaction: 0 })
       .eq('conversation_id', conversationId).eq('seq', seq).eq('sender_id', me)
   );
-  await tellChange(me, conversationId, message);
+  await afterAnswer(tellChange(me, conversationId, message));
   return res.status(200).json({ success: true });
 }
 
@@ -626,7 +629,7 @@ async function react(me: number, mine: any, conversationId: number, input: any, 
   if (!(await areFriends(me, Number(other?.player_id)))) return res.status(403).json({ code: 'CHAT_NOT_ALLOWED', error: CHAT_MSG.notAllowed });
   const column = Number(message.sender_id) === me ? 'sender_reaction' : 'recipient_reaction';
   await must(supabaseAdmin.from('chat_messages').update({ [column]: reaction }).eq('conversation_id', conversationId).eq('seq', seq));
-  await tellChange(me, conversationId, message);
+  await afterAnswer(tellChange(me, conversationId, message));
   return res.status(200).json({ success: true });
 }
 
@@ -717,8 +720,10 @@ async function markRead(me: number, conversationId: number, seqValue: unknown, r
     advance('delivered_seq', conversationId, me, upTo),
   ]);
   // The friend's ticks turn at once, unless one of the two hides "read": then nobody hears of it
-  const other = await otherPlace(conversationId, me);
-  if (other && !other.chat_blocked && (await readReceiptHiders([me, Number(other.player_id)])).size === 0) await signalChange(conversationId);
+  await afterAnswer((async () => {
+    const other = await otherPlace(conversationId, me).catch(() => null);
+    if (other && !other.chat_blocked && (await readReceiptHiders([me, Number(other.player_id)])).size === 0) await signalChange(conversationId);
+  })());
   return res.status(200).json({ success: true });
 }
 

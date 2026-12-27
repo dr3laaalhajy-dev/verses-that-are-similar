@@ -18,6 +18,8 @@ function apiServerPlugin(): Plugin {
   return {
     name: 'api-server-plugin',
     configureServer(server) {
+      // As on Vercel: what a route leaves for after its answer goes on (api/_lib/chatLive.ts)
+      (globalThis as any)[Symbol.for('@vercel/request-context')] ??= { get: () => ({ waitUntil: (work: Promise<unknown>) => void work.catch(() => undefined) }) };
       server.middlewares.use(async (req: any, res: any, next) => {
         if (!req.url?.startsWith('/api/')) {
           return next();

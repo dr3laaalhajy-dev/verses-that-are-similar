@@ -27,6 +27,7 @@ import WhatsNewModal, {
   type WhatsNewHighlight,
   type WhatsNewSlide,
 } from '../WhatsNewModal';
+import { useBackLayer } from '../../lib/backLayers';
 
 const VALID_ICON_IDS = new Set(WHATS_NEW_ICON_OPTIONS.map((o) => o.id));
 
@@ -321,6 +322,8 @@ export default function WhatsNewAdminSection({
 
   // Quick Code-to-Design importer modal
   const [isCodeModalOpen, setIsCodeModalOpen] = useState(false);
+  useBackLayer(isEditorOpen, () => setIsEditorOpen(false));
+  useBackLayer(isCodeModalOpen, () => setIsCodeModalOpen(false));
   const [codeInput, setCodeInput] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
   const [isGuideExpanded, setIsGuideExpanded] = useState(true);

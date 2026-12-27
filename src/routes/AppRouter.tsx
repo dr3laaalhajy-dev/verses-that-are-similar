@@ -115,7 +115,6 @@ export const AppRouter: React.FC = () => {
       <CertificatePreviewPage
         onBack={() => {
           if (typeof window !== 'undefined') {
-            window.history.pushState({}, '', '/');
             window.location.href = '/';
           }
         }}

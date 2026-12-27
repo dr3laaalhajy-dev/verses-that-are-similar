@@ -13,6 +13,7 @@ import {
 
 import PermissionEditor from './PermissionEditor';
 import { BAD_CODE_HOURS, isCodeHours, type AdminPermissions } from '../../../api/_lib/adminPermissions';
+import { useBackLayer } from '../../lib/backLayers';
 
 export type GrantRole = 'ADMIN' | 'CO_FOUNDER';
 
@@ -290,6 +291,7 @@ export function LinkedAdminCard({ admin, busy, now, readOnly = false, onEdit, on
 }
 
 function ModalShell({ children, onClose, label }: { children: React.ReactNode; onClose?: () => void; label: string }) {
+  useBackLayer(true, () => (onClose ? onClose() : false));
   return (
     <div className="fixed inset-0 z-[1000] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label={label}>
       <motion.div

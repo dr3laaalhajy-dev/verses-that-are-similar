@@ -16,6 +16,7 @@ import { GuideButton } from "../components/guide/GuideModal";
 import { useApp } from "../contexts/AppContext";
 import { useKhatmaReading } from "../hooks/useKhatma";
 import { router } from "../services/router";
+import { setAddress } from '../lib/backLayers';
 
 // أسماء الأجزاء الثلاثين باللغة العربية
 const JUZ_NAMES_ARABIC = [
@@ -339,7 +340,7 @@ export const MushafPage: React.FC<MushafPageProps> = ({
     setIsSearchSubmitted(false);
     safeSetSelectedAyah(null);
     try {
-      window.history.replaceState({ page: targetPage, view: 'mushaf' }, '', `/mushaf?page=${targetPage}`);
+      setAddress(`/mushaf?page=${targetPage}`, 'mushaf');
     } catch {}
   };
 
@@ -384,7 +385,7 @@ export const MushafPage: React.FC<MushafPageProps> = ({
       setIsPageModeActive(true);
       setSelectedSurahId(null);
       try {
-        window.history.replaceState({ page: targetPage, view: 'mushaf' }, '', `/mushaf?page=${targetPage}`);
+        setAddress(`/mushaf?page=${targetPage}`, 'mushaf');
       } catch {}
     }
   }, [selectedSurahId, setCurrentPage, setIsPageModeActive, setSelectedSurahId]);
@@ -396,7 +397,7 @@ export const MushafPage: React.FC<MushafPageProps> = ({
       setIsPageModeActive(true);
       setSelectedJuz(null);
       try {
-        window.history.replaceState({ page: targetPage, view: 'mushaf' }, '', `/mushaf?page=${targetPage}`);
+        setAddress(`/mushaf?page=${targetPage}`, 'mushaf');
       } catch {}
     }
   }, [selectedJuz, setCurrentPage, setIsPageModeActive, setSelectedJuz]);
@@ -573,7 +574,7 @@ export const MushafPage: React.FC<MushafPageProps> = ({
                                     setSelectedJuz(null);
                                     safeSetSelectedAyah({ surah: result.surahId, ayah: result.id });
                                     try {
-                                      window.history.replaceState({ page: targetPage, view: 'mushaf' }, '', `/mushaf?page=${targetPage}`);
+                                      setAddress(`/mushaf?page=${targetPage}`, 'mushaf');
                                     } catch {}
                                   }}
                                   className="w-full text-right pt-10 first:pt-0 group focus:outline-none"

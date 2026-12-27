@@ -27,6 +27,7 @@ import {
   CATEGORY_NAME_TO_ID,
   normalizeCategoryId
 } from '../../utils/islamicChallengeHelper';
+import { useBackLayer } from '../../lib/backLayers';
 
 export { CATEGORY_NAME_TO_ID, normalizeCategoryId };
 
@@ -103,6 +104,7 @@ const CategorySettingsModal: React.FC<CategorySettingsModalProps> = ({
   onSave,
   onClose
 }) => {
+  useBackLayer(true, onClose);
   const catMeta = islamicCategoriesList.find(c => c.id === catId);
   const catData = islamicCategoriesData[catId];
   const title = catMeta ? catMeta.title : catId;

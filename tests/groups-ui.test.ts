@@ -191,6 +191,19 @@ describe('the open group', () => {
     mock.timers.tick(GROUP_SIGNAL_GAP_MS); await tick();
     assert.deepEqual([count('group-messages'), t().messages.at(-1)!.body], [n + 1, 'm3']);
   });
+  test('what the others write shows while a message of mine is on its way, and mine is not twice', async () => {
+    const { store, server, s, t } = await opened();
+    const mine = text(3, 1, 'x');
+    let go!: () => void;
+    server.fail['group-send'] = () => new Promise((r) => { go = () => r([200, { groupId: 5, message: mine }] as any); });
+    const work = store.send(5, 'x'); await tick();
+    assert.equal(s().outbox[5][0].state, 'sending');
+    server.messages.push(mine, text(4, 3));
+    store.changed(KEY); mock.timers.tick(GROUP_SIGNAL_GAP_MS); await tick();
+    assert.deepEqual([t().messages.map((m) => m.seq), s().outbox[5].length], [[1, 2, 4], 1]);
+    go(); await work; await tick();
+    assert.deepEqual([t().messages.map((m) => m.seq), s().outbox[5]], [[1, 2, 3, 4], undefined]);
+  });
   test('somebody left: the signal comes on the old channel, and the answer brings the new one and the members of now', async () => {
     const { store, server, s, t, count } = await opened();
     const infos = count('group-info');

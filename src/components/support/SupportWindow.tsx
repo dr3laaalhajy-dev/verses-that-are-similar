@@ -7,6 +7,7 @@ import { supportStore, useSupport } from '../../lib/supportStore';
 import { useAboveKeyboard } from '../chat/ChatWindow';
 import { timeLabel } from '../chat/chatFormat';
 import { SupportComposer, SupportMessages, useClientId } from './SupportThread';
+import { useBackLayer } from '../../lib/backLayers';
 
 export const SUPPORT_PRIVACY = 'هذه المحادثة مع إدارة متين، وقد يطّلع عليها المؤسس';
 /** Nothing opens over a challenge that is being played. */
@@ -16,22 +17,6 @@ const PRIMARY = 'w-full min-h-12 px-4 rounded-[14px] bg-[#064e3b] hover:bg-[#053
 const SECOND = 'w-full min-h-12 px-4 rounded-[14px] bg-white dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 text-sm font-bold text-[#57534e] dark:text-regalGold-200 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40';
 const SOFT = 'text-[13px] leading-relaxed text-[#57534e] dark:text-regalGold-300/80';
 const FIELD = 'w-full px-3.5 py-3 resize-none rounded-[14px] bg-white dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 text-base sm:text-sm leading-relaxed text-right placeholder:text-[#a8a29e] focus:outline-none focus:border-[#065f46]';
-
-/** Back (browser or Android) closes the window and does not leave the page. */
-function useBackCloses(isOpen: boolean, view: string) {
-  const viewRef = useRef(view);
-  viewRef.current = view;
-  useEffect(() => {
-    if (!isOpen || window.history.state?.view !== viewRef.current) return;
-    window.history.pushState({ ...window.history.state, support: true }, '', window.location.href);
-    const onPop = () => supportStore.close();
-    window.addEventListener('popstate', onPop);
-    return () => {
-      window.removeEventListener('popstate', onPop);
-      if (window.history.state?.support) window.history.back();
-    };
-  }, [isOpen]);
-}
 
 export const SupportWindow: React.FC = () => {
   const app = useApp();
@@ -43,7 +28,8 @@ export const SupportWindow: React.FC = () => {
   useEffect(() => { supportStore.setBusy(BUSY_VIEWS.has(app.view)); }, [app.view]);
   useEffect(() => { if (state.opensLater) toast.info('قبل مشرف طلبك. تُفتح المحادثة عند خروجك من التحدي.'); }, [state.opensLater]);
   useAboveKeyboard(box, isOpen);
-  useBackCloses(isOpen, app.view);
+  // Back (browser or Android) closes the window and does not leave the page.
+  useBackLayer(isOpen && Boolean(app.playerId), () => supportStore.close());
 
   if (!isOpen || !app.playerId) return null;
   const { ticket } = state;

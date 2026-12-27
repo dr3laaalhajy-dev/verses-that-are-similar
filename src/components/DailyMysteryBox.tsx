@@ -8,6 +8,7 @@ import { Lottie } from 'lottie-react';
 import dollarCoinsChestAnimation from '../assets/lottie/dollar-coins-chest.json';
 import { useApp } from '../contexts/AppContext';
 import { calculateDecayingPoints } from '../utils/dailyChestChallenge';
+import { useBackLayer } from '../lib/backLayers';
 
 // Helper: Convert to Arabic-Indic digits
 const toArabicIndic = (num: number | string): string => {
@@ -181,6 +182,7 @@ export const DailyMysteryBox: React.FC<DailyMysteryBoxProps> = ({ className = ''
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isModalOpen, handleCloseModal]);
+  useBackLayer(isModalOpen, handleCloseModal);
 
   const prevModalOpenRef = useRef(isModalOpen);
   useEffect(() => {

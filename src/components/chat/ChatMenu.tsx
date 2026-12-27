@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackLayer } from '../../lib/backLayers';
 
 export interface MenuPoint { x: number; y: number }
 export interface MenuItem { label: string; icon: React.ReactNode; onSelect: () => void; danger?: boolean }
@@ -40,6 +41,7 @@ export function useLongPress(open: (at: MenuPoint) => void) {
 
 /** A small menu where the finger or the mouse is, kept inside the screen. */
 export const ChatMenu: React.FC<{ at: MenuPoint; items: MenuItem[]; onClose: () => void; children?: React.ReactNode }> = ({ at, items, onClose, children }) => {
+  useBackLayer(true, onClose);
   const box = useRef<HTMLDivElement>(null);
   const armed = useRef(false);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);

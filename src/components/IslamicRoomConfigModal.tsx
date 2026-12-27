@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, BookOpen } from 'lucide-react';
 import { IslamicInfoSettingsForm, IslamicInfoSettings } from './challenge/IslamicInfoSettingsForm';
+import { useBackLayer } from '../lib/backLayers';
 
 interface IslamicRoomConfigModalProps {
   isOpen: boolean;
@@ -29,6 +30,7 @@ const IslamicRoomConfigModal: React.FC<IslamicRoomConfigModalProps> = ({
   topicQuestionCounts = {},
   onUpdateTopicCount,
 }) => {
+  useBackLayer(isOpen, onClose);
   // Body scroll lock when modal is open
   useEffect(() => {
     if (isOpen) {

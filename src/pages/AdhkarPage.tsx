@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { adhkarData, resolveAdhkarCategoryId } from '../services/AdhkarRepository';
 import { normalizeArabicWords } from '../utils/normalizeArabic';
+import { setAddress } from '../lib/backLayers';
 
 export interface AdhkarPageProps {
   adhkarSearchQuery: string;
@@ -318,9 +319,7 @@ export const AdhkarPage: React.FC<AdhkarPageProps> = ({
 
   const navigateBackToList = () => {
     setSelectedAdhkarCategoryId(null);
-    if (typeof window !== 'undefined' && window.history) {
-      window.history.pushState({ view: 'adhkar' }, '', '/adhkar');
-    }
+    setAddress('/adhkar', 'adhkar');
   };
 
   return (
@@ -494,9 +493,7 @@ export const AdhkarPage: React.FC<AdhkarPageProps> = ({
                     onClick={() => {
                       setSelectedAdhkarCategoryId(cat.id);
                       setAdhkarSearchQuery('');
-                      if (typeof window !== 'undefined' && window.history) {
-                        window.history.pushState({ view: 'adhkar', category: cat.id }, '', `/adhkar/${cat.id}`);
-                      }
+                      setAddress(`/adhkar/${cat.id}`, 'adhkar');
                     }}
                     className="w-full px-3.5 py-3 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-white dark:bg-obsidian-900 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 hover:border-[#065f46]/40 dark:hover:border-holyEmerald-400/40 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer group active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
                   >

@@ -19,6 +19,7 @@ import { useApp } from '../contexts/AppContext';
 import { router } from '../services/router';
 import { supabase } from '../services/supabase';
 import { joinRoomChannel, sendRoomBroadcast } from '../lib/roomChannel';
+import { useBackLayer } from '../lib/backLayers';
 
 export interface ChallengeGamePageProps {
   currentChallenge: any;
@@ -143,6 +144,8 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
   });
   const [isEndingRoom, setIsEndingRoom] = useState(false);
   const [isStoreModalOpen, setIsStoreModalOpen] = useState(false);
+  // In a room only: the solo store is a SoloSheet, which has its own.
+  useBackLayer(isStoreModalOpen && Boolean(room), () => setIsStoreModalOpen(false));
   const isMultiplayer = Boolean(room?.id || (room as any)?.room_code || room?.host_id || (room as any)?.participants?.length);
 
   // No automatic withdrawal when the player leaves the screen or loses the connection (owner's

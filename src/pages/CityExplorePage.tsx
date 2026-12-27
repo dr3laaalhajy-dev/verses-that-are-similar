@@ -7,6 +7,7 @@ import { useApp } from '../contexts/AppContext';
 import { cityScene, type CitySceneId } from '../lib/cityScenes';
 import { BAND, FREE_AREA, darkEdges, fillScreen, fromHomeScreen, passEdges } from '../lib/screenEdges';
 import { askLandscape, boxStyle, keepFullScreen, leaveLandscape, turnQueries, useAskToTurn, useSideways } from '../lib/sideways';
+import { useBackLayer } from '../lib/backLayers';
 
 export interface CityExplorePageProps {
   onBack: () => void;
@@ -104,7 +105,9 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
     } catch {}
 
     try {
-      frame.src = 'about:blank';
+      // replace(): a new src would add a step to the history of the page
+      if (frame.contentWindow) frame.contentWindow.location.replace('about:blank');
+      else frame.src = 'about:blank';
     } catch {}
   }, []);
 
@@ -137,6 +140,14 @@ export const CityExplorePage: React.FC<CityExplorePageProps> = ({ onBack }) => {
       stopCityRuntime();
     };
   }, [stopCityRuntime]);
+
+  // Back: out of the scene to the choice of scenes, then to the challenges.
+  useBackLayer(sceneId !== null, () => {
+    sheikhVoice.stop();
+    setActiveChallenge(null);
+    stopCityRuntime();
+    setSceneId(null);
+  });
 
   const handleCloseChallenge = useCallback((result: HalaqahChallengeResult) => {
     setActiveChallenge(null);

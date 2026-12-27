@@ -5,6 +5,7 @@
 import type { VercelResponse } from '@vercel/node';
 import { CHAT_REACTIONS, forwardTo, readTargets, type Answer, type GroupTarget } from './chat.js';
 import { CARD_NOT_FORWARDED, POLL_NOT_FORWARDED, readContent, type ChatContent } from './chatContent.js';
+import { afterAnswer } from './chatLive.js';
 import { isNotThereYet, readGroupSwitches } from './chatSwitches.js';
 import { positive } from './support.js';
 import { GROUP_LIMITS } from './groupLimits.js';
@@ -18,7 +19,7 @@ async function change(res: VercelResponse, groupValue: unknown, seqValue: unknow
   if (!groupId || !seq) return res.status(400).json({ error: GROUP_MSG.badRequest });
   const result = await call(groupId, seq);
   if (result?.status !== 'ok') return refuse(res, result);
-  if (result.changed) await signalGroup(groupId);
+  if (result.changed) await afterAnswer(signalGroup(groupId));
   return res.status(200).json({ success: true });
 }
 const bad = (res: VercelResponse) => res.status(400).json({ error: GROUP_MSG.badRequest });

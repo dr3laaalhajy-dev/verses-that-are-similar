@@ -203,6 +203,15 @@ export function mergeNewestPage<T extends { seq: number }>(
   return { messages: [...older, ...page], hasMore: older.length > 0 ? hadMore : pageHasMore };
 }
 
+/**
+ * While a message of mine is on its way, the page may already hold it, and it would be shown twice: my messages
+ * after the last one known here wait. What the other wrote is shown at once.
+ */
+export function withoutOnTheWay<T extends { seq: number; mine?: boolean }>(loaded: T[], page: T[]): T[] {
+  const lastMine = loaded.reduce((last, m) => (m.mine ? Math.max(last, m.seq) : last), 0);
+  return page.filter((m) => !m.mine || m.seq <= lastMine);
+}
+
 /** Pinned first, then the newest. */
 export const inOrder = (list: ChatConversation[]): ChatConversation[] => [...list].sort((a, b) =>
   Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || Date.parse(b.lastMessage.createdAt) - Date.parse(a.lastMessage.createdAt));
@@ -445,16 +454,20 @@ export function createChatStore(deps: ChatDeps = browser) {
         return ask('chat-messages', { conversationId: String(conversationId), ...(inFront ? { open: '1' } : {}) }, 'GET');
       });
       const thread = state.threads[friendId];
-      // While a message is on its way the page may already hold it: it would be shown twice
-      if (!answer || !thread || pumping.has(friendId)) return;
+      if (!answer || !thread) return;
+      const sending = pumping.has(friendId);
+      // The first page is not cut: it comes when the message was sent
+      if (sending && (thread.status !== 'ready' || !answer.ok)) return;
       if (!answer.ok) {
         if (answer.status === 404) setThread(friendId, { conversationId: null, status: 'ready', messages: [], hasMore: false });
         else if (thread.status !== 'ready') setThread(friendId, { status: 'error', error: answer.error });
         return;
       }
       const page = answer.body;
+      const messages: ChatMessage[] = sending ? withoutOnTheWay(thread.messages, page.messages) : page.messages;
+      if (sending && !messages.length) return;
       setThread(friendId, {
-        ...mergeNewestPage(thread.messages, thread.hasMore, page.messages, page.hasMore),
+        ...mergeNewestPage(thread.messages, thread.hasMore, messages, page.hasMore),
         status: 'ready', error: undefined, myReadSeq: page.myReadSeq,
         otherDeliveredSeq: page.otherDeliveredSeq, otherReadSeq: page.otherReadSeq, canSend: page.canSend !== false,
         channel: page.channel || null,

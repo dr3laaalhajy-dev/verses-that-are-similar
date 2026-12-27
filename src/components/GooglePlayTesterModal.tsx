@@ -18,6 +18,7 @@ import {
   ChevronLeft,
   Info,
 } from 'lucide-react';
+import { useBackLayer } from '../lib/backLayers';
 
 // Official-style multi-color Google Play triangle SVG icon
 export const GooglePlayLogo: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
@@ -160,6 +161,7 @@ export const GooglePlayTesterModal: React.FC<GooglePlayTesterModalProps> = ({
   shareCopied,
   isCheckingSavedStatus = false
 }) => {
+  useBackLayer(isOpen, onClose);
   const titleId = useId();
   const emailInputId = useId();
   const isApproved = testerStatus === 'approved';

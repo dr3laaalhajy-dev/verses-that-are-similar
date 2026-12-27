@@ -4,6 +4,7 @@ import React, { useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { ChallengeCertificate } from './ChallengeCertificate';
+import { useBackLayer } from '../lib/backLayers';
 
 interface CertificateGeneratorProps {
   onClose: () => void;
@@ -30,6 +31,7 @@ export const CertificateGenerator: React.FC<CertificateGeneratorProps> = ({
   category,
   claimedName
 }) => {
+  useBackLayer(true, onClose);
   // حظر التعديل: استخراج اسم اللاعب المسجل في قاعدة البيانات / الحساب المعتمد حصراً
   const verifiedPlayerName = useMemo(() => {
     return (

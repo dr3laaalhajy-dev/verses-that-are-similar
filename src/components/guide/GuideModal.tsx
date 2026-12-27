@@ -19,6 +19,7 @@ import {
   APP_GUIDE_SUBTITLE, APP_GUIDE_TITLE, GUIDE_TOPICS, findGuideTopic,
   type GuideIcon, type GuideTopic,
 } from '../../content/guide';
+import { useBackLayer } from '../../lib/backLayers';
 
 export const GUIDE_ICONS: Record<GuideIcon, LucideIcon> = {
   book: BookOpen,
@@ -148,11 +149,14 @@ const TopicSections: React.FC<{ topic: GuideTopic }> = ({ topic }) => {
 };
 
 export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, topicId, topic: ownTopic, topicIds }) => {
+  useBackLayer(isOpen, onClose);
   const fixedTopic = ownTopic ?? findGuideTopic(topicId);
   const listedTopics = topicIds ? GUIDE_TOPICS.filter((t) => topicIds.includes(t.id)) : GUIDE_TOPICS;
   // Full guide: the topic chosen from the list (null = the list).
   const [pickedId, setPickedId] = useState<string | null>(null);
   const topic = fixedTopic ?? findGuideTopic(pickedId);
+  // From a topic to the list, then out of the guide.
+  useBackLayer(isOpen && !fixedTopic && pickedId !== null, () => setPickedId(null));
 
   useEffect(() => { if (!isOpen) setPickedId(null); }, [isOpen]);
 

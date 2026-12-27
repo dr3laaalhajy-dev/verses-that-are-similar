@@ -3,6 +3,8 @@
  * Provides client-side routing, history updates, and deep-link event dispatching
  */
 
+import { setAddress } from '../lib/backLayers';
+
 export const router = {
   /**
    * Navigate to a route and dispatch navigation events
@@ -18,11 +20,11 @@ export const router = {
       return;
     }
 
-    // Update browser URL & state
+    // The address only: the steps of the back button come from the layers (lib/backLayers.ts)
     try {
-      window.history.pushState({ route: cleanRoute }, '', cleanRoute);
+      setAddress(cleanRoute);
     } catch (e) {
-      console.warn('[Router] Failed to pushState:', e);
+      console.warn('[Router] Failed to set the address:', e);
     }
 
     // Dispatch custom and postMessage navigation events
@@ -44,7 +46,7 @@ export const router = {
   },
 
   /**
-   * Replace current route without pushing a new history entry
+   * The same without marking the message as internal (App.tsx follows it once more)
    */
   replace: (route: string) => {
     if (!route || typeof window === 'undefined') return;
@@ -57,7 +59,7 @@ export const router = {
     }
 
     try {
-      window.history.replaceState({ route: cleanRoute }, '', cleanRoute);
+      setAddress(cleanRoute);
     } catch (e) {}
 
     try {

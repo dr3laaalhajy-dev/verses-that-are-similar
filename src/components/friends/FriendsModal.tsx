@@ -14,6 +14,7 @@ import { countLabel } from '../chat/chatFormat';
 import { SearchResultAction } from './SearchResultAction';
 import { respondToRequest } from './useFriends';
 import { usePlayerSearch, viewerKey } from './usePlayerSearch';
+import { useBackLayer } from '../../lib/backLayers';
 
 export interface FriendsModalProps {
   isOpen: boolean;
@@ -37,6 +38,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   onInviteFriendToRoom,
   isInRoomLobby = false
 }) => {
+  useBackLayer(isOpen, onClose);
   const app = useApp();
   const chat = useChat();
   const unreadMessages = unreadTotal(chat);

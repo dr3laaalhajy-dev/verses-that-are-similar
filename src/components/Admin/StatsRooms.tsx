@@ -8,6 +8,7 @@ import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Crown, Flag, ListCh
 import { QUESTION_REPORT_REASON_LABELS, quranDisplay, staticPlace } from '../../lib/questionReports';
 import { REPORT_REASON_LABELS, REPORT_STATUS_LABELS } from './ReportsPanel';
 import { CARD, GOLD, GREEN, INK, MUTED, Note, RED, BLUE, Section, number } from './StatsCharts';
+import { useBackLayer } from '../../lib/backLayers';
 
 type RoomState = 'finished' | 'playing' | 'unfinished' | 'waiting' | 'cancelled';
 export interface StatsRoom {
@@ -291,6 +292,7 @@ export default function StatsRooms({ token, onOpenChange, onGo }: { token: strin
   const [all, setAll] = useState(false);
   const [list, setList] = useState<{ total: number; page: number; pages: number; rooms: StatsRoom[] } | null>(null);
   const [open, setOpen] = useState<StatsRoomDetails | null>(null);
+  useBackLayer(open !== null, () => setOpen(null));
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);

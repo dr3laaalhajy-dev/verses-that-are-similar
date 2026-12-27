@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Settings, X, LogOut, Trash2, Clock } from 'lucide-react';
 import { LiveReactionsOverlay } from '../LiveReactionsOverlay';
 import { PlayerAvatar } from '../common/PlayerAvatar';
+import { useBackLayer } from '../../lib/backLayers';
 
 /**
  * Pieces of the full-screen group game (ChallengeGamePage's room view), shared with "من أنا؟"
@@ -25,6 +26,7 @@ export function RoomSettingsMenu({
   defaultOpen?: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
+  useBackLayer(isOpen, () => setIsOpen(false));
   return (
   <div className="relative">
     <button

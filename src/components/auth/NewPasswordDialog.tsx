@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { KeyRound, Loader2 } from 'lucide-react';
+import { useBackLayer } from '../../lib/backLayers';
 
 export const NEW_PASSWORD_MIN_LENGTH = 6;
 
@@ -27,6 +28,7 @@ export function NewPasswordDialog({
   onSubmit: (newPassword: string) => void;
   onCancel: () => void;
 }) {
+  useBackLayer(true, onCancel);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);

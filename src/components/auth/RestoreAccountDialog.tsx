@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { deletionTimeLeft } from '../../lib/deletionTimeLeft';
+import { useBackLayer } from '../../lib/backLayers';
 
 interface RestoreAccountDialogProps {
   /** The server's words, shown when the date is missing. */
@@ -16,6 +17,7 @@ const ROUND = 2 * Math.PI * RADIUS;
 
 /** Login to an account scheduled for deletion: the time left, and restore it or let the deletion go on. */
 export const RestoreAccountDialog: React.FC<RestoreAccountDialogProps> = ({ message, scheduledDeleteAt, isSending, onRestore, onCancel }) => {
+  useBackLayer(true, onCancel);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60_000);

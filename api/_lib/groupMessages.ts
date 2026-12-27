@@ -8,6 +8,7 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 import { CHAT_BODY_MAX, CHAT_MSG, CHAT_PAGE_SIZE, CHAT_RETENTION_DAYS, OPEN_MS, cleanChatBody, type Answer, type GroupTarget } from './chat.js';
 import { ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, type ChatContent } from './chatContent.js';
 import { UNREADABLE_TEXT, openChat, sealChat } from './chatCrypto.js';
+import { afterAnswer } from './chatLive.js';
 import { isNotThereYet } from './chatSwitches.js';
 import { chatWordKind } from './chatWords.js';
 import { cleanUuid, must, positive } from './support.js';
@@ -138,7 +139,9 @@ export async function deliverToGroup(me: number, { groupId, clientId }: GroupTar
   if (result?.status !== 'sent' && result?.status !== 'duplicate') return refusal(result, { rate_limited: GROUP_MSG.sendRate });
   // With its quote. It is saved already: a failure here is only a quote that comes with the next page
   const quoted = answered ? oneMessage(me, groupId, Number(result.seq)).catch(() => null) : null;
-  if (result.status === 'sent') await Promise.all([signalGroup(groupId), notify ? notify() : notifyGroupMessage(groupId, me, Number((await quoted)?.quote_sender) || null)]);
+  // The signal does not wait for the quote, and the sender waits for neither
+  const tellMembers = async () => (notify ? notify() : notifyGroupMessage(groupId, me, Number((await quoted)?.quote_sender) || null));
+  if (result.status === 'sent') await afterAnswer(Promise.all([signalGroup(groupId), tellMembers()]));
   const row = await quoted;
   // A warning only, like the private chat. Recorded once, without the text
   const warning = chatWordKind(content.text);

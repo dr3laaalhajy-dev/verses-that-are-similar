@@ -66,17 +66,14 @@ describe('the welcome step', () => {
 });
 
 describe('back button', () => {
-  test('opening the form adds one history entry with the same address and view', () => {
-    assert.match(
-      GATE,
-      /window\.history\.pushState\(\{ \.\.\.\(window\.history\.state \|\| \{\}\), welcomeStep: 'form' \}, '', window\.location\.href\)/,
-    );
+  test('the open form is one layer over the welcome step: back returns to it (tests/back-button.test.ts)', () => {
+    assert.match(GATE, /useBackLayer\(isAuthModalOpen && step === 'form', \(\) => setStep\('welcome'\)\);/);
+    assert.doesNotMatch(GATE, /window\.history/);
   });
 
-  test('back returns to the welcome step; the form back button uses history when it can', () => {
-    assert.match(GATE, /const toForm = e\.state\?\.welcomeStep === 'form';[\s\S]*?setStep\(toForm \? 'form' : 'welcome'\);/);
-    assert.match(GATE, /window\.addEventListener\('popstate', onPop\);/);
-    assert.match(GATE, /if \(formEntryRef\.current\) \{\s*window\.history\.back\(\);/);
+  test('the form back button returns to the welcome step', () => {
+    assert.match(GATE, /const backToWelcome = \(\) => setStep\('welcome'\);/);
+    assert.match(GATE, /onClick=\{backToWelcome\}/);
     assert.match(GATE, /aria-label="رجوع إلى شاشة الترحيب"/);
   });
 });
