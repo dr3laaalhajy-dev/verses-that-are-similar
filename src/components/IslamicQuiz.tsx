@@ -11,6 +11,9 @@ import { recordMilestoneAnswer } from '../services/milestoneProgressService';
 import { supabase } from '../services/supabase';
 import { isOnline, enqueueSyncItem, syncOfflineData } from '../services/offlineSyncManager';
 
+/** 60% of the questions (12 of 20); some topics have fewer than 20. */
+const passMark = (total: number) => Math.ceil((total * 3) / 5);
+
 const getStorageKey = (category: string | null) => `quran_quiz_progress_${category || 'general'}`;
 
 const IslamicQuiz: React.FC<{
@@ -307,10 +310,13 @@ const IslamicQuiz: React.FC<{
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
+          // A topic removed from the app no longer counts (else: "7 of 6 topics").
+          const stillThere = (list: unknown): number[] =>
+            (Array.isArray(list) ? list.filter((n) => Number(n) <= totalGroups) : []);
           setCompletedTopics({
-            1: Array.isArray(parsed[1]) ? parsed[1] : [],
-            2: Array.isArray(parsed[2]) ? parsed[2] : [],
-            3: Array.isArray(parsed[3]) ? parsed[3] : [],
+            1: stillThere(parsed[1]),
+            2: stillThere(parsed[2]),
+            3: stillThere(parsed[3]),
           });
         } catch {
           setCompletedTopics({ 1: [], 2: [], 3: [] });
@@ -618,11 +624,11 @@ const IslamicQuiz: React.FC<{
         setIsAnimating(false);
       } else {
         const finalScore = isCorrect ? score + 1 : score;
-        const isPassed = finalScore >= 12;
+        const isPassed = finalScore >= passMark(questions.length);
         const correctAnswers = finalScore;
         const wrongAnswers = Math.max(0, 20 - finalScore);
 
-        // شرط 2: إذا كان عدد الإجابات الصحيحة أقل من 12: لا تقم بإرسال أي طلب (No API Call) لحفظ النتيجة في Supabase.
+        // شرط 2: إذا كان عدد الإجابات الصحيحة أقل من الحد (passMark): لا تقم بإرسال أي طلب (No API Call) لحفظ النتيجة في Supabase.
         // فقط اعرض للمستخدم أنه رسب وعليه إعادة المحاولة.
         if (!isPassed) {
           setGameStatus('result');
@@ -630,7 +636,7 @@ const IslamicQuiz: React.FC<{
           return;
         }
 
-        // شرط 2: إذا كان عدد الإجابات الصحيحة 12 فما فوق: قم بإرسال طلب الحفظ (Upsert) إلى Supabase،
+        // شرط 2: إذا بلغ عدد الإجابات الصحيحة الحد (passMark): قم بإرسال طلب الحفظ (Upsert) إلى Supabase،
         // وتخزين الـ correct_answers والـ wrong_answers الخاصة بهذه المجموعة تحديداً
         await saveGroupProgressToDB(
           selectedCategory,
@@ -949,6 +955,7 @@ const IslamicQuiz: React.FC<{
             <HubGroup>
               {customCatData.topics.map((topic, idx) => {
                 const num = idx + 1;
+                const count = topic.levels[selectedLevelNum].length;
                 const isPassed = currentCompletedList.includes(num);
 
                 if (isPassed) {
@@ -961,7 +968,7 @@ const IslamicQuiz: React.FC<{
                       bg="#d1fae5"
                       color="#065f46"
                       title={topic.name}
-                      sub="20 سؤالاً • تم الاجتياز"
+                      sub={`${count} سؤالاً • تم الاجتياز`}
                       trailing={
                         <span className="flex items-center gap-1.5 shrink-0">
                           <HubRowAction onClick={() => handleReviewGroup(num)} title="استعراض الأسئلة والإجابات">
@@ -985,7 +992,7 @@ const IslamicQuiz: React.FC<{
                     bg="#f5f5f4"
                     color="#44403c"
                     title={topic.name}
-                    sub="20 سؤالاً • اضغط للبدء"
+                    sub={`${count} سؤالاً • اضغط للبدء`}
                     onClick={() => handleStartGroup(num)}
                   />
                 );
@@ -1113,11 +1120,11 @@ const IslamicQuiz: React.FC<{
   // 4. Result Screen
   if (gameStatus === 'result') {
     const percentage = (score / questions.length) * 100;
-    const isPassed = score >= 12;
+    const isPassed = score >= passMark(questions.length);
 
-    let message = score >= 12
+    let message = isPassed
       ? "أحسنت! لقد اجتزت هذا الموضوع بنجاح وتم تسجيله في إنجازاتك"
-      : "للأسف، لم تصل للحد الأدنى (12 من 20). أعد المحاولة لتثبيت المعلومات واجتياز الموضوع";
+      : `للأسف، لم تصل للحد الأدنى (${passMark(questions.length)} من ${questions.length}). أعد المحاولة لتثبيت المعلومات واجتياز الموضوع`;
     if (percentage === 100) message = "ما شاء الله! إجابة مثالية وتم اجتياز الموضوع بنجاح تام";
 
     return (
