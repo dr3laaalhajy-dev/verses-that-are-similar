@@ -6,20 +6,24 @@
  * the accounts. Between players 1 and 5 it changes only the block and images_off, for seconds, and puts them back.
  * Everything it made is deleted at the end, also after a failure. It never runs the rest of cleanup-deleted.
  *
- *   node --env-file=<.env.test.local> --import tsx scripts/chat-images-trial.ts
+ *   node --env-file=.env.test.local --env-file=.env.images.test.local --import tsx scripts/chat-images-trial.ts
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 // @ts-ignore no types: a plain script
-import { ALLOWED_VARS, B2_VARS, CHAT_KEY_VAR, checkTestEnv } from './dev-test/check-env.mjs';
+import { ALLOWED_VARS, CHAT_KEY_VAR, checkTestEnv } from './dev-test/check-env.mjs';
+// @ts-ignore
+import { IMAGES_VARS, checkImagesEnv } from './dev-test/check-images-env.mjs';
 
 const TEST_PROJECT = 'ywupipojfhjetkqwbfll';
 const stop = (why: string): never => { console.error(`توقفت التجربة: ${why}`); process.exit(1); };
-const env = Object.fromEntries([...ALLOWED_VARS, CHAT_KEY_VAR, ...B2_VARS].map((name: string) => [name, process.env[name] ?? '']));
-const checked = checkTestEnv(env);
+const only = (names: string[]) => Object.fromEntries(names.map((name) => [name, process.env[name] ?? '']));
+const checked = checkTestEnv(only([...ALLOWED_VARS, CHAT_KEY_VAR]));
 if (!checked.ok) stop(checked.errors.join(' '));
 if (checked.ref !== TEST_PROJECT) stop('هذا ليس مشروع matin-test');
-if (![...B2_VARS, CHAT_KEY_VAR].every((name: string) => env[name])) stop('متغيرات B2 أو CHAT_ENCRYPTION_KEY ناقصة');
+const bucket = checkImagesEnv(only(IMAGES_VARS));
+if (!bucket.ok) stop(bucket.errors.join(' '));
+if (!process.env[CHAT_KEY_VAR]) stop('CHAT_ENCRYPTION_KEY ناقص');
 
 const { supabaseAdmin: db } = await import('../api/_lib/supabaseAdmin.js');
 const { B2Error, EVIDENCE_PREFIX, LIVE_PREFIX, copyFile, deleteFile, getPart, putFile } = await import('../api/_lib/b2Storage.js');

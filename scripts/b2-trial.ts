@@ -2,16 +2,20 @@
  * Stage 1 of the images of the chat, on the TRIAL bucket only: put, read a part, copy, delete, with a made-up picture.
  * It refuses a bucket whose name does not say "test", prints no key, and leaves nothing behind when it succeeds.
  *
- *   node --env-file=.env.test.local --import tsx scripts/b2-trial.ts
+ *   node --env-file=.env.test.local --env-file=.env.images.test.local --import tsx scripts/b2-trial.ts
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { B2Error, EVIDENCE_PREFIX, LIVE_PREFIX, b2Ready, copyFile, deleteFile, getPart, putFile } from '../api/_lib/b2Storage.js';
 import { openImagePart, partRange, sealImage } from '../api/_lib/chatImageCrypto.js';
 import { chatKeyReady } from '../api/_lib/chatCrypto.js';
 
+// @ts-ignore no types: a plain script
+import { IMAGES_VARS, checkImagesEnv } from './dev-test/check-images-env.mjs';
+
 const stop = (why: string): never => { console.error(`توقفت التجربة: ${why}`); process.exit(1); };
-if (!b2Ready()) stop('متغيرات B2 الأربعة ناقصة أو غير صحيحة في .env.test.local');
-if (!/(^|-)test(-|$)/i.test(process.env.B2_BUCKET!.trim())) stop('اسم الحاوية يجب أن يحوي كلمة test: هذه التجربة ليست للحاوية الحقيقية');
+const bucket = checkImagesEnv(Object.fromEntries(IMAGES_VARS.map((name: string) => [name, process.env[name] ?? ''])));
+if (!bucket.ok) stop(bucket.errors.join(' '));
+if (!b2Ready()) stop('متغيرات B2 غير صحيحة في .env.images.test.local');
 if (!chatKeyReady()) stop('CHAT_ENCRYPTION_KEY ناقص أو غير صحيح في .env.test.local');
 
 const HINT: Record<string, string> = {

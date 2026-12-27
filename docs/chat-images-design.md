@@ -357,7 +357,7 @@
 **المرحلة 1 مبنية** في `api/_lib/b2Storage.ts` و`chatImageCrypto.ts` و`chatImageFile.ts`، وليس فيها SQL، ولا يستعملها أي مسار بعد. بقي منها تشغيل تجربتها على حاوية التجربة:
 
 ```bash
-node --env-file=.env.test.local --import tsx scripts/b2-trial.ts
+node --env-file=.env.test.local --env-file=.env.images.test.local --import tsx scripts/b2-trial.ts
 ```
 
 لا تعمل التجربة إلا على حاوية في اسمها كلمة `test`، ولا تلمس قاعدة البيانات.
@@ -367,7 +367,7 @@ node --env-file=.env.test.local --import tsx scripts/b2-trial.ts
 **المرحلة 3 مبنية** في `api/_lib/chatImageCleanup.ts`، وتعمل ضمن `cleanup-deleted`. قبل تشغيل SQL ‏52 تمر بصمت. تجربتها الحقيقية على matin-test وحاوية التجربة، بحسابات الاختبار، وتنظف ما صنعته:
 
 ```bash
-node --env-file=.env.test.local --import tsx scripts/chat-images-trial.ts
+node --env-file=.env.test.local --env-file=.env.images.test.local --import tsx scripts/chat-images-trial.ts
 ```
 
 لم يُجرَّب فيها حذف حساب كامل، لأنه يمحو حساب اختبار. جُرّب على قاعدة مؤقتة في الذاكرة: تبقى صفوف الصور وتُعطى للحذف.
@@ -392,7 +392,7 @@ node --env-file=.env.test.local --import tsx scripts/chat-images-trial.ts
 2. **مفتاح لكل حاوية:** ‏Application Keys ‏← Add a New Application Key، واختر الحاوية وحدها، وصلاحية القراءة والكتابة. المفتاح الرئيسي (Master) لا يعمل مع S3. احفظه فور ظهوره، فهو يُعرض مرة واحدة.
 3. **تأكد من الحاوية:** خاصة، وObject Lock غير مفعّل، وعدّل قاعدة Lifecycle كما في القسم 4.
 4. **صفحة Caps & Alerts:** اقرأ السقوف الفعلية، وفعّل التنبيه على بريدك.
-5. **أضف المتغيرات:** في `.env.test.local` لحاوية التجربة. وفي Vercel لبيئة Production وحدها للحاوية الحقيقية، قبل النشر.
+5. **أضف المتغيرات:** لحاوية التجربة في ملف منفصل، `.env.images.test.local`، في جذر المشروع بجانب `.env.test.local`. لا تضعها في `.env.test.local` نفسه: تشترك فيه فروع أخرى، وفحصها يرفض أي اسم لا تعرفه. وفي Vercel لبيئة Production وحدها للحاوية الحقيقية، قبل النشر.
 6. **شغّل SQL** بنفسك، على matin-test أولاً.
 
 | المتغير | ما هو |
@@ -402,7 +402,7 @@ node --env-file=.env.test.local --import tsx scripts/chat-images-trial.ts
 | `B2_KEY_ID` | رقم المفتاح (keyID) |
 | `B2_APPLICATION_KEY` | المفتاح السري |
 
-`CHAT_ENCRYPTION_KEY` موجود ولا يتغير. ولا يبدأ أي اسم بـ`VITE_`، لأن ما يبدأ به يظهر في كود التطبيق للجميع. وفحص `npm run dev:test` يرفض التشغيل المحلي إن لم تكن حاوية التجربة. وإن غابت المتغيرات تبقى الصور مخفية ويعمل الشات كالمعتاد.
+`CHAT_ENCRYPTION_KEY` موجود ولا يتغير. ولا يبدأ أي اسم بـ`VITE_`، لأن ما يبدأ به يظهر في كود التطبيق للجميع. يقرأ `npm run dev:test` الملف المنفصل إن وُجد، ويرفض التشغيل إن نقص منه متغير، أو كان فيه غير الأربعة، أو لم تكن كلمة `test` في اسم الحاوية. وإن لم يوجد الملف يعمل التطبيق بلا صور. وإن غابت المتغيرات تبقى الصور مخفية ويعمل الشات كالمعتاد.
 
 ## 9. القرارات المعتمدة
 

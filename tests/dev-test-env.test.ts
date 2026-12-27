@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkTestEnv, PROD_PROJECT_REF, ALLOWED_VARS } from '../scripts/dev-test/check-env.mjs';
+import { IMAGES_ENV_FILE, IMAGES_VARS, checkImagesEnv } from '../scripts/dev-test/check-images-env.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const TEST_REF = 'testprojectrefabcdef'; // made-up, 20 characters
@@ -53,15 +54,6 @@ describe('accepts a test project', () => {
       assert.match(errors, /CHAT_ENCRYPTION_KEY/);
       assert.ok(!errors.includes(value));
     }
-  });
-  test('the trial bucket of the images: none is silent, a part of it is a warning, and a bucket not named test is refused', () => {
-    const b2 = { B2_S3_ENDPOINT: 's3.eu-central-003.backblazeb2.com', B2_BUCKET: 'made-up-test-1', B2_KEY_ID: 'made-up-key-id-0001', B2_APPLICATION_KEY: 'made-up-secret-0001' };
-    assert.deepEqual([checkTestEnv(good(b2)).ok, checkTestEnv(good(b2)).warnings], [true, []]);
-    assert.match(checkTestEnv(good({ ...b2, B2_KEY_ID: '' })).warnings.join(), /B2_KEY_ID/);
-    for (const name of ['made-up-images', 'latest-images']) assert.match(errorsOf(good({ ...b2, B2_BUCKET: name })), /B2_BUCKET/, name);
-    const same = errorsOf(good(b2), { productionValues: [b2.B2_APPLICATION_KEY] });
-    assert.match(same, /B2_APPLICATION_KEY/);
-    assert.ok(!same.includes(b2.B2_APPLICATION_KEY));
   });
   test('JWT_SECRET empty is only a warning', () => {
     const r = checkTestEnv(good({ JWT_SECRET: '' }));
@@ -127,6 +119,27 @@ describe('refuses anything that is not matin-test', () => {
   });
 });
 
+describe('the trial bucket of the images, in its own file', () => {
+  const b2 = { B2_S3_ENDPOINT: 's3.eu-central-003.backblazeb2.com', B2_BUCKET: 'made-up-test-1', B2_KEY_ID: 'made-up-key-id-0001', B2_APPLICATION_KEY: 'made-up-secret-0001' };
+  const refused = (over: Record<string, string>, opts?: any) => checkImagesEnv({ ...b2, ...over }, opts).errors.join();
+  test('the four variables and a bucket named test are ok', () => assert.deepEqual(checkImagesEnv(b2), { ok: true, errors: [] }));
+  test('a bucket not named test is refused, also when test is only a part of a word', () => {
+    for (const name of ['made-up-images', 'latest-images', 'testimages', 'made-up-production']) assert.match(refused({ B2_BUCKET: name }), /B2_BUCKET ليس حاوية تجربة/, name);
+  });
+  test('a missing variable, another variable, and a value of production are refused, and no value is shown', () => {
+    for (const name of IMAGES_VARS) assert.match(refused({ [name]: ' ' }), new RegExp(`${name} فارغ`));
+    assert.match(refused({ SUPABASE_URL: 'x' }), /SUPABASE_URL/);
+    for (const name of ['B2_BUCKET', 'B2_KEY_ID', 'B2_APPLICATION_KEY'] as const) {
+      const errors = refused({}, { productionValues: [b2[name]] });
+      assert.match(errors, new RegExp(name));
+      assert.ok(!errors.includes(b2[name]));
+    }
+  });
+  test('.env.test.local does not hold them: it is shared with branches that refuse them', () => {
+    for (const name of IMAGES_VARS) assert.match(errorsOf(good({ [name]: 'x' })), new RegExp(`${name} غير مسموح`));
+  });
+});
+
 describe('files around it', () => {
   test('the example lists exactly the allowed variables, all empty', () => {
     const example = readFileSync(join(ROOT, '.env.test.local.example'), 'utf8');
@@ -141,6 +154,7 @@ describe('files around it', () => {
     };
     assert.equal(ignored('.env.test.local'), true);
     assert.equal(ignored('.env.local'), true);
+    assert.equal(ignored(IMAGES_ENV_FILE), true);
     assert.equal(ignored('.env.test.local.example'), false);
   });
   test('vite.config.ts reads no .env file in dev:test mode', () => {

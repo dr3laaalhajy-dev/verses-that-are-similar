@@ -21,9 +21,6 @@ export const ALLOWED_VARS = [
 /** Allowed too: the key of the chat's encryption, 64 hex characters. Without it the chat stops. */
 export const CHAT_KEY_VAR = 'CHAT_ENCRYPTION_KEY';
 
-/** Allowed too: the trial bucket of the chat's images (docs/chat-images-design.md). Never the real one: the daily cleanup deletes files. */
-export const B2_VARS = ['B2_S3_ENDPOINT', 'B2_BUCKET', 'B2_KEY_ID', 'B2_APPLICATION_KEY'];
-
 export const REQUIRED_VARS = [
   'MATIN_TEST_PROJECT_REF',
   'SUPABASE_URL',
@@ -68,7 +65,7 @@ export function checkTestEnv(vars, opts = {}) {
   const prodValues = new Set((opts.productionValues || []).map((x) => String(x).trim()).filter((x) => x.length >= 16));
 
   for (const name of Object.keys(vars || {})) {
-    if (!ALLOWED_VARS.includes(name) && name !== CHAT_KEY_VAR && !B2_VARS.includes(name)) {
+    if (!ALLOWED_VARS.includes(name) && name !== CHAT_KEY_VAR) {
       errors.push(`المتغير ${name} غير مسموح في ملف الاختبار المحلي. احذفه (المسموح فقط: ${ALLOWED_VARS.join('، ')}).`);
     }
   }
@@ -134,7 +131,7 @@ export function checkTestEnv(vars, opts = {}) {
   }
 
   // Same value as the production env files on this computer.
-  for (const name of ['VITE_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'JWT_SECRET', CHAT_KEY_VAR, 'B2_KEY_ID', 'B2_APPLICATION_KEY']) {
+  for (const name of ['VITE_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'JWT_SECRET', CHAT_KEY_VAR]) {
     const value = v(name);
     if (value && prodValues.has(value)) {
       errors.push(`قيمة ${name} هي نفسها الموجودة في ملف الإنتاج (.env أو .env.local) على هذا الجهاز. ضع قيمة matin-test (أو نصاً جديداً لـ JWT_SECRET).`);
@@ -148,10 +145,6 @@ export function checkTestEnv(vars, opts = {}) {
   const chatKey = v(CHAT_KEY_VAR);
   if (!chatKey) warnings.push(`${CHAT_KEY_VAR} غير موجود: المحادثات متوقفة. بقية التطبيق يعمل.`);
   else if (!/^[0-9a-f]{64}$/i.test(chatKey)) errors.push(`${CHAT_KEY_VAR} غير صحيح: يجب أن يكون 64 خانة (أرقام وحروف من a إلى f) بلا مسافات.`);
-
-  if (v('B2_BUCKET') && !/(^|-)test(-|$)/i.test(v('B2_BUCKET'))) errors.push('B2_BUCKET ليس حاوية تجربة: يجب أن يحوي اسمه كلمة test. لا تضع حاوية صور اللاعبين هنا.');
-  const missingB2 = B2_VARS.filter((name) => !v(name));
-  if (missingB2.length > 0 && missingB2.length < B2_VARS.length) warnings.push(`متغيرات صور الشات ناقصة (${missingB2.join('، ')}): لا تعمل الصور. بقية التطبيق يعمل.`);
 
   const rpt = v('REQUIRE_PLAYER_TOKEN');
   if (rpt && rpt !== 'true' && rpt !== 'false') warnings.push('REQUIRE_PLAYER_TOKEN يقبل true أو false فقط (أو فارغ).');
