@@ -174,7 +174,17 @@ describe('legal-text: what the app does beside the chat, and who is online', () 
   });
   test('the deletion page says the same about what goes and what stays', () => {
     const del = read('public/delete-account.html');
-    for (const text of ['وردك وختمتك، ومحادثاتك مع أصدقائك، ووقت آخر ظهورك', 'وبلاغاتك عن الأسئلة دون معرّفك', 'its reports about questions stay without its ID']) assert.ok(del.includes(text), text);
+    for (const text of ['ختمتك، ومحادثاتك مع أصدقائك، ووقت آخر ظهورك', 'وإعدادات الورد اليومي محفوظة مع اسمك المعروض', 'وبلاغاتك عن الأسئلة دون معرّفك', 'its reports about questions stay without its ID']) assert.ok(del.includes(text), text);
+  });
+  test('each promise about deleting is what the code does', () => {
+    // The times of last seen: a daily job. The attempts to sign in: after some wrong ones only, so no hour is promised
+    assert.ok((JSON.parse(read('vercel.json')).crons as { path: string; schedule: string }[]).some((c) => c.path.endsWith('job=cleanup-deleted') && c.schedule === '0 2 * * *'));
+    assert.match(read('api/notifications.ts'), /purgeOldPresence\(supabaseAdmin\)/);
+    assert.match(read('api/_lib/loginThrottle.ts'), /cleanupChance \?\? 0\.05/);
+    // The daily reading is saved under the display name, and the deletion never goes by a name. If this changes, so do the texts
+    assert.match(read('src/components/UserWirdModal.tsx'), /userId \|\| localStorage\.getItem\('player_name'\) \|\| localStorage\.getItem\('quran_player_name'\)/);
+    assert.doesNotMatch(read('src/pages/MushafPage.tsx').split('<UserWirdModal')[1].split('/>')[0], /userId=/);
+    for (const [, src] of both('privacy')) assert.ok(src.includes('إعدادات الورد اليومي فمحفوظة مع اسمك المعروض، فقد تبقى') && src.includes('من وقت إلى آخر، لا في موعد ثابت'));
   });
   test('the terms: the slow mode, and nobody is bothered for being online', () => {
     for (const [, src] of both('terms')) assert.ok(src.includes('"الوضع البطيء" فينتظر العضو مدة بين رسالة وأخرى') && src.includes('أو لأنه قرأ رسالتك ولم يرد'));
