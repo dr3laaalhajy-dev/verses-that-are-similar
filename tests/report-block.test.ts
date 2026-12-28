@@ -345,6 +345,19 @@ describe('admin: reports', () => {
     }
   });
 
+  test('hidden by the founder: in no list and no number of the others; the rest keep their numbers', async () => {
+    seedReports();
+    const hidden = '11111111-1111-4111-8111-111111111111';
+    const list = async (t: string) => (await call(adminHandler, { method: 'GET', query: { action: 'reports' }, token: t })).body;
+    const hide = (t: string) => call(adminHandler, { method: 'POST', query: { action: 'reports' }, token: t, body: { op: 'report-hide', reportId: hidden, hidden: true } });
+    assert.equal((await hide(tok(2, 'ADMIN'))).statusCode, 403);
+    assert.equal((await hide(tok(1, 'FOUNDER'))).statusCode, 200);
+    const [theirs, mine] = [await list(tok(2, 'ADMIN')), await list(tok(1, 'FOUNDER'))];
+    assert.deepEqual([theirs.newCount, theirs.reports.map((r: Row) => [r.id.slice(0, 4), r.reportNumber])], [0, [['2222', 1]]]);
+    assert.deepEqual([mine.newCount, mine.reports.map((r: Row) => [r.reportNumber, r.hidden])], [1, [[2, true], [1, undefined]]]);
+    assert.equal(db.rows('player_reports').length, 2);
+  });
+
   test('the list: newest first, @username and names, and nothing more than needed', async () => {
     seedReports();
     const r = await call(adminHandler, { method: 'GET', query: { action: 'reports' }, token: tok(2, 'ADMIN') });

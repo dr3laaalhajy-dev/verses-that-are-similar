@@ -10,6 +10,7 @@
  * With each question, what every player answered (room_answers, SQL 27); in older rooms only right or wrong.
  * A room's code and password are never sent.
  */
+import { hiddenFrom, isHidden, type HiddenReports } from './hiddenReports.js';
 import { isMessageReport } from './chatSafety.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
@@ -232,11 +233,11 @@ async function readReports(read: (room: string) => PromiseLike<{ data: any; erro
   return data || [];
 }
 
-async function reportsOf(room: Row, questions: Awaited<ReturnType<typeof roomQuestions>>, names: Map<number, Row>) {
+async function reportsOf(room: Row, questions: Awaited<ReturnType<typeof roomQuestions>>, names: Map<number, Row>, without: HiddenReports) {
   const ids = playerIds(room);
   const [from, to] = reportWindow(room);
   const questionIds = [...new Set(questions.map((q) => q.questionId).filter((id): id is string => id !== null))];
-  const [people, about] = await Promise.all([
+  const [people, about] = (await Promise.all([
     ids.length
       ? readReports((roomColumn) => supabaseAdmin.from('player_reports').select(`id, reporter_id, reported_id, reason, note, status, created_at${roomColumn}`)
           .in('reported_id', ids).gte('created_at', from).order('created_at', { ascending: true }).limit(REPORTS_LIMIT), 'chat_seq')
@@ -245,7 +246,7 @@ async function reportsOf(room: Row, questions: Awaited<ReturnType<typeof roomQue
       ? readReports((roomColumn) => supabaseAdmin.from('question_reports').select(`id, reporter_id, question_source, question_id, reason, note, status, created_at${roomColumn}`)
           .in('question_id', questionIds).order('created_at', { ascending: false }).limit(REPORTS_LIMIT))
       : [],
-  ]);
+  ])).map((rows) => rows.filter((r) => !isHidden(without, r.id)));
   /** Its saved room says; a report without one goes by its sender and its time. */
   const here = (r: Row) => (r.room_id
     ? String(r.room_id) === String(room.id)
@@ -298,7 +299,7 @@ export async function handleAdminStatsRooms(req: VercelRequest, res: VercelRespo
   }
 }
 
-export async function handleAdminStatsRoom(req: VercelRequest, res: VercelResponse) {
+export async function handleAdminStatsRoom(req: VercelRequest, res: VercelResponse, admin: { role?: string | null }) {
   if (req.method !== 'GET') return res.status(405).json({ message: 'Method not allowed' });
   const id = String(req.query.id || '');
   if (!UUID.test(id)) return res.status(400).json({ message: 'رقم التحدي غير صحيح' });
@@ -311,7 +312,7 @@ export async function handleAdminStatsRoom(req: VercelRequest, res: VercelRespon
     // Each of these three may fail alone (null): the players are still shown.
     const questions = await section('room questions', () => roomQuestions(room, answers, list));
     const [reports, reactions] = await Promise.all([
-      section('room reports', () => reportsOf(room, questions || [], players)),
+      section('room reports', async () => reportsOf(room, questions || [], players, await hiddenFrom(admin))),
       section('room reactions', () => reactionsOf(room, players)),
     ]);
     res.setHeader('Cache-Control', 'no-store');

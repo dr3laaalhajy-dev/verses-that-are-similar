@@ -4265,7 +4265,7 @@ export default function AdminDashboard({
           ) : null
         ) : activeTab === 'question_reports' ? (
           canSeeSystemSection ? (
-            <QuestionReportsPanel isFounder={isCurrentUserFounder} askConfirm={showConfirm} canHandle={allows('question_reports', 'handle')} token={token} onOpenQuestion={openReportedQuestion} onNewCount={setQuestionReportsNewCount} />
+            <QuestionReportsPanel isFounder={isCurrentUserFounder} canHandle={allows('question_reports', 'handle')} token={token} onOpenQuestion={openReportedQuestion} onNewCount={setQuestionReportsNewCount} />
           ) : null
         ) : activeTab === 'ratings' ? (
           canSeeSystemSection ? (

@@ -12,7 +12,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { requirePlayer } from './playerSession.js';
 import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
-import { handleReportDelete } from './reportDelete.js';
+import { NONE_HIDDEN, countHiddenOpen, isHidden, type HiddenReports } from './hiddenReports.js';
 import { insertReport, reportRoomId } from './reportRoom.js';
 import { replyPatch } from './reportReplies.js';
 import { isReplyRequest, parseReply } from './reportReplyRules.js';
@@ -131,16 +131,17 @@ async function rowsById(table: string, columns: string, ids: Array<string | numb
   return new Map((data || []).map((r: any) => [String(r.id), r]));
 }
 
-/** Any admin adminAuth accepts, as for the players' reports (api/admin.ts). */
-export async function handleAdminQuestionReports(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
+/** Any admin adminAuth accepts, as for the players' reports (api/admin.ts). hidden: what the founder hid (hiddenReports.ts). */
+export async function handleAdminQuestionReports(req: VercelRequest, res: VercelResponse, currentAdmin: any, hidden: HiddenReports) {
   if (req.method === 'GET') {
+    const without = currentAdmin.role === 'FOUNDER' ? NONE_HIDDEN : hidden;
     try {
       const status = STATUSES.includes(String(req.query?.status)) ? String(req.query.status) : null;
       let query = supabaseAdmin
         .from('question_reports')
         .select('*'); // The reply columns come with SQL 23. Only the fields below go out.
       if (status) query = query.eq('status', status);
-      const { data, error } = await query.order('created_at', { ascending: false }).limit(QUESTION_REPORTS_LIST_LIMIT);
+      const { data, error } = await query.order('created_at', { ascending: false }).limit(QUESTION_REPORTS_LIST_LIMIT + without.size);
       if (error) throw new Error('list');
       const { count, error: countErr } = await supabaseAdmin
         .from('question_reports')
@@ -148,7 +149,9 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
         .eq('status', 'new');
       if (countErr) throw new Error('count');
 
-      const list: any[] = Array.isArray(data) ? data : [];
+      const hiddenOpen = await countHiddenOpen('question_reports', without);
+
+      const list: any[] = (Array.isArray(data) ? data : []).filter((r) => !isHidden(without, r.id)).slice(0, QUESTION_REPORTS_LIST_LIMIT);
       const idsOf = (source: QuestionSource) =>
         [...new Set(list.filter((r) => r.question_source === source).map((r) => String(r.question_id)))];
       const [players, challenges, whoAmI] = await Promise.all([
@@ -158,7 +161,7 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
       ]);
 
       return res.status(200).json({
-        newCount: count ?? 0,
+        newCount: Math.max(0, (count ?? 0) - hiddenOpen),
         reports: list.map((r) => {
           const isChallenge = r.question_source === 'challenges';
           // The question as it is now, for the edit screen; null when it was deleted.
@@ -178,6 +181,7 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
             status: r.status,
             createdAt: r.created_at,
             reviewedAt: r.reviewed_at ?? null,
+            ...(isHidden(hidden, r.id) ? { hidden: true } : {}),
             adminReply: r.admin_reply ?? null,
             adminRepliedAt: r.replied_at ?? null,
             reporter: player ? { id: Number(player.id), name: player.name ?? '', username: player.username ?? '' } : null,
@@ -190,7 +194,6 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
     }
   }
 
-  if (req.method === 'POST' && req.body?.op === 'report-delete') return handleReportDelete(req, res, currentAdmin, 'question');
   if (req.method === 'POST') {
     const reportId = typeof req.body?.reportId === 'string' ? req.body.reportId.trim() : '';
     const status = req.body?.status;

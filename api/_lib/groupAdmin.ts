@@ -6,7 +6,7 @@
  *   GET  view=report  &reportId        one report with its evidence, and the group as it is now. Each opening is logged
  *   GET  view=image   &reportId        the reported image, from the copy of the report (chatImageAdmin.ts). Logged too
  *   POST op: close | suspend, and for the founder: delete
- *   POST op: report-delete { reportId }           the founder alone: the report and its copies, for good (reportDelete.ts)
+ *   POST op: report-hide { reportId, hidden }     the founder alone: nobody else sees the report (hiddenReports.ts, from api/admin.ts)
  *   POST op: images-stop { playerId, stopped }    no new images from this player, in the chat and in every group
  *   POST op: image-delete { reportId }            the original of the reported image, for the whole group (chatImageAdmin.ts)
  *   POST op: age-withdraw { playerId, withdrawn } the player turns out to be younger than 13 (chatAgeAdmin.ts)
@@ -28,7 +28,7 @@ import { openGroup } from './groupMessages.js';
 import { ageLock, handleAgeWithdraw, type AgeLock } from './chatAgeAdmin.js';
 import { ageStates } from './chatAge.js';
 import { handleImageDelete, handleImagesStop, handleReportImage, imagesGone } from './chatImageAdmin.js';
-import { handleReportDelete } from './reportDelete.js';
+import { NONE_HIDDEN, isHidden, type HiddenReports } from './hiddenReports.js';
 import { imageStops, type ImageStop } from './chatImageEvidence.js';
 import { notifySuspended } from './groupNotifications.js';
 import { notifyReporterOfReply, replyPatch } from './reportReplies.js';
@@ -50,22 +50,23 @@ export const GROUP_ADMIN_MSG = {
 
 const refuse = (res: VercelResponse, status: number, message: string, code?: string) => res.status(status).json({ message, ...(code ? { code } : {}) });
 
-export async function handleAdminGroups(req: VercelRequest, res: VercelResponse, admin: CurrentAdmin) {
+export async function handleAdminGroups(req: VercelRequest, res: VercelResponse, admin: CurrentAdmin, hidden: HiddenReports) {
+  /** Left out for this admin. The founder has them all, marked. */
+  const without = admin.role === 'FOUNDER' ? NONE_HIDDEN : hidden;
   if (req.method !== 'GET' && req.method !== 'POST') return refuse(res, 405, 'Method not allowed');
   res.setHeader('Cache-Control', 'no-store');
   const what = String((req.method === 'GET' ? req.query.view : req.body?.op) || '');
   try {
     if (req.method === 'GET') {
-      if (what === 'count') return await count(res);
-      if (what === 'list') return await list(res);
-      if (what === 'report') return await openReport(admin, req.query.reportId, res);
+      if (what === 'count') return await count(res, without);
+      if (what === 'list') return await list(res, hidden, without);
+      if (what === 'report') return await openReport(admin, req.query.reportId, res, hidden, without);
       if (what === 'image') return await handleReportImage(req, res, admin, 'group');
       return refuse(res, 400, GROUP_ADMIN_MSG.badRequest);
     }
     if (what === 'images-stop') return await handleImagesStop(req, res, admin);
     if (what === 'image-delete') return await handleImageDelete(req, res, admin, 'group');
     if (what === 'age-withdraw') return await handleAgeWithdraw(req, res, admin);
-    if (what === 'report-delete') return await handleReportDelete(req, res, admin, 'group');
     if (what === 'close') return await close(admin, req.body, res);
     if (what === 'suspend') return await suspend(admin, req.body, res);
     if (what === 'delete') return admin.role === 'FOUNDER' ? await remove(admin, req.body, res) : refuse(res, 403, NOT_ALLOWED);
@@ -81,9 +82,9 @@ export async function handleAdminGroups(req: VercelRequest, res: VercelResponse,
 
 const reports = () => supabaseAdmin.from('group_reports').select('*');
 
-async function count(res: VercelResponse) {
-  const open = await must<any[]>(supabaseAdmin.from('group_reports').select('id').eq('status', 'new').limit(OPEN_MAX));
-  return res.status(200).json({ available: true, open: (open || []).length });
+async function count(res: VercelResponse, without: HiddenReports) {
+  const open = await must<any[]>(supabaseAdmin.from('group_reports').select('id').eq('status', 'new').limit(OPEN_MAX + without.size));
+  return res.status(200).json({ available: true, open: Math.min(OPEN_MAX, (open || []).filter((r) => !isHidden(without, r.id)).length) });
 }
 
 async function playersById(ids: unknown[]): Promise<Map<number, any>> {
@@ -97,7 +98,8 @@ async function playersById(ids: unknown[]): Promise<Map<number, any>> {
 const stateOf = (group: any): 'active' | 'suspended' | 'deleted' | 'erased' =>
   (!group ? 'erased' : group.deleted_at ? 'deleted' : group.suspended_at ? 'suspended' : 'active');
 
-const shown = (r: any, players: Map<number, any>, group: any) => ({
+const shown = (r: any, players: Map<number, any>, group: any, hidden: HiddenReports) => ({
+  ...(isHidden(hidden, r.id) ? { hidden: true } : {}),
   id: String(r.id), reportNumber: Number(r.report_number), kind: r.kind, reason: r.reason, note: r.note ?? null, status: r.status,
   createdAt: r.created_at, reviewedAt: r.reviewed_at ?? null, adminReply: r.admin_reply ?? null, adminRepliedAt: r.replied_at ?? null,
   reporter: players.get(Number(r.reporter_id)) ?? null, reported: players.get(Number(r.reported_id)) ?? null, leader: players.get(Number(r.leader_id)) ?? null,
@@ -105,24 +107,26 @@ const shown = (r: any, players: Map<number, any>, group: any) => ({
   group: { groupId: Number(r.group_id), name: r.group_name, description: r.group_description, icon: r.group_icon, color: r.group_color, state: stateOf(group) },
 });
 
-async function list(res: VercelResponse) {
-  const [open, closed] = await Promise.all([
-    must<any[]>(reports().eq('status', 'new').order('created_at', { ascending: false }).limit(OPEN_MAX)),
-    must<any[]>(reports().neq('status', 'new').order('reviewed_at', { ascending: false }).limit(CLOSED_MAX)),
+async function list(res: VercelResponse, hidden: HiddenReports, without: HiddenReports) {
+  const seen = (rows: any[] | null, max: number) => (rows || []).filter((r) => !isHidden(without, r.id)).slice(0, max);
+  const [allOpen, allClosed] = await Promise.all([
+    must<any[]>(reports().eq('status', 'new').order('created_at', { ascending: false }).limit(OPEN_MAX + without.size)),
+    must<any[]>(reports().neq('status', 'new').order('reviewed_at', { ascending: false }).limit(CLOSED_MAX + without.size)),
   ]);
-  if ((open || []).length >= OPEN_MAX) {
+  const [open, closed] = [seen(allOpen, OPEN_MAX), seen(allClosed, CLOSED_MAX)];
+  if (open.length >= OPEN_MAX) {
     // "A child in danger" is never too old for the list while it is open
     const urgent = await must<any[]>(reports().eq('status', 'new').eq('reason', 'child_danger').limit(OPEN_MAX));
-    open.push(...(urgent || []).filter((r) => !open.some((x) => x.id === r.id)));
+    open.push(...seen(urgent, OPEN_MAX).filter((r) => !open.some((x) => x.id === r.id)));
   }
-  const rows = [...(open || []), ...(closed || [])];
+  const rows = [...open, ...closed];
   const ids = [...new Set(rows.map((r) => Number(r.group_id)))];
   const [players, groups] = await Promise.all([
     playersById(rows.flatMap((r) => [r.reporter_id, r.reported_id, r.leader_id])),
     ids.length ? must<any[]>(supabaseAdmin.from('groups').select('id, suspended_at, deleted_at').in('id', ids)) : [],
   ]);
   const byId = new Map((groups || []).map((g) => [Number(g.id), g]));
-  return res.status(200).json({ openCount: (open || []).length, reports: rows.map((r) => shown(r, players, byId.get(Number(r.group_id)))) });
+  return res.status(200).json({ openCount: open.length, reports: rows.map((r) => shown(r, players, byId.get(Number(r.group_id)), hidden)) });
 }
 
 const reportById = (id: unknown): Promise<any | null> =>
@@ -141,15 +145,16 @@ const isImageGone = async (id: string): Promise<boolean> => {
   try { return (await imagesGone([id])).has(id); } catch { console.error('[groups] the reported image was not looked for'); return false; }
 };
 
-async function openReport(admin: CurrentAdmin, id: unknown, res: VercelResponse) {
+async function openReport(admin: CurrentAdmin, id: unknown, res: VercelResponse, hidden: HiddenReports, without: HiddenReports) {
   const report = await reportById(id);
   if (!report) return refuse(res, 404, GROUP_ADMIN_MSG.noReport);
   const groupId = Number(report.group_id);
-  const [group, evidence, others] = await Promise.all([
+  const [group, evidence, ofGroup] = await Promise.all([
     must<any>(supabaseAdmin.from('groups').select('*').eq('id', groupId).maybeSingle()),
     must<any[]>(supabaseAdmin.from('group_report_messages').select('*').eq('report_id', report.id).order('seq', { ascending: true })),
     must<any[]>(supabaseAdmin.from('group_reports').select('id, status').eq('group_id', groupId)),
   ]);
+  const others = ofGroup.filter((r) => !isHidden(without, r.id));
   const [seats, events, warnings] = group ? await Promise.all([
     must<any[]>(supabaseAdmin.from('group_members').select('player_id, role').eq('group_id', groupId).eq('status', 'active')),
     must<any[]>(supabaseAdmin.from('group_events').select('*').eq('group_id', groupId).order('id', { ascending: false }).limit(EVENTS_MAX)),
@@ -177,7 +182,7 @@ async function openReport(admin: CurrentAdmin, id: unknown, res: VercelResponse)
     targetType: 'group_report', targetId: String(report.id), targetName: report.group_name,
   });
   const RANK: Record<string, number> = { leader: 0, admin: 1, member: 2 };
-  const out = shown(report, players, group);
+  const out = shown(report, players, group, hidden);
   const [stop, young, gone] = await Promise.all([
     out.reported && imageId ? stopOf(out.reported.id) : undefined, out.reported ? ageLockOf(out.reported.id) : undefined, imageId ? isImageGone(imageId) : false,
   ]);

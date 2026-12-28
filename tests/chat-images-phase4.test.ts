@@ -631,28 +631,37 @@ describe('an admin deletes the image of a report', () => {
     await send(1, 2); await report(2); signals = 0;
   });
 
-  test('the founder deletes the report itself: it and its copy are gone, the chat is as it was, and nobody else may', async () => {
+  test('hidden by the founder: for every other admin the report and its image do not exist, and nothing is deleted', async () => {
     const id = rows('player_reports')[0].id;
-    const drop = (as: number, reportId: any = id) => asAdmin(as, { op: 'report-delete', reportId });
-    for (const as of [2, 3, 4, 5]) assert.equal((await drop(as)).status, 403, String(as));
-    assert.deepEqual([rows('player_reports').length, copies().length, inBucket('evidence/')], [1, 1, 1], 'nothing happened');
-    assert.equal((await drop(1, 'x')).status, 400); assert.equal((await drop(1, randomUUID())).status, 404);
-    const r = await drop(1); assert.deepEqual([r.status, r.body], [200, { success: true, deleted: true }]);
-    assert.deepEqual([rows('player_reports').length, copies().length, inBucket('evidence/')], [0, 0, 0]);
-    for (const as of [1, 2]) assert.equal((await asAdmin(as, { view: 'image', reportId: id }, 'GET')).status, 404);
-    await untouched();
-    const [line, ...more] = rows('admin_activity_logs').filter((l) => l.action === 'delete_report');
-    assert.deepEqual([more.length, line.target_id, line.target_name, line.details], [0, null, null, null], 'the log holds nothing of it');
-    assert.equal((await drop(1)).status, 404, 'already deleted');
+    const hide = (as: number, hidden: any = true, reportId: any = id) => asAdmin(as, { op: 'report-hide', reportId, hidden });
+    const list = async (as: number) => (await asAdmin(as, {}, 'GET')).body;
+    const image = async (as: number, reportId = id) => (await asAdmin(as, { view: 'image', reportId }, 'GET')).status;
+    for (const as of [2, 3, 4, 5]) assert.equal((await hide(as)).status, 403, String(as));
+    assert.deepEqual([(await list(2)).reports.length, await image(2)], [1, 200], 'nothing happened');
+    assert.equal((await hide(1, 'yes')).status, 400); assert.equal((await hide(1, true, 'x')).status, 400); assert.equal((await hide(1, true, randomUUID())).status, 404);
+
+    assert.deepEqual((await hide(1)).body, { success: true, hidden: true });
+    for (const as of [2, 3, 5]) assert.deepEqual((await list(as)).reports, [], String(as));
+    // By its number too, in any case or with spaces: read, answered, its image opened or deleted
+    for (const name of [id, id.toUpperCase(), ` ${id} `]) {
+      assert.equal(await image(2, name), 404);
+      for (const body of [{ status: 'reviewed' }, { op: 'image-delete' }]) assert.equal((await asAdmin(2, { reportId: name, ...body })).status, 404);
+    }
+    assert.equal((await hide(2, false)).status, 403, 'nobody else shows it again');
+    const [mine] = (await list(1)).reports; assert.deepEqual([mine.id, mine.hidden, await image(1)], [id, true, 200]);
+    await untouched(); assert.deepEqual([copies().length, inBucket('evidence/')], [1, 1]);
+
+    // Not read: not shown either
+    failOnce = 'select system_settings'; assert.equal((await asAdmin(2, {}, 'GET')).status, 503);
+    assert.equal((await hide(1, false)).status, 200); assert.deepEqual([(await list(2)).reports[0].id, (await list(2)).reports[0].hidden, await image(2)], [id, undefined, 200]);
+    assert.ok(['hide_report', 'show_report'].every((x) => logged().includes(x)));
   });
-  test('the bucket is down: the report is gone, nobody opens its image, and the file waits for the night', async () => {
-    const id = rows('player_reports')[0].id;
-    const before = globalThis.fetch; globalThis.fetch = (async () => new Response('', { status: 503 })) as typeof fetch;
-    let r: any; try { r = await asAdmin(1, { op: 'report-delete', reportId: id }); } finally { globalThis.fetch = before; }
-    assert.deepEqual([r.status, r.body.fileLeft, rows('player_reports').length, copies().length], [200, true, 0, 1]);
-    assert.equal((await asAdmin(1, { view: 'image', reportId: id }, 'GET')).status, 404);
-    // The daily cleanup takes every copy without a report
-    assert.match(readFileSync(new URL('../supabase/hotfix/52-chat-images.sql', import.meta.url), 'utf8'), /i\.kind = 'evidence'[\s\S]{0,200}not exists \(select 1 from public\.player_reports r where r\.id = i\.report_id/);
+  test('two reports hidden at the same moment: both stay hidden', async () => {
+    const other = { ...rows('player_reports')[0], id: randomUUID() }; rows('player_reports').push(other);
+    const ids = rows('player_reports').map((r) => r.id);
+    assert.equal((await asAdmin(1, { op: 'report-hide', reportId: ids[0], hidden: true })).status, 200); await asAdmin(1, { op: 'report-hide', reportId: ids[0], hidden: false });
+    const done = await Promise.all(ids.map((reportId) => asAdmin(1, { op: 'report-hide', reportId, hidden: true })));
+    assert.deepEqual(done.map((d) => d.status), [200, 200]); assert.deepEqual((await asAdmin(2, {}, 'GET')).body.reports, []);
   });
   test('gone at once for both sides, with calm words in its place; the copy stays and still opens; one line in the log', async () => {
     const r = await remove(2); assert.deepEqual([r.status, r.body], [200, { success: true, removed: true }]);
