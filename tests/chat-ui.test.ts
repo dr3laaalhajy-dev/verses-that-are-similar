@@ -271,7 +271,7 @@ describe('kept on this device', () => {
 describe('reading', () => {
   test('older pages join what is loaded, once', async () => {
     const { store, server, bob, count } = setup();
-    server.messages = Array.from({ length: 65 }, (_, i) => msg(i + 1));
+    server.messages = Array.from({ length: 65 }, (_, i) => msg(i + 1)); server.myReadSeq = 65;
     store.start(1); await tick(); store.openThread(BOB); await tick();
     assert.deepEqual([bob().messages[0].seq, bob().messages.length, bob().hasMore], [36, 30, true]);
     await Promise.all([store.loadOlder(2), store.loadOlder(2)]);
@@ -358,6 +358,8 @@ describe('the new features', () => {
   const open = async (n = 3, mine = false) => {
     const all = setup();
     all.server.messages = Array.from({ length: n }, (_, i) => msg(i + 1, mine));
+    // A long one was read: it opens at its end
+    if (n > 30) all.server.myReadSeq = n;
     all.store.start(1); await tick(); all.store.openThread(BOB); await tick();
     return all;
   };
