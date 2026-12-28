@@ -11,6 +11,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { VOICE_LIMITS } from '../api/_lib/chatVoiceFile.ts';
 import { packContent, readBars, readContent } from '../api/_lib/chatContent.ts';
 import { VOICE_BITS, VOICE_BYTES, VOICE_MAX_MS, VOICE_MIN_MS, VOICE_TEXT, barHeights, canRecord, kindOf, recorderOptions, toBars, toBase64, voiceClock, type ReadyVoice } from '../src/lib/chatVoice.ts';
+import { holdPress, refuseGestures } from '../src/lib/holdPress.ts';
 import { createVoiceRecorder, type MicDeps } from '../src/lib/voiceRecorder.ts';
 import { createVoicePlayer, voicePlayer } from '../src/lib/voicePlayer.ts';
 import { createChatStore } from '../src/lib/chatStore.ts';
@@ -119,6 +120,29 @@ describe('recording', () => {
   });
   test('three silent seconds are told; a level that is not known is not called silence', async () => {
     for (const [level, silent] of [[0, true], [0.3, false], [null, false]] as const) { const m = mic({ level }); m.recorder.press(); await m.wake(); m.pass(2900); assert.equal(m.recorder.look().silent, false); m.pass(200); assert.equal(m.recorder.look().silent, silent); m.recorder.clear(); }
+  });
+});
+
+describe('the finger', () => {
+  const finger = (type: string, pointerId: number) => Object.assign(new Event(type, { cancelable: true }), { pointerId });
+  const press = (capture: () => void = () => {}) => { const win = new EventTarget() as any; const log = { ends: 0 }; const forget = holdPress({ pointerId: 7, currentTarget: { setPointerCapture: capture } }, () => { log.ends += 1; }, win); return { win, log, forget }; };
+  test('leaving the button, moving, or a second finger: it goes on. Only its own lift ends it, once', () => {
+    const { win, log } = press();
+    for (const type of ['pointerleave', 'pointerout', 'pointermove', 'lostpointercapture']) win.dispatchEvent(finger(type, 7));
+    win.dispatchEvent(finger('pointerup', 8)); win.dispatchEvent(finger('pointercancel', 8)); assert.equal(log.ends, 0);
+    win.dispatchEvent(finger('pointerup', 7)); win.dispatchEvent(finger('pointerup', 7)); assert.equal(log.ends, 1);
+  });
+  test('taken by the system: it ends too. Without capture it still hears the lift, and after leaving the screen nothing', () => {
+    const a = press(); a.win.dispatchEvent(finger('pointercancel', 7)); assert.equal(a.log.ends, 1);
+    const b = press(() => { throw new Error('gone'); }); b.win.dispatchEvent(finger('pointerup', 7)); assert.equal(b.log.ends, 1);
+    const c = press(); c.forget(); c.win.dispatchEvent(finger('pointerup', 7)); assert.equal(c.log.ends, 0);
+  });
+  test('the button refuses the scroll, the "back" and the selection from their first touch, and nothing after it is gone', () => {
+    const button = new EventTarget() as any; const forget = refuseGestures(button)!;
+    const refused = (type: string) => { const e = new Event(type, { cancelable: true }); button.dispatchEvent(e); return e.defaultPrevented; };
+    assert.deepEqual(['touchstart', 'touchmove', 'touchend', 'click'].map(refused), [true, true, false, false]); forget(); assert.equal(refused('touchstart'), false); assert.equal(refuseGestures(null), undefined);
+    const box = read('src/components/chat/Composer.tsx'); for (const part of ['ref={refuseGestures}', 'holdPress(e, () => recorder.release())', 'touch-none select-none [-webkit-touch-callout:none]', 'onContextMenu={(e) => e.preventDefault()}']) assert.ok(box.includes(part), part);
+    assert.ok(!/onPointer(Leave|Out|Up|Cancel)|onLostPointerCapture/.test(box));
   });
 });
 

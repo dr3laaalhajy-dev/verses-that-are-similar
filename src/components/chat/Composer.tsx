@@ -5,6 +5,7 @@ import { PollIcon } from './PollLogo';
 import { CHAT_BODY_MAX, chatStore, type ChatQuote } from '../../lib/chatStore';
 import { toast } from '../../contexts/AppContext';
 import { canRecord, type ReadyVoice } from '../../lib/chatVoice';
+import { holdPress, refuseGestures } from '../../lib/holdPress';
 import { createVoiceRecorder } from '../../lib/voiceRecorder';
 import { stopOtherSounds, voicePlayer } from '../../lib/voicePlayer';
 import { VoiceStrip } from './VoiceStrip';
@@ -57,7 +58,8 @@ export const Composer: React.FC<{
   const speaking = phase === 'recording' || phase === 'finishing' || phase === 'ready';
   const deleteVoice = () => { voicePlayer.stop(); recorder.clear(); };
   // Leaving the conversation deletes it. So does hiding the voice messages meanwhile
-  useEffect(() => () => recorder.clear(), [recorder]);
+  const forgetPress = useRef<() => void>(() => undefined);
+  useEffect(() => () => { forgetPress.current(); recorder.clear(); }, [recorder]);
   useEffect(() => { if (!canSpeak) recorder.clear(); }, [canSpeak, recorder]);
   // A call, another app, or the window of the permission: as if the finger was lifted
   useEffect(() => {
@@ -194,22 +196,22 @@ export const Composer: React.FC<{
             aria-label={phase === 'idle' ? 'تسجيل رسالة صوتية. اضغط مطولاً' : 'إيقاف التسجيل'}
             title="اضغط مطولاً للتسجيل"
             data-chat-mic
+            ref={refuseGestures}
             onPointerDown={(e) => {
-              // The field keeps the focus, and the press stays a press wherever the finger goes
+              // The field keeps the focus. The recording goes on wherever the finger goes, until it is lifted
               e.preventDefault();
               if (!e.isPrimary || e.button !== 0) return;
-              e.currentTarget.setPointerCapture(e.pointerId);
+              forgetPress.current();
+              forgetPress.current = holdPress(e, () => recorder.release());
               speak();
             }}
             onMouseDown={(e) => e.preventDefault()}
-            onPointerUp={() => recorder.release()}
-            onPointerCancel={() => recorder.release()}
             onContextMenu={(e) => e.preventDefault()}
             // From a keyboard or a screen reader, which cannot hold: once to start, once to stop
             onClick={(e) => { if (e.detail === 0) speak(); }}
             className={`${ROUND} touch-none select-none [-webkit-touch-callout:none] ${phase === 'idle' ? GREEN : 'bg-[#b91c1c] dark:bg-rose-700 scale-110'}`}
           >
-            <Mic className="w-5 h-5" aria-hidden="true" />
+            <Mic className="w-5 h-5 pointer-events-none" aria-hidden="true" />
           </button>
         ) : <button
           key="send"
