@@ -26,6 +26,7 @@ import { IMAGE_TEXT, jpegUrl, type ImageSize, type ReadyImage } from './chatImag
 import { IMAGE_TIMEOUT_MS, createImageShelf, type ImageAnswer } from './chatImageShelf';
 import { CHAT_FORWARD_MAX, IMAGE_LABEL, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef, type PollText } from '../../api/_lib/chatContent';
 import { setAddress } from './backLayers';
+import { backToRead, firstNew } from './chatUnread';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 /** However many signals come, one group is not asked for more often. */
@@ -112,6 +113,8 @@ export interface GroupThreadState {
   loadingOlder: boolean;
   myReadSeq: number;
   newFrom: number | null;
+  /** What was read when it opened: older new messages move newFrom up as they load. */
+  readAtOpen?: number;
   channel: string | null;
   warned: boolean;
   /** For everyone, the newest first. */
@@ -435,7 +438,10 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       const answer = await fresh(() => {
         const inFront = state.openId === id && deps.isActive();
         if (inFront) shownOpen = id;
-        return ask('group-messages', { groupId: String(id), ...(inFront ? { open: '1' } : {}), ...openPolls(id) }, 'GET');
+        const newest = ask('group-messages', { groupId: String(id), ...(inFront ? { open: '1' } : {}), ...openPolls(id) }, 'GET');
+        // Just opened: back to the first new message
+        return state.openId !== id || state.threads[id]?.newFrom !== null ? newest : newest.then((page) => backToRead(page, state.threads[id]?.messages ?? [],
+          (before, until) => ask('group-messages', { groupId: String(id), before: String(before), until: String(until) }, 'GET')));
       });
       const thread = state.threads[id];
       if (!answer || !thread) return;
@@ -457,11 +463,12 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       // Older ones that were deleted since they were loaded
       const gone = new Map<number, boolean>((page.gone ?? []).map((g: any) => [g.seq, g.byAdmin === true]));
       const loaded = gone.size ? thread.messages.map((m) => (gone.has(m.seq) && !m.deleted ? erased(m, gone.get(m.seq)!) : withoutQuote(m, (seq) => gone.has(seq)))) : thread.messages;
+      const merged = mergeNewestPage<GroupMessage>(loaded, thread.hasMore, shown(id, messages), page.hasMore);
       setThread(id, {
-        ...mergeNewestPage<GroupMessage>(loaded, thread.hasMore, shown(id, messages), page.hasMore),
+        ...merged,
         pinned: shown(id, page.pinned ?? []), extras: page.extras === true,
         status: 'ready', error: undefined, myReadSeq: page.myReadSeq, channel: page.channel || null,
-        newFrom: thread.newFrom ?? (page.messages.find((m: GroupMessage) => m.kind !== 'system' && !m.mine && m.seq > page.myReadSeq)?.seq ?? 0),
+        ...(thread.newFrom === null ? { newFrom: firstNew(merged.messages, page.myReadSeq), readAtOpen: page.myReadSeq } : {}),
       });
       putPolls(id, page.polls);
       putInList(id);
@@ -659,7 +666,8 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       // Only if it still joins what is loaded
       if (!answer.ok || now.messages[0]?.seq !== before) { setThread(id, { loadingOlder: false }); return; }
       set({ players: { ...state.players, ...answer.body.players } });
-      setThread(id, { loadingOlder: false, messages: [...shown(id, answer.body.messages), ...now.messages], hasMore: answer.body.hasMore });
+      const messages = [...shown(id, answer.body.messages), ...now.messages];
+      setThread(id, { loadingOlder: false, messages, hasMore: answer.body.hasMore, ...(now.newFrom ? { newFrom: firstNew(messages, now.readAtOpen ?? 0) } : {}) });
       putPolls(id, answer.body.polls);
     })().finally(() => { if (olderWork.get(id) === work) olderWork.delete(id); });
     olderWork.set(id, work);

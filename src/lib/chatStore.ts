@@ -14,6 +14,7 @@
 import { useSyncExternalStore } from 'react';
 import { IMAGE_TEXT, jpegUrl, type ImageSize, type ReadyImage } from './chatImage';
 import { IMAGE_TIMEOUT_MS, createImageShelf, type ImageAnswer } from './chatImageShelf';
+import { backToRead, firstNew } from './chatUnread';
 import { hasPlayerToken } from './playerSession';
 import { CHAT_FORWARD_MAX, IMAGE_LABEL, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef } from '../../api/_lib/chatContent';
 
@@ -120,6 +121,8 @@ export interface ChatThreadState {
   warned: boolean;
   /** The first message not read when it was opened, for the line above it. 0: none. null: not known yet. */
   newFrom: number | null;
+  /** What was read when it opened: older new messages move newFrom up as they load. */
+  readAtOpen?: number;
   /** The secret name of its Realtime channel. null: none with this friend now. */
   channel: string | null;
   /** The friend receives no images from this player. */
@@ -557,7 +560,10 @@ export function createChatStore(deps: ChatDeps = browser) {
       const answer = await fresh(() => {
         const inFront = state.isOpen && state.openFriendId === friendId && deps.isActive();
         if (inFront && state.extras) shownOpen = conversationId;
-        return ask('chat-messages', { conversationId: String(conversationId), ...(inFront ? { open: '1' } : {}) }, 'GET');
+        const newest = ask('chat-messages', { conversationId: String(conversationId), ...(inFront ? { open: '1' } : {}) }, 'GET');
+        // Just opened: back to the first new message
+        return state.openFriendId !== friendId || state.threads[friendId]?.newFrom !== null ? newest : newest.then((page) => backToRead(page, state.threads[friendId]?.messages ?? [],
+          (before, until) => ask('chat-messages', { conversationId: String(conversationId), before: String(before), until: String(until) }, 'GET')));
       });
       const thread = state.threads[friendId];
       if (!answer || !thread) return;
@@ -572,12 +578,13 @@ export function createChatStore(deps: ChatDeps = browser) {
       const page = answer.body;
       const messages: ChatMessage[] = sending ? withoutOnTheWay(thread.messages, page.messages) : page.messages;
       if (sending && !messages.length) return;
+      const merged = mergeNewestPage(thread.messages, thread.hasMore, messages, page.hasMore);
       setThread(friendId, {
-        ...mergeNewestPage(thread.messages, thread.hasMore, messages, page.hasMore),
+        ...merged,
         status: 'ready', error: undefined, myReadSeq: page.myReadSeq,
         otherDeliveredSeq: page.otherDeliveredSeq, otherReadSeq: page.otherReadSeq, canSend: page.canSend !== false,
         channel: page.channel || null, imagesOff: page.imagesOff === true,
-        newFrom: thread.newFrom ?? (page.messages.find((m: ChatMessage) => !m.mine && m.seq > page.myReadSeq)?.seq ?? 0),
+        ...(thread.newFrom === null ? { newFrom: firstNew(merged.messages, page.myReadSeq), readAtOpen: page.myReadSeq } : {}),
       });
       if (page.extras && !state.extras) set({ extras: true });
       putInList(friendId);
@@ -772,7 +779,8 @@ export function createChatStore(deps: ChatDeps = browser) {
     if (!now) return;
     // Only if it still joins what is loaded
     if (!answer.ok || now.messages[0]?.seq !== before) return setThread(friendId, { loadingOlder: false });
-    setThread(friendId, { loadingOlder: false, messages: [...answer.body.messages, ...now.messages], hasMore: answer.body.hasMore });
+    const messages = [...answer.body.messages, ...now.messages];
+    setThread(friendId, { loadingOlder: false, messages, hasMore: answer.body.hasMore, ...(now.newFrom ? { newFrom: firstNew(messages, now.readAtOpen ?? 0) } : {}) });
   }
 
   /** The player sees the end of the conversation. */

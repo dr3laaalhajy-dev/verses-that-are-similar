@@ -448,7 +448,8 @@ describe('looking after a group, and its link (phase 3)', () => {
 describe('one message', () => {
   const openGroup = async (messages: any[] = [system(1, 'created', null, 1), text(2, 2), text(3, 1)]) => {
     const all = setup();
-    Object.assign(all.server, { extras: true, messages });
+    // A long one was read: it opens at its end
+    Object.assign(all.server, { extras: true, messages, ...(messages.length > 30 ? { myReadSeq: messages.at(-1).seq } : {}) });
     await all.begin(); all.chat.openList(); all.store.open(5); await tick();
     all.server.calls.length = 0;
     return { ...all, last: (action: string) => all.server.calls.filter((c) => c.action === action).at(-1)?.input, seqs: () => all.t().messages.map((m) => m.seq), one: (seq: number) => all.t().messages.find((m) => m.seq === seq)! };

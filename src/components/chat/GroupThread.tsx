@@ -3,6 +3,7 @@ import { ArrowRight, Ban, ChevronDown, Copy, Eye, Flag, Forward, Info, Loader2, 
 import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { inRoom, joinByCard, readChallenge, shortText } from '../../lib/chatChallenge';
+import { placeAtNew } from '../../lib/chatUnread';
 import { copyTextToClipboard } from '../../lib/userPreferences';
 import { ayahToCopy, openAyah, openPage, readAyahRef, type AyahRef } from '../../lib/chatAyah';
 import { CHAT_DELETED_REPORT_MS, CHAT_DELETE_FOR_ALL_MS, chatStore, panelBefore, useChat, type ChatPanel, type ChatQuote, type OutgoingMessage } from '../../lib/chatStore';
@@ -75,7 +76,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   const app = useApp();
   const { panel, blockedIds, images } = useChat();
   const { groups, players, links } = useGroups();
-  const { groupId, messages, hasMore, loadingOlder, info, extras, pinned, polls } = thread;
+  const { groupId, messages, hasMore, loadingOlder, info, extras, pinned, polls, newFrom } = thread;
   const me = Number(app.playerId);
   const group = groups.find((g) => g.groupId === groupId);
   const shape = info ?? group;
@@ -99,6 +100,8 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   const [seenSeq, setSeenSeq] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   const atEndRef = useRef(true);
+  /** Opened, and put where it starts. Once: after it only the player moves it. */
+  const placed = useRef(false);
   const before = useRef<{ first: number; height: number }>({ first: 0, height: 0 });
 
   const items = useMemo<Item[]>(() => [
@@ -115,6 +118,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   const toEnd = useCallback((smooth = false) => {
     const el = scroller.current;
     if (!el) return;
+    placed.current = true;
     atEndRef.current = true;
     setAtEnd(true);
     if (smooth && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
@@ -136,10 +140,19 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
     const el = scroller.current;
     if (!el) return;
     const first = messages[0]?.seq ?? 0;
-    if (atEndRef.current) el.scrollTop = el.scrollHeight;
+    // The answer of the server after opening: the first new message, unless the player moved meanwhile
+    const start = !placed.current && newFrom !== null;
+    if (start) placed.current = true;
+    if (start && newFrom && atEndRef.current && placeAtNew(el, NEAR_END)) {
+      atEndRef.current = false;
+      setAtEnd(false);
+      setSeenSeq(newFrom - 1);
+      // Near the top: older ones are asked for, though nothing was scrolled by the player
+      requestAnimationFrame(() => { if (scroller.current) onScrollRef.current(); });
+    } else if (atEndRef.current) el.scrollTop = el.scrollHeight;
     else if (first < before.current.first) el.scrollTop += el.scrollHeight - before.current.height;
     before.current = { first, height: el.scrollHeight };
-  }, [items, messages, loadingOlder, hasMore]);
+  }, [items, messages, loadingOlder, hasMore, newFrom]);
   // The keyboard opened, or the field grew: the end stays in view.
   useEffect(() => {
     const el = scroller.current;
@@ -155,13 +168,25 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   }, [hasMore, loadingOlder, messages, groupId]);
   useEffect(() => {
     if (!atEnd) return;
-    setSeenSeq(lastSeq);
+    // Not when it has just been put at the first new message
+    if (atEndRef.current) setSeenSeq(lastSeq);
     const read = () => void groupStore.markRead(groupId);
     read();
     // Arrived while the app was in the background: read when the player is back
     document.addEventListener('visibilitychange', read);
     return () => document.removeEventListener('visibilitychange', read);
   }, [atEnd, lastSeq, groupId]);
+
+  // Opening reads what it opened with, also when it does not start at the end
+  const hasNew = Boolean(newFrom);
+  useEffect(() => {
+    if (!hasNew) return;
+    const stop = () => document.removeEventListener('visibilitychange', read);
+    const read = () => { if (document.hidden) return; stop(); void groupStore.markRead(groupId); };
+    document.addEventListener('visibilitychange', read);
+    read();
+    return stop;
+  }, [hasNew, groupId]);
 
   const goTo = useCallback(async (seq: number) => {
     // The place being read moves on purpose: the end is not followed meanwhile
@@ -360,7 +385,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
                         <span className="px-3 py-1 rounded-full bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-500/25 text-[10px] font-bold text-[#92400e] dark:text-amber-300">{dayLabel(item.createdAt)}</span>
                       </div>
                     )}
-                    {thread.newFrom !== null && thread.newFrom > 0 && item.seq === thread.newFrom && (
+                    {Boolean(newFrom) && item.seq === newFrom && (
                       <div data-chat-new className="my-3 flex items-center gap-3 text-[11px] font-bold text-[#065f46] dark:text-holyEmerald-300">
                         <span className="flex-1 h-px bg-[#6ee7b7] dark:bg-holyEmerald-500/40" />رسائل جديدة<span className="flex-1 h-px bg-[#6ee7b7] dark:bg-holyEmerald-500/40" />
                       </div>
