@@ -7,7 +7,8 @@ import {
   Crown, Lock, KeyRound, Copy, Check, User, Menu, LogOut, UserX, UserCheck,
   Trophy, Star, RefreshCw, Eye, EyeOff, ShieldCheck, CheckCircle2, XCircle,
   Smartphone, Mail, ExternalLink, Clock, CheckCircle, Video, Play, Rocket,
-  HelpCircle, Headset, Bell, Lightbulb, AlertTriangle, Building2, Mic, PenLine, Flag, Activity, FileWarning, BarChart3, Scissors
+  HelpCircle, Headset, Bell, Lightbulb, AlertTriangle, Building2, Mic, PenLine, Flag, Activity, FileWarning, BarChart3, Scissors,
+  ClipboardPaste,
 } from 'lucide-react';
 import { searchGroupedAyahsByStart, searchGroupedAyahs, findAyahsMatchingPrefix, GroupedAyah } from '../../services/QuranRepository';
 import { ALL_QURAN_SURAHS, getJuzsForSurah, formatJuzsDescription, JUZ_NAMES_AR } from '../../services/JuzRepository';
@@ -37,6 +38,7 @@ import { useSupportOn } from '../../lib/supportStore';
 import { forgetAdminSection, wantedAdminSection } from '../../lib/adminSection';
 import StatsPanel from './StatsPanel';
 import CompletionStatsPanel from './CompletionStatsPanel';
+import CompletionImport from './CompletionImport';
 import CompletionVersePicker from './CompletionVersePicker';
 import { questionWithStart, surahIdOf, takenStartMessage, verseAfter, verseToCut } from '../../services/completionVerses';
 import type { OpenFromRoom } from './StatsRooms';
@@ -1464,6 +1466,12 @@ export default function AdminDashboard({
       setLoading(false);
     }
   };
+  const [importing, setImporting] = useState(false);
+  const closeImport = (unsaved: number) => {
+    if (!unsaved) return setImporting(false);
+    showConfirm('الخروج من الاستيراد', `هنا أسئلة لم تُحفظ، عددها ${unsaved}. هل تخرج دون حفظها؟`, () => setImporting(false));
+  };
+
   const handleFetchMatches = () => {
     if (!keyword.trim()) return;
     setIsSearching(true);
@@ -4875,11 +4883,26 @@ export default function AdminDashboard({
               <>
             {activeTab === 'COMPLETION' && (
               // Hidden, not removed, while the form is open: its tab and filter stay as they were
-              <div className={isAdding ? 'hidden' : undefined}>
+              <div className={isAdding || importing ? 'hidden' : undefined}>
                 <CompletionStatsPanel
                   challenges={challengesRead ? challenges : loading ? undefined : null}
                   onAdd={allows('questions', 'add') ? addCompletionFrom : undefined}
                 />
+                {allows('questions', 'add') && challengesRead && (
+                  <button
+                    type="button"
+                    onClick={() => setImporting(true)}
+                    className="w-full sm:w-auto mb-3.5 inline-flex items-center justify-center gap-2 px-5 min-h-11 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-xs font-bold cursor-pointer"
+                  >
+                    <ClipboardPaste className="w-4 h-4" aria-hidden="true" />
+                    <span>استيراد أسئلة كثيرة دفعة واحدة</span>
+                  </button>
+                )}
+              </div>
+            )}
+            {activeTab === 'COMPLETION' && importing && (
+              <div className={isAdding ? 'hidden' : undefined}>
+                <CompletionImport challenges={challenges} token={token} onSaved={fetchChallenges} onClose={closeImport} />
               </div>
             )}
             <AnimatePresence>

@@ -18,7 +18,7 @@ import { readVersePlace, VERSES_IN_SURAH } from '../api/_lib/versePlace';
 
 const nameOf = (id: number) => ALL_QURAN_SURAHS[id - 1].name;
 const q = (surah: string, keyword: string, correctText: string, extra: any = {}) =>
-  ({ type: 'COMPLETION', surah, keyword, correctText, options: [{ text: correctText, isCorrect: true }, { text: 'غيره' }], ...extra });
+  ({ type: 'COMPLETION', surah, keyword, correctText, options: [{ text: correctText, isCorrect: true }, { text: 'غيره' }, { text: 'آخر' }, { text: 'ثالث' }], ...extra });
 const ofVerse = (surahId: number, verse: number, cut = 1, extra: any = {}) => {
   const { keyword, correctText } = splitAyahAtWordIndex(quranData[surahId - 1].verses[verse - 1].text, cut);
   return q(nameOf(surahId), keyword, correctText, extra);

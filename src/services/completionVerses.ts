@@ -43,7 +43,8 @@ export function askedVerses(surahId: number, challenges: any[]): Set<number> {
   return asked;
 }
 
-const sameText = (text: string) => superNormalizeArabic(text).replace(/[^\u0621-\u064A]/g, '');
+/** The words of a verse alone, to know the verses of the same text. */
+export const wordsOfVerse = (text: string) => superNormalizeArabic(text).replace(/[^\u0621-\u064A]/g, '');
 
 /** Which surahs, other than this one, have a saved question of each text. */
 function askedElsewhere(surahId: number, challenges: any[]): Map<string, string[]> {
@@ -52,10 +53,20 @@ function askedElsewhere(surahId: number, challenges: any[]): Map<string, string[
     if (!isCompletion(c)) continue;
     const place = locateCompletion(c);
     if (!place || place.surahId === surahId) continue;
-    const text = sameText(quranData[place.surahId - 1].verses[place.verse - 1].text);
+    const text = wordsOfVerse(quranData[place.surahId - 1].verses[place.verse - 1].text);
     surahs.set(text, (surahs.get(text) ?? new Set()).add(place.surahId));
   }
   return new Map([...surahs].map(([text, ids]) => [text, [...ids].sort((a, b) => a - b).map(nameOf)]));
+}
+
+/** The verse of a saved question for each text of the mushaf that has one. */
+export function savedTexts(challenges: any[]): Map<string, { surah: string; surahId: number; verse: number }> {
+  const texts = new Map<string, { surah: string; surahId: number; verse: number }>();
+  for (const c of challenges) {
+    const place = isCompletion(c) ? locateCompletion(c) : null;
+    if (place) texts.set(wordsOfVerse(quranData[place.surahId - 1].verses[place.verse - 1].text), place);
+  }
+  return texts;
 }
 
 /** Why a start cannot be saved again: the surah and the verse of the question that has it. */
@@ -77,7 +88,7 @@ export function verseRows(surahId: number, challenges: any[]): VerseRow[] {
     verse: v.id,
     text: v.text,
     asked: asked.has(v.id),
-    askedIn: asked.has(v.id) || !elsewhere.size ? [] : elsewhere.get(sameText(v.text)) ?? [],
+    askedIn: asked.has(v.id) || !elsewhere.size ? [] : elsewhere.get(wordsOfVerse(v.text)) ?? [],
     cuttable: v.text.trim().split(/\s+/).length > 1,
   }));
 }
