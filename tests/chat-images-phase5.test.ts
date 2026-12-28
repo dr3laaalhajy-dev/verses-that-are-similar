@@ -288,7 +288,7 @@ describe('what is on the screen', () => {
   });
   test('an image is neither copied nor forwarded; back closes the full view alone', () => {
     const screen = read('src/components/chat/ChatThread.tsx');
-    assert.ok(screen.includes("!item.deleted && !item.image && !item.imageRemoved) list.push({ label: 'نسخ'") && /!item\.image && !item\.imageRemoved && !readChallenge\(item\.body\)\) list\.push\(\{ label: 'إعادة توجيه'/.test(screen));
+    assert.ok(screen.includes("!item.deleted && !item.image && !item.imageRemoved && !item.voice) list.push({ label: 'نسخ'") && /!item\.image && !item\.imageRemoved && !readChallenge\(item\.body\)\) list\.push\(\{ label: 'إعادة توجيه'/.test(screen));
     assert.match(read('src/components/chat/ImageViewer.tsx'), /useBackLayer\(true, onClose\)/);
   });
   test('the usual chooser of the system, no new package', () => {

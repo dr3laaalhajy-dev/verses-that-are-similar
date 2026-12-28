@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Ban, Bell, BellOff, Check, ChevronDown, ChevronLeft, CircleUserRound, Clock, Copy, Flag, ImageOff, Lock, Palette, Pin, PinOff, Search, Swords, Trash2 } from 'lucide-react';
+import { ArrowRight, Ban, Bell, BellOff, Check, ChevronDown, ChevronLeft, CircleUserRound, Clock, Copy, Flag, ImageOff, Lock, MicOff, Palette, Pin, PinOff, Search, Swords, Trash2 } from 'lucide-react';
 import type { ChatPlayer, ChatTheme } from '../../lib/chatStore';
 import { toast } from '../../contexts/AppContext';
 import { copyTextToClipboard } from '../../lib/userPreferences';
@@ -95,20 +95,25 @@ export const ThemeChoice: React.FC<{ theme: ChatTheme; onTheme: (theme: ChatThem
   );
 };
 
-/** On: this player receives no images from the friend. */
-export const ImagesChoice: React.FC<{ off: boolean; onChange: (off: boolean) => Promise<void> }> = ({ off, onChange }) => {
+const CHOICES = {
+  images: { icon: ImageOff, title: 'لا أستقبل صوراً من هذا الصديق', hint: 'الرسائل والآيات تصلك كالمعتاد، والصور السابقة تبقى. وإن أراد إرسال صورة ظهر له أنك لا تستقبل الصور.' },
+  voice: { icon: MicOff, title: 'لا أستقبل رسائل صوتية من هذا الصديق', hint: 'الرسائل المكتوبة تصلك كالمعتاد، والرسائل الصوتية السابقة تبقى. وإن أراد التسجيل ظهر له أنك لا تستقبلها.' },
+} as const;
+/** On: this player receives none of them from the friend. */
+const ReceiveChoice: React.FC<{ of: keyof typeof CHOICES; off: boolean; onChange: (off: boolean) => Promise<void> }> = ({ of, off, onChange }) => {
+  const { icon: Icon, title, hint } = CHOICES[of];
   const [saving, setSaving] = useState(false);
   const change = async () => { setSaving(true); try { await onChange(!off); } finally { setSaving(false); } };
   return (
     <div className={CARD}>
       <button
-        type="button" role="switch" aria-checked={off} disabled={saving} onClick={() => void change()} data-chat-images-off
+        type="button" role="switch" aria-checked={off} disabled={saving} onClick={() => void change()} {...{ [`data-chat-${of}-off`]: '' }}
         className="w-full min-h-14 px-3.5 py-2.5 flex items-center gap-3 text-right text-[#1c1917] dark:text-regalGold-100 cursor-pointer transition-colors hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 disabled:opacity-60 disabled:cursor-default"
       >
-        <span className="w-9 h-9 shrink-0 rounded-[12px] flex items-center justify-center bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300"><ImageOff className="w-[18px] h-[18px]" aria-hidden="true" /></span>
+        <span className="w-9 h-9 shrink-0 rounded-[12px] flex items-center justify-center bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300"><Icon className="w-[18px] h-[18px]" aria-hidden="true" /></span>
         <span className="flex-1 min-w-0">
-          <span className="block text-sm font-bold">لا أستقبل صوراً من هذا الصديق</span>
-          <span className="mt-0.5 block text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75">الرسائل والآيات تصلك كالمعتاد، والصور السابقة تبقى. وإن أراد إرسال صورة ظهر له أنك لا تستقبل الصور.</span>
+          <span className="block text-sm font-bold">{title}</span>
+          <span className="mt-0.5 block text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75">{hint}</span>
         </span>
         <span aria-hidden="true" className={`w-11 h-6 shrink-0 p-0.5 flex rounded-full transition-colors ${off ? 'bg-[#064e3b] dark:bg-holyEmerald-600 justify-end' : 'bg-[#d6d3d1] dark:bg-obsidian-700 justify-start'}`}><span className="w-5 h-5 rounded-full bg-white shadow-xs" /></span>
       </button>
@@ -128,6 +133,9 @@ export interface ChatProfileProps {
   /** undefined: the images are hidden. */
   onImagesOff?: (off: boolean) => Promise<void>;
   imagesOff?: boolean;
+  /** undefined: the voice messages are hidden. */
+  onVoiceOff?: (off: boolean) => Promise<void>;
+  voiceOff?: boolean;
   hasMessages: boolean;
   blocked: boolean;
   onClose: () => void;
@@ -183,7 +191,8 @@ export const ChatProfile: React.FC<ChatProfileProps> = (p) => {
           </div>
 
           <ThemeChoice theme={p.theme} onTheme={p.onTheme} />
-          {p.onImagesOff && <ImagesChoice off={Boolean(p.imagesOff)} onChange={p.onImagesOff} />}
+          {p.onImagesOff && <ReceiveChoice of="images" off={Boolean(p.imagesOff)} onChange={p.onImagesOff} />}
+          {p.onVoiceOff && <ReceiveChoice of="voice" off={Boolean(p.voiceOff)} onChange={p.onVoiceOff} />}
 
           <div className={CARD}>
             {player.uniquePlayerId && <Line icon={<Copy className="w-[18px] h-[18px]" aria-hidden="true" />} title="نسخ رقم اللاعب" hint={player.uniquePlayerId} onClick={() => void copyId()} />}

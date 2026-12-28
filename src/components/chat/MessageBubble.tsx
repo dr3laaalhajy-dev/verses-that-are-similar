@@ -4,10 +4,11 @@ import type { MessageStatus } from '../../lib/chatStore';
 import { readChallenge } from '../../lib/chatChallenge';
 import { groupLinkIn, type PollResult } from '../../lib/groupStore';
 import { readAyahRef, readPageRef, type AyahRef } from '../../lib/chatAyah';
-import type { PollText } from '../../../api/_lib/chatContent';
+import type { PollText, VoiceShape } from '../../../api/_lib/chatContent';
 import type { ChatTheme } from '../../lib/chatStore';
 import type { ImageSize } from '../../lib/chatImage';
 import { AyahCard } from './AyahCard';
+import { VoiceNote, type LoadVoice } from './VoiceNote';
 import { ChatImage, type LoadImage } from './ChatImage';
 import { PageCard } from './PageCard';
 import { PollCard } from './PollCard';
@@ -80,6 +81,9 @@ export interface MessageBubbleProps {
   imageRemoved?: boolean;
   loadImage?: LoadImage;
   onImage?: (id: string) => void;
+  /** A voice message. Its bytes are asked for by its id, when it is played. */
+  voice?: VoiceShape;
+  loadVoice?: LoadVoice;
   /** A challenge card: its number, who sent it and when. */
   card?: string;
   cardHost?: string;
@@ -101,7 +105,7 @@ export interface MessageBubbleProps {
   onSender?: (id: string) => void;
 }
 
-export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, reactions, deletedByAdmin, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, onGroup, ayah, onAyah, page, onPage, forwarded, image, imageSrc, imageRemoved, loadImage, onImage, card, cardHost = '', sentAt = '', onCard, inRoom, poll, pollResult, onVote, onClosePoll, theme = 'mint', onReply, sender, onSender }) => {
+export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, time, status, error, joined, id, onMenu, onRetry, selected, onToggle, deleted, reaction, otherReaction, reactions, deletedByAdmin, quoteSeq, quoteName, quoteText, onQuote, found, onJoin, onGroup, ayah, onAyah, page, onPage, forwarded, image, imageSrc, imageRemoved, loadImage, onImage, voice, loadVoice, card, cardHost = '', sentAt = '', onCard, inRoom, poll, pollResult, onVote, onClosePoll, theme = 'mint', onReply, sender, onSender }) => {
   const verse = deleted ? null : readAyahRef(ayah);
   const leaf = deleted ? null : readPageRef(page);
   const roomCard = deleted ? undefined : card;
@@ -198,6 +202,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = memo(({ body, mine, t
               size={picture} seq={seq} local={imageSrc} sending={status === 'sending'} mine={mine} load={loadImage}
               onOpen={choosing || seq === null || !onImage ? undefined : () => onImage(id)}
             />
+          ) : voice ? (
+            <VoiceNote id={id} voice={voice} onDark={onDark} mine={mine} load={choosing ? undefined : loadVoice} />
           ) : code ? (
             <div data-chat-challenge className="w-[210px] max-w-full py-1 flex flex-col items-center gap-2 text-center">
               <span className="w-11 h-11 rounded-full bg-regalGold-400 text-[#064e3b] flex items-center justify-center"><Swords className="w-6 h-6" aria-hidden="true" /></span>

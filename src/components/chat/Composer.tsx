@@ -1,8 +1,13 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
-import { BookOpen, ImagePlus, Plus, Reply, SendHorizontal, X } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { BookOpen, ImagePlus, Mic, Plus, Reply, SendHorizontal, X } from 'lucide-react';
 import { ChatMenu, type MenuPoint } from './ChatMenu';
 import { PollIcon } from './PollLogo';
 import { CHAT_BODY_MAX, chatStore, type ChatQuote } from '../../lib/chatStore';
+import { toast } from '../../contexts/AppContext';
+import { canRecord, type ReadyVoice } from '../../lib/chatVoice';
+import { createVoiceRecorder } from '../../lib/voiceRecorder';
+import { stopOtherSounds, voicePlayer } from '../../lib/voicePlayer';
+import { VoiceStrip } from './VoiceStrip';
 import { shortText } from '../../lib/chatChallenge';
 
 const MAX_HEIGHT = 132;
@@ -11,6 +16,9 @@ const COUNT_FROM = CHAT_BODY_MAX - 100;
 
 /** A phone's keyboard has its own send button beside it: there Enter starts a new line. */
 const isTouch = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true;
+
+const GREEN = 'bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600';
+const ROUND = 'w-11 h-11 shrink-0 rounded-full text-white flex items-center justify-center transition active:scale-95 cursor-pointer';
 
 /** Give it key={friendId}: each conversation has its own draft. */
 export const Composer: React.FC<{
@@ -28,7 +36,11 @@ export const Composer: React.FC<{
   onPoll?: () => void;
   /** Chooses an image. undefined: no button. */
   onImage?: () => void;
-}> = ({ friendId, name, onSent, store = chatStore, reply, replyName = name, onCancelReply, onTyping, onAyah, onPoll, onImage }) => {
+  /** Sends a recording. undefined: no microphone. */
+  onVoice?: (voice: ReadyVoice) => void;
+  /** Asked at the press: false, and it said why. */
+  mayRecord?: () => boolean;
+}> = ({ friendId, name, onSent, store = chatStore, reply, replyName = name, onCancelReply, onTyping, onAyah, onPoll, onImage, onVoice, mayRecord }) => {
   const [text, setText] = useState(() => store.getDraft(friendId));
   const field = useRef<HTMLTextAreaElement>(null);
   /** Three buttons leave no room for the field on a small phone: one that opens them. */
@@ -36,6 +48,39 @@ export const Composer: React.FC<{
   const [menu, setMenu] = useState<MenuPoint | null>(null);
   const length = [...text.trim()].length;
   const tooLong = length > CHAT_BODY_MAX;
+
+  const [recorder] = useState(() => createVoiceRecorder((words, kind) => (kind === 'hint' ? toast.info(words) : toast.error(words))));
+  const { phase, ready } = useSyncExternalStore(recorder.subscribe, recorder.getState, recorder.getState);
+  const [recordable] = useState(() => canRecord());
+  const canSpeak = Boolean(onVoice) && recordable;
+  /** The strip is over the row. The field stays under it, so the keyboard of a phone does not jump while the finger is down. */
+  const speaking = phase === 'recording' || phase === 'finishing' || phase === 'ready';
+  const deleteVoice = () => { voicePlayer.stop(); recorder.clear(); };
+  // Leaving the conversation deletes it. So does hiding the voice messages meanwhile
+  useEffect(() => () => recorder.clear(), [recorder]);
+  useEffect(() => { if (!canSpeak) recorder.clear(); }, [canSpeak, recorder]);
+  // A call, another app, or the window of the permission: as if the finger was lifted
+  useEffect(() => {
+    const left = () => recorder.release();
+    const hidden = () => { if (document.hidden) left(); };
+    window.addEventListener('blur', left);
+    window.addEventListener('pagehide', left);
+    document.addEventListener('visibilitychange', hidden);
+    return () => { window.removeEventListener('blur', left); window.removeEventListener('pagehide', left); document.removeEventListener('visibilitychange', hidden); };
+  }, [recorder]);
+  const speak = () => {
+    if (phase !== 'idle') { recorder.release(); return; }
+    if (mayRecord && !mayRecord()) return;
+    voicePlayer.stop();
+    stopOtherSounds();
+    recorder.press();
+  };
+  const sendVoice = () => {
+    if (!ready || !onVoice) return;
+    onVoice(ready);
+    deleteVoice();
+    onSent();
+  };
 
   useLayoutEffect(() => {
     const el = field.current;
@@ -51,7 +96,7 @@ export const Composer: React.FC<{
 
   const change = (value: string) => { setText(value); store.setDraft(friendId, value); if (value.trim()) onTyping?.(); };
   const send = () => {
-    if (length === 0 || tooLong) return;
+    if (length === 0 || tooLong || speaking) return;
     void store.send(friendId, text, reply ?? undefined);
     setText('');
     onSent();
@@ -77,7 +122,8 @@ export const Composer: React.FC<{
           <button type="button" onClick={onCancelReply} aria-label="إلغاء الرد" className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center cursor-pointer"><X className="w-4 h-4" aria-hidden="true" /></button>
         </div>
       )}
-      <div className="flex items-end gap-2">
+      <div className="relative flex items-end gap-2">
+        <div className={`contents ${speaking ? 'invisible' : ''}`}>
         {inMenu && <button
           type="button"
           onClick={(e) => { const at = e.currentTarget.getBoundingClientRect(); setMenu({ x: at.left + at.width / 2, y: at.top }); }}
@@ -119,8 +165,12 @@ export const Composer: React.FC<{
         >
           <PollIcon className="w-5 h-5" aria-hidden="true" />
         </button>}
+        </div>
         <textarea
           ref={field}
+          readOnly={speaking}
+          aria-hidden={speaking || undefined}
+          tabIndex={speaking ? -1 : undefined}
           rows={1}
           dir={text ? 'auto' : 'rtl'}
           value={text}
@@ -134,17 +184,45 @@ export const Composer: React.FC<{
           aria-label={`رسالة إلى ${name}`}
           className="scrollbar-none flex-1 min-w-0 min-h-11 px-3.5 py-2.5 resize-none rounded-[16px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-sm leading-relaxed text-right text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#a8a29e] focus:outline-none focus:border-[#065f46] dark:focus:border-holyEmerald-400 focus:ring-2 focus:ring-[#064e3b]/10"
         />
-        <button
+        {speaking && <VoiceStrip recorder={recorder} phase={phase} ready={ready} onDelete={deleteVoice} />}
+        {canSpeak && phase === 'ready' ? (
+          <button key="send-voice" type="button" onClick={sendVoice} aria-label="إرسال الرسالة الصوتية" data-chat-voice-send className={`${ROUND} ${GREEN}`}><SendHorizontal className="w-5 h-5 rotate-180" aria-hidden="true" /></button>
+        ) : canSpeak && (length === 0 || speaking) ? (
+          <button
+            key="mic"
+            type="button"
+            aria-label={phase === 'idle' ? 'تسجيل رسالة صوتية. اضغط مطولاً' : 'إيقاف التسجيل'}
+            title="اضغط مطولاً للتسجيل"
+            data-chat-mic
+            onPointerDown={(e) => {
+              // The field keeps the focus, and the press stays a press wherever the finger goes
+              e.preventDefault();
+              if (!e.isPrimary || e.button !== 0) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              speak();
+            }}
+            onMouseDown={(e) => e.preventDefault()}
+            onPointerUp={() => recorder.release()}
+            onPointerCancel={() => recorder.release()}
+            onContextMenu={(e) => e.preventDefault()}
+            // From a keyboard or a screen reader, which cannot hold: once to start, once to stop
+            onClick={(e) => { if (e.detail === 0) speak(); }}
+            className={`${ROUND} touch-none select-none [-webkit-touch-callout:none] ${phase === 'idle' ? GREEN : 'bg-[#b91c1c] dark:bg-rose-700 scale-110'}`}
+          >
+            <Mic className="w-5 h-5" aria-hidden="true" />
+          </button>
+        ) : <button
+          key="send"
           type="submit"
           disabled={length === 0 || tooLong}
           aria-label="إرسال"
           // The field keeps the focus: on a phone the keyboard stays open
           onPointerDown={(e) => e.preventDefault()}
           onMouseDown={(e) => e.preventDefault()}
-          className="w-11 h-11 shrink-0 rounded-full bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white flex items-center justify-center transition active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-default"
+          className={`${ROUND} ${GREEN} disabled:opacity-40 disabled:cursor-default`}
         >
           <SendHorizontal className="w-5 h-5 rotate-180" aria-hidden="true" />
-        </button>
+        </button>}
       </div>
       {inMenu && menu && (
         <ChatMenu at={menu} onClose={() => setMenu(null)} items={[
