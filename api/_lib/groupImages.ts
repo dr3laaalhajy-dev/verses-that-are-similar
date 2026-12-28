@@ -9,7 +9,8 @@
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { readContent } from './chatContent.js';
 import { B2Error } from './b2Storage.js';
-import { imageStops, keepEvidence } from './chatImageEvidence.js';
+import { keepEvidence } from './chatImageEvidence.js';
+import { fileRefusal } from './chatMediaSend.js';
 import { placeIn, type Place } from './groupCommon.js';
 import { oneMessage, openGroup } from './groupMessages.js';
 import type { GroupTarget } from './chat.js';
@@ -48,18 +49,12 @@ export async function groupImageToOpen(me: number, groupId: number, seq: number,
 }
 
 /**
- * Just before the message is saved, after an upload that takes seconds: is this image the one of this sender, to this group, of this
- * very request, whole and in no message yet? And is the group still open to it? The mute, the slow mode and the rate are in group_send.
+ * Just before the message is saved, after an upload that takes seconds: fileRefusal, and is the group still open to it?
+ * The mute, the slow mode and the rate are in group_send.
  */
 export async function groupImageRefusal(me: number, { groupId, clientId }: GroupTarget, imageId: string): Promise<string | null> {
-  const mine = (table: string) => must<any[]>(supabaseAdmin.from(table).select('seq').eq('sender_id', me).eq('client_id', clientId).limit(1));
-  const [row, inChat, inGroup, place, stops] = await Promise.all([
-    must<any>(supabaseAdmin.from('chat_images').select('*').eq('id', imageId).maybeSingle()), mine('chat_messages'), mine('group_messages'), placeIn(groupId, me), imageStops([me]),
-  ]);
-  if (!row || row.kind !== 'live' || Number(row.sender_id) !== me || row.client_id !== clientId || Number(row.group_id) !== groupId || row.friend_id != null
-    || !row.version_id || row.dropped) return 'not_yours';
-  if (inChat?.length || inGroup?.length) return 'used';
-  if (stops.has(me)) return 'stopped';
+  const [why, place] = await Promise.all([fileRefusal(me, clientId, { groupId }, imageId), placeIn(groupId, me)]);
+  if (why) return why;
   if (!place) return 'not_found';
   return place.group.suspended_at ? 'suspended' : whyNoImages(place);
 }

@@ -396,6 +396,14 @@ describe('the same request again', () => {
     await ask(1, 'chat-send', { friendId: 2, clientId, body: 'سلام' });
     refused(await send(1, 2, { clientId }), 400, 'IMAGE_BAD_REQUEST'); assert.deepEqual(b2, []);
   });
+  test('its message does not open: refused, not answered as sent. Deleted meanwhile: answered as sent', async () => {
+    const clientId = randomUUID(); await send(1, 2, { clientId }); b2 = [];
+    const saved = rows('chat_messages')[0]; const { body } = saved;
+    saved.body = 'v1:broken'; refused(await send(1, 2, { clientId }), 400, 'IMAGE_BAD_REQUEST');
+    for (const gone of ['v0:deleted', X.sealChat('\u0001m1;x\u0001', 1)]) { saved.body = gone; assert.equal((await send(1, 2, { clientId })).status, 200); }
+    saved.body = body; assert.equal((await send(1, 2, { clientId })).status, 200);
+    assert.deepEqual([rows('chat_messages').length, files.size, b2], [1, 1, []]);
+  });
   test('B2 is down: "not available now", no message, nothing in the log about whose. Then it goes with the same number', async () => {
     const clientId = randomUUID(); b2Down = 'PUT';
     const r = await send(1, 2, { clientId });
@@ -415,6 +423,47 @@ describe('the same request again', () => {
     b2Down = 'DELETE'; onUpload = () => { tables.friendships = []; };
     refused(await send(1, 2), 403, 'CHAT_NOT_ALLOWED'); assert.deepEqual([rows('chat_images')[0].dropped, files.size], [true, 1]);
   });
+});
+
+// chatMediaSend.ts holds the steps for every kind of file. A made-up kind, whose message is a word: nothing in them is of the images
+describe('the steps of sending, for another kind of file', () => {
+  const LIMITS = { perDay: 7 };
+  let asked: Row[]; let why: string | null;
+  const go = async (input: Row, sizes: Row = { full_bytes: 5 }) => {
+    const M = await import('../api/_lib/chatMediaSend.ts');
+    const kind = {
+      tag: 'other', begin: 'other_begin', limits: LIMITS, label: 'محذوف', refusals: { invalid: [400, 'OTHER_BAD', 'x'], rate_limited: [429, 'OTHER_RATE', 'x'], off: [403, 'OTHER_OFF', 'x'] },
+      own: (c: any) => (c?.text === 'ملف' ? c : undefined), friendRefusal: async () => why, groupRefusal: async () => 'off',
+    } as import('../api/_lib/chatMediaSend.ts').MediaKind;
+    const res: any = { status(c: number) { this.statusCode = c; return this; }, json(b: any) { this.body = b; return this; } };
+    const target = M.readDestination(kind, 1, input);
+    if (!target) return null;
+    await M.sendMedia(kind, 1, target, { seal: (id, senderId) => ({ file: Buffer.from(`${id}:${senderId}`), sizes: sizes as any }), content: () => ({ text: 'ملف' }) }, res);
+    return { status: res.statusCode, body: res.body };
+  };
+  beforeEach(() => {
+    asked = []; why = null;
+    functions.other_begin = (a) => { asked.push(a); return functions.chat_image_begin({ ...a, p_limits: I.IMAGE_LIMITS }); };
+  });
+  after(() => { delete functions.other_begin; });
+  test('its own function and limits, its own bytes and sizes, and its own message', async () => {
+    const clientId = randomUUID();
+    assert.equal((await go({ friendId: 2, clientId }))!.status, 200);
+    assert.deepEqual(asked, [{ p_sender: 1, p_friend: 2, p_group: null, p_client_id: clientId, p_limits: LIMITS }]); assert.ok(!calls.includes('chat_image_begin'));
+    const [row] = rows('chat_images'); assert.equal(row.full_bytes, 5); assert.equal('thumb_bytes' in row, false);
+    assert.equal([...files.values()][0].toString(), `${row.id}:1`); assert.equal(X.openChat(rows('chat_messages')[0].body, 1), 'ملف');
+    assert.equal((await go({ friendId: 2, clientId }))!.status, 200, 'the same request again');
+    assert.deepEqual([rows('chat_messages').length, files.size], [1, 1]);
+  });
+  test('its own refusals, before the upload and after it. The number of a message of another kind: refused', async () => {
+    instead.other_begin = { status: 'rate_limited' };
+    assert.deepEqual(await go({ friendId: 2, clientId: randomUUID() }), { status: 429, body: { code: 'OTHER_RATE', error: 'x' } }); assert.deepEqual(b2, []);
+    instead = {}; why = 'off';
+    assert.equal((await go({ friendId: 2, clientId: randomUUID() }))!.body.code, 'OTHER_OFF'); nothingLeft();
+    const clientId = randomUUID(); await send(1, 2, { clientId });
+    assert.equal((await go({ friendId: 2, clientId }))!.body.code, 'OTHER_BAD');
+  });
+  test('a friend or a group, never both', async () => { assert.equal(await go({ friendId: 2, groupId: 3, clientId: randomUUID() }), null); });
 });
 
 describe('opening: one same answer for every reason, neither counted nor read', () => {

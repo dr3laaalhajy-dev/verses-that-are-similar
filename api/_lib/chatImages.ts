@@ -11,9 +11,8 @@
  * Both are checked against the row of the image: imageRefusal and imageOfMessage. Every difference gets one same answer.
  * The same for a group, in its place of the friend: groupImages.ts.
  *
- * The file is in B2 before the message is saved: no message without its image. The message goes the way of every other
- * (deliverToFriend, deliverToGroup), which decides the friendship, the block and the rate. A friend who blocked the sender in the chat
- * gets nothing, and the sender is not told.
+ * The steps of sending are in chatMediaSend.ts, for every kind of file. A friend who blocked the sender in the chat gets nothing,
+ * and the sender is not told.
  *
  * Only while both switches are on: the chat (row 12) and the images (row 16). In a group: the one of the groups (row 14) too.
  * Never log a name of a file, a player or a byte of an image.
@@ -21,20 +20,19 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { extractBearerToken, sessionFailureStatus, verifyPlayerSession } from './playerSession.js';
-import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
-import { CHAT_MSG, DELETED_BODY, deliverToFriend, membership, otherPlace, othersIn, readTarget, visibleMessage, type Answer, type FriendTarget, type GroupTarget } from './chat.js';
-import { IMAGE_LABEL, readContent, type ChatContent } from './chatContent.js';
-import { chatKeyReady, openChat } from './chatCrypto.js';
+import { CHAT_MSG, membership, otherPlace, othersIn, visibleMessage, type FriendTarget } from './chat.js';
+import { IMAGE_LABEL } from './chatContent.js';
+import { chatKeyReady } from './chatCrypto.js';
 import { isNotThereYet, readGroupSwitches, readImagesVisible } from './chatSwitches.js';
-import { B2Error, LIVE_PREFIX, b2Ready, deleteFile, getPart, putFile } from './b2Storage.js';
+import { B2Error, LIVE_PREFIX, b2Ready, getPart } from './b2Storage.js';
 import { openImagePart, partRange, sealImage, type ImagePart } from './chatImageCrypto.js';
-import { imageOfMessage, imageStops } from './chatImageEvidence.js';
+import { imageOfMessage } from './chatImageEvidence.js';
 import { GROUP_MSG, refusal } from './groupCommon.js';
 import { groupImageRefusal, groupImageToOpen } from './groupImages.js';
-import { deliverToGroup, openGroup } from './groupMessages.js';
+import { fileRefusal, readDestination, refuseWith, sendMedia, type MediaKind, type Refusals } from './chatMediaSend.js';
 import { FULL_IMAGE, THUMB_IMAGE, cleanJpeg, type ImageLimits } from './chatImageFile.js';
-import { ageRefusal, ageState, isClosed } from './chatAge.js';
-import { cleanUuid, must, positive } from './support.js';
+import { ageRefusal } from './chatAge.js';
+import { must, positive } from './support.js';
 
 export const CHAT_IMAGE_ACTIONS: ReadonlySet<string> = new Set(['chat-image-send', 'chat-image', 'chat-image-off']);
 
@@ -66,7 +64,7 @@ export const IMAGE_MSG = {
   readsFull: 'تعذر عرض الصورة اليوم. ستظهر غداً',
 } as const;
 
-const REFUSALS: Record<string, [status: number, code: string, message: string]> = {
+const REFUSALS: Refusals = {
   invalid: [400, 'IMAGE_BAD_REQUEST', CHAT_MSG.badRequest],
   blocked_by_me: [403, 'CHAT_BLOCKED_BY_ME', CHAT_MSG.blockedByMe],
   not_friends: [403, 'CHAT_NOT_ALLOWED', CHAT_MSG.notAllowed],
@@ -83,12 +81,7 @@ const REFUSALS: Record<string, [status: number, code: string, message: string]> 
   /** The image is not this sender's, not for this friend or group, or on its way out. */
   not_yours: [404, 'IMAGE_NOT_FOUND', IMAGE_MSG.notFound],
 };
-/** An answer that is not listed is a failure, never a success. */
-function refuse(res: VercelResponse, status: unknown) {
-  const [http, code, error] = REFUSALS[String(status)] ?? [];
-  if (!http) throw new Error('unknown answer');
-  return res.status(http).json({ code, error });
-}
+const refuse = (res: VercelResponse, status: unknown) => refuseWith(REFUSALS, res, status);
 const notFound = (res: VercelResponse) => refuse(res, 'not_yours');
 
 const ready = () => chatKeyReady() && b2Ready();
@@ -150,93 +143,27 @@ function readFile(value: unknown, limits: ImageLimits) {
 }
 
 /**
- * Just before the message is saved: is this image the one of this sender, to this friend, of this very request, whole, not
- * on its way out, and in no message yet? Does the friend still receive images from this player, and was the player not
- * stopped meanwhile? null: yes to all.
- * chat_image_begin asked most of it before the upload, which takes seconds. used: the message is there already.
+ * Just before the message is saved: fileRefusal, and does the friend still receive images from this player? null: yes to all.
+ * chat_image_begin asked most of it before the upload, which takes seconds.
  */
 export async function imageRefusal(me: number, { friendId, clientId }: FriendTarget, imageId: string): Promise<'not_yours' | 'images_off' | 'stopped' | 'used' | null> {
-  const mine = (table: string) => must<any[]>(supabaseAdmin.from(table).select('seq').eq('sender_id', me).eq('client_id', clientId).limit(1));
-  const [row, inChat, inGroup, pair, stops] = await Promise.all([
-    must<any>(supabaseAdmin.from('chat_images').select('*').eq('id', imageId).maybeSingle()), mine('chat_messages'), mine('group_messages'),
-    must<any>(supabaseAdmin.from('chat_conversations').select('id').eq('player_low', Math.min(me, friendId)).eq('player_high', Math.max(me, friendId)).maybeSingle()), imageStops([me]),
+  const [why, pair] = await Promise.all([
+    fileRefusal(me, clientId, { friendId }, imageId),
+    must<any>(supabaseAdmin.from('chat_conversations').select('id').eq('player_low', Math.min(me, friendId)).eq('player_high', Math.max(me, friendId)).maybeSingle()),
   ]);
-  if (!row || row.kind !== 'live' || Number(row.sender_id) !== me || row.client_id !== clientId || Number(row.friend_id) !== friendId || row.group_id != null
-    || !row.version_id || row.dropped) return 'not_yours';
-  if (inChat?.length || inGroup?.length) return 'used';
-  if (stops.has(me)) return 'stopped';
+  if (why) return why;
   return pair && (await membership(Number(pair.id), friendId))?.images_off ? 'images_off' : null;
 }
 
-/** The message did not go: its file goes now, and what fails here goes with the daily cleanup (dropped). */
-async function discard(id: string, version: string): Promise<void> {
-  try {
-    await must(supabaseAdmin.from('chat_images').update({ dropped: true }).eq('id', id));
-    await deleteFile(LIVE_PREFIX + id, version);
-    await must(supabaseAdmin.from('chat_images').delete().eq('id', id));
-  } catch (e: any) {
-    console.error(`[chatImages] a refused image waits for the cleanup (${e instanceof B2Error ? e.message : String(e?.message).slice(0, 16)})`);
-  }
-}
-/** The app can try again at once, with the same number. */
-const release = (id: string) => must(supabaseAdmin.from('chat_images').update({ started_at: null }).eq('id', id)).catch(() => undefined);
-
-/** Where an image goes: what differs between a friend and a group. The rest of the way is one. */
-interface Destination {
-  clientId: string;
-  /** p_friend and p_group of chat_image_begin. */
-  to: { p_friend: number | null; p_group: number | null };
-  /** Asked before anything is counted or uploaded. */
-  first?: () => Promise<string | null>;
-  /** The message of this request, if it is saved already. content null: deleted meanwhile, undefined: not an image, or to somewhere else. */
-  again: () => Promise<{ content: ChatContent | null | undefined } | null>;
-  refusal: (imageId: string) => Promise<string | null>;
-  deliver: (content: ChatContent) => Promise<Answer>;
-  refuse: (res: VercelResponse, result: any) => unknown;
-}
-const contentOf = (opened: string | null): ChatContent | null | undefined => { const content = opened === null ? null : readContent(opened); return content?.image ? content : content?.imageRemoved ? null : undefined; };
-
-function toFriend(me: number, target: FriendTarget, replyTo: unknown): Destination {
-  let asked: Promise<Set<number>> | undefined;
-  const leaving = () => (asked ??= getPendingDeletionPlayerIds(supabaseAdmin));
-  return {
-    clientId: target.clientId, to: { p_friend: target.friendId, p_group: null },
-    first: async () => ((await leaving()).has(target.friendId) || isClosed(await ageState(target.friendId)) ? 'not_friends' : null),
-    again: async () => {
-      const saved = await must<any>(supabaseAdmin.from('chat_messages').select('body').eq('sender_id', me).eq('client_id', target.clientId).maybeSingle());
-      return saved && { content: saved.body === DELETED_BODY ? null : contentOf(openChat(saved.body, me)) };
-    },
-    refusal: (id) => imageRefusal(me, target, id),
-    deliver: (content) => deliverToFriend(me, target, content, replyTo, undefined, leaving()),
-    refuse: (res, result) => refuse(res, result?.status),
-  };
-}
-function toGroup(me: number, target: GroupTarget, replyTo: unknown): Destination {
-  return {
-    clientId: target.clientId, to: { p_friend: null, p_group: target.groupId },
-    again: async () => {
-      const saved = await must<any>(supabaseAdmin.from('group_messages').select('group_id, body').eq('sender_id', me).eq('client_id', target.clientId).maybeSingle());
-      return saved && { content: Number(saved.group_id) !== target.groupId ? undefined : saved.body === null ? null : contentOf(openGroup(saved.body, target.groupId, me)) };
-    },
-    refusal: (id) => groupImageRefusal(me, target, id),
-    deliver: (content) => deliverToGroup(me, target, content, replyTo),
-    refuse: (res, result) => {
-      if (Object.hasOwn(REFUSALS, String(result?.status))) return refuse(res, result.status);
-      const { status, body } = refusal(result);
-      return res.status(status).json(body);
-    },
-  };
-}
-/** One of the two, never both. */
-function readDestination(me: number, body: any): Destination | null {
-  if (body?.groupId === undefined) { const target = readTarget(me, body); return target && toFriend(me, target, body.replyTo); }
-  const groupId = positive(body.groupId);
-  const clientId = cleanUuid(body.clientId);
-  return groupId && clientId && body.friendId === undefined ? toGroup(me, { groupId, clientId }, body.replyTo) : null;
-}
+/** What the images add to the way of every file: chatMediaSend.ts. */
+const IMAGES: MediaKind = {
+  tag: 'chatImages', begin: 'chat_image_begin', limits: IMAGE_LIMITS, refusals: REFUSALS, label: IMAGE_LABEL,
+  own: (content) => (content?.image ? content : content?.imageRemoved ? null : undefined),
+  friendRefusal: imageRefusal, groupRefusal: groupImageRefusal,
+};
 
 async function sendImage(me: number, body: any, res: VercelResponse) {
-  const target = readDestination(me, body);
+  const target = readDestination(IMAGES, me, body);
   if (!target) return refuse(res, 'invalid');
   const image = readFile(body.image, FULL_IMAGE);
   const thumb = readFile(body.thumb, THUMB_IMAGE);
@@ -251,62 +178,13 @@ async function sendImage(me: number, body: any, res: VercelResponse) {
     return res.status(400).json({ code: 'IMAGE_BAD_FILE', error: IMAGE_MSG.badFile });
   }
 
-  const [no, stops] = await Promise.all([target.first?.(), imageStops([me])]);
-  if (no) return refuse(res, no);
-  // Sent before that, and only the answer was lost
-  if (stops.has(me)) return (await target.again()) ? await answerAgain(target, res) : refuse(res, 'stopped');
-  const begun = await must<any>(supabaseAdmin.rpc('chat_image_begin', { p_sender: me, ...target.to, p_client_id: target.clientId, p_limits: IMAGE_LIMITS }));
-  if (begun?.status === 'sent') return await answerAgain(target, res);
-  if (begun?.status !== 'ok') return target.refuse(res, begun);
-
-  const id: string = begun.id;
-  let version: string;
-  try {
-    version = await upload(id, me, thumb.bytes, image.bytes);
-  } catch (e) {
-    await release(id);
-    throw e;
-  }
-  try {
-    const why = await target.refusal(id);
-    if (why === 'used') return await answerAgain(target, res);
-    if (why) {
-      await discard(id, version);
-      return target.refuse(res, { status: why });
-    }
-    const answer = await target.deliver({ text: IMAGE_LABEL, image: { id, width: image.width, height: image.height } });
-    if (answer.status !== 200) await discard(id, version);
-    return res.status(answer.status).json(answer.body);
-  } catch (e) {
-    // It may be saved: the image stays. The same request again tells
-    await release(id);
-    throw e;
-  }
-}
-
-/** Answers the version. A request that comes again after its upload does not upload twice. */
-async function upload(id: string, me: number, thumb: Buffer, full: Buffer): Promise<string> {
-  const row = await must<any>(supabaseAdmin.from('chat_images').select('version_id').eq('id', id).maybeSingle());
-  if (row?.version_id) return row.version_id;
-  const { file, thumbBytes, fullBytes } = sealImage(thumb, full, { id, senderId: me });
-  const version = await putFile(LIVE_PREFIX + id, file);
-  try {
-    await must(supabaseAdmin.from('chat_images').update({ version_id: version, thumb_bytes: thumbBytes, full_bytes: fullBytes }).eq('id', id));
-  } catch (e) {
-    // Nothing would know this file
-    await deleteFile(LIVE_PREFIX + id, version).catch(() => undefined);
-    throw e;
-  }
-  return version;
-}
-
-/** The message of this request is saved already: its first answer again, if it is an image to the same friend or group. */
-async function answerAgain(target: Destination, res: VercelResponse) {
-  const saved = await target.again();
-  if (!saved || saved.content === undefined) return refuse(res, 'invalid');
-  // chat_send and group_send find it by its number and save nothing. To somewhere else: refused there
-  const answer = await target.deliver(saved.content ?? { text: IMAGE_LABEL });
-  return res.status(answer.status).json(answer.body);
+  return sendMedia(IMAGES, me, target, {
+    seal: (id, senderId) => {
+      const { file, thumbBytes, fullBytes } = sealImage(thumb.bytes, image.bytes, { id, senderId });
+      return { file, sizes: { thumb_bytes: thumbBytes, full_bytes: fullBytes } };
+    },
+    content: (id) => ({ text: IMAGE_LABEL, image: { id, width: image.width, height: image.height } }),
+  }, res);
 }
 
 /** In the chat or from the profile. Their own images stay open to them: else the block would show at once. */
