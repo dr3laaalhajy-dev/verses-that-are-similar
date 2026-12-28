@@ -81,10 +81,10 @@ const topicText = (t: { sections: { items: string[] }[] }) => t.sections.flatMap
 
 describe('phase 2 topics: start, friends, account', () => {
   test('listed in reading order', () => {
-    assert.deepEqual(GUIDE_TOPICS.map((t) => t.id), ['start', 'home', 'reading', 'library', 'daily', 'solo', 'group', 'city', 'points', 'achievements', 'friends', 'account', 'google-play']);
+    assert.deepEqual(GUIDE_TOPICS.map((t) => t.id), ['start', 'home', 'reading', 'library', 'daily', 'solo', 'group', 'city', 'points', 'achievements', 'friends', 'matin-chat', 'account', 'google-play']);
     assert.deepEqual(START_GUIDE.sections.map((s) => s.id), ['register', 'navigation', 'device']);
     assert.deepEqual(FRIENDS_GUIDE.sections.map((s) => s.id), ['add', 'requests', 'list', 'invite', 'images']);
-    assert.deepEqual(ACCOUNT_GUIDE.sections.map((s) => s.id), ['name', 'password', 'blocked', 'avatar', 'frames', 'display', 'play-privacy', 'notifications', 'app-tools', 'privacy', 'delete']);
+    assert.deepEqual(ACCOUNT_GUIDE.sections.map((s) => s.id), ['name', 'password', 'blocked', 'avatar', 'frames', 'display', 'play-privacy', 'chat-privacy', 'notifications', 'app-tools', 'privacy', 'delete']);
     assert.deepEqual(GOOGLE_PLAY_GUIDE.sections.map((s) => s.id), ['why', 'request', 'install']);
   });
 

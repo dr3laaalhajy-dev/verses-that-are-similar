@@ -60,6 +60,8 @@ export function createPresenceStore(deps: PresenceDeps = browser) {
   const keep = (key: string, value: string) => { try { if (value) deps.storage()?.setItem(key, value); else deps.storage()?.removeItem(key); } catch { /* full or refused */ } };
 
   let mode: PresenceMode = kept(MODE_KEY) ? 'server' : 'unknown';
+  /** The server said since the app opened that the switch is on. What the device remembers is not enough for a text (policy, terms, guide). */
+  let confirmed = false;
   let online = new Set<number>();
   let seen = new Map<number, number>();
   let heardAt = -Infinity;
@@ -80,7 +82,8 @@ export function createPresenceStore(deps: PresenceDeps = browser) {
   const tell = () => listeners.forEach((l) => l());
 
   function clear() { online = new Set(); seen = new Map(); heardAt = -Infinity; }
-  function setMode(next: PresenceMode) {
+  function setMode(next: PresenceMode, said = false) {
+    if (confirmed !== said) { confirmed = said; tell(); }
     if (next === mode) return;
     mode = next;
     keep(MODE_KEY, next === 'server' ? '1' : '');
@@ -91,7 +94,7 @@ export function createPresenceStore(deps: PresenceDeps = browser) {
   /** What /api/settings said. null: it was not read, there or here. */
   function settingsRead(on: boolean | null) {
     if (on === null) { if (mode === 'unknown') setMode('old'); return; }
-    setMode(on ? 'server' : 'old');
+    setMode(on ? 'server' : 'old', on);
   }
   function put(body: any) {
     online = new Set((Array.isArray(body?.online) ? body.online : []).map(Number));
@@ -102,7 +105,7 @@ export function createPresenceStore(deps: PresenceDeps = browser) {
   /** What came with the list of the chats. Nothing: the switch is off. */
   function heard(presence: unknown) {
     if (!presence) { if (mode === 'server') setMode('old'); return; }
-    setMode('server');
+    setMode('server', true);
     put(presence);
     // Not read when the app opened: asked again
     if (known === null) void readOwn();
@@ -248,6 +251,7 @@ export function createPresenceStore(deps: PresenceDeps = browser) {
     loadOwn: readOwn,
     set,
     getMode: () => mode,
+    isConfirmed: () => confirmed,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
     stateOf(id: unknown): FriendPresence {
       if (mode !== 'server' || deps.now() - heardAt > PRESENCE_STALE_MS) return null;
@@ -260,6 +264,8 @@ export function createPresenceStore(deps: PresenceDeps = browser) {
 export const presenceStore = createPresenceStore(typeof window === 'undefined' ? { ...browser, storage: () => null, hasToken: () => false } : browser);
 
 export const usePresenceMode = (): PresenceMode => useSyncExternalStore(presenceStore.subscribe, presenceStore.getMode, presenceStore.getMode);
+/** For the texts about it: true only once the server has said that the switch is on. Not read: false. */
+export const useChatPrivacyShown = (): boolean => useSyncExternalStore(presenceStore.subscribe, presenceStore.isConfirmed, presenceStore.isConfirmed);
 /** The player's own three settings. null: not read, or the switch is off. */
 export const useOwnPrivacy = (): OwnPrivacy | null => useSyncExternalStore(presenceStore.subscribe, presenceStore.getOwn, presenceStore.getOwn);
 export const useOwnPrivacyStatus = () => useSyncExternalStore(presenceStore.subscribe, presenceStore.getOwnStatus, presenceStore.getOwnStatus);

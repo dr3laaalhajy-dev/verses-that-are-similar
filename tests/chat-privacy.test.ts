@@ -384,6 +384,16 @@ describe('the app: presenceStore', () => {
     before.store.heard(undefined);
     assert.equal(before.store.getMode(), 'old', 'the list came without it: switched off');
   });
+  test('the texts about it: only once the server has said that it is on', async () => {
+    const r = await rig({ kept: { matin_presence_server: '1' } });
+    assert.deepEqual([r.store.getMode(), r.store.isConfirmed()], ['server', false], 'remembered on the device is not enough');
+    r.store.settingsRead(null); assert.equal(r.store.isConfirmed(), false, 'not read');
+    r.store.settingsRead(true); assert.equal(r.store.isConfirmed(), true);
+    r.store.settingsRead(null); assert.equal(r.store.isConfirmed(), true, 'the limit of 10 seconds after a good answer');
+    r.store.settingsRead(false); assert.equal(r.store.isConfirmed(), false);
+    r.store.heard(r.states); assert.equal(r.store.isConfirmed(), true);
+    r.store.heard(undefined); assert.equal(r.store.isConfirmed(), false);
+  });
   test('the states: online, hours, or nothing; not shown when they are old', async () => {
     const r = await rig(); r.store.settingsRead(true);
     r.store.heard(r.states);
