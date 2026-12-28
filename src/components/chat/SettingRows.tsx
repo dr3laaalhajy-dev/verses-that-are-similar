@@ -27,6 +27,21 @@ export const SettingRow: React.FC<{ Icon: LucideIcon; title: string; value?: str
   </button>
 );
 
+/** A setting that is on or off, changed on its line. */
+export const SettingSwitch: React.FC<{ Icon: LucideIcon; title: string; hint: string; on: boolean; busy: boolean; disabled?: boolean; onClick: () => void; [data: `data-${string}`]: string }> = ({ Icon, title, hint, on, busy, disabled, onClick, ...data }) => (
+  <button {...data} type="button" role="switch" aria-checked={on} aria-busy={busy} disabled={busy || disabled} onClick={onClick} className="w-full min-h-14 px-3.5 py-2.5 flex items-center gap-3 text-right text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer disabled:cursor-default transition-colors">
+    <span className="w-9 h-9 shrink-0 rounded-[12px] flex items-center justify-center bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300"><Icon className="w-[18px] h-[18px]" aria-hidden="true" /></span>
+    <span className="flex-1 min-w-0">
+      <span className="block text-sm font-bold">{title}</span>
+      <span className={`mt-0.5 block ${NOTE}`}>{hint}</span>
+    </span>
+    {busy && <Loader2 className="w-4 h-4 shrink-0 animate-spin text-[#78716c] dark:text-regalGold-300/75" aria-hidden="true" />}
+    <span aria-hidden="true" className={`relative w-[42px] h-6 rounded-xl shrink-0 transition-colors ${on ? 'bg-[#064e3b] dark:bg-holyEmerald-600' : 'bg-[#d6d3d1] dark:bg-obsidian-700'}`}>
+      <span className="absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-all" style={on ? { left: 2 } : { right: 2 }} />
+    </span>
+  </button>
+);
+
 /** The choices of one setting, with the one in use marked. */
 export const SettingSheet: React.FC<{ choice: SettingChoice; value: string | number; busy: string | number | null; onPick: (value: string | number) => void; onClose: () => void }> = ({ choice, value: used, busy, onPick, onClose }) => (
   <Sheet title={choice.title} icon={<choice.Icon className="w-4 h-4" aria-hidden="true" />} onClose={onClose}>

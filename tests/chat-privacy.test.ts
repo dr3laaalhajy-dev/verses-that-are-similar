@@ -493,7 +493,7 @@ test('the line under the friend in a private conversation: typing, then online, 
   assert.doesNotMatch(read('src/components/chat/GroupThread.tsx'), /FriendStatus|presenceStore/, 'not in the groups');
 });
 
-test('the settings screen of the chat: three lines with the switch on, nothing of them with it off', async () => {
+test('the settings screen of the chat: three buttons with the switch on, nothing of them with it off', async () => {
   const toast = { error() {}, success() {}, info() {} };
   const app = mock.module('../src/contexts/AppContext', { namedExports: { useApp: () => ({ playerId: 1, librarySettings: {} }), toast } });
   const React = (await import('react')).default;
@@ -501,14 +501,14 @@ test('the settings screen of the chat: three lines with the switch on, nothing o
   const { presenceStore } = await import('../src/lib/presenceStore.ts');
   const { groupStore } = await import('../src/lib/groupStore.ts');
   const { ChatSettings } = await import('../src/components/chat/ChatSettings.tsx');
-  const { HiddenStateNote, PrivacySheet } = await import('../src/components/chat/ChatPrivacy.tsx');
+  const { HiddenStateNote } = await import('../src/components/chat/ChatPrivacy.tsx');
   const { SettingsMenu } = await import('../src/components/Settings/SettingsMenu.tsx');
   const show = (own: any, groups = false, status = own ? 'ready' : 'error') => {
     const groupState = { ...groupStore.getState(), on: groups, whoCanAdd: 'ask' as const, notify: true };
     const mocks = [mock.method(presenceStore, 'getOwn', () => own), mock.method(presenceStore, 'getOwnStatus', () => status), mock.method(groupStore, 'getState', () => groupState)];
     try { return [renderToStaticMarkup(React.createElement(ChatSettings)), renderToStaticMarkup(React.createElement(HiddenStateNote))]; } finally { mocks.forEach((m: any) => m.mock.restore()); }
   };
-  const states = (html: string) => [...html.matchAll(/data-privacy-setting="(\w+)"[\s\S]*?<\/button>/g)].map((m) => `${m[1]}=${m[0].includes('>ظاهر<')}`);
+  const states = (html: string) => [...html.matchAll(/data-privacy-setting="(\w+)"[^>]*role="switch" aria-checked="(true|false)"/g)].map((m) => `${m[1]}=${m[2]}`);
   const all = { presence: true, typing: true, read: true };
   try {
     presenceStore.settingsRead(false);
@@ -523,11 +523,8 @@ test('the settings screen of the chat: three lines with the switch on, nothing o
     const [both, hidden] = show({ presence: false, typing: true, read: false }, true);
     assert.deepEqual(states(both), ['presence=false', 'typing=true', 'read=false']);
     assert.ok(both.indexOf('data-privacy-setting') < both.indexOf('من يستطيع إضافتي'));
-    assert.doesNotMatch(both, /role="(radio|switch)"/, 'the choices are closed, as in the settings of a group');
-    const own = mock.method(presenceStore, 'getOwn', () => ({ presence: false, typing: true, read: true }));
-    const sheet = renderToStaticMarkup(React.createElement(PrivacySheet, { setting: 'presence', onClose() {} }));
-    own.mock.restore();
-    assert.match(sheet, /aria-checked="false"[^>]*><span>ظاهر[\s\S]*aria-checked="true"[^>]*><span>مخفي[\s\S]*لا يراها أحد، ولا ترى حالة أصدقائك/);
+    assert.match(both, /لا يراها أحد، ولا ترى حالة أصدقائك/);
+    assert.doesNotMatch(both, /role="radio"/, 'the choices of who may add are closed');
     assert.match(hidden, /أخفيت حالتك، فلا تظهر لك حالة أصدقائك/);
     assert.match(show(null)[0], /تعذر تحميل إعدادات الخصوصية/);
     assert.match(show(null, false, 'loading')[0], /جاري تحميل إعدادات الخصوصية/);

@@ -691,7 +691,7 @@ describe('what the screens show', () => {
     assert.doesNotMatch(html, /type="file"/);
     assert.deepEqual([N.nameProblem('أ'), N.nameProblem('أب'), N.nameProblem('أ'.repeat(40)), N.nameProblem('أ'.repeat(41))].map(Boolean), [true, false, false, true]);
     assert.match(show(R.ChatSettings, {}, { on: true, whoCanAdd: 'ask' }), /من يستطيع إضافتي إلى مجموعة[\s\S]*اطلب إذني/);
-    assert.match(show(M.SettingSheet, { choice: R.GROUP_CHOICES.add, value: 'ask', busy: null, onPick() {}, onClose() {} }), /aria-checked="true"[\s\S]*اطلب إذني[\s\S]*aria-checked="false"[\s\S]*أصدقائي مباشرة[\s\S]*أي أحد مباشرة[\s\S]*لا أحد/);
+    assert.match(show(M.SettingSheet, { choice: R.ADD_CHOICE, value: 'ask', busy: null, onPick() {}, onClose() {} }), /aria-checked="true"[\s\S]*اطلب إذني[\s\S]*aria-checked="false"[\s\S]*أصدقائي مباشرة[\s\S]*أي أحد مباشرة[\s\S]*لا أحد/);
   });
   test('the messages: a quote, the counted reactions, deleted by an admin, a verse, forwarded, and the pinned one above', () => {
     const messages = [
@@ -964,8 +964,8 @@ describe('the notifications (phase 6)', () => {
       try { return renderToStaticMarkup(React.createElement(ChatSettings)); } finally { groupStore.getState = real; }
     };
     assert.ok(!shown(null).includes('إشعارات المجموعات'));
-    assert.match(shown(true), /data-chat-setting="notify"[\s\S]*?>مفعّلة</);
-    assert.match(shown(false), /data-chat-setting="notify"[\s\S]*?>متوقفة</);
+    assert.match(shown(true), /data-chat-setting="notify"[^>]*role="switch" aria-checked="true"/);
+    assert.match(shown(false), /data-chat-setting="notify"[^>]*role="switch" aria-checked="false"/);
   });
   test('in the bell: where each leads with and without its address, and the switch of the friends hides them', async () => {
     const { getNotificationTargetRoute, isNotificationAllowedByPreferences } = await import('../src/lib/notificationRouting.ts');

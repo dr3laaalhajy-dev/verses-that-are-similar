@@ -5,23 +5,35 @@ import { appConfirm } from '../../lib/appDialog';
 import { chatStore } from '../../lib/chatStore';
 import { presenceStore, useOwnPrivacy, useOwnPrivacyStatus, usePresenceMode, type PrivacySetting } from '../../lib/presenceStore';
 import { RetryButton } from './ChatList';
-import { SettingGroup, SettingRow, SettingSheet, type SettingChoice } from './SettingRows';
+import { SettingGroup, SettingSwitch } from './SettingRows';
 
-export const PRIVACY_ROWS: ReadonlyArray<SettingChoice & { setting: PrivacySetting }> = [
-  { setting: 'presence', Icon: Radio, title: 'متصل الآن وآخر ظهور', options: [{ value: 'shown', label: 'ظاهر', hint: 'يراها أصدقاؤك، وترى حالتهم.' }, { value: 'hidden', label: 'مخفي', hint: 'لا يراها أحد، ولا ترى حالة أصدقائك.' }] },
-  { setting: 'typing', Icon: Pencil, title: 'يكتب الآن', options: [{ value: 'shown', label: 'ظاهر', hint: 'يرى صديقك أنك تكتب، وترى ذلك عنده.' }, { value: 'hidden', label: 'مخفي', hint: 'لا يظهر أنك تكتب، ولا ترى ذلك عند أصدقائك.' }] },
-  { setting: 'read', Icon: CheckCheck, title: 'إشعار القراءة', options: [{ value: 'shown', label: 'ظاهر', hint: 'يعرف صديقك أنك قرأت رسالته، وتعرف ذلك عنه.' }, { value: 'hidden', label: 'مخفي', hint: 'لا يعرف أحد أنك قرأت، ولا تعرف ذلك عن غيرك.' }] },
+export const PRIVACY_ROWS: ReadonlyArray<{ setting: PrivacySetting; Icon: typeof Radio; title: string; shown: string; hidden: string }> = [
+  { setting: 'presence', Icon: Radio, title: 'متصل الآن وآخر ظهور', shown: 'يراها أصدقاؤك، وترى حالتهم.', hidden: 'لا يراها أحد، ولا ترى حالة أصدقائك.' },
+  { setting: 'typing', Icon: Pencil, title: 'يكتب الآن', shown: 'يرى صديقك أنك تكتب، وترى ذلك عنده.', hidden: 'لا يظهر أنك تكتب، ولا ترى ذلك عند أصدقائك.' },
+  { setting: 'read', Icon: CheckCheck, title: 'إشعار القراءة', shown: 'يعرف صديقك أنك قرأت رسالته، وتعرف ذلك عنه.', hidden: 'لا يعرف أحد أنك قرأت، ولا تعرف ذلك عن غيرك.' },
 ];
 
-/** The lines of the privacy, while the switch of SQL 60 is on. */
-export const ChatPrivacy: React.FC<{ onOpen: (setting: PrivacySetting) => void }> = ({ onOpen }) => {
+/** The switches of the privacy, while the switch of SQL 60 is on. A button moves only after the server has saved it. */
+export const ChatPrivacy: React.FC = () => {
   const own = useOwnPrivacy();
   const status = useOwnPrivacyStatus();
+  const [busy, setBusy] = useState<PrivacySetting | null>(null);
   useEffect(() => { void presenceStore.loadOwn(); }, []);
+  const toggle = async (setting: PrivacySetting) => {
+    if (!own || busy) return;
+    const shown = !own[setting];
+    if (setting === 'presence' && !shown && !(await appConfirm('لن يرى أصدقاؤك أنك متصل ولا آخر ظهورك، ولن ترى ذلك عندهم.', { title: 'إخفاء حالتك', confirmLabel: 'إخفاء', cancelLabel: 'إلغاء' }))) return;
+    setBusy(setting);
+    const error = await presenceStore.set(setting, shown);
+    setBusy(null);
+    if (error) { toast.error(error); return; }
+    // The conversation that is open, and the signs of its messages
+    void chatStore.poll();
+  };
   return (
     <SettingGroup title="الخصوصية" note="لا يظهر أي من هذه في المجموعات. ومن يلعب معك في غرفة يرى أنك فيها.">
-      {own ? PRIVACY_ROWS.map(({ setting, Icon, title }) => (
-        <SettingRow key={setting} data-privacy-setting={setting} Icon={Icon} title={title} value={own[setting] ? 'ظاهر' : 'مخفي'} onClick={() => onOpen(setting)} />
+      {own ? PRIVACY_ROWS.map(({ setting, Icon, title, shown, hidden }) => (
+        <SettingSwitch key={setting} data-privacy-setting={setting} Icon={Icon} title={title} hint={own[setting] ? shown : hidden} on={own[setting]} busy={busy === setting} disabled={busy !== null} onClick={() => void toggle(setting)} />
       )) : status === 'loading' ? (
         <div className="py-6 flex justify-center" role="status" aria-label="جاري تحميل إعدادات الخصوصية"><Loader2 className="w-6 h-6 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>
       ) : (
@@ -32,29 +44,6 @@ export const ChatPrivacy: React.FC<{ onOpen: (setting: PrivacySetting) => void }
       )}
     </SettingGroup>
   );
-};
-
-/** The choices of one line. What is marked changes only after the server has saved it. */
-export const PrivacySheet: React.FC<{ setting: PrivacySetting; onClose: () => void }> = ({ setting, onClose }) => {
-  const own = useOwnPrivacy();
-  const [busy, setBusy] = useState<string | number | null>(null);
-  const choice = PRIVACY_ROWS.find((r) => r.setting === setting);
-  if (!own || !choice) return null;
-  const used = own[setting] ? 'shown' : 'hidden';
-  const pick = async (value: string | number) => {
-    if (busy !== null) return;
-    if (value === used) { onClose(); return; }
-    const shown = value === 'shown';
-    if (setting === 'presence' && !shown && !(await appConfirm('لن يرى أصدقاؤك أنك متصل ولا آخر ظهورك، ولن ترى ذلك عندهم.', { title: 'إخفاء حالتك', confirmLabel: 'إخفاء', cancelLabel: 'إلغاء' }))) return;
-    setBusy(value);
-    const error = await presenceStore.set(setting, shown);
-    setBusy(null);
-    if (error) { toast.error(error); return; }
-    // The conversation that is open, and the signs of its messages
-    void chatStore.poll();
-    onClose();
-  };
-  return <SettingSheet choice={choice} value={used} busy={busy} onPick={(value) => void pick(value)} onClose={() => { if (busy === null) onClose(); }} />;
 };
 
 /** Where the friends are listed, for a player who hides their own state: why no states are there, and the way to the setting. */
