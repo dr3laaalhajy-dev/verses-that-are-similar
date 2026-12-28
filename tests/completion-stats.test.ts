@@ -121,10 +121,16 @@ test('the list: empty, "2 من 3", the filter, and the button only for surahs an
 });
 
 test('the panel: the total, and never zeros when the questions were not read', () => {
-  const panel = (challenges: any) => renderToStaticMarkup(React.createElement(CompletionStatsPanel, { challenges }));
+  const panel = (challenges: any) => renderToStaticMarkup(React.createElement(CompletionStatsPanel, { challenges, startOpen: true }));
   assert.match(panel(bank), /الإجمالي: 37 سؤالاً/);
   assert.match(panel(bank), /dir="rtl"/);
   assert.match(panel([...bank, stored(12, 45, 2)]), /المحفوظ 38، منها 1 لا تُحسب/);
+  // Closed at first: one row with the total, and nothing else takes room
+  const closed = renderToStaticMarkup(React.createElement(CompletionStatsPanel, { challenges: bank }));
+  assert.match(closed, /aria-expanded="false"/);
+  assert.match(closed, /الإجمالي: 37 سؤالاً/);
+  assert.doesNotMatch(closed, /data-coverage|القليلة فقط|فارغة/);
+  assert.match(panel(bank), /aria-expanded="true".*data-coverage/s);
   assert.match(panel(undefined), /جاري حساب الأسئلة/);
   assert.match(panel(null), /تعذر تحميل الأسئلة/);
   assert.doesNotMatch(panel(null), /فارغة/);
