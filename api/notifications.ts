@@ -11,7 +11,7 @@ import {
   getBroadcastReadSetForPlayer,
   markNotificationIdsReadForPlayer,
 } from './_lib/notificationReads.js';
-import { savePlayerNotificationPrefs, savePlayerPresencePref } from './_lib/notificationPrefs.js';
+import { savePlayerNotificationPrefs } from './_lib/notificationPrefs.js';
 import { purgeExpiredPendingDeletions } from './_lib/scheduledDeletion.js';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
 import { authenticateAdminRequest } from './_lib/adminAuth.js';
@@ -30,6 +30,7 @@ import { purgeOldChat } from './_lib/chatSafety.js';
 import { purgeOldSupport } from './_lib/support.js';
 import { purgeOldGroups } from './_lib/groupSafety.js';
 import { purgeChatImages } from './_lib/chatImageCleanup.js';
+import { presenceFromOldApp, purgeOldPresence } from './_lib/chatPrivacy.js';
 import { purgeExpiredReminders } from './_lib/reminderCleanup.js';
 import { isExpiredReminder } from './_lib/dailyReminders.js';
 import { purgeTokenWarnings } from './_lib/playerTokenWarnings.js';
@@ -180,6 +181,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const oldChat = purgeOldChat(supabaseAdmin);
       const oldSupport = purgeOldSupport(supabaseAdmin);
       const oldReminders = purgeExpiredReminders(supabaseAdmin);
+      const oldPresence = purgeOldPresence(supabaseAdmin);
       const deletions = purgeExpiredPendingDeletions(supabaseAdmin);
       // After the accounts: it also puts right a group that a deletion left without a leader
       const oldGroups = deletions.then(() => {}, () => {}).then(() => purgeOldGroups(supabaseAdmin));
@@ -188,9 +190,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       try {
         const result = await deletions;
         await purgeTokenWarnings(supabaseAdmin);
-        return res.status(200).json({ success: true, ...result, chat: await oldChat, support: await oldSupport, groups: await oldGroups, reminders: await oldReminders, images: await oldImages });
+        return res.status(200).json({ success: true, ...result, chat: await oldChat, support: await oldSupport, groups: await oldGroups, reminders: await oldReminders, images: await oldImages, presence: await oldPresence });
       } finally {
-        await Promise.all([oldChat, oldSupport, oldReminders, oldGroups, oldImages]);
+        await Promise.all([oldChat, oldSupport, oldReminders, oldPresence, oldGroups, oldImages]);
       }
     }
 
@@ -287,7 +289,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           supabase
         );
         if (typeof showOnlineStatus === 'boolean') {
-          await savePlayerPresencePref(Number(tokenPlayer.id), showOnlineStatus, supabase);
+          await presenceFromOldApp(Number(tokenPlayer.id), showOnlineStatus, supabase);
         }
         return res.status(200).json({ success: true });
       } catch (err: any) {

@@ -7,15 +7,16 @@ import { chatStore, type ChatPlayer } from '../../lib/chatStore';
 import { groupStore, type GroupInfo, type GroupMember, type GroupRole, type GroupSettings } from '../../lib/groupStore';
 import { Sheet } from '../profile/PlayerSafetySheets';
 import { EmptyChat, RetryButton } from './ChatList';
-import { CARD } from './ChatProfile';
 import { untilLabel } from './chatFormat';
 import type { ReportTarget } from './GroupReports';
 import { PlayerRow, ROWS } from './NewChat';
 import { GroupFields, nameProblem, type GroupDraft } from './NewGroup';
+import { NOTE, SETTINGS_BODY, SettingGroup, SettingRow, SettingSheet, type SettingChoice } from './SettingRows';
+
+export { NOTE, SettingSheet };
 
 export const PRIMARY = 'min-h-12 px-4 rounded-[14px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-default';
 export const SECOND = 'min-h-12 px-4 rounded-[14px] bg-white dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/25 text-[#1c1917] dark:text-regalGold-100 text-sm font-bold inline-flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer disabled:opacity-50 disabled:cursor-default';
-export const NOTE = 'text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75';
 
 /** A screen over the information of the group. Its left side has room for the closing button of the window. */
 export const GroupPanel: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
@@ -79,7 +80,7 @@ export const GroupEdit: React.FC<{ info: GroupInfo }> = ({ info }) => {
   );
 };
 
-type Choice = { name: keyof GroupSettings; Icon: typeof Ban; title: string; hint: string; options: ReadonlyArray<{ value: string | number; label: string }>; leader?: boolean; links?: boolean;
+type Choice = SettingChoice & { name: keyof GroupSettings; leader?: boolean; links?: boolean;
   /** Only while the server tells of it: the images are shown. */
   images?: boolean };
 export const SETTING_CHOICES: readonly Choice[] = [
@@ -90,28 +91,6 @@ export const SETTING_CHOICES: readonly Choice[] = [
   { name: 'link', Icon: Link2, title: 'من يدير الرابط والطلبات', hint: 'يغيّره القائد فقط.', leader: true, links: true, options: [{ value: 'admins', label: 'القائد والمشرفون' }, { value: 'leader', label: 'القائد فقط' }] },
   { name: 'images', Icon: ImageIcon, title: 'الصور', hint: 'من يرسل الصور في المجموعة. يراها كل الأعضاء، وتبقى الصور السابقة عند الإغلاق. يغيّره القائد فقط.', leader: true, images: true, options: [{ value: 'none', label: 'لا أحد' }, { value: 'admins', label: 'المشرفون فقط' }, { value: 'all', label: 'الجميع' }] },
 ];
-
-/** The choices of one setting, with the one in use marked. */
-export const SettingSheet: React.FC<{ choice: Choice; value: string | number; busy: string | number | null; onPick: (value: string | number) => void; onClose: () => void }> = ({ choice, value: used, busy, onPick, onClose }) => (
-  <Sheet title={choice.title} icon={<choice.Icon className="w-4 h-4" aria-hidden="true" />} onClose={onClose}>
-    <p className={`mb-3 ${NOTE}`}>{choice.hint}</p>
-    <div role="radiogroup" aria-label={choice.title} className="space-y-2">
-      {choice.options.map(({ value, label }) => {
-        const on = used === value;
-        return (
-          <button
-            key={value} type="button" role="radio" aria-checked={on} disabled={busy !== null} onClick={() => onPick(value)}
-            className={`w-full min-h-12 px-4 flex items-center justify-between rounded-[12px] border-[1.5px] text-sm font-bold text-right cursor-pointer transition-colors disabled:cursor-default ${
-              on ? 'bg-[#d1fae5]/60 dark:bg-holyEmerald-500/15 border-[#065f46] dark:border-holyEmerald-400 text-[#065f46] dark:text-holyEmerald-200' : 'bg-white dark:bg-obsidian-850 border-[#e7e0cc] dark:border-regalGold-500/20 text-[#1c1917] dark:text-regalGold-100'
-            }`}
-          >
-            <span>{label}</span>{busy === value ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : on && <Check className="w-4 h-4" aria-hidden="true" />}
-          </button>
-        );
-      })}
-    </div>
-  </Sheet>
-);
 
 /** A line for each setting with what it is now; its choices open over it. */
 export const GroupSettingsScreen: React.FC<{ info: GroupInfo }> = ({ info }) => {
@@ -132,22 +111,12 @@ export const GroupSettingsScreen: React.FC<{ info: GroupInfo }> = ({ info }) => 
   };
   return (
     <GroupPanel title="إعدادات المجموعة">
-      <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className={SETTINGS_BODY}>
         <div className="max-w-lg mx-auto space-y-5">
           {[{ title: 'الأعضاء', list: mine.filter((c) => !c.leader) }, { title: 'للقائد فقط', list: mine.filter((c) => c.leader) }].map(({ title, list }) => list.length > 0 && (
-            <section key={title} aria-label={title}>
-              <h3 className="mb-1.5 px-1 text-xs font-bold text-[#78716c] dark:text-regalGold-300/75">{title}</h3>
-              <div className={CARD}>
-                {list.map((c) => (
-                  <button key={c.name} type="button" data-group-setting={c.name} aria-haspopup="dialog" onClick={() => setOpen(c.name)} className="w-full min-h-14 px-3.5 py-2.5 flex items-center gap-3 text-right text-[#1c1917] dark:text-regalGold-100 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer transition-colors">
-                    <span className={`w-9 h-9 shrink-0 rounded-[12px] flex items-center justify-center ${c.leader ? 'bg-[#fef3c7] dark:bg-amber-500/15 text-[#92400e] dark:text-amber-300' : 'bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300'}`}><c.Icon className="w-[18px] h-[18px]" aria-hidden="true" /></span>
-                    <span className="flex-1 min-w-0 text-sm font-bold">{c.title}</span>
-                    <span className="shrink-0 text-xs font-bold text-[#065f46] dark:text-holyEmerald-300">{c.options.find((o) => o.value === settings[c.name])?.label}</span>
-                    <ChevronLeft className="w-4 h-4 shrink-0 text-[#a8a29e]" aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
-            </section>
+            <SettingGroup key={title} title={title}>
+              {list.map((c) => <SettingRow key={c.name} data-group-setting={c.name} Icon={c.Icon} title={c.title} value={c.options.find((o) => o.value === settings[c.name])?.label} tone={c.leader ? 'gold' : 'green'} onClick={() => setOpen(c.name)} />)}
+            </SettingGroup>
           ))}
         </div>
       </div>

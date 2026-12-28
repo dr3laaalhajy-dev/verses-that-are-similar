@@ -8,6 +8,7 @@ import { inRoom, joinByCard, readChallenge, joinChallenge, shortText, startChall
 import { ayahToCopy, openAyah, openPage, readAyahRef, type AyahRef } from '../../lib/chatAyah';
 import { CHAT_DELETE_FOR_ALL_MS, CHAT_DELETED_REPORT_MS, chatStore, isMuted, messageStatus, useChat, type ChatMessage, type ChatQuote, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
 import { IMAGE_TEXT, type ImageSize } from '../../lib/chatImage';
+import { useOwnPrivacy } from '../../lib/presenceStore';
 import { groupStore, useGroups } from '../../lib/groupStore';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { PlayerAvatar } from '../common/PlayerAvatar';
@@ -21,6 +22,7 @@ import { AyahPicker } from './AyahPicker';
 import { ImagePreview } from './ImagePreview';
 import { ImageViewer } from './ImageViewer';
 import { ForwardSheet } from './ForwardSheet';
+import { FriendStatus } from './FriendStatus';
 import { MessageBubble, type BubbleStatus } from './MessageBubble';
 import { PrivacyNote, showPrivacy } from './PrivacyNote';
 import { MuteSheet } from './MuteSheet';
@@ -100,9 +102,12 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   itemsRef.current = items;
 
   const lastSeq = messages.length ? messages[messages.length - 1].seq : 0;
-  // Whoever hides being online neither shows nor sees "typing"
+  const ownPrivacy = useOwnPrivacy();
+  // Whoever hides it neither shows nor sees "typing". Before the server says so it follows the "online" setting
+  // Hidden a moment ago: at once, before the conversation is read again
+  const mayType = (thread.typing ?? shouldBroadcastPresence(app.librarySettings)) && ownPrivacy?.typing !== false;
   const lastTheirs = messages.reduce((last, m) => (m.mine ? last : m.seq), 0);
-  const [typing, tellTyping] = useTyping(readOnly || !shouldBroadcastPresence(app.librarySettings) ? null : thread.channel, lastTheirs);
+  const [typing, tellTyping] = useTyping(readOnly || !mayType ? null : thread.channel, lastTheirs);
   const newCount = atEnd ? 0 : messages.filter((m) => !m.mine && m.seq > seenSeq).length;
 
   const toEnd = useCallback((smooth = false) => {
@@ -387,7 +392,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
         </span>
         <span className="flex-1 min-w-0">
           <span className="block text-sm sm:text-base font-bold truncate text-[#1c1917] dark:text-regalGold-100">{player.name}</span>
-          <span role="status" className="block text-[11px] leading-tight text-[#065f46] dark:text-holyEmerald-400">{typing ? 'يكتب الآن...' : ''}</span>
+          <FriendStatus friendId={friendId} typing={typing} shown={!readOnly && shouldBroadcastPresence(app.librarySettings)} />
         </span>
         </button>
         <button

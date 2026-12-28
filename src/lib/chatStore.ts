@@ -16,6 +16,7 @@ import { IMAGE_TEXT, jpegUrl, type ImageSize, type ReadyImage } from './chatImag
 import { IMAGE_TIMEOUT_MS, createImageShelf, type ImageAnswer } from './chatImageShelf';
 import { backToRead, firstNew } from './chatUnread';
 import { hasPlayerToken } from './playerSession';
+import { presenceStore } from './presenceStore';
 import { CHAT_FORWARD_MAX, IMAGE_LABEL, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef } from '../../api/_lib/chatContent';
 
 export const THREAD_POLL_MS = 10_000;
@@ -127,6 +128,8 @@ export interface ChatThreadState {
   channel: string | null;
   /** The friend receives no images from this player. */
   imagesOff?: boolean;
+  /** The server's word on "typing", both ways. Not there: the app decides, as before SQL 60. */
+  typing?: boolean;
 }
 /** What is open over the conversation. */
 /** Over the open conversation, or in place of the list (`new`, `add`, `requests`). */
@@ -273,6 +276,8 @@ export interface ChatDeps {
   /** The app is in front of the player. */
   isActive: () => boolean;
   isOnline: () => boolean;
+  /** The states of the friends, that come with the list (presenceStore.ts). */
+  heardPresence?: (presence: unknown) => void;
 }
 
 /** What travels with the list of the chats (groupStore.ts): more to ask in the same request, and who hears the answer. */
@@ -285,6 +290,7 @@ export const browser: ChatDeps = {
   hasToken: () => hasPlayerToken(),
   isActive: () => document.visibilityState !== 'hidden',
   isOnline: () => navigator.onLine !== false,
+  heardPresence: (presence) => presenceStore.heard(presence),
 };
 
 export function createChatStore(deps: ChatDeps = browser) {
@@ -516,6 +522,7 @@ export function createChatStore(deps: ChatDeps = browser) {
         conversations: inOrder(conversations.map((c) => ((reported.get(c.conversationId) ?? 0) >= c.lastMessage.seq ? { ...c, unread: 0 } : c))),
       });
       rider?.heard(answer.body);
+      deps.heardPresence?.(answer.body.presence);
       const friend = wanted && conversations.find((c) => c.player.id === wanted);
       wanted = null;
       if (friend) openThread(friend.player);
@@ -583,7 +590,7 @@ export function createChatStore(deps: ChatDeps = browser) {
         ...merged,
         status: 'ready', error: undefined, myReadSeq: page.myReadSeq,
         otherDeliveredSeq: page.otherDeliveredSeq, otherReadSeq: page.otherReadSeq, canSend: page.canSend !== false,
-        channel: page.channel || null, imagesOff: page.imagesOff === true,
+        channel: page.channel || null, imagesOff: page.imagesOff === true, typing: page.typing,
         ...(thread.newFrom === null ? { newFrom: firstNew(merged.messages, page.myReadSeq), readAtOpen: page.myReadSeq } : {}),
       });
       if (page.extras && !state.extras) set({ extras: true });
@@ -988,7 +995,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   const openPanel = (panel: ChatPanel) => set({ panel });
   const openList = () => { if (heldForAge(openList)) return; set({ isOpen: true, openFriendId: null, panel: null }); void refreshList().then(schedule); };
   /** The chat, on one of the screens that take the place of the list. */
-  const openScreen = (panel: 'new' | 'requests') => { if (heldForAge(() => openScreen(panel))) return; openList(); set({ panel }); };
+  const openScreen = (panel: 'new' | 'requests' | 'settings') => { if (heldForAge(() => openScreen(panel))) return; openList(); set({ panel }); };
   const closeThread = () => { set({ openFriendId: null, panel: null, target: null }); schedule(); };
   const close = () => { set({ isOpen: false, openFriendId: null, panel: null, target: null }); schedule(); };
 

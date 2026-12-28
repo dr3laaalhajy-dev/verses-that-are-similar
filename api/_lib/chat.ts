@@ -46,9 +46,10 @@ import { keepReportedImage } from './chatImageEvidence.js';
 import { deletedText, keepDeletedText, saveMessageReport, warnAboutWords } from './chatSafety.js';
 import { UNREADABLE_TEXT, chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
 import { CARD_NOT_FORWARDED, CHAT_FORWARD_MAX, IMAGE_NOT_FORWARDED, ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, type ChatContent } from './chatContent.js';
-import { getHiddenPresencePlayerIds } from './notificationPrefs.js';
+import { hiddenPresenceAmong } from './notificationPrefs.js';
+import { presenceOf, typingAllowed } from './chatPrivacy.js';
 import { afterAnswer, channelName, notifyNewMessage, signalChange } from './chatLive.js';
-import { CHAT_SETTINGS_ROW_ID } from './chatSwitches.js';
+import { CHAT_SETTINGS_ROW_ID, readChatAndPrivacy } from './chatSwitches.js';
 import { normalizeArabicText } from './arabicText.js';
 import { ageRefusal, ageState, isClosed } from './chatAge.js';
 
@@ -177,7 +178,7 @@ async function lastSeq(conversationId: number): Promise<number> {
 
 /** Moves one of my pointers forward, never back. */
 async function advance(
-  column: 'delivered_seq' | 'read_seq' | 'cleared_seq', conversationId: number, me: number, seq: number
+  column: 'delivered_seq' | 'read_seq' | 'read_shown_seq' | 'cleared_seq', conversationId: number, me: number, seq: number
 ): Promise<void> {
   await must(
     supabaseAdmin
@@ -194,7 +195,7 @@ async function advance(
  * never by an app that asks by itself. Unknown: as hidden.
  */
 const hidesPresence = (me: number): Promise<boolean> =>
-  getHiddenPresencePlayerIds(supabaseAdmin).then((hidden) => hidden.has(me), () => true);
+  hiddenPresenceAmong([me]).then((hidden) => hidden.has(me), () => true);
 
 /** The players who hide "read". It works both ways: who hides it does not see it either. */
 async function readReceiptHiders(ids: number[]): Promise<Set<number>> {
@@ -202,6 +203,12 @@ async function readReceiptHiders(ids: number[]): Promise<Set<number>> {
     supabaseAdmin.from('chat_settings').select('player_id').eq('hide_read_receipts', true).in('player_id', ids)
   );
   return new Set((rows || []).map((r) => Number(r.player_id)));
+}
+
+/** Up to which message each friend shows that they read. Not read: none. */
+async function readShownTo(me: number, conversationIds: number[]): Promise<Map<number, number>> {
+  const { data } = await supabaseAdmin.from('chat_members').select('conversation_id, read_shown_seq').in('conversation_id', conversationIds).neq('player_id', me);
+  return new Map((data || []).map((r: any) => [Number(r.conversation_id), Number(r.read_shown_seq) || 0]));
 }
 
 /** An opened text in words. */
@@ -263,12 +270,14 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
   if (req.method !== (isRead ? 'GET' : 'POST')) return res.status(405).json({ error: 'Method not allowed' });
   // Read together, and answered in this order
   const leaving = action === 'chat-send' && extractBearerToken(req) ? getPendingDeletionPlayerIds(supabaseAdmin) : undefined;
-  const [visible, check] = await Promise.all([readChatVisible(), extractBearerToken(req) ? verifyPlayerSession(req) : null]);
-  if (!visible) return res.status(403).json({ code: 'CHAT_HIDDEN', error: CHAT_MSG.hidden });
+  const [switches, check] = await Promise.all([readChatAndPrivacy(), extractBearerToken(req) ? verifyPlayerSession(req) : null]);
+  if (!switches?.chat) return res.status(403).json({ code: 'CHAT_HIDDEN', error: CHAT_MSG.hidden });
   // Without a token: a message only (no tokenRequired), so the app does not sign the player out.
   if (!check) return res.status(401).json({ code: 'CHAT_AUTH_REQUIRED', error: CHAT_MSG.auth });
   if (check.ok === false) return res.status(sessionFailureStatus(check.code)).json({ code: check.code });
   const me = check.session.playerId;
+  /** SQL 60 and its switch (chatPrivacy.ts). Off: everything as before it. */
+  const { privacy } = switches;
   const young = await ageRefusal(me);
   if (young) return res.status(young.status).json(young.body);
   if (!chatKeyReady()) {
@@ -277,7 +286,11 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
   }
 
   try {
-    if (action === 'chat-list') return await listConversations(me, res, beside?.(me));
+    if (action === 'chat-list') {
+      // Neither throws
+      const together = Promise.all([beside?.(me), privacy ? presenceOf(me) : null]).then(([more, presence]) => ({ ...more, ...(presence ? { presence } : {}) }));
+      return await listConversations(me, res, together, privacy);
+    }
     if (action === 'chat-send') return await sendMessage(me, req.body, res, leaving);
     if (action === 'chat-block') return await setBlock(me, req.body, res);
 
@@ -287,9 +300,9 @@ export async function handleChatAction(action: string, req: VercelRequest, res: 
     const mine = conversationId ? await membership(conversationId, me) : null;
     if (!conversationId || !mine) return res.status(404).json({ error: CHAT_MSG.notFound });
 
-    if (action === 'chat-messages') return await readMessages(me, mine, conversationId, input, res);
+    if (action === 'chat-messages') return await readMessages(me, mine, conversationId, input, res, privacy);
     if (action === 'chat-forward') return await forwardMessage(me, mine, conversationId, input, res, toGroup);
-    if (action === 'chat-read') return await markRead(me, conversationId, input.seq, res);
+    if (action === 'chat-read') return await markRead(me, mine, conversationId, input.seq, res);
     if (action === 'chat-delete-for-me') return await deleteForMe(me, mine, conversationId, input, res);
     if (action === 'chat-delete-for-all') return await deleteForAll(me, mine, conversationId, input.seq, res);
     if (action === 'chat-react') return await react(me, mine, conversationId, input, res);
@@ -324,7 +337,7 @@ async function setBlock(me: number, body: any, res: VercelResponse) {
   return res.status(200).json({ success: true, blocked: body.blocked });
 }
 
-async function listConversations(me: number, res: VercelResponse, beside?: Promise<Record<string, unknown>>) {
+async function listConversations(me: number, res: VercelResponse, beside: Promise<Record<string, unknown>>, privacy: boolean) {
   const places = await must<any[]>(supabaseAdmin.from('chat_members').select('*').eq('player_id', me)) || [];
   const placeOf = new Map(places.map((p) => [Number(p.conversation_id), p]));
   const blockedIds = await othersIn(me, places.filter((p) => p.chat_blocked).map((p) => p.conversation_id));
@@ -341,16 +354,17 @@ async function listConversations(me: number, res: VercelResponse, beside?: Promi
   const arrived = rows.filter((r) => Number(r.delivered_seq) < Number(r.seq));
   const tellsArrival = arrived.length > 0 && !(await hidesPresence(me));
   const otherIds = rows.map((r) => Number(r.other_id));
-  const [players, hiders, leaving, conversationRows] = await Promise.all([
+  const [players, hiders, leaving, conversationRows, shownRead] = await Promise.all([
     must<any[]>(supabaseAdmin.from('players').select('id, name, username, uniquePlayerId').in('id', otherIds))
       .then((found) => attachAvatarIds<any>(supabaseAdmin, found)),
     readReceiptHiders([me, ...otherIds]),
     getPendingDeletionPlayerIds(supabaseAdmin),
     must<any[]>(supabaseAdmin.from('chat_conversations').select('*').in('id', rows.map((r) => Number(r.conversation_id)))),
+    privacy ? readShownTo(me, rows.map((r) => Number(r.conversation_id))) : null,
     // This device has the last messages now
     ...(tellsArrival ? arrived : [])
       .map((r) => advance('delivered_seq', Number(r.conversation_id), me, Number(r.seq))),
-  ] as [Promise<any[]>, Promise<Set<number>>, Promise<Set<number>>, Promise<any[]>]);
+  ] as [Promise<any[]>, Promise<Set<number>>, Promise<Set<number>>, Promise<any[]>, Promise<Map<number, number>> | null]);
   const channels = new Map((conversationRows || []).map((c) => [Number(c.id), channelName(c)]));
   const byId = new Map(players.map((p) => [Number(p.id), p]));
 
@@ -370,7 +384,8 @@ async function listConversations(me: number, res: VercelResponse, beside?: Promi
       ...(place?.pinned ? { pinned: true } : {}),
       ...(channel ? { channel } : {}),
       otherDeliveredSeq: Number(r.other_delivered_seq) || 0,
-      otherReadSeq: receipts ? Number(r.other_read_seq) : null,
+      // One answer for "hides it" and "has not read"
+      otherReadSeq: shownRead ? (receipts && shownRead.get(Number(r.conversation_id))) || 0 : receipts ? Number(r.other_read_seq) : null,
     }];
   });
   return res.status(200).json({ conversations, ...blocks, ...(await beside) });
@@ -390,7 +405,7 @@ async function areFriends(me: number, other: number): Promise<boolean> {
   return (rows || []).length > 0;
 }
 
-async function readMessages(me: number, mine: any, conversationId: number, input: any, res: VercelResponse) {
+async function readMessages(me: number, mine: any, conversationId: number, input: any, res: VercelResponse, privacy: boolean) {
   const beforeValue = input.before;
   const before = beforeValue === undefined || beforeValue === '' ? null : positive(beforeValue);
   if (before === null && beforeValue !== undefined && beforeValue !== '') return res.status(400).json({ error: CHAT_MSG.badRequest });
@@ -428,6 +443,8 @@ async function readMessages(me: number, mine: any, conversationId: number, input
     marks ? must(supabaseAdmin.from('chat_members').update({ open_until: new Date(Date.now() + OPEN_MS).toISOString() }).eq('conversation_id', conversationId).eq('player_id', me)) : null,
   ]);
   const receipts = hiders.size === 0;
+  // Said both ways, so that the app follows it. Who blocked me in the chat changes nothing here: that is never told
+  const typing = privacy ? { typing: canSend && !mine.chat_blocked && await typingAllowed(me, Number(other?.player_id)) } : {};
   const otherDeliveredSeq = Number(other?.delivered_seq) || 0;
 
   // Who blocked neither writes nor listens. Who is blocked is not told: what they type reaches nobody.
@@ -440,7 +457,8 @@ async function readMessages(me: number, mine: any, conversationId: number, input
     hasMore: until !== null || (found || []).length > CHAT_PAGE_SIZE,
     myReadSeq: Number(mine.read_seq) || 0,
     otherDeliveredSeq,
-    otherReadSeq: receipts ? Number(other?.read_seq) || 0 : null,
+    otherReadSeq: privacy ? (receipts && Number(other?.read_shown_seq)) || 0 : receipts ? Number(other?.read_seq) || 0 : null,
+    ...typing,
     // false: the friendship ended, or a block from the profile ended it (the answer does not say which)
     canSend,
     // The friend receives no images from this player: told before one is chosen (chatImages.ts)
@@ -723,7 +741,7 @@ async function searchAll(me: number, value: unknown, res: VercelResponse) {
   return res.status(200).json({ results: results.slice(0, CHAT_SEARCH_RESULTS), ...(partial ? { partial: true } : {}) });
 }
 
-async function markRead(me: number, conversationId: number, seqValue: unknown, res: VercelResponse) {
+async function markRead(me: number, mine: any, conversationId: number, seqValue: unknown, res: VercelResponse) {
   const seq = positive(seqValue);
   if (!seq) return res.status(400).json({ error: CHAT_MSG.badRequest });
   // Never past the last message: later ones would arrive as already read
@@ -732,10 +750,13 @@ async function markRead(me: number, conversationId: number, seqValue: unknown, r
     advance('read_seq', conversationId, me, upTo),
     advance('delivered_seq', conversationId, me, upTo),
   ]);
-  // The friend's ticks turn at once, unless one of the two hides "read": then nobody hears of it
+  // The friend's ticks turn at once, unless one of the two hides "read": then nobody hears of it, and what was read
+  // meanwhile is not shown later either (read_shown_seq, SQL 60)
   await afterAnswer((async () => {
     const other = await otherPlace(conversationId, me).catch(() => null);
-    if (other && !other.chat_blocked && (await readReceiptHiders([me, Number(other.player_id)])).size === 0) await signalChange(conversationId);
+    if (!other || (await readReceiptHiders([me, Number(other.player_id)])).size > 0) return;
+    if (mine.read_shown_seq !== undefined) await advance('read_shown_seq', conversationId, me, upTo);
+    if (!other.chat_blocked) await signalChange(conversationId);
   })());
   return res.status(200).json({ success: true });
 }

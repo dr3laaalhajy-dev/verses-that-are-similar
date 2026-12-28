@@ -458,6 +458,9 @@ export interface SettingsMenuProps {
   onToggleReceiveInvites?: () => void;
   showOnlineStatus?: boolean;
   onToggleShowOnlineStatus?: () => void;
+  /** The "online" setting is among the settings of the chat: this row opens them in place of the switch. none: no way into the chat. */
+  chatPrivacy?: 'row' | 'none';
+  onOpenChatPrivacy?: () => void;
   pushGranted: boolean;
   pushLoading: boolean;
   pushHint: string | null;
@@ -586,7 +589,12 @@ export function SettingsMenu(p: SettingsMenuProps) {
           checked={receiveInvites}
           onToggle={p.onToggleReceiveInvites}
         />
-        <SettingsSwitchRow
+        {p.chatPrivacy === 'row' && (
+          <SettingsRow id="chatPrivacy" icon={<Radio className={ICON} />} bg="#dcfce7" color="#166534"
+            text="خصوصية الشات" sub="متصل الآن وآخر ظهور، ويكتب الآن، وإشعار القراءة"
+            onClick={p.onOpenChatPrivacy ?? (() => {})} />
+        )}
+        {!p.chatPrivacy && <SettingsSwitchRow
           id="showOnlineStatus"
           icon={<Radio className={ICON} />}
           bg="#dcfce7"
@@ -595,7 +603,7 @@ export function SettingsMenu(p: SettingsMenuProps) {
           sub={showOnlineStatus ? 'يظهر للأصدقاء أنك متواجد الآن وتتمكن من رؤية حالتهم' : 'تظهر للجميع كغير متصل دائماً — لا تصلك دعوات الغرف ولا ترى حالة الأصدقاء'}
           checked={showOnlineStatus}
           onToggle={p.onToggleShowOnlineStatus}
-        />
+        />}
       </Group>
 
       <GroupLabel>التطبيق</GroupLabel>
