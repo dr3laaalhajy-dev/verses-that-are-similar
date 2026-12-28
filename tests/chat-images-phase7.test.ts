@@ -389,6 +389,17 @@ describe('the report', () => {
     assert.equal((await boss(30, 'GET', { view: 'image', reportId: id })).status, 200); const lines = (await db.all('admin_activity_logs')).filter((e) => e.action === 'delete_report_image'); assert.deepEqual(lines.map((e) => [e.target_type, e.target_id]), Array(2).fill(['group_report', id]), 'the press that left a file, and the one that finished it');
     refused(await api(3, 'group-forward', { groupId: G, seq, to: [{ friendId: 1, clientId: randomUUID() }] }), 403, 'IMAGE_NOT_FORWARDED');
   });
+  test('the founder deletes the report itself, with its copies; the group is as it was', async () => {
+    const seq = await sent(3); await report(4, seq, 'indecent_image'); const [{ id }] = await db.all('group_reports');
+    for (const as of [20, 30, 40, 50]) assert.equal((await boss(as, 'POST', { op: 'report-delete', reportId: id })).status, 403, String(as));
+    assert.deepEqual([(await db.all('group_reports')).length, (await copies()).length], [1, 1]);
+    const r = await boss(10, 'POST', { op: 'report-delete', reportId: id }); assert.deepEqual([r.status, r.body], [200, { success: true, deleted: true }]);
+    assert.deepEqual([(await db.all('group_reports')).length, (await copies()).length, files.size], [0, 0, 1]);
+    assert.equal((await open(4, seq)).status, 200);
+    for (const view of ['report', 'image']) assert.equal((await boss(10, 'GET', { view, reportId: id })).status, 404);
+    assert.ok((await log()).includes('delete_group_report'));
+    assert.match(read('supabase/hotfix/47-groups-safety.sql'), /report_id\s+uuid\s+NOT NULL REFERENCES public\.group_reports\(id\) ON DELETE CASCADE/, 'the texts go with it');
+  });
   test('stopping the images from here: only who handles the reports; it holds in the groups and says so', async () => {
     const seq = await sent(3); await report(4, seq, 'indecent_image'); const [{ id }] = await db.all('group_reports');
     for (const as of [20, 40, 50]) assert.equal((await boss(as, 'POST', { op: 'images-stop', playerId: 3, stopped: true })).status, 403);

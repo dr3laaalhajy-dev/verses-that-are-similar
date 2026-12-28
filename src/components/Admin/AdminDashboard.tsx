@@ -4261,11 +4261,11 @@ export default function AdminDashboard({
           )
         ) : activeTab === 'reports' ? (
           canSeeSystemSection ? (
-            <ReportsPanel canHandle={allows('reports', 'handle')} token={token} canManageUsers={canManageUsersTab} askConfirm={showConfirm} onNewCount={setReportsNewCount} />
+            <ReportsPanel isFounder={isCurrentUserFounder} canHandle={allows('reports', 'handle')} token={token} canManageUsers={canManageUsersTab} askConfirm={showConfirm} onNewCount={setReportsNewCount} />
           ) : null
         ) : activeTab === 'question_reports' ? (
           canSeeSystemSection ? (
-            <QuestionReportsPanel canHandle={allows('question_reports', 'handle')} token={token} onOpenQuestion={openReportedQuestion} onNewCount={setQuestionReportsNewCount} />
+            <QuestionReportsPanel isFounder={isCurrentUserFounder} askConfirm={showConfirm} canHandle={allows('question_reports', 'handle')} token={token} onOpenQuestion={openReportedQuestion} onNewCount={setQuestionReportsNewCount} />
           ) : null
         ) : activeTab === 'ratings' ? (
           canSeeSystemSection ? (

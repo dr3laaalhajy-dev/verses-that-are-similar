@@ -10,7 +10,7 @@ import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/admi
 import { GroupIcon } from '../chat/GroupIcon';
 import { ROLE_LABEL } from '../chat/groupFormat';
 import type { GroupRole } from '../../lib/groupStore';
-import { AGE_CONFIRM, AGE_LOCK_LABEL, ageButtonLabel, IMAGE_DELETE_CONFIRM, REPORT_REASON_LABELS, REPORT_STATUS_LABELS, isUrgent, type AdminReportPlayer } from './ReportsPanel';
+import { AGE_CONFIRM, AGE_LOCK_LABEL, ageButtonLabel, IMAGE_DELETE_CONFIRM, REPORT_REASON_LABELS, REPORT_STATUS_LABELS, ReportDeleteButton, isUrgent, reportDeleteConfirm, type AdminReportPlayer } from './ReportsPanel';
 import ReportedImage from './ReportedImage';
 import { ReviewBox, SavedReply, type ReplyPayload } from './ReportReplyBox';
 
@@ -256,6 +256,19 @@ export default function GroupReportsPanel({ token, isFounder, canHandle, canBloc
     await ask('', { op: 'age-withdraw', playerId: p.id, withdrawn });
     return (d) => ({ ...d, report: { ...d.report, reported: d.report.reported?.id === p.id ? { ...d.report.reported, ageWithdrawn: withdrawn ? 'admin' as const : undefined } : d.report.reported } });
   }));
+  const deleteReport = (r: GroupReport) => askConfirm(
+    'حذف البلاغ نهائياً',
+    `${reportDeleteConfirm(r.kind === 'message' ? '، ومعه نسخ الرسائل والصورة المحفوظة' : '', isUrgent(r))} لا يحذف ذلك شيئاً من المجموعة نفسها.`,
+    async () => {
+      setBusy(true);
+      setError(null);
+      try {
+        await ask('', { op: 'report-delete', reportId: r.id });
+        if (wanted.current === r.id) void open(null);
+        await load();
+      } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+    }
+  );
   const reply = (r: GroupReport, payload: ReplyPayload) => void run(async () => {
     const done = await ask('', { op: 'close', reportId: r.id, ...payload });
     return (d) => ({ ...d, report: { ...d.report, status: done.status, adminReply: done.adminReply, adminRepliedAt: done.adminRepliedAt } });
@@ -316,6 +329,7 @@ export default function GroupReportsPanel({ token, isFounder, canHandle, canBloc
                   {isOpen && (details ? (
                     <GroupReportBody details={details} canHandle={canHandle} canBlock={canBlock} isFounder={isFounder} busy={busy} onSuspend={(on) => suspend(r, on)} onDelete={() => remove(r)} onBlock={block} onReply={(p) => reply(r, p)} onImagesStop={stopImages} onImageDelete={() => deleteImage(details.report)} onAge={changeAge} token={token} />
                   ) : <div className={`py-4 flex justify-center ${FAINT}`}><Loader2 className="w-5 h-5 animate-spin" aria-label="جاري فتح البلاغ" /></div>)}
+                  {isFounder && <ReportDeleteButton busy={busy} onDelete={() => deleteReport(r)} />}
                 </li>
               );
             })}

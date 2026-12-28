@@ -52,6 +52,7 @@ import {
   writeFallbackReportReply,
 } from './_lib/reportReplies.js';
 import { isReplyRequest, parseReply } from './_lib/reportReplyRules.js';
+import { handleReportDelete } from './_lib/reportDelete.js';
 import { handleAdminQuestionReports } from './_lib/questionReports.js';
 import { handleAdminStats } from './_lib/adminStats.js';
 import { handleAdminStatsDetails } from './_lib/adminStatsDetails.js';
@@ -1517,6 +1518,7 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
 //   GET &view=chat-warnings[&playerId]  the warnings of the chat's word filter: counts, or one player's
 //   GET &view=image&reportId, POST {op: 'images-stop'}  the image of a report, and stopping a player's images (chatImageAdmin.ts)
 //   POST {op: 'image-delete', reportId}  the original of a reported image, for both sides
+//   POST {op: 'report-delete', reportId}  the founder alone: the report and its copies, for good (reportDelete.ts)
 //   POST {op: 'age-withdraw', playerId | username, withdrawn}  a player who turns out to be younger than 13 (chatAgeAdmin.ts)
 //   POST {reportId, status: 'reviewed' | 'dismissed', replyTemplate?, replyText?}
 // Blocking the reported player is the users action (isBlocked), with its own rules.
@@ -1540,6 +1542,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     }
   }
   const what = req.method === 'POST' ? req.body?.op : undefined;
+  if (what === 'report-delete') return handleReportDelete(req, res, currentAdmin, 'player');
   const op = what === 'images-stop' ? handleImagesStop : what === 'image-delete' ? handleImageDelete : what === 'age-withdraw' ? handleAgeWithdraw : undefined;
   if (op || (req.method === 'GET' && req.query.view === 'image')) {
     if (!seesMessages) return res.status(403).json({ message: NOT_ALLOWED });

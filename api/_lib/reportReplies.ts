@@ -80,6 +80,16 @@ export async function writeFallbackReportReply(
     }
   }
 
+  await saveFallbackReplies(next, db);
+}
+
+/** With a deleted report goes its reply. */
+export async function removeFallbackReportReply(reportId: string, db: any = supabaseAdmin): Promise<void> {
+  const { [reportId]: gone, ...rest } = await readFallbackReportReplies(db);
+  if (gone) await saveFallbackReplies(rest, db);
+}
+
+async function saveFallbackReplies(next: Record<string, ReportReplyFallbackEntry>, db: any): Promise<void> {
   const payload = { reportReplies: next };
   const nowIso = new Date().toISOString();
 
