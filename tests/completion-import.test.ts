@@ -128,8 +128,10 @@ test('the four options', () => {
 });
 
 test('the ready text and the screen', () => {
-  assert.match(IMPORT_PROMPT, /تجنب الآيات التي تزيد عن 20 كلمة/);
-  assert.equal((readImport(IMPORT_PROMPT.match(/^\{.*\}$/m)![0], []) as any).drafts.length, 1);
+  assert.match(IMPORT_PROMPT, /تزيد عن 20 كلمة/);
+  assert.doesNotMatch(IMPORT_PROMPT, /سورة البقرة|من \d+ إلى|\d+ أسئلة/, 'the admin says which verses, above it');
+  const shape = IMPORT_PROMPT.match(/^\{.*\}$/m)![0].replace('رقم السورة', '2').replace('رقم الآية', '3').replace('المستوى', 'hard');
+  assert.deepEqual((readImport(shape, []) as any).drafts.map((d: Draft) => [d.id, d.level]), [['2:3', 'hard']]);
   const html = renderToStaticMarkup(React.createElement(CompletionImport, { challenges: [], token: 't', onSaved() {}, onClose() {} }));
   assert.match(html, /الصق الكود هنا/);
   for (const f of ['src/components/Admin/CompletionImport.tsx', 'src/services/completionDraft.ts', 'api/_lib/completionImport.ts']) {

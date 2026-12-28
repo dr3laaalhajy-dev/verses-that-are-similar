@@ -219,7 +219,7 @@ export default function CompletionImport({ challenges, token, onSaved, onClose }
         </button>
         {showPrompt && (
           <div className="p-3 pt-0 space-y-2">
-            <p className={`text-[11px] leading-relaxed ${MUTED}`}>انسخه إلى الذكاء الصناعي وغيّر السطر الثاني فقط: السورة والآيات والعدد.</p>
+            <p className={`text-[11px] leading-relaxed ${MUTED}`}>اكتب للذكاء الصناعي السورة والآيات التي تريدها، مثل: سورة البقرة، من الآية 17 إلى الآية 29. ثم الصق هذا النص تحتها كما هو.</p>
             <textarea ref={prompt} readOnly value={IMPORT_PROMPT} rows={8} aria-label="النص الجاهز" className={`${FIELD} p-3 text-xs leading-relaxed resize-y [unicode-bidi:plaintext]`} />
             <button type="button" onClick={copyPrompt} className={SOFT}>
               {copied ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}{copied ? 'نُسخ' : 'نسخ النص'}
