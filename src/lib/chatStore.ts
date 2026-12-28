@@ -987,7 +987,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   const openPanel = (panel: ChatPanel) => set({ panel });
   const openList = () => { if (heldForAge(openList)) return; set({ isOpen: true, openFriendId: null, panel: null }); void refreshList().then(schedule); };
   /** The chat, on one of the screens that take the place of the list. */
-  const openScreen = (panel: 'new' | 'requests') => { if (heldForAge(() => openScreen(panel))) return; openList(); set({ panel }); };
+  const openScreen = (panel: 'new' | 'requests' | 'settings') => { if (heldForAge(() => openScreen(panel))) return; openList(); set({ panel }); };
   const closeThread = () => { set({ openFriendId: null, panel: null, target: null }); schedule(); };
   const close = () => { set({ isOpen: false, openFriendId: null, panel: null, target: null }); schedule(); };
 

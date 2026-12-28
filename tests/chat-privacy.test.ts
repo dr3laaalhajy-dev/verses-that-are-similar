@@ -1,5 +1,5 @@
 /**
- * The privacy of the chat, phases 1 to 3 (SQL 60): online and last seen, "typing" and "read".
+ * The privacy of the chat, phases 1 to 4 (SQL 60): online and last seen, "typing" and "read".
  * Offline: a database in memory. Its chat_presence and chat_privacy_set follow 60-chat-privacy.sql in plain JavaScript, so
  * these tests check the routes and the app; the SQL itself is tried on matin-test.
  */
@@ -426,6 +426,42 @@ describe('the app: presenceStore', () => {
     r.failing = false; r.press(false); r.press(true); r.press(false); await settle();
     assert.equal(r.server.presence, false); assert.equal(r.local, false);
   });
+  test('the three settings: each changes alone, after the server has saved it', async () => {
+    const r = await rig(); r.store.settingsRead(true); await settle();
+    assert.deepEqual([r.store.getOwn(), r.store.getOwnStatus()], [{ presence: true, typing: true, read: true }, 'ready']);
+    assert.equal(await r.store.set('typing', false), null);
+    assert.equal(await r.store.set('read', false), null);
+    assert.deepEqual(r.store.getOwn(), { presence: true, typing: false, read: false });
+    assert.equal(r.local, true, 'the online setting is not touched');
+    r.store.heard(r.states);
+    assert.equal(await r.store.set('presence', false), null); await settle();
+    assert.deepEqual([r.local, r.store.stateOf(2), r.server.presence], [false, null, false]);
+    assert.deepEqual(r.asked.filter((a: string) => a.includes('=')), ['typing=false', 'read=false', 'presence=false'], 'saved once, not again by the app');
+    r.failing = true;
+    assert.equal(await r.store.set('presence', true), 'تعذر');
+    assert.deepEqual([r.store.getOwn().presence, r.local], [false, false], 'not saved: nothing moves');
+    r.failing = false;
+    await Promise.all([r.store.set('read', true), r.store.set('typing', true)]);
+    assert.deepEqual(r.store.getOwn(), { presence: false, typing: true, read: true });
+  });
+  test('the three settings: not read, read again, another player, and the switch off', async () => {
+    const r = await rig(); r.failing = true; r.store.settingsRead(true);
+    assert.equal(r.store.getOwnStatus(), 'loading'); await settle();
+    assert.equal(r.store.getOwnStatus(), 'error');
+    assert.ok(await r.store.set('read', false), 'nothing is saved blindly');
+    r.failing = false; await r.store.loadOwn();
+    assert.equal(r.store.getOwnStatus(), 'ready');
+    r.server.read = false; r.server.presence = false; await r.store.loadOwn();
+    assert.deepEqual([r.store.getOwn().read, r.local], [false, false], 'changed on another device');
+    r.store.setPlayer(7); assert.equal(r.store.getOwn(), null); await settle();
+    r.store.settingsRead(false);
+    assert.equal(r.store.getOwn(), null);
+    assert.ok(await r.store.set('read', true));
+  });
+  test('the first time: what was hidden on the device is hidden in the new settings', async () => {
+    const r = await rig({ shown: false }); r.store.settingsRead(true); await settle();
+    assert.deepEqual(r.store.getOwn(), { presence: false, typing: false, read: true });
+  });
   test('the words of the last seen', async () => {
     const { lastSeenText } = await import('../src/lib/presenceStore.ts');
     assert.deepEqual([0, 1, 2, 3, 11, 24, 48, 72].map((h) => lastSeenText(h).replace('آخر ظهور قبل ', '')), ['أقل من ساعة', 'ساعة', 'ساعتين', '3 ساعات', '11 ساعة', 'يوم', 'يومين', '3 أيام']);
@@ -455,6 +491,48 @@ test('the line under the friend in a private conversation: typing, then online, 
   const screen = read('src/components/chat/ChatThread.tsx');
   assert.match(screen, /<FriendStatus friendId=\{friendId\} typing=\{typing\} shown=\{!readOnly && shouldBroadcastPresence\(app\.librarySettings\)\} \/>/);
   assert.doesNotMatch(read('src/components/chat/GroupThread.tsx'), /FriendStatus|presenceStore/, 'not in the groups');
+});
+
+test('the settings screen of the chat: three buttons with the switch on, nothing of them with it off', async () => {
+  const toast = { error() {}, success() {}, info() {} };
+  const app = mock.module('../src/contexts/AppContext', { namedExports: { useApp: () => ({ playerId: 1, librarySettings: {} }), toast } });
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { presenceStore } = await import('../src/lib/presenceStore.ts');
+  const { groupStore } = await import('../src/lib/groupStore.ts');
+  const { ChatSettings } = await import('../src/components/chat/ChatSettings.tsx');
+  const { HiddenStateNote } = await import('../src/components/chat/ChatPrivacy.tsx');
+  const { SettingsMenu } = await import('../src/components/Settings/SettingsMenu.tsx');
+  const show = (own: any, groups = false, status = own ? 'ready' : 'error') => {
+    const groupState = { ...groupStore.getState(), on: groups, whoCanAdd: 'ask' as const, notify: true };
+    const mocks = [mock.method(presenceStore, 'getOwn', () => own), mock.method(presenceStore, 'getOwnStatus', () => status), mock.method(groupStore, 'getState', () => groupState)];
+    try { return [renderToStaticMarkup(React.createElement(ChatSettings)), renderToStaticMarkup(React.createElement(HiddenStateNote))]; } finally { mocks.forEach((m: any) => m.mock.restore()); }
+  };
+  const states = (html: string) => [...html.matchAll(/aria-checked="(true|false)"[^>]*data-privacy-setting="(\w+)"/g)].map((m) => `${m[2]}=${m[1]}`);
+  const all = { presence: true, typing: true, read: true };
+  try {
+    presenceStore.settingsRead(false);
+    assert.doesNotMatch(show(all, true)[0], /data-chat-privacy/);
+    assert.match(show(all, true)[0], /إشعارات المجموعات/);
+    presenceStore.settingsRead(true);
+    const [html, note] = show(all);
+    assert.deepEqual(states(html), ['presence=true', 'typing=true', 'read=true']);
+    for (const t of ['متصل الآن وآخر ظهور', 'يكتب الآن', 'إشعار القراءة', 'لا يظهر أي من هذه في المجموعات']) assert.ok(html.includes(t), t);
+    assert.doesNotMatch(html, /من يستطيع إضافتي/, 'the groups hidden: only the privacy');
+    assert.equal(note, '');
+    const [both, hidden] = show({ presence: false, typing: true, read: false }, true);
+    assert.deepEqual(states(both), ['presence=false', 'typing=true', 'read=false']);
+    assert.ok(both.indexOf('data-chat-privacy') < both.indexOf('من يستطيع إضافتي'));
+    assert.match(both, /لا يراها أحد، ولا ترى حالة أصدقائك/);
+    assert.match(hidden, /أخفيت حالتك، فلا تظهر لك حالة أصدقائك/);
+    assert.match(show(null)[0], /تعذر تحميل إعدادات الخصوصية/);
+    assert.match(show(null, false, 'loading')[0], /جاري تحميل إعدادات الخصوصية/);
+  } finally { presenceStore.settingsRead(false); app.restore(); }
+  const menu = (chatPrivacy?: 'row' | 'none') => renderToStaticMarkup(React.createElement(SettingsMenu, { name: 'لاعب', username: 'x', uniqueId: 'MT-1', avatarId: null, showOnlineStatus: true, chatPrivacy } as any));
+  const rows = (html: string) => ['showOnlineStatus', 'chatPrivacy'].filter((id) => html.includes(`data-settings-row="${id}"`) || html.includes(`data-settings-switch="${id}"`));
+  assert.deepEqual([rows(menu()), rows(menu('row')), rows(menu('none'))], [['showOnlineStatus'], ['chatPrivacy'], []]);
+  assert.match(read('src/components/Settings/SettingsView.tsx'), /chatPrivacy=\{presenceMode !== 'server' \? undefined : chatOffered\(chat\) \? 'row' : 'none'\}/);
+  assert.match(read('src/components/chat/ChatThread.tsx'), /&& ownPrivacy\?\.typing !== false/);
 });
 
 test('the screens take the states from one place, and the old way runs only when the server says it is off', () => {

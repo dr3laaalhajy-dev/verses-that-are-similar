@@ -3,7 +3,9 @@ import { Ban, BookOpen, Check, Flag, Loader2 } from 'lucide-react';
 import { toast } from '../../contexts/AppContext';
 import { groupStore, useGroups, type WhoCanAdd } from '../../lib/groupStore';
 import { chatStore } from '../../lib/chatStore';
+import { usePresenceMode } from '../../lib/presenceStore';
 import { EmptyChat, RetryButton } from './ChatList';
+import { ChatPrivacy } from './ChatPrivacy';
 import { CARD, Line } from './ChatProfile';
 import { GroupGuide } from './GroupGuide';
 import { ScreenHeader } from './NewChat';
@@ -15,8 +17,22 @@ export const WHO_CAN_ADD: ReadonlyArray<{ value: WhoCanAdd; label: string; hint:
   { value: 'nobody', label: 'لا أحد', hint: 'لا تصلك دعوات جديدة.' },
 ];
 
-/** In place of the list of the chats. What it has is of the groups, so it is reached only while they are shown. */
+/** In place of the list of the chats: the privacy of the private chats, then what is of the groups. Each only while it is shown. */
 export const ChatSettings: React.FC = () => {
+  const { on } = useGroups();
+  const hasPrivacy = usePresenceMode() === 'server';
+  return (
+    <>
+      <ScreenHeader title="إعدادات الشات" />
+      <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto p-4 flex flex-col">
+        {hasPrivacy && <ChatPrivacy />}
+        {on && <GroupChoices />}
+      </div>
+    </>
+  );
+};
+
+const GroupChoices: React.FC = () => {
   const { whoCanAdd, notify, invitesStatus } = useGroups();
   const [guide, setGuide] = useState(false);
   useEffect(() => { void groupStore.loadInvites(); }, []);
@@ -31,11 +47,10 @@ export const ChatSettings: React.FC = () => {
   };
   return (
     <>
-      <ScreenHeader title="إعدادات الشات" />
       {!whoCanAdd ? invitesStatus === 'error'
         ? <EmptyChat title="تعذر تحميل الإعدادات"><RetryButton onClick={() => void groupStore.loadInvites()} /></EmptyChat>
         : <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل الإعدادات"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div> : (
-        <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto p-4">
+        <div>
           {notify !== null && (
             <button type="button" role="switch" aria-checked={notify} data-group-notify onClick={() => void toggle()}
               className="mb-5 w-full min-h-14 px-3.5 py-2.5 flex items-center gap-3 rounded-[18px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-right cursor-pointer"

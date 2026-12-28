@@ -347,6 +347,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
               >
                 <EyeOff className="w-3.5 h-3.5 shrink-0 text-[#92400e] dark:text-amber-300" aria-hidden="true" />
                 <span>{byServer ? 'أخفيت حالتك، فلا تظهر لك حالة أصدقائك.' : 'أنت في وضع «غير متصل» — حالة اتصال الأصدقاء مخفية عنك، ولن تصلك دعوات الغرف.'}</span>
+                {byServer && chatOffered(chat) && <button type="button" onClick={() => chatStore.openScreen('settings')} className="mr-auto min-h-8 px-2 shrink-0 font-bold text-[#065f46] dark:text-holyEmerald-400 cursor-pointer">الإعداد</button>}
               </div>
             )}
             {/* 1. Search Results */}
