@@ -631,6 +631,29 @@ describe('an admin deletes the image of a report', () => {
     await send(1, 2); await report(2); signals = 0;
   });
 
+  test('the founder deletes the report itself: it and its copy are gone, the chat is as it was, and nobody else may', async () => {
+    const id = rows('player_reports')[0].id;
+    const drop = (as: number, reportId: any = id) => asAdmin(as, { op: 'report-delete', reportId });
+    for (const as of [2, 3, 4, 5]) assert.equal((await drop(as)).status, 403, String(as));
+    assert.deepEqual([rows('player_reports').length, copies().length, inBucket('evidence/')], [1, 1, 1], 'nothing happened');
+    assert.equal((await drop(1, 'x')).status, 400); assert.equal((await drop(1, randomUUID())).status, 404);
+    const r = await drop(1); assert.deepEqual([r.status, r.body], [200, { success: true, deleted: true }]);
+    assert.deepEqual([rows('player_reports').length, copies().length, inBucket('evidence/')], [0, 0, 0]);
+    for (const as of [1, 2]) assert.equal((await asAdmin(as, { view: 'image', reportId: id }, 'GET')).status, 404);
+    await untouched();
+    const [line, ...more] = rows('admin_activity_logs').filter((l) => l.action === 'delete_report');
+    assert.deepEqual([more.length, line.target_id, line.target_name, line.details], [0, null, null, null], 'the log holds nothing of it');
+    assert.equal((await drop(1)).status, 404, 'already deleted');
+  });
+  test('the bucket is down: the report is gone, nobody opens its image, and the file waits for the night', async () => {
+    const id = rows('player_reports')[0].id;
+    const before = globalThis.fetch; globalThis.fetch = (async () => new Response('', { status: 503 })) as typeof fetch;
+    let r: any; try { r = await asAdmin(1, { op: 'report-delete', reportId: id }); } finally { globalThis.fetch = before; }
+    assert.deepEqual([r.status, r.body.fileLeft, rows('player_reports').length, copies().length], [200, true, 0, 1]);
+    assert.equal((await asAdmin(1, { view: 'image', reportId: id }, 'GET')).status, 404);
+    // The daily cleanup takes every copy without a report
+    assert.match(readFileSync(new URL('../supabase/hotfix/52-chat-images.sql', import.meta.url), 'utf8'), /i\.kind = 'evidence'[\s\S]{0,200}not exists \(select 1 from public\.player_reports r where r\.id = i\.report_id/);
+  });
   test('gone at once for both sides, with calm words in its place; the copy stays and still opens; one line in the log', async () => {
     const r = await remove(2); assert.deepEqual([r.status, r.body], [200, { success: true, removed: true }]);
     assert.deepEqual([live().length, inBucket('live/'), copies().length, inBucket('evidence/')], [0, 0, 1, 1]);

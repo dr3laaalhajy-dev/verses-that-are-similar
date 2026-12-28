@@ -12,6 +12,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { requirePlayer } from './playerSession.js';
 import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
+import { handleReportDelete } from './reportDelete.js';
 import { insertReport, reportRoomId } from './reportRoom.js';
 import { replyPatch } from './reportReplies.js';
 import { isReplyRequest, parseReply } from './reportReplyRules.js';
@@ -189,6 +190,7 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
     }
   }
 
+  if (req.method === 'POST' && req.body?.op === 'report-delete') return handleReportDelete(req, res, currentAdmin, 'question');
   if (req.method === 'POST') {
     const reportId = typeof req.body?.reportId === 'string' ? req.body.reportId.trim() : '';
     const status = req.body?.status;

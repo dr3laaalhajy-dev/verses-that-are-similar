@@ -42,7 +42,7 @@ class FakeDb {
 }
 class Query {
   private filters: ((r: Row) => boolean)[] = [];
-  private op: 'select' | 'update' | 'insert' = 'select';
+  private op: 'select' | 'update' | 'insert' | 'delete' = 'select';
   private payload: any = null;
   private max = Infinity;
   private head = false;
@@ -57,6 +57,7 @@ class Query {
   order(c: string) { this.sort = c; return this; }
   limit(n: number) { this.max = n; return this; }
   update(d: any) { this.op = 'update'; this.payload = d; return this; }
+  delete() { this.op = 'delete'; return this; }
   insert(d: any) { this.op = 'insert'; this.payload = d; return this; }
   private run(): { data: any; error: any; count?: number } {
     if (this.db.failing.has(this.table)) return { data: null, error: { code: '42P01', message: 'relation "secret_name" does not exist' } };
@@ -73,6 +74,7 @@ class Query {
     const count = matched.length;
     if (this.sort) matched = [...matched].sort((a, b) => String(b[this.sort!]).localeCompare(String(a[this.sort!])));
     matched = matched.slice(0, this.max);
+    if (this.op === 'delete') this.db.tables[this.table] = all.filter((r) => !matched.includes(r));
     if (this.op === 'update') matched.forEach((r) => Object.assign(r, this.payload));
     return { data: this.head ? null : matched.map((r) => ({ ...r })), error: null, count };
   }
@@ -137,6 +139,37 @@ const report = (token: string | null, body: Row = {}, method = 'POST') =>
   call(friendsHandler, { method, query: { action: 'report-question' }, token, body: { action: 'report-question', source: 'challenges', questionId: '1', reason: 'spelling', ...body } });
 const admin = (token: string | null, opts: Row = {}) =>
   call(adminHandler, { method: opts.method ?? 'GET', token, body: opts.body, query: { action: 'question-reports', ...(opts.query || {}) } });
+
+describe('deleting a report for good', () => {
+  test('the founder only, whatever another admin was given', async () => {
+    await report(await tokenFor(1)); await report(await tokenFor(1), { questionId: '2' });
+    const [first] = db.rows('question_reports');
+    const drop = (token: string, reportId: any = first.id) => admin(token, { method: 'POST', body: { op: 'report-delete', reportId } });
+    db.rows('admins').push({ id: 3, username: 'co', name: 'C', role: 'CO_FOUNDER', player_id: 2, revoked_at: null, token_version: 0, permissions: { question_reports: ['view', 'handle'] } });
+    // The role is read from the row, not from the token
+    for (const [id, role] of [[2, 'ADMIN'], [3, 'CO_FOUNDER'], [3, 'FOUNDER']] as const) assert.equal((await drop(adminToken(id, role))).statusCode, 403, role);
+    assert.equal(db.rows('question_reports').length, 2);
+    assert.equal((await drop(adminToken(1, 'FOUNDER'), 'x')).statusCode, 400);
+    assert.equal((await drop(adminToken(1, 'FOUNDER'), MISSING_REPORT)).statusCode, 404);
+    assert.equal((await drop(adminToken(1, 'FOUNDER'))).statusCode, 200);
+    assert.deepEqual(db.rows('question_reports').map((r) => r.question_id), ['2']);
+    assert.equal(db.rows('challenges').length, 30, 'the question stays');
+    db.failing.add('question_reports');
+    const failed = await drop(adminToken(1, 'FOUNDER'), db.rows('question_reports')[0].id);
+    assert.equal(failed.statusCode, 503); assert.ok(!JSON.stringify([failed.body, logged]).includes('secret_name'));
+  });
+  test('the button: only where the panel gives it, which is for the founder', () => {
+    const props: any = { report: { id: 'r', source: 'challenges', questionId: '1', questionText: 'نص', place: '', question: null, reason: 'spelling', note: null, status: 'reviewed', createdAt: '', reviewedAt: null, reporter: null }, busy: false, onStatus() {}, onOpenQuestion() {} };
+    const html = (more: object) => renderToStaticMarkup(React.createElement(QuestionReportCard, { ...props, ...more }));
+    assert.ok(html({ onDelete() {} }).includes('data-report-action="report-delete"'));
+    assert.ok(!html({}).includes('data-report-action="report-delete"'));
+    const dashboard = read('src/components/Admin/AdminDashboard.tsx');
+    for (const panel of ['ReportsPanel', 'QuestionReportsPanel']) assert.ok(dashboard.includes(`<${panel} isFounder={isCurrentUserFounder}`), panel);
+    assert.ok(read('src/components/Admin/ReportsPanel.tsx').includes('onDelete={isFounder ? deleteReport : undefined}'));
+    assert.ok(read('src/components/Admin/QuestionReportsPanel.tsx').includes('onDelete={isFounder && askConfirm ? remove : undefined}'));
+    assert.ok(read('src/components/Admin/GroupReportsPanel.tsx').includes('{isFounder && <ReportDeleteButton'));
+  });
+});
 
 describe('report-question', () => {
   test('needs the player session, and POST', async () => {

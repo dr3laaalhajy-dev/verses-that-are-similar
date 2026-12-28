@@ -6,6 +6,7 @@
  *   GET  view=report  &reportId        one report with its evidence, and the group as it is now. Each opening is logged
  *   GET  view=image   &reportId        the reported image, from the copy of the report (chatImageAdmin.ts). Logged too
  *   POST op: close | suspend, and for the founder: delete
+ *   POST op: report-delete { reportId }           the founder alone: the report and its copies, for good (reportDelete.ts)
  *   POST op: images-stop { playerId, stopped }    no new images from this player, in the chat and in every group
  *   POST op: image-delete { reportId }            the original of the reported image, for the whole group (chatImageAdmin.ts)
  *   POST op: age-withdraw { playerId, withdrawn } the player turns out to be younger than 13 (chatAgeAdmin.ts)
@@ -27,6 +28,7 @@ import { openGroup } from './groupMessages.js';
 import { ageLock, handleAgeWithdraw, type AgeLock } from './chatAgeAdmin.js';
 import { ageStates } from './chatAge.js';
 import { handleImageDelete, handleImagesStop, handleReportImage, imagesGone } from './chatImageAdmin.js';
+import { handleReportDelete } from './reportDelete.js';
 import { imageStops, type ImageStop } from './chatImageEvidence.js';
 import { notifySuspended } from './groupNotifications.js';
 import { notifyReporterOfReply, replyPatch } from './reportReplies.js';
@@ -63,6 +65,7 @@ export async function handleAdminGroups(req: VercelRequest, res: VercelResponse,
     if (what === 'images-stop') return await handleImagesStop(req, res, admin);
     if (what === 'image-delete') return await handleImageDelete(req, res, admin, 'group');
     if (what === 'age-withdraw') return await handleAgeWithdraw(req, res, admin);
+    if (what === 'report-delete') return await handleReportDelete(req, res, admin, 'group');
     if (what === 'close') return await close(admin, req.body, res);
     if (what === 'suspend') return await suspend(admin, req.body, res);
     if (what === 'delete') return admin.role === 'FOUNDER' ? await remove(admin, req.body, res) : refuse(res, 403, NOT_ALLOWED);
