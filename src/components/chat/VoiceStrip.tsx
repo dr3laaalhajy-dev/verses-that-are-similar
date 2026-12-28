@@ -8,7 +8,7 @@ import { useVoice } from './VoiceNote';
 
 const DRAW_MS = 100;
 
-const Live: React.FC<{ recorder: VoiceRecorder }> = ({ recorder }) => {
+const Live: React.FC<{ recorder: VoiceRecorder; locked?: boolean }> = ({ recorder, locked }) => {
   const [{ ms, levels, silent }, setNow] = useState(recorder.look);
   useEffect(() => {
     const timer = setInterval(() => setNow(recorder.look()), DRAW_MS);
@@ -21,6 +21,7 @@ const Live: React.FC<{ recorder: VoiceRecorder }> = ({ recorder }) => {
       <span className="shrink-0 text-sm font-bold tabular-nums">{left * 1000 <= VOICE_LAST_MS ? `بقي ${left}` : voiceClock(ms)}</span>
       {silent
         ? <span role="status" className="flex-1 min-w-0 text-[11px] leading-tight font-bold text-[#b91c1c] dark:text-rose-300">{VOICE_TEXT.silent}</span>
+        : locked ? <span role="status" className="flex-1 min-w-0 text-xs leading-tight font-bold">{VOICE_TEXT.locked}</span>
         // The newest at the end. They move, so they are not for who asked for less motion
         : <VoiceBars heights={[...Array(40 - levels.length).fill(0), ...levels.map((v) => Math.min(1, v * 2.5))]} on="bg-[#065f46] dark:bg-holyEmerald-400" off="" className="flex-1 motion-reduce:invisible" />}
     </>
@@ -50,11 +51,11 @@ const Ready: React.FC<{ voice: ReadyVoice; onDelete: () => void }> = ({ voice, o
 };
 
 /** Over the row of writing: the recording while the finger is down, then delete and play. The button beside it stops, then sends. */
-export const VoiceStrip: React.FC<{ recorder: VoiceRecorder; phase: RecordingPhase; ready: ReadyVoice | null; onDelete: () => void }> = ({ recorder, phase, ready, onDelete }) => (
+export const VoiceStrip: React.FC<{ recorder: VoiceRecorder; phase: RecordingPhase; locked?: boolean; ready: ReadyVoice | null; onDelete: () => void }> = ({ recorder, phase, locked, ready, onDelete }) => (
   <div
     role="group" aria-label={ready ? 'رسالة صوتية جاهزة للإرسال' : 'جاري التسجيل'} data-chat-voice-strip={phase}
     className={`absolute inset-y-0 right-0 left-[52px] min-h-11 ${ready ? 'pr-0.5 gap-0.5' : 'px-3.5 gap-2.5'} pl-3 flex items-center rounded-[16px] bg-[#f5f1e6] dark:bg-obsidian-850 text-[#1c1917] dark:text-regalGold-100`}
   >
-    {ready ? <Ready voice={ready} onDelete={onDelete} /> : <Live recorder={recorder} />}
+    {ready ? <Ready voice={ready} onDelete={onDelete} /> : <Live recorder={recorder} locked={locked} />}
   </div>
 );

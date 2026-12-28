@@ -1,15 +1,18 @@
 /**
  * One recording at a time, held by a finger: press, release, and what was heard waits for the player (nothing is sent here).
- * Outside React: components/chat/VoiceRecording.tsx shows it. Everything of the browser comes from `MicDeps`, so the tests have
+ * Outside React: components/chat/VoiceStrip.tsx shows it. Everything of the browser comes from `MicDeps`, so the tests have
  * their own.
  *
  *   idle -> opening (the microphone wakes, or its permission is asked) -> recording -> finishing -> ready -> idle
  *
  * - The permission window ends the press. The recording does not start by itself after it: the player is told to hold again.
  * - The clock starts when the recorder does, not with the touch. Under a second: ignored. At 60 seconds it stops by itself.
- * - A call, the app in the background, or a microphone that was pulled out: as if the finger was lifted.
+ * - The system took the finger (a gesture of the edge, a call that rings): that is not a lift. The recording goes on, locked, until
+ *   the player presses the button of stopping. While the microphone wakes it ends the press: else it would start by itself.
+ * - The app in the background, or a microphone that was pulled out: as if the finger was lifted.
  * - The microphone is closed at once, so its mark leaves the phone.
  */
+import { TOUCH_LOG, note } from './touchLog';
 import { VOICE_BYTES, VOICE_MAX_MS, VOICE_MIN_MS, VOICE_TEXT, kindOf, recorderOptions, toBars, type ReadyVoice } from './chatVoice';
 
 const SAMPLE_MS = 50;
@@ -34,7 +37,8 @@ export interface MicDeps {
 }
 
 export type RecordingPhase = 'idle' | 'opening' | 'recording' | 'finishing' | 'ready';
-export interface Recording { phase: RecordingPhase; ready: ReadyVoice | null }
+/** locked: it goes on without the finger. */
+export interface Recording { phase: RecordingPhase; ready: ReadyVoice | null; locked?: boolean }
 const IDLE: Recording = { phase: 'idle', ready: null };
 
 export const browserMic: MicDeps = {
@@ -79,7 +83,8 @@ export function createVoiceRecorder(tell: (text: string, kind: 'hint' | 'error')
   let levels: number[] = [];
   let known = false;
   let closeMic: () => void = () => undefined;
-  let stop: () => void = () => undefined;
+  /** why: for the log of the trial (touchLog.ts). */
+  let stop: (why: string) => void = () => undefined;
   const set = (next: Recording) => { state = next; listeners.forEach((l) => l()); };
   const reset = () => { closeMic(); closeMic = stop = () => undefined; set(IDLE); };
 
@@ -120,7 +125,7 @@ export function createVoiceRecorder(tell: (text: string, kind: 'hint' | 'error')
     let open = true;
     const shut = () => { if (!open) return; open = false; clearInterval(sampling); clearTimeout(limit); meter.close(); release(); };
     closeMic = shut;
-    const fail = () => { if (mine !== turn) return; turn += 1; reset(); tell(VOICE_TEXT.failed, 'error'); };
+    const fail = () => { if (mine !== turn) return; if (TOUCH_LOG) note('STOP: failed'); turn += 1; reset(); tell(VOICE_TEXT.failed, 'error'); };
     try {
       recorder = deps.recorder(stream);
       const parts: Blob[] = [];
@@ -133,14 +138,15 @@ export function createVoiceRecorder(tell: (text: string, kind: 'hint' | 'error')
         began = true;
         startedAt = deps.now();
         sampling = setInterval(() => { const level = meter.level(); if (level !== null) known = true; levels.push(level ?? 0); }, SAMPLE_MS);
-        limit = setTimeout(() => stop(), VOICE_MAX_MS);
+        limit = setTimeout(() => stop('60 seconds'), VOICE_MAX_MS);
         set({ phase: 'recording', ready: null });
         // Lifted between the two
-        if (!held) stop();
+        if (!held) stop('lifted before it began');
       };
-      stop = () => {
+      stop = (why) => {
         if (mine !== turn || recorder.state === 'inactive') return;
         endedAt = deps.now();
+        if (TOUCH_LOG) note(`STOP: ${why}`);
         stoppedMs = Math.min(VOICE_MAX_MS, endedAt - startedAt);
         set({ phase: 'finishing', ready: null });
         clearInterval(sampling);
@@ -150,6 +156,7 @@ export function createVoiceRecorder(tell: (text: string, kind: 'hint' | 'error')
       recorder.onstop = () => {
         shut();
         if (mine !== turn) return;
+        if (TOUCH_LOG && endedAt === null) note('STOP: the recorder ended by itself');
         // Not by us: the microphone was taken away
         const ms = began ? Math.min(VOICE_MAX_MS, Math.round((endedAt ?? deps.now()) - startedAt)) : 0;
         if (ms < VOICE_MIN_MS) { reset(); tell(VOICE_TEXT.hold, 'hint'); return; }
@@ -159,7 +166,7 @@ export function createVoiceRecorder(tell: (text: string, kind: 'hint' | 'error')
         if (!kind || !blob.size || blob.size > VOICE_BYTES) { fail(); return; }
         set({ phase: 'ready', ready: { kind, ms, bars: toBars(levels), blob } });
       };
-      stream.getTracks().forEach((t) => { t.onended = () => stop(); });
+      stream.getTracks().forEach((t) => { t.onended = () => stop('the microphone was taken'); if (TOUCH_LOG) { t.onmute = () => note('microphone muted'); t.onunmute = () => note('microphone back'); } });
       recorder.start();
     } catch {
       fail();
@@ -170,8 +177,15 @@ export function createVoiceRecorder(tell: (text: string, kind: 'hint' | 'error')
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
     press: () => void press(),
-    /** The finger was lifted, the app left, or a second press. */
-    release: () => { held = false; if (state.phase === 'recording') stop(); },
+    /** The finger was lifted, the app left, or the button of stopping. */
+    release: (why = 'released') => { held = false; if (state.phase === 'recording') stop(why); },
+    /** The finger was taken by the system: the recording goes on. */
+    lock: (why = 'cancelled') => {
+      if (state.phase === 'opening') held = false;
+      if (state.phase !== 'recording' || state.locked) return;
+      if (TOUCH_LOG) note(`LOCKED: ${why}`);
+      set({ ...state, locked: true });
+    },
     /** For the clock and the bars, asked many times a second. silent: nothing has reached the microphone from the start. */
     look: () => {
       const ms = state.phase === 'recording' ? Math.min(VOICE_MAX_MS, deps.now() - startedAt) : state.phase === 'finishing' ? stoppedMs : 0;
@@ -179,6 +193,7 @@ export function createVoiceRecorder(tell: (text: string, kind: 'hint' | 'error')
     },
     /** Deleted, sent, or the conversation was left: nothing of it stays. */
     clear: () => {
+      if (TOUCH_LOG && state.phase !== 'idle') note(`CLEARED while ${state.phase}`);
       turn += 1;
       held = false;
       if (state.phase !== 'idle') reset();

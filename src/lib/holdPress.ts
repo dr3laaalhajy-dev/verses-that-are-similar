@@ -2,24 +2,31 @@
  * A press that lasts as long as the finger is on the screen, wherever it goes (the microphone of the chat, Composer.tsx).
  *
  * The end is heard on the window, for this finger alone: outside the button, or if the button lost the pointer, or with a second
- * finger, the press goes on. pointercancel ends it too: the system took the finger, and no lift will come after it.
+ * finger, the press goes on. Two ends: the finger was lifted (onLift), or the system took it for a gesture of its own, near an edge
+ * of the screen for example, while it may still be down (onCancel). No lift comes after that one.
  */
 const CAPTURE = { capture: true };
 type Win = Pick<Window, 'addEventListener' | 'removeEventListener'>;
-interface Press { pointerId: number; currentTarget: { setPointerCapture?: (id: number) => void } }
+interface Press { pointerId: number; currentTarget: { setPointerCapture?: (id: number) => void } & Partial<Win> }
 
 /** Gives what stops listening, without an end. */
-export function holdPress({ pointerId, currentTarget }: Press, onEnd: () => void, win: Win = window): () => void {
+export function holdPress({ pointerId, currentTarget }: Press, { onLift, onCancel }: { onLift: () => void; onCancel: () => void }, win: Win = window): () => void {
   // For a mouse that leaves the window. A pointer that is already gone throws
   try { currentTarget.setPointerCapture?.(pointerId); } catch { /* the window is enough */ }
-  const forget = () => { win.removeEventListener('pointerup', end, CAPTURE); win.removeEventListener('pointercancel', end, CAPTURE); };
+  const forget = () => {
+    win.removeEventListener('pointerup', end, CAPTURE);
+    win.removeEventListener('pointercancel', end, CAPTURE);
+    currentTarget.removeEventListener?.('touchcancel', onCancel);
+  };
   function end(e: Event) {
     if ((e as PointerEvent).pointerId !== pointerId) return;
     forget();
-    onEnd();
+    if (e.type === 'pointerup') onLift(); else onCancel();
   }
   win.addEventListener('pointerup', end, CAPTURE);
   win.addEventListener('pointercancel', end, CAPTURE);
+  // On the button: only of a touch that began on it. A lift may still come after it
+  currentTarget.addEventListener?.('touchcancel', onCancel);
   return forget;
 }
 

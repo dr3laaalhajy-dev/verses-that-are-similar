@@ -24,6 +24,8 @@ export const VOICE_TEXT = {
   noMic: 'تعذر تشغيل المايك. أغلق أي تطبيق يستعمله وحاول',
   failed: 'تعذر التسجيل، حاول مرة أخرى',
   silent: 'لا يصل صوت. تأكد أن المايك غير مغلق',
+  /** The finger was taken by the system. The button beside it is a square now. */
+  locked: 'التسجيل مستمر. اضغط المربع للإيقاف',
   friendOff: 'هذا الصديق لا يستقبل الرسائل الصوتية',
   notPlayed: 'تعذر تشغيل الرسالة',
   update: 'حدّث النظام للاستماع',

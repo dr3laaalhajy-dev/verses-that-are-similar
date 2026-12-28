@@ -1,5 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { BookOpen, ImagePlus, Mic, Plus, Reply, SendHorizontal, X } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { BookOpen, ImagePlus, Mic, Plus, Square, Reply, SendHorizontal, X } from 'lucide-react';
 import { ChatMenu, type MenuPoint } from './ChatMenu';
 import { PollIcon } from './PollLogo';
 import { CHAT_BODY_MAX, chatStore, type ChatQuote } from '../../lib/chatStore';
@@ -8,6 +8,7 @@ import { canRecord, type ReadyVoice } from '../../lib/chatVoice';
 import { holdPress, refuseGestures } from '../../lib/holdPress';
 import { createVoiceRecorder } from '../../lib/voiceRecorder';
 import { stopOtherSounds, voicePlayer } from '../../lib/voicePlayer';
+import { TOUCH_LOG } from '../../lib/touchLog';
 import { VoiceStrip } from './VoiceStrip';
 import { shortText } from '../../lib/chatChallenge';
 
@@ -18,6 +19,10 @@ const COUNT_FROM = CHAT_BODY_MAX - 100;
 /** A phone's keyboard has its own send button beside it: there Enter starts a new line. */
 const isTouch = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true;
 
+/** For a trial on a phone (npm run dev:test:https): in no build. */
+const TouchLog = TOUCH_LOG ? lazy(() => import('./TouchLog')) : null;
+/** Tapped twice, the button of stopping would send: it is in the place of "send". */
+const SEND_AFTER_MS = 500;
 const GREEN = 'bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600';
 const ROUND = 'w-11 h-11 shrink-0 rounded-full text-white flex items-center justify-center transition active:scale-95 cursor-pointer';
 
@@ -51,7 +56,7 @@ export const Composer: React.FC<{
   const tooLong = length > CHAT_BODY_MAX;
 
   const [recorder] = useState(() => createVoiceRecorder((words, kind) => (kind === 'hint' ? toast.info(words) : toast.error(words))));
-  const { phase, ready } = useSyncExternalStore(recorder.subscribe, recorder.getState, recorder.getState);
+  const { phase, ready, locked } = useSyncExternalStore(recorder.subscribe, recorder.getState, recorder.getState);
   const [recordable] = useState(() => canRecord());
   const canSpeak = Boolean(onVoice) && recordable;
   /** The strip is over the row. The field stays under it, so the keyboard of a phone does not jump while the finger is down. */
@@ -61,24 +66,27 @@ export const Composer: React.FC<{
   const forgetPress = useRef<() => void>(() => undefined);
   useEffect(() => () => { forgetPress.current(); recorder.clear(); }, [recorder]);
   useEffect(() => { if (!canSpeak) recorder.clear(); }, [canSpeak, recorder]);
-  // A call, another app, or the window of the permission: as if the finger was lifted
+  // The app was left: as if the finger was lifted. Only the focus was: the recording goes on, locked
   useEffect(() => {
-    const left = () => recorder.release();
-    const hidden = () => { if (document.hidden) left(); };
-    window.addEventListener('blur', left);
+    const left = () => recorder.release('pagehide');
+    const hidden = () => { if (document.hidden) recorder.release('hidden'); };
+    const blur = () => recorder.lock('blur');
+    window.addEventListener('blur', blur);
     window.addEventListener('pagehide', left);
     document.addEventListener('visibilitychange', hidden);
-    return () => { window.removeEventListener('blur', left); window.removeEventListener('pagehide', left); document.removeEventListener('visibilitychange', hidden); };
+    return () => { window.removeEventListener('blur', blur); window.removeEventListener('pagehide', left); document.removeEventListener('visibilitychange', hidden); };
   }, [recorder]);
   const speak = () => {
-    if (phase !== 'idle') { recorder.release(); return; }
+    if (phase !== 'idle') { recorder.release('the button'); return; }
     if (mayRecord && !mayRecord()) return;
     voicePlayer.stop();
     stopOtherSounds();
     recorder.press();
   };
+  const readyAt = useRef(0);
+  useLayoutEffect(() => { if (phase === 'ready') readyAt.current = performance.now(); }, [phase]);
   const sendVoice = () => {
-    if (!ready || !onVoice) return;
+    if (!ready || !onVoice || performance.now() - readyAt.current < SEND_AFTER_MS) return;
     onVoice(ready);
     deleteVoice();
     onSent();
@@ -107,8 +115,10 @@ export const Composer: React.FC<{
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); send(); }}
-      className="shrink-0 px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15"
+      // With a microphone: its button is held, so on a phone it stays out of the edges, where the system takes the finger
+      className={`shrink-0 pr-3 pt-2 ${canSpeak ? 'pl-[calc(1.75rem+env(safe-area-inset-left))] pb-[calc(1.25rem+env(safe-area-inset-bottom))] [@media(pointer:fine)]:pl-3 [@media(pointer:fine)]:pb-2.5' : 'pl-3 pb-[max(0.625rem,env(safe-area-inset-bottom))]'} bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15`}
     >
+      {TouchLog && canSpeak && <Suspense fallback={null}><TouchLog /></Suspense>}
       {length > COUNT_FROM && (
         <p role="status" className={`mb-1.5 px-1 text-[11px] font-bold ${tooLong ? 'text-[#b91c1c] dark:text-rose-300' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>
           {tooLong ? `الرسالة أطول من المسموح بـ ${length - CHAT_BODY_MAX} حرف` : `بقي ${CHAT_BODY_MAX - length} حرف`}
@@ -186,7 +196,7 @@ export const Composer: React.FC<{
           aria-label={`رسالة إلى ${name}`}
           className="scrollbar-none flex-1 min-w-0 min-h-11 px-3.5 py-2.5 resize-none rounded-[16px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-sm leading-relaxed text-right text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#a8a29e] focus:outline-none focus:border-[#065f46] dark:focus:border-holyEmerald-400 focus:ring-2 focus:ring-[#064e3b]/10"
         />
-        {speaking && <VoiceStrip recorder={recorder} phase={phase} ready={ready} onDelete={deleteVoice} />}
+        {speaking && <VoiceStrip recorder={recorder} phase={phase} locked={locked} ready={ready} onDelete={deleteVoice} />}
         {canSpeak && phase === 'ready' ? (
           <button key="send-voice" type="button" onClick={sendVoice} aria-label="إرسال الرسالة الصوتية" data-chat-voice-send className={`${ROUND} ${GREEN}`}><SendHorizontal className="w-5 h-5 rotate-180" aria-hidden="true" /></button>
         ) : canSpeak && (length === 0 || speaking) ? (
@@ -194,24 +204,25 @@ export const Composer: React.FC<{
             key="mic"
             type="button"
             aria-label={phase === 'idle' ? 'تسجيل رسالة صوتية. اضغط مطولاً' : 'إيقاف التسجيل'}
-            title="اضغط مطولاً للتسجيل"
-            data-chat-mic
+            title={phase === 'idle' ? 'اضغط مطولاً للتسجيل' : 'إيقاف التسجيل'}
+            data-chat-mic={locked ? 'locked' : ''}
             ref={refuseGestures}
             onPointerDown={(e) => {
               // The field keeps the focus. The recording goes on wherever the finger goes, until it is lifted
               e.preventDefault();
               if (!e.isPrimary || e.button !== 0) return;
               forgetPress.current();
-              forgetPress.current = holdPress(e, () => recorder.release());
+              forgetPress.current = holdPress(e, { onLift: () => recorder.release('lifted'), onCancel: () => recorder.lock('the system took the finger') });
               speak();
             }}
             onMouseDown={(e) => e.preventDefault()}
             onContextMenu={(e) => e.preventDefault()}
             // From a keyboard or a screen reader, which cannot hold: once to start, once to stop
             onClick={(e) => { if (e.detail === 0) speak(); }}
-            className={`${ROUND} touch-none select-none [-webkit-touch-callout:none] ${phase === 'idle' ? GREEN : 'bg-[#b91c1c] dark:bg-rose-700 scale-110'}`}
+            // 56px to touch: 44 that show, and 12 up and away from the edge
+            className={`${ROUND} relative before:absolute before:content-[''] before:-top-3 before:-right-3 before:bottom-0 before:left-0 touch-none select-none [-webkit-touch-callout:none] ${phase === 'idle' ? GREEN : 'bg-[#b91c1c] dark:bg-rose-700 scale-110'}`}
           >
-            <Mic className="w-5 h-5 pointer-events-none" aria-hidden="true" />
+            {locked ? <Square className="w-5 h-5 fill-current pointer-events-none" aria-hidden="true" /> : <Mic className="w-5 h-5 pointer-events-none" aria-hidden="true" />}
           </button>
         ) : <button
           key="send"

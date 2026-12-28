@@ -163,8 +163,10 @@ function apiServerPlugin(): Plugin {
   };
 }
 
-export default defineConfig(() => {
+export default defineConfig(({ command }) => {
   return {
+    // The log of touches over the chat (src/lib/touchLog.ts): in the trial on a phone alone, never in a build.
+    define: { __MATIN_TOUCH_LOG__: JSON.stringify(command === 'serve' && Boolean(TRIAL_HTTPS)) },
     // dev:test: the browser gets VITE_* only from the checked environment, never from .env files.
     ...(DEV_TEST ? { envDir: path.resolve(__dirname, 'scripts/dev-test') } : {}),
     plugins: [...(TRIAL_HTTPS ? [TRIAL_HTTPS.plugin] : []), react(), tailwindcss(), apiServerPlugin()],

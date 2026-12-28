@@ -13,6 +13,7 @@ import { packContent, readBars, readContent } from '../api/_lib/chatContent.ts';
 import { VOICE_BITS, VOICE_BYTES, VOICE_MAX_MS, VOICE_MIN_MS, VOICE_TEXT, barHeights, canRecord, kindOf, recorderOptions, toBars, toBase64, voiceClock, type ReadyVoice } from '../src/lib/chatVoice.ts';
 import { holdPress, refuseGestures } from '../src/lib/holdPress.ts';
 import { createVoiceRecorder, type MicDeps } from '../src/lib/voiceRecorder.ts';
+import { TOUCH_LOG } from '../src/lib/touchLog.ts';
 import { createVoicePlayer, voicePlayer } from '../src/lib/voicePlayer.ts';
 import { createChatStore } from '../src/lib/chatStore.ts';
 import { ChatProfile } from '../src/components/chat/ChatProfile.tsx';
@@ -118,6 +119,18 @@ describe('recording', () => {
   test('an unknown kind, or too large: told, not kept', async () => {
     for (const over of [{ type: 'audio/ogg' }, { size: VOICE_BYTES + 1 }]) { const m = mic(over); m.recorder.press(); await m.wake(); m.pass(2000); m.recorder.release(); m.finish(); assert.equal(m.phase(), 'idle'); assert.deepEqual(m.log.told, [[VOICE_TEXT.failed, 'error']]); m.closed(); }
   });
+  test('the finger was taken by the system: it goes on, locked, and the button stops it', async () => {
+    const m = mic(); m.recorder.press(); await m.wake(); m.pass(3000); m.recorder.lock(); m.recorder.lock(); assert.deepEqual(m.recorder.getState(), { phase: 'recording', ready: null, locked: true });
+    m.pass(5000); assert.equal(m.recorder.look().ms, 8000); m.recorder.release(); m.finish(); assert.equal(m.phase(), 'ready'); assert.equal(m.recorder.getState().ready!.ms, 8000); assert.equal(m.recorder.getState().locked, undefined); m.closed();
+    m.recorder.lock(); assert.equal(m.phase(), 'ready'); m.recorder.clear(); m.recorder.lock(); assert.equal(m.phase(), 'idle');
+  });
+  test('locked, it still stops at sixty seconds, and under a second it is ignored', async () => {
+    const m = mic(); m.recorder.press(); await m.wake(); m.recorder.lock(); m.pass(60_000); m.finish(); assert.equal(m.recorder.getState().ready!.ms, 60_000); m.recorder.clear();
+    m.recorder.press(); await m.wake(); m.recorder.lock(); m.pass(500); m.recorder.release(); m.finish(); assert.equal(m.phase(), 'idle'); assert.deepEqual(m.log.told, [[VOICE_TEXT.hold, 'hint']]);
+  });
+  test('taken while the microphone wakes or its permission is asked: it does not start by itself', async () => {
+    const m = mic(); m.recorder.press(); m.recorder.lock(); await m.wake(); assert.equal(m.phase(), 'idle'); assert.equal(m.recorders.length, 0); m.closed();
+  });
   test('three silent seconds are told; a level that is not known is not called silence', async () => {
     for (const [level, silent] of [[0, true], [0.3, false], [null, false]] as const) { const m = mic({ level }); m.recorder.press(); await m.wake(); m.pass(2900); assert.equal(m.recorder.look().silent, false); m.pass(200); assert.equal(m.recorder.look().silent, silent); m.recorder.clear(); }
   });
@@ -125,15 +138,16 @@ describe('recording', () => {
 
 describe('the finger', () => {
   const finger = (type: string, pointerId: number) => Object.assign(new Event(type, { cancelable: true }), { pointerId });
-  const press = (capture: () => void = () => {}) => { const win = new EventTarget() as any; const log = { ends: 0 }; const forget = holdPress({ pointerId: 7, currentTarget: { setPointerCapture: capture } }, () => { log.ends += 1; }, win); return { win, log, forget }; };
+  const press = (capture: () => void = () => {}) => { const win = new EventTarget() as any; const button = Object.assign(new EventTarget(), { setPointerCapture: capture }) as any; const log = { ends: 0, taken: 0 }; const forget = holdPress({ pointerId: 7, currentTarget: button }, { onLift: () => { log.ends += 1; }, onCancel: () => { log.taken += 1; } }, win); return { win, button, log, forget }; };
   test('leaving the button, moving, or a second finger: it goes on. Only its own lift ends it, once', () => {
     const { win, log } = press();
     for (const type of ['pointerleave', 'pointerout', 'pointermove', 'lostpointercapture']) win.dispatchEvent(finger(type, 7));
-    win.dispatchEvent(finger('pointerup', 8)); win.dispatchEvent(finger('pointercancel', 8)); assert.equal(log.ends, 0);
+    win.dispatchEvent(finger('pointerup', 8)); win.dispatchEvent(finger('pointercancel', 8)); assert.deepEqual(log, { ends: 0, taken: 0 });
     win.dispatchEvent(finger('pointerup', 7)); win.dispatchEvent(finger('pointerup', 7)); assert.equal(log.ends, 1);
   });
-  test('taken by the system: it ends too. Without capture it still hears the lift, and after leaving the screen nothing', () => {
-    const a = press(); a.win.dispatchEvent(finger('pointercancel', 7)); assert.equal(a.log.ends, 1);
+  test('taken by the system: not a lift, and none after it counts. Without capture it still hears the lift, and after leaving the screen nothing', () => {
+    const a = press(); a.win.dispatchEvent(finger('pointercancel', 7)); a.win.dispatchEvent(finger('pointerup', 7)); assert.deepEqual(a.log, { ends: 0, taken: 1 });
+    const t = press(); t.button.dispatchEvent(new Event('touchcancel')); t.win.dispatchEvent(finger('pointerup', 7)); t.button.dispatchEvent(new Event('touchcancel')); assert.deepEqual(t.log, { ends: 1, taken: 1 }, 'a real lift after it still ends it');
     const b = press(() => { throw new Error('gone'); }); b.win.dispatchEvent(finger('pointerup', 7)); assert.equal(b.log.ends, 1);
     const c = press(); c.forget(); c.win.dispatchEvent(finger('pointerup', 7)); assert.equal(c.log.ends, 0);
   });
@@ -141,7 +155,7 @@ describe('the finger', () => {
     const button = new EventTarget() as any; const forget = refuseGestures(button)!;
     const refused = (type: string) => { const e = new Event(type, { cancelable: true }); button.dispatchEvent(e); return e.defaultPrevented; };
     assert.deepEqual(['touchstart', 'touchmove', 'touchend', 'click'].map(refused), [true, true, false, false]); forget(); assert.equal(refused('touchstart'), false); assert.equal(refuseGestures(null), undefined);
-    const box = read('src/components/chat/Composer.tsx'); for (const part of ['ref={refuseGestures}', 'holdPress(e, () => recorder.release())', 'touch-none select-none [-webkit-touch-callout:none]', 'onContextMenu={(e) => e.preventDefault()}']) assert.ok(box.includes(part), part);
+    const box = read('src/components/chat/Composer.tsx'); for (const part of ['ref={refuseGestures}', "onLift: () => recorder.release('lifted'), onCancel: () => recorder.lock(", "const blur = () => recorder.lock('blur')", "if (document.hidden) recorder.release('hidden')", 'touch-none select-none [-webkit-touch-callout:none]', 'onContextMenu={(e) => e.preventDefault()}']) assert.ok(box.includes(part), part);
     assert.ok(!/onPointer(Leave|Out|Up|Cancel)|onLostPointerCapture/.test(box));
   });
 });
@@ -277,6 +291,17 @@ describe('on the screen', () => {
     const screen = read('src/components/chat/ChatThread.tsx');
     for (const guard of ['onVoice={voice ? ', 'voice={voice ? item.voice : undefined}', 'onVoiceOff={voice && ', 'mayRecord={mayRecord}', 'if (thread.voiceOff)', '!item.imageRemoved && !item.voice) list.push({ label: \'نسخ\'', 'item.seq !== null && !item.deleted && !item.voice && ', 'voicePlayer.stop()']) assert.ok(screen.includes(guard), guard);
     assert.equal(voicePlayer.getState().phase, 'stopped');
+  });
+  test('locked: told beside the square. The button is 56 pixels to touch, and out of the edges of a phone', () => {
+    const strip = html(VoiceStrip, { recorder: { look: () => ({ ms: 4000, levels: [0.1], silent: false }) }, phase: 'recording', locked: true, ready: null, onDelete() {} }); assert.ok(strip.includes(VOICE_TEXT.locked) && strip.includes('0:04'));
+    able(() => {
+      const out = box({ onVoice() {} }); for (const part of ['w-11 h-11', 'before:-top-3 before:-right-3', 'pl-[calc(1.75rem+env(safe-area-inset-left))]', 'pb-[calc(1.25rem+env(safe-area-inset-bottom))]']) assert.ok(out.includes(part), part);
+      assert.ok(!box().includes('1.75rem'), 'nothing moves while the voice messages are hidden'); assert.ok(!out.includes('data-touch-log'));
+    });
+  });
+  test('the log of touches is of the trial alone', () => {
+    assert.match(read('vite.config.ts'), /__MATIN_TOUCH_LOG__: JSON\.stringify\(command === 'serve' && Boolean\(TRIAL_HTTPS\)\)/); assert.ok(read('src/components/chat/Composer.tsx').includes("TOUCH_LOG ? lazy(() => import('./TouchLog')) : null")); assert.equal(TOUCH_LOG, false);
+    const recorder = read('src/lib/voiceRecorder.ts').split('\n').filter((l) => /\bnote\(/.test(l)); assert.ok(recorder.length >= 5); for (const l of recorder) assert.match(l, /if \(TOUCH_LOG/);
   });
   test('no new package, no native change, and icons only', () => {
     assert.ok(!/voice-recorder|ffmpeg|lamejs|opus/.test(read('package.json')));
