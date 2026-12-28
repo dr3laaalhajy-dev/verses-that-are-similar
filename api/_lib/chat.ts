@@ -45,7 +45,7 @@ import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isImageReason, isR
 import { keepReportedImage } from './chatImageEvidence.js';
 import { deletedText, keepDeletedText, saveMessageReport, warnAboutWords } from './chatSafety.js';
 import { UNREADABLE_TEXT, chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
-import { CARD_NOT_FORWARDED, CHAT_FORWARD_MAX, IMAGE_NOT_FORWARDED, ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, type ChatContent } from './chatContent.js';
+import { CARD_NOT_FORWARDED, CHAT_FORWARD_MAX, IMAGE_NOT_FORWARDED, VOICE_NOT_FORWARDED, ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, shownVoice, type ChatContent } from './chatContent.js';
 import { getHiddenPresencePlayerIds } from './notificationPrefs.js';
 import { afterAnswer, channelName, notifyNewMessage, signalChange } from './chatLive.js';
 import { CHAT_SETTINGS_ROW_ID } from './chatSwitches.js';
@@ -210,7 +210,7 @@ const shownContent = (opened: string) => {
   const content = readContent(opened);
   return { body: content?.text ?? UNREADABLE_TEXT, ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.page ? { page: content.page } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}),
     // Its size only, to keep its place. The number of the image is never answered (chatImages.ts)
-    ...(content?.image ? { image: { width: content.image.width, height: content.image.height } } : {}), ...(content?.imageRemoved ? { imageRemoved: true } : {}) };
+    ...(content?.image ? { image: { width: content.image.width, height: content.image.height } } : {}), ...(content?.imageRemoved ? { imageRemoved: true } : {}), ...(content ? shownVoice(content) : {}) };
 };
 
 const shownMessage = (row: any, me: number) => ({
@@ -445,6 +445,8 @@ async function readMessages(me: number, mine: any, conversationId: number, input
     canSend,
     // The friend receives no images from this player: told before one is chosen (chatImages.ts)
     ...(other?.images_off ? { imagesOff: true } : {}),
+    // Nor voice messages (chatVoice.ts)
+    ...(other?.voice_off ? { voiceOff: true } : {}),
     ...(hasExtras(mine) ? { extras: true } : {}),
     ...(channel ? { channel } : {}),
   });
@@ -572,6 +574,7 @@ async function forwardMessage(me: number, mine: any, conversationId: number, inp
   if (!content) throw new Error('the forwarded message did not open');
   if (content.card) return res.status(403).json(CARD_NOT_FORWARDED);
   if (content.image || content.imageRemoved) return res.status(403).json(IMAGE_NOT_FORWARDED);
+  if (content.voice) return res.status(403).json(VOICE_NOT_FORWARDED);
 
   return res.status(200).json({ results: await forwardTo(me, targets, content, toGroup) });
 }

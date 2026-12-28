@@ -1,7 +1,7 @@
 /**
  * How a file goes with a message, to a friend or a group: reserve, upload, check, deliver, or take back. One copy for every kind
  * of file (docs/voice-messages-design.md, stage 3). What is of one kind alone (its words, limits, check of the bytes, encryption)
- * comes from its own file, as a MediaKind: chatImages.ts for the images.
+ * comes from its own file, as a MediaKind: chatImages.ts for the images, chatVoice.ts for the voice messages.
  *
  * The file is in B2 before the message is saved: no message without its file. The message goes the way of every other
  * (deliverToFriend, deliverToGroup), which decides the friendship, the block and the rate.
@@ -14,7 +14,7 @@ import { DELETED_BODY, deliverToFriend, readTarget, type Answer, type FriendTarg
 import { readContent, type ChatContent } from './chatContent.js';
 import { openChat } from './chatCrypto.js';
 import { B2Error, LIVE_PREFIX, deleteFile, putFile } from './b2Storage.js';
-import { imageStops } from './chatImageEvidence.js';
+import { imageStops, mediaOf, type Media } from './chatImageEvidence.js';
 import { refusal } from './groupCommon.js';
 import { deliverToGroup, openGroup } from './groupMessages.js';
 import { ageState, isClosed } from './chatAge.js';
@@ -54,17 +54,17 @@ export function refuseWith(refusals: Refusals, res: VercelResponse, status: unkn
 }
 
 /**
- * What is asked of a file just before its message is saved, wherever it goes: is it the one of this sender, to this friend or
+ * What is asked of a file just before its message is saved, wherever it goes: is it of this kind, and the one of this sender, to this friend or
  * group, of this very request, whole, not on its way out, and in no message yet? And was the player not stopped meanwhile?
  * null: yes to all. used: the message is there already.
  */
-export async function fileRefusal(me: number, clientId: string, to: { friendId: number } | { groupId: number }, id: string): Promise<'not_yours' | 'used' | 'stopped' | null> {
+export async function fileRefusal(media: Media, me: number, clientId: string, to: { friendId: number } | { groupId: number }, id: string): Promise<'not_yours' | 'used' | 'stopped' | null> {
   const mine = (table: string) => must<any[]>(supabaseAdmin.from(table).select('seq').eq('sender_id', me).eq('client_id', clientId).limit(1));
   const [row, inChat, inGroup, stops] = await Promise.all([
     must<any>(supabaseAdmin.from('chat_images').select('*').eq('id', id).maybeSingle()), mine('chat_messages'), mine('group_messages'), imageStops([me]),
   ]);
   const here = row && ('friendId' in to ? Number(row.friend_id) === to.friendId && row.group_id == null : Number(row.group_id) === to.groupId && row.friend_id == null);
-  if (!here || row.kind !== 'live' || Number(row.sender_id) !== me || row.client_id !== clientId || !row.version_id || row.dropped) return 'not_yours';
+  if (!here || mediaOf(row) !== media || row.kind !== 'live' || Number(row.sender_id) !== me || row.client_id !== clientId || !row.version_id || row.dropped) return 'not_yours';
   if (inChat?.length || inGroup?.length) return 'used';
   return stops.has(me) ? 'stopped' : null;
 }

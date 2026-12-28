@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import sharp from 'sharp';
+import { mp4, webm } from './helpers/voice-files.ts';
+import { cleanVoice } from '../api/_lib/chatVoiceFile.ts';
 
 type Row = Record<string, any>;
 process.env.CHAT_ENCRYPTION_KEY = 'ab'.repeat(32); // made up
@@ -78,6 +80,20 @@ const functions: Record<string, (a: any) => any> = {
     rows('chat_images').push(row);
     return { status: 'ok', id: row.id };
   },
+  // SQL 57: the same body, for the other kind
+  chat_voice_begin({ p_limits, ...a }) {
+    assert.deepEqual(Object.keys(p_limits).sort(), ['accountHours', 'appPerDay', 'groupPerDay', 'perDay', 'perHour', 'perMinute']);
+    if (place(a.p_friend, a.p_sender).voice_off) return { status: 'voice_off' };
+    const old = rows('chat_images').find((i) => i.sender_id === a.p_sender && i.client_id === a.p_client_id);
+    if (old && old.media !== 'voice') return { status: 'invalid' };
+    const off = place(a.p_friend, a.p_sender).images_off; if (off) place(a.p_friend, a.p_sender).images_off = false;
+    const begun = functions.chat_image_begin({ ...a, p_limits: I.IMAGE_LIMITS });
+    if (off) place(a.p_friend, a.p_sender).images_off = true;
+    if (begun.id) rows('chat_images').find((i) => i.id === begun.id)!.media = 'voice';
+    return begun;
+  },
+  chat_voice_count_read({ p_bytes, p_limits }) { assert.ok(p_bytes > 0); assert.deepEqual(Object.keys(p_limits).sort(), ['appReadBytesPerDay', 'appReadsPerDay', 'readsPerDay', 'sharedReadBytesPerDay', 'sharedReadsPerDay']); return 'ok'; },
+  chat_set_voice({ p_player: me, p_other: to, p_off: off }) { if (!pairOf(me, to)) return 'not_allowed'; place(me, to).voice_off = off; return 'ok'; },
   chat_image_count_read: () => 'ok',
   // SQL 55
   chat_age_confirm({ p_player: id }) {
@@ -214,7 +230,7 @@ beforeEach(async () => {
   switches(true, true);
 });
 
-const ask = (as: number | null, action: string, input: Row = {}, method = action === 'chat-image' || action === 'chat-messages' || action === 'chat-list' ? 'GET' : 'POST') => call(friends, as ? token[as] : null, action, input, method);
+const ask = (as: number | null, action: string, input: Row = {}, method = action === 'chat-image' || action === 'chat-voice' || action === 'chat-messages' || action === 'chat-list' ? 'GET' : 'POST') => call(friends, as ? token[as] : null, action, input, method);
 async function call(handler: any, bearer: string | null, action: string, input: Row, method: string) {
   const headers: Record<string, string> = {};
   const res: any = {
@@ -878,5 +894,151 @@ describe('around it', () => {
   });
   test('no new top-level function: 11 of 12', () => {
     assert.equal((readdirSync(new URL('../api/', import.meta.url), { recursive: true }) as string[]).filter((f) => f.endsWith('.ts') && !f.startsWith('_')).length, 11);
+  });
+});
+
+// docs/voice-messages-design.md, stage 4
+describe('the voice messages, between friends', () => {
+  const BARS = '0123456789abcdef'.repeat(2) + '01234567';
+  const recording = webm({ seconds: 12.4 });
+  const voice = recording.toString('base64');
+  const cleaned = (file: Buffer) => { const v = cleanVoice(file); assert.ok(v.ok); return v.bytes; };
+  const only = (chat: any, images: any, sound: any) => { switches(chat, images); rows('system_settings').push({ id: 17, version_control: { chatVoiceVisible: sound } }); };
+  const say = (from: number, to: number, more: Row = {}) => ask(from, 'chat-voice-send', { friendId: to, clientId: randomUUID(), voice, bars: BARS, ...more });
+  const hear = (as: number, seq: any = 1, conversationId: any = 1) => ask(as, 'chat-voice', { conversationId, seq });
+  const silent = async (as: number, ...a: [seq?: any, conversation?: any]) => {
+    calls = []; b2 = []; const r = await hear(as, ...a);
+    assert.equal(r.status, 404); assert.deepEqual(r.body, { code: 'VOICE_NOT_FOUND', error: 'الرسالة الصوتية غير موجودة' }); assert.deepEqual([calls, b2], [[], []]);
+  };
+  // The images are off all through: the voice does not follow them
+  beforeEach(() => only(true, false, true));
+
+  test('its own switch and the one of the chat, whatever the images are: else refused quietly, and nothing is touched', async () => {
+    await say(1, 2); calls = []; b2 = [];
+    for (const turn of [() => only(false, true, true), () => only(true, true, false), () => only(true, true, 'true'), () => switches(true, true)]) {
+      turn();
+      for (const r of [await say(1, 2), await hear(2), await ask(2, 'chat-voice-off', { friendId: 1, off: true })]) { refused(r, 403, 'CHAT_VOICE_HIDDEN'); assert.equal(r.log, ''); }
+      const { body } = await ask(1, 'chat-list'); assert.ok(!('voice' in body) && !('voiceOffIds' in body)); calls = [];
+    }
+    assert.deepEqual([b2, rows('chat_messages').length], [[], 1]);
+    only(true, false, true); const { body } = await ask(1, 'chat-list'); assert.equal(body.voice, true); assert.ok(!('images' in body));
+  });
+  test('no token, a wrong method, no variables of B2', async () => {
+    const r = await ask(null, 'chat-voice-send'); refused(r, 401, 'CHAT_AUTH_REQUIRED'); assert.equal(r.body.tokenRequired, undefined);
+    assert.equal((await ask(1, 'chat-voice-send', {}, 'GET')).status, 405); assert.equal((await ask(1, 'chat-voice', {}, 'POST')).status, 405);
+    delete process.env.B2_BUCKET; refused(await say(1, 2), 503, 'VOICE_UNAVAILABLE');
+  });
+  test('sent: encrypted in B2 before the message, its length and kind from the bytes, and both hear it', async () => {
+    for (const [file, kind] of [[recording, 'webm'], [mp4({ seconds: 3 }), 'mp4']] as const) {
+      onUpload = () => assert.equal(rows('chat_messages').length, kind === 'webm' ? 0 : 1, 'the file is there first');
+      const r = await say(1, 2, { voice: file.toString('base64'), ms: 1, kind: 'x' });
+      assert.equal(r.status, 200); assert.equal(r.log, '');
+      const row = rows('chat_images').at(-1)!; const message = rows('chat_messages').at(-1)!;
+      assert.deepEqual([row.media, row.sender_id, row.friend_id, 'thumb_bytes' in row], ['voice', 1, 2, false]);
+      const stored = [...files.values()].at(-1)!; assert.equal(stored.length, row.full_bytes); assert.ok(!stored.includes(file.subarray(40, 140)));
+      assert.equal(r.body.message.body, 'رسالة صوتية'); assert.deepEqual([r.body.message.voice.kind, r.body.message.voice.bars], [kind, BARS]);
+      assert.ok(Math.abs(r.body.message.voice.ms - (kind === 'webm' ? 12_400 : 3000)) < 80);
+      for (const as of [1, 2]) {
+        const heard = await hear(as, message.seq); assert.equal(heard.status, 200); assert.ok(cleaned(file).equals(heard.body));
+        assert.equal(heard.headers['content-type'], `audio/${kind}`); assert.equal(heard.headers['x-content-type-options'], 'nosniff'); assert.match(heard.headers['cache-control'], /no-store/);
+      }
+      const page = await ask(2, 'chat-messages', { conversationId: 1 }); assert.deepEqual(page.body.messages.at(-1).voice, r.body.message.voice);
+      assert.ok(!JSON.stringify([r.body, page.body, pushes]).includes(row.id), 'its number is in no answer');
+    }
+  });
+
+  const bad: [string, () => Promise<Row>, number, string][] = [
+    ['not a friend', () => say(1, 4), 403, 'CHAT_NOT_ALLOWED'],
+    ['I blocked them in the chat', () => { place(1, 2).chat_blocked = true; return say(1, 2); }, 403, 'CHAT_BLOCKED_BY_ME'],
+    ['the friend does not receive them', () => { place(2, 1).voice_off = true; return say(1, 2); }, 403, 'VOICE_OFF'],
+    ['a group', () => say(1, 2, { friendId: undefined, groupId: 3 }), 403, 'VOICE_CLOSED'],
+    ['to myself', () => say(1, 1), 400, 'VOICE_BAD_REQUEST'],
+    ['bars that are not 40 heights', () => say(1, 2, { bars: `${BARS.slice(1)}\u0001` }), 400, 'VOICE_BAD_REQUEST'],
+    ['no recording', () => say(1, 2, { voice: undefined }), 400, 'VOICE_BAD_FILE'],
+    ['an image in its place', () => say(1, 2, { voice: image }), 400, 'VOICE_BAD_FILE'],
+    ['not base64', () => say(1, 2, { voice: `${voice.slice(0, -4)}****` }), 400, 'VOICE_BAD_FILE'],
+    ['too short', () => say(1, 2, { voice: webm({ seconds: 0.5 }).toString('base64') }), 400, 'VOICE_TOO_SHORT'],
+    ['too long', () => say(1, 2, { voice: webm({ seconds: 62 }).toString('base64') }), 413, 'VOICE_TOO_LARGE'],
+    ['too many bytes', () => say(1, 2, { voice: 'A'.repeat(700_000) }), 413, 'VOICE_TOO_LARGE'],
+  ];
+  for (const [name, work, status, code] of bad) test(`refused, before any upload: ${name}`, async () => { refused(await work(), status, code); nothingLeft(); assert.deepEqual(b2, []); });
+  test('stopped by an admin, or by two reports about a child: images and voice alike', async () => {
+    tables.chat_image_stops = [{ player_id: 1 }]; refused(await say(1, 2), 403, 'VOICE_STOPPED');
+    tables.chat_image_stops = []; tables.player_reports = [2, 5].map((reporter_id) => ({ reporter_id, reported_id: 1, reason: 'child_danger', status: 'new' })); refused(await say(1, 2), 403, 'VOICE_STOPPED');
+    nothingLeft();
+  });
+  test('the age: an account that answered "no" neither sends nor hears', async () => {
+    tables.chat_age_confirmations = [2, 5].map((player_id) => ({ player_id, confirmed_at: ago(0), withdrawn_at: null })); await ask(1, 'chat-age-confirm', { confirm: true });
+    assert.equal((await say(1, 2)).status, 200);
+    tables.chat_age_confirmations = [{ player_id: 1, confirmed_at: null, withdrawn_at: ago(0), withdrawn_by: null }, { player_id: 2, confirmed_at: ago(0), withdrawn_at: null }]; forgetAge();
+    for (const r of [await say(1, 2), await hear(1)]) refused(r, 403, 'AGE_DENIED');
+  });
+  test('every limit: its own answer, before any upload', async () => {
+    for (const [status, http, code, words] of [
+      ['too_new', 403, 'VOICE_TOO_NEW', 'بعد يوم'], ['rate_limited', 429, 'VOICE_RATE_LIMIT', 'انتظر'], ['day_full', 429, 'VOICE_DAY_FULL', '25 رسالة صوتية'], ['app_full', 429, 'VOICE_APP_FULL', 'متوقف مؤقتاً'], ['busy', 409, 'VOICE_BUSY', 'قيد الإرسال'],
+    ] as const) { instead.chat_voice_begin = { status }; const r = await say(1, 2); refused(r, http, code); assert.ok(r.body.error.includes(words)); }
+    instead.chat_voice_begin = { status: 'something new' }; refused(await say(1, 2), 503, 'VOICE_UNAVAILABLE'); nothingLeft(); assert.deepEqual(b2, []);
+  });
+  test('changed while it was going up: refused, and the file is gone', async () => {
+    const row = () => rows('chat_images')[0];
+    const changes: [() => void, number, string][] = [
+      [() => { row().media = 'image'; }, 404, 'VOICE_NOT_FOUND'], [() => { row().sender_id = 5; }, 404, 'VOICE_NOT_FOUND'], [() => { row().friend_id = 5; }, 404, 'VOICE_NOT_FOUND'],
+      [() => { place(2, 1).voice_off = true; }, 403, 'VOICE_OFF'], [() => { tables.friendships = []; }, 403, 'CHAT_NOT_ALLOWED'],
+    ];
+    for (const [change, status, code] of changes) { place(2, 1).voice_off = false; onUpload = change; refused(await say(1, 2), status, code); nothingLeft(); assert.equal(b2.at(-1)!.method, 'DELETE'); }
+  });
+  test('the same request again: the first answer, nothing twice. Its number is not taken by an image, nor the other way', async () => {
+    const clientId = randomUUID(); const first = await say(1, 2, { clientId }); const again = await say(1, 2, { clientId });
+    assert.equal(again.status, 200); assert.deepEqual(again.body.message.voice, first.body.message.voice); assert.deepEqual([rows('chat_messages').length, files.size, pushes.length], [1, 1, 1]);
+    only(true, true, true); refused(await send(1, 2, { clientId }), 400, 'IMAGE_BAD_REQUEST');
+    const other = randomUUID(); await send(1, 2, { clientId: other }); refused(await say(1, 2, { clientId: other }), 400, 'VOICE_BAD_REQUEST');
+  });
+  test('B2 is down: not sent, nothing about whose in the log, then it goes with the same number', async () => {
+    const clientId = randomUUID(); b2Down = 'PUT'; const r = await say(1, 2, { clientId });
+    refused(r, 503, 'VOICE_UNAVAILABLE'); assert.ok(!r.log.includes(rows('chat_images')[0].id)); b2Down = null; assert.equal((await say(1, 2, { clientId })).status, 200);
+  });
+
+  test('hearing: one answer for every reason, neither counted nor read', async () => {
+    await say(1, 2); await silent(5); await silent(4); await silent(2, 9); await silent(2, 1, 99);
+    const [m, row] = [rows('chat_messages')[0], rows('chat_images')[0]];
+    const cases: [Row, Row][] = [
+      [m, { body: 'v0:deleted' }], [m, { hidden_for_recipient: true }], [m, { created_at: ago(61 * DAY) }], [m, { body: X.sealChat(`\u0001m1;v=${randomUUID()}:w:12340:${BARS}\u0001`, 1) }], [m, { body: X.sealChat('رسالة صوتية', 1) }],
+      [row, { media: 'image' }], [row, { sender_id: 5 }], [row, { friend_id: 5 }], [row, { kind: 'evidence' }], [row, { dropped: true }], [row, { version_id: null }], [place(1, 2), { chat_blocked: true }],
+    ];
+    for (const [where, change] of cases) { const was = { ...where }; Object.assign(where, change); await silent(2); Object.assign(where, was); }
+    assert.equal((await hear(2)).status, 200);
+    place(2, 1).chat_blocked = true; assert.equal((await hear(1)).status, 200, 'mine, though blocked: nothing tells me');
+    for (const r of [await hear(2, 'x'), await hear(2, 1, 0)]) refused(r, 400, 'VOICE_BAD_REQUEST');
+  });
+  test('a recording is not opened as an image, nor an image as a recording', async () => {
+    only(true, true, true); await say(1, 2); await send(1, 2);
+    await closed(2, 1); await silent(2, 2);
+    // Even with the message of one pointing to the file of the other
+    const [sound, picture] = rows('chat_images'); const [first, second] = rows('chat_messages');
+    first.body = X.sealChat(`\u0001m1;i=${sound.id}:600x400\u0001`, 1); second.body = X.sealChat(`\u0001m1;v=${picture.id}:w:12340:${BARS}\u0001`, 1);
+    await closed(2, 1); await silent(2, 2);
+  });
+  test('the limits of hearing, a file that is gone, one that was changed', async () => {
+    await say(1, 2);
+    for (const full of ['day_full', 'app_full']) { instead.chat_voice_count_read = full; b2 = []; refused(await hear(2), 429, 'VOICE_READS_FULL'); assert.deepEqual(b2, []); }
+    instead = {}; const [key, bytes] = [...files][0];
+    files.set(key, Buffer.from(bytes).fill(1, 40, 60)); refused(await hear(2), 503, 'VOICE_UNAVAILABLE'); files.clear(); refused(await hear(2), 404, 'VOICE_NOT_FOUND');
+  });
+  test('"no voice from this friend": mine alone, one way, apart from the images', async () => {
+    assert.equal((await ask(2, 'chat-voice-off', { friendId: 1, off: true })).status, 200);
+    assert.deepEqual((await ask(2, 'chat-list')).body.voiceOffIds, [1]); assert.ok(!('voiceOffIds' in (await ask(1, 'chat-list')).body));
+    assert.equal((await ask(1, 'chat-messages', { conversationId: 1 })).body.voiceOff, true); assert.ok(!('voiceOff' in (await ask(2, 'chat-messages', { conversationId: 1 })).body));
+    refused(await say(1, 2), 403, 'VOICE_OFF'); assert.equal((await say(2, 1)).status, 200);
+    only(true, true, true); assert.equal((await send(1, 2)).status, 200, 'an image still goes');
+    for (const input of [{ friendId: 1 }, { friendId: 2, off: true }, { friendId: 1, off: 'x' }]) refused(await ask(2, 'chat-voice-off', input), 400, 'VOICE_BAD_REQUEST');
+    assert.equal((await ask(4, 'chat-voice-off', { friendId: 1, off: true })).status, 404);
+  });
+  test('not forwarded, answered as a word, reported as a message, and the mark cannot be typed', async () => {
+    await say(1, 2);
+    refused(await ask(2, 'chat-forward', { conversationId: 1, seq: 1, to: [{ friendId: 1, clientId: randomUUID() }] }), 403, 'VOICE_NOT_FORWARDED');
+    assert.equal((await ask(2, 'chat-report', { conversationId: 1, seq: 1, reason: 'offensive_behavior' })).status, 200);
+    assert.equal((await ask(2, 'chat-report', { conversationId: 1, seq: 1, reason: 'indecent_image' })).status, 400);
+    await ask(1, 'chat-send', { friendId: 2, clientId: randomUUID(), body: `\u0001m1;v=${rows('chat_images')[0].id}:w:12340:${BARS}\u0001` });
+    assert.equal((await ask(2, 'chat-messages', { conversationId: 1 })).body.messages[1].voice, undefined); await silent(2, 2);
   });
 });

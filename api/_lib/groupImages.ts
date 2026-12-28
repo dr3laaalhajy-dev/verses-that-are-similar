@@ -9,7 +9,7 @@
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { readContent } from './chatContent.js';
 import { B2Error } from './b2Storage.js';
-import { keepEvidence } from './chatImageEvidence.js';
+import { keepEvidence, mediaOf } from './chatImageEvidence.js';
 import { fileRefusal } from './chatMediaSend.js';
 import { placeIn, type Place } from './groupCommon.js';
 import { oneMessage, openGroup } from './groupMessages.js';
@@ -29,7 +29,7 @@ async function rowOf(groupId: number, message: any): Promise<any | null> {
   const id = opened === null ? undefined : readContent(opened)?.image?.id;
   if (!id || !message.client_id) return null;
   const row = await must<any>(supabaseAdmin.from('chat_images').select('*').eq('id', id).maybeSingle());
-  return row && row.kind === 'live' && Number(row.sender_id) === sender && row.client_id === message.client_id && Number(row.group_id) === groupId
+  return row && mediaOf(row) === 'image' && row.kind === 'live' && Number(row.sender_id) === sender && row.client_id === message.client_id && Number(row.group_id) === groupId
     && row.friend_id == null && row.version_id && !row.dropped ? row : null;
 }
 const saved = (groupId: number, seq: number) =>
@@ -53,7 +53,7 @@ export async function groupImageToOpen(me: number, groupId: number, seq: number,
  * The mute, the slow mode and the rate are in group_send.
  */
 export async function groupImageRefusal(me: number, { groupId, clientId }: GroupTarget, imageId: string): Promise<string | null> {
-  const [why, place] = await Promise.all([fileRefusal(me, clientId, { groupId }, imageId), placeIn(groupId, me)]);
+  const [why, place] = await Promise.all([fileRefusal('image', me, clientId, { groupId }, imageId), placeIn(groupId, me)]);
   if (why) return why;
   if (!place) return 'not_found';
   return place.group.suspended_at ? 'suspended' : whyNoImages(place);

@@ -8,7 +8,7 @@
  *
  * The device never names an image. Sending: the number is made here, and is tied to the sender, the friend and the number
  * of the request (chat_image_begin). Opening: the app names a message; the number comes from inside its encrypted text.
- * Both are checked against the row of the image: imageRefusal and imageOfMessage. Every difference gets one same answer.
+ * Both are checked against the row of the image: imageRefusal and fileToOpen. Every difference gets one same answer.
  * The same for a group, in its place of the friend: groupImages.ts.
  *
  * The steps of sending are in chatMediaSend.ts, for every kind of file. A friend who blocked the sender in the chat gets nothing,
@@ -20,13 +20,13 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { extractBearerToken, sessionFailureStatus, verifyPlayerSession } from './playerSession.js';
-import { CHAT_MSG, membership, otherPlace, othersIn, visibleMessage, type FriendTarget } from './chat.js';
+import { CHAT_MSG, membership, othersIn, type FriendTarget } from './chat.js';
 import { IMAGE_LABEL } from './chatContent.js';
 import { chatKeyReady } from './chatCrypto.js';
 import { isNotThereYet, readGroupSwitches, readImagesVisible } from './chatSwitches.js';
 import { B2Error, LIVE_PREFIX, b2Ready, getPart } from './b2Storage.js';
 import { openImagePart, partRange, sealImage, type ImagePart } from './chatImageCrypto.js';
-import { imageOfMessage } from './chatImageEvidence.js';
+import { fileToOpen } from './chatMediaOpen.js';
 import { GROUP_MSG, refusal } from './groupCommon.js';
 import { groupImageRefusal, groupImageToOpen } from './groupImages.js';
 import { fileRefusal, readDestination, refuseWith, sendMedia, type MediaKind, type Refusals } from './chatMediaSend.js';
@@ -148,7 +148,7 @@ function readFile(value: unknown, limits: ImageLimits) {
  */
 export async function imageRefusal(me: number, { friendId, clientId }: FriendTarget, imageId: string): Promise<'not_yours' | 'images_off' | 'stopped' | 'used' | null> {
   const [why, pair] = await Promise.all([
-    fileRefusal(me, clientId, { friendId }, imageId),
+    fileRefusal('image', me, clientId, { friendId }, imageId),
     must<any>(supabaseAdmin.from('chat_conversations').select('id').eq('player_low', Math.min(me, friendId)).eq('player_high', Math.max(me, friendId)).maybeSingle()),
   ]);
   if (why) return why;
@@ -187,21 +187,8 @@ async function sendImage(me: number, body: any, res: VercelResponse) {
   }, res);
 }
 
-/** In the chat or from the profile. Their own images stay open to them: else the block would show at once. */
-async function isBlockedBy(other: any, me: number): Promise<boolean> {
-  if (other.chat_blocked) return true;
-  return (await must<any[]>(supabaseAdmin.from('player_blocks').select('blocker_id').eq('blocker_id', Number(other.player_id)).eq('blocked_id', me).limit(1)) || []).length > 0;
-}
-
 /** The image of a message of a conversation that this player may open now, or null. */
-async function chatImageToOpen(me: number, conversationId: number, seq: number): Promise<any | null> {
-  const mine = await membership(conversationId, me);
-  if (!mine) return null;
-  const [message, other] = await Promise.all([visibleMessage(me, mine, conversationId, seq), otherPlace(conversationId, me)]);
-  if (!message || !other) return null;
-  const [row, blocked] = await Promise.all([imageOfMessage(me, Number(other.player_id), message), Number(message.sender_id) !== me && isBlockedBy(other, me)]);
-  return blocked ? null : row;
-}
+const chatImageToOpen = async (me: number, conversationId: number, seq: number): Promise<any | null> => (await fileToOpen('image', me, conversationId, seq))?.row ?? null;
 
 async function openImage(me: number, input: any, res: VercelResponse) {
   const inGroup = input?.groupId !== undefined;

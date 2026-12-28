@@ -13,7 +13,8 @@ import { VoiceError } from './voiceError.js';
 
 export const VOICE_LIMITS = {
   maxBytes: 500 * 1024,
-  minMs: 1000,
+  /** The app ignores less than a second by its own clock. The sound itself starts a little after it. */
+  minMs: 800,
   /** The app stops at 60 seconds, and a recorder never exactly then. */
   maxMs: 61_000,
   /** More than speech needs: something else is carried in it. */

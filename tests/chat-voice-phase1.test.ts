@@ -79,7 +79,7 @@ describe('refused', () => {
   });
   test('the length is counted, not believed: too short, too long, and one minute with its second passes', () => {
     for (const make of [webm, mp4]) {
-      assert.equal(reason(make({ seconds: 0.9 })), 'short'); good(cleanVoice(make({ seconds: 1.05 }))); good(cleanVoice(make({ seconds: 60.4 }))); assert.equal(reason(make({ seconds: 61.5 })), 'long');
+      assert.equal(reason(make({ seconds: 0.7 })), 'short'); good(cleanVoice(make({ seconds: 1.05 }))); good(cleanVoice(make({ seconds: 60.4 }))); assert.equal(reason(make({ seconds: 61.5 })), 'long');
     }
     // A few packets that say they are hours apart, and times that say a second for much more
     assert.equal(reason(webm({ time: (c) => c * 3_600_000 })), 'long'); assert.equal(reason(mp4({ delta: 1024 * 40 })), 'long'); assert.equal(reason(mp4({ start: 48000 * 3600 })), 'long');

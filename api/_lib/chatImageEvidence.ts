@@ -9,7 +9,7 @@
  */
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { openChat } from './chatCrypto.js';
-import { readContent } from './chatContent.js';
+import { readContent, type ChatContent } from './chatContent.js';
 import { isNotThereYet } from './chatSwitches.js';
 import { B2Error, EVIDENCE_PREFIX, LIVE_PREFIX, copyFile, deleteFile } from './b2Storage.js';
 import { must } from './support.js';
@@ -18,17 +18,23 @@ import { must } from './support.js';
 export const CHILD_REPORTS_TO_STOP = 2;
 const CHILD = 'child_danger';
 
-/** The row of the image this message points to, or null. message: one this player can see. other: the player at the other side. */
-export async function imageOfMessage(me: number, other: number, message: any): Promise<any | null> {
+export type Media = 'image' | 'voice';
+/** Before SQL 57 every row is of an image. */
+export const mediaOf = (row: any): Media => row.media ?? 'image';
+
+/** The row of the file this message points to, if it is of this kind, and what the message says; or null. message: one this player can see. other: the player at the other side. */
+export async function fileOfMessage(media: Media, me: number, other: number, message: any): Promise<{ row: any; content: ChatContent } | null> {
   const sender = Number(message.sender_id);
   const opened = openChat(message.body, sender);
-  const id = opened === null ? undefined : readContent(opened)?.image?.id;
-  if (!id) return null;
+  const content = opened === null ? null : readContent(opened);
+  const id = content?.[media]?.id;
+  if (!content || !id) return null;
   const row = await must<any>(supabaseAdmin.from('chat_images').select('*').eq('id', id).maybeSingle());
   const to = sender === me ? other : me;
-  return row && row.kind === 'live' && Number(row.sender_id) === sender && row.client_id === message.client_id && Number(row.friend_id) === to
-    && row.group_id == null && row.version_id && !row.dropped ? row : null;
+  return row && mediaOf(row) === media && row.kind === 'live' && Number(row.sender_id) === sender && row.client_id === message.client_id && Number(row.friend_id) === to
+    && row.group_id == null && row.version_id && !row.dropped ? { row, content } : null;
 }
+export const imageOfMessage = async (me: number, other: number, message: any): Promise<any | null> => (await fileOfMessage('image', me, other, message))?.row ?? null;
 
 /** Copies the file and records it. A copy that is not recorded is deleted: nothing would ever delete it. */
 export async function copyEvidence(db: any, evidenceId: string, sourceId: string, version: string): Promise<void> {
