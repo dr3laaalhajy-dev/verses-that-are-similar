@@ -15,6 +15,9 @@ export type GuideIcon =
   | 'speed' | 'freeze' | 'quiz' | 'store' | 'coins' | 'ranking' | 'target'
   | 'library' | 'clock' | 'tasbih' | 'sun' | 'hadith' | 'globe' | 'quote' | 'rocket';
 
+/** What a part of the guide is about, when it can be hidden from the player (GuideModal reads each). */
+export type GuideNeed = 'chat' | 'chat-images' | 'chat-privacy' | 'groups' | 'group-links' | 'group-images';
+
 /** One collapsible section: a title and its lines. */
 export interface GuideSection {
   id: string;
@@ -22,7 +25,7 @@ export interface GuideSection {
   title: string;
   items: string[];
   /** Shown only while this feature is shown to the player (GuideModal). */
-  needs?: 'chat-images';
+  needs?: GuideNeed;
 }
 
 /** One topic of the guide (opened alone by its "دليل" button, or from the full guide). */
@@ -32,5 +35,7 @@ export interface GuideTopic {
   title: string;
   /** Short line under the title. */
   subtitle: string;
+  /** Listed in the full guide only while this is shown to the player. */
+  needs?: GuideNeed;
   sections: GuideSection[];
 }
