@@ -25,7 +25,7 @@ export const slowLeftMs = (slow: SlowMode | null | undefined, now = Date.now()):
 
 export const SLOW_TEXT = {
   /** While a message is on its way: the wait starts when it arrives. */
-  sending: 'الوضع البطيء: انتظر حتى تُرسل رسالتك',
+  sending: 'انتظر حتى تُرسل رسالتك',
   refused: 'لم تُرسل بعد. أعد المحاولة عند انتهاء العدّاد',
 };
 export function slowLabel(ms: number): string {

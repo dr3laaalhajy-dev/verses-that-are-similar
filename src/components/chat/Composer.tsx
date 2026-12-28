@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BookOpen, Clock, ImagePlus, Plus, Reply, SendHorizontal, X } from 'lucide-react';
+import { BookOpen, ImagePlus, Lock, Plus, Reply, SendHorizontal, X } from 'lucide-react';
 import { ChatMenu, type MenuPoint } from './ChatMenu';
 import { PollIcon } from './PollLogo';
 import { CHAT_BODY_MAX, chatStore, type ChatQuote } from '../../lib/chatStore';
@@ -25,6 +25,28 @@ function useSlowLeft(slow: SlowMode | null | undefined): number {
   });
   return left;
 }
+
+const RING = 2 * Math.PI * 19;
+/** In the place of "send" while the member waits. The seconds are in the field; over a text that was begun they are here. */
+const SlowRing: React.FC<{ left: number; seconds: number; written: boolean }> = ({ left, seconds, written }) => (
+  <span
+    role="timer" data-chat-slow aria-label={left > 0 ? slowLabel(left) : SLOW_TEXT.sending}
+    // The field keeps the focus, as with the button that was here
+    onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}
+    className="relative w-11 h-11 shrink-0 flex items-center justify-center text-[#065f46] dark:text-holyEmerald-300"
+  >
+    <svg viewBox="0 0 44 44" className="absolute inset-0 -rotate-90" fill="none" strokeWidth="3" aria-hidden="true">
+      <circle cx="22" cy="22" r="19" className="stroke-[#e7e0cc] dark:stroke-regalGold-500/20" />
+      {/* Drawn a second ahead: it gets there while the second passes */}
+      <circle
+        cx="22" cy="22" r="19" stroke="currentColor" strokeLinecap="round" strokeDasharray={RING}
+        strokeDashoffset={left > 0 ? RING * (1 - Math.max(left - 1000, 0) / (seconds * 1000)) : 0}
+        className="transition-[stroke-dashoffset] duration-1000 ease-linear motion-reduce:transition-none"
+      />
+    </svg>
+    {written && left > 0 ? <span className="text-sm font-bold tabular-nums" aria-hidden="true">{Math.ceil(left / 1000)}</span> : <Lock className="w-4 h-4" aria-hidden="true" />}
+  </span>
+);
 
 /** Give it key={friendId}: each conversation has its own draft. */
 export const Composer: React.FC<{
@@ -80,12 +102,6 @@ export const Composer: React.FC<{
       onSubmit={(e) => { e.preventDefault(); send(); }}
       className="shrink-0 px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15"
     >
-      {locked && (
-        <p role="timer" data-chat-slow className="mb-2 min-h-9 px-3 flex items-center justify-center gap-2 rounded-[12px] bg-[#fef3c7] dark:bg-amber-500/15 text-xs font-bold tabular-nums text-[#92400e] dark:text-amber-300">
-          <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>{left > 0 ? slowLabel(left) : SLOW_TEXT.sending}</span>
-        </p>
-      )}
       {length > COUNT_FROM && (
         <p role="status" className={`mb-1.5 px-1 text-[11px] font-bold ${tooLong ? 'text-[#b91c1c] dark:text-rose-300' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>
           {tooLong ? `الرسالة أطول من المسموح بـ ${length - CHAT_BODY_MAX} حرف` : `بقي ${CHAT_BODY_MAX - length} حرف`}
@@ -160,11 +176,11 @@ export const Composer: React.FC<{
             e.preventDefault();
             send();
           }}
-          placeholder="اكتب رسالة..."
+          placeholder={!locked ? 'اكتب رسالة...' : left > 0 ? slowLabel(left) : SLOW_TEXT.sending}
           aria-label={`رسالة إلى ${name}`}
-          className="scrollbar-none flex-1 min-w-0 min-h-11 px-3.5 py-2.5 resize-none rounded-[16px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-sm leading-relaxed text-right text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#a8a29e] focus:outline-none focus:border-[#065f46] dark:focus:border-holyEmerald-400 focus:ring-2 focus:ring-[#064e3b]/10 read-only:opacity-60"
+          className={`scrollbar-none flex-1 min-w-0 min-h-11 px-3.5 py-2.5 resize-none rounded-[16px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-sm leading-relaxed text-right text-[#1c1917] dark:text-regalGold-100 focus:outline-none focus:border-[#065f46] dark:focus:border-holyEmerald-400 focus:ring-2 focus:ring-[#064e3b]/10 ${!locked ? 'placeholder:text-[#a8a29e]' : text ? 'opacity-60' : 'placeholder:text-xs placeholder:leading-[1.9] placeholder:font-bold placeholder:whitespace-nowrap placeholder:text-[#065f46] dark:placeholder:text-holyEmerald-300'}`}
         />
-        <button
+        {locked ? <SlowRing left={left} seconds={slow!.seconds} written={text !== ''} /> : <button
           type="submit"
           disabled={length === 0 || tooLong || locked}
           aria-label="إرسال"
@@ -174,7 +190,7 @@ export const Composer: React.FC<{
           className="w-11 h-11 shrink-0 rounded-full bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white flex items-center justify-center transition active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-default"
         >
           <SendHorizontal className="w-5 h-5 rotate-180" aria-hidden="true" />
-        </button>
+        </button>}
       </div>
       {inMenu && menu && !locked && (
         <ChatMenu at={menu} onClose={() => setMenu(null)} items={[

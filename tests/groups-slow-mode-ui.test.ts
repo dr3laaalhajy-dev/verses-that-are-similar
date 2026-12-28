@@ -93,11 +93,16 @@ describe('the field', () => {
   const closed = (html: string) => [...html.matchAll(/<button[^>]*>/g)].map((m) => / disabled=""/.test(m[0]));
   test('while it waits: the countdown, every button closed, and what was written still there', () => {
     const html = box({ slow: { seconds: 10, until: NOW + 9000 } });
-    assert.match(html, /role="timer"[\s\S]*يمكنك الإرسال بعد 9 ثوانٍ/); assert.deepEqual(closed(html), [true, true, true]); assert.match(html, /<textarea[^>]*readOnly=""[^>]*>ما كتبته</i);
-    assert.deepEqual(closed(box({ slow: { seconds: 10, until: NOW + 9000 }, onPoll() {} })), [true, true], 'and the one that opens the others');
+    assert.match(html, /role="timer"[^>]*aria-label="يمكنك الإرسال بعد 9 ثوانٍ"[\s\S]*>9<\/span>/, 'over a text the seconds are in the ring'); assert.deepEqual(closed(html), [true, true]); assert.doesNotMatch(html, /type="submit"/); assert.match(html, /<textarea[^>]*readOnly=""[^>]*>ما كتبته</i);
+    assert.deepEqual(closed(box({ slow: { seconds: 10, until: NOW + 9000 }, onPoll() {} })), [true], 'and the one that opens the others');
+  });
+  test('an empty field says the wait itself, and the ring has a lock', () => {
+    const html = box({ slow: { seconds: 10, until: NOW + 9000 }, store: { getDraft: () => '', setDraft() {}, send() {} } });
+    assert.match(html, /<textarea[^>]*placeholder="يمكنك الإرسال بعد 9 ثوانٍ"/); assert.match(html, /lucide-lock/); assert.doesNotMatch(html, />9<\/span>/);
+    const full = 2 * Math.PI * 19; const drawn = Number(html.match(/stroke-dashoffset="([\d.]+)"/)![1]); assert.ok(Math.abs(drawn - full * 0.2) < 0.01, 'a second ahead');
   });
   test('a message on its way closes it too, only in the slow mode', () => {
-    const html = box({ slow: { seconds: 10, until: 0 }, pending: true }); assert.ok(html.includes(SLOW_TEXT.sending)); assert.deepEqual(closed(html), [true, true, true]);
+    const html = box({ slow: { seconds: 10, until: 0 }, pending: true }); assert.ok(html.includes(SLOW_TEXT.sending)); assert.deepEqual(closed(html), [true, true]);
     assert.equal(box({ slow: null, pending: true }), box());
   });
   test('over, or for who does not wait: exactly as it was', () => {
