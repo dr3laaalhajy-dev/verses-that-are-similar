@@ -34,6 +34,7 @@ import GroupReportsPanel from './GroupReportsPanel';
 import { useSupportOn } from '../../lib/supportStore';
 import { forgetAdminSection, wantedAdminSection } from '../../lib/adminSection';
 import StatsPanel from './StatsPanel';
+import CompletionStatsPanel from './CompletionStatsPanel';
 import type { OpenFromRoom } from './StatsRooms';
 import PlayerStreakAdmin from './PlayerStreakAdmin';
 import { NOT_ALLOWED, can, questionSection, type AdminPermissions, type PermissionSection } from '../../../api/_lib/adminPermissions';
@@ -654,6 +655,7 @@ export default function AdminDashboard({
   onBackHome 
 }: AdminDashboardProps) {
   const [challenges, setChallenges] = useState<Challenge[]>([]);
+  const [challengesRead, setChallengesRead] = useState(false);
   const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'whats_new' | 'notifications' | 'reports' | 'question_reports' | 'ratings' | 'activity' | 'stats' | 'support' | 'groups'>('STANDARD');
   /** Requests that wait and unread conversations of mine (badge on the support tab). */
   const [supportCount, setSupportCount] = useState(0);
@@ -1462,6 +1464,7 @@ export default function AdminDashboard({
       }
       const data = await res.json();
       setChallenges(data);
+      setChallengesRead(true);
     } catch (err: any) {
       console.error(err);
       showAlert('خطأ', err.message || 'حدث خطأ أثناء تحميل البيانات');
@@ -2029,6 +2032,16 @@ export default function AdminDashboard({
     setCorrectSurahs(['']);
     setSearchQuery('');
     setCompletionSearchAttempted(false);
+  };
+
+  /** From the numbers above the list: the same form as "إضافة تكملة", with the surah chosen. */
+  const addCompletionFrom = (surah: string) => {
+    resetForm();
+    setType('COMPLETION');
+    setCategory(`سورة ${surah}`);
+    setCompletionSurah(surah);
+    setIsAdding(true);
+    setEditPresses((n) => n + 1);
   };
 
   const resetForNextCompletion = () => {
@@ -4829,6 +4842,15 @@ export default function AdminDashboard({
               <WhoAmIAdmin canAdd={allows('questions', 'add')} canEdit={allows('questions', 'edit')} canDelete={allows('questions', 'delete')} editQuestion={whoAmIEdit} onEditOpened={() => setWhoAmIEdit(null)} />
             ) : (
               <>
+            {activeTab === 'COMPLETION' && (
+              // Hidden, not removed, while the form is open: its tab and filter stay as they were
+              <div className={isAdding ? 'hidden' : undefined}>
+                <CompletionStatsPanel
+                  challenges={challengesRead ? challenges : loading ? undefined : null}
+                  onAdd={allows('questions', 'add') ? addCompletionFrom : undefined}
+                />
+              </div>
+            )}
             <AnimatePresence>
               {isAdding && (
                 <motion.div
