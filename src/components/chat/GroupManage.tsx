@@ -115,7 +115,7 @@ export const GroupSettingsScreen: React.FC<{ info: GroupInfo }> = ({ info }) => 
         <div className="max-w-lg mx-auto space-y-5">
           {[{ title: 'الأعضاء', list: mine.filter((c) => !c.leader) }, { title: 'للقائد فقط', list: mine.filter((c) => c.leader) }].map(({ title, list }) => list.length > 0 && (
             <SettingGroup key={title} title={title}>
-              {list.map((c) => <SettingRow key={c.name} data-group-setting={c.name} Icon={c.Icon} title={c.title} value={c.options.find((o) => o.value === settings[c.name])?.label} gold={c.leader} onClick={() => setOpen(c.name)} />)}
+              {list.map((c) => <SettingRow key={c.name} data-group-setting={c.name} Icon={c.Icon} title={c.title} value={c.options.find((o) => o.value === settings[c.name])?.label} tone={c.leader ? 'gold' : 'green'} onClick={() => setOpen(c.name)} />)}
             </SettingGroup>
           ))}
         </div>

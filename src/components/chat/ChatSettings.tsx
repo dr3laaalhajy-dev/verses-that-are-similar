@@ -9,7 +9,7 @@ import { ChatPrivacy } from './ChatPrivacy';
 import { Line } from './ChatProfile';
 import { GroupGuide } from './GroupGuide';
 import { ScreenHeader } from './NewChat';
-import { SETTINGS_BODY, SettingGroup, SettingRow, SettingSheet, SettingSwitch, type SettingChoice } from './SettingRows';
+import { SETTINGS_BODY, SettingGroup, SettingRow, SettingSheet, SettingSwitch, TONES, type SettingChoice } from './SettingRows';
 
 export const WHO_CAN_ADD: ReadonlyArray<{ value: WhoCanAdd; label: string; hint: string }> = [
   { value: 'ask', label: 'اطلب إذني', hint: 'تصلك دعوة، ولا تنضم إلا إذا قبلتها.' },
@@ -58,13 +58,13 @@ const GroupChoices: React.FC<{ onAdd: () => void; onGuide: () => void }> = ({ on
   return (
     <>
       <SettingGroup title="المجموعات">
-        {notify !== null && <SettingSwitch data-chat-setting="notify" Icon={Bell} title="إشعارات المجموعات" hint="الرسائل الجديدة والدعوات وطلبات الانضمام. لا يظهر نص الرسالة ولا اسم مرسلها." on={notify} busy={busy} onClick={() => void toggle()} />}
-        <SettingRow data-chat-setting="add" Icon={ADD_CHOICE.Icon} title={ADD_CHOICE.title} value={WHO_CAN_ADD.find((o) => o.value === whoCanAdd)?.label} onClick={onAdd} />
+        {notify !== null && <SettingSwitch data-chat-setting="notify" Icon={Bell} tone="pink" title="إشعارات المجموعات" hint="الرسائل الجديدة والدعوات وطلبات الانضمام. لا يظهر نص الرسالة ولا اسم مرسلها." on={notify} busy={busy} onClick={() => void toggle()} />}
+        <SettingRow data-chat-setting="add" Icon={ADD_CHOICE.Icon} tone="cyan" title={ADD_CHOICE.title} value={WHO_CAN_ADD.find((o) => o.value === whoCanAdd)?.label} onClick={onAdd} />
       </SettingGroup>
       <SettingGroup title="المساعدة والأمان">
-        <Line icon={<BookOpen className="w-[18px] h-[18px]" aria-hidden="true" />} title="دليل المجموعات" hint="الأدوار، ومن يضيفك، والإبلاغ والمغادرة." onClick={onGuide} />
-        <Line icon={<Ban className="w-[18px] h-[18px]" aria-hidden="true" />} title="اللاعبون المحظورون" hint="من حظرته من ملفه أو من الشات." onClick={() => chatStore.openPanel('blocked')} />
-        <Line icon={<Flag className="w-[18px] h-[18px]" aria-hidden="true" />} title="إبلاغ عن مجموعة سابقة" hint="خلال ثلاثة أيام من خروجك منها." onClick={() => chatStore.openPanel('group-past')} />
+        <Line tone={TONES.orange} icon={<BookOpen className="w-[18px] h-[18px]" aria-hidden="true" />} title="دليل المجموعات" hint="الأدوار، ومن يضيفك، والإبلاغ والمغادرة." onClick={onGuide} />
+        <Line tone={TONES.red} icon={<Ban className="w-[18px] h-[18px]" aria-hidden="true" />} title="اللاعبون المحظورون" hint="من حظرته من ملفه أو من الشات." onClick={() => chatStore.openPanel('blocked')} />
+        <Line tone={TONES.slate} icon={<Flag className="w-[18px] h-[18px]" aria-hidden="true" />} title="إبلاغ عن مجموعة سابقة" hint="خلال ثلاثة أيام من خروجك منها." onClick={() => chatStore.openPanel('group-past')} />
       </SettingGroup>
     </>
   );

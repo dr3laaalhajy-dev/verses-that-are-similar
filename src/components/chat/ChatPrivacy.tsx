@@ -5,12 +5,12 @@ import { appConfirm } from '../../lib/appDialog';
 import { chatStore } from '../../lib/chatStore';
 import { presenceStore, useOwnPrivacy, useOwnPrivacyStatus, usePresenceMode, type PrivacySetting } from '../../lib/presenceStore';
 import { RetryButton } from './ChatList';
-import { SettingGroup, SettingSwitch } from './SettingRows';
+import { SettingGroup, SettingSwitch, type Tone } from './SettingRows';
 
-export const PRIVACY_ROWS: ReadonlyArray<{ setting: PrivacySetting; Icon: typeof Radio; title: string; shown: string; hidden: string }> = [
-  { setting: 'presence', Icon: Radio, title: 'متصل الآن وآخر ظهور', shown: 'يراها أصدقاؤك، وترى حالتهم.', hidden: 'لا يراها أحد، ولا ترى حالة أصدقائك.' },
-  { setting: 'typing', Icon: Pencil, title: 'يكتب الآن', shown: 'يرى صديقك أنك تكتب، وترى ذلك عنده.', hidden: 'لا يظهر أنك تكتب، ولا ترى ذلك عند أصدقائك.' },
-  { setting: 'read', Icon: CheckCheck, title: 'إشعار القراءة', shown: 'يعرف صديقك أنك قرأت رسالته، وتعرف ذلك عنه.', hidden: 'لا يعرف أحد أنك قرأت، ولا تعرف ذلك عن غيرك.' },
+export const PRIVACY_ROWS: ReadonlyArray<{ setting: PrivacySetting; Icon: typeof Radio; tone: Tone; title: string; shown: string; hidden: string }> = [
+  { setting: 'presence', Icon: Radio, tone: 'gold', title: 'متصل الآن وآخر ظهور', shown: 'يراها أصدقاؤك، وترى حالتهم.', hidden: 'لا يراها أحد، ولا ترى حالة أصدقائك.' },
+  { setting: 'typing', Icon: Pencil, tone: 'violet', title: 'يكتب الآن', shown: 'يرى صديقك أنك تكتب، وترى ذلك عنده.', hidden: 'لا يظهر أنك تكتب، ولا ترى ذلك عند أصدقائك.' },
+  { setting: 'read', Icon: CheckCheck, tone: 'blue', title: 'إشعار القراءة', shown: 'يعرف صديقك أنك قرأت رسالته، وتعرف ذلك عنه.', hidden: 'لا يعرف أحد أنك قرأت، ولا تعرف ذلك عن غيرك.' },
 ];
 
 /** The switches of the privacy, while the switch of SQL 60 is on. A button moves only after the server has saved it. */
@@ -32,8 +32,8 @@ export const ChatPrivacy: React.FC = () => {
   };
   return (
     <SettingGroup title="الخصوصية" note="لا يظهر أي من هذه في المجموعات. ومن يلعب معك في غرفة يرى أنك فيها.">
-      {own ? PRIVACY_ROWS.map(({ setting, Icon, title, shown, hidden }) => (
-        <SettingSwitch key={setting} data-privacy-setting={setting} Icon={Icon} title={title} hint={own[setting] ? shown : hidden} on={own[setting]} busy={busy === setting} disabled={busy !== null} onClick={() => void toggle(setting)} />
+      {own ? PRIVACY_ROWS.map(({ setting, Icon, tone, title, shown, hidden }) => (
+        <SettingSwitch key={setting} data-privacy-setting={setting} Icon={Icon} tone={tone} title={title} hint={own[setting] ? shown : hidden} on={own[setting]} busy={busy === setting} disabled={busy !== null} onClick={() => void toggle(setting)} />
       )) : status === 'loading' ? (
         <div className="py-6 flex justify-center" role="status" aria-label="جاري تحميل إعدادات الخصوصية"><Loader2 className="w-6 h-6 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>
       ) : (
