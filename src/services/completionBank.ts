@@ -88,7 +88,7 @@ const answerOf = (c: any): string => {
 };
 
 const versesOfSurah = new Map<string, { name: string; id: number; verses: { id: number; key: string }[] } | null>();
-function surahVerses(name: string) {
+export function surahVerses(name: string) {
   const key = normalizeSurahName(name);
   if (!key) return null;
   if (!versesOfSurah.has(key)) {
@@ -123,6 +123,15 @@ export function locateCompletion(c: any): VersePlace | null {
   return place;
 }
 
+/** The words of a question, its start and its answer together, as they are compared with a verse. */
+export const questionKey = (c: any) => textKey(`${questionText(c).split('*')[0]} ${answerOf(c)}`);
+
+/** Whether a question is made of the words of this verse. */
+export function isFromVerse(question: { keyword?: string; correctText?: string }, at: { surah: string; verseNumber: number }): boolean {
+  const words = questionKey(question);
+  return Boolean(words && surahVerses(at.surah)?.verses.find((v) => v.id === at.verseNumber)?.key.includes(words));
+}
+
 /**
  * The juz to save with a question, by the place of its verse in the mushaf. `picked` is the verse the
  * admin chose, trusted while the question is still made of its words; when the verse cannot be told,
@@ -135,11 +144,8 @@ export function juzOfCompletion(
 ): number | null {
   const c = { type: 'COMPLETION', ...question };
   const surah = surahVerses(surahOf(c));
-  if (picked && surah?.id === picked.surahId) {
-    const words = textKey(`${questionText(c).split('*')[0]} ${answerOf(c)}`);
-    if (words && surah.verses.find((v) => v.id === picked.verseNumber)?.key.includes(words)) {
-      return getJuzForVerse(picked.surahId, picked.verseNumber);
-    }
+  if (picked && surah?.id === picked.surahId && isFromVerse(c, { surah: surah.name, verseNumber: picked.verseNumber })) {
+    return getJuzForVerse(picked.surahId, picked.verseNumber);
   }
   const place = locateCompletion(c);
   if (place) return getJuzForVerse(place.surahId, place.verse);
