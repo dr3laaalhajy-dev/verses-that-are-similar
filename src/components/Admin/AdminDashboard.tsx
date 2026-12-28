@@ -14,6 +14,8 @@ import { ALL_QURAN_SURAHS, getJuzsForSurah, formatJuzsDescription, JUZ_NAMES_AR 
 import {
   normalizeCompletionOptions,
   parseCompletionSurahAndJuz,
+  completionPlaceToSave,
+  juzNamedIn,
   splitAyahAtWordIndex,
   suggestSmartAyahSplitIndex,
   getRecommendedAyahSplitIndices,
@@ -327,22 +329,7 @@ const CompletionSurahJuzPicker: React.FC<{
     }
 
     // Juz extraction
-    let foundJuz: number | null = null;
-    const matchNum = value.match(/جزء\s*(\d+)/i) || value.match(/الجزء\s*(\d+)/i);
-    if (matchNum && matchNum[1]) {
-      const num = parseInt(matchNum[1], 10);
-      if (num >= 1 && num <= 30) foundJuz = num;
-    }
-    if (!foundJuz) {
-      for (const [jNumStr, jName] of Object.entries(JUZ_NAMES_AR)) {
-        if (value.includes(jName)) {
-          foundJuz = parseInt(jNumStr, 10);
-          break;
-        }
-      }
-    }
-
-    return { surah: foundSurah, juz: foundJuz };
+    return { surah: foundSurah, juz: juzNamedIn(value) };
   }, [value]);
 
   const selectedSurah = parsed.surah;
@@ -1740,17 +1727,17 @@ export default function AdminDashboard({
         finalCategory = formatJuzsDescription(allJuzs);
       }
     } else if (type === 'COMPLETION') {
-      const parsedMeta = parseCompletionSurahAndJuz(
+      const place = completionPlaceToSave({
         category,
-        completionSurah,
-        completionJuz,
-        selectedAyahMeta ? [{ surah: selectedAyahMeta.surah, juz: selectedAyahMeta.juz }] : null
-      );
-      payloadSurah = parsedMeta.surah;
-      payloadJuz = parsedMeta.juz;
-      if (!finalCategory && parsedMeta.category) {
-        finalCategory = parsedMeta.category;
-      }
+        surah: completionSurah,
+        juz: completionJuz,
+        picked: selectedAyahMeta,
+        keyword,
+        correctText: finalCorrectText,
+      });
+      payloadSurah = place.surah;
+      payloadJuz = place.juz;
+      finalCategory = place.category;
     }
     const finalLevel = level || 'medium';
 

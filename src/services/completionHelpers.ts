@@ -9,6 +9,7 @@ import {
   getRecommendedAyahSplitIndices,
   matchesStrictOpeningWord,
 } from './completionGrammar';
+import { juzOfCompletion } from './completionBank';
 import { correctOptionIndexes, optionText } from '../../api/_lib/optionMatch';
 
 export {
@@ -62,6 +63,17 @@ export function normalizeCompletionOptions(
   };
 }
 
+const JUZ_BY_NAME = Object.entries(JUZ_NAMES_AR)
+  .map(([juz, name]) => ({ juz: Number(juz), name }))
+  .sort((a, b) => b.name.length - a.name.length);
+
+/** The juz a text names, by its number or its name; the longest name first: "الثاني عشر" is not "الثاني". */
+export function juzNamedIn(text: string): number | null {
+  const number = Number(text.match(/جزء\s*(\d+)/)?.[1]);
+  if (number >= 1 && number <= 30) return number;
+  return JUZ_BY_NAME.find((j) => text.includes(j.name))?.juz ?? null;
+}
+
 /**
  * Extracts `surah` (without "سورة " prefix) and `juz` (1..30) from `category` text,
  * falling back to explicit `surah`/`juz` fields or `verses[0]`.
@@ -96,19 +108,7 @@ export function parseCompletionSurahAndJuz(
 
   let foundJuz: number | null = null;
   if (rawCat) {
-    const matchNum = rawCat.match(/جزء\s*(\d+)/i) || rawCat.match(/الجزء\s*(\d+)/i);
-    if (matchNum && matchNum[1]) {
-      const n = parseInt(matchNum[1], 10);
-      if (n >= 1 && n <= 30) foundJuz = n;
-    }
-    if (foundJuz === null) {
-      for (const [jNumStr, jName] of Object.entries(JUZ_NAMES_AR)) {
-        if (rawCat.includes(jName)) {
-          foundJuz = parseInt(jNumStr, 10);
-          break;
-        }
-      }
-    }
+    foundJuz = juzNamedIn(rawCat);
   }
 
   if (foundJuz === null && fallbackJuz !== undefined && fallbackJuz !== null) {
@@ -140,6 +140,29 @@ export function parseCompletionSurahAndJuz(
     juz: foundJuz,
     category: formattedCategory,
   };
+}
+
+/**
+ * The surah, the juz and the category saved with a question. The juz comes from the verse itself, and a
+ * category that names another juz (or only the surah) is written again with the right one.
+ */
+export function completionPlaceToSave(input: {
+  category: string;
+  surah: string;
+  juz: number | null;
+  picked: { surah: string; surahId: number; verseNumber: number; juz: number | null } | null;
+  keyword: string;
+  correctText: string;
+}): { surah: string | null; juz: number | null; category: string } {
+  const { category, picked, keyword, correctText } = input;
+  const chosen = parseCompletionSurahAndJuz(category, input.surah, input.juz, picked ? [{ surah: picked.surah, juz: picked.juz ?? undefined }] : null);
+  const { surah } = chosen;
+  const juz = juzOfCompletion({ surah, keyword, correctText }, picked, chosen.juz);
+  const named = juzNamedIn(chosen.category);
+  const onlySurah = surah !== null && chosen.category.trim() === `سورة ${surah}`;
+  if (juz === named || (named === null && !onlySurah)) return { surah, juz, category: chosen.category };
+  const juzText = juz ? `الجزء ${JUZ_NAMES_AR[juz]}` : '';
+  return { surah, juz, category: [surah ? `سورة ${surah}` : '', juzText].filter(Boolean).join(' - ') };
 }
 
 /**

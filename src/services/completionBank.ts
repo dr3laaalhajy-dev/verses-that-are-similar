@@ -3,7 +3,7 @@
  * Every mode (solo, daily, rooms, halaqah) picks from here, and the screens show the same count,
  * so what a player is offered is what he gets.
  */
-import { getTrueJuzForPosition, JUZ_NAMES_AR } from './JuzRepository';
+import { getJuzForVerse, getJuzsForSurah, getTrueJuzForPosition, JUZ_NAMES_AR } from './JuzRepository';
 import { quranData } from './QuranRepository';
 import { superNormalizeArabic } from '../utils/challengeHelpers';
 import { normalizeSurahName } from '../utils/arabic';
@@ -121,6 +121,32 @@ export function locateCompletion(c: any): VersePlace | null {
   const place = surah && verse ? { surah: surah.name, surahId: surah.id, verse: verse.id } : null;
   places.set(c, place);
   return place;
+}
+
+/**
+ * The juz to save with a question, by the place of its verse in the mushaf. `picked` is the verse the
+ * admin chose, trusted while the question is still made of its words; when the verse cannot be told,
+ * the juz he chose is kept only if the surah is in it. null: not known.
+ */
+export function juzOfCompletion(
+  question: { surah?: string | null; keyword?: string; correctText?: string },
+  picked?: { surahId: number; verseNumber: number } | null,
+  chosenJuz?: number | null
+): number | null {
+  const c = { type: 'COMPLETION', ...question };
+  const surah = surahVerses(surahOf(c));
+  if (picked && surah?.id === picked.surahId) {
+    const words = textKey(`${questionText(c).split('*')[0]} ${answerOf(c)}`);
+    if (words && surah.verses.find((v) => v.id === picked.verseNumber)?.key.includes(words)) {
+      return getJuzForVerse(picked.surahId, picked.verseNumber);
+    }
+  }
+  const place = locateCompletion(c);
+  if (place) return getJuzForVerse(place.surahId, place.verse);
+  const chosen = validJuz(chosenJuz);
+  const juzs = surah ? getJuzsForSurah(surah.id) : [];
+  if (juzs.length === 1) return juzs[0];
+  return !juzs.length || (chosen && juzs.includes(chosen)) ? chosen : null;
 }
 
 function juzsOf(c: any): number[] {
