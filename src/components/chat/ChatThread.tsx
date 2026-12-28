@@ -20,6 +20,7 @@ import { AyahPicker } from './AyahPicker';
 import { ImagePreview } from './ImagePreview';
 import { ImageViewer } from './ImageViewer';
 import { ForwardSheet } from './ForwardSheet';
+import { FriendStatus } from './FriendStatus';
 import { MessageBubble, type BubbleStatus } from './MessageBubble';
 import { PrivacyNote, showPrivacy } from './PrivacyNote';
 import { MuteSheet } from './MuteSheet';
@@ -363,7 +364,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
         </span>
         <span className="flex-1 min-w-0">
           <span className="block text-sm sm:text-base font-bold truncate text-[#1c1917] dark:text-regalGold-100">{player.name}</span>
-          <span role="status" className="block text-[11px] leading-tight text-[#065f46] dark:text-holyEmerald-400">{typing ? 'يكتب الآن...' : ''}</span>
+          <FriendStatus friendId={friendId} typing={typing} shown={!readOnly && shouldBroadcastPresence(app.librarySettings)} />
         </span>
         </button>
         <button

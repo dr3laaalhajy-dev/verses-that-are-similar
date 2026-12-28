@@ -432,6 +432,31 @@ describe('the app: presenceStore', () => {
   });
 });
 
+test('the line under the friend in a private conversation: typing, then online, then the last seen, or nothing', async () => {
+  const React = (await import('react')).default;
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { presenceStore } = await import('../src/lib/presenceStore.ts');
+  const { FriendStatus } = await import('../src/components/chat/FriendStatus.tsx');
+  const html = (friendId: number, typing = false, shown = true) => renderToStaticMarkup(React.createElement(FriendStatus, { friendId, typing, shown }));
+  const text = (...a: Parameters<typeof html>) => html(...a).replace(/<[^>]+>/g, '').trim();
+  try {
+    presenceStore.settingsRead(false);
+    assert.deepEqual([text(2), text(2, true)], ['', 'يكتب الآن'], 'the switch off: as before');
+    presenceStore.heard({ shown: true, online: [2], seen: { 3: 0, 4: 5, 5: 48, 6: 72 } });
+    assert.deepEqual([2, 3, 4, 5, 6].map((id) => text(id)), ['متصل الآن', 'آخر ظهور قبل أقل من ساعة', 'آخر ظهور قبل 5 ساعات', 'آخر ظهور قبل يومين', 'آخر ظهور قبل 3 أيام']);
+    assert.deepEqual([2, 3, 9].map((id) => text(id, true)), ['يكتب الآن', 'يكتب الآن', 'يكتب الآن'], 'typing comes first');
+    assert.match(html(2), /<svg[^>]*aria-hidden="true"/);
+    for (const id of [3, 9]) assert.doesNotMatch(html(id), /<svg/);
+    assert.equal(text(9), '', 'no state: empty, and no reason');
+    assert.deepEqual([text(2, false, false), text(3, false, false)], ['', ''], 'I hide mine, or cannot write to this friend');
+    presenceStore.heard({ shown: false, online: [], seen: {} });
+    assert.equal(text(2), '');
+  } finally { presenceStore.settingsRead(false); }
+  const screen = read('src/components/chat/ChatThread.tsx');
+  assert.match(screen, /<FriendStatus friendId=\{friendId\} typing=\{typing\} shown=\{!readOnly && shouldBroadcastPresence\(app\.librarySettings\)\} \/>/);
+  assert.doesNotMatch(read('src/components/chat/GroupThread.tsx'), /FriendStatus|presenceStore/, 'not in the groups');
+});
+
 test('the screens take the states from one place, and the old way runs only when the server says it is off', () => {
   const app = read('src/contexts/AppContext.tsx');
   assert.match(app, /if \(presenceMode !== 'old'\) return;\s+\/\/ Start Presence tracking/);

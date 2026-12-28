@@ -209,6 +209,11 @@ export function createPresenceStore(deps: PresenceDeps = browser) {
 export const presenceStore = createPresenceStore(typeof window === 'undefined' ? { ...browser, storage: () => null, hasToken: () => false } : browser);
 
 export const usePresenceMode = (): PresenceMode => useSyncExternalStore(presenceStore.subscribe, presenceStore.getMode, presenceStore.getMode);
+/** The state of one friend, followed while it is shown. */
+export function useFriendPresence(id: number): FriendPresence {
+  const read = () => presenceStore.stateOf(id);
+  return useSyncExternalStore(presenceStore.subscribe, read, read);
+}
 /** While a screen shows friends: their states stay recent. Says who gives them. */
 export function useFriendsPresence(shown: boolean): PresenceMode {
   const mode = usePresenceMode();
