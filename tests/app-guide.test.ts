@@ -3,6 +3,7 @@
  * (src/components/guide/GuideModal.tsx) and the old import path of the group guide.
  *   node --import tsx --experimental-test-module-mocks --test tests/app-guide.test.ts
  */
+import { countChoices } from '../src/services/completionBank';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -151,7 +152,8 @@ describe('the 3D walk', () => {
     assert.match(modal, /complete: 20,/);
     assert.match(modal, /surah: 30,/);
     assert.equal(modal.match(/points: 1 }/g)!.length, 2);
-    assert.match(read('src/components/challenge/HalaqahSetup.tsx'), /\[5, 10, 15, 20\]/);
+    assert.deepEqual(countChoices(), [5, 10, 15, 20]);
+    assert.match(read('src/components/challenge/HalaqahSetup.tsx'), /items=\{countChoices\(available\)\.map/);
     assert.ok(text.includes('20 ثانية في «أكمل الآية»، و30 ثانية في «المتشابهات»'));
   });
 });

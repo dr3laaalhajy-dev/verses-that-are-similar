@@ -102,7 +102,7 @@ test('AppContext: creation and settings use the creator history; the host record
     const start = app.indexOf(fn);
     const body = app.slice(start, app.indexOf('\n  const handle', start + 10));
     assert.ok(body.includes('const seenStore = readSeenQuestions();'), fn);
-    for (const t of ['seenStore.audio', 'seenStore.complete', 'seenStore.surah', 'seenStore.islamic', 'sourceKey: g.sourceKey']) assert.ok(body.includes(t), `${fn}: ${t}`);
+    for (const t of ['seenStore.audio', 'seenStore.complete', 'seenStore.surah', 'seenStore.islamic']) assert.ok(body.includes(t), `${fn}: ${t}`);
   }
   const start = app.indexOf('const handleStartRoomV1 = async');
   const body = app.slice(start, app.indexOf('\n  const handle', start + 10));

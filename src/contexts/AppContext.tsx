@@ -39,9 +39,7 @@ import { quranData } from '../services/QuranRepository';
 import { HADITHS, Hadith } from '../services/HadithRepository';
 import {
   juzBoundaries,
-  JUZ_NAMES_AR,
   ALL_QURAN_SURAHS,
-  getJuzsForSurah,
   getSelectedJuzRange,
   getActiveScope,
   splitSurahAnswersByScope,
@@ -49,7 +47,6 @@ import {
   SurahAnswerWithDetails,
   getAvailableSurahChallenges,
   getChallengeSurahsList,
-  getTrueJuzForPosition,
   formatScopeSummary,
   validateSurahChallengeScope
 } from '../services/JuzRepository';
@@ -125,7 +122,11 @@ import {
 import { withStreakColumnsFallback } from '../utils/streakDay';
 import { syncServerTime } from '../lib/serverClock';
 import { LeaderboardUser, compareLeaderboardUsers, calculateHiddenRankingScore } from '../utils/leaderboardRanking';
-import { generateCompletionChallenges, generateSurahChallenges } from '../services/challengeGenerator';
+import { generateSurahChallenges } from '../services/challengeGenerator';
+import {
+  availableCompletion, dailyQuestionPool, mergeCompletionBanks, pickCompletion, questionsWord,
+  NO_COMPLETION_QUESTIONS, NO_DAILY_QUESTION,
+} from '../services/completionBank';
 import { defaultChallenges } from '../data/defaultChallenges';
 import {
   getHijriDate,
@@ -1412,6 +1413,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, []);
 
+  /** Every stored "complete the verse" question the app holds: the only source of that challenge. */
+  const completionBank = useMemo(
+    () => mergeCompletionBanks(dbCompletionChallenges, allChallenges),
+    [dbCompletionChallenges, allChallenges]
+  );
+
   // Fetch challenges from API
   useEffect(() => {
     fetchChallenges();
@@ -1968,67 +1975,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
     }
 
-    // Helper functions for matching
-    const isSurahMatch = (c: any) => {
-      const surahsInChallenge: string[] = [];
-      if (Array.isArray(c.verses)) {
-        c.verses.forEach((v: any) => {
-          if (v?.surah) surahsInChallenge.push(String(v.surah));
-        });
-      }
-      if (c.correctText) {
-        try {
-          if (String(c.correctText).startsWith('[')) {
-            const parsed = JSON.parse(c.correctText);
-            if (Array.isArray(parsed)) surahsInChallenge.push(...parsed);
-          } else {
-            surahsInChallenge.push(String(c.correctText));
-          }
-        } catch {}
-      }
-      if (c.category) surahsInChallenge.push(String(c.category));
-      if (c.keyword) surahsInChallenge.push(String(c.keyword));
-
-      return (chosenSurahs || []).some(s => {
-        const cleanS = s.replace(/^سورة\s+/, '').trim();
-        const cleanSNorm = cleanS.replace(/[أإآ]/g, 'ا');
-        return surahsInChallenge.some(item => {
-          const cleanItem = String(item).replace(/^سورة\s+/, '').trim();
-          const cleanItemNorm = cleanItem.replace(/[أإآ]/g, 'ا');
-          return cleanItem === cleanS || cleanItemNorm === cleanSNorm || cleanItem.includes(cleanS) || cleanItemNorm.includes(cleanSNorm);
-        });
-      });
-    };
-
-    const isJuzMatch = (c: any) => {
-      const juzsInChallenge: number[] = [];
-      if (Array.isArray(c.verses)) {
-        c.verses.forEach((v: any) => {
-          if (v?.surah) {
-            const trueJuzs = getTrueJuzForPosition(v.surah, v.number || v.verse_number, v.juz);
-            juzsInChallenge.push(...trueJuzs);
-          } else if (v?.juz) {
-            juzsInChallenge.push(Number(v.juz));
-          }
-        });
-      }
-      if (c.surah) {
-        const trueJuzs = getTrueJuzForPosition(c.surah, c.verse_number || c.number, c.juz);
-        juzsInChallenge.push(...trueJuzs);
-      }
-      if (juzsInChallenge.some(j => (chosenJuzs || []).includes(j))) return true;
-
-      if (!c.category) return false;
-      return (chosenJuzs || []).some(j => {
-        const arOrdinal = JUZ_NAMES_AR[j] || '';
-        return (
-          (arOrdinal && c.category.includes(arOrdinal)) ||
-          c.category.includes(`الجزء ${j}`) ||
-          c.category.includes(`جزء ${j}`)
-        );
-      });
-    };
-
     // Strict Scope Filtering
     if (dbType === 'SURAH') {
       const currentScope = {
@@ -2038,81 +1984,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
       const candidates = pool.length > 0 ? pool : allChallenges;
       pool = getAvailableSurahChallenges(candidates, currentScope);
-    } else if (isScopeActive && pool.length > 0) {
-      const currentScope = {
-        scopeMode: (chosenSurahs && chosenSurahs.length > 0 ? 'surah' : 'juz') as 'surah' | 'juz',
-        selectedJuzs: chosenJuzs || [],
-        selectedSurahs: chosenSurahs || []
-      };
-
-      if (dbType === 'COMPLETION') {
-        if (currentScope.scopeMode === 'surah') {
-          let surahFiltered = pool.filter(isSurahMatch);
-          if (surahFiltered.length < count) {
-            try {
-              const gen = generateCompletionChallenges(count, { surahs: chosenSurahs });
-              const mappedGen = gen.map((g, idx) => ({
-                id: 98000 + idx,
-                sourceKey: g.sourceKey,
-                type: 'COMPLETION',
-                keyword: g.prompt,
-                verseText: g.prompt,
-                text: g.prompt,
-                category: g.verseSource,
-                level: 'medium',
-                options: g.options.map(opt => ({
-                  text: opt,
-                  isCorrect: opt === g.options[g.correctIndex]
-                })),
-                correctText: g.options[g.correctIndex],
-                verses: [{
-                  id: `gen-comp-surah-${idx}`,
-                  number: 1,
-                  text: g.prompt,
-                  surah: g.surah || '',
-                  juz: g.juz || 1
-                }]
-              }));
-              surahFiltered = [...surahFiltered, ...mappedGen];
-            } catch (e) {
-              console.warn('Failed to generate extra completion challenges for surahs:', e);
-            }
-          }
-          pool = surahFiltered;
-        } else {
-          let juzFiltered = pool.filter(isJuzMatch);
-          if (juzFiltered.length < count) {
-            try {
-              const gen = generateCompletionChallenges(count, { juzs: chosenJuzs });
-              const mappedGen = gen.map((g, idx) => ({
-                id: 97000 + idx,
-                sourceKey: g.sourceKey,
-                type: 'COMPLETION',
-                keyword: g.prompt,
-                verseText: g.prompt,
-                text: g.prompt,
-                category: g.verseSource,
-                level: 'medium',
-                options: g.options.map(opt => ({
-                  text: opt,
-                  isCorrect: opt === g.options[g.correctIndex]
-                })),
-                correctText: g.options[g.correctIndex],
-                verses: [{
-                  id: `gen-comp-juz-${idx}`,
-                  number: 1,
-                  text: g.prompt,
-                  surah: g.surah || '',
-                  juz: g.juz || 1
-                }]
-              }));
-              juzFiltered = [...juzFiltered, ...mappedGen];
-            } catch (e) {
-              console.warn('Failed to generate extra completion challenges for juzs:', e);
-            }
-          }
-          pool = juzFiltered;
-        }
+    } else if (dbType === 'COMPLETION') {
+      // Stored questions only: when the choice holds fewer than asked for, the challenge is shorter.
+      pool = availableCompletion(mergeCompletionBanks(pool, completionBank), {
+        scopeMode: chosenSurahs && chosenSurahs.length > 0 ? 'surah' : 'juz',
+        selectedJuzs: chosenJuzs,
+        selectedSurahs: chosenSurahs
+      });
+      if (pool.length === 0) {
+        toast.error(NO_COMPLETION_QUESTIONS);
+        return;
       }
     }
 
@@ -2394,41 +2275,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const dailyExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [timeLeft, setTimeLeft] = useState('');
 
+  /** What the daily challenge draws from: stored questions only, nothing is generated. */
   const completionChallenges = useMemo(() => {
     // 1. Prioritize completion challenges added by the user/admin in the database
     if (dbCompletionChallenges.length > 0) {
       return dbCompletionChallenges;
     }
-    const fromAll = allChallenges.filter((c: any) => c.type === 'COMPLETION');
-    if (fromAll.length > 0) {
-      return fromAll;
-    }
-    // 2. Fallback: generated challenges from local Quran dataset if none added yet
-    try {
-      const generated = generateCompletionChallenges(50);
-      return generated.map((c, idx) => ({
-        id: 99000 + idx,
-        sourceKey: c.sourceKey,
-        type: 'COMPLETION',
-        keyword: c.prompt,
-        verseText: c.prompt,
-        text: c.prompt,
-        options: c.options.map(opt => ({
-          text: opt,
-          isCorrect: opt === c.options[c.correctIndex]
-        })),
-        correctText: c.options[c.correctIndex],
-        verses: [{
-          id: `gen-comp-${idx}`,
-          number: 1,
-          text: c.prompt,
-          surah: c.verseSource
-        }]
-      }));
-    } catch (e) {
-      console.warn('Fallback generator failed:', e);
-      return [];
-    }
+    return dailyQuestionPool(allChallenges.filter((c: any) => c.type === 'COMPLETION'), allChallenges);
   }, [dbCompletionChallenges, allChallenges]);
 
   // The question of the day changes with the streak day, but not under a player who is answering it.
@@ -2440,10 +2293,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [answeringDaily, streakToday]);
 
   const dailyChallengeIndex = useMemo(() => {
-    const pool = completionChallenges.length > 0 ? completionChallenges : challenges;
-    if (pool.length === 0) return 0;
-    return Math.abs(Date.parse(dailyDay) / 86400000) % pool.length;
-  }, [completionChallenges, challenges, dailyDay]);
+    if (completionChallenges.length === 0) return 0;
+    return Math.abs(Date.parse(dailyDay) / 86400000) % completionChallenges.length;
+  }, [completionChallenges, dailyDay]);
 
   const [dailyChallengeOffset, setDailyChallengeOffset] = useState<number>(0);
   const [allTargetVerses, setAllTargetVerses] = useState<Verse[]>([]);
@@ -2466,9 +2318,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return challenges[currentChallengeIndex];
     }
     if (challengeMode === 'daily') {
-      const pool = completionChallenges.length > 0 ? completionChallenges : challenges;
-      if (pool.length === 0) return null;
-      return pool[(dailyChallengeIndex + dailyChallengeOffset) % pool.length];
+      if (completionChallenges.length === 0) return null;
+      return completionChallenges[(dailyChallengeIndex + dailyChallengeOffset) % completionChallenges.length];
     }
     if (challenges.length === 0) return null;
     return challenges[currentChallengeIndex];
@@ -3257,7 +3108,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setAvailableSkillCounts({
       audio: audioLocal > 0 ? audioLocal : 20,
-      complete: Math.max(100, completeLocal),
+      complete: completeLocal,
       surah: Math.max(24, surahAvailable)
     });
 
@@ -3268,7 +3119,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (data.counts) {
           setAvailableSkillCounts({
             audio: Math.max(audioLocal, Number(data.counts.audio) || 0),
-            complete: Math.max(100, completeLocal, Number(data.counts.complete) || 0),
+            complete: Math.max(completeLocal, Number(data.counts.complete) || 0),
             surah: Math.max(24, surahAvailable, Number(data.counts.surah) || 0)
           });
         }
@@ -3353,7 +3204,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    // 2. Completion challenge: dynamic generation from Quran
+    // 2. Completion challenge: stored questions; how many the choice holds is checked on saving
     if (v1GameModes.includes('complete') && !systemSettings.hideCompletionChallenge) {
       const completeCount = Math.max(0, Number(roomSettings.ayahCompletion?.questionsCount || skillQuestionCounts.complete) || 0);
       if (completeCount <= 0 || completeCount > 100) {
@@ -3635,54 +3486,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if ((roomSettings.ayahCompletion.isSelected || effectiveGameModes.includes('complete')) && !systemSettings.hideCompletionChallenge) {
         const completeCount = Math.max(0, Number(roomSettings.ayahCompletion.questionsCount || skillQuestionCounts.complete) || 0);
         if (completeCount > 0) {
-          let pool = allChallenges.filter(c => (c.type || '').toUpperCase() === 'COMPLETION');
           const cScopeMode = roomSettings.ayahCompletion.scopeMode || roomScopeMode;
-          const cSurahs = roomSettings.ayahCompletion.selectedSurahs?.length ? roomSettings.ayahCompletion.selectedSurahs : roomSelectedSurahs;
-          const cJuzs = roomSettings.ayahCompletion.selectedJuzRange?.length ? roomSettings.ayahCompletion.selectedJuzRange : roomSelectedJuzs;
-
-          if (cScopeMode === 'surah' && cSurahs.length > 0) {
-            const filtered = pool.filter(c => {
-              const s = c.verses?.[0]?.surah || c.category || c.keyword || '';
-              return cSurahs.some(rs => normalizeSurahName(rs) === normalizeSurahName(s) || s.includes(rs));
-            });
-            if (filtered.length >= Math.min(3, completeCount)) pool = filtered;
-          } else if (cScopeMode === 'juz' && cJuzs.length > 0 && cJuzs.length < 30) {
-            const filtered = pool.filter(c => {
-              const j = c.verses?.[0]?.juz || (c.verses?.[0]?.surah ? getJuzsForSurah(c.verses[0].surah)[0] : null);
-              return j ? cJuzs.includes(Number(j)) : true;
-            });
-            if (filtered.length >= Math.min(3, completeCount)) pool = filtered;
+          // Its own choice, as counted on the create screen: empty means the whole Quran.
+          const cSurahs = roomSettings.ayahCompletion.isSelected ? roomSettings.ayahCompletion.selectedSurahs || [] : roomSelectedSurahs;
+          const cJuzs = roomSettings.ayahCompletion.isSelected ? roomSettings.ayahCompletion.selectedJuzRange || [] : roomSelectedJuzs;
+          // Stored questions inside the choice only: fewer than asked for is a shorter room, none stops here.
+          const picked = pickCompletion(
+            completionBank,
+            { scopeMode: cScopeMode, selectedJuzs: cJuzs, selectedSurahs: cSurahs },
+            completeCount,
+            seenStore.complete
+          );
+          if (picked.length === 0) {
+            setV1Error(NO_COMPLETION_QUESTIONS);
+            toast.error(NO_COMPLETION_QUESTIONS);
+            return;
           }
-          const picked = pickUnseen(pool, completeCount, seenStore.complete);
           if (picked.length < completeCount) {
-            const needed = completeCount - picked.length;
-            const gen = generateCompletionChallenges(needed, {
-              surahs: cScopeMode === 'surah' ? cSurahs : undefined,
-              juzs: cScopeMode === 'juz' ? cJuzs : undefined
-            });
-            const mappedGen = gen.map((g, idx) => ({
-              id: 98000 + picked.length + idx,
-              sourceKey: g.sourceKey,
-              type: 'COMPLETION',
-              keyword: g.prompt,
-              verseText: g.prompt,
-              text: g.prompt,
-              category: g.verseSource,
-              level: 'medium',
-              options: g.options.map(opt => ({
-                text: opt,
-                isCorrect: opt === g.options[g.correctIndex]
-              })),
-              correctText: g.options[g.correctIndex],
-              verses: [{
-                id: `gen-comp-${idx}`,
-                number: 1,
-                text: g.prompt,
-                surah: g.surah || '',
-                juz: g.juz || 1
-              }]
-            }));
-            picked.push(...mappedGen);
+            toast.info(`إكمال الآية: المتاح في اختيارك ${questionsWord(picked.length)} فقط، وستُنشأ الغرفة بها.`);
           }
           customChallenges.push(...picked);
         }
@@ -4065,54 +3886,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if ((roomSettings.ayahCompletion.isSelected || effectiveGameModes.includes('complete')) && !systemSettings.hideCompletionChallenge) {
           const completeCount = Math.max(0, Number(roomSettings.ayahCompletion.questionsCount || skillQuestionCounts.complete) || 0);
           if (completeCount > 0) {
-            let pool = allChallenges.filter(c => (c.type || '').toUpperCase() === 'COMPLETION');
             const cScopeMode = roomSettings.ayahCompletion.scopeMode || roomScopeMode;
-            const cSurahs = roomSettings.ayahCompletion.selectedSurahs?.length ? roomSettings.ayahCompletion.selectedSurahs : roomSelectedSurahs;
-            const cJuzs = roomSettings.ayahCompletion.selectedJuzRange?.length ? roomSettings.ayahCompletion.selectedJuzRange : roomSelectedJuzs;
-
-            if (cScopeMode === 'surah' && cSurahs.length > 0) {
-              const filtered = pool.filter(c => {
-                const s = c.verses?.[0]?.surah || c.category || c.keyword || '';
-                return cSurahs.some(rs => normalizeSurahName(rs) === normalizeSurahName(s) || s.includes(rs));
-              });
-              if (filtered.length >= Math.min(3, completeCount)) pool = filtered;
-            } else if (cScopeMode === 'juz' && cJuzs.length > 0 && cJuzs.length < 30) {
-              const filtered = pool.filter(c => {
-                const j = c.verses?.[0]?.juz || (c.verses?.[0]?.surah ? getJuzsForSurah(c.verses[0].surah)[0] : null);
-                return j ? cJuzs.includes(Number(j)) : true;
-              });
-              if (filtered.length >= Math.min(3, completeCount)) pool = filtered;
+            const cSurahs = roomSettings.ayahCompletion.isSelected ? roomSettings.ayahCompletion.selectedSurahs || [] : roomSelectedSurahs;
+            const cJuzs = roomSettings.ayahCompletion.isSelected ? roomSettings.ayahCompletion.selectedJuzRange || [] : roomSelectedJuzs;
+            // Stored questions inside the choice only: fewer than asked for is a shorter room, none stops here.
+            const picked = pickCompletion(
+              completionBank,
+              { scopeMode: cScopeMode, selectedJuzs: cJuzs, selectedSurahs: cSurahs },
+              completeCount,
+              seenStore.complete
+            );
+            if (picked.length === 0) {
+              toast.error(NO_COMPLETION_QUESTIONS);
+              return false;
             }
-            const picked = pickUnseen(pool, completeCount, seenStore.complete);
             if (picked.length < completeCount) {
-              const needed = completeCount - picked.length;
-              const gen = generateCompletionChallenges(needed, {
-                surahs: cScopeMode === 'surah' ? cSurahs : undefined,
-                juzs: cScopeMode === 'juz' ? cJuzs : undefined
-              });
-              const mappedGen = gen.map((g, idx) => ({
-                id: 98000 + picked.length + idx,
-                sourceKey: g.sourceKey,
-                type: 'COMPLETION',
-                keyword: g.prompt,
-                verseText: g.prompt,
-                text: g.prompt,
-                category: g.verseSource,
-                level: 'medium',
-                options: g.options.map(opt => ({
-                  text: opt,
-                  isCorrect: opt === g.options[g.correctIndex]
-                })),
-                correctText: g.options[g.correctIndex],
-                verses: [{
-                  id: `gen-comp-upd-${idx}`,
-                  number: 1,
-                  text: g.prompt,
-                  surah: g.surah || '',
-                  juz: g.juz || 1
-                }]
-              }));
-              picked.push(...mappedGen);
+              toast.info(`إكمال الآية: المتاح في اختيارك ${questionsWord(picked.length)} فقط، وستُحفظ الغرفة بها.`);
             }
             customChallenges.push(...picked);
           }
@@ -6174,6 +5963,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const handleStartDaily = () => {
     if (dailyCompleted) return;
+    if (completionChallenges.length === 0) {
+      // Nothing stored has reached this device yet: say so, and ask the server again.
+      toast.error(NO_DAILY_QUESTION);
+      fetchCompletionChallenges();
+      return;
+    }
     // The daily challenge is single-player: a leftover group room would make the challenge screen
     // show that room (or jump to its results) instead of the daily challenge.
     clearLocalRoomState();
@@ -6185,9 +5980,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setView('challenge');
 
     // Save as incomplete if not finished
-    const activeDaily = completionChallenges.length > 0
-      ? completionChallenges[dailyChallengeIndex % completionChallenges.length]
-      : challenges[dailyChallengeIndex];
+    const activeDaily = completionChallenges[dailyChallengeIndex % completionChallenges.length];
     const firstVerse = activeDaily?.verses?.[0];
     const info = { index: dailyChallengeIndex, mode: 'daily' as const, surah: firstVerse?.surah || activeDaily?.keyword || '' };
     setIncompleteChallenge(info);
@@ -7918,6 +7711,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Challenges & Quiz
     challenges, setChallenges,
     allChallenges, setAllChallenges,
+    completionBank,
     completionChallenges, setCompletionChallenges: setDbCompletionChallenges, setDbCompletionChallenges,
     currentChallengeIndex, setCurrentChallengeIndex,
     currentChallenge,

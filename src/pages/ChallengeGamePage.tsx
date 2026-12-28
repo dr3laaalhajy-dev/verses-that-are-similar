@@ -20,6 +20,7 @@ import { router } from '../services/router';
 import { supabase } from '../services/supabase';
 import { joinRoomChannel, sendRoomBroadcast } from '../lib/roomChannel';
 import { useBackLayer } from '../lib/backLayers';
+import { NO_DAILY_QUESTION } from '../services/completionBank';
 
 export interface ChallengeGamePageProps {
   currentChallenge: any;
@@ -552,6 +553,25 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
       return () => clearTimeout(timer);
     }
   }, [hasAllAnswered, isSyncRevealPhase, room?.id, room?.status, isAsyncRoom, isLastQuestion, isEffectiveHost, currentQuestionIdx, isWhoAmI, playerUsername, playerName, totalQuestions, setRoom, setView, router]);
+  // The daily challenge with no stored question: say so. It opens by itself once one arrives.
+  if (!currentChallenge && challengeMode === 'daily') {
+    return (
+      <div className="flex flex-col items-center justify-center py-32 px-4 text-center" dir="rtl">
+        <p className="mb-5 max-w-sm font-bold text-[#44403c] dark:text-regalGold-200">{NO_DAILY_QUESTION}</p>
+        <button
+          type="button"
+          onClick={() => {
+            setChallengeMode('normal');
+            setView('home');
+          }}
+          className="px-6 py-3 rounded-2xl bg-[#064e3b] hover:bg-[#065f46] text-white text-sm font-medium cursor-pointer"
+        >
+          العودة للرئيسية
+        </button>
+      </div>
+    );
+  }
+
   if (!currentChallenge) {
     return (
       <div className="flex flex-col items-center justify-center py-40">
