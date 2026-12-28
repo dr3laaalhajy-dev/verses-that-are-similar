@@ -130,8 +130,10 @@ describe('legal-text: friend chats and support', () => {
 describe('legal-text: what the app does beside the chat, and who is online', () => {
   const NEW = ['معرّف الجهاز وعنوان الإنترنت', 'ملفك الشخصي', 'الورد والختمة', 'تقييم التطبيق وبلاغات الأسئلة', 'طلب تجربة التطبيق من Google Play', 'متصل الآن', 'آخر ظهور', 'يكتب الآن وإشعار القراءة', 'خصوصية الشات'];
   /** Row 18: only while it is on. */
-  const SWITCHED = ['آخر ظهور', 'يكتب الآن', 'إشعار القراءة', 'خصوصية الشات', 'لا تضايق لاعباً لأنه متصل'];
-  const SWITCHED_EN = ['Last Seen', 'last seen', 'typing', 'read receipts', 'Chat Privacy'];
+  const SWITCHED = ['آخر ظهور', 'خصوصية الشات', 'لأنه متصل', 'لاعب أن يخفي حالته'];
+  const SWITCHED_EN = ['Last Seen', 'last seen', 'Chat Privacy'];
+  /** It works for the players whether row 18 is on or off. */
+  const ALWAYS = ['يعرض التطبيق لأصدقائك أنك متصل الآن', 'يكتب الآن وإشعار القراءة', 'قد يرى صديقك أنك تكتب الآن', 'لا تضايق لاعباً لأنه قرأ رسالتك ولم يرد', 'الوضع البطيء', 'وتُحذف كذلك ختمتك', 'فمحفوظة مع اسمك المعروض', 'من وقت إلى آخر، لا في موعد ثابت'];
   const of = (src: string, title: string) => new RegExp(`<strong(?: className=\\{S\\})?>${title}:</strong> ([^<]+?)\\s*</(?:p|li)>`).exec(src)?.[1];
   test('the same in the window and the page, and in English', () => {
     for (const title of NEW) { assert.ok(of(SOURCES.privacy.window, title), title); assert.equal(of(SOURCES.privacy.page, title), of(SOURCES.privacy.window, title), title); }
@@ -183,20 +185,24 @@ describe('legal-text: what the app does beside the chat, and who is online', () 
     assert.equal(unread, off, 'not read: hidden');
     for (const t of SWITCHED) { assert.ok(on.includes(t), t); assert.ok(!off.includes(t), t); }
     // What players have today stays in both
-    for (const t of ['يعرض التطبيق لأصدقائك أنك متصل الآن', 'الوضع البطيء', 'وتُحذف كذلك ختمتك', 'فمحفوظة مع اسمك المعروض', 'من وقت إلى آخر، لا في موعد ثابت']) for (const s of [on, off]) assert.ok(s.includes(t), t);
+    for (const t of ALWAYS) for (const s of [on, off]) assert.ok(s.includes(t), t);
     const overlays = read('src/components/common/GlobalOverlays.tsx'); const modal = read('src/components/PrivacyModal.tsx');
     assert.ok(overlays.includes('const chatPrivacyShown = useChatPrivacyShown();') && overlays.includes('chatPrivacyShown={chatPrivacyShown}'));
     assert.equal(modal.split('chatPrivacyShown={chatPrivacyShown}').length, 3);
   });
   test('the same on the pages: hidden in the file, and shown by their script only when the settings say on', async () => {
-    for (const [name, marks] of [['public/privacy.html', 9], ['public/delete-account.html', 2]] as const) {
+    for (const [name, marks] of [['public/privacy.html', 7], ['public/delete-account.html', 2]] as const) {
       const src = read(name);
       const body = src.slice(0, src.indexOf('<script>', src.indexOf('<body')));
       assert.equal(body.split('data-chat-privacy hidden>').length - 1, marks, name);
       assert.equal(body.split('data-chat-privacy').length - 1, marks, 'each marked one starts hidden');
       const off = body.replace(/<(li|p|span) data-chat-privacy hidden>.*?<\/\1>/g, '');
       for (const t of [...SWITCHED, ...SWITCHED_EN]) assert.ok(!off.includes(t), `${name}: ${t}`);
-      if (marks === 9) for (const t of [...SWITCHED, ...SWITCHED_EN]) assert.ok(body.includes(t), t);
+      if (marks === 7) {
+        for (const t of [...SWITCHED, ...SWITCHED_EN]) assert.ok(body.includes(t), t);
+        for (const t of [...ALWAYS, 'Typing and Read Receipts', 'your friend may see that you are typing']) assert.ok(off.includes(t), t);
+        assert.ok(off.includes('<p>لا تضايق لاعباً لأنه قرأ رسالتك ولم يرد.</p>'));
+      }
       const script = src.slice(src.indexOf("if (window.fetch) fetch('/api/settings')"), src.lastIndexOf('</script>'));
       const run = async (answer: () => Promise<unknown>) => {
         const line = { hidden: true };
@@ -214,10 +220,11 @@ describe('legal-text: what the app does beside the chat, and who is online', () 
   test('the guide: what is about it is in sections that need the switch, and they ask what the server said', async () => {
     const { GUIDE_TOPICS } = await import('../src/content/guide');
     const sections = GUIDE_TOPICS.flatMap((t) => t.sections.map((s) => ({ at: `${t.id}/${s.id}`, needs: s.needs, text: [s.title, ...s.items].join(' ') })));
-    const about = sections.filter((s) => /آخر ظهور|يكتب الآن|إشعار القراءة|خصوصية الشات/.test(s.text));
+    const about = sections.filter((s) => /آخر ظهور|خصوصية الشات|قسم «الخصوصية»/.test(s.text));
     assert.deepEqual(about.map((s) => [s.at, s.needs]), [['matin-chat/privacy', 'chat-privacy'], ['account/chat-privacy', 'chat-privacy']]);
     assert.ok(read('src/components/guide/GuideModal.tsx').includes('const privacy = useChatPrivacyShown();'));
     // Shown to every player today
+    assert.ok(sections.some((s) => s.at === 'matin-chat/typing' && !s.needs && s.text.includes('يكتب الآن وإشعار القراءة')));
     assert.ok(sections.some((s) => s.at === 'matin-chat/group-settings' && s.needs === 'groups' && s.text.includes('الوضع البطيء')));
   });
   test('the deletion page says the same about what goes and what stays', () => {
@@ -235,7 +242,7 @@ describe('legal-text: what the app does beside the chat, and who is online', () 
     for (const [, src] of both('privacy')) assert.ok(src.includes('إعدادات الورد اليومي فمحفوظة مع اسمك المعروض، فقد تبقى') && src.includes('من وقت إلى آخر، لا في موعد ثابت'));
   });
   test('the terms: the slow mode, and nobody is bothered for being online', () => {
-    for (const [, src] of both('terms')) assert.ok(src.includes('"الوضع البطيء" فينتظر العضو مدة بين رسالة وأخرى') && src.includes('أو لأنه قرأ رسالتك ولم يرد'));
+    for (const [, src] of both('terms')) assert.ok(src.includes('"الوضع البطيء" فينتظر العضو مدة بين رسالة وأخرى') && src.includes('لا تضايق لاعباً لأنه قرأ رسالتك ولم يرد'));
   });
 });
 
