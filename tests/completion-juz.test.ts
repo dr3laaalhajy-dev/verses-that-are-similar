@@ -35,12 +35,15 @@ test('in each juz, its first and last verses are saved with it, whatever the cat
       let n = edge;
       while (quranData[surahId - 1].verses[n - 1].text.split(' ').length < 4) n += step;
       const v = verse(surahId, n);
-      const right = { surah: v.surah, juz: b.juz, category: `سورة ${v.surah} - الجزء ${JUZ_NAMES_AR[b.juz]}` };
+      const right = { surah: v.surah, juz: b.juz, category: `سورة ${v.surah} - الجزء ${JUZ_NAMES_AR[b.juz]}`, surah_id: surahId, verse_number: n };
       const picked = { surah: v.surah, surahId, verseNumber: n, juz: getJuzForVerse(surahId, n) };
       const wrong = (b.juz % 30) + 1;
       for (const category of ['', `سورة ${v.surah}`, right.category, `سورة ${v.surah} - الجزء ${JUZ_NAMES_AR[wrong]}`]) {
         assert.deepEqual(save(v, { category, picked }), right, `juz ${b.juz}: ${category}`);
-        assert.deepEqual(save(v, { category, juz: wrong }), right, `juz ${b.juz}, verse not picked: ${category}`);
+        // Not picked: البقرة 134 and 141 are the same words, so its number is not guessed
+        const typed = save(v, { category, juz: wrong });
+        const numbers = typed.verse_number === null ? { surah_id: null, verse_number: null } : {};
+        assert.deepEqual(typed, { ...right, ...numbers }, `juz ${b.juz}, verse not picked: ${category}`);
       }
     }
   }

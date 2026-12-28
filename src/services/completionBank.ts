@@ -33,7 +33,7 @@ export const questionText = (c: any) => String(c?.verseText || c?.keyword || c?.
  * this is what both share, so the same verse always compares equal.
  */
 export const textKey = (text: string) =>
-  superNormalizeArabic(text)
+  superNormalizeArabic(String(text).replace(/([اٱ]ل[\u064B-\u0652]*)ل/g, '$1')) // الليل has one ل in the mushaf
     .normalize('NFD')
     .replace(/[^\u0621-\u064A]/g, '')
     .replace(/[اأإآءئؤىيوـ]/g, '');
@@ -100,36 +100,98 @@ export function surahVerses(name: string) {
   return versesOfSurah.get(key) ?? null;
 }
 
-interface VersePlace { surah: string; surahId: number; verse: number }
+/** The words of a question, its start and its answer together, as they are compared with the mushaf. */
+export const questionKey = (c: any) => textKey(`${questionText(c)} ${answerOf(c)}`);
+
+type SurahVerses = NonNullable<ReturnType<typeof surahVerses>>;
+
+/**
+ * Whether the words of a question are in the mushaf with their answer in this verse. The start may
+ * come from the verses before it: "والعصر * إن الإنسان لفي ... خسر" is about verse 2.
+ */
+function answeredBy(c: any, surah: SurahVerses, verse: number): boolean {
+  const words = questionKey(c);
+  const answer = textKey(answerOf(c));
+  const own = surah.verses[verse - 1]?.key;
+  if (!own || !answer || words.length === answer.length) return false;
+  if (own.includes(words)) return true;
+  const before = surah.verses.slice(Math.max(0, verse - 3), verse - 1).map((v) => v.key).join('');
+  const text = before + own;
+  for (let at = text.indexOf(words); at >= 0; at = text.indexOf(words, at + 1)) {
+    if (at + words.length - answer.length >= before.length) return true;
+  }
+  return false;
+}
+
+/** The verses of a surah that hold both the start and the answer: more than one when it is repeated. */
+function versesAnswering(c: any, surah: SurahVerses): number[] {
+  const words = questionKey(c);
+  const answer = textKey(answerOf(c));
+  if (!words) return [];
+  const inOne = surah.verses.filter((v) => v.key.includes(words));
+  return (inOne.length ? inOne : surah.verses.filter((v) => answer && v.key.includes(answer) && answeredBy(c, surah, v.id))).map((v) => v.id);
+}
+
+export interface VersePlace { surah: string; surahId: number; verse: number }
 const places = new WeakMap<object, VersePlace | null>();
 
 /**
- * The verse a stored question is about. Its saved verse number is a placeholder, so the verse is
- * looked up by its own words, with the answer first (many verses open alike); null means those words
- * are not in the surah the question is filed under.
+ * The verse a stored question is about: its saved numbers while its words are really there (the start
+ * or the answer may have been edited since), else the verse is looked up by those words, the answer
+ * first, as many verses open alike. null: the words are not in the surah the question is filed under.
  */
 export function locateCompletion(c: any): VersePlace | null {
   const known = places.get(c);
   if (known !== undefined) return known;
   const surah = surahVerses(surahOf(c));
-  const start = questionText(c).split('*')[0];
-  const find = (text: string) => {
-    const key = textKey(text);
-    return key ? surah?.verses.find((v) => v.key.includes(key)) : undefined;
-  };
-  const verse = textKey(start) ? find(`${start} ${answerOf(c)}`) || find(start) : undefined;
-  const place = surah && verse ? { surah: surah.name, surahId: surah.id, verse: verse.id } : null;
+  let verse: number | undefined;
+  if (surah && textKey(questionText(c))) {
+    const saved = Number(c?.verse_number);
+    if (Number(c?.surah_id) === surah.id && answeredBy(c, surah, saved)) verse = saved;
+    else {
+      const start = textKey(questionText(c).split('*')[0]);
+      verse = versesAnswering(c, surah)[0] ?? (start ? surah.verses.find((v) => v.key.includes(start))?.id : undefined);
+    }
+  }
+  const place = surah && verse ? { surah: surah.name, surahId: surah.id, verse } : null;
   places.set(c, place);
   return place;
 }
 
-/** The words of a question, its start and its answer together, as they are compared with a verse. */
-export const questionKey = (c: any) => textKey(`${questionText(c).split('*')[0]} ${answerOf(c)}`);
-
 /** Whether a question is made of the words of this verse. */
 export function isFromVerse(question: { keyword?: string; correctText?: string }, at: { surah: string; verseNumber: number }): boolean {
-  const words = questionKey(question);
-  return Boolean(words && surahVerses(at.surah)?.verses.find((v) => v.id === at.verseNumber)?.key.includes(words));
+  const surah = surahVerses(at.surah);
+  return Boolean(surah && answeredBy(question, surah, at.verseNumber));
+}
+
+/**
+ * The verse to save with a question, by its numbers: the one the admin picked or the one saved
+ * before, while the question is made of its words; else the only verse of the surah with those words.
+ * null: it cannot be told for sure, and nothing is guessed.
+ */
+export function verseToSave(
+  question: { surah?: string | null; keyword?: string; correctText?: string },
+  ...known: ({ surahId: number; verseNumber: number } | null | undefined)[]
+): { surahId: number; verseNumber: number } | null {
+  const surah = surahVerses(surahOf(question));
+  if (!surah) return null;
+  const sure = known.find((k) => k && k.surahId === surah.id && answeredBy(question, surah, k.verseNumber));
+  if (sure) return { surahId: surah.id, verseNumber: sure.verseNumber };
+  const found = versesAnswering(question, surah);
+  return found.length === 1 ? { surahId: surah.id, verseNumber: found[0] } : null;
+}
+
+let mushafKeys: string[] | null = null;
+/**
+ * Whether this is a true continuation of the start somewhere in the mushaf, in any verse and in either
+ * spelling. "ولا تقربوا مال اليتيم ... أشده" goes on in two ways, in الأنعام and in الإسراء.
+ */
+export function continuesInMushaf(start: string, continuation: string): boolean {
+  const from = textKey(start);
+  const rest = textKey(continuation);
+  if (!from || !rest) return false;
+  mushafKeys ??= quranData.map((s: any) => surahVerses(s.name)!.verses.map((v) => v.key).join(''));
+  return mushafKeys.some((surah) => surah.includes(from + rest));
 }
 
 /**
@@ -189,7 +251,7 @@ export function oneQuestionPerVerse(questions: any[]): any[] {
   const unplaced: { c: any; text: string }[] = [];
   for (const c of shuffled(questions)) {
     const place = locateCompletion(c);
-    const text = textKey(`${questionText(c)} ${answerOf(c)}`);
+    const text = questionKey(c);
     if (!place) {
       unplaced.push({ c, text });
       continue;

@@ -9,7 +9,8 @@ import {
   getRecommendedAyahSplitIndices,
   matchesStrictOpeningWord,
 } from './completionGrammar';
-import { isFromVerse, juzOfCompletion } from './completionBank';
+import { isFromVerse, juzOfCompletion, verseToSave } from './completionBank';
+import { getJuzForVerse } from './JuzRepository';
 import { normalizeSurahName } from '../utils/arabic';
 import { correctOptionIndexes, optionText } from '../../api/_lib/optionMatch';
 
@@ -155,18 +156,22 @@ export function completionPlaceToSave(input: {
   picked: { surah: string; surahId: number; verseNumber: number; juz: number | null } | null;
   keyword: string;
   correctText: string;
-}): { surah: string | null; juz: number | null; category: string } {
+  /** The verse saved before with a question that is being edited. */
+  saved?: { surahId: number; verseNumber: number } | null;
+}): { surah: string | null; juz: number | null; category: string; surah_id: number | null; verse_number: number | null } {
   const { category, picked, keyword, correctText } = input;
   const chosen = parseCompletionSurahAndJuz(category, input.surah, input.juz, picked ? [{ surah: picked.surah, juz: picked.juz ?? undefined }] : null);
   const ownVerse = picked && isFromVerse({ keyword, correctText }, picked);
   const surah = ownVerse ? picked.surah : chosen.surah;
   const otherSurah = normalizeSurahName(surah || '') !== normalizeSurahName(chosen.surah || '');
-  const juz = juzOfCompletion({ surah, keyword, correctText }, picked, chosen.juz);
+  const verse = verseToSave({ surah, keyword, correctText }, picked, input.saved);
+  const numbers = { surah_id: verse?.surahId ?? null, verse_number: verse?.verseNumber ?? null };
+  const juz = verse ? getJuzForVerse(verse.surahId, verse.verseNumber) : juzOfCompletion({ surah, keyword, correctText }, picked, chosen.juz);
   const named = juzNamedIn(chosen.category);
   const onlySurah = surah !== null && chosen.category.trim() === `سورة ${surah}`;
-  if (!otherSurah && (juz === named || (named === null && !onlySurah))) return { surah, juz, category: chosen.category };
+  if (!otherSurah && (juz === named || (named === null && !onlySurah))) return { surah, juz, category: chosen.category, ...numbers };
   const juzText = juz ? `الجزء ${JUZ_NAMES_AR[juz]}` : '';
-  return { surah, juz, category: [surah ? `سورة ${surah}` : '', juzText].filter(Boolean).join(' - ') };
+  return { surah, juz, category: [surah ? `سورة ${surah}` : '', juzText].filter(Boolean).join(' - '), ...numbers };
 }
 
 /**

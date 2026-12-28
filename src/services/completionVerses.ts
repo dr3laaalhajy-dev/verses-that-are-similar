@@ -3,12 +3,15 @@ import { ALL_QURAN_SURAHS, getJuzForVerse } from './JuzRepository';
 import { quranData, searchGroupedAyahs, type GroupedAyah } from './QuranRepository';
 import { isCompletion, locateCompletion, questionKey, surahOf, surahVerses } from './completionBank';
 import { normalizeSurahName } from '../utils/arabic';
+import { superNormalizeArabic } from '../utils/challengeHelpers';
 
 export interface VerseRow {
   verse: number;
   text: string;
   /** A question about it is saved. */
   asked: boolean;
+  /** The surahs that have a question of this same text, when this one has none. One question is enough. */
+  askedIn: string[];
   /** A verse of one word has no place to cut. */
   cuttable: boolean;
 }
@@ -40,12 +43,41 @@ export function askedVerses(surahId: number, challenges: any[]): Set<number> {
   return asked;
 }
 
+const sameText = (text: string) => superNormalizeArabic(text).replace(/[^\u0621-\u064A]/g, '');
+
+/** Which surahs, other than this one, have a saved question of each text. */
+function askedElsewhere(surahId: number, challenges: any[]): Map<string, string[]> {
+  const surahs = new Map<string, Set<number>>();
+  for (const c of challenges) {
+    if (!isCompletion(c)) continue;
+    const place = locateCompletion(c);
+    if (!place || place.surahId === surahId) continue;
+    const text = sameText(quranData[place.surahId - 1].verses[place.verse - 1].text);
+    surahs.set(text, (surahs.get(text) ?? new Set()).add(place.surahId));
+  }
+  return new Map([...surahs].map(([text, ids]) => [text, [...ids].sort((a, b) => a - b).map(nameOf)]));
+}
+
+/** Why a start cannot be saved again: the surah and the verse of the question that has it. */
+export function takenStartMessage(question: any): string {
+  if (!isCompletion(question)) return 'هذه البداية مستعملة في سؤال محفوظ من قسم آخر. غيّر البداية ثم احفظ.';
+  const place = locateCompletion(question);
+  const at = place ? `سورة ${place.surah}، الآية ${place.verse}` : surahOf(question) ? `سورة ${surahOf(question)}` : 'سورة غير معروفة';
+  return `هذه البداية مستعملة في سؤال محفوظ: ${at}. غيّر مكان القص ثم احفظ.`;
+}
+
+/** The saved question that already has this start, other than the one being edited. */
+export const questionWithStart = (keyword: string, challenges: any[], editingId?: number | null) =>
+  challenges.find((c) => c?.id !== editingId && String(c?.keyword ?? '').trim() === keyword.trim());
+
 export function verseRows(surahId: number, challenges: any[]): VerseRow[] {
   const asked = askedVerses(surahId, challenges);
+  const elsewhere = askedElsewhere(surahId, challenges);
   return quranData[surahId - 1].verses.map((v: any) => ({
     verse: v.id,
     text: v.text,
     asked: asked.has(v.id),
+    askedIn: asked.has(v.id) || !elsewhere.size ? [] : elsewhere.get(sameText(v.text)) ?? [],
     cuttable: v.text.trim().split(/\s+/).length > 1,
   }));
 }

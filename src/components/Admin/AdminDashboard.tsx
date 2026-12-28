@@ -38,7 +38,7 @@ import { forgetAdminSection, wantedAdminSection } from '../../lib/adminSection';
 import StatsPanel from './StatsPanel';
 import CompletionStatsPanel from './CompletionStatsPanel';
 import CompletionVersePicker from './CompletionVersePicker';
-import { surahIdOf, verseAfter, verseToCut } from '../../services/completionVerses';
+import { questionWithStart, surahIdOf, takenStartMessage, verseAfter, verseToCut } from '../../services/completionVerses';
 import type { OpenFromRoom } from './StatsRooms';
 import PlayerStreakAdmin from './PlayerStreakAdmin';
 import { NOT_ALLOWED, can, questionSection, type AdminPermissions, type PermissionSection } from '../../../api/_lib/adminPermissions';
@@ -1728,6 +1728,7 @@ export default function AdminDashboard({
     let finalCategory = category;
     let payloadSurah: string | null | undefined;
     let payloadJuz: number | null | undefined;
+    let versePlace: { surah_id: number | null; verse_number: number | null } | null = null;
     if (type === 'SURAH') {
       const allJuzs = Array.from(new Set(
         correctSurahs.filter(s => s.trim()).flatMap(s => getJuzsForSurah(s))
@@ -1736,6 +1737,7 @@ export default function AdminDashboard({
         finalCategory = formatJuzsDescription(allJuzs);
       }
     } else if (type === 'COMPLETION') {
+      const before: any = editingId ? challenges.find((c) => c.id === editingId) : null;
       const place = completionPlaceToSave({
         category,
         surah: completionSurah,
@@ -1743,7 +1745,9 @@ export default function AdminDashboard({
         picked: selectedAyahMeta,
         keyword,
         correctText: finalCorrectText,
+        saved: before?.surah_id ? { surahId: before.surah_id, verseNumber: before.verse_number } : null,
       });
+      versePlace = { surah_id: place.surah_id, verse_number: place.verse_number };
       payloadSurah = place.surah;
       payloadJuz = place.juz;
       finalCategory = place.category;
@@ -1763,6 +1767,12 @@ export default function AdminDashboard({
     if (type === 'COMPLETION') {
       payload.surah = payloadSurah ?? null;
       payload.juz = payloadJuz ?? null;
+      Object.assign(payload, versePlace);
+      const taken = questionWithStart(keyword, challenges, editingId);
+      if (taken) {
+        showAlert('البداية مستعملة', takenStartMessage(taken));
+        return;
+      }
     }
 
     setIsSavingChallenge(true);
@@ -1778,6 +1788,7 @@ export default function AdminDashboard({
 
       const responseData = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (responseData.taken && type === 'COMPLETION') throw new Error(takenStartMessage(responseData.taken));
         throw new Error(responseData.message || `فشل الحفظ (كود الخطأ: ${res.status})`);
       }
 

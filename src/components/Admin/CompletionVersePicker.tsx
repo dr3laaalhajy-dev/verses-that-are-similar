@@ -1,6 +1,6 @@
 /** The verses of a surah in order, to make a "complete the verse" question of one after the other. */
 import React, { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, ChevronLeft, Search, X } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, Copy, Search, X } from 'lucide-react';
 import { ALL_QURAN_SURAHS } from '../../services/JuzRepository';
 import { verseRows, versesMatching, type VerseRow } from '../../services/completionVerses';
 import { GREEN, INK, MUTED } from './StatsCharts';
@@ -26,6 +26,12 @@ const Row = memo(function Row({ row, here, onPick }: { row: VerseRow; here: bool
             <span className={`mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold ${GREEN}`}>
               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
               لها سؤال
+            </span>
+          )}
+          {row.askedIn.length > 0 && (
+            <span data-asked-elsewhere className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-[#fef3c7] text-[#92400e] dark:bg-regalGold-500/15 dark:text-regalGold-300">
+              <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              لها سؤال في سورة {row.askedIn.join('، وسورة ')}
             </span>
           )}
           {!row.cuttable && <span className={`block text-[11px] font-bold ${MUTED}`}>كلمة واحدة، لا يمكن قصها</span>}

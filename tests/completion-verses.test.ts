@@ -89,7 +89,7 @@ test('a chosen verse is saved with its own surah and juz, whatever the admin wro
     for (const category of ['', `سورة ${surah}`, 'سورة الكهف - الجزء الخامس عشر']) {
       assert.deepEqual(
         completionPlaceToSave({ category, surah: 'الكهف', juz: 15, picked, keyword, correctText }),
-        { surah, juz, category: `سورة ${surah} - الجزء ${JUZ_NAMES_AR[juz]}` },
+        { surah, juz, category: `سورة ${surah} - الجزء ${JUZ_NAMES_AR[juz]}`, surah_id: surahId, verse_number: verse },
       );
     }
   }
