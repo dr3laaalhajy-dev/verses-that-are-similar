@@ -55,7 +55,7 @@ describe('legal-text: privacy corrections', () => {
 
 describe('legal-text: privacy additions', () => {
   const items = [
-    'معرّف الجهاز:</strong> لمنع تعدد الحسابات وحماية الحساب.',
+    'معرّف الجهاز وعنوان الإنترنت:</strong> لحماية الحسابات من محاولات الدخول المتكررة',
     'الأصدقاء والإشعارات:</strong> طلبات الصداقة وحالتها، والإشعارات الموجّهة إليك.',
     'رمز الإشعارات:</strong> لتحديد جهازك وإرسال التنبيهات إليه.',
     'إجابات وتفاعلات الغرف:</strong> ما تجيب به وتتفاعل داخل الغرف الجماعية.',
@@ -65,7 +65,7 @@ describe('legal-text: privacy additions', () => {
     '/delete-account</a>). نحتفظ ببياناتك ما دام حسابك قائماً.',
     'يحق لك طلب الاطلاع على بياناتك أو تصحيحها أو حذفها، عبر الإعدادات أو بالتواصل معنا.',
     'قد نحدّث هذه السياسة، وسنبلغك بأي تغيير جوهري داخل التطبيق.',
-    'آخر تحديث: 27 ديسمبر 2026',
+    'آخر تحديث: 28 ديسمبر 2026',
   ];
   for (const [where, src] of both('privacy')) {
     test(`${where}: new items, rights, changes, last update`, () => {
@@ -127,6 +127,34 @@ describe('legal-text: friend chats and support', () => {
   });
 });
 
+describe('legal-text: what the app does beside the chat, and who is online', () => {
+  const NEW = ['معرّف الجهاز وعنوان الإنترنت', 'ملفك الشخصي', 'الورد والختمة', 'تقييم التطبيق وبلاغات الأسئلة', 'طلب تجربة التطبيق من Google Play', 'متصل الآن وآخر ظهور', 'يكتب الآن وإشعار القراءة', 'إخفاء حالتك'];
+  const of = (src: string, title: string) => new RegExp(`<strong(?: className=\\{S\\})?>${title}:</strong> ([^<]+?)\\s*</(?:p|li)>`).exec(src)?.[1];
+  test('the same in the window and the page, and in English', () => {
+    for (const title of NEW) { assert.ok(of(SOURCES.privacy.window, title), title); assert.equal(of(SOURCES.privacy.page, title), of(SOURCES.privacy.window, title), title); }
+    const en = page.slice(page.indexOf('<div id="tab-en-policy"'));
+    for (const title of ['Device ID and IP Address', 'Your Profile', 'Daily Reading and Khatma', 'App Rating and Question Reports', 'Asking to Test the App on Google Play', 'Online and Last Seen', 'Typing and Read Receipts', 'Hiding Your State']) assert.equal(en.split(`<li><strong>${title}:</strong>`).length, 2, title);
+  });
+  test('the times are those of the code', () => {
+    const days = Number(/PRESENCE_KEEP_DAYS = (\d+)/.exec(read('api/_lib/chatPrivacy.ts'))![1]); const known = Number(/KNOWN_DEVICE_MS = (\d+) \* 24 \* 60/.exec(read('api/_lib/loginThrottle.ts'))![1]);
+    for (const [, src] of both('privacy')) assert.ok(src.includes(`بعد ${days} أيام من عدم الاستعمال`) && src.includes(`بعد ${known} يوماً من آخر دخول`));
+    assert.ok(page.includes(`after ${days} days without use`) && page.includes(`expires ${known} days after the last sign-in`));
+  });
+  test('every other site the app opens content from is named (the videos are closed to players: name YouTube before opening them)', () => {
+    const app = ['src/services/AyahSelectionService.ts', 'src/services/IslamicOccasionsService.ts', 'src/components/DailyAyah.tsx', 'src/components/Encyclopedia.tsx', 'src/index.css'].map(read).join('');
+    for (const [host, name] of [['everyayah.com', 'everyayah.com'], ['api.alquran.cloud', 'alquran.cloud'], ['quranpedia.net', 'quranpedia.net'], ['api.aladhan.com', 'aladhan.com'], ['fonts.googleapis.com', 'Google Fonts'], ['transparenttextures.com', 'transparenttextures.com']]) {
+      assert.ok(app.includes(host), host); for (const src of [SOURCES.privacy.window, SOURCES.privacy.page, page.slice(page.indexOf('<div id="tab-en-policy"'))]) assert.ok(src.includes(name), name);
+    }
+  });
+  test('the deletion page says the same about what goes and what stays', () => {
+    const del = read('public/delete-account.html');
+    for (const text of ['وردك وختمتك، ومحادثاتك مع أصدقائك، ووقت آخر ظهورك', 'وبلاغاتك عن الأسئلة دون معرّفك', 'its reports about questions stay without its ID']) assert.ok(del.includes(text), text);
+  });
+  test('the terms: the slow mode, and nobody is bothered for being online', () => {
+    for (const [, src] of both('terms')) assert.ok(src.includes('"الوضع البطيء" فينتظر العضو مدة بين رسالة وأخرى') && src.includes('أو لأنه قرأ رسالتك ولم يرد'));
+  });
+});
+
 describe('legal-text: deletion page', () => {
   const del = read('public/delete-account.html');
   test('nothing says the deletion is immediate', () => {
@@ -183,7 +211,7 @@ describe('legal-text: terms', () => {
       assert.ok(src.includes('عن أي فقدان مؤقت أو دائم للبيانات في الحدود التي يسمح بها القانون.'));
       assert.ok(src.includes(IP));
       assert.ok(src.includes('تُتاح هذه المحتويات مجاناً كوقف رقمي لنفع أمة الإسلام، ويُمنع نسخها أو إعادة استخدامها لأغراض تجارية.'));
-      assert.ok(src.includes('آخر تحديث: 27 ديسمبر 2026'));
+      assert.ok(src.includes('آخر تحديث: 28 ديسمبر 2026'));
       assert.ok(src.includes('يمكنك الإبلاغ عن أي لاعب أو حظره من ملفه الشخصي. تراجع الإدارة البلاغات، ويحق لها اتخاذ الإجراء المناسب على الحسابات المخالفة، من تعديل الاسم إلى حظر الحساب.'));
     });
   }
@@ -281,13 +309,13 @@ describe('legal-text: English tab', () => {
 
   test('same corrections and additions as the Arabic text', () => {
     for (const t of [
-      '<strong>Last Updated:</strong> December 27, 2026',
+      '<strong>Last Updated:</strong> December 28, 2026',
       'Stored in encrypted form to protect your account',
       'may process the audio through Google servers depending on your device. We do not record or store your voice, and it does not reach our servers.',
       'We do not sell or rent user data, and we do not share it with marketing parties.',
       '<strong>Google Firebase:</strong> Sending notifications (FCM) and aggregated usage statistics to improve the app (Analytics).',
       'Your name, points, and cups are visible to other players on the leaderboard and in rooms.',
-      '<strong>Device ID:</strong>', '<strong>Friends & Notifications:</strong>', '<strong>Notification Token:</strong>',
+      '<strong>Device ID and IP Address:</strong>', '<strong>Friends & Notifications:</strong>', '<strong>Notification Token:</strong>',
       '<strong>Room Answers & Interactions:</strong>', '<strong>Usage Statistics:</strong>',
       'You choose the city for prayer times yourself from a list; we do not use GPS.',
       '<li>Send the notifications you asked for.</li>',
