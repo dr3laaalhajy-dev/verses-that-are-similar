@@ -12,6 +12,8 @@ interface PrivacyModalProps {
   initialTab?: 'privacy' | 'terms';
   /** The founder shows the Islamic videos to the players. */
   videosShown?: boolean;
+  /** The last seen and the privacy settings of the chat are open to the players (row 18). */
+  chatPrivacyShown?: boolean;
 }
 
 type PolicyTab = 'privacy' | 'terms';
@@ -30,6 +32,7 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
   onClose,
   initialTab = 'privacy',
   videosShown,
+  chatPrivacyShown,
 }) => {
   useBackLayer(isOpen, onClose);
   const [activeTab, setActiveTab] = useState<PolicyTab>(initialTab);
@@ -189,7 +192,7 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
               <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#d1fae5] text-[#064e3b]">مجاني</span>
               <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#d1fae5] text-[#064e3b]">بلا إعلانات</span>
             </div>
-            {activeTab === 'privacy' ? <PrivacyPolicy key="privacy" videosShown={videosShown} /> : <TermsOfUse key="terms" />}
+            {activeTab === 'privacy' ? <PrivacyPolicy key="privacy" videosShown={videosShown} chatPrivacyShown={chatPrivacyShown} /> : <TermsOfUse key="terms" chatPrivacyShown={chatPrivacyShown} />}
           </div>
 
           {/* Fixed footer */}

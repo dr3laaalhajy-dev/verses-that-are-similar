@@ -22,7 +22,7 @@ import {
 import { useBackLayer } from '../../lib/backLayers';
 import { useChatImages, useChatOffered } from '../../lib/chatStore';
 import { useGroups } from '../../lib/groupStore';
-import { usePresenceMode } from '../../lib/presenceStore';
+import { useChatPrivacyShown } from '../../lib/presenceStore';
 
 export const GUIDE_ICONS: Record<GuideIcon, LucideIcon> = {
   book: BookOpen,
@@ -101,7 +101,7 @@ interface GuideModalProps {
 function useShown(): (part: { needs?: GuideNeed }) => boolean {
   const chat = useChatOffered();
   const images = useChatImages();
-  const privacy = usePresenceMode() === 'server';
+  const privacy = useChatPrivacyShown();
   const { on: groups, links } = useGroups();
   const shown: Record<GuideNeed, boolean> = {
     chat, 'chat-images': images, 'chat-privacy': privacy, groups, 'group-links': groups && Boolean(links), 'group-images': groups && images,
