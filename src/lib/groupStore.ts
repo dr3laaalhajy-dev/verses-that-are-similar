@@ -25,6 +25,7 @@ import {
 import { IMAGE_TEXT, jpegUrl, type ImageSize, type ReadyImage } from './chatImage';
 import { IMAGE_TIMEOUT_MS, createImageShelf, type ImageAnswer } from './chatImageShelf';
 import { CHAT_FORWARD_MAX, IMAGE_LABEL, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef, type PollText } from '../../api/_lib/chatContent';
+import { SLOW_TEXT, readSlow, slowAgain, slowLeftMs, type SlowMode } from './slowMode';
 import { setAddress } from './backLayers';
 import { backToRead, firstNew } from './chatUnread';
 
@@ -123,6 +124,8 @@ export interface GroupThreadState {
   polls?: Record<number, PollResult>;
   /** The server has answers, reactions, pins and deletions (SQL 46). */
   extras: boolean;
+  /** Not there, or null: nobody waits here, or not this player. */
+  slow?: SlowMode | null;
 }
 export interface GroupsState {
   /** The switch, as the server said it. Nothing is asked while it is false. */
@@ -466,7 +469,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
       const merged = mergeNewestPage<GroupMessage>(loaded, thread.hasMore, shown(id, messages), page.hasMore);
       setThread(id, {
         ...merged,
-        pinned: shown(id, page.pinned ?? []), extras: page.extras === true,
+        pinned: shown(id, page.pinned ?? []), extras: page.extras === true, slow: readSlow(page.slow, thread.slow),
         status: 'ready', error: undefined, myReadSeq: page.myReadSeq, channel: page.channel || null,
         ...(thread.newFrom === null ? { newFrom: firstNew(merged.messages, page.myReadSeq), readAtOpen: page.myReadSeq } : {}),
       });
@@ -577,7 +580,10 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
           // An image that was refused is not the group that is gone
           if (answer.status === 404 && answer.code !== 'IMAGE_NOT_FOUND') { lose(id); return; }
           const waits = answer.status === 0 && !deps.isOnline();
-          patchOutgoing(id, next.clientId, waits ? { state: 'waiting', error: undefined } : { state: 'failed', error: answer.error });
+          const slow = answer.code === 'GROUP_SLOW_MODE';
+          // The countdown over the field says why
+          if (slow && answer.body?.slow) setThread(id, { slow: readSlow(answer.body.slow) });
+          patchOutgoing(id, next.clientId, waits ? { state: 'waiting', error: undefined } : { state: 'failed', error: slow ? SLOW_TEXT.refused : answer.error });
           // Muted, suspended, or for the admins only since the group was opened: the bar says so
           if (answer.status === 403) void refreshInfo(id);
           continue;
@@ -586,6 +592,8 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
         const { message } = answer.body;
         if (picture) shelf.putSent(`${id}:${message?.seq}`, picture);
         // It does not leave the screen for a moment while the message takes its number
+        // From now, until the next page says it exactly
+        setThread(id, { slow: slowAgain(state.threads[id]?.slow) });
         putSent(id, next.image && message?.image ? { ...message, image: next.image } : message, answer.body.warning);
         setOutbox(id, (state.outbox[id] ?? []).filter((m) => m.clientId !== next.clientId));
         putInList(id);
@@ -636,6 +644,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     return pump(id);
   }
   function retry(id: number, clientId: string): Promise<void> {
+    if (slowLeftMs(state.threads[id]?.slow)) return Promise.resolve();
     patchOutgoing(id, clientId, { state: deps.isOnline() ? 'sending' : 'waiting', error: undefined });
     return pump(id);
   }

@@ -443,7 +443,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
       )}
       {readOnly ? (
         <p role="status" data-group-read-only className="shrink-0 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-xs font-bold text-[#78716c] dark:text-regalGold-300/75">{readOnly}</p>
-      ) : <Composer friendId={groupId} name={shape.name} store={groupStore} onSent={() => { setReply(null); toEnd(); }} reply={reply} replyName={nameOf(players, reply?.senderId)} onCancelReply={() => setReply(null)} onAyah={() => setChoosingAyah(true)} onImage={canImage ? () => chooser.current?.click() : undefined} onPoll={info?.canPoll ? () => setMakingPoll(true) : undefined} />}
+      ) : <Composer friendId={groupId} name={shape.name} store={groupStore} slow={thread.slow} pending={outgoing.some((m) => m.state !== 'failed')} onSent={() => { setReply(null); toEnd(); }} reply={reply} replyName={nameOf(players, reply?.senderId)} onCancelReply={() => setReply(null)} onAyah={() => setChoosingAyah(true)} onImage={canImage ? () => chooser.current?.click() : undefined} onPoll={info?.canPoll ? () => setMakingPoll(true) : undefined} />}
 
       {menu && <ChatMenu at={menu.at} items={menuItems(menu.item)} onClose={() => setMenu(null)}>
         {canReact && menu.item.seq !== null && !menu.item.deleted
