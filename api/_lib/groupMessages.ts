@@ -15,7 +15,7 @@ import { cleanUuid, must, positive } from './support.js';
 import { GROUP_LIMITS } from './groupLimits.js';
 import { forgetGroupMessages, notifyGroupMessage } from './groupNotifications.js';
 import { keepWordWarning } from './groupSafety.js';
-import { GROUP_MSG, blockedBy, callGroup, groupChannel, people, refusal, signalGroup, type Place } from './groupCommon.js';
+import { GROUP_MSG, blockedBy, callGroup, groupChannel, people, placeIn, refusal, signalGroup, type Place } from './groupCommon.js';
 
 const owner = (groupId: number, senderId: number) => `group:${groupId}:${senderId}`;
 export const sealGroup = (text: string, groupId: number, senderId: number): string => sealChat(text, owner(groupId, senderId));
@@ -128,6 +128,26 @@ export async function sendToGroup(me: number, input: any, res: VercelResponse) {
 }
 
 /**
+ * How long this member still waits in the slow mode, for the countdown in the app. The same count as in group_send (SQL 43),
+ * which alone decides. undefined: there is no slow mode, or this player does not wait.
+ */
+async function slowWait(me: number, { group, mine }: Place): Promise<{ seconds: number; leftMs: number } | undefined> {
+  const seconds = Number(group.settings?.slow) || 0;
+  if (!seconds || mine.role !== 'member') return undefined;
+  const [last] = await must<any[]>(supabaseAdmin.from('group_messages').select('created_at').eq('sender_id', me).eq('group_id', Number(group.id))
+    .gt('created_at', new Date(Date.now() - seconds * 1000).toISOString()).order('created_at', { ascending: false }).limit(1)) || [];
+  return { seconds, leftMs: last ? Math.min(Math.max(Date.parse(last.created_at) + seconds * 1000 - Date.now(), 0), seconds * 1000) : 0 };
+}
+/** Beside a refusal: at least a second, the database has just said that it is not over. */
+async function slowRefusal(me: number, groupId: number) {
+  try {
+    const place = await placeIn(groupId, me);
+    const slow = place && await slowWait(me, place);
+    return slow ? { slow: { ...slow, leftMs: Math.max(slow.leftMs, 1000) } } : {};
+  } catch { return {}; } // Only the countdown is missing
+}
+
+/**
  * The only way a message comes into a group: written, a verse, an image, a card, a poll, an answer or forwarded. notify: another notification than "new messages".
  * poll: what the database keeps of a poll beside its text. It is never an answer to a message.
  */
@@ -138,7 +158,10 @@ export async function deliverToGroup(me: number, { groupId, clientId }: GroupTar
   const result = await (poll
     ? callGroup('group_poll_make', { ...saved, p_player: me, ...poll })
     : callGroup(answered ? 'group_send_reply' : 'group_send', { ...saved, p_sender: me, ...(answered ? { p_reply_to: answered } : {}) }));
-  if (result?.status !== 'sent' && result?.status !== 'duplicate') return refusal(result, { rate_limited: GROUP_MSG.sendRate });
+  if (result?.status !== 'sent' && result?.status !== 'duplicate') {
+    const refused = refusal(result, { rate_limited: GROUP_MSG.sendRate });
+    return result.status === 'slow_mode' ? { ...refused, body: { ...refused.body, ...await slowRefusal(me, groupId) } } : refused;
+  }
   // With its quote. It is saved already: a failure here is only a quote that comes with the next page
   const quoted = answered ? oneMessage(me, groupId, Number(result.seq)).catch(() => null) : null;
   // The signal does not wait for the quote, and the sender waits for neither
@@ -202,6 +225,7 @@ export async function readGroupMessages(me: number, place: Place, input: any, re
     .gt('deleted_at', new Date(Date.now() - JUST_DELETED_MS).toISOString()).lt('seq', first).order('seq', { ascending: false }).limit(RANGE_MAX)) || [] : [];
   const hide = input.reveal !== '1';
   const polls = await pollResults(me, groupId, [...[...page, ...pinned].filter((r) => r.kind === 'poll' && !r.deleted_at).map((r) => Number(r.seq)), ...askedPolls(input.polls)]);
+  const slow = before ? undefined : await slowWait(me, place);
   const shown = shownMessages([...page, ...pinned].map((r) => ({ ...r, fromBlocked: hide && r.from_blocked })), me);
   return res.status(200).json({
     groupId,
@@ -212,6 +236,7 @@ export async function readGroupMessages(me: number, place: Place, input: any, re
     myReadSeq: Number(mine.read_seq),
     channel: groupChannel(group),
     ...(extras ? { extras: true } : {}),
+    ...(slow ? { slow } : {}),
     ...(polls.length ? { polls } : {}),
     ...(before ? {} : { pinned: shown.slice(page.length) }),
     ...(gone.length ? { gone: gone.map((r) => ({ seq: Number(r.seq), ...(r.deleted_by_admin ? { byAdmin: true } : {}) })) } : {}),

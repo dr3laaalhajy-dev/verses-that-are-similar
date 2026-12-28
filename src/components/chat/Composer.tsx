@@ -1,8 +1,9 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
-import { BookOpen, ImagePlus, Plus, Reply, SendHorizontal, X } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { BookOpen, Clock, ImagePlus, Plus, Reply, SendHorizontal, X } from 'lucide-react';
 import { ChatMenu, type MenuPoint } from './ChatMenu';
 import { PollIcon } from './PollLogo';
 import { CHAT_BODY_MAX, chatStore, type ChatQuote } from '../../lib/chatStore';
+import { SLOW_TEXT, slowLabel, slowLeftMs, type SlowMode } from '../../lib/slowMode';
 import { shortText } from '../../lib/chatChallenge';
 
 const MAX_HEIGHT = 132;
@@ -11,6 +12,19 @@ const COUNT_FROM = CHAT_BODY_MAX - 100;
 
 /** A phone's keyboard has its own send button beside it: there Enter starts a new line. */
 const isTouch = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true;
+
+/** What is left of the wait, counted down on the screen. */
+function useSlowLeft(slow: SlowMode | null | undefined): number {
+  const [, tick] = useState(0);
+  const left = slowLeftMs(slow);
+  useEffect(() => {
+    if (!left) return;
+    // To the next second. Read again after the phone slept
+    const timer = setTimeout(() => tick((n) => n + 1), left % 1000 || 1000);
+    return () => clearTimeout(timer);
+  });
+  return left;
+}
 
 /** Give it key={friendId}: each conversation has its own draft. */
 export const Composer: React.FC<{
@@ -28,12 +42,16 @@ export const Composer: React.FC<{
   onPoll?: () => void;
   /** Chooses an image. undefined: no button. */
   onImage?: () => void;
-}> = ({ friendId, name, onSent, store = chatStore, reply, replyName = name, onCancelReply, onTyping, onAyah, onPoll, onImage }) => {
+  /** The slow mode of a group. pending: a message is on its way, and the wait starts after it. What is written stays; nothing is sent. */
+  slow?: SlowMode | null; pending?: boolean;
+}> = ({ friendId, name, onSent, store = chatStore, reply, replyName = name, onCancelReply, onTyping, onAyah, onPoll, onImage, slow, pending }) => {
   const [text, setText] = useState(() => store.getDraft(friendId));
   const field = useRef<HTMLTextAreaElement>(null);
   /** Three buttons leave no room for the field on a small phone: one that opens them. */
   const inMenu = Boolean(onAyah && onImage && onPoll);
   const [menu, setMenu] = useState<MenuPoint | null>(null);
+  const left = useSlowLeft(slow);
+  const locked = left > 0 || Boolean(slow && pending);
   const length = [...text.trim()].length;
   const tooLong = length > CHAT_BODY_MAX;
 
@@ -51,7 +69,7 @@ export const Composer: React.FC<{
 
   const change = (value: string) => { setText(value); store.setDraft(friendId, value); if (value.trim()) onTyping?.(); };
   const send = () => {
-    if (length === 0 || tooLong) return;
+    if (length === 0 || tooLong || locked) return;
     void store.send(friendId, text, reply ?? undefined);
     setText('');
     onSent();
@@ -62,6 +80,12 @@ export const Composer: React.FC<{
       onSubmit={(e) => { e.preventDefault(); send(); }}
       className="shrink-0 px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15"
     >
+      {locked && (
+        <p role="timer" data-chat-slow className="mb-2 min-h-9 px-3 flex items-center justify-center gap-2 rounded-[12px] bg-[#fef3c7] dark:bg-amber-500/15 text-xs font-bold tabular-nums text-[#92400e] dark:text-amber-300">
+          <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{left > 0 ? slowLabel(left) : SLOW_TEXT.sending}</span>
+        </p>
+      )}
       {length > COUNT_FROM && (
         <p role="status" className={`mb-1.5 px-1 text-[11px] font-bold ${tooLong ? 'text-[#b91c1c] dark:text-rose-300' : 'text-[#78716c] dark:text-regalGold-300/75'}`}>
           {tooLong ? `الرسالة أطول من المسموح بـ ${length - CHAT_BODY_MAX} حرف` : `بقي ${CHAT_BODY_MAX - length} حرف`}
@@ -85,37 +109,41 @@ export const Composer: React.FC<{
           title="إرسال صورة أو آية أو استطلاع"
           aria-haspopup="menu"
           aria-expanded={menu !== null}
+          disabled={locked}
           data-chat-attach
-          className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
+          className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
         >
           <Plus className="w-6 h-6" aria-hidden="true" />
         </button>}
         {!inMenu && onAyah && <button
           type="button"
           onClick={onAyah}
+          disabled={locked}
           aria-label="إرسال آية أو صفحة"
           title="إرسال آية أو صفحة"
           aria-haspopup="dialog"
-          className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
+          className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
         >
           <BookOpen className="w-5 h-5" aria-hidden="true" />
         </button>}
         {!inMenu && onImage && <button
           type="button"
           onClick={onImage}
+          disabled={locked}
           aria-label="إرسال صورة"
           title="إرسال صورة"
-          className="w-11 h-11 -mr-2 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
+          className="w-11 h-11 -mr-2 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
         >
           <ImagePlus className="w-5 h-5" aria-hidden="true" />
         </button>}
         {!inMenu && onPoll && <button
           type="button"
           onClick={onPoll}
+          disabled={locked}
           aria-label="استطلاع أو سؤال"
           title="استطلاع أو سؤال"
           aria-haspopup="dialog"
-          className="w-11 h-11 -mr-2 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer"
+          className="w-11 h-11 -mr-2 shrink-0 rounded-full flex items-center justify-center text-[#065f46] dark:text-holyEmerald-400 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
         >
           <PollIcon className="w-5 h-5" aria-hidden="true" />
         </button>}
@@ -124,6 +152,8 @@ export const Composer: React.FC<{
           rows={1}
           dir={text ? 'auto' : 'rtl'}
           value={text}
+          // Not disabled: the text stays readable, and the keyboard of a phone open
+          readOnly={locked}
           onChange={(e) => change(e.target.value)}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || isTouch()) return;
@@ -132,11 +162,11 @@ export const Composer: React.FC<{
           }}
           placeholder="اكتب رسالة..."
           aria-label={`رسالة إلى ${name}`}
-          className="scrollbar-none flex-1 min-w-0 min-h-11 px-3.5 py-2.5 resize-none rounded-[16px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-sm leading-relaxed text-right text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#a8a29e] focus:outline-none focus:border-[#065f46] dark:focus:border-holyEmerald-400 focus:ring-2 focus:ring-[#064e3b]/10"
+          className="scrollbar-none flex-1 min-w-0 min-h-11 px-3.5 py-2.5 resize-none rounded-[16px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-sm leading-relaxed text-right text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#a8a29e] focus:outline-none focus:border-[#065f46] dark:focus:border-holyEmerald-400 focus:ring-2 focus:ring-[#064e3b]/10 read-only:opacity-60"
         />
         <button
           type="submit"
-          disabled={length === 0 || tooLong}
+          disabled={length === 0 || tooLong || locked}
           aria-label="إرسال"
           // The field keeps the focus: on a phone the keyboard stays open
           onPointerDown={(e) => e.preventDefault()}
@@ -146,7 +176,7 @@ export const Composer: React.FC<{
           <SendHorizontal className="w-5 h-5 rotate-180" aria-hidden="true" />
         </button>
       </div>
-      {inMenu && menu && (
+      {inMenu && menu && !locked && (
         <ChatMenu at={menu} onClose={() => setMenu(null)} items={[
           { label: 'صورة', icon: <ImagePlus className="w-4 h-4" aria-hidden="true" />, onSelect: onImage! },
           { label: 'آية أو صفحة', icon: <BookOpen className="w-4 h-4" aria-hidden="true" />, onSelect: onAyah! },
