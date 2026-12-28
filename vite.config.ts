@@ -13,6 +13,9 @@ if (!DEV_TEST) {
   dotenv.config({ path: '.env', override: false });
 }
 
+// npm run dev:test:https only: https on the local network, for a trial on a phone.
+const HTTPS_DIR = DEV_TEST ? process.env.MATIN_DEV_HTTPS_DIR : undefined;
+const TRIAL_HTTPS = HTTPS_DIR ? (await import('./scripts/dev-test/https.mjs')).viteHttps(HTTPS_DIR, process.env.MATIN_DEV_HTTPS_KEY) : null;
 
 function apiServerPlugin(): Plugin {
   return {
@@ -164,7 +167,7 @@ export default defineConfig(() => {
   return {
     // dev:test: the browser gets VITE_* only from the checked environment, never from .env files.
     ...(DEV_TEST ? { envDir: path.resolve(__dirname, 'scripts/dev-test') } : {}),
-    plugins: [react(), tailwindcss(), apiServerPlugin()],
+    plugins: [...(TRIAL_HTTPS ? [TRIAL_HTTPS.plugin] : []), react(), tailwindcss(), apiServerPlugin()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
@@ -175,6 +178,7 @@ export default defineConfig(() => {
       headers: {
         'Permissions-Policy': 'camera=(), geolocation=(), microphone=(self)',
       },
+      ...(TRIAL_HTTPS ? TRIAL_HTTPS.server : {}),
     },
     preview: {
       headers: {
