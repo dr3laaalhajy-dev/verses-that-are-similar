@@ -313,6 +313,15 @@ describe('the group challenges', () => {
       assert.equal(reports.players[0].id, String(tables.player_reports[0].id ?? ''));
       assert.deepEqual(reports.questions.map((q: Row) => [q.here.length, q.others]), [[1, 2], [0, 0], [0, 0]]);
     });
+    test('a report the founder hid is not in the room either, except for the founder; not read, no report is shown', async () => {
+      const [id, other] = [uuid(91), uuid(92)];
+      tables.player_reports[0].id = id; tables.question_reports[2].id = other;
+      tables.system_settings = [...(tables.system_settings || []), { id: 19, version_control: { hiddenReports: [id, other] } }];
+      tables.admins[1].permissions = { room_details: ['view'] };
+      const seen = async (token: string) => { const { reports } = (await call('stats-room', token, { id: uuid(1) })).body; return reports && [reports.players.length, reports.questions[0].others]; };
+      assert.deepEqual([await seen(admin(2, 'CO_FOUNDER')), await seen(founder())], [[0, 1], [1, 2]]);
+      failing = { system_settings: '08006' }; assert.equal(await seen(admin(2, 'CO_FOUNDER')), null);
+    });
     test('a saved room decides, whatever the time and the sender; before SQL 25 the reports are still read', async () => {
       tables.question_reports[0].room_id = uuid(2);           // sent in time, but from another room
       tables.question_reports[1].room_id = uuid(1);           // sent late, from this one

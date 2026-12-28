@@ -9,7 +9,7 @@
  * Loads once when the tab opens and on "تحديث" (no effect depends on the data it sets).
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Ban, Flag, Hash, ImageOff, Loader2, MessageCircle, RefreshCw, Search, Trash2, UserX, X } from 'lucide-react';
+import { AlertCircle, Ban, Eye, EyeOff, Flag, Hash, ImageOff, Loader2, MessageCircle, RefreshCw, Search, Trash2, UserX, X } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 import ChatWarnings from './ChatWarnings';
 import ReportedImage from './ReportedImage';
@@ -32,22 +32,24 @@ export const ageButtonLabel = (lock?: 'admin' | 'player') => (lock === 'admin' ?
 export const AGE_CONFIRM = (name: string, withdrawn: boolean): [title: string, message: string] => (withdrawn
   ? ['سحب تأكيد العمر', `يتوقف الشات والمجموعات والصور فوراً في حساب ${name}، ولا يستطيع أن يفتحها بنفسه حتى ترفع السحب. رسائله السابقة واللعب والأصدقاء لا تتغير.`]
   : ['رفع القفل', `رفع قفل العمر عن ${name}؟ يُسأل عن عمره من جديد عند دخوله الشات، وتُفتح له الميزات إن أجاب "نعم".`]);
-/** The founder deletes a report. copy: what was reported is kept with it. */
-export const reportDeleteConfirm = (copy: string, urgent = false) =>
-  `يُحذف البلاغ نهائياً من لوحة الإدارة${copy}، فلا يراه أحد من المشرفين. لا يمكن التراجع.${urgent ? ' هذا بلاغ عن خطر على طفل: لن يبقى بعد حذفه دليل لتعطيه للجهة المختصة.' : ''}`;
-/** Drawn for the founder only; the server refuses everybody else. */
-export const ReportDeleteButton: React.FC<{ busy: boolean; onDelete: () => void }> = ({ busy, onDelete }) => (
-  <button
-    type="button"
-    disabled={busy}
-    onClick={onDelete}
-    data-report-action="report-delete"
-    className="min-h-9 px-3 py-1.5 rounded-xl border-[0.5px] border-[#fecaca] bg-[#fee2e2]/50 text-[#b91c1c] hover:bg-[#fee2e2] dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 text-[11px] font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-  >
-    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-    <span>حذف البلاغ نهائياً</span>
-  </button>
-);
+/** For the three panels of reports, drawn for the founder only; the server refuses everybody else. Nothing is deleted. */
+export function ReportHide({ hidden = false, busy, onHide }: { hidden?: boolean; busy: boolean; onHide: (hidden: boolean) => void }) {
+  return (
+    <div data-report-hidden={hidden || undefined} className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => onHide(!hidden)}
+        data-report-action="report-hide"
+        className="min-h-9 px-3 py-1.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 text-[#57534e] dark:text-regalGold-200 text-[11px] font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+      >
+        {hidden ? <Eye className="w-3.5 h-3.5" aria-hidden="true" /> : <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />}
+        <span>{hidden ? 'إظهار للمشرفين' : 'إخفاء عن المشرفين'}</span>
+      </button>
+      {hidden && <span className="text-[11px] font-bold text-[#92400e] dark:text-regalGold-300">مخفي: لا يراه إلا المؤسس</span>}
+    </div>
+  );
+}
 export const IMAGE_DELETE_CONFIRM = 'تُحذف الصورة فوراً عند كل من يراها، وتظهر مكانها عبارة "تم حذف الصورة". لا يمكن التراجع. تبقى نسخة الدليل في هذا البلاغ.';
 
 export interface AdminReport {
@@ -62,6 +64,8 @@ export interface AdminReport {
   adminRepliedAt?: string | null;
   reporter: AdminReportPlayer | null;
   reported: AdminReportPlayer | null;
+  /** Sent to the founder only: nobody else sees this report. */
+  hidden?: boolean;
   /** The report is about one chat message: the server's copy of it. body null: deleted, 6 months after the review,
    *  or unreadable: the server's key does not open it. */
   message?: { body: string | null; sentAt: string | null; unreadable?: boolean; image?: { width: number; height: number; /** In the chat no more: only the copy of the report is left. */ removed?: boolean } };
@@ -116,7 +120,7 @@ export function ReportCard({
   busy,
   onReply,
   onBlock,
-  onImagesStop, onImageDelete, onAge, onDelete,
+  onImagesStop, onImageDelete, onAge, onHide,
   token = '',
 }: {
   report: AdminReport;
@@ -131,7 +135,7 @@ export function ReportCard({
   onImageDelete?: (r: AdminReport) => void;
   onAge?: (player: AdminReportPlayer, withdrawn: boolean) => void;
   /** The founder only. */
-  onDelete?: (r: AdminReport) => void;
+  onHide?: (r: AdminReport, hidden: boolean) => void;
   /** To open a reported image. */
   token?: string;
 }) {
@@ -215,7 +219,7 @@ export function ReportCard({
           <ReviewBox key={report.id} busy={busy} onSend={(reply) => onReply(report, reply)} />
         </div>
       )}
-      {(canBlock || canStopImages || canDeleteImage || canAge || onDelete || busy) && (
+      {(canBlock || canStopImages || canDeleteImage || canAge || busy) && (
         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
           {canBlock && (
             <button
@@ -265,10 +269,10 @@ export function ReportCard({
               <span>{ageButtonLabel(report.reported!.ageWithdrawn)}</span>
             </button>
           )}
-          {onDelete && <ReportDeleteButton busy={busy} onDelete={() => onDelete(report)} />}
           {busy && <Loader2 className="w-4 h-4 animate-spin text-[#78716c]" />}
         </div>
       )}
+      {onHide && <ReportHide hidden={report.hidden} busy={busy} onHide={(hidden) => onHide(report, hidden)} />}
     </div>
   );
 }
@@ -285,7 +289,7 @@ export default function ReportsPanel({
   canManageUsers: boolean;
   /** false: the founder lets this admin only read them. */
   canHandle?: boolean;
-  /** Deletes reports. */
+  /** Hides reports from the other admins. */
   isFounder?: boolean;
   /** The dashboard's own confirmation dialog (never the browser's confirm). */
   askConfirm: (title: string, message: string, onYes: () => void) => void;
@@ -415,11 +419,7 @@ export default function ReportsPanel({
   };
   const deleteImage = (r: AdminReport) => askConfirm('حذف الصورة', IMAGE_DELETE_CONFIRM, () => act(r.id, { op: 'image-delete', reportId: r.id }, (d) => (
     d.fileLeft ? 'اختفت الصورة من المحادثة، ويُحذف ملفها في تنظيف الليلة.' : 'حُذفت الصورة، وبقيت نسخة الدليل.')));
-  const deleteReport = (r: AdminReport) => askConfirm(
-    'حذف البلاغ نهائياً',
-    reportDeleteConfirm(r.message ? `، ومعه نسخة ${r.message.image ? 'الصورة' : 'الرسالة'} المحفوظة` : '', isUrgent(r)) + (r.message ? ` لا يحذف ذلك ${r.message.image ? 'الصورة' : 'الرسالة'} من محادثة اللاعبين.` : ''),
-    () => act(r.id, { op: 'report-delete', reportId: r.id }, (d) => (d.fileLeft ? 'حُذف البلاغ، ولم يعد أحد يستطيع فتح صورته. يُحذف ملفها في تنظيف الليلة.' : 'حُذف البلاغ نهائياً.'))
-  );
+  const hideReport = (r: AdminReport, hidden: boolean) => void act(r.id, { op: 'report-hide', reportId: r.id, hidden }, () => (hidden ? 'أُخفي البلاغ عن المشرفين ومساعدي المؤسس.' : 'عاد البلاغ ظاهراً للمشرفين.'));
   const changeAge = (player: AdminReportPlayer, withdrawn: boolean) => askConfirm(...AGE_CONFIRM(at(player.username) || player.name, withdrawn), () => act(`age-${player.id}`, { op: 'age-withdraw', playerId: player.id, withdrawn }));
   /** Of an account without a report: a parent who wrote to the support, for example. */
   const changeAgeByName = (withdrawn: boolean) => {
@@ -690,7 +690,7 @@ export default function ReportsPanel({
               onAge={changeAge}
               onReply={(x, reply) => void close(x, reply)}
               onBlock={block}
-              onDelete={isFounder ? deleteReport : undefined}
+              onHide={isFounder ? hideReport : undefined}
             />
           ))}
         </div>

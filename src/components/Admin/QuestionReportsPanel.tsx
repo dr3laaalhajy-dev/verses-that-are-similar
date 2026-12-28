@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, FileWarning, Loader2, PenLine, RefreshCw, X } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
-import { ReportDeleteButton, reportDeleteConfirm } from './ReportsPanel';
+import { ReportHide } from './ReportsPanel';
 import ReportReplyBox, { type ReplyPayload } from './ReportReplyBox';
 import { QUESTION_REPORT_REASON_LABELS, isQuranQuestion, quranDisplay, staticPlace } from '../../lib/questionReports';
 
@@ -31,6 +31,8 @@ export interface AdminQuestionReport {
   adminReply?: string | null;
   adminRepliedAt?: string | null;
   reporter: { id: number; name: string; username: string } | null;
+  /** Sent to the founder only: nobody else sees this report. */
+  hidden?: boolean;
 }
 
 type StatusFilter = 'new' | 'reviewed' | 'dismissed' | 'ALL';
@@ -65,7 +67,7 @@ function formatTime(iso: string): string {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export function QuestionReportCard({ report, busy, canHandle = true, onStatus, onReply, onOpenQuestion, onDelete }: {
+export function QuestionReportCard({ report, busy, canHandle = true, onStatus, onReply, onOpenQuestion, onHide }: {
   report: AdminQuestionReport;
   busy: boolean;
   /** false: the founder lets this admin only read them. */
@@ -74,7 +76,7 @@ export function QuestionReportCard({ report, busy, canHandle = true, onStatus, o
   onReply?: (r: AdminQuestionReport, reply: ReplyPayload) => void;
   onOpenQuestion: (r: AdminQuestionReport) => void;
   /** The founder only. */
-  onDelete?: (r: AdminQuestionReport) => void;
+  onHide?: (r: AdminQuestionReport, hidden: boolean) => void;
 }) {
   const isQuran = isQuranQuestion(report.source, report.questionId) && Boolean(report.questionText);
   const text = isQuran ? quranDisplay(report.questionText) : report.questionText || `سؤال رقم ${report.questionId}`;
@@ -158,17 +160,16 @@ export function QuestionReportCard({ report, busy, canHandle = true, onStatus, o
           {busy && <Loader2 className="w-4 h-4 animate-spin text-[#78716c]" />}
         </div>
       )}
-      {onDelete && <ReportDeleteButton busy={busy} onDelete={() => onDelete(report)} />}
+      {onHide && <ReportHide hidden={report.hidden} busy={busy} onHide={(hidden) => onHide(report, hidden)} />}
     </div>
   );
 }
 
-export default function QuestionReportsPanel({ token, canHandle = true, isFounder = false, askConfirm, onOpenQuestion, onNewCount }: {
+export default function QuestionReportsPanel({ token, canHandle = true, isFounder = false, onOpenQuestion, onNewCount }: {
   token: string;
   canHandle?: boolean;
-  /** Deletes reports. */
+  /** Hides reports from the other admins. */
   isFounder?: boolean;
-  askConfirm?: (title: string, message: string, onYes: () => void) => void;
   onOpenQuestion: (r: AdminQuestionReport) => void;
   onNewCount?: (n: number) => void;
 }) {
@@ -249,24 +250,24 @@ export default function QuestionReportsPanel({ token, canHandle = true, isFounde
       setBusyId(null);
     }
   };
-  const remove = (r: AdminQuestionReport) => askConfirm?.('حذف البلاغ نهائياً', reportDeleteConfirm('') + ' يبقى السؤال نفسه كما هو.', async () => {
+  const hide = async (r: AdminQuestionReport, hidden: boolean) => {
     setBusyId(r.id);
     setError(null);
     try {
       const res = await fetch('/api/admin?action=question-reports', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ op: 'report-delete', reportId: r.id }),
+        body: JSON.stringify({ op: 'report-hide', reportId: r.id, hidden }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.message || '');
-      await load();
+      setReports((prev) => prev.map((x) => (x.id === r.id ? { ...x, hidden: data.hidden === true } : x)));
     } catch (e: any) {
-      setError(e?.message || 'تعذر حذف البلاغ');
+      setError(e?.message || 'تعذر تحديث البلاغ');
     } finally {
       setBusyId(null);
     }
-  });
+  };
   const setStatus = (r: AdminQuestionReport, status: 'reviewed' | 'dismissed') => update(r, { status });
 
   return (
@@ -330,7 +331,7 @@ export default function QuestionReportsPanel({ token, canHandle = true, isFounde
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {reports.map((r) => (
-            <QuestionReportCard key={r.id} report={r} busy={busyId === r.id} canHandle={canHandle} onStatus={setStatus} onReply={update} onOpenQuestion={onOpenQuestion} onDelete={isFounder && askConfirm ? remove : undefined} />
+            <QuestionReportCard key={r.id} report={r} busy={busyId === r.id} canHandle={canHandle} onStatus={setStatus} onReply={update} onOpenQuestion={onOpenQuestion} onHide={isFounder ? (x, hidden) => void hide(x, hidden) : undefined} />
           ))}
         </div>
       )}
