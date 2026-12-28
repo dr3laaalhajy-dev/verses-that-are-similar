@@ -140,11 +140,37 @@ describe('legal-text: what the app does beside the chat, and who is online', () 
     for (const [, src] of both('privacy')) assert.ok(src.includes(`بعد ${days} أيام من عدم الاستعمال`) && src.includes(`بعد ${known} يوماً من آخر دخول`));
     assert.ok(page.includes(`after ${days} days without use`) && page.includes(`expires ${known} days after the last sign-in`));
   });
-  test('every other site the app opens content from is named (the videos are closed to players: name YouTube before opening them)', () => {
+  test('every other site the app opens content from is named', () => {
     const app = ['src/services/AyahSelectionService.ts', 'src/services/IslamicOccasionsService.ts', 'src/components/DailyAyah.tsx', 'src/components/Encyclopedia.tsx', 'src/index.css'].map(read).join('');
     for (const [host, name] of [['everyayah.com', 'everyayah.com'], ['api.alquran.cloud', 'alquran.cloud'], ['quranpedia.net', 'quranpedia.net'], ['api.aladhan.com', 'aladhan.com'], ['fonts.googleapis.com', 'Google Fonts'], ['transparenttextures.com', 'transparenttextures.com']]) {
       assert.ok(app.includes(host), host); for (const src of [SOURCES.privacy.window, SOURCES.privacy.page, page.slice(page.indexOf('<div id="tab-en-policy"'))]) assert.ok(src.includes(name), name);
     }
+  });
+  test('YouTube is named only while the founder shows the Islamic videos', async () => {
+    const { PrivacyPolicy } = await import('../src/components/PrivacyPolicy');
+    // The sections are closed at first and draw nothing, so the elements are read before they are drawn
+    const render = (videosShown?: boolean) => JSON.stringify(PrivacyPolicy({ videosShown }), (key, value) => (key.startsWith('_') ? undefined : value));
+    assert.ok(render(true).includes('YouTube') && render().includes('YouTube'));
+    assert.ok(!render(false).includes('YouTube'));
+    assert.ok(read('src/components/common/GlobalOverlays.tsx').includes('videosShown={!app.systemSettings.hideIslamicVideos}'));
+
+    // The page: every line that names it is marked, and its own script hides the marked lines
+    const named = page.split('\n').filter((line) => line.includes('YouTube') && !line.trim().startsWith('//'));
+    assert.equal(named.length, 2);
+    for (const line of named) assert.ok(line.includes('<p data-videos>'), line);
+    const script = page.slice(page.indexOf("if (window.fetch) fetch('/api/settings')"), page.lastIndexOf('</script>'));
+    const run = async (answer: () => Promise<unknown>) => {
+      const lines = [{ hidden: false }, { hidden: false }];
+      const fetch = () => answer();
+      new Function('window', 'fetch', 'document', script)({ fetch }, fetch, { querySelectorAll: () => lines });
+      await new Promise((done) => setTimeout(done, 5));
+      return lines.map((line) => line.hidden);
+    };
+    const says = (body: unknown, ok = true) => async () => ({ ok, json: async () => body });
+    assert.deepEqual(await run(says({ hideIslamicVideos: true })), [true, true]);
+    assert.deepEqual(await run(says({ hideIslamicVideos: false })), [false, false]);
+    assert.deepEqual(await run(says({}, false)), [false, false]);
+    assert.deepEqual(await run(async () => { throw new Error('offline'); }), [false, false]);
   });
   test('the deletion page says the same about what goes and what stays', () => {
     const del = read('public/delete-account.html');

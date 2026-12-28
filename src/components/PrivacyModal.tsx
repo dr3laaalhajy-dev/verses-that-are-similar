@@ -10,6 +10,8 @@ interface PrivacyModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialTab?: 'privacy' | 'terms';
+  /** The founder shows the Islamic videos to the players. */
+  videosShown?: boolean;
 }
 
 type PolicyTab = 'privacy' | 'terms';
@@ -27,6 +29,7 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
   isOpen,
   onClose,
   initialTab = 'privacy',
+  videosShown,
 }) => {
   useBackLayer(isOpen, onClose);
   const [activeTab, setActiveTab] = useState<PolicyTab>(initialTab);
@@ -186,7 +189,7 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
               <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#d1fae5] text-[#064e3b]">مجاني</span>
               <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#d1fae5] text-[#064e3b]">بلا إعلانات</span>
             </div>
-            {activeTab === 'privacy' ? <PrivacyPolicy key="privacy" /> : <TermsOfUse key="terms" />}
+            {activeTab === 'privacy' ? <PrivacyPolicy key="privacy" videosShown={videosShown} /> : <TermsOfUse key="terms" />}
           </div>
 
           {/* Fixed footer */}

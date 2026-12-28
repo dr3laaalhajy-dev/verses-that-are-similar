@@ -620,6 +620,7 @@ export const GlobalOverlays: React.FC = () => {
         isOpen={app.showPrivacyModal}
         onClose={() => app.setShowPrivacyModal(false)}
         initialTab={app.privacyModalInitialTab}
+        videosShown={!app.systemSettings.hideIslamicVideos}
       />
 
       <IslamicRoomConfigModal

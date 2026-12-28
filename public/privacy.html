@@ -443,6 +443,7 @@
           <li><strong>Backblaze B2:</strong> لحفظ صور الشات، ويشفّرها خادمنا قبل وصولها إليه.</li>
         </ul>
         <p>عند تشغيل بعض المحتوى يتصل جهازك مباشرة بمواقع أخرى: everyayah.com للتلاوة، وalquran.cloud وquranpedia.net للآيات والتفسير، وaladhan.com للتاريخ الهجري، وGoogle Fonts للخطوط، وtransparenttextures.com للزخارف. يصل إلى هذه المواقع عنوان الإنترنت ونوع متصفحك مثل أي موقع تفتحه، ولا نرسل إليها اسمك ولا بيانات حسابك. ولكل منها سياسته الخاصة.</p>
+        <p data-videos>وعند تشغيل فيديو من قسم الفيديوهات الإسلامية يتصل جهازك كذلك بموقع YouTube، ويصل إليه ما يصل إلى المواقع السابقة.</p>
         <p>
           اسمك ونقاطك وكؤوسك تظهر للاعبين الآخرين في لوحة المتصدرين والغرف.
         </p>
@@ -763,6 +764,7 @@
           <li><strong>Backblaze B2:</strong> Storing the images of the chat, which our server encrypts before they reach it.</li>
         </ul>
         <p>To play some content your device connects directly to other sites: everyayah.com for recitation, alquran.cloud and quranpedia.net for verses and their explanation, aladhan.com for the Hijri date, Google Fonts for fonts, and transparenttextures.com for patterns. These sites receive your IP address and the type of your browser, like any site you open. We do not send them your name or account data. Each has its own policy.</p>
+        <p data-videos>When you play a video from the Islamic videos section, your device also connects to YouTube, which receives the same as the sites above.</p>
         <p>
           Your name, points, and cups are visible to other players on the leaderboard and in rooms.
         </p>
@@ -874,6 +876,13 @@
     window.addEventListener('hashchange', function () {
       switchTab(tabFromLocation(), { updateHash: false, scroll: false });
     });
+
+    // The founder's switch for the Islamic videos: while they are hidden the lines about YouTube are not shown.
+    // When the settings cannot be read the lines stay.
+    if (window.fetch) fetch('/api/settings').then(function (res) { return res.ok ? res.json() : null; }).then(function (settings) {
+      var hidden = !!settings && settings.hideIslamicVideos === true;
+      document.querySelectorAll('[data-videos]').forEach(function (line) { line.hidden = hidden; });
+    }).catch(function () {});
   </script>
 </body>
 </html>

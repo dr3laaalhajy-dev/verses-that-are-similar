@@ -3,7 +3,8 @@ import { PolicySection } from './policy/PolicySection';
 
 const S = 'text-[#1c1917] font-bold';
 
-export const PrivacyPolicy: React.FC = () => {
+/** videosShown: the switch of the founder for the Islamic videos. While they are hidden YouTube is not named. public/privacy.html does the same. */
+export const PrivacyPolicy: React.FC<{ videosShown?: boolean }> = ({ videosShown = true }) => {
   return (
     <div className="space-y-3 text-right" dir="rtl">
       <p className="text-xs font-semibold text-[#78716c] px-1">آخر تحديث: 28 ديسمبر 2026</p>
@@ -176,6 +177,7 @@ export const PrivacyPolicy: React.FC = () => {
           <li><strong className={S}>Backblaze B2</strong>: لحفظ صور الشات، ويشفّرها خادمنا قبل وصولها إليه.</li>
         </ul>
         <p>عند تشغيل بعض المحتوى يتصل جهازك مباشرة بمواقع أخرى: everyayah.com للتلاوة، وalquran.cloud وquranpedia.net للآيات والتفسير، وaladhan.com للتاريخ الهجري، وGoogle Fonts للخطوط، وtransparenttextures.com للزخارف. يصل إلى هذه المواقع عنوان الإنترنت ونوع متصفحك مثل أي موقع تفتحه، ولا نرسل إليها اسمك ولا بيانات حسابك. ولكل منها سياسته الخاصة.</p>
+        {videosShown && <p>وعند تشغيل فيديو من قسم الفيديوهات الإسلامية يتصل جهازك كذلك بموقع YouTube، ويصل إليه ما يصل إلى المواقع السابقة.</p>}
         <p>اسمك ونقاطك وكؤوسك تظهر للاعبين الآخرين في لوحة المتصدرين والغرف.</p>
       </PolicySection>
 
