@@ -112,7 +112,7 @@ const seedFinished = (n = 3, hostId = 1) => {
     pp[String(i)] = { name: 'P' + i, score: i, finishTime: Date.now() };
   }
   db.rows('rooms').push({ id: 'old', code: 'OLD111', status: 'FINISHED', player1Id: hostId, playersProgress: pp, currentAnswers: {},
-    questionCount: 2, challengeIds: [{ id: 50001, type: 'SURAH', keyword: 'a' }, { id: 50002, type: 'SURAH', keyword: 'b' }], gameMode: 'SURAH', transitionMode: 'SYNC', timePerQuestion: 20, name: 'غرفة',
+    questionCount: 2, challengeIds: [{ id: 50001, type: 'SURAH', keyword: 'a' }, { id: 50002, type: 'SURAH', keyword: 'b' }], gameMode: 'SURAH', transitionMode: 'SYNC', timePerQuestion: 20, name: 'غرفة', password: '1234',
     createdAt: new Date().toISOString() });
 };
 const room = (id: string) => db.rows('rooms').find((r) => r.id === id)!;
@@ -152,6 +152,9 @@ describe('play again: who leads (rooms.player1Id)', () => {
     assert.equal(r.body.room.id, id, 'same play-again room');
     assert.equal(room(id).player1Id, 1, 'leadership back to the original leader');
     assert.ok(broadcasts.some((b) => b.topic === `room_sync_${id}` && b.event === 'host_changed' && b.payload.player1Id === 1));
+    const message = broadcasts.find((b) => b.event === 'host_changed')!.payload;
+    assert.equal(message.room.id, id, 'with the room itself');
+    assert.ok(!('password' in message.room));
 
     // permissions follow player1Id (start / update-settings use enforceRoomOwner; cancel / kick check player1Id)
     assert.equal(await isOwner(id, 2), false);

@@ -12,6 +12,7 @@ export interface RoomInvitePayload {
   senderTarget?: string;
   senderId?: number;
   isPrivate?: boolean;
+  /** Optional: passed on to join when it is there. */
   password?: string;
   isInvite?: boolean;
   invitedUserId?: string | number;
@@ -385,7 +386,7 @@ export class FriendsRealtimeService {
    */
   public async sendRoomInvite(
     targetIdentifier: string,
-    payload: RoomInvitePayload
+    payload: Omit<RoomInvitePayload, 'password'>
   ): Promise<boolean> {
     const clean = this.sanitizeIdentifier(targetIdentifier);
     if (!clean) return false;

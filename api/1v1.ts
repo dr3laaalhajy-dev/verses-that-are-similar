@@ -11,6 +11,7 @@ import { attachAvatarIds } from './_lib/playerAvatar.js'
 import { isValidAvatarId } from './_lib/avatars.js'
 import { scoreAnswer, answerFormatLogLine, roomAudioCap } from './_lib/answerJudge.js'
 import { keepAnswer } from './_lib/roomAnswers.js'
+import { roomForMessage } from './_lib/roomMessage.js'
 import { isBlockedBetween, MSG as BLOCK_MSG } from './_lib/playerSafety.js'
 import { notifyInApp } from './_lib/inAppNotification.js'
 import { roomInviteText } from './_lib/dailyReminders.js'
@@ -405,7 +406,7 @@ async function restoreRematchHost(newRoom: any, player: any, originalHostId: str
     supabaseAdmin.channel(`room_sync_${newRoom.id}`).send({
       type: 'broadcast',
       event: 'host_changed',
-      payload: { roomId: newRoom.id, player1Id: player.id, previousHostId, room: full }
+      payload: { roomId: newRoom.id, player1Id: player.id, previousHostId, room: roomForMessage(full) }
     }).catch(() => {})
   } catch (_) {}
   return true
@@ -1429,7 +1430,7 @@ async function advanceRoomToNextQuestionTx(_tx: any, room: any, currentAnswers: 
         isFinished,
         winnerId,
         questionStartTime: Date.now(),
-        room: updatedRoom || room
+        room: roomForMessage(updatedRoom || room)
       }
     }).catch(e => console.warn('[AdvanceQuestion] Broadcast error:', e))
   } catch (_) {}
@@ -1619,7 +1620,7 @@ async function advanceFromRevealTx(room: any) {
         isFinished: finishedNow,
         winnerId: winner,
         questionStartTime: Date.now(),
-        room: fullAfter || saved.room,
+        room: roomForMessage(fullAfter || saved.room),
       },
     }).catch(e => console.warn('[AdvanceFromReveal] Broadcast error:', e))
   } catch (_) {}
@@ -3114,7 +3115,8 @@ async function handleSendInviteAPI(req: VercelRequest, res: VercelResponse) {
         ].filter(Boolean) as string[]
 
         // Only the host's own session opens the room: senderId is a claim anyone can make. Without
-        // it (an app from before tokens) the invite still goes out, and works by its password.
+        // it (an app from before tokens) the invite still goes out: a friend of the host enters as a
+        // friend, anyone else types the password.
         if (await provenPlayerId(req) === String(room.player1Id)) {
           await updatePlayersProgress(room.id, (progress) => {
             // Inviting a kicked player again pardons them.
@@ -3131,7 +3133,7 @@ async function handleSendInviteAPI(req: VercelRequest, res: VercelResponse) {
         }
       }
     } catch (e) {
-      // Non-fatal: the invite still goes out and works by its password
+      // Non-fatal: the invite still goes out, and a friend of the host enters as a friend
       console.warn('[Invite] Could not record the invite:', e)
     }
   }
