@@ -116,7 +116,7 @@ export const Composer: React.FC<{
     <form
       onSubmit={(e) => { e.preventDefault(); send(); }}
       // With a microphone: its button is held, so on a phone it stays out of the edges, where the system takes the finger
-      className={`shrink-0 pr-3 pt-2 ${canSpeak ? 'pl-[calc(1.75rem+env(safe-area-inset-left))] pb-[calc(1.25rem+env(safe-area-inset-bottom))] [@media(pointer:fine)]:pl-3 [@media(pointer:fine)]:pb-2.5' : 'pl-3 pb-[max(0.625rem,env(safe-area-inset-bottom))]'} bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15`}
+      className={`shrink-0 pr-3 pt-2 ${canSpeak ? 'pl-[calc(1.25rem+env(safe-area-inset-left))] pb-[calc(1.25rem+env(safe-area-inset-bottom))] [@media(pointer:fine)]:pl-3 [@media(pointer:fine)]:pb-2.5' : 'pl-3 pb-[max(0.625rem,env(safe-area-inset-bottom))]'} bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15`}
     >
       {TouchLog && canSpeak && <Suspense fallback={null}><TouchLog /></Suspense>}
       {length > COUNT_FROM && (

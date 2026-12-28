@@ -295,8 +295,8 @@ describe('on the screen', () => {
   test('locked: told beside the square. The button is 56 pixels to touch, and out of the edges of a phone', () => {
     const strip = html(VoiceStrip, { recorder: { look: () => ({ ms: 4000, levels: [0.1], silent: false }) }, phase: 'recording', locked: true, ready: null, onDelete() {} }); assert.ok(strip.includes(VOICE_TEXT.locked) && strip.includes('0:04'));
     able(() => {
-      const out = box({ onVoice() {} }); for (const part of ['w-11 h-11', 'before:-top-3 before:-right-3', 'pl-[calc(1.75rem+env(safe-area-inset-left))]', 'pb-[calc(1.25rem+env(safe-area-inset-bottom))]']) assert.ok(out.includes(part), part);
-      assert.ok(!box().includes('1.75rem'), 'nothing moves while the voice messages are hidden'); assert.ok(!out.includes('data-touch-log'));
+      const out = box({ onVoice() {} }); for (const part of ['w-11 h-11', 'before:-top-3 before:-right-3', 'pl-[calc(1.25rem+env(safe-area-inset-left))]', 'pb-[calc(1.25rem+env(safe-area-inset-bottom))]']) assert.ok(out.includes(part), part);
+      assert.ok(!box().includes('pl-[calc(1.25rem'), 'nothing moves while the voice messages are hidden'); assert.ok(!out.includes('data-touch-log'));
     });
   });
   test('the log of touches is of the trial alone', () => {
