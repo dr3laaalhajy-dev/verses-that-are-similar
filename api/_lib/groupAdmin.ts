@@ -27,7 +27,8 @@ import { callGroup, channelOf, signalGroup } from './groupCommon.js';
 import { openGroup } from './groupMessages.js';
 import { ageLock, handleAgeWithdraw, type AgeLock } from './chatAgeAdmin.js';
 import { ageStates } from './chatAge.js';
-import { handleAutoStopLift } from './chatAutoStop.js';
+import { handleAutoStopLift, noteBeforeConfirming } from './chatAutoStop.js';
+import { deleteIfReleased, getPendingDeletionPlayerIds, reportDeadlines, type ReportDeadline } from './scheduledDeletion.js';
 import { handleImageDelete, handleImagesStop, handleReportImage, imagesGone } from './chatImageAdmin.js';
 import { NONE_HIDDEN, isHidden, type HiddenReports } from './hiddenReports.js';
 import { imageStops, type ImageStop } from './chatImageEvidence.js';
@@ -100,8 +101,13 @@ async function playersById(ids: unknown[]): Promise<Map<number, any>> {
 const stateOf = (group: any): 'active' | 'suspended' | 'deleted' | 'erased' =>
   (!group ? 'erased' : group.deleted_at ? 'deleted' : group.suspended_at ? 'suspended' : 'active');
 
-const shown = (r: any, players: Map<number, any>, group: any, hidden: HiddenReports) => ({
+/** The reports are read without this too. */
+const deadlinesOf = (rows: any[]): Promise<Map<string, ReportDeadline>> => reportDeadlines(supabaseAdmin, rows.filter((r) => r.status === 'new').map((r) => r.reported_id))
+  .catch(() => { console.error('[groups] the accounts that are leaving were not read'); return new Map(); });
+
+const shown = (r: any, players: Map<number, any>, group: any, hidden: HiddenReports, deadlines: Map<string, ReportDeadline>) => ({
   ...(isHidden(hidden, r.id) ? { hidden: true } : {}),
+  ...(deadlines.has(String(r.id)) ? { deletion: deadlines.get(String(r.id)) } : {}),
   id: String(r.id), reportNumber: Number(r.report_number), kind: r.kind, reason: r.reason, note: r.note ?? null, status: r.status,
   createdAt: r.created_at, reviewedAt: r.reviewed_at ?? null, adminReply: r.admin_reply ?? null, adminRepliedAt: r.replied_at ?? null,
   reporter: players.get(Number(r.reporter_id)) ?? null, reported: players.get(Number(r.reported_id)) ?? null, leader: players.get(Number(r.leader_id)) ?? null,
@@ -117,18 +123,22 @@ async function list(res: VercelResponse, hidden: HiddenReports, without: HiddenR
   ]);
   const [open, closed] = [seen(allOpen, OPEN_MAX), seen(allClosed, CLOSED_MAX)];
   if (open.length >= OPEN_MAX) {
-    // "A child in danger" is never too old for the list while it is open
-    const urgent = await must<any[]>(reports().eq('status', 'new').eq('reason', 'child_danger').limit(OPEN_MAX));
-    open.push(...seen(urgent, OPEN_MAX).filter((r) => !open.some((x) => x.id === r.id)));
+    // "A child in danger", or the report of an account that is leaving, is never too old for the list while it is open
+    const leaving = [...await getPendingDeletionPlayerIds(supabaseAdmin)];
+    const more = await Promise.all([must<any[]>(reports().eq('status', 'new').eq('reason', 'child_danger').limit(OPEN_MAX)),
+      leaving.length ? must<any[]>(reports().eq('status', 'new').in('reported_id', leaving).limit(OPEN_MAX)) : []]);
+    const urgent = [...new Map(more.flatMap((m) => m || []).map((r) => [r.id, r])).values()];
+    open.push(...seen(urgent, urgent.length).filter((r) => !open.some((x) => x.id === r.id)));
   }
   const rows = [...open, ...closed];
   const ids = [...new Set(rows.map((r) => Number(r.group_id)))];
-  const [players, groups] = await Promise.all([
+  const [players, groups, deadlines] = await Promise.all([
     playersById(rows.flatMap((r) => [r.reporter_id, r.reported_id, r.leader_id])),
     ids.length ? must<any[]>(supabaseAdmin.from('groups').select('id, suspended_at, deleted_at').in('id', ids)) : [],
+    deadlinesOf(rows),
   ]);
   const byId = new Map((groups || []).map((g) => [Number(g.id), g]));
-  return res.status(200).json({ openCount: open.length, reports: rows.map((r) => shown(r, players, byId.get(Number(r.group_id)), hidden)) });
+  return res.status(200).json({ openCount: open.length, reports: rows.map((r) => shown(r, players, byId.get(Number(r.group_id)), hidden, deadlines)) });
 }
 
 const reportById = (id: unknown): Promise<any | null> =>
@@ -184,7 +194,7 @@ async function openReport(admin: CurrentAdmin, id: unknown, res: VercelResponse,
     targetType: 'group_report', targetId: String(report.id), targetName: report.group_name,
   });
   const RANK: Record<string, number> = { leader: 0, admin: 1, member: 2 };
-  const out = shown(report, players, group, hidden);
+  const out = shown(report, players, group, hidden, await deadlinesOf([report]));
   const [stop, young, gone] = await Promise.all([
     out.reported && imageId ? stopOf(out.reported.id) : undefined, out.reported ? ageLockOf(out.reported.id) : undefined, imageId ? isImageGone(imageId) : false,
   ]);
@@ -210,6 +220,7 @@ async function close(admin: CurrentAdmin, body: any, res: VercelResponse) {
   if (reply.ok === false) return refuse(res, 400, reply.message);
   const report = await reportById(body?.reportId);
   if (!report) return refuse(res, 404, GROUP_ADMIN_MSG.noReport);
+  if (report.status === 'new') await noteBeforeConfirming(report, reply.status);
   const now = new Date().toISOString();
   const done = await must<any>(supabaseAdmin.from('group_reports')
     .update({ status: reply.status, reviewed_at: now, reviewed_by: Number(admin.id), ...replyPatch(reply, admin.id, now) })
@@ -220,7 +231,9 @@ async function close(admin: CurrentAdmin, body: any, res: VercelResponse) {
     targetType: 'group_report', targetId: String(report.id), targetName: report.group_name, details: { adminReply: reply.text },
   });
   if (report.reporter_id) await notifyReporterOfReply({ reporterId: report.reporter_id, replyText: reply.text, db: supabaseAdmin });
-  return res.status(200).json({ id: String(report.id), status: reply.status, reviewedAt: now, adminReply: reply.text, adminRepliedAt: now });
+  if (report.reported_id) await deleteIfReleased(supabaseAdmin, Number(report.reported_id));
+  const stop = report.reported_id ? await stopOf(Number(report.reported_id)) : undefined;
+  return res.status(200).json({ id: String(report.id), status: reply.status, reviewedAt: now, adminReply: reply.text, adminRepliedAt: now, ...(stop ? { imagesStopped: stop } : {}) });
 }
 
 const nameOf = async (groupId: number): Promise<string> => (await must<any>(supabaseAdmin.from('groups').select('name').eq('id', groupId).maybeSingle()))?.name ?? '';

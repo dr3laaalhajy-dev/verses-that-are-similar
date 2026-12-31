@@ -18,6 +18,7 @@ import { openChat, sealChat } from './chatCrypto.js';
 import { signalChange } from './chatLive.js';
 import { signalGroup } from './groupCommon.js';
 import { openGroup, sealGroup } from './groupMessages.js';
+import { liftAutoStop } from './chatAutoStop.js';
 import { imageStops, keepEvidence, mediaOf, type Media } from './chatImageEvidence.js';
 import { openImagePart, partRange } from './chatImageCrypto.js';
 import { openVoice } from './chatVoiceCrypto.js';
@@ -240,8 +241,9 @@ export async function handleImagesStop(req: VercelRequest, res: VercelResponse, 
         targetType: 'player', targetId: id, targetName: name,
       });
     }
-    // Allowed again by an admin, it may still wait for the review of its reports
-    const left = stopped ? 'admin' : (await imageStops([id])).get(id);
+    // Allowed again by an admin, it may still wait for the review of its reports. After a confirmed one, this is the decision it waited for
+    let left = stopped ? 'admin' as const : (await imageStops([id])).get(id);
+    if (left === 'kept' && (await liftAutoStop(id, Number(admin.id)))) left = undefined;
     return res.status(200).json({ success: true, stopped, ...(left ? { imagesStopped: left } : {}) });
   } catch (e: any) {
     if (isNotThereYet(e?.message)) return refuse(res, 503, IMAGE_ADMIN_MSG.needsSql);

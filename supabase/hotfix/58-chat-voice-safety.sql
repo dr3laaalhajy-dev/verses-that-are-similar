@@ -9,7 +9,9 @@
 --   chat_auto_stop         تُسأل بعد كل بلاغ "خطر على طفل": هل بدأ إيقاف جديد؟ تجيب بنعم مرة واحدة، ولو وصل بلاغان في اللحظة نفسها
 --   chat_auto_stop_lift    يرفع مشرف الإيقاف دون إغلاق البلاغات. البلاغات السابقة لا توقفه من جديد، والجديدة توقفه
 --
--- الإيقاف نفسه ما زال يُحسب من البلاغات المفتوحة، فينتهي وحده عند مراجعتها. الجدول لا يوقف أحداً وحده.
+-- الإيقاف يُحسب من البلاغات نفسها:
+--   أُغلقت على أنها غير صحيحة ولم يبق بلاغان مفتوحان من لاعبين مختلفين: يُرفع وحده
+--   أُغلق بلاغ منها على أنه مخالفة صحيحة: يبقى حتى يرفعه مشرف أو يوقف اللاعب إيقافاً دائماً. العمود reports يحفظ بلاغات الإيقاف لهذا
 -- إيقاف الإدارة في chat_image_stops لا يتغير. ونسخ الدليل لا تحتاج شيئاً هنا: 57 تنسخ النوع.
 -- قبل هذا الملف: يعمل الإرسال والبلاغ بالأسباب السابقة والإيقاف التلقائي كما كان، ويُرفض السبب الجديد والرفع بضغطة، ولا يصل إشعار.
 --
@@ -60,7 +62,7 @@ ALTER TABLE public.group_reports ADD CONSTRAINT group_reports_reason_check
 CREATE TABLE IF NOT EXISTS public.chat_auto_stops (
   player_id  integer     NOT NULL REFERENCES public.players(id) ON DELETE CASCADE,
   stopped_at timestamptz,
-  -- البلاغات التي أُخبر بها المشرفون: ما دامت كافية وحدها فهو الإيقاف نفسه، ولا إشعار ثانياً
+  -- بلاغات الإيقاف الذي أُخبر به المشرفون ولم يُرفع: ما دامت كافية وحدها، أو تأكد واحد منها، فهو الإيقاف نفسه ولا إشعار ثانياً
   reports    uuid[]      NOT NULL DEFAULT '{}',
   lifted_at  timestamptz,
   lifted_by  integer     REFERENCES public.admins(id) ON DELETE SET NULL,
@@ -70,7 +72,7 @@ ALTER TABLE public.chat_auto_stops ENABLE ROW LEVEL SECURITY;  -- بلا سيا�
 REVOKE ALL ON public.chat_auto_stops FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.chat_auto_stops TO service_role;
 
--- true: بدأ الآن إيقاف لم يُخبَر به أحد. p_needed: كم لاعباً مختلفاً يلزم، والعدد نفسه في الكود (CHILD_REPORTS_TO_STOP)
+-- تكتب بلاغات الإيقاف القائم، وتنساها إن انتهى. true: بدأ الآن إيقاف لم يُخبَر به أحد. p_needed: كم لاعباً مختلفاً يلزم، والعدد نفسه في الكود (CHILD_REPORTS_TO_STOP)
 CREATE OR REPLACE FUNCTION public.chat_auto_stop(p_player integer, p_needed integer)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -82,6 +84,7 @@ declare
   v_ids   uuid[];
   v_count integer;
   v_told  integer;
+  v_kept  boolean;
 begin
   if p_player is null or p_needed is null or p_needed < 1 or not exists (select 1 from public.players p where p.id = p_player) then return false; end if;
   -- بلاغان في اللحظة نفسها: واحد بعد الآخر
@@ -95,14 +98,26 @@ begin
       select b.id, b.reporter_id, b.created_at from public.group_reports b where b.reported_id = p_player and b.reason = 'child_danger' and b.status = 'new'
     ) r
    where r.reporter_id is not null and (s.lifted_at is null or r.created_at > s.lifted_at);
-  if v_count < p_needed or v_told >= p_needed then return false; end if;
+  v_kept := exists (select 1 from public.player_reports a where a.id = any (s.reports) and a.status = 'reviewed')
+         or exists (select 1 from public.group_reports  b where b.id = any (s.reports) and b.status = 'reviewed');
+  if v_kept or (v_count >= p_needed and v_told >= p_needed) then
+    -- الإيقاف نفسه: بلاغ جديد ينضم إليه، فإن تأكد وحده بقي الإيقاف
+    update public.chat_auto_stops x set reports = array(select distinct u.id from unnest(x.reports || v_ids) as u(id))
+     where x.player_id = p_player and not x.reports @> v_ids;
+    return false;
+  end if;
+  if v_count < p_needed then
+    -- انتهى: تأكيد بلاغ منه بعد ذلك لا يعيده
+    update public.chat_auto_stops x set reports = '{}' where x.player_id = p_player and x.reports <> '{}';
+    return false;
+  end if;
   insert into public.chat_auto_stops as t (player_id, stopped_at, reports) values (p_player, clock_timestamp(), v_ids)
   on conflict (player_id) do update set stopped_at = excluded.stopped_at, reports = excluded.reports;
   return true;
 end
 $function$;
 
--- true: كان موقوفاً تلقائياً ورُفع. false: لا إيقاف تلقائي الآن. البلاغات تبقى مفتوحة كما هي
+-- true: كان موقوفاً تلقائياً ورُفع. false: لا إيقاف تلقائي الآن. البلاغات تبقى كما هي
 CREATE OR REPLACE FUNCTION public.chat_auto_stop_lift(p_player integer, p_admin integer, p_needed integer)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -111,11 +126,12 @@ CREATE OR REPLACE FUNCTION public.chat_auto_stop_lift(p_player integer, p_admin 
 AS $function$
 declare
   v_since timestamptz;
+  v_ids   uuid[];
   v_count integer;
 begin
   if p_player is null or p_admin is null or p_needed is null or p_needed < 1 then return false; end if;
   perform pg_advisory_xact_lock(58, p_player);
-  select x.lifted_at into v_since from public.chat_auto_stops x where x.player_id = p_player;
+  select x.lifted_at, x.reports into v_since, v_ids from public.chat_auto_stops x where x.player_id = p_player;
   select count(distinct r.reporter_id) into v_count
     from (
       select a.reporter_id, a.created_at from public.player_reports a where a.reported_id = p_player and a.reason = 'child_danger' and a.status = 'new'
@@ -123,7 +139,9 @@ begin
       select b.reporter_id, b.created_at from public.group_reports b where b.reported_id = p_player and b.reason = 'child_danger' and b.status = 'new'
     ) r
    where r.reporter_id is not null and (v_since is null or r.created_at > v_since);
-  if v_count < p_needed then return false; end if;
+  if v_count < p_needed
+     and not exists (select 1 from public.player_reports a where a.id = any (v_ids) and a.status = 'reviewed')
+     and not exists (select 1 from public.group_reports  b where b.id = any (v_ids) and b.status = 'reviewed') then return false; end if;
   insert into public.chat_auto_stops as t (player_id, lifted_at, lifted_by) values (p_player, clock_timestamp(), p_admin)
   on conflict (player_id) do update set lifted_at = excluded.lifted_at, lifted_by = excluded.lifted_by, reports = '{}';
   return true;

@@ -427,6 +427,15 @@ describe('the report', () => {
     await report(2, a, 'child_danger'); refused(await send(3), 403, 'IMAGES_STOPPED');
     const r = await boss(10, 'POST', { op: 'images-stop', playerId: 3, stopped: false }); assert.equal(r.body.imagesStopped, 'auto', 'an admin is told that it still waits');
   });
+  test('a true violation closed from here is written down first and keeps the stop; the account that waited for the report goes when it is closed', async () => {
+    const seq = await sent(3); await report(4, seq, 'child_danger'); const [r] = await db.all('group_reports'); const close = (status: string) => boss(30, 'POST', { op: 'close', reportId: r.id, status, replyText: 'شكراً لك' });
+    await db.set('players', { id: 3 }, { deletedAt: ago(8 * 24 * HOUR), scheduledDeleteAt: ago(5 * 24 * HOUR) });
+    const listed = async () => (await boss(30, 'GET', { view: 'list' })).body.reports.find((x: any) => x.id === r.id); assert.deepEqual((await listed()).deletion, { daysLeft: 25, closed: true }); assert.deepEqual((await boss(30, 'GET', { view: 'report', reportId: r.id })).body.report.deletion, { daysLeft: 25, closed: true });
+    await db.set('players', { id: 3 }, { deletedAt: null, scheduledDeleteAt: null }); await db.put('chat_auto_stops', { player_id: 3, reports: [r.id], lifted_at: null });
+    asked = []; const done = await close('reviewed'); assert.deepEqual([done.status, done.body.imagesStopped], [200, 'kept']); assert.ok(asked.includes('chat_auto_stop')); refused(await send(3), 403, 'IMAGES_STOPPED');
+    await db.set('group_reports', { id: r.id }, { status: 'new' }); await db.set('players', { id: 3 }, { deletedAt: ago(8 * 24 * HOUR), scheduledDeleteAt: ago(5 * 24 * HOUR) });
+    assert.equal((await close('dismissed')).status, 200); assert.ok(!(await db.all('players')).some((p) => p.id === 3));
+  });
 });
 
 describe('the app', () => {

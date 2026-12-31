@@ -7,8 +7,13 @@ export const ACCOUNT_PENDING_DELETION_MESSAGE =
 export const ACCOUNT_PERMANENTLY_DELETED_MESSAGE =
   'تم حذف هذا الحساب نهائياً بعد انقضاء مهلة الـ 3 أيام ولا يمكن استرداده إطلاقاً.';
 
-/** The days have passed, and an open report still keeps the account (heldByOpenReport). The reason is not told. */
-export const ACCOUNT_CLOSED_MESSAGE = 'انتهت مهلة استعادة هذا الحساب، ولم يعد يمكن الدخول إليه ولا استعادته.';
+/** An open report of a file delays the last step by this much at most, after the grace. Then the account goes, reviewed or not. */
+export const DELETION_DELAY_MAX_DAYS = 30;
+const DELETION_DELAY_MAX_MS = DELETION_DELAY_MAX_DAYS * 24 * 60 * 60 * 1000;
+/** Said to everybody who asks for the deletion, so it tells nobody of a report. The same words are in src/lib/deletionTimeLeft.ts. */
+export const DELETION_DELAY_NOTE = 'قد يتأخر الحذف النهائي حتى 30 يوماً لأسباب تتعلق بالسلامة.';
+/** The grace has passed, and the account still waits (deletionWaits). */
+export const ACCOUNT_CLOSED_MESSAGE = `انتهت مهلة استعادة هذا الحساب، ولم يعد يمكن الدخول إليه ولا استعادته. ${DELETION_DELAY_NOTE}`;
 
 const SETTINGS_DELETION_ROW_ID = 3;
 const NOT_THERE = new Set(['42P01', '42703', 'PGRST204', 'PGRST205']);
@@ -173,11 +178,8 @@ export async function clearPendingDeletion(db: any, playerId: number): Promise<v
   }
 }
 
-/**
- * An open report about an image or a voice message of this player: its copy goes with the account, so the account waits, closed, until
- * the report is reviewed. Throws when this cannot be read: whoever asks deletes nothing then.
- */
-export async function heldByOpenReport(db: any, playerId: number): Promise<boolean> {
+/** The open reports about an image or a voice message of this player: their copies go with the account. Throws when this cannot be read. */
+async function openFileReports(db: any, playerId: number): Promise<string[]> {
   const read = async (query: PromiseLike<{ data: any; error: any }>): Promise<any[]> => {
     const { data, error } = await query;
     // Before SQL 52 or 47 there is no such copy, or no such report
@@ -185,12 +187,55 @@ export async function heldByOpenReport(db: any, playerId: number): Promise<boole
     return error || !Array.isArray(data) ? [] : data;
   };
   const copies = await read(db.from('chat_images').select('report_kind, report_id').eq('kind', 'evidence').eq('sender_id', playerId));
-  if (copies.length === 0) return false;
+  if (copies.length === 0) return [];
   const open = await Promise.all([['chat', 'player_reports'], ['group', 'group_reports']].map(([kind, table]) => {
     const ids = copies.filter((c) => c.report_kind === kind).map((c) => c.report_id);
-    return ids.length ? read(db.from(table).select('id').eq('status', 'new').in('id', ids).limit(1)) : [];
+    return ids.length ? read(db.from(table).select('id').eq('status', 'new').in('id', ids)) : [];
   }));
-  return open.some((rows) => rows.length > 0);
+  return open.flat().map((r) => String(r.id));
+}
+
+/** Throws when this cannot be read: whoever asks deletes nothing then. */
+export const heldByOpenReport = async (db: any, playerId: number): Promise<boolean> => (await openFileReports(db, playerId)).length > 0;
+
+/** The grace is over: does the account still wait, closed, for the review of such a report? Never past the 30 days, whatever can be read. */
+export const deletionWaits = async (db: any, playerId: number, scheduledDeleteAt: string, nowMs: number = Date.now()): Promise<boolean> =>
+  nowMs < Date.parse(scheduledDeleteAt) + DELETION_DELAY_MAX_MS && heldByOpenReport(db, playerId);
+
+/** For the admins. daysLeft: until the account goes even if the report is still open. closed: the grace is over, so closing the report deletes it. */
+export interface ReportDeadline { daysLeft: number; closed: boolean }
+
+/** By the id of the report: the open reports that hold the deletion of one of these players. */
+export async function reportDeadlines(db: any, players: unknown[], nowMs: number = Date.now()): Promise<Map<string, ReportDeadline>> {
+  const found = new Map<string, ReportDeadline>();
+  const ids = [...new Set(players.map(Number).filter((id) => id > 0))];
+  if (ids.length === 0) return found;
+  const { data, error } = await db.from('players').select('id, deletedAt, scheduledDeleteAt').in('id', ids).not('scheduledDeleteAt', 'is', null);
+  if (error && !isMissingDeletionColumn(error)) throw new Error(String(error.code || 'db'));
+  const map = await readFallbackMap(db);
+  const at = new Map<number, string>(ids.filter((id) => map[String(id)]?.scheduledDeleteAt).map((id) => [id, map[String(id)].scheduledDeleteAt]));
+  for (const row of error ? [] : data || []) if (row.scheduledDeleteAt) at.set(Number(row.id), row.scheduledDeleteAt);
+  await Promise.all([...at].map(async ([id, scheduled]) => {
+    const left = Date.parse(scheduled) + DELETION_DELAY_MAX_MS - nowMs;
+    if (!(left > 0)) return;
+    for (const report of await openFileReports(db, id)) found.set(report, { daysLeft: Math.ceil(left / 86_400_000), closed: nowMs >= Date.parse(scheduled) });
+  }));
+  return found;
+}
+
+/** After a report of this player was closed: an account that waited only for it goes now. Never throws: the daily deletion tries again. */
+export async function deleteIfReleased(db: any, playerId: number): Promise<boolean> {
+  try {
+    const { data: player, error } = await db.from('players').select('*').eq('id', playerId).maybeSingle();
+    if (error) throw new Error(String(error.code || 'db'));
+    const pending = player ? await getPendingDeletion(db, player) : null;
+    if (!pending?.expired || (await deletionWaits(db, playerId, pending.scheduledDeleteAt))) return false;
+    await permanentlyDeletePlayer(db, player);
+    return true;
+  } catch (e: any) {
+    console.error('[scheduled-deletion] not deleted after the review:', e?.message ?? 'unknown');
+    return false;
+  }
 }
 
 /**
@@ -254,7 +299,7 @@ export async function getPendingDeletionPlayerIds(db: any): Promise<Set<number>>
 }
 
 /**
- * Finds and permanently deletes all player accounts whose 3-day grace period has elapsed. One with an open report waits for its review.
+ * Finds and permanently deletes all player accounts whose 3-day grace period has elapsed. One with an open report of a file waits for its review, 30 days at most.
  */
 export async function purgeExpiredPendingDeletions(
   db: any,
@@ -313,7 +358,7 @@ export async function purgeExpiredPendingDeletions(
   const purgedIds: number[] = [];
   for (const [id, player] of candidates.entries()) {
     try {
-      if (await heldByOpenReport(db, id)) continue;
+      if (await deletionWaits(db, id, player.scheduledDeleteAt ?? map[String(id)]?.scheduledDeleteAt)) continue;
       await permanentlyDeletePlayer(db, player);
       purgedIds.push(id);
     } catch (e: any) {

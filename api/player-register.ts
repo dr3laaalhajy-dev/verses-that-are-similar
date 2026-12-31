@@ -42,7 +42,8 @@ import {
   clearPendingDeletion,
   permanentlyDeletePlayer,
   purgeExpiredPendingDeletions,
-  heldByOpenReport,
+  deletionWaits,
+  DELETION_DELAY_NOTE,
   ACCOUNT_CLOSED_MESSAGE
 } from './_lib/scheduledDeletion.js';
 import {
@@ -343,7 +344,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       let accountRestored = false;
       if (pending) {
         if (pending.expired) {
-          if (await heldByOpenReport(supabaseAdmin, Number(player.id))) {
+          if (await deletionWaits(supabaseAdmin, Number(player.id), pending.scheduledDeleteAt)) {
             return res.status(401).json({ error: ACCOUNT_CLOSED_MESSAGE, permanentlyDeleted: true });
           }
           await permanentlyDeletePlayer(supabaseAdmin, player);
@@ -696,7 +697,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         graceDays: ACCOUNT_DELETION_GRACE_DAYS,
         deletedAt: scheduled.deletedAt,
         scheduledDeleteAt: scheduled.scheduledDeleteAt,
-        message: 'تم جدولة حذف حسابك نهائياً بعد 3 أيام. يمكنك التراجع عن هذا القرار بتسجيل الدخول قبل انتهاء المدة.'
+        message: `تم جدولة حذف حسابك نهائياً بعد 3 أيام. يمكنك التراجع عن هذا القرار بتسجيل الدخول قبل انتهاء المدة. ${DELETION_DELAY_NOTE}`
       });
     }
 

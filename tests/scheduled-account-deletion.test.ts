@@ -291,9 +291,15 @@ describe('3-day scheduled account deletion flow', () => {
     tables.players.push({ id: 5, name: 'خالد', username: 'khaled', uniquePlayerId: 'MT-5555', password: await bcrypt.hash('secret123', 4), deletedAt: new Date(Date.now() - 5 * 86400_000).toISOString(), scheduledDeleteAt: new Date(Date.now() - 86400_000).toISOString() });
     (tables as any).chat_images = [{ id: 'e', kind: 'evidence', sender_id: 5, report_kind: 'chat', report_id: 'r' }]; (tables as any).player_reports = [{ id: 'r', reported_id: 5, status: 'new' }];
     const login = () => call(registerHandler, 'POST', { body: { action: 'login', username: 'khaled', password: 'secret123', confirmRestore: true } });
-    const r = await login(); assert.deepEqual([r.statusCode, r.body.permanentlyDeleted, tables.players.length], [401, true, 1]); assert.ok(!/بلاغ|حُذف|تم حذف/.test(r.body.error)); assert.equal(r.body.token, undefined);
+    const r = await login(); assert.deepEqual([r.statusCode, r.body.permanentlyDeleted, tables.players.length], [401, true, 1]); assert.ok(!/بلاغ|حُذف|تم حذف/.test(r.body.error)); assert.ok(r.body.error.includes('قد يتأخر الحذف النهائي حتى 30 يوماً لأسباب تتعلق بالسلامة')); assert.equal(r.body.token, undefined);
     (tables as any).player_reports[0].status = 'reviewed'; assert.equal((await login()).statusCode, 401); assert.equal(tables.players.length, 0);
     delete (tables as any).chat_images; delete (tables as any).player_reports;
+  });
+
+  it('the delay is said to everybody who asks for the deletion, in the same words, without a report', () => {
+    const file = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'); const note = scheduledLib.DELETION_DELAY_NOTE; assert.ok(!note.includes('بلاغ'));
+    assert.ok(file('src/lib/deletionTimeLeft.ts').includes(note)); assert.equal(file('public/delete-account.html').split(note).length - 1, 4); assert.ok(file('src/content/guide/account.ts').includes(note));
+    for (const p of ['src/components/Settings/SettingsView.tsx', 'src/components/auth/RestoreAccountDialog.tsx']) assert.ok(file(p).includes('{DELETION_DELAY_NOTE}'), p); assert.ok(file('api/player-register.ts').includes('انتهاء المدة. ${DELETION_DELAY_NOTE}'));
   });
 
   it('works cleanly with system_settings fallback when SQL 16 columns do not exist', async () => {
@@ -353,7 +359,7 @@ describe('scheduled deletion SQL, UI & guide consistency', () => {
     }));
     const html = show(new Date(Date.now() + 50.5 * 3600_000).toISOString());
     for (const t of ['حسابك مجدول للحذف', 'يومان', 'وساعتان', 'استعادة حسابي', 'متابعة الحذف']) assert.ok(html.includes(t), t);
-    assert.ok(!html.includes('نهائي'));
+    assert.ok(html.includes(scheduledLib.DELETION_DELAY_NOTE) && !html.replace(scheduledLib.DELETION_DELAY_NOTE, '').includes('نهائي'));
     const noDate = show();
     assert.ok(noDate.includes('كلام الخادم'));
     assert.ok(!noDate.includes('باقي'));

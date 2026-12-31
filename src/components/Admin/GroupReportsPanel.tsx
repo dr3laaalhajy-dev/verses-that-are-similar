@@ -10,7 +10,7 @@ import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/admi
 import { GroupIcon } from '../chat/GroupIcon';
 import { ROLE_LABEL } from '../chat/groupFormat';
 import type { GroupRole } from '../../lib/groupStore';
-import { AGE_CONFIRM, AGE_LOCK_LABEL, ageButtonLabel, IMAGE_DELETE_CONFIRM, DO_NOT_COPY, REPORT_REASON_LABELS, REPORT_STATUS_LABELS, ReportHide, isUrgent, type AdminReportPlayer } from './ReportsPanel';
+import { AGE_CONFIRM, AGE_LOCK_LABEL, ageButtonLabel, IMAGE_DELETE_CONFIRM, DO_NOT_COPY, REPORT_REASON_LABELS, REPORT_STATUS_LABELS, ReportHide, DeletionNotice, STOP_LABELS, isUrgent, stopButtonLabel, urgency, type AdminReportPlayer, type ReportDeletion } from './ReportsPanel';
 import ReportedImage from './ReportedImage';
 import { ReviewBox, SavedReply, type ReplyPayload } from './ReportReplyBox';
 
@@ -19,6 +19,7 @@ export interface GroupReport {
   id: string; reportNumber: number; kind: 'message' | 'member' | 'group'; reason: string; note: string | null; status: 'new' | 'reviewed' | 'dismissed';
   createdAt: string; reviewedAt: string | null; adminReply: string | null; adminRepliedAt: string | null;
   reporter: Player; reported: Player; leader: Player;
+  deletion?: ReportDeletion;
   /** Sent to the founder only: nobody else sees this report. */
   hidden?: boolean;
   group: { groupId: number; name: string; description: string; icon: number; color: number; state: 'active' | 'suspended' | 'deleted' | 'erased' };
@@ -99,7 +100,7 @@ export const GroupReportBody: React.FC<{
   const ofImage = messages.some((m) => m.reported && m.image);
   const imageGone = messages.some((m) => m.reported && m.image?.removed);
   const stopped = report.reported?.imagesStopped;
-  const canStopImages = canHandle && Boolean(onImagesStop && report.reported && (ofImage || stopped === 'admin'));
+  const canStopImages = canHandle && Boolean(onImagesStop && report.reported && (ofImage || stopped));
   /** The reported player and the leader, once each. */
   const stoppable = [report.reported, leader].filter((p, i, all): p is AdminReportPlayer => Boolean(p) && !p!.isBlocked && all.findIndex((x) => x?.id === p!.id) === i);
   return (
@@ -118,7 +119,7 @@ export const GroupReportBody: React.FC<{
             </ul>
           )}
           {isUrgent(report) && <p className="mt-1.5 text-[11px] leading-relaxed font-bold text-[#b91c1c] dark:text-rose-300">{DO_NOT_COPY}</p>}
-          {stopped && <p data-images-stopped={stopped} className="mt-1.5 w-fit text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">{stopped === 'admin' ? 'صور اللاعب وصوته موقوفة' : 'صور اللاعب وصوته موقوفة تلقائياً حتى المراجعة'}</p>}
+          {stopped && <p data-images-stopped={stopped} className="mt-1.5 w-fit text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">صور اللاعب وصوته {STOP_LABELS[stopped]}</p>}
           {imageGone && <p data-image-gone className={`mt-1.5 text-[11px] font-bold ${FAINT}`}>لم تعد الصورة في المجموعة، وهذه نسخة الدليل.</p>}
         </section>
       )}
@@ -154,12 +155,12 @@ export const GroupReportBody: React.FC<{
           {canHandle && isFounder && (state === 'active' || state === 'suspended') && <button type="button" data-group-action="delete" disabled={busy} onClick={onDelete} className={`${BUTTON} ${RED}`}><Trash2 className="w-3.5 h-3.5" aria-hidden="true" />حذف المجموعة</button>}
           {canHandle && onImageDelete && ofImage && !imageGone && <button type="button" data-group-action="image-delete" disabled={busy} onClick={onImageDelete} className={`${BUTTON} ${RED}`}><Trash2 className="w-3.5 h-3.5" aria-hidden="true" />حذف الصورة</button>}
           {canHandle && onAge && report.reported && <button type="button" data-group-action="age-withdraw" disabled={busy} onClick={() => onAge(report.reported!, !report.reported!.ageWithdrawn)} className={`${BUTTON} ${CALM}`}><UserX className="w-3.5 h-3.5" aria-hidden="true" />{ageButtonLabel(report.reported.ageWithdrawn)}</button>}
-          {canStopImages && <button type="button" data-group-action="images-stop" disabled={busy} onClick={() => onImagesStop!(report.reported!, stopped !== 'admin')} className={`${BUTTON} ${CALM}`}><ImageOff className="w-3.5 h-3.5" aria-hidden="true" />{stopped === 'admin' ? 'السماح بالصور والصوت' : 'إيقاف الصور والصوت'}</button>}
-          {canHandle && onAutoLift && report.reported && stopped === 'auto' && <button type="button" data-group-action="auto-stop-lift" disabled={busy} onClick={() => onAutoLift(report.reported!)} className={`${BUTTON} ${CALM}`}><RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />رفع الإيقاف التلقائي</button>}
+          {canStopImages && <button type="button" data-group-action="images-stop" disabled={busy} onClick={() => onImagesStop!(report.reported!, stopped !== 'admin')} className={`${BUTTON} ${CALM}`}><ImageOff className="w-3.5 h-3.5" aria-hidden="true" />{stopButtonLabel(stopped)}</button>}
+          {canHandle && onAutoLift && report.reported && (stopped === 'auto' || stopped === 'kept') && <button type="button" data-group-action="auto-stop-lift" disabled={busy} onClick={() => onAutoLift(report.reported!)} className={`${BUTTON} ${CALM}`}><RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />رفع الإيقاف التلقائي</button>}
           {canBlock && stoppable.map((p) => <button key={p.id} type="button" data-group-action="block" disabled={busy} onClick={() => onBlock(p)} className={`${BUTTON} ${RED}`}><Ban className="w-3.5 h-3.5" aria-hidden="true" /><span>حظر {p.id === report.reported?.id ? 'اللاعب' : 'القائد'} <bdi>{nameOf(p)}</bdi></span></button>)}
         </div>
       )}
-      {canHandle && report.status === 'new' && <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15"><ReviewBox key={report.id} busy={busy} onSend={onReply} /></div>}
+      {canHandle && report.status === 'new' && <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15"><ReviewBox key={report.id} busy={busy} verdict={report.reason === 'child_danger'} onSend={onReply} /></div>}
     </div>
   );
 };
@@ -267,11 +268,11 @@ export default function GroupReportsPanel({ token, isFounder, canHandle, canBloc
   const hide = (r: GroupReport, hidden: boolean) => void run(async () => { await ask('', { op: 'report-hide', reportId: r.id, hidden }); return (d) => d; });
   const reply = (r: GroupReport, payload: ReplyPayload) => void run(async () => {
     const done = await ask('', { op: 'close', reportId: r.id, ...payload });
-    return (d) => ({ ...d, report: { ...d.report, status: done.status, adminReply: done.adminReply, adminRepliedAt: done.adminRepliedAt } });
+    return (d) => ({ ...d, report: { ...d.report, status: done.status, adminReply: done.adminReply, adminRepliedAt: done.adminRepliedAt, deletion: undefined, reported: d.report.reported && { ...d.report.reported, imagesStopped: done.imagesStopped } } });
   });
 
   const openCount = reports.filter((r) => r.status === 'new').length;
-  const shown = reports.filter((r) => (r.status !== 'new') === closed || r.id === openId).sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)));
+  const shown = reports.filter((r) => (r.status !== 'new') === closed || r.id === openId).sort((a, b) => urgency(b) - urgency(a));
   return (
     <div className="space-y-3.5" data-group-reports-panel>
       <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-3">
@@ -320,6 +321,7 @@ export default function GroupReportsPanel({ token, isFounder, canHandle, canBloc
                     </span>
                     <span className={`block text-xs ${FAINT}`}><Who player={r.reporter} /> أبلغ عن {r.kind === 'group' ? 'المجموعة' : <Who player={r.reported} />}<span className="block mt-0.5 text-[11px]">{when(r.createdAt)}</span></span>
                   </button>
+                  <DeletionNotice deletion={r.deletion} />
                   {r.note && <p className={`p-2.5 text-xs [overflow-wrap:anywhere] ${SOFT} ${STRONG}`}>{r.note}</p>}
                   {r.adminReply && <SavedReply text={r.adminReply} repliedAt={r.adminRepliedAt ? when(r.adminRepliedAt) : ''} />}
                   {isOpen && (details ? (

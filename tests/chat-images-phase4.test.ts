@@ -65,6 +65,7 @@ const profileBlock = (a: number, b: number) => rows('player_blocks').some((x) =>
 /** Open, about a child, by somebody who is still there, and newer than the last lift. */
 const childReports = (player: number) => rows('player_reports').filter((r) => r.reported_id === player && r.reason === 'child_danger' && r.status === 'new' && r.reporter_id != null
   && !(Date.parse(r.created_at) <= Date.parse(rows('chat_auto_stops').find((s) => s.player_id === player)?.lifted_at)));
+const keptStop = (row?: Row) => rows('player_reports').some((r) => row?.reports.includes(r.id) && r.status === 'reviewed');
 const functions: Record<string, (a: any) => any> = {
   chat_image_begin({ p_sender: me, p_friend: to, p_client_id: client, p_limits }) {
     assert.ok(Object.values(p_limits).length === 9 && Object.values(p_limits).every((n) => typeof n === 'number'));
@@ -135,13 +136,15 @@ const functions: Record<string, (a: any) => any> = {
   chat_auto_stop({ p_player, p_needed }) {
     const row = rows('chat_auto_stops').find((r) => r.player_id === p_player); const open = childReports(p_player);
     const by = (list: Row[]) => new Set(list.map((r) => r.reporter_id)).size;
-    if (by(open) < p_needed || by(open.filter((r) => row?.reports.includes(r.id))) >= p_needed) return false;
+    if (keptStop(row) || (by(open) >= p_needed && by(open.filter((r) => row?.reports.includes(r.id))) >= p_needed)) { row!.reports = [...new Set([...row!.reports, ...open.map((r) => r.id)])]; return false; }
+    if (by(open) < p_needed) { if (row) row.reports = []; return false; }
     if (row) row.reports = open.map((r) => r.id); else rows('chat_auto_stops').push({ player_id: p_player, reports: open.map((r) => r.id), lifted_at: null });
     return true;
   },
   chat_auto_stop_lift({ p_player, p_admin, p_needed }) {
-    if (new Set(childReports(p_player).map((r) => r.reporter_id)).size < p_needed) return false;
-    const lifted = { reports: [], lifted_at: ago(0), lifted_by: p_admin }; const row = rows('chat_auto_stops').find((r) => r.player_id === p_player);
+    const row = rows('chat_auto_stops').find((r) => r.player_id === p_player);
+    if (new Set(childReports(p_player).map((r) => r.reporter_id)).size < p_needed && !keptStop(row)) return false;
+    const lifted = { reports: [], lifted_at: ago(0), lifted_by: p_admin };
     if (row) Object.assign(row, lifted); else rows('chat_auto_stops').push({ player_id: p_player, ...lifted });
     return true;
   },
@@ -1262,8 +1265,32 @@ describe('the automatic stop: told once, in the log, and lifted by one press (SQ
   test('the reported player is an admin too: not told', async () => {
     rows('admins')[1].player_id = 1; await twoReports(); assert.deepEqual(notices().map((n) => n.receiver_id).sort(), ['101', '106']);
   });
-  test('until the review: when one is reviewed it ends by itself, and a later one is a new stop, told again', async () => {
-    await twoReports(); const [first] = rows('player_reports'); assert.equal((await asAdmin(1, { reportId: first.id, status: 'reviewed' })).status, 200);
+  const answer = async (i: number, status: string) => { const r = await asAdmin(1, { reportId: rows('player_reports')[i].id, status }); assert.equal(r.status, 200); };
+  const listed = async () => (await asAdmin(1, {}, 'GET')).body;
+  test('closed as a true violation: it stays, after both are closed too, and is shown as waiting for a decision. Lifted by one press', async () => {
+    await twoReports(); past(); await answer(0, 'reviewed'); refused(await say(1, 2), 403, 'VOICE_STOPPED'); await answer(1, 'dismissed'); refused(await say(1, 2), 403, 'VOICE_STOPPED'); refused(await send(1, 2), 403, 'IMAGES_STOPPED');
+    let seen = await listed(); assert.deepEqual(seen.waitingStops, [{ id: 1, name: 'P1', username: 'p1' }]); assert.ok(seen.reports.every((r: any) => r.reported.imagesStopped === 'kept')); assert.equal(logged('auto_stop_player_images').length, 1);
+    assert.deepEqual((await lift(1)).body, { success: true }); assert.equal((await say(1, 2)).status, 200); seen = await listed(); assert.equal(seen.waitingStops, undefined); assert.equal(logged('lift_auto_stop').length, 1);
+  });
+  test('the other decision: stopped for good. Allowed again later, nothing is left of the automatic one', async () => {
+    await twoReports(); past(); await answer(0, 'reviewed'); await answer(1, 'reviewed'); const stop = (stopped: boolean) => asAdmin(1, { op: 'images-stop', playerId: 1, stopped });
+    assert.equal((await stop(true)).body.imagesStopped, 'admin'); assert.equal((await listed()).waitingStops, undefined); assert.equal((await stop(false)).body.imagesStopped, undefined); assert.equal((await say(1, 2)).status, 200);
+  });
+  test('closed as not true: with two others still open it stays, with fewer it ends; what is confirmed after that does not bring it back', async () => {
+    await twoReports(); rows('player_reports').push({ id: randomUUID(), reporter_id: 4, reported_id: 1, reason: 'child_danger', status: 'new', created_at: ago(0) });
+    await answer(0, 'dismissed'); refused(await say(1, 2), 403, 'VOICE_STOPPED'); await answer(1, 'dismissed'); assert.equal((await say(1, 2)).status, 200);
+    await answer(2, 'reviewed'); assert.equal((await say(1, 2)).status, 200); assert.equal((await listed()).waitingStops, undefined);
+  });
+  test('a report that came during the stop keeps it too; one confirmed without a stop starts none', async () => {
+    await twoReports(); rows('player_reports').push({ id: randomUUID(), reporter_id: 4, reported_id: 1, reason: 'child_danger', status: 'new', created_at: ago(0) });
+    await answer(2, 'reviewed'); await answer(0, 'dismissed'); await answer(1, 'dismissed'); refused(await say(1, 2), 403, 'VOICE_STOPPED');
+    rows('player_reports').push({ id: randomUUID(), reporter_id: 5, reported_id: 2, reason: 'child_danger', status: 'new', created_at: ago(0) }); await answer(3, 'reviewed'); assert.equal((await say(2, 1)).status, 200);
+  });
+  test('the stop cannot be written down: the report is not closed as true, so the stop does not end with it', async () => {
+    await twoReports(); failOnce = 'rpc chat_auto_stop'; assert.equal((await asAdmin(1, { reportId: rows('player_reports')[0].id, status: 'reviewed' })).status, 500); assert.equal(rows('player_reports')[0].status, 'new'); refused(await say(1, 2), 403, 'VOICE_STOPPED');
+  });
+  test('closed as not true it ends by itself, and a later one is a new stop, told again', async () => {
+    await twoReports(); await answer(0, 'dismissed');
     assert.equal((await say(1, 2)).status, 200); await twoReports(); refused(await say(1, 2), 403, 'VOICE_STOPPED'); assert.equal(logged('auto_stop_player_images').length, 2);
   });
   test('lifted by one press: both go again, the reports stay open, it is in the log with the name; old reports do not stop again, new ones do', async () => {
@@ -1298,6 +1325,23 @@ describe('the account of a reported sender', () => {
     assert.deepEqual((await purgeExpiredPendingDeletions(db)).purgedIds, []); assert.ok(rows('players').some((p) => p.id === 1)); assert.equal([...files.keys()].filter((n) => n.startsWith('evidence/')).length, 1);
     rows('player_reports')[0].status = 'reviewed'; rows('player_reports').push({ id: randomUUID(), reporter_id: 5, reported_id: 1, reason: 'offensive_behavior', status: 'new' });
     assert.deepEqual((await purgeExpiredPendingDeletions(db)).purgedIds, [1]);
+  });
+  const only = async () => { await send(1, 2); await ask(2, 'chat-report', { conversationId: 1, seq: 1, reason: 'indecent_image' }); };
+  const leave = (days: number) => { const p = rows('players').find((x) => x.id === 1)!; p.deletedAt = ago((days + 3) * DAY); p.scheduledDeleteAt = ago(days * DAY); };
+  const boss = (input: Row, method = 'POST') => { if (!rows('admins').length) rows('admins').push({ id: 1, name: 'A1', username: 'a1', role: 'FOUNDER', player_id: 101, canManageUsers: true, revoked_at: null, token_version: 0 }); return call(admin, signAdmin({ adminId: 1, tv: 0 }), 'reports', input, method); };
+  const there = () => rows('players').some((p) => p.id === 1);
+  test('30 days after the grace it goes, with the report still open; the day before it does not', async () => {
+    const { purgeExpiredPendingDeletions } = await import('../api/_lib/scheduledDeletion.ts'); await only();
+    leave(29); assert.deepEqual((await purgeExpiredPendingDeletions(db)).purgedIds, []); leave(30); assert.equal(rows('player_reports')[0].status, 'new'); assert.deepEqual((await purgeExpiredPendingDeletions(db)).purgedIds, [1]); assert.ok(!there());
+  });
+  test('the report is closed: the account goes at once after the grace, whatever the answer, and not before it ends', async () => {
+    await only(); leave(-2); assert.equal((await boss({ reportId: rows('player_reports')[0].id, status: 'reviewed' })).status, 200); assert.ok(there(), 'still in the grace');
+    for (const status of ['reviewed', 'dismissed']) { rows('player_reports')[0].status = 'new'; leave(4); assert.equal((await boss({ reportId: rows('player_reports')[0].id, status })).status, 200); assert.ok(!there(), status); rows('players').push({ id: 1, name: 'P1', username: 'p1' }); if (!rows('player_reports').length) break; }
+  });
+  test('the admins see it is urgent and how many days are left, on that open report alone', async () => {
+    await only(); rows('player_reports').push({ id: randomUUID(), reporter_id: 5, reported_id: 1, reason: 'offensive_behavior', status: 'new', created_at: ago(0) }); const seen = async () => (await boss({}, 'GET')).body.reports.map((r: any) => r.deletion);
+    assert.deepEqual(await seen(), [undefined, undefined], 'nobody asked for a deletion'); leave(4); assert.deepEqual((await seen()).filter(Boolean), [{ daysLeft: 26, closed: true }]); leave(-2); assert.deepEqual((await seen()).filter(Boolean), [{ daysLeft: 32, closed: false }]);
+    leave(4); const file = rows('player_reports')[0]; file.status = 'reviewed'; assert.deepEqual((await seen()).filter(Boolean), []);
   });
   test('the reports cannot be read: not deleted today', async () => {
     const { purgeExpiredPendingDeletions } = await import('../api/_lib/scheduledDeletion.ts'); expired(); failOnce = 'select chat_images';

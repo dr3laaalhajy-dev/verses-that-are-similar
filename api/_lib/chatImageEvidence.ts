@@ -72,20 +72,29 @@ const unlessMissing = async (query: PromiseLike<{ data: any; error: any }>): Pro
   return data || [];
 };
 
-/** admin: until an admin lifts it. auto: by the open reports, until they are reviewed or an admin lifts it (SQL 58: then only newer reports count). The player is not told which. */
-export type ImageStop = 'admin' | 'auto';
+/**
+ * admin: until an admin lifts it. auto: by the open reports, until they are reviewed or an admin lifts it (SQL 58: then only newer reports count).
+ * kept: it was auto, and an admin closed one of its reports as a true violation: it stays until an admin lifts it or stops the player for good.
+ * The player is not told which.
+ */
+export type ImageStop = 'admin' | 'auto' | 'kept';
 export async function imageStops(players: number[]): Promise<Map<number, ImageStop>> {
   const stops = new Map<number, ImageStop>();
   if (players.length === 0) return stops;
   const openIn = (table: string) => unlessMissing(supabaseAdmin.from(table).select('reporter_id, reported_id, created_at').eq('reason', CHILD).eq('status', 'new').in('reported_id', players));
-  const [inChat, inGroups, stopped, lifts] = await Promise.all([
+  const [inChat, inGroups, stopped, autoStops] = await Promise.all([
     openIn('player_reports'), openIn('group_reports'),
     unlessMissing(supabaseAdmin.from('chat_image_stops').select('player_id').in('player_id', players)),
-    unlessMissing(supabaseAdmin.from('chat_auto_stops').select('player_id, lifted_at').in('player_id', players).not('lifted_at', 'is', null)),
+    unlessMissing(supabaseAdmin.from('chat_auto_stops').select('player_id, lifted_at, reports').in('player_id', players)),
   ]);
   // One player who reported in both places is one
-  const liftedAt = new Map(lifts.map((r) => [Number(r.player_id), Date.parse(r.lifted_at)]));
+  const liftedAt = new Map(autoStops.filter((r) => r.lifted_at).map((r) => [Number(r.player_id), Date.parse(r.lifted_at)]));
   const open = [...inChat, ...inGroups].filter((r) => { const at = liftedAt.get(Number(r.reported_id)); return at === undefined || Date.parse(r.created_at) > at; });
+  // The reports of each stop that was told and not lifted
+  const ofStops = autoStops.flatMap((r) => r.reports || []);
+  const confirmedIn = (table: string) => (ofStops.length ? unlessMissing(supabaseAdmin.from(table).select('id').eq('status', 'reviewed').in('id', ofStops)) : []);
+  const confirmed = new Set((await Promise.all([confirmedIn('player_reports'), confirmedIn('group_reports')])).flat().map((r) => r.id));
+  for (const r of autoStops) if ((r.reports || []).some((id: string) => confirmed.has(id))) stops.set(Number(r.player_id), 'kept');
   for (const id of players) {
     const by = new Set(open.filter((r) => Number(r.reported_id) === id && r.reporter_id != null).map((r) => Number(r.reporter_id)));
     if (by.size >= CHILD_REPORTS_TO_STOP) stops.set(id, 'auto');

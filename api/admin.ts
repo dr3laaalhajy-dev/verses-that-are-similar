@@ -1,6 +1,6 @@
 import { readWordWarnings, reportedMessage } from './_lib/chatSafety.js';
-import { handleAutoStopLift } from './_lib/chatAutoStop.js';
-import { heldByOpenReport } from './_lib/scheduledDeletion.js';
+import { handleAutoStopLift, keptStops, noteBeforeConfirming } from './_lib/chatAutoStop.js';
+import { deleteIfReleased, getPendingDeletionPlayerIds, heldByOpenReport, reportDeadlines } from './_lib/scheduledDeletion.js';
 import { handleImageDelete, handleImagesStop, handleReportImage, reportsWithoutFile, stoppedPlayers } from './_lib/chatImageAdmin.js';
 import { ageStates } from './_lib/chatAge.js';
 import { ageLock, handleAgeWithdraw, withdrawnPlayers } from './_lib/chatAgeAdmin.js';
@@ -1601,9 +1601,12 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     const places = new Map(all.map((r, i) => [r.id, i]));
     const list = all.filter((r) => !isHidden(without, r.id)).slice(0, REPORTS_LIMIT);
     if (list.length >= REPORTS_LIMIT) {
-      // "A child in danger" is never too old for the list while it is open
-      const { data: urgent } = await supabaseAdmin.from('player_reports').select('*').eq('reason', 'child_danger').eq('status', 'new').limit(REPORTS_LIMIT);
-      list.push(...(urgent || []).filter((r: any) => !isHidden(without, r.id) && !list.some((x: any) => x.id === r.id)));
+      // "A child in danger", or the report of an account that is leaving, is never too old for the list while it is open
+      const open = () => supabaseAdmin.from('player_reports').select('*').eq('status', 'new').limit(REPORTS_LIMIT);
+      const leaving = [...await getPendingDeletionPlayerIds(supabaseAdmin)];
+      const more = await Promise.all([open().eq('reason', 'child_danger'), ...(leaving.length ? [open().in('reported_id', leaving)] : [])]);
+      const urgent = [...new Map(more.flatMap((m) => m.data || []).map((r: any) => [r.id, r])).values()];
+      list.push(...urgent.filter((r: any) => !isHidden(without, r.id) && !list.some((x: any) => x.id === r.id)));
     }
     const baseTotal = Math.max(Number(totalCount ?? all.length), all.length);
     const ids = [...new Set(list.flatMap((r: any) => [r.reporter_id, r.reported_id]).filter((n: any) => Number.isSafeInteger(Number(n)) && Number(n) > 0).map(Number))];
@@ -1621,11 +1624,15 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     let withdrawnAges: Awaited<ReturnType<typeof withdrawnPlayers>> = [];
     let ages: Awaited<ReturnType<typeof ageStates>> = new Map();
     let fileGone = new Set<string>();
+    let waitingStops: Awaited<ReturnType<typeof keptStops>> = [];
+    let deadlines: Awaited<ReturnType<typeof reportDeadlines>> = new Map();
+    // The reports are read without any of these too
+    const quietly = (what: string, work: Promise<void>) => work.catch(() => console.error(`[admin/reports] ${what} not read`));
+    await quietly('the accounts that are leaving were', reportDeadlines(supabaseAdmin, list.filter((r) => r.status === 'new').map((r) => r.reported_id)).then((d) => { deadlines = d; }));
     if (seesMessages) {
-      // The reports are read without any of these too
-      const quietly = (what: string, work: Promise<void>) => work.catch(() => console.error(`[admin/reports] ${what} not read`));
       await Promise.all([
         quietly('the stopped images were', Promise.all([imageStops([...players.keys()]), stoppedPlayers()]).then(([s, p]) => { stops = s; stoppedImages = p; })),
+        quietly('the stops that wait for a decision were', keptStops().then((p) => { waitingStops = p; })),
         quietly('the withdrawn ages were', Promise.all([withdrawnPlayers(), ageStates([...players.keys()])]).then(([p, a]) => { withdrawnAges = p; ages = a; })),
         quietly('the reported images were', reportsWithoutFile(list).then((g) => { fileGone = g; })),
       ]);
@@ -1643,6 +1650,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     return res.status(200).json({
       newCount: Math.max(0, (count ?? 0) - hiddenOpen),
       ...(stoppedImages.length ? { stoppedImages } : {}),
+      ...(waitingStops.length ? { waitingStops } : {}),
       ...(withdrawnAges.length ? { withdrawnAges } : {}),
       reports: list.map((r: any, idx: number) => {
         const fb = fallbackReplies[String(r.id)];
@@ -1659,6 +1667,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
           ...(reply ? { adminReply: reply, adminRepliedAt: repliedAt } : {}),
           reporter: who(r.reporter_id, false),
           reported: who(r.reported_id, true),
+          ...(deadlines.has(String(r.id)) ? { deletion: deadlines.get(String(r.id)) } : {}),
           ...(isHidden(hidden, r.id) ? { hidden: true } : {}),
           ...(seesMessages ? reportedMessage(r, fileGone.has(String(r.id))) : {}),
         };
@@ -1677,13 +1686,14 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
 
     const { data: existing, error: findErr } = await supabaseAdmin
       .from('player_reports')
-      .select('id, reporter_id, status, reviewed_at')
+      .select('id, reporter_id, reported_id, reason, status, reviewed_at')
       .eq('id', reportId)
       .maybeSingle();
     if (findErr) return res.status(500).json({ message: 'تعذر تحديث البلاغ' });
     if (!existing) return res.status(404).json({ message: 'البلاغ غير موجود' });
 
     const nextStatus = req.body.status as 'reviewed' | 'dismissed';
+    try { await noteBeforeConfirming(existing, nextStatus); } catch { return res.status(500).json({ message: 'تعذر تحديث البلاغ' }); }
     const nowIso = new Date().toISOString();
     const corePatch = { status: nextStatus, reviewed_at: nowIso, reviewed_by: Number(currentAdmin.id) };
     const replyText = reply?.ok ? reply.text : null;
@@ -1731,6 +1741,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       if (existing.reporter_id) {
         await notifyReporterOfReply({ reporterId: existing.reporter_id, replyText, db: supabaseAdmin });
       }
+      await deleteIfReleased(supabaseAdmin, Number(existing.reported_id));
       return res.status(200).json({
         id: data.id,
         status: data.status,
@@ -1739,6 +1750,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
         adminRepliedAt: nowIso,
       });
     }
+    await deleteIfReleased(supabaseAdmin, Number(existing.reported_id));
     return res.status(200).json({ id: data.id, status: data.status, reviewedAt: data.reviewed_at });
   }
 
