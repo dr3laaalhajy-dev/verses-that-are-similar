@@ -63,6 +63,17 @@ test('none in the whole Quran either: it does not start, and the player is told'
   assert.deepEqual([check.isValid, check.errorMessage], [false, NO_QUESTIONS]);
 });
 
+test('surah name and audio never share a question', () => {
+  const surah = stored('يوسف', 7, 12, 3);
+  const audio = ['STANDARD', 'AUDIO', ''].flatMap((type, i) => stored('الكهف', 6, 15, i * 6).map((c) => ({ ...c, type })));
+  const bank = [...surah, ...audio];
+  assert.deepEqual(availableSurah(bank, {}).map((c) => c.id), surah.map((c) => c.id));
+  assert.deepEqual(availableAudio(bank).map((c) => c.id), audio.map((c) => c.id));
+  assert.equal(drawHalaqahQuestions(true, bank, scope).length, 7);
+  assert.equal(availableSurah(audio, {}).length, 0);
+  assert.equal(validateSurahChallengeScope(audio, { scopeMode: 'juz', selectedJuzs: [] }).isValid, false);
+});
+
 test('audio: the stored audio questions alone', () => {
   assert.deepEqual(availableAudio([{ id: 1, type: 'STANDARD' }, { id: 2, type: 'AUDIO' }, { id: 3 }, { id: 4, type: 'SURAH' }, { id: 5, type: 'KEYWORD' }]).map((c) => c.id), [1, 2, 3]);
   assert.deepEqual(availableAudio(null), []);

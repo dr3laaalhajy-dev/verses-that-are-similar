@@ -103,34 +103,8 @@ export const getAvailableSurahChallenges = (
 ): any[] => {
   if (!allChallenges || allChallenges.length === 0) return [];
 
-  const candidates: any[] = [];
-  const existingKeywords = new Set<string>();
-
-  allChallenges.forEach(c => {
-    const t = (c.type || '').toUpperCase();
-    if (t === 'SURAH') {
-      candidates.push(c);
-      const kw = c.keyword || c.verseText;
-      if (kw) existingKeywords.add(kw);
-    } else if ((t === 'STANDARD' || t === '') && Array.isArray(c.verses) && c.verses.length > 0) {
-      const kw = c.keyword || c.verseText;
-      if (kw && !existingKeywords.has(kw)) {
-        const surahs = Array.from(new Set(c.verses.map((v: any) => v.surah).filter(Boolean)));
-        if (surahs.length > 0) {
-          candidates.push({
-            ...c,
-            id: c.id >= 10000 ? c.id : 50000 + c.id,
-            // The id in the challenges table, for question reports.
-            dbId: c.dbId ?? c.id,
-            type: 'SURAH',
-            correctText: JSON.stringify(surahs),
-            verses: c.verses
-          });
-          existingKeywords.add(kw);
-        }
-      }
-    }
-  });
+  // Its own questions alone: the audio ones are another challenge, though their verses name a surah.
+  const candidates = allChallenges.filter((c) => String(c?.type || '').toUpperCase() === 'SURAH');
 
   const scopeMode = scope?.scopeMode || (scope?.selectedSurahs?.length ? 'surah' : 'juz');
   const selectedSurahs = scope?.selectedSurahs || [];
