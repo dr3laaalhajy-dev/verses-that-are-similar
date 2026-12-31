@@ -1,6 +1,7 @@
 import { readWordWarnings, reportedMessage } from './_lib/chatSafety.js';
 import { handleAutoStopLift, keptStops, noteBeforeConfirming } from './_lib/chatAutoStop.js';
 import { deleteIfReleased, getPendingDeletionPlayerIds, heldByOpenReport, reportDeadlines } from './_lib/scheduledDeletion.js';
+import { evidenceUntil, handleKeptDecide, handleKeptFile, keepsChildEvidence, keptEvidence } from './_lib/childEvidence.js';
 import { handleImageDelete, handleImagesStop, handleReportImage, reportsWithoutFile, stoppedPlayers } from './_lib/chatImageAdmin.js';
 import { ageStates } from './_lib/chatAge.js';
 import { ageLock, handleAgeWithdraw, withdrawnPlayers } from './_lib/chatAgeAdmin.js';
@@ -1566,6 +1567,9 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       return res.status(500).json({ message: 'تعذر تحميل تنبيهات المحادثات' });
     }
   }
+  // What a deleted account left: the founder alone
+  if (req.method === 'GET' && req.query.view === 'kept-file') return handleKeptFile(req, res, currentAdmin);
+  if (req.method === 'POST' && req.body?.op === 'kept-decide') return handleKeptDecide(req, res, currentAdmin);
   const what = req.method === 'POST' ? req.body?.op : undefined;
   const deleteVoice: typeof handleImagesStop = (q, s, a) => handleImageDelete(q, s, a, 'chat', 'voice');
   const op = what === 'images-stop' ? handleImagesStop : what === 'image-delete' ? handleImageDelete : what === 'voice-delete' ? deleteVoice : what === 'auto-stop-lift' ? handleAutoStopLift : what === 'age-withdraw' ? handleAgeWithdraw : undefined;
@@ -1626,6 +1630,8 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     let fileGone = new Set<string>();
     let waitingStops: Awaited<ReturnType<typeof keptStops>> = [];
     let deadlines: Awaited<ReturnType<typeof reportDeadlines>> = new Map();
+    let kept: Awaited<ReturnType<typeof keptEvidence>> = [];
+    let keepsChild = false;
     // The reports are read without any of these too
     const quietly = (what: string, work: Promise<void>) => work.catch(() => console.error(`[admin/reports] ${what} not read`));
     await quietly('the accounts that are leaving were', reportDeadlines(supabaseAdmin, list.filter((r) => r.status === 'new').map((r) => r.reported_id)).then((d) => { deadlines = d; }));
@@ -1633,6 +1639,8 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       await Promise.all([
         quietly('the stopped images were', Promise.all([imageStops([...players.keys()]), stoppedPlayers()]).then(([s, p]) => { stops = s; stoppedImages = p; })),
         quietly('the stops that wait for a decision were', keptStops().then((p) => { waitingStops = p; })),
+        quietly('the evidence of deleted accounts was', (async () => { if (currentAdmin.role === 'FOUNDER') kept = await keptEvidence(); })()),
+        quietly('how the evidence is kept was', keepsChildEvidence().then((k) => { keepsChild = k; })),
         quietly('the withdrawn ages were', Promise.all([withdrawnPlayers(), ageStates([...players.keys()])]).then(([p, a]) => { withdrawnAges = p; ages = a; })),
         quietly('the reported images were', reportsWithoutFile(list).then((g) => { fileGone = g; })),
       ]);
@@ -1648,7 +1656,8 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       return out;
     };
     return res.status(200).json({
-      newCount: Math.max(0, (count ?? 0) - hiddenOpen),
+      newCount: Math.max(0, (count ?? 0) - hiddenOpen) + kept.filter((k) => k.decision === 'new' && k.kind === 'chat').length,
+      ...(kept.length ? { keptEvidence: kept } : {}),
       ...(stoppedImages.length ? { stoppedImages } : {}),
       ...(waitingStops.length ? { waitingStops } : {}),
       ...(withdrawnAges.length ? { withdrawnAges } : {}),
@@ -1668,6 +1677,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
           reporter: who(r.reporter_id, false),
           reported: who(r.reported_id, true),
           ...(deadlines.has(String(r.id)) ? { deletion: deadlines.get(String(r.id)) } : {}),
+          ...(keepsChild && r.reason === 'child_danger' && r.status === 'new' ? { evidenceUntil: evidenceUntil(r.created_at) } : {}),
           ...(isHidden(hidden, r.id) ? { hidden: true } : {}),
           ...(seesMessages ? reportedMessage(r, fileGone.has(String(r.id))) : {}),
         };

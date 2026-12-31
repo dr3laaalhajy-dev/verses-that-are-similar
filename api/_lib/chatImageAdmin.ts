@@ -12,16 +12,14 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import type { CurrentAdmin } from './adminAuth.js';
 import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
-import { B2Error, EVIDENCE_PREFIX, LIVE_PREFIX, deleteFile, getPart } from './b2Storage.js';
+import { B2Error, LIVE_PREFIX, deleteFile } from './b2Storage.js';
 import { IMAGE_REMOVED_LABEL, VOICE_REMOVED_LABEL, packContent, readContent, type ChatContent } from './chatContent.js';
 import { openChat, sealChat } from './chatCrypto.js';
 import { signalChange } from './chatLive.js';
 import { signalGroup } from './groupCommon.js';
 import { openGroup, sealGroup } from './groupMessages.js';
 import { liftAutoStop } from './chatAutoStop.js';
-import { imageStops, keepEvidence, mediaOf, type Media } from './chatImageEvidence.js';
-import { openImagePart, partRange } from './chatImageCrypto.js';
-import { openVoice } from './chatVoiceCrypto.js';
+import { evidenceBytes, imageStops, keepEvidence, mediaOf, type Media } from './chatImageEvidence.js';
 import { VOICE_MIME } from './chatVoiceFile.js';
 import { isNotThereYet } from './chatSwitches.js';
 import { must, positive } from './support.js';
@@ -102,11 +100,7 @@ export async function handleReportImage(req: VercelRequest, res: VercelResponse,
     }
     if (!row?.version_id || row.dropped || mediaOf(row) !== media || row.source_id !== imageId || Number(row.sender_id) !== sender) return refuse(res, 410, msg.gone);
 
-    const owner = { id: row.source_id, senderId: sender };
-    const [start, length] = media === 'voice' ? [0, Number(row.full_bytes)] : (({ start, length }) => [start, length])(partRange('full', Number(row.thumb_bytes), Number(row.full_bytes)));
-    const sealed = await getPart(EVIDENCE_PREFIX + row.id, row.version_id, start, length);
-    const bytes = media === 'voice' ? openVoice(sealed, owner) : openImagePart(sealed, owner, 'full');
-    if (!bytes) throw new Error('did not open');
+    const bytes = await evidenceBytes(row);
     // Before it goes out
     await logAdminActivity(supabaseAdmin, {
       actor: admin, action, summary: `${words.replace('#', formatActorPhrase(admin))} ${placeOf(kind)} (${reportId})`, targetType: kind === 'group' ? 'group_report' : 'report', targetId: reportId,

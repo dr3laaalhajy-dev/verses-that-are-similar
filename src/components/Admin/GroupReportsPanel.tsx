@@ -10,7 +10,7 @@ import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/admi
 import { GroupIcon } from '../chat/GroupIcon';
 import { ROLE_LABEL } from '../chat/groupFormat';
 import type { GroupRole } from '../../lib/groupStore';
-import { AGE_CONFIRM, AGE_LOCK_LABEL, ageButtonLabel, IMAGE_DELETE_CONFIRM, DO_NOT_COPY, REPORT_REASON_LABELS, REPORT_STATUS_LABELS, ReportHide, DeletionNotice, STOP_LABELS, isUrgent, stopButtonLabel, urgency, type AdminReportPlayer, type ReportDeletion } from './ReportsPanel';
+import { AGE_CONFIRM, AGE_LOCK_LABEL, ageButtonLabel, IMAGE_DELETE_CONFIRM, DO_NOT_COPY, REPORT_REASON_LABELS, REPORT_STATUS_LABELS, ReportHide, DeletionNotice, STOP_LABELS, isUrgent, stopButtonLabel, childVerdict, urgency, type AdminReportPlayer, type ReportDeletion } from './ReportsPanel';
 import ReportedImage from './ReportedImage';
 import { ReviewBox, SavedReply, type ReplyPayload } from './ReportReplyBox';
 
@@ -20,12 +20,15 @@ export interface GroupReport {
   createdAt: string; reviewedAt: string | null; adminReply: string | null; adminRepliedAt: string | null;
   reporter: Player; reported: Player; leader: Player;
   deletion?: ReportDeletion;
+  evidenceUntil?: string;
   /** Sent to the founder only: nobody else sees this report. */
   hidden?: boolean;
   group: { groupId: number; name: string; description: string; icon: number; color: number; state: 'active' | 'suspended' | 'deleted' | 'erased' };
 }
 export interface GroupReportDetails {
   report: GroupReport;
+  /** Its account was deleted: the founder has the evidence, and answers it there. */
+  keptForFounder?: boolean;
   /** body null: the server's key does not open it. */
   messages: { seq: number; sentAt: string; sender: Player; reported: boolean; wasDeleted: boolean; body: string | null; /** Of the reported one only. */ image?: { width: number; height: number; removed?: boolean } }[];
   reports: { open: number; total: number };
@@ -94,7 +97,7 @@ export const GroupReportBody: React.FC<{
   details: GroupReportDetails; canHandle: boolean; canBlock: boolean; isFounder: boolean; busy: boolean;
   onSuspend: (suspended: boolean) => void; onDelete: () => void; onBlock: (player: AdminReportPlayer) => void; onReply: (reply: ReplyPayload) => void;
   onImagesStop?: (player: AdminReportPlayer, stopped: boolean) => void; onImageDelete?: () => void; onAutoLift?: (player: AdminReportPlayer) => void; onAge?: (player: AdminReportPlayer, withdrawn: boolean) => void; token?: string;
-}> = ({ details: { report, messages, reports, now }, canHandle, canBlock, isFounder, busy, onSuspend, onDelete, onBlock, onReply, onImagesStop, onImageDelete, onAutoLift, onAge, token = '' }) => {
+}> = ({ details: { report, messages, reports, now, keptForFounder }, canHandle, canBlock, isFounder, busy, onSuspend, onDelete, onBlock, onReply, onImagesStop, onImageDelete, onAutoLift, onAge, token = '' }) => {
   const { state } = report.group;
   const leader = now?.members.find((m) => m.role === 'leader')?.player ?? report.leader;
   const ofImage = messages.some((m) => m.reported && m.image);
@@ -118,6 +121,7 @@ export const GroupReportBody: React.FC<{
               ))}
             </ul>
           )}
+          {keptForFounder && <p data-kept-for-founder className={`mt-1.5 text-[11px] leading-relaxed font-bold ${STRONG}`}>حُذف حساب صاحبه، ودليله محفوظ. يفتحه المؤسس وحده من "أدلة محفوظة بعد حذف الحساب" في قسم البلاغات.</p>}
           {isUrgent(report) && <p className="mt-1.5 text-[11px] leading-relaxed font-bold text-[#b91c1c] dark:text-rose-300">{DO_NOT_COPY}</p>}
           {stopped && <p data-images-stopped={stopped} className="mt-1.5 w-fit text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">صور اللاعب وصوته {STOP_LABELS[stopped]}</p>}
           {imageGone && <p data-image-gone className={`mt-1.5 text-[11px] font-bold ${FAINT}`}>لم تعد الصورة في المجموعة، وهذه نسخة الدليل.</p>}
@@ -160,7 +164,7 @@ export const GroupReportBody: React.FC<{
           {canBlock && stoppable.map((p) => <button key={p.id} type="button" data-group-action="block" disabled={busy} onClick={() => onBlock(p)} className={`${BUTTON} ${RED}`}><Ban className="w-3.5 h-3.5" aria-hidden="true" /><span>حظر {p.id === report.reported?.id ? 'اللاعب' : 'القائد'} <bdi>{nameOf(p)}</bdi></span></button>)}
         </div>
       )}
-      {canHandle && report.status === 'new' && <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15"><ReviewBox key={report.id} busy={busy} verdict={report.reason === 'child_danger'} onSend={onReply} /></div>}
+      {canHandle && report.status === 'new' && !keptForFounder && <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15"><ReviewBox key={report.id} busy={busy} verdict={report.reason === 'child_danger' ? childVerdict(report) : undefined} onSend={onReply} /></div>}
     </div>
   );
 };
@@ -321,7 +325,7 @@ export default function GroupReportsPanel({ token, isFounder, canHandle, canBloc
                     </span>
                     <span className={`block text-xs ${FAINT}`}><Who player={r.reporter} /> أبلغ عن {r.kind === 'group' ? 'المجموعة' : <Who player={r.reported} />}<span className="block mt-0.5 text-[11px]">{when(r.createdAt)}</span></span>
                   </button>
-                  <DeletionNotice deletion={r.deletion} />
+                  <DeletionNotice deletion={r.deletion} evidenceUntil={r.evidenceUntil} />
                   {r.note && <p className={`p-2.5 text-xs [overflow-wrap:anywhere] ${SOFT} ${STRONG}`}>{r.note}</p>}
                   {r.adminReply && <SavedReply text={r.adminReply} repliedAt={r.adminRepliedAt ? when(r.adminRepliedAt) : ''} />}
                   {isOpen && (details ? (

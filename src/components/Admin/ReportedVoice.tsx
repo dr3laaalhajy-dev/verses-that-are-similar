@@ -13,12 +13,12 @@ import { VoiceBars } from '../chat/VoiceBars';
 const FAILED = 'تعذر تشغيل الرسالة';
 
 /** One recording of one report, for as long as it is on the screen. */
-export function reportedVoice(reportId: string, token: string, ask: typeof fetch = (input, init) => fetch(input, init)): () => Promise<VoiceAnswer> {
+export function reportedVoice(reportId: string, token: string, ask: typeof fetch = (input, init) => fetch(input, init), view: 'voice' | 'kept-file' = 'voice'): () => Promise<VoiceAnswer> {
   let kept: Blob | null = null;
   return async () => {
     if (kept) return { blob: kept };
     try {
-      const res = await ask(`/api/admin?action=reports&view=voice&reportId=${encodeURIComponent(reportId)}`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await ask(`/api/admin?action=reports&view=${view}&reportId=${encodeURIComponent(reportId)}`, { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok || !res.headers.get('content-type')?.startsWith('audio/')) return { error: (await res.json().catch(() => null))?.message || FAILED };
       kept = await res.blob();
       return { blob: kept };
@@ -28,12 +28,16 @@ export function reportedVoice(reportId: string, token: string, ask: typeof fetch
   };
 }
 
-export default function ReportedVoice({ reportId, voice, token, playable }: { reportId: string; voice: VoiceShape; token: string; /** Given in the tests. */ playable?: boolean }) {
+/** What a deleted account left: neither its length nor its bars were kept. */
+const UNKNOWN: VoiceShape = { kind: 'mp4', ms: 0, bars: '6'.repeat(40) };
+
+export default function ReportedVoice({ reportId, voice: given, token, playable }: { reportId: string; /** Absent: what a deleted account left. */ voice?: VoiceShape; token: string; /** Given in the tests. */ playable?: boolean }) {
+  const voice = given ?? UNKNOWN;
   const key = `report:${reportId}`;
   const now = useVoice(key);
-  const load = useMemo(() => reportedVoice(reportId, token), [reportId, token]);
+  const load = useMemo(() => reportedVoice(reportId, token, undefined, given ? 'voice' : 'kept-file'), [reportId, token, !given]);
   const heights = useMemo(() => barHeights(voice.bars), [voice.bars]);
-  const can = useMemo(() => playable ?? canPlay(voice.kind), [playable, voice.kind]);
+  const can = useMemo(() => playable ?? (!given || canPlay(voice.kind)), [playable, !given, voice.kind]);
   // The log says it was heard once; from then on it plays from memory
   const heard = useRef(false);
   useEffect(() => () => { if (voicePlayer.getState().key === key) voicePlayer.stop(); }, [key]);
@@ -44,7 +48,7 @@ export default function ReportedVoice({ reportId, voice, token, playable }: { re
     : now.phase === 'failed' ? now.error || FAILED
       : now.phase === 'playing' ? 'اضغط للإيقاف المؤقت'
         : now.phase === 'paused' ? 'اضغط للمتابعة'
-          : `رسالة صوتية، ${voiceClock(voice.ms)}. ${heard.current ? 'اضغط لإعادة الاستماع' : 'اضغط للاستماع'}`;
+          : `رسالة صوتية${voice.ms ? `، ${voiceClock(voice.ms)}` : ''}. ${heard.current ? 'اضغط لإعادة الاستماع' : 'اضغط للاستماع'}`;
   return (
     <button
       type="button" data-reported-voice={now.phase} disabled={!can || now.phase === 'loading'} onClick={() => void voicePlayer.toggle(key, load)} onContextMenu={(e) => e.preventDefault()}
@@ -52,8 +56,8 @@ export default function ReportedVoice({ reportId, voice, token, playable }: { re
     >
       <span className="flex items-center gap-2.5" dir="ltr">
         {now.phase === 'loading' ? <Loader2 role="status" aria-label="جاري فتح الرسالة" className="w-5 h-5 shrink-0 animate-spin" /> : <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />}
-        <VoiceBars heights={heights} played={running ? now.at / voice.ms : 0} className="flex-1" on="bg-regalGold-300" off="bg-white/45" />
-        <span className="w-8 shrink-0 text-xs font-bold tabular-nums">{voiceClock(running ? now.at : voice.ms)}</span>
+        <VoiceBars heights={heights} played={running && voice.ms ? now.at / voice.ms : 0} className="flex-1" on="bg-regalGold-300" off="bg-white/45" />
+        <span className="w-8 shrink-0 text-xs font-bold tabular-nums">{running || voice.ms ? voiceClock(running ? now.at : voice.ms) : ''}</span>
       </span>
       <span role={now.phase === 'failed' ? 'alert' : undefined} className="block text-center font-bold">{words}</span>
       {can && !heard.current && <span className="block text-center text-[10px] opacity-75">{now.phase === 'failed' ? 'اضغط للمحاولة مرة أخرى' : 'يُسجَّل الاستماع باسمك في سجل النشاط'}</span>}

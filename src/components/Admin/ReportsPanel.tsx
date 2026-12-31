@@ -61,15 +61,60 @@ export const AUTO_LIFTED = 'رُفع الإيقاف التلقائي، ولم ي
 export const STOP_LABELS = { admin: 'موقوفة', auto: 'موقوفة تلقائياً حتى المراجعة', kept: 'موقوفة تلقائياً بعد مخالفة مؤكدة، وتنتظر قرارك' } as const;
 export const stopButtonLabel = (stopped?: 'admin' | 'auto' | 'kept') => (stopped === 'admin' ? 'السماح بالصور والصوت' : stopped === 'kept' ? 'إيقاف دائم للصور والصوت' : 'إيقاف الصور والصوت');
 /** An open report that holds the deletion of the account it is about. */
-export interface ReportDeletion { daysLeft: number; closed: boolean }
+export interface ReportDeletion { daysLeft: number; closed: boolean; /** Others hold it too: closing this one alone does not delete it. */ others?: boolean }
 const daysLeftText = (n: number) => (n <= 1 ? 'باقٍ يوم واحد' : n === 2 ? 'باقٍ يومان' : n <= 10 ? `باقٍ ${n} أيام` : `باقٍ ${n} يوماً`);
-export function DeletionNotice({ deletion }: { deletion?: ReportDeletion }) {
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString('ar-EG', { dateStyle: 'medium' });
+/** evidenceUntil: about a child, whose evidence outlives the account. */
+export function DeletionNotice({ deletion, evidenceUntil }: { deletion?: ReportDeletion; evidenceUntil?: string }) {
   return deletion ? (
     <div data-report-deletion={deletion.daysLeft} className="p-2.5 rounded-xl bg-[#fee2e2] dark:bg-rose-500/15 text-[11px] leading-relaxed text-[#b91c1c] dark:text-rose-300">
       <p className="font-bold">عاجل: صاحبه طلب حذف حسابه، {daysLeftText(deletion.daysLeft)}</p>
-      <p>{deletion.closed ? 'إغلاق البلاغ يحذف الحساب ونسخة الدليل فوراً.' : 'بعدها يُحذف الحساب ونسخة الدليل ولو بقي البلاغ مفتوحاً.'}</p>
+      <p>{evidenceUntil ? `بعدها يُحذف الحساب ولو بقي البلاغ مفتوحاً، ويبقى الدليل للمؤسس وحده حتى المراجعة، وأقصاه ${dayOf(evidenceUntil)}.`
+        : !deletion.closed ? 'بعدها يُحذف الحساب ونسخة الدليل ولو بقي البلاغ مفتوحاً.'
+          : deletion.others ? 'على الحساب بلاغات أخرى تؤخر حذفه. إغلاق آخرها يحذف الحساب ونسخ الدليل فوراً.' : 'إغلاق البلاغ يحذف الحساب ونسخة الدليل فوراً.'}</p>
     </div>
   ) : null;
+}
+
+/** What each of the two answers to a report about a child does. */
+export function childVerdict({ deletion, evidenceUntil }: { deletion?: ReportDeletion; evidenceUntil?: string }): Record<'reviewed' | 'dismissed', string> {
+  const account = !deletion ? '' : !deletion.closed ? 'يُحذف الحساب عند انتهاء مهلته' : deletion.others ? 'يُحذف الحساب عند إغلاق آخر بلاغ يؤخره' : 'يُحذف الحساب فوراً';
+  const kept = evidenceUntil && `يبقى الدليل حتى ${dayOf(evidenceUntil)}، ولا يفتحه إلا المؤسس`;
+  return {
+    reviewed: `${account ? `${account}، و${kept ? `${kept}.` : 'معه الدليل.'}` : `يبقى الدليل 6 أشهر من اليوم.${kept ? ` وإن حُذف الحساب قبلها ${kept}.` : ' وإن حُذف الحساب قبلها حُذف معه.'}`} والإيقاف التلقائي القائم يبقى حتى تقرر.`,
+    dismissed: `${account ? `${account}، ومعه الدليل.` : 'يبقى الدليل 6 أشهر من اليوم، وإن حُذف الحساب قبلها حُذف معه.'} والإيقاف التلقائي يُرفع إن لم يبق بلاغان مفتوحان من لاعبين مختلفين.`,
+  };
+}
+
+/** What a deleted account left of a report about a child. Sent to the founder only. */
+export interface KeptEvidenceItem { reportId: string; kind: 'chat' | 'group'; accountId: number; username: string; messageAt: string | null; reportedAt: string; decision: 'new' | 'reviewed'; media: 'image' | 'voice'; until: string }
+export function KeptEvidenceList({ items, busyId, token, onDecide }: { items: KeptEvidenceItem[]; busyId: string | null; token: string; onDecide: (item: KeptEvidenceItem, status: 'reviewed' | 'dismissed') => void }) {
+  if (items.length === 0) return null;
+  const open = items.filter((k) => k.decision === 'new').length;
+  return (
+    <details data-kept-evidence open={open > 0 || undefined} className="bg-white dark:bg-obsidian-900 px-3.5 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs text-[#1c1917] dark:text-regalGold-100">
+      <summary className="py-3 font-bold cursor-pointer">أدلة محفوظة بعد حذف الحساب: {items.length}{open > 0 && `، تنتظر المراجعة: ${open}`}</summary>
+      <p className="pb-2 leading-relaxed text-[#78716c] dark:text-regalGold-300/75">بلاغات "خطر على طفل". تراها أنت وحدك، ويُسجَّل كل فتح باسمك. {DO_NOT_COPY}</p>
+      <ul className="pb-3 space-y-3">
+        {items.map((k) => (
+          <li key={k.reportId} data-kept={k.reportId} className="pt-3 space-y-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+            <p className="font-bold"><bdi>{at(k.username) || 'بلا اسم مستخدم'}</bdi> <span className="font-normal text-[#78716c] dark:text-regalGold-300/75">(اسمه وقت البلاغ)، حساب رقم {k.accountId}</span></p>
+            <p className="leading-relaxed text-[#57534e] dark:text-regalGold-200">{k.kind === 'group' ? 'من مجموعة' : 'من محادثة'}. {k.messageAt && `الرسالة: ${formatTime(k.messageAt)}. `}البلاغ: {formatTime(k.reportedAt)}. القرار: {k.decision === 'new' ? 'لم يُراجع بعد' : 'مخالفة صحيحة'}. يُحذف الدليل بعد {dayOf(k.until)}.</p>
+            {k.media === 'voice' ? <ReportedVoice reportId={k.reportId} token={token} /> : <ReportedImage reportId={k.reportId} token={token} view="kept-file" />}
+            {k.decision === 'new' && (
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" disabled={busyId !== null} onClick={() => onDecide(k, 'reviewed')} data-kept-action="reviewed" className="min-h-9 px-3 rounded-xl bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold cursor-pointer disabled:opacity-50">مخالفة صحيحة</button>
+                  <button type="button" disabled={busyId !== null} onClick={() => onDecide(k, 'dismissed')} data-kept-action="dismissed" className="min-h-9 px-3 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 font-bold cursor-pointer disabled:opacity-50">بلاغ غير صحيح</button>
+                </div>
+                <p className="leading-relaxed text-[#57534e] dark:text-regalGold-200"><b>مخالفة صحيحة:</b> يبقى الدليل حتى {dayOf(k.until)}. <b>بلاغ غير صحيح:</b> لا يُفتح الدليل بعدها، ويُحذف في تنظيف الليلة.</p>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
 }
 
 export interface AdminReport {
@@ -85,6 +130,8 @@ export interface AdminReport {
   reporter: AdminReportPlayer | null;
   reported: AdminReportPlayer | null;
   deletion?: ReportDeletion;
+  /** Open and about a child: how long the evidence stays when the account goes. */
+  evidenceUntil?: string;
   /** Sent to the founder only: nobody else sees this report. */
   hidden?: boolean;
   /** The report is about one chat message: the server's copy of it. body null: deleted, 6 months after the review,
@@ -206,7 +253,7 @@ export function ReportCard({
           {REPORT_STATUS_LABELS[report.status] || report.status}
         </span>
       </div>
-      <DeletionNotice deletion={report.deletion} />
+      <DeletionNotice deletion={report.deletion} evidenceUntil={report.evidenceUntil} />
       {report.message && (
         <div data-reported-message className="rounded-xl p-2.5 border-r-2 border-[#b91c1c] bg-[#fee2e2]/40 dark:bg-rose-500/10 text-xs">
           <div className="mb-1 flex flex-wrap justify-between gap-1 text-[10px] font-bold text-[#78716c] dark:text-regalGold-300/75">
@@ -250,7 +297,7 @@ export function ReportCard({
 
       {canHandle && report.status === 'new' && (
         <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
-          <ReviewBox key={report.id} busy={busy} verdict={report.reason === 'child_danger'} onSend={(reply) => onReply(report, reply)} />
+          <ReviewBox key={report.id} busy={busy} verdict={report.reason === 'child_danger' ? childVerdict(report) : undefined} onSend={(reply) => onReply(report, reply)} />
         </div>
       )}
       {(canBlock || canStopImages || canDeleteImage || canDeleteVoice || canLift || canAge || busy) && (
@@ -357,6 +404,7 @@ export default function ReportsPanel({
   const [reports, setReports] = useState<AdminReport[]>([]);
   /** Whose images an admin stopped, also when their report is no longer in the list. */
   const [stoppedImages, setStoppedImages] = useState<AdminReportPlayer[]>([]);
+  const [kept, setKept] = useState<KeptEvidenceItem[]>([]);
   /** Stopped by themselves, and a report of them was confirmed. */
   const [waitingStops, setWaitingStops] = useState<AdminReportPlayer[]>([]);
   /** The accounts closed for the age, by an admin or by their own answer. */
@@ -381,6 +429,7 @@ export default function ReportsPanel({
       if (!res.ok) throw new Error(data?.message || 'تعذر تحميل البلاغات');
       setReports(Array.isArray(data.reports) ? data.reports : []);
       setStoppedImages(Array.isArray(data.stoppedImages) ? data.stoppedImages : []);
+      setKept(Array.isArray(data.keptEvidence) ? data.keptEvidence : []);
       setWaitingStops(Array.isArray(data.waitingStops) ? data.waitingStops : []);
       setWithdrawnAges(Array.isArray(data.withdrawnAges) ? data.withdrawnAges : []);
       onNewCount?.(Number(data.newCount) || 0);
@@ -480,6 +529,11 @@ export default function ReportsPanel({
   };
   /** One press: it can be stopped again beside it, and the reports stay open. */
   const liftAuto = (player: AdminReportPlayer) => void act(`images-${player.id}`, { op: 'auto-stop-lift', playerId: player.id }, () => AUTO_LIFTED);
+  const decideKept = (k: KeptEvidenceItem, status: 'reviewed' | 'dismissed') => askConfirm(
+    status === 'reviewed' ? 'مخالفة صحيحة' : 'بلاغ غير صحيح',
+    status === 'reviewed' ? `يبقى الدليل حتى ${dayOf(k.until)}، ثم يُحذف تلقائياً.` : 'لا يستطيع أحد فتح الدليل بعدها، ويُحذف في تنظيف الليلة. لا يمكن التراجع.',
+    () => act(`kept-${k.reportId}`, { op: 'kept-decide', reportId: k.reportId, status })
+  );
   const deleteImage = (r: AdminReport) => askConfirm('حذف الصورة', IMAGE_DELETE_CONFIRM, () => act(r.id, { op: 'image-delete', reportId: r.id }, (d) => (
     d.fileLeft ? 'اختفت الصورة من المحادثة، ويُحذف ملفها في تنظيف الليلة.' : 'حُذفت الصورة، وبقيت نسخة الدليل.')));
   const deleteVoice = (r: AdminReport) => askConfirm('حذف الصوت', VOICE_DELETE_CONFIRM, () => act(r.id, { op: 'voice-delete', reportId: r.id }, (d) => (
@@ -660,6 +714,8 @@ export default function ReportsPanel({
       </div>
 
       {chatOn && <ChatWarnings token={token} />}
+
+      <KeptEvidenceList items={kept} busyId={busyId} token={token} onDecide={decideKept} />
 
       {waitingStops.length > 0 && (
         <section data-waiting-stops className="bg-white dark:bg-obsidian-900 px-3.5 rounded-[16px] border-[0.5px] border-[#fde68a] dark:border-regalGold-500/40 text-xs text-[#1c1917] dark:text-regalGold-100">

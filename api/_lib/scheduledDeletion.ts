@@ -178,7 +178,7 @@ export async function clearPendingDeletion(db: any, playerId: number): Promise<v
   }
 }
 
-/** The open reports about an image or a voice message of this player: their copies go with the account. Throws when this cannot be read. */
+/** The open reports about an image or a voice message of this player: their copies go with the account, except of a child in danger (childEvidence.ts). Throws when this cannot be read. */
 async function openFileReports(db: any, playerId: number): Promise<string[]> {
   const read = async (query: PromiseLike<{ data: any; error: any }>): Promise<any[]> => {
     const { data, error } = await query;
@@ -202,8 +202,8 @@ export const heldByOpenReport = async (db: any, playerId: number): Promise<boole
 export const deletionWaits = async (db: any, playerId: number, scheduledDeleteAt: string, nowMs: number = Date.now()): Promise<boolean> =>
   nowMs < Date.parse(scheduledDeleteAt) + DELETION_DELAY_MAX_MS && heldByOpenReport(db, playerId);
 
-/** For the admins. daysLeft: until the account goes even if the report is still open. closed: the grace is over, so closing the report deletes it. */
-export interface ReportDeadline { daysLeft: number; closed: boolean }
+/** For the admins. daysLeft: until the account goes even if the report is still open. closed: the grace is over, so closing the report deletes it. others: not before the other such reports of the account are closed. */
+export interface ReportDeadline { daysLeft: number; closed: boolean; others?: true }
 
 /** By the id of the report: the open reports that hold the deletion of one of these players. */
 export async function reportDeadlines(db: any, players: unknown[], nowMs: number = Date.now()): Promise<Map<string, ReportDeadline>> {
@@ -218,7 +218,8 @@ export async function reportDeadlines(db: any, players: unknown[], nowMs: number
   await Promise.all([...at].map(async ([id, scheduled]) => {
     const left = Date.parse(scheduled) + DELETION_DELAY_MAX_MS - nowMs;
     if (!(left > 0)) return;
-    for (const report of await openFileReports(db, id)) found.set(report, { daysLeft: Math.ceil(left / 86_400_000), closed: nowMs >= Date.parse(scheduled) });
+    const reports = await openFileReports(db, id);
+    for (const report of reports) found.set(report, { daysLeft: Math.ceil(left / 86_400_000), closed: nowMs >= Date.parse(scheduled), ...(reports.length > 1 ? { others: true as const } : {}) });
   }));
   return found;
 }

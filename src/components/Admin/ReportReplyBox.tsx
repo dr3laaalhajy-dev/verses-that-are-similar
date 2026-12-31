@@ -54,14 +54,14 @@ export function SavedReply({ text, repliedAt, busy, onEdit }: { text: string; re
 }
 
 const CLOSE = 'min-h-9 px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer';
-/** Give it key={reportId}. What was written stays in the box when sending fails. verdict: about a child, where the answer decides if an automatic stop stays. */
-export function ReviewBox({ busy, onSend, verdict = false }: { busy: boolean; onSend: (reply: ReplyPayload) => void; verdict?: boolean }) {
+/** Give it key={reportId}. What was written stays in the box when sending fails. verdict: about a child, where the answer decides if an automatic stop stays, and what becomes of the evidence: what each button does. */
+export function ReviewBox({ busy, onSend, verdict }: { busy: boolean; onSend: (reply: ReplyPayload) => void; verdict?: Record<ClosedStatus, string> }) {
   const [text, setText] = useState('');
   const chosen = REPLY_TEMPLATES.player.find((t) => t.text === text);
   const ready = text.trim() !== '';
   const send = (status: ClosedStatus) => onSend({ status, replyText: text, ...(chosen ? { replyTemplate: chosen.id } : {}) });
   /** A ready message that says the other thing is not sent with this answer. */
-  const cannot = (status: ClosedStatus) => busy || !ready || (verdict && !!chosen && chosen.status !== status);
+  const cannot = (status: ClosedStatus) => busy || !ready || (!!verdict && !!chosen && chosen.status !== status);
   return (
     <div data-report-review-box className="space-y-2">
       <span className={`flex items-center gap-1 ${LABEL}`}>
@@ -109,7 +109,12 @@ export function ReviewBox({ busy, onSend, verdict = false }: { busy: boolean; on
         </span>
         <span className="text-[10px] text-[#78716c] dark:text-regalGold-300/75 tabular-nums">{text.length}/{ADMIN_REPLY_MAX}</span>
       </div>
-      {verdict && <p className="text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75">إن كان إيقاف تلقائي قائماً: "مخالفة صحيحة" تبقيه حتى تقرر، و"بلاغ غير صحيح" يرفعه إن لم يبق بلاغان مفتوحان من لاعبين مختلفين.</p>}
+      {verdict && (
+        <ul data-report-verdict className="space-y-1 text-[11px] leading-relaxed text-[#57534e] dark:text-regalGold-200">
+          <li><b>مخالفة صحيحة:</b> {verdict.reviewed}</li>
+          <li><b>بلاغ غير صحيح:</b> {verdict.dismissed}</li>
+        </ul>
+      )}
     </div>
   );
 }

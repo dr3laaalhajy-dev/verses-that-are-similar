@@ -1343,6 +1343,50 @@ describe('the account of a reported sender', () => {
     assert.deepEqual(await seen(), [undefined, undefined], 'nobody asked for a deletion'); leave(4); assert.deepEqual((await seen()).filter(Boolean), [{ daysLeft: 26, closed: true }]); leave(-2); assert.deepEqual((await seen()).filter(Boolean), [{ daysLeft: 32, closed: false }]);
     leave(4); const file = rows('player_reports')[0]; file.status = 'reviewed'; assert.deepEqual((await seen()).filter(Boolean), []);
   });
+  describe('the evidence of a child in danger after its account is gone (SQL 62)', () => {
+    const YEAR = 365 * DAY; const BARS = '0123456789abcdef'.repeat(2) + '01234567';
+    /** What the trigger of SQL 62 leaves, tried on a real Postgres apart: the copy with its hold, and the few words about it. */
+    const gone = async (media: 'image' | 'voice', decision = 'new', age = 10 * DAY) => {
+      rows('system_settings').push({ id: 17, version_control: { chatVoiceVisible: true } });
+      const sent = media === 'image' ? await send(1, 2) : await ask(1, 'chat-voice-send', { friendId: 2, clientId: randomUUID(), voice: webm({ seconds: 3 }).toString('base64'), bars: BARS }); assert.equal(sent.status, 200);
+      assert.equal((await ask(2, 'chat-report', { conversationId: 1, seq: 1, reason: 'child_danger' })).status, 200); const { id } = rows('player_reports')[0];
+      tables.player_reports = []; tables.players = rows('players').filter((p) => p.id !== 1); rows('chat_child_evidence').push({ report_id: id, report_kind: 'chat', account_id: 1, username: 'p1', reported_at: ago(age), message_at: ago(age + 1000), decision, account_deleted: true });
+      await boss({}, 'GET'); rows('admins').push({ id: 2, name: 'A2', username: 'a2', role: 'CO_FOUNDER', player_id: 102, permissions: null, canManageUsers: true, revoked_at: null, token_version: 0 }); return id as string;
+    };
+    const as = (id: number, input: Row, method = 'POST') => call(admin, signAdmin({ adminId: id, tv: 0 }), 'reports', input, method);
+    const open = (id: number, reportId: string) => as(id, { view: 'kept-file', reportId }, 'GET');
+    const logged = (action: string) => rows('admin_activity_logs').filter((l) => l.action === action);
+    for (const media of ['image', 'voice'] as const) {
+      test(`${media}: the founder alone sees it and opens it, each opening is in the log with the name and without the account`, async () => {
+        const id = await gone(media); const seen = (await as(1, {}, 'GET')).body; assert.equal(seen.newCount, 1);
+        const [item] = seen.keptEvidence; assert.deepEqual([item.reportId, item.accountId, item.username, item.decision, item.media, item.kind], [id, 1, 'p1', 'new', media, 'chat']); assert.equal(new Date(item.until).getUTCFullYear(), new Date(item.reportedAt).getUTCFullYear() + 1);
+        assert.deepEqual(Object.keys(item).sort(), ['accountId', 'decision', 'kind', 'media', 'messageAt', 'reportId', 'reportedAt', 'until', 'username']);
+        const ok = await open(1, id); assert.equal(ok.status, 200); assert.ok(ok.body.length > 20); await open(1, id); const lines = logged(`open_kept_${media}`); assert.equal(lines.length, 2); assert.equal(lines[0].actor_admin_id, 1); assert.ok(!JSON.stringify(lines).includes('p1'));
+        const other = (await as(2, {}, 'GET')).body; assert.equal(other.keptEvidence, undefined); assert.equal(other.newCount, 0); assert.equal((await open(2, id)).status, 403); assert.equal((await as(2, { op: 'kept-decide', reportId: id, status: 'dismissed' })).status, 403);
+        for (const bearer of [null, token[2]]) assert.equal((await call(admin, bearer, 'reports', { view: 'kept-file', reportId: id }, 'GET')).status, 401);
+        for (const who of [1, 2]) assert.equal((await as(who, { view: media, reportId: id }, 'GET')).status, 404, 'the old way does not open it'); assert.equal(logged(`open_kept_${media}`).length, 2);
+      });
+    }
+    test('nobody opens it after its year, when its copy is dropped, or when the row is of another account', async () => {
+      const id = await gone('image'); const row = rows('chat_child_evidence')[0]; const file = rows('chat_images').find((i) => i.kind === 'evidence')!;
+      row.reported_at = ago(YEAR + 2 * DAY); assert.equal((await open(1, id)).status, 410); assert.equal((await as(1, {}, 'GET')).body.keptEvidence, undefined); row.reported_at = ago(DAY);
+      file.dropped = true; assert.equal((await open(1, id)).status, 410); file.dropped = false; row.account_id = 9; assert.equal((await open(1, id)).status, 410); row.account_id = 1; row.account_deleted = false; assert.equal((await open(1, id)).status, 410); assert.equal(logged('open_kept_image').length, 0);
+    });
+    test('the founder answers an open one, once, and it is in the log', async () => {
+      const id = await gone('image'); const decide = (status: any) => as(1, { op: 'kept-decide', reportId: id, status }); assert.equal((await decide('new')).status, 400);
+      const asked: any[] = []; functions.chat_child_decide = (a: any) => { asked.push(a); return 'ok'; }; assert.equal((await decide('reviewed')).status, 200); assert.deepEqual(asked, [{ p_report: id, p_decision: 'reviewed', p_admin: 1 }]); assert.equal(logged('confirm_kept_evidence').length, 1);
+      assert.equal((await decide('dismissed')).status, 200); assert.equal(logged('drop_kept_evidence').length, 1); instead = { chat_child_decide: 'closed' }; assert.equal((await decide('dismissed')).status, 409); instead = { chat_child_decide: 'not_found' }; assert.equal((await decide('dismissed')).status, 410); assert.equal(logged('drop_kept_evidence').length, 1);
+    });
+    test('the night forgets what is older than a year; before SQL 62 the list, the opening and the words are as before', async () => {
+      const { purgeChatImages } = await import('../api/_lib/chatImageCleanup.ts'); const id = await gone('image'); instead = { chat_images_take: [] }; await purgeChatImages(db); assert.equal(rows('chat_child_evidence').length, 1);
+      rows('chat_child_evidence')[0].reported_at = ago(YEAR + 2 * DAY); await purgeChatImages(db); assert.equal(rows('chat_child_evidence').length, 0);
+      missing.add('chat_child_evidence'); const seen = await as(1, {}, 'GET'); assert.equal(seen.status, 200); assert.equal(seen.body.keptEvidence, undefined); assert.equal((await open(1, id)).status, 410);
+    });
+    test('an open report about a child says how long the evidence stays; another reason does not, nor before SQL 62', async () => {
+      await send(1, 2); await ask(2, 'chat-report', { conversationId: 1, seq: 1, reason: 'child_danger' }); const seen = async () => (await boss({}, 'GET')).body.reports[0].evidenceUntil;
+      assert.equal(new Date(await seen()).getUTCFullYear(), new Date().getUTCFullYear() + 1); missing.add('chat_child_evidence'); assert.equal(await seen(), undefined); missing.clear(); rows('player_reports')[0].reason = 'indecent_image'; assert.equal(await seen(), undefined);
+    });
+  });
   test('the reports cannot be read: not deleted today', async () => {
     const { purgeExpiredPendingDeletions } = await import('../api/_lib/scheduledDeletion.ts'); expired(); failOnce = 'select chat_images';
     const saved = console.error; console.error = () => {}; try { assert.deepEqual((await purgeExpiredPendingDeletions(db)).purgedIds, []); } finally { console.error = saved; }
@@ -1356,6 +1400,6 @@ describe('the account of a reported sender', () => {
   });
   test('the daily deletion takes a copy only when its report has lost its text: never while the report is open', () => {
     const sql = readFileSync(new URL('../supabase/hotfix/52-chat-images.sql', import.meta.url), 'utf8'); assert.match(sql, /i\.kind = 'evidence' and case i\.report_kind\s+when 'chat' then not exists \(select 1 from public\.player_reports r where r\.id = i\.report_id and r\.chat_body is not null\)/);
-    for (const later of ['54-chat-images-groups', '55-chat-age', '57-chat-voice', '58-chat-voice-safety']) assert.doesNotMatch(readFileSync(new URL(`../supabase/hotfix/${later}.sql`, import.meta.url), 'utf8'), /FUNCTION public\.chat_images_take/);
+    for (const later of ['54-chat-images-groups', '55-chat-age', '57-chat-voice', '58-chat-voice-safety', '62-child-evidence']) assert.doesNotMatch(readFileSync(new URL(`../supabase/hotfix/${later}.sql`, import.meta.url), 'utf8'), /FUNCTION public\.chat_images_take/);
   });
 });

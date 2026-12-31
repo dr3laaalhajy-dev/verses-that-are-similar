@@ -436,6 +436,12 @@ describe('the report', () => {
     await db.set('group_reports', { id: r.id }, { status: 'new' }); await db.set('players', { id: 3 }, { deletedAt: ago(8 * 24 * HOUR), scheduledDeleteAt: ago(5 * 24 * HOUR) });
     assert.equal((await close('dismissed')).status, 200); assert.ok(!(await db.all('players')).some((p) => p.id === 3));
   });
+  test('the account of a report about a child is gone: only the founder answers it, where the evidence is', async () => {
+    const seq = await sent(3); await report(4, seq, 'child_danger'); const [r] = await db.all('group_reports'); await db.set('group_reports', { id: r.id }, { reported_id: null });
+    const close = () => boss(30, 'POST', { op: 'close', reportId: r.id, status: 'dismissed', replyText: 'شكراً لك' }); const seen = async () => (await boss(30, 'GET', { view: 'report', reportId: r.id })).body;
+    assert.equal((await seen()).keptForFounder, undefined); await db.put('chat_child_evidence', { report_id: r.id, report_kind: 'group', account_deleted: true, decision: 'new' });
+    assert.equal((await seen()).keptForFounder, true); const no = await close(); assert.equal(no.status, 409); assert.match(no.body.message, /المؤسس/); assert.equal((await db.all('group_reports'))[0].status, 'new');
+  });
 });
 
 describe('the app', () => {

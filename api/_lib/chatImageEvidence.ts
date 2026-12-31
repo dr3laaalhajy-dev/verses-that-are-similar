@@ -11,7 +11,9 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 import { openChat } from './chatCrypto.js';
 import { readContent, type ChatContent } from './chatContent.js';
 import { isNotThereYet } from './chatSwitches.js';
-import { B2Error, EVIDENCE_PREFIX, LIVE_PREFIX, copyFile, deleteFile } from './b2Storage.js';
+import { B2Error, EVIDENCE_PREFIX, LIVE_PREFIX, copyFile, deleteFile, getPart } from './b2Storage.js';
+import { openImagePart, partRange } from './chatImageCrypto.js';
+import { openVoice } from './chatVoiceCrypto.js';
 import { must } from './support.js';
 
 /** So many different players, each with an open report "a child in danger", from the chat or a group: the images of the player stop until the review. */
@@ -53,6 +55,17 @@ export async function keepEvidence(reportId: string, imageId: string, kind: 'cha
   if (held?.status !== 'ok') throw new Error('chat_image_keep');
   await copyEvidence(supabaseAdmin, held.id, imageId, held.version);
   return 'kept';
+}
+
+/** The file of a copy, opened. row: of chat_images, with its version. It opens only as the original it was copied from. */
+export async function evidenceBytes(row: any): Promise<Buffer> {
+  const owner = { id: row.source_id, senderId: Number(row.sender_id) };
+  const voice = mediaOf(row) === 'voice';
+  const { start, length } = voice ? { start: 0, length: Number(row.full_bytes) } : partRange('full', Number(row.thumb_bytes), Number(row.full_bytes));
+  const sealed = await getPart(EVIDENCE_PREFIX + row.id, row.version_id, start, length);
+  const bytes = voice ? openVoice(sealed, owner) : openImagePart(sealed, owner, 'full');
+  if (!bytes) throw new Error('did not open');
+  return bytes;
 }
 
 /** After the report was saved. Never throws: the report is there without its file too. */
