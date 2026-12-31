@@ -253,6 +253,9 @@ export interface NotificationTemplate {
   targetUrl?: string;
 }
 
+/** The server said that the database has no place for it: never a success that hides it. */
+export const ROUTE_NOT_SAVED = 'تنبيه: لم يُحفظ رابط التوجيه، لأن قاعدة البيانات تحتاج تشغيل الملف 61-notification-route.sql.';
+
 /** Never word for word an automatic reminder (api/_lib/dailyReminders.ts): those expire. */
 export const NOTIFICATION_TEMPLATES: NotificationTemplate[] = [
   {
@@ -581,11 +584,12 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
         throw new Error(errData?.message || errData?.error || `رمز الخطأ: ${res.status}`);
       }
 
-      setHistory(prev => prev.map(n => n.id === editingItem.id ? { ...n, ...updatedData } : n));
+      const routeLost = (await res.json().catch(() => null))?.routeSaved === false;
+      setHistory(prev => prev.map(n => n.id === editingItem.id ? { ...n, ...updatedData, ...(routeLost ? { target_url: null } : {}) } : n));
       setEditingItem(null);
       setResultMessage({
         type: 'success',
-        text: 'تم تعديل الإشعار وبث التحديث لحظياً لجميع المستخدمين بنجاح.'
+        text: `تم تعديل الإشعار وبث التحديث لحظياً لجميع المستخدمين بنجاح.${routeLost ? ` ${ROUTE_NOT_SAVED}` : ''}`
       });
     } catch (err: any) {
       await appAlert('فشل حفظ التعديلات: ' + (err?.message || 'خطأ غير معروف'), {
@@ -646,9 +650,7 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
       const template = NOTIFICATION_TEMPLATES[Number(val)];
       setTitle(template.title);
       setBody(template.body);
-      if (template.targetUrl) {
-        setTargetUrl(template.targetUrl);
-      }
+      setTargetUrl(template.targetUrl || '');
     }
   };
 
@@ -769,7 +771,7 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
       if (res.ok && data?.success) {
         setResultMessage({
           type: 'success',
-          text: successToastText,
+          text: data.routeSaved === false ? `${successToastText}. ${ROUTE_NOT_SAVED}` : successToastText,
           stats: data.stats
         });
         setTitle('');
@@ -1220,6 +1222,7 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                       setSelectedTemplateIndex(String(idx));
                       setTitle(tmpl.title);
                       setBody(tmpl.body);
+                      setTargetUrl(tmpl.targetUrl || '');
                     }}
                     className={`px-2.5 py-1 text-[11px] font-bold rounded-lg border-[0.5px] transition-colors cursor-pointer ${
                       selectedTemplateIndex === String(idx)

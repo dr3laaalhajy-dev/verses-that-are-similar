@@ -1,4 +1,4 @@
-import { supabaseAdmin } from './supabaseAdmin.js';
+import { saveNotifications } from './saveNotifications.js';
 import { signalNotifications } from './notificationSignal.js';
 import {
   buildAdminInviteNotificationPayload,
@@ -31,46 +31,20 @@ export async function sendAdminInviteNotification(params: SendAdminInviteParams)
 
   try {
     const receiverId = String(playerId);
-    let savedRow: any = null;
-
-    const { data, error } = await supabaseAdmin
-      .from('notifications')
-      .insert({
-        title: payload.title,
-        body: payload.body,
-        receiver_id: receiverId,
-        is_read: false,
-        target_url: payload.target_url,
-        sender_role: 'FOUNDER',
-        sender_name: 'الإدارة',
-      })
-      .select()
-      .maybeSingle();
-
-    if (error && (error.code === 'PGRST204' || error.code === '42703' || String(error.message || '').includes('column'))) {
-      const retry = await supabaseAdmin
-        .from('notifications')
-        .insert({
-          title: payload.title,
-          body: payload.body,
-          receiver_id: receiverId,
-          is_read: false,
-        })
-        .select()
-        .maybeSingle();
-      if (retry.error) {
-        console.warn(`[admin] invite notification insert warning (code ${String(retry.error.code || 'err')})`);
-        return;
-      }
-      savedRow = retry.data;
-    } else if (error) {
+    const { data, error } = await saveNotifications([{
+      title: payload.title,
+      body: payload.body,
+      receiver_id: receiverId,
+      is_read: false,
+      target_url: payload.target_url,
+      sender_role: 'FOUNDER',
+      sender_name: 'الإدارة',
+    }]);
+    if (error) {
       console.warn(`[admin] invite notification insert warning (code ${String(error.code || 'err')})`);
       return;
-    } else {
-      savedRow = data;
     }
-
-    if (savedRow) await signalNotifications([receiverId]);
+    if (data?.length) await signalNotifications([receiverId]);
   } catch (err: any) {
     console.warn(`[admin] invite notification exception (code ${String(err?.code || 'exception')})`);
   }

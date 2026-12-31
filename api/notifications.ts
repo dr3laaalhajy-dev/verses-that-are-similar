@@ -531,8 +531,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const save = (values: Record<string, unknown>) =>
           supabase.from('notifications').update(values).eq('id', notificationId).select('receiver_id');
         let { data: saved, error: sbErr } = await save({ title: cleanTitle, body: cleanBody, target_url: cleanTargetUrl, updated_at: nowIso });
-        // A database without those columns keeps the title and the text.
+        // A database without one of those columns: the place is given up last.
         if (sbErr && ['42703', 'PGRST204'].includes(String(sbErr.code))) {
+          ({ data: saved, error: sbErr } = await save({ title: cleanTitle, body: cleanBody, target_url: cleanTargetUrl }));
+        }
+        let routeSaved = true;
+        if (sbErr && ['42703', 'PGRST204'].includes(String(sbErr.code))) {
+          routeSaved = false;
           ({ data: saved, error: sbErr } = await save({ title: cleanTitle, body: cleanBody }));
         }
         if (sbErr) throw sbErr;
@@ -542,6 +547,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(200).json({
           success: true,
           message: 'Notification updated successfully',
+          ...(cleanTargetUrl ? { routeSaved } : {}),
           notification: {
             id: notificationId,
             title: cleanTitle,

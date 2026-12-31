@@ -9,6 +9,7 @@
  * - Nothing to who has not confirmed the age of the chat (chatAge.ts, SQL 55), nor to who turned off the notifications of the groups (SQL 50), of the friends, or all of them.
  * The switches of the chat and the groups were read by whoever calls; the suspension comes from the admins, so it reads them.
  */
+import { saveNotifications } from './saveNotifications.js';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { broadcastNotification } from './broadcastNotification.js';
 import { quietly } from './chatLive.js';
@@ -58,10 +59,9 @@ async function tell(players: number[], { text, route, type, tag, replaces, push 
   if (!ids.length) return;
   if (replaces) await erase(text, ids);
   const rows = ids.map((id) => ({ ...text, receiver_id: String(id), is_read: false }));
-  const { error } = await supabaseAdmin.from('notifications').insert(rows.map((r) => ({ ...r, target_url: route, sender_role: 'SYSTEM', sender_name: 'تطبيق متين' })));
-  // A database without those columns: the app finds the screen from the text (notificationRouting.ts)
-  if (error && isNotThereYet(error.code)) await must(supabaseAdmin.from('notifications').insert(rows));
-  else if (error) throw error;
+  // A database without target_url: the app finds the screen from the text (notificationRouting.ts)
+  const { error } = await saveNotifications(rows.map((r) => ({ ...r, target_url: route, sender_role: 'SYSTEM', sender_name: 'تطبيق متين' })));
+  if (error) throw error;
   await Promise.all([
     signalEach(ids),
     broadcastNotification({
