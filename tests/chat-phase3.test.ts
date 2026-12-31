@@ -343,6 +343,10 @@ describe('the daily deletion', () => {
     assert.deepEqual(asked, Array(3).fill({ p_limit: 1000 }));
     assert.deepEqual(rows('player_reports').map((r) => r.chat_body), [null, 'نسخة', 'نسخة'], 'the report itself stays');
     assert.equal(rows('chat_word_warnings').length, 1);
+    // About a child: a true violation a year from the report, whenever it was reviewed. Not true: as the others
+    const child = (status: string, reported: number, reviewed: number) => ({ ...copy(ago(reviewed * DAY)), reason: 'child_danger', status, created_at: ago(reported * DAY) });
+    tables.player_reports = [child('reviewed', 350, 340), child('reviewed', 370, 20), child('dismissed', 200, 190), child('dismissed', 200, 100), { ...child('new', 380, 0), reviewed_at: null }];
+    rpc.chat_purge_old = () => 0; await K.purgeOldChat(db); assert.deepEqual(rows('player_reports').map((r) => r.chat_body !== null), [true, false, false, true, true]);
     assert.deepEqual(rows('chat_deleted_texts').map((r) => r.seq), [2]);
   });
 

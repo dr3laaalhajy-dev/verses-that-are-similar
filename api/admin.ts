@@ -1630,7 +1630,8 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     let fileGone = new Set<string>();
     let waitingStops: Awaited<ReturnType<typeof keptStops>> = [];
     let deadlines: Awaited<ReturnType<typeof reportDeadlines>> = new Map();
-    let kept: Awaited<ReturnType<typeof keptEvidence>> = [];
+    // null: not read
+    let kept: Awaited<ReturnType<typeof keptEvidence>> | null = null;
     let keepsChild = false;
     // The reports are read without any of these too
     const quietly = (what: string, work: Promise<void>) => work.catch(() => console.error(`[admin/reports] ${what} not read`));
@@ -1656,8 +1657,8 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       return out;
     };
     return res.status(200).json({
-      newCount: Math.max(0, (count ?? 0) - hiddenOpen) + kept.filter((k) => k.decision === 'new' && k.kind === 'chat').length,
-      ...(kept.length ? { keptEvidence: kept } : {}),
+      newCount: Math.max(0, (count ?? 0) - hiddenOpen) + (kept ?? []).filter((k) => k.decision === 'new' && k.kind === 'chat').length,
+      ...(currentAdmin.role === 'FOUNDER' && seesMessages && keepsChild ? { keptEvidence: kept } : {}),
       ...(stoppedImages.length ? { stoppedImages } : {}),
       ...(waitingStops.length ? { waitingStops } : {}),
       ...(withdrawnAges.length ? { withdrawnAges } : {}),

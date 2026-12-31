@@ -16,6 +16,8 @@ import { openChat, sealChat } from './chatCrypto.js';
 import { chatWordKind, type ChatWordKind } from './chatWords.js';
 
 export const REPORT_COPY_MONTHS = 6;
+/** From the report, not from its review. */
+export const CHILD_COPY_MONTHS = 12;
 export const WARNING_KEEP_MONTHS = 6;
 /** How long a message deleted for both can still be reported. The same number in src/lib/chatStore.ts. */
 export const DELETED_KEEP_HOURS = 72;
@@ -164,9 +166,15 @@ export async function purgeOldChat(db: any, now = Date.now()): Promise<{ message
     return data;
   };
 
-  await step('reports', () => run(
-    db.from('player_reports').update({ chat_body: null }).not('chat_body', 'is', null).lt('reviewed_at', monthsBefore(REPORT_COPY_MONTHS, now))
-  ));
+  // The file of a report goes with its text (chat_images_take)
+  const copies = () => db.from('player_reports').update({ chat_body: null }).not('chat_body', 'is', null);
+  const old = monthsBefore(REPORT_COPY_MONTHS, now);
+  await step('reports', async () => {
+    await run(copies().neq('reason', 'child_danger').lt('reviewed_at', old));
+    await run(copies().eq('reason', 'child_danger').neq('status', 'reviewed').lt('reviewed_at', old));
+    // A true violation about a child: a year from the report, whether the account is there or not. In the groups: SQL 63
+    await run(copies().eq('reason', 'child_danger').eq('status', 'reviewed').lt('created_at', monthsBefore(CHILD_COPY_MONTHS, now)));
+  });
   await step('warnings', () => run(db.from('chat_word_warnings').delete().lt('created_at', monthsBefore(WARNING_KEEP_MONTHS, now))));
   await step('deleted', () => run(db.from('chat_deleted_texts').delete().lt('deleted_at', deletedSince(now))));
   await step('messages', async () => {

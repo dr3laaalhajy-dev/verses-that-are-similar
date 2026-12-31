@@ -79,22 +79,24 @@ export function DeletionNotice({ deletion, evidenceUntil }: { deletion?: ReportD
 /** What each of the two answers to a report about a child does. */
 export function childVerdict({ deletion, evidenceUntil }: { deletion?: ReportDeletion; evidenceUntil?: string }): Record<'reviewed' | 'dismissed', string> {
   const account = !deletion ? '' : !deletion.closed ? 'يُحذف الحساب عند انتهاء مهلته' : deletion.others ? 'يُحذف الحساب عند إغلاق آخر بلاغ يؤخره' : 'يُحذف الحساب فوراً';
-  const kept = evidenceUntil && `يبقى الدليل حتى ${dayOf(evidenceUntil)}، ولا يفتحه إلا المؤسس`;
+  const over = !!evidenceUntil && Date.parse(evidenceUntil) <= Date.now();
+  const year = over ? 'مرّت سنة على البلاغ، فيُحذف الدليل في تنظيف الليلة.' : evidenceUntil && `يبقى الدليل حتى ${dayOf(evidenceUntil)}، أي سنة من تاريخ البلاغ`;
   return {
-    reviewed: `${account ? `${account}، و${kept ? `${kept}.` : 'معه الدليل.'}` : `يبقى الدليل 6 أشهر من اليوم.${kept ? ` وإن حُذف الحساب قبلها ${kept}.` : ' وإن حُذف الحساب قبلها حُذف معه.'}`} والإيقاف التلقائي القائم يبقى حتى تقرر.`,
+    reviewed: `${over ? `${account && `${account}. `}${year}` : account ? `${account}، و${year ? `${year}، ولا يفتحه إلا المؤسس.` : 'معه الدليل.'}` : year ? `${year}، ولو حُذف الحساب. وبعد حذفه لا يفتحه إلا المؤسس.` : 'يبقى الدليل سنة من تاريخ البلاغ، وإن حُذف الحساب قبلها حُذف معه.'} والإيقاف التلقائي القائم يبقى حتى تقرر.`,
     dismissed: `${account ? `${account}، ومعه الدليل.` : 'يبقى الدليل 6 أشهر من اليوم، وإن حُذف الحساب قبلها حُذف معه.'} والإيقاف التلقائي يُرفع إن لم يبق بلاغان مفتوحان من لاعبين مختلفين.`,
   };
 }
 
 /** What a deleted account left of a report about a child. Sent to the founder only. */
 export interface KeptEvidenceItem { reportId: string; kind: 'chat' | 'group'; accountId: number; username: string; messageAt: string | null; reportedAt: string; decision: 'new' | 'reviewed'; media: 'image' | 'voice'; until: string }
-export function KeptEvidenceList({ items, busyId, token, onDecide }: { items: KeptEvidenceItem[]; busyId: string | null; token: string; onDecide: (item: KeptEvidenceItem, status: 'reviewed' | 'dismissed') => void }) {
-  if (items.length === 0) return null;
-  const open = items.filter((k) => k.decision === 'new').length;
+export function KeptEvidenceList({ items, busyId, token, onDecide }: { items: KeptEvidenceItem[] | null; busyId: string | null; token: string; onDecide: (item: KeptEvidenceItem, status: 'reviewed' | 'dismissed') => void }) {
+  const open = (items ?? []).filter((k) => k.decision === 'new').length;
   return (
     <details data-kept-evidence open={open > 0 || undefined} className="bg-white dark:bg-obsidian-900 px-3.5 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs text-[#1c1917] dark:text-regalGold-100">
-      <summary className="py-3 font-bold cursor-pointer">أدلة محفوظة بعد حذف الحساب: {items.length}{open > 0 && `، تنتظر المراجعة: ${open}`}</summary>
-      <p className="pb-2 leading-relaxed text-[#78716c] dark:text-regalGold-300/75">بلاغات "خطر على طفل". تراها أنت وحدك، ويُسجَّل كل فتح باسمك. {DO_NOT_COPY}</p>
+      <summary className="py-3 font-bold cursor-pointer">أدلة محفوظة بعد حذف الحساب: {items ? items.length : 'تعذر تحميلها، حدّث الصفحة'}{open > 0 && `، تنتظر المراجعة: ${open}`}</summary>
+      <p className="pb-2 leading-relaxed text-[#57534e] dark:text-regalGold-200">ينتقل الدليل إلى هنا عندما يُحذف حساب عليه بلاغ خطر على طفل.</p>
+      {items?.length === 0 && <p className="pb-3 text-[#78716c] dark:text-regalGold-300/75">لا يوجد دليل محفوظ الآن.</p>}
+      {!!items?.length && <><p className="pb-2 leading-relaxed text-[#78716c] dark:text-regalGold-300/75">تراها أنت وحدك، ويُسجَّل كل فتح باسمك. {DO_NOT_COPY}</p>
       <ul className="pb-3 space-y-3">
         {items.map((k) => (
           <li key={k.reportId} data-kept={k.reportId} className="pt-3 space-y-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
@@ -112,7 +114,7 @@ export function KeptEvidenceList({ items, busyId, token, onDecide }: { items: Ke
             )}
           </li>
         ))}
-      </ul>
+      </ul></>}
     </details>
   );
 }
@@ -404,7 +406,7 @@ export default function ReportsPanel({
   const [reports, setReports] = useState<AdminReport[]>([]);
   /** Whose images an admin stopped, also when their report is no longer in the list. */
   const [stoppedImages, setStoppedImages] = useState<AdminReportPlayer[]>([]);
-  const [kept, setKept] = useState<KeptEvidenceItem[]>([]);
+  const [kept, setKept] = useState<KeptEvidenceItem[] | null | undefined>();
   /** Stopped by themselves, and a report of them was confirmed. */
   const [waitingStops, setWaitingStops] = useState<AdminReportPlayer[]>([]);
   /** The accounts closed for the age, by an admin or by their own answer. */
@@ -429,7 +431,8 @@ export default function ReportsPanel({
       if (!res.ok) throw new Error(data?.message || 'تعذر تحميل البلاغات');
       setReports(Array.isArray(data.reports) ? data.reports : []);
       setStoppedImages(Array.isArray(data.stoppedImages) ? data.stoppedImages : []);
-      setKept(Array.isArray(data.keptEvidence) ? data.keptEvidence : []);
+      // Sent to the founder alone. null: it was not read
+      setKept(data.keptEvidence);
       setWaitingStops(Array.isArray(data.waitingStops) ? data.waitingStops : []);
       setWithdrawnAges(Array.isArray(data.withdrawnAges) ? data.withdrawnAges : []);
       onNewCount?.(Number(data.newCount) || 0);
@@ -715,7 +718,7 @@ export default function ReportsPanel({
 
       {chatOn && <ChatWarnings token={token} />}
 
-      <KeptEvidenceList items={kept} busyId={busyId} token={token} onDecide={decideKept} />
+      {kept !== undefined && <KeptEvidenceList items={kept} busyId={busyId} token={token} onDecide={decideKept} />}
 
       {waitingStops.length > 0 && (
         <section data-waiting-stops className="bg-white dark:bg-obsidian-900 px-3.5 rounded-[16px] border-[0.5px] border-[#fde68a] dark:border-regalGold-500/40 text-xs text-[#1c1917] dark:text-regalGold-100">

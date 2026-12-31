@@ -1369,7 +1369,7 @@ describe('the account of a reported sender', () => {
     }
     test('nobody opens it after its year, when its copy is dropped, or when the row is of another account', async () => {
       const id = await gone('image'); const row = rows('chat_child_evidence')[0]; const file = rows('chat_images').find((i) => i.kind === 'evidence')!;
-      row.reported_at = ago(YEAR + 2 * DAY); assert.equal((await open(1, id)).status, 410); assert.equal((await as(1, {}, 'GET')).body.keptEvidence, undefined); row.reported_at = ago(DAY);
+      row.reported_at = ago(YEAR + 2 * DAY); assert.equal((await open(1, id)).status, 410); assert.deepEqual((await as(1, {}, 'GET')).body.keptEvidence, [], 'empty, and still there'); row.reported_at = ago(DAY);
       file.dropped = true; assert.equal((await open(1, id)).status, 410); file.dropped = false; row.account_id = 9; assert.equal((await open(1, id)).status, 410); row.account_id = 1; row.account_deleted = false; assert.equal((await open(1, id)).status, 410); assert.equal(logged('open_kept_image').length, 0);
     });
     test('the founder answers an open one, once, and it is in the log', async () => {
