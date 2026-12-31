@@ -5,6 +5,7 @@ import { supabaseAdmin } from '../_lib/supabaseAdmin.js';
 import { signalNotifications } from './notificationSignal.js';
 import { authenticateAdminRequest } from './adminAuth.js';
 import { NOT_ALLOWED, can } from './adminPermissions.js';
+import { adminPlaceRefusal } from './adminPlaceGuard.js';
 import { logAdminActivity, formatActorPhrase } from './adminActivity.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -62,6 +63,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         targetReceiverIds = [String(effectiveReceiverId).trim()];
       }
     }
+
+    // A section of the dashboard goes only to the admins who have it: checked before anything is saved or sent
+    const refusal = await adminPlaceRefusal(cleanTargetUrl, targetReceiverIds)
+      // The phone follows metadata.route when there is one
+      ?? await adminPlaceRefusal(typeof metadata?.route === 'string' ? metadata.route : null, targetReceiverIds);
+    if (refusal) return res.status(400).json({ error: refusal, code: 'PLACE_NOT_OPEN' });
 
     // If target_url starts with '/' (relative path), resolve it to full URL using base URL
     const fullTargetUrl = resolveFullUrl(cleanTargetUrl);

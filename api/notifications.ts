@@ -36,6 +36,8 @@ import { isExpiredReminder } from './_lib/dailyReminders.js';
 import { purgeTokenWarnings } from './_lib/playerTokenWarnings.js';
 import { requirePlayer } from './_lib/playerSession.js';
 import { identifierMatchesPlayer, isEmptyClaim } from './_lib/playerAuth.js';
+import { adminPlaceRefusal } from './_lib/adminPlaceGuard.js';
+import { readAdminRoute } from './_lib/adminPlaces.js';
 import { signalNotifications } from './_lib/notificationSignal.js';
 const supabase = supabaseAdmin;
 
@@ -514,6 +516,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const cleanBody = body.trim();
       const cleanTargetUrl = target_url !== undefined ? (target_url ? target_url.trim() : null) : (targetUrl ? targetUrl.trim() : null);
       const nowIso = new Date().toISOString();
+      if (cleanTargetUrl && readAdminRoute(cleanTargetUrl)) {
+        const { data: sent } = await supabase.from('notifications').select('receiver_id, target_url').eq('id', notificationId).maybeSingle();
+        const refusal = sent?.target_url === cleanTargetUrl ? null
+          : await adminPlaceRefusal(cleanTargetUrl, sent?.receiver_id ? [String(sent.receiver_id)] : []);
+        if (refusal) return res.status(400).json({ error: refusal, code: 'PLACE_NOT_OPEN' });
+      }
 
       try {
         const save = (values: Record<string, unknown>) =>
