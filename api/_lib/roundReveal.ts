@@ -126,8 +126,8 @@ export function extractCorrectSummary(question: any, room?: any): RevealCorrectS
       kind,
       prompt,
       surahs: required,
+      // No metaText: its first place may be in another juz than the room's.
       ...(bonus.length > 0 ? { bonusSurahs: bonus } : {}),
-      metaText,
     };
   }
 

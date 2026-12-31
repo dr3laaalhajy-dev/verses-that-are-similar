@@ -5,6 +5,7 @@ import { authenticateAdminRequest, type CurrentAdmin } from './_lib/adminAuth.js
 import { NOT_ALLOWED, can, questionSection } from './_lib/adminPermissions.js'
 import { isTakenStart, readVersePlace, saveWithPlace, takenStart } from './_lib/versePlace.js'
 import { MAX_IMPORT, importCompletion, optionsProblem } from './_lib/completionImport.js'
+import { importSurah } from './_lib/surahImport.js'
 import { logAdminActivity, formatActorPhrase, challengeTypeArabic } from './_lib/adminActivity.js'
 
 const normalizeSurahField = (raw: unknown): string | null => {
@@ -272,20 +273,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(401).json({ message: 'Unauthorized' })
     }
 
-    // Many "complete the verse" questions at once: the good ones are saved, the others come back with why
+    // Many questions of one section at once: the good ones are saved, the others come back with why
     if (req.body?.import !== undefined) {
-      if (!mayChange(auth.admin, 'add', { type: 'COMPLETION' })) return res.status(403).json({ message: NOT_ALLOWED })
+      const section = req.body.type === 'SURAH' ? 'SURAH' : 'COMPLETION';
+      if (!mayChange(auth.admin, 'add', { type: section })) return res.status(403).json({ message: NOT_ALLOWED })
       const questions = req.body.import;
       if (!Array.isArray(questions) || !questions.length) return res.status(400).json({ message: 'لا توجد أسئلة للحفظ' })
       if (questions.length > MAX_IMPORT) return res.status(400).json({ message: `الحد ${MAX_IMPORT} سؤالاً في المرة` })
       try {
-        const results = await importCompletion(supabaseAdmin, questions);
+        const results = await (section === 'SURAH' ? importSurah : importCompletion)(supabaseAdmin, questions);
         const saved = results.filter((r) => r.saved);
         if (saved.length) {
           await logAdminActivity(supabaseAdmin, {
             actor: auth.admin,
             action: 'import_challenges',
-            summary: `قام ${formatActorPhrase(auth.admin)} باستيراد أسئلة في قسم ${challengeTypeArabic('COMPLETION')}، عددها ${saved.length}`,
+            summary: `قام ${formatActorPhrase(auth.admin)} باستيراد أسئلة في قسم ${challengeTypeArabic(section)}، عددها ${saved.length}`,
             targetType: 'challenge',
             details: { ids: saved.map((r) => r.id) },
           });

@@ -6350,7 +6350,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (view === 'group_game') {
       syncGroupProgress(false, newCumulativeScore);
-      if (currentQuestion.verses) {
+      if (currentQuestion.verses && currentQuestion.type !== 'SURAH') {
         const allVerseIds = currentQuestion.verses.map((v: any) => v.id);
         setMatchedIds(new Set(allVerseIds));
       }
@@ -7273,7 +7273,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!KEYWORD) return;
 
     let verses: Verse[] = [];
-    if (currentChallenge && Array.isArray(currentChallenge.verses) && currentChallenge.verses.length > 0) {
+    // The places of a surah question are for its juz and its tafsir, not verses to recite.
+    if (currentChallenge && currentChallenge.type !== 'SURAH' && Array.isArray(currentChallenge.verses) && currentChallenge.verses.length > 0) {
       // Use verses stored in the database if available
       verses = currentChallenge.verses as Verse[];
       console.log('App: Loaded verses from DB challenge:', currentChallenge.keyword, verses);
