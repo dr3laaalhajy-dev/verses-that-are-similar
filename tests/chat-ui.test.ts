@@ -829,7 +829,7 @@ describe('verses and forwarding', () => {
 
   test('in the menu of a message the server has and that is not deleted; an invitation is not forwarded', () => {
     const screen = read('src/components/chat/ChatThread.tsx');
-    assert.match(screen, /item\.seq !== null && !item\.deleted && !item\.voice && !item\.image && !item\.imageRemoved && !readChallenge\(item\.body\)\) list\.push\(\{ label: 'إعادة توجيه'/);
+    assert.match(screen, /item\.seq !== null && !item\.deleted && !item\.voice && !item\.image && !item\.voiceRemoved && !item\.imageRemoved && !readChallenge\(item\.body\)\) list\.push\(\{ label: 'إعادة توجيه'/);
     assert.doesNotMatch(read('src/lib/chatAyah.ts') + read('src/components/chat/AyahCard.tsx'), /MushafPage/);
   });
 });

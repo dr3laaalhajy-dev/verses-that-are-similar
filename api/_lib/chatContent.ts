@@ -31,7 +31,7 @@ export interface ImageRef { id: string; width: number; height: number }
 /** What is shown of a recording before any of it is downloaded. bars: 40 heights, each 0 to f. For the eye only. */
 export interface VoiceShape { kind: 'webm' | 'mp4'; ms: number; bars: string }
 export interface VoiceRef extends VoiceShape { id: string }
-export interface ChatContent { text: string; ayah?: AyahRef; page?: number; forwarded?: boolean; card?: string; poll?: PollText; image?: ImageRef; voice?: VoiceRef; /** There was an image, and an admin deleted it. */ imageRemoved?: true }
+export interface ChatContent { text: string; ayah?: AyahRef; page?: number; forwarded?: boolean; card?: string; poll?: PollText; image?: ImageRef; voice?: VoiceRef; /** There was an image, or a recording, and an admin deleted it. */ imageRemoved?: true; voiceRemoved?: true }
 
 /** Friends in one chat-forward. */
 export const CHAT_FORWARD_MAX = 5;
@@ -75,11 +75,14 @@ export const IMAGE_NOT_FORWARDED = { code: 'IMAGE_NOT_FORWARDED', error: 'لا �
 
 /** A voice message in words, in the same places. */
 export const VOICE_LABEL = 'رسالة صوتية';
+/** In its place for both sides, as for an image. */
+export const VOICE_REMOVED_LABEL = 'تم حذف الرسالة الصوتية';
 export const VOICE_NOT_FORWARDED = { code: 'VOICE_NOT_FORWARDED', error: 'لا يمكن إعادة توجيه الرسائل الصوتية' } as const;
 export const VOICE_BARS = 40;
 export const readBars = (value: unknown): string | null => (typeof value === 'string' && /^[0-9a-f]{40}$/.test(value) ? value : null);
 /** For the app: all but its number, which no answer holds. */
-export const shownVoice = ({ voice }: Pick<ChatContent, 'voice'>): { voice?: VoiceShape } => (voice ? { voice: { kind: voice.kind, ms: voice.ms, bars: voice.bars } } : {});
+export const shownVoice = ({ voice, voiceRemoved }: Pick<ChatContent, 'voice' | 'voiceRemoved'>): { voice?: VoiceShape; voiceRemoved?: true } =>
+  (voice ? { voice: { kind: voice.kind, ms: voice.ms, bars: voice.bars } } : voiceRemoved ? { voiceRemoved } : {});
 
 export const POLL_QUESTION_MAX = 200;
 export const POLL_OPTION_MAX = 80;
@@ -102,12 +105,14 @@ const FORM = /^\u0001m1(;f)?(?:;a=([1-9]\d{0,2}):([1-9]\d{0,2})|;g=([1-9]\d{0,2}
 const POLL_FORM = /^\u0001m1;([pq])\u0001([^\u0001]+)$/;
 const CARD_FORM = /^\u0001m1;c=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\u0001$/;
 const REMOVED_FORM = `${MARK}m1;x${MARK}`;
+const VOICE_REMOVED_FORM = `${MARK}m1;xv${MARK}`;
 const IMAGE_FORM = /^\u0001m1;i=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}):([1-9]\d{0,3})x([1-9]\d{0,3})\u0001$/;
 const VOICE_FORM = /^\u0001m1;v=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}):([wm]):([1-9]\d{2,4}):([0-9a-f]{40})\u0001$/;
 
 /** What is encrypted and saved. */
-export function packContent({ text, ayah, page, forwarded, card, poll, image, imageRemoved, voice }: ChatContent): string {
+export function packContent({ text, ayah, page, forwarded, card, poll, image, imageRemoved, voice, voiceRemoved }: ChatContent): string {
   if (imageRemoved) return REMOVED_FORM;
+  if (voiceRemoved) return VOICE_REMOVED_FORM;
   if (image) return `${MARK}m1;i=${image.id}:${image.width}x${image.height}${MARK}`;
   if (voice) return `${MARK}m1;v=${voice.id}:${voice.kind === 'webm' ? 'w' : 'm'}:${voice.ms}:${voice.bars}${MARK}`;
   if (poll) return `${MARK}m1;${poll.quiz ? 'q' : 'p'}${MARK}${[poll.question, ...poll.options].join('\n')}`;
@@ -120,6 +125,7 @@ export function packContent({ text, ayah, page, forwarded, card, poll, image, im
 export function readContent(opened: string): ChatContent | null {
   if (!opened.startsWith(MARK)) return { text: opened };
   if (opened === REMOVED_FORM) return { text: IMAGE_REMOVED_LABEL, imageRemoved: true };
+  if (opened === VOICE_REMOVED_FORM) return { text: VOICE_REMOVED_LABEL, voiceRemoved: true };
   const card = CARD_FORM.exec(opened)?.[1];
   if (card) return { text: CARD_LABEL, card };
   const [, id, width, height] = IMAGE_FORM.exec(opened) ?? [];

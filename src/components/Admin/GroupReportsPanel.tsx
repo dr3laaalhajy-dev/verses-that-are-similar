@@ -10,7 +10,7 @@ import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/admi
 import { GroupIcon } from '../chat/GroupIcon';
 import { ROLE_LABEL } from '../chat/groupFormat';
 import type { GroupRole } from '../../lib/groupStore';
-import { AGE_CONFIRM, AGE_LOCK_LABEL, ageButtonLabel, IMAGE_DELETE_CONFIRM, REPORT_REASON_LABELS, REPORT_STATUS_LABELS, ReportHide, isUrgent, type AdminReportPlayer } from './ReportsPanel';
+import { AGE_CONFIRM, AGE_LOCK_LABEL, ageButtonLabel, IMAGE_DELETE_CONFIRM, DO_NOT_COPY, REPORT_REASON_LABELS, REPORT_STATUS_LABELS, ReportHide, isUrgent, type AdminReportPlayer } from './ReportsPanel';
 import ReportedImage from './ReportedImage';
 import { ReviewBox, SavedReply, type ReplyPayload } from './ReportReplyBox';
 
@@ -117,8 +117,8 @@ export const GroupReportBody: React.FC<{
               ))}
             </ul>
           )}
-          {isUrgent(report) && <p className="mt-1.5 text-[11px] leading-relaxed font-bold text-[#b91c1c] dark:text-rose-300">لا تنسخ الصورة ولا تصورها ولا ترسلها لأحد. إن كان الخطر حقيقياً فاحظر الحساب وأبلغ الجهة المختصة.</p>}
-          {stopped && <p data-images-stopped={stopped} className="mt-1.5 w-fit text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">{stopped === 'admin' ? 'صور اللاعب موقوفة' : 'صور اللاعب موقوفة تلقائياً حتى المراجعة'}</p>}
+          {isUrgent(report) && <p className="mt-1.5 text-[11px] leading-relaxed font-bold text-[#b91c1c] dark:text-rose-300">{DO_NOT_COPY}</p>}
+          {stopped && <p data-images-stopped={stopped} className="mt-1.5 w-fit text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">{stopped === 'admin' ? 'صور اللاعب وصوته موقوفة' : 'صور اللاعب وصوته موقوفة تلقائياً حتى المراجعة'}</p>}
           {imageGone && <p data-image-gone className={`mt-1.5 text-[11px] font-bold ${FAINT}`}>لم تعد الصورة في المجموعة، وهذه نسخة الدليل.</p>}
         </section>
       )}
@@ -154,7 +154,7 @@ export const GroupReportBody: React.FC<{
           {canHandle && isFounder && (state === 'active' || state === 'suspended') && <button type="button" data-group-action="delete" disabled={busy} onClick={onDelete} className={`${BUTTON} ${RED}`}><Trash2 className="w-3.5 h-3.5" aria-hidden="true" />حذف المجموعة</button>}
           {canHandle && onImageDelete && ofImage && !imageGone && <button type="button" data-group-action="image-delete" disabled={busy} onClick={onImageDelete} className={`${BUTTON} ${RED}`}><Trash2 className="w-3.5 h-3.5" aria-hidden="true" />حذف الصورة</button>}
           {canHandle && onAge && report.reported && <button type="button" data-group-action="age-withdraw" disabled={busy} onClick={() => onAge(report.reported!, !report.reported!.ageWithdrawn)} className={`${BUTTON} ${CALM}`}><UserX className="w-3.5 h-3.5" aria-hidden="true" />{ageButtonLabel(report.reported.ageWithdrawn)}</button>}
-          {canStopImages && <button type="button" data-group-action="images-stop" disabled={busy} onClick={() => onImagesStop!(report.reported!, stopped !== 'admin')} className={`${BUTTON} ${CALM}`}><ImageOff className="w-3.5 h-3.5" aria-hidden="true" />{stopped === 'admin' ? 'السماح بالصور' : 'إيقاف الصور'}</button>}
+          {canStopImages && <button type="button" data-group-action="images-stop" disabled={busy} onClick={() => onImagesStop!(report.reported!, stopped !== 'admin')} className={`${BUTTON} ${CALM}`}><ImageOff className="w-3.5 h-3.5" aria-hidden="true" />{stopped === 'admin' ? 'السماح بالصور والصوت' : 'إيقاف الصور والصوت'}</button>}
           {canBlock && stoppable.map((p) => <button key={p.id} type="button" data-group-action="block" disabled={busy} onClick={() => onBlock(p)} className={`${BUTTON} ${RED}`}><Ban className="w-3.5 h-3.5" aria-hidden="true" /><span>حظر {p.id === report.reported?.id ? 'اللاعب' : 'القائد'} <bdi>{nameOf(p)}</bdi></span></button>)}
         </div>
       )}
@@ -243,8 +243,8 @@ export default function GroupReportsPanel({ token, isFounder, canHandle, canBloc
     return (d) => ({ ...d, report: { ...d.report, reported: mark(d.report.reported), leader: mark(d.report.leader) }, now: d.now && { ...d.now, members: d.now.members.map((m) => ({ ...m, player: mark(m.player) })) } });
   }));
   const stopImages = (p: AdminReportPlayer, stopped: boolean) => askConfirm(
-    stopped ? 'إيقاف الصور' : 'السماح بالصور',
-    stopped ? `لن يستطيع ${nameOf(p)} إرسال صور في المحادثات ولا في المجموعات حتى ترفع الإيقاف. رسائله النصية تستمر.` : `رفع الإيقاف عن ${nameOf(p)}، فيستطيع إرسال الصور من جديد؟`,
+    stopped ? 'إيقاف الصور والصوت' : 'السماح بالصور والصوت',
+    stopped ? `لن يستطيع ${nameOf(p)} إرسال صور ولا رسائل صوتية في المحادثات ولا في المجموعات حتى ترفع الإيقاف. رسائله النصية تستمر.` : `رفع الإيقاف عن ${nameOf(p)}، فيستطيع إرسال الصور والرسائل الصوتية من جديد؟`,
     () => void run(async () => {
       const done = await ask('', { op: 'images-stop', playerId: p.id, stopped });
       return (d) => ({ ...d, report: { ...d.report, reported: d.report.reported?.id === p.id ? { ...d.report.reported, imagesStopped: done.imagesStopped } : d.report.reported } });

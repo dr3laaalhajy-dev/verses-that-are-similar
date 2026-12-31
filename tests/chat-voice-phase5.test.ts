@@ -20,6 +20,9 @@ import { ChatProfile } from '../src/components/chat/ChatProfile.tsx';
 import { Composer } from '../src/components/chat/Composer.tsx';
 import { MessageBubble } from '../src/components/chat/MessageBubble.tsx';
 import { VoiceNote } from '../src/components/chat/VoiceNote.tsx';
+import ReportedVoice, { reportedVoice } from '../src/components/Admin/ReportedVoice.tsx';
+import { ReportCard } from '../src/components/Admin/ReportsPanel.tsx';
+import { MESSAGE_REPORT_REASONS } from '../src/components/profile/PlayerSafetySheets.tsx';
 import { VoiceStrip } from '../src/components/chat/VoiceStrip.tsx';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -289,7 +292,7 @@ describe('on the screen', () => {
   });
   test('the guards of the conversation: nothing while hidden, asked before recording, neither copied nor forwarded', () => {
     const screen = read('src/components/chat/ChatThread.tsx');
-    for (const guard of ['onVoice={voice ? ', 'voice={voice ? item.voice : undefined}', 'onVoiceOff={voice && ', 'mayRecord={mayRecord}', 'if (thread.voiceOff)', '!item.imageRemoved && !item.voice) list.push({ label: \'نسخ\'', 'item.seq !== null && !item.deleted && !item.voice && ', 'voicePlayer.stop()']) assert.ok(screen.includes(guard), guard);
+    for (const guard of ['onVoice={voice ? ', 'voice={voice ? item.voice : undefined}', 'onVoiceOff={voice && ', 'mayRecord={mayRecord}', 'if (thread.voiceOff)', '!item.imageRemoved && !item.voice && !item.voiceRemoved) list.push({ label: \'نسخ\'', 'item.seq !== null && !item.deleted && !item.voice && ', 'voicePlayer.stop()']) assert.ok(screen.includes(guard), guard);
     assert.equal(voicePlayer.getState().phase, 'stopped');
   });
   test('locked: told beside the square. The button is 56 pixels to touch, and out of the edges of a phone', () => {
@@ -307,4 +310,29 @@ describe('on the screen', () => {
     assert.ok(!/voice-recorder|ffmpeg|lamejs|opus/.test(read('package.json')));
     for (const file of ['src/lib/chatVoice.ts', 'src/lib/voiceRecorder.ts', 'src/lib/voicePlayer.ts', 'src/components/chat/VoiceNote.tsx', 'src/components/chat/VoiceStrip.tsx', 'src/components/chat/Composer.tsx', 'api/_lib/chatVoice.ts']) assert.ok(!/\p{Extended_Pictographic}/u.test(read(file)), file);
   });
+});
+
+describe('its report (stage 6)', () => {
+  test('the player: its own reasons beside "other", and each kind only when it is shown', () => {
+    const values = (about: keyof typeof MESSAGE_REPORT_REASONS) => MESSAGE_REPORT_REASONS[about].map((r) => r.value);
+    assert.deepEqual(values('voice'), ['indecent_voice', 'child_danger', 'other']); assert.deepEqual(values('image'), ['indecent_image', 'child_danger', 'other']); assert.deepEqual(values('either'), ['offensive_behavior', 'indecent_image', 'child_danger', 'other']);
+    assert.deepEqual(values('eitherVoice'), ['offensive_behavior', 'indecent_voice', 'child_danger', 'other']); assert.deepEqual(values('any'), ['offensive_behavior', 'indecent_image', 'indecent_voice', 'child_danger', 'other']);
+  });
+  test('the admin: covered, with its length, and nothing to save it with or an address', () => {
+    const out = html(ReportedVoice, { reportId: 'r1', voice: SHAPE, token: 'secret', playable: true });
+    assert.ok(out.includes('رسالة صوتية، 0:12. اضغط للاستماع') && out.includes('يُسجَّل الاستماع باسمك')); assert.ok(!/<audio|<a |href|download|src=|secret|autoplay/i.test(out));
+    assert.ok(html(ReportedVoice, { reportId: 'r1', voice: SHAPE, token: '', playable: false }).includes('disabled=""'));
+  });
+  test('asked for once, with the token in the header, and played again from memory; a refusal is not kept', async () => {
+    const asked: any[] = []; let ok = false;
+    const load = reportedVoice('r 1', 'secret', (async (url: string, init: any) => { asked.push([url, init.headers.Authorization]); return ok ? new Response('sound', { headers: { 'content-type': 'audio/webm' } }) : new Response('{"message":"لا"}', { status: 410, headers: { 'content-type': 'application/json' } }); }) as any);
+    assert.deepEqual([asked.length, await load()], [0, { error: 'لا' }]); ok = true; const first = await load(); assert.ok(first.blob); assert.equal((await load()).blob, first.blob);
+    assert.deepEqual(asked, Array(2).fill(['/api/admin?action=reports&view=voice&reportId=r%201', 'Bearer secret']));
+  });
+  test('the card of the report: listen, delete the sound, and one button for images and sound', () => {
+    const card = (voice: object, over: object = {}) => html(ReportCard, { report: { id: 'r1', reason: 'indecent_voice', note: null, status: 'new', createdAt: new Date().toISOString(), reviewedAt: null, reporter: null, reported: { id: 1, name: 'A', username: 'a' }, message: { body: 'رسالة صوتية', sentAt: null, voice } }, canManageUsers: false, busy: false, onReply() {}, onBlock() {}, onImagesStop() {}, onVoiceDelete() {}, ...over });
+    const out = card(SHAPE); assert.ok(['صوت غير لائق', 'data-reported-voice', 'حذف الصوت', 'إيقاف الصور والصوت'].every((w) => out.includes(w)));
+    const gone = card({ ...SHAPE, removed: true }); assert.ok(gone.includes('data-voice-gone') && !gone.includes('حذف الصوت')); assert.ok(!card(SHAPE, { canHandle: false }).includes('data-report-action'));
+  });
+  test('after an admin deleted it: quiet words, and no icon but ours', () => { const out = html(MessageBubble, { id: '1', body: 'تم حذف الرسالة الصوتية', voiceRemoved: true, mine: false, time: '1', joined: false, onMenu() {} }); assert.ok(out.includes('data-voice-removed') && out.includes('تم حذف الرسالة الصوتية') && !out.includes('data-image-removed')); });
 });

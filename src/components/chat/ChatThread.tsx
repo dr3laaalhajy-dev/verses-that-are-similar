@@ -14,7 +14,7 @@ import { useOwnPrivacy } from '../../lib/presenceStore';
 import { groupStore, useGroups } from '../../lib/groupStore';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { PlayerAvatar } from '../common/PlayerAvatar';
-import { BlockSheet, ReportMessageSheet, ReportSheet } from '../profile/PlayerSafetySheets';
+import { BlockSheet, ReportMessageSheet, ReportSheet, aboutOf, type MessageAbout } from '../profile/PlayerSafetySheets';
 import { ChatMenu, type MenuItem, type MenuPoint } from './ChatMenu';
 import { EmptyChat, RetryButton, changePrefs, confirmDeleteConversation } from './ChatList';
 import { ChatProfile } from './ChatProfile';
@@ -59,7 +59,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const { player, messages, hasMore, loadingOlder, otherDeliveredSeq, otherReadSeq, newFrom } = thread;
   const friendId = player.id;
   const [menu, setMenu] = useState<{ item: Item | null; at: MenuPoint } | null>(null);
-  const [sheet, setSheet] = useState<'report' | 'block' | 'mute' | 'ayah' | { seq: number; body: string; about?: 'image' | 'either' } | null>(null);
+  const [sheet, setSheet] = useState<'report' | 'block' | 'mute' | 'ayah' | { seq: number; body: string; about?: MessageAbout } | null>(null);
   /** The message being forwarded. */
   const [forwarding, setForwarding] = useState<{ seq: number; body: string } | null>(null);
   const app = useApp();
@@ -226,7 +226,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   }), []);
   /** Those still here: one may be gone meanwhile. */
   const chosenMessages = chosen ? messages.filter((m) => chosen.has(m.seq)) : [];
-  const withText = chosenMessages.filter((m) => !m.deleted && !m.image && !m.imageRemoved && !m.voice);
+  const withText = chosenMessages.filter((m) => !m.deleted && !m.image && !m.imageRemoved && !m.voice && !m.voiceRemoved);
   const allChosen = chosenMessages.length === messages.length;
   const loadImage = useCallback((seq: number, part: 'thumb' | 'full') => chatStore.openImage(friendId, seq, part), [friendId]);
   const viewImage = useCallback((id: string) => {
@@ -360,13 +360,13 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     }
     const list: MenuItem[] = [];
     if (extras && !readOnly && item.seq !== null && !item.deleted) list.push({ label: 'رد', icon: <Reply className="w-4 h-4" aria-hidden="true" />, onSelect: () => setReply({ seq: item.seq!, mine: item.mine, body: item.body }) });
-    if (!item.deleted && !item.image && !item.imageRemoved && !item.voice) list.push({ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(textToCopy(item)) });
+    if (!item.deleted && !item.image && !item.imageRemoved && !item.voice && !item.voiceRemoved) list.push({ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(textToCopy(item)) });
     // Also from a conversation that can only be read: it goes to other friends. An invitation is for one player, and a card for where it was sent. An image and a voice message stay here
-    if (!item.card && item.seq !== null && !item.deleted && !item.voice && !item.image && !item.imageRemoved && !readChallenge(item.body)) list.push({ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) });
+    if (!item.card && item.seq !== null && !item.deleted && !item.voice && !item.image && !item.voiceRemoved && !item.imageRemoved && !readChallenge(item.body)) list.push({ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) });
     if (item.seq !== null) list.push({ label: 'تحديد', icon: select, onSelect: () => setChosen(new Set([item.seq!])) });
     if (item.status === 'failed') list.push({ label: 'إعادة المحاولة', icon: <RotateCw className="w-4 h-4" aria-hidden="true" />, onSelect: () => retry(item.id) });
     if (item.seq !== null && !item.mine && (!item.deleted || Date.now() - Date.parse(item.createdAt) < CHAT_DELETED_REPORT_MS)) {
-      list.push({ label: images && item.image ? 'إبلاغ عن الصورة' : 'إبلاغ عن الرسالة', icon: flag, onSelect: () => setSheet({ seq: item.seq!, body: item.deleted ? 'رسالة محذوفة. إن بقيت نسختها لدى الخادم تصل إلى الإدارة مع بلاغك.' : item.body, about: !images ? undefined : item.deleted ? 'either' : item.image ? 'image' : undefined }) });
+      list.push({ label: images && item.image ? 'إبلاغ عن الصورة' : voice && item.voice ? 'إبلاغ عن الرسالة الصوتية' : 'إبلاغ عن الرسالة', icon: flag, onSelect: () => setSheet({ seq: item.seq!, body: item.deleted ? 'رسالة محذوفة. إن بقيت نسختها لدى الخادم تصل إلى الإدارة مع بلاغك.' : item.body, about: aboutOf(item, Boolean(images), Boolean(voice)) }) });
     }
     if (item.seq !== null) list.push({ label: 'حذف لي', icon: trash, danger: true, onSelect: () => void deleteForMe(item.seq!) });
     if (extras && item.seq !== null && item.mine && !item.deleted && Date.now() - Date.parse(item.createdAt) < CHAT_DELETE_FOR_ALL_MS) {
@@ -469,7 +469,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
                       onQuote={goTo} found={found !== null && item.seq === found} onJoin={canChallenge ? join : undefined} onGroup={links ? groupStore.openLink : undefined}
                       ayah={item.ayah} onAyah={showAyah} page={item.page} onPage={showPage} forwarded={item.forwarded} theme={theme}
                       image={images ? item.image : undefined} imageSrc={item.imageSrc} imageRemoved={item.imageRemoved} loadImage={loadImage} onImage={viewImage}
-                      voice={voice ? item.voice : undefined} loadVoice={loadVoice}
+                      voice={voice ? item.voice : undefined} voiceRemoved={item.voiceRemoved} loadVoice={loadVoice}
                       card={item.card} cardHost={item.mine ? 'أنت' : player.name} sentAt={item.createdAt} onCard={pressCard} inRoom={inRoom(app)}
                       onReply={extras && !readOnly && item.seq !== null ? answer : undefined}
                     />

@@ -13,6 +13,8 @@ import { AlertCircle, Ban, Eye, EyeOff, Flag, Hash, ImageOff, Loader2, MessageCi
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 import ChatWarnings from './ChatWarnings';
 import ReportedImage from './ReportedImage';
+import ReportedVoice from './ReportedVoice';
+import type { VoiceShape } from '../../lib/chatVoice';
 import { useChatOn } from '../../lib/chatStore';
 import { ReviewBox, SavedReply, type ReplyPayload } from './ReportReplyBox';
 
@@ -21,7 +23,7 @@ export interface AdminReportPlayer {
   name: string;
   username: string;
   isBlocked?: boolean;
-  /** Sends no images in the chat. admin: until it is lifted. auto: by two open reports about a child, until they are reviewed. */
+  /** Sends no images and no voice messages in the chat. admin: until it is lifted. auto: by two open reports about a child, until they are reviewed. */
   imagesStopped?: 'admin' | 'auto';
   /** The chat, the groups and the images are closed for the account. admin: an admin withdrew it. player: the player's own "no" to being 13 or older. */
   ageWithdrawn?: 'admin' | 'player';
@@ -52,6 +54,10 @@ export function ReportHide({ hidden = false, busy, onHide }: { hidden?: boolean;
 }
 export const IMAGE_DELETE_CONFIRM = 'تُحذف الصورة فوراً عند كل من يراها، وتظهر مكانها عبارة "تم حذف الصورة". لا يمكن التراجع. تبقى نسخة الدليل في هذا البلاغ.';
 
+export const VOICE_DELETE_CONFIRM = 'تُحذف الرسالة الصوتية فوراً عند الطرفين، وتظهر مكانها عبارة "تم حذف الرسالة الصوتية". لا يمكن التراجع. تبقى نسخة الدليل في هذا البلاغ.';
+/** Under a report about a child. */
+export const DO_NOT_COPY = 'لا تنسخ الصورة أو الصوت ولا تصوره ولا ترسله لأحد. إن كان الخطر حقيقياً فاحظر الحساب وأبلغ الجهة المختصة.';
+
 export interface AdminReport {
   id: string;
   reportNumber?: number;
@@ -68,7 +74,7 @@ export interface AdminReport {
   hidden?: boolean;
   /** The report is about one chat message: the server's copy of it. body null: deleted, 6 months after the review,
    *  or unreadable: the server's key does not open it. */
-  message?: { body: string | null; sentAt: string | null; unreadable?: boolean; image?: { width: number; height: number; /** In the chat no more: only the copy of the report is left. */ removed?: boolean } };
+  message?: { body: string | null; sentAt: string | null; unreadable?: boolean; image?: { width: number; height: number; /** In the chat no more: only the copy of the report is left. */ removed?: boolean }; voice?: VoiceShape & { removed?: boolean } };
 }
 
 export type ReportSection = 'players' | 'messages';
@@ -84,6 +90,7 @@ export const REPORT_REASON_LABELS: Record<string, string> = {
   cheating: 'غش',
   other: 'أخرى',
   indecent_image: 'صورة غير لائقة',
+  indecent_voice: 'صوت غير لائق',
   child_danger: 'خطر على طفل',
 };
 /** Open, and about a child: before every other. */
@@ -120,7 +127,7 @@ export function ReportCard({
   busy,
   onReply,
   onBlock,
-  onImagesStop, onImageDelete, onAge, onHide,
+  onImagesStop, onImageDelete, onVoiceDelete, onAge, onHide,
   token = '',
 }: {
   report: AdminReport;
@@ -133,10 +140,11 @@ export function ReportCard({
   onBlock: (r: AdminReport) => void;
   onImagesStop?: (player: AdminReportPlayer, stopped: boolean) => void;
   onImageDelete?: (r: AdminReport) => void;
+  onVoiceDelete?: (r: AdminReport) => void;
   onAge?: (player: AdminReportPlayer, withdrawn: boolean) => void;
   /** The founder only. */
   onHide?: (r: AdminReport, hidden: boolean) => void;
-  /** To open a reported image. */
+  /** To open a reported image or voice message. */
   token?: string;
 }) {
   const reporter = report.reporter ? at(report.reporter.username) || report.reporter.name : 'حساب محذوف';
@@ -144,10 +152,12 @@ export function ReportCard({
   const displayNumber = reportNumber ?? report.reportNumber;
   const canBlock = canManageUsers && !!report.reported && !report.reported.isBlocked;
   const image = report.message?.image;
+  const voice = report.message?.voice;
   const stopped = report.reported?.imagesStopped;
   const canDeleteImage = canHandle && !!onImageDelete && !!image && !image.removed;
+  const canDeleteVoice = canHandle && !!onVoiceDelete && !!voice && !voice.removed;
   const canAge = canHandle && !!onAge && !!report.reported;
-  const canStopImages = canHandle && !!onImagesStop && !!report.reported && (!!image || stopped === 'admin');
+  const canStopImages = canHandle && !!onImagesStop && !!report.reported && (!!image || !!voice || stopped === 'admin');
 
   return (
     <div
@@ -179,19 +189,22 @@ export function ReportCard({
       {report.message && (
         <div data-reported-message className="rounded-xl p-2.5 border-r-2 border-[#b91c1c] bg-[#fee2e2]/40 dark:bg-rose-500/10 text-xs">
           <div className="mb-1 flex flex-wrap justify-between gap-1 text-[10px] font-bold text-[#78716c] dark:text-regalGold-300/75">
-            <span>{image ? 'الصورة المبلَّغ عنها' : 'الرسالة المبلَّغ عنها'}</span>
+            <span>{image ? 'الصورة المبلَّغ عنها' : voice ? 'الرسالة الصوتية المبلَّغ عنها' : 'الرسالة المبلَّغ عنها'}</span>
             {report.message.sentAt && <span>{formatTime(report.message.sentAt)}</span>}
           </div>
           {image
             ? <ReportedImage reportId={report.id} size={image} token={token} />
+            : voice
+            ? <ReportedVoice reportId={report.id} voice={voice} token={token} />
             : report.message.body === null
             ? <p className="text-[#78716c] dark:text-regalGold-300/75">{report.message.unreadable ? 'تعذر فك تشفير الرسالة: تحقق من مفتاح تشفير المحادثات على الخادم' : 'حُذفت نسخة الرسالة بعد انتهاء مدة حفظها'}</p>
             : <p dir="auto" className="text-[#1c1917] dark:text-regalGold-100 whitespace-pre-wrap break-words">{report.message.body}</p>}
           {image?.removed && <p data-image-gone className="mt-1.5 text-[11px] font-bold text-[#57534e] dark:text-regalGold-200">لم تعد الصورة في المحادثة، وهذه نسخة الدليل.</p>}
+          {voice?.removed && <p data-voice-gone className="mt-1.5 text-[11px] font-bold text-[#57534e] dark:text-regalGold-200">لم تعد الرسالة الصوتية في المحادثة، وهذه نسخة الدليل.</p>}
         </div>
       )}
       {isUrgent(report) && (
-        <p className="text-[11px] leading-relaxed font-bold text-[#b91c1c] dark:text-rose-300">لا تنسخ الصورة ولا تصورها ولا ترسلها لأحد. إن كان الخطر حقيقياً فاحظر الحساب وأبلغ الجهة المختصة.</p>
+        <p className="text-[11px] leading-relaxed font-bold text-[#b91c1c] dark:text-rose-300">{DO_NOT_COPY}</p>
       )}
       {report.note && (
         <p className="text-xs text-[#57534e] dark:text-regalGold-200 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 rounded-xl p-2.5 break-words">
@@ -206,7 +219,7 @@ export function ReportCard({
           <span className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fee2e2] text-[#b91c1c] font-bold">محظور</span>
         )}
         {stopped && (
-          <span data-images-stopped={stopped} className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">{stopped === 'admin' ? 'صوره موقوفة' : 'صوره موقوفة تلقائياً حتى المراجعة'}</span>
+          <span data-images-stopped={stopped} className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">{stopped === 'admin' ? 'صوره وصوته موقوفة' : 'صوره وصوته موقوفة تلقائياً حتى المراجعة'}</span>
         )}
         {report.reported?.ageWithdrawn && <span data-age-withdrawn={report.reported.ageWithdrawn} className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">{AGE_LOCK_LABEL[report.reported.ageWithdrawn]}</span>}
       </div>
@@ -219,7 +232,7 @@ export function ReportCard({
           <ReviewBox key={report.id} busy={busy} onSend={(reply) => onReply(report, reply)} />
         </div>
       )}
-      {(canBlock || canStopImages || canDeleteImage || canAge || busy) && (
+      {(canBlock || canStopImages || canDeleteImage || canDeleteVoice || canAge || busy) && (
         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
           {canBlock && (
             <button
@@ -242,7 +255,7 @@ export function ReportCard({
               className="px-3 py-1.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 text-[#57534e] dark:text-regalGold-200 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
             >
               <ImageOff className="w-3.5 h-3.5" />
-              <span>{stopped === 'admin' ? 'السماح بالصور' : 'إيقاف الصور'}</span>
+              <span>{stopped === 'admin' ? 'السماح بالصور والصوت' : 'إيقاف الصور والصوت'}</span>
             </button>
           )}
           {canDeleteImage && (
@@ -255,6 +268,18 @@ export function ReportCard({
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>حذف الصورة</span>
+            </button>
+          )}
+          {canDeleteVoice && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onVoiceDelete!(report)}
+              data-report-action="voice-delete"
+              className="px-3 py-1.5 rounded-xl border-[0.5px] border-[#fecaca] bg-[#fee2e2]/50 text-[#b91c1c] hover:bg-[#fee2e2] dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>حذف الصوت</span>
             </button>
           )}
           {canAge && (
@@ -412,13 +437,15 @@ export default function ReportsPanel({
   const stopImages = (player: AdminReportPlayer, stopped: boolean) => {
     const name = at(player.username) || player.name;
     askConfirm(
-      stopped ? 'إيقاف الصور' : 'السماح بالصور',
-      stopped ? `لن يستطيع ${name} إرسال صور في المحادثات ولا في المجموعات حتى ترفع الإيقاف. رسائله النصية تستمر.` : `رفع الإيقاف عن ${name}، فيستطيع إرسال الصور من جديد؟`,
+      stopped ? 'إيقاف الصور والصوت' : 'السماح بالصور والصوت',
+      stopped ? `لن يستطيع ${name} إرسال صور ولا رسائل صوتية في المحادثات ولا في المجموعات حتى ترفع الإيقاف. رسائله النصية تستمر.` : `رفع الإيقاف عن ${name}، فيستطيع إرسال الصور والرسائل الصوتية من جديد؟`,
       () => act(`images-${player.id}`, { op: 'images-stop', playerId: player.id, stopped })
     );
   };
   const deleteImage = (r: AdminReport) => askConfirm('حذف الصورة', IMAGE_DELETE_CONFIRM, () => act(r.id, { op: 'image-delete', reportId: r.id }, (d) => (
     d.fileLeft ? 'اختفت الصورة من المحادثة، ويُحذف ملفها في تنظيف الليلة.' : 'حُذفت الصورة، وبقيت نسخة الدليل.')));
+  const deleteVoice = (r: AdminReport) => askConfirm('حذف الصوت', VOICE_DELETE_CONFIRM, () => act(r.id, { op: 'voice-delete', reportId: r.id }, (d) => (
+    d.fileLeft ? 'اختفت الرسالة الصوتية من المحادثة، ويُحذف ملفها في تنظيف الليلة.' : 'حُذف الصوت، وبقيت نسخة الدليل.')));
   const hideReport = (r: AdminReport, hidden: boolean) => void act(r.id, { op: 'report-hide', reportId: r.id, hidden }, () => (hidden ? 'أُخفي البلاغ عن المشرفين ومساعدي المؤسس.' : 'عاد البلاغ ظاهراً للمشرفين.'));
   const changeAge = (player: AdminReportPlayer, withdrawn: boolean) => askConfirm(...AGE_CONFIRM(at(player.username) || player.name, withdrawn), () => act(`age-${player.id}`, { op: 'age-withdraw', playerId: player.id, withdrawn }));
   /** Of an account without a report: a parent who wrote to the support, for example. */
@@ -598,12 +625,12 @@ export default function ReportsPanel({
 
       {stoppedImages.length > 0 && (
         <details data-stopped-images className="bg-white dark:bg-obsidian-900 px-3.5 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs text-[#1c1917] dark:text-regalGold-100">
-          <summary className="py-3 font-bold cursor-pointer">لاعبون أوقفت الإدارة صورهم: {stoppedImages.length}</summary>
+          <summary className="py-3 font-bold cursor-pointer">لاعبون أوقفت الإدارة صورهم وصوتهم: {stoppedImages.length}</summary>
           <ul className="pb-2">
             {stoppedImages.map((p) => (
               <li key={p.id} className="min-h-11 flex items-center justify-between gap-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
                 <span dir="ltr" className="truncate">{at(p.username) || p.name}</span>
-                {canHandle && <button type="button" disabled={busyId !== null} onClick={() => stopImages(p, false)} className="min-h-9 px-2 font-bold text-[#047857] dark:text-holyEmerald-300 cursor-pointer disabled:opacity-50">السماح بالصور</button>}
+                {canHandle && <button type="button" disabled={busyId !== null} onClick={() => stopImages(p, false)} className="min-h-9 px-2 font-bold text-[#047857] dark:text-holyEmerald-300 cursor-pointer disabled:opacity-50">السماح بالصور والصوت</button>}
               </li>
             ))}
           </ul>
@@ -686,7 +713,7 @@ export default function ReportsPanel({
               busy={busyId === r.id || (r.reported !== null && (busyId === `images-${r.reported.id}` || busyId === `age-${r.reported.id}`))}
               token={token}
               onImagesStop={stopImages}
-              onImageDelete={deleteImage}
+              onImageDelete={deleteImage} onVoiceDelete={deleteVoice}
               onAge={changeAge}
               onReply={(x, reply) => void close(x, reply)}
               onBlock={block}

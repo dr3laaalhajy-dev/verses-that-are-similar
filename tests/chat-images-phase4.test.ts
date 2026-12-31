@@ -40,7 +40,7 @@ function query(table: string): any {
     if (missing.has(table)) return { data: null, error: { code: 'PGRST205' } };
     if (op === 'insert' && table === 'player_reports' && rows(table).some((r) => r.reporter_id === payload.reporter_id && r.chat_conversation_id === payload.chat_conversation_id && r.chat_seq === payload.chat_seq)) return { data: null, error: { code: '23505' } };
     if (failOnce === `${op} ${table}`) { failOnce = null; return { data: null, error: { code: '08006' } }; }
-    if (op === 'insert') { const added = [payload].flat().map((p: Row) => ({ id: rows(table).length + 1, revoked_at: null, ...p })); rows(table).push(...added); return { data: structuredClone(added), error: null }; }
+    if (op === 'insert') { const added = [payload].flat().map((p: Row) => ({ id: rows(table).length + 1, revoked_at: null, ...(table === 'player_reports' ? { status: 'new' } : {}), ...p })); rows(table).push(...added); return { data: structuredClone(added), error: null }; }
     let found = rows(table).filter((r) => tests.every((t) => t(r)));
     if (op === 'update') found.forEach((r) => Object.assign(r, payload));
     if (op === 'delete') tables[table] = rows(table).filter((r) => !found.includes(r));
@@ -123,7 +123,7 @@ const functions: Record<string, (a: any) => any> = {
     let copy = rows('chat_images').find((i) => i.kind === 'evidence' && i.report_id === p_report);
     if (copy?.version_id) return { status: 'done', id: copy.id };
     if (!live || live.dropped || !live.version_id) return { status: 'gone' };
-    if (!copy) rows('chat_images').push(copy = { id: randomUUID(), kind: 'evidence', sender_id: live.sender_id, source_id: live.id, report_kind: 'chat', report_id: p_report, version_id: null, dropped: false, thumb_bytes: live.thumb_bytes, full_bytes: live.full_bytes });
+    if (!copy) rows('chat_images').push(copy = { id: randomUUID(), kind: 'evidence', media: live.media, sender_id: live.sender_id, source_id: live.id, report_kind: 'chat', report_id: p_report, version_id: null, dropped: false, thumb_bytes: live.thumb_bytes, full_bytes: live.full_bytes });
     return { status: 'ok', id: copy.id, version: live.version_id };
   },
   chat_image_kept({ p_evidence, p_version }) { const copy = rows('chat_images').find((i) => i.id === p_evidence); if (!copy) return false; copy.version_id = p_version; return true; },
@@ -1072,5 +1072,144 @@ describe('the voice messages, between friends', () => {
     assert.equal((await ask(2, 'chat-report', { conversationId: 1, seq: 1, reason: 'indecent_image' })).status, 400);
     await ask(1, 'chat-send', { friendId: 2, clientId: randomUUID(), body: `\u0001m1;v=${rows('chat_images')[0].id}:w:12340:${BARS}\u0001` });
     assert.equal((await ask(2, 'chat-messages', { conversationId: 1 })).body.messages[1].voice, undefined); await silent(2, 2);
+  });
+});
+
+describe('the report of a voice message (stage 6)', () => {
+  const BARS = '0123456789abcdef'.repeat(2) + '01234567';
+  const recording = webm({ seconds: 12.4 });
+  const cleaned = (() => { const v = cleanVoice(recording); assert.ok(v.ok); return v.bytes; })();
+  const say = (from: number, to: number, more: Row = {}) => ask(from, 'chat-voice-send', { friendId: to, clientId: randomUUID(), voice: recording.toString('base64'), bars: BARS, ...more });
+  const report = (as: number, more: Row = {}) => ask(as, 'chat-report', { conversationId: 1, seq: 1, reason: 'indecent_voice', ...more });
+  /** 1 the founder, 2 a co-founder, 3 a plain admin, 4 a co-founder without the reports, 5 one who only reads them. */
+  const asAdmin = (id: number, input: Row, method = 'GET') => call(admin, signAdmin({ adminId: id, tv: 0 }), 'reports', input, method);
+  const listen = (id: number, reportId = reportRow().id) => asAdmin(id, { view: 'voice', reportId });
+  const remove = (id: number, reportId = reportRow().id) => asAdmin(id, { op: 'voice-delete', reportId }, 'POST');
+  const reportRow = () => rows('player_reports')[0];
+  const copies = () => rows('chat_images').filter((i) => i.kind === 'evidence');
+  const live = () => rows('chat_images').filter((i) => i.kind === 'live');
+  const inBucket = (prefix: string) => [...files.keys()].filter((n) => n.startsWith(prefix)).length;
+  const logged = () => rows('admin_activity_logs').map((l) => l.action);
+  const shown = async (as: number, seq = 1) => (await ask(as, 'chat-messages', { conversationId: 1 })).body.messages.find((m: any) => m.seq === seq);
+  const heard = (r: Row) => { assert.equal(r.status, 200); assert.ok(cleaned.equals(r.body)); };
+  beforeEach(() => {
+    switches(true, false); rows('system_settings').push({ id: 17, version_control: { chatVoiceVisible: true } });
+    const one = (id: number, role: string, permissions: any = null) => rows('admins').push({ id, name: `A${id}`, username: `a${id}`, role, permissions, canManageUsers: false, revoked_at: null, token_version: 0 });
+    one(1, 'FOUNDER'); one(2, 'CO_FOUNDER'); one(3, 'ADMIN'); one(4, 'CO_FOUNDER', { reports: [] }); one(5, 'CO_FOUNDER', { reports: ['view'] });
+  });
+
+  test('saved with each reason of a voice message, and its file is copied to evidence/ inside B2, still encrypted', async () => {
+    for (const reason of ['indecent_voice', 'child_danger', 'offensive_behavior', 'other']) {
+      tables.chat_images = []; tables.player_reports = []; tables.chat_messages = []; pairOf(1, 2)!.last_seq = 0;
+      await say(1, 2); b2 = []; const r = await report(2, { reason }); assert.deepEqual([r.status, r.body.success, r.log], [200, true, '']);
+      const [copy] = copies(); assert.deepEqual([copy.media, copy.source_id, copy.report_id, reportRow().reason, reportRow().reported_id], ['voice', live()[0].id, reportRow().id, reason, 1]);
+      assert.deepEqual(b2, [{ method: 'PUT', name: `evidence/${copy.id}` }]); assert.ok(!files.get(`evidence/${copy.id}@${copy.version_id}`)!.includes(recording.subarray(40, 140)));
+      assert.ok(!JSON.stringify([r.body, reportRow()]).includes(live()[0].id), 'its number is told to nobody, and is encrypted in the report');
+    }
+  });
+  test('each reason only about its own kind; not my own, and not by who is not in the conversation', async () => {
+    await say(1, 2); switches(true, true); rows('system_settings').push({ id: 17, version_control: { chatVoiceVisible: true } }); await send(1, 2); await ask(1, 'chat-send', { friendId: 2, clientId: randomUUID(), body: 'سلام' });
+    for (const [seq, reason] of [[1, 'indecent_image'], [2, 'indecent_voice'], [3, 'indecent_voice'], [3, 'child_danger'], [1, 'nonsense']] as const) assert.equal((await report(2, { seq, reason })).status, 400, `${seq} ${reason}`);
+    assert.equal((await ask(2, 'report-player', { playerId: 1, reason: 'indecent_voice' })).status, 400);
+    assert.equal((await report(1)).status, 400); assert.equal((await report(5)).status, 404); assert.equal(rows('player_reports').length, 0);
+  });
+  test('one player, one message, one report: a second one is refused, whatever its reason, and does not count for the stop', async () => {
+    await say(1, 2); assert.equal((await report(2, { reason: 'child_danger' })).status, 200);
+    for (const reason of ['child_danger', 'indecent_voice', 'other']) assert.equal((await report(2, { reason })).status, 409);
+    assert.deepEqual([rows('player_reports').length, copies().length], [1, 1]); assert.equal((await say(1, 2)).status, 200, 'one player does not stop another');
+    assert.equal((await report(2, { seq: 2, reason: 'child_danger' })).status, 200); assert.equal((await say(1, 2)).status, 200, 'nor by reporting more messages');
+  });
+  test('the reported player is not told: not by a notification, not in any answer, nor by the stop', async () => {
+    await say(1, 2); pushes = []; signals = 0; await report(2, { reason: 'child_danger', note: 'كلمة سر' }); assert.deepEqual([pushes, signals], [[], 0]);
+    rows('player_reports').push({ id: randomUUID(), reporter_id: 5, reported_id: 1, reason: 'child_danger', status: 'new', created_at: ago(0) });
+    const stop = await say(1, 2); refused(stop, 403, 'VOICE_STOPPED');
+    const answers = [stop.body, (await ask(1, 'chat-messages', { conversationId: 1 })).body, (await ask(1, 'chat-list')).body, (await call(friends, token[1], 'my-reports', {}, 'GET')).body];
+    for (const word of ['بلاغ', 'أبلغ', 'report', 'كلمة سر', 'child_danger', 'P2', 'P5']) assert.ok(!JSON.stringify(answers[0]).includes(word), word);
+    for (const word of ['كلمة سر', 'child_danger', reportRow().id, copies()[0].id]) assert.ok(!JSON.stringify(answers).includes(word), word);
+  });
+
+  test('the admin hears the copy, not the original; each time is logged with the name, before the bytes; nothing is kept on the way', async () => {
+    await say(1, 2); await report(2); b2 = [];
+    for (const id of [1, 2, 5]) {
+      const r = await listen(id); heard(r);
+      assert.equal(r.headers['content-type'], 'audio/webm'); assert.match(r.headers['cache-control'], /no-store/); assert.equal(r.headers['x-content-type-options'], 'nosniff'); assert.equal(r.headers['content-disposition'], undefined);
+    }
+    assert.ok(b2.every((x) => x.method === 'GET' && x.name === `evidence/${copies()[0].id}`));
+    const lines = rows('admin_activity_logs'); assert.deepEqual(lines.map((l) => [l.action, l.actor_admin_id, l.target_type, l.target_id]), [1, 2, 5].map((id) => ['open_report_voice', id, 'report', reportRow().id])); assert.match(lines[0].summary, /استمع .*A1.* إلى الرسالة الصوتية في البلاغ/);
+  });
+  test('who may not hear: a plain admin, one without the reports, the players of the conversation, nobody. Nothing is read or logged', async () => {
+    await say(1, 2); await report(2); b2 = [];
+    for (const id of [3, 4]) { assert.equal((await listen(id)).status, 403); assert.equal((await remove(id)).status, 403); }
+    assert.equal((await remove(5)).status, 403, 'who only reads them deletes nothing');
+    for (const bearer of [null, token[1], token[2], 'x']) for (const [input, method] of [[{ view: 'voice', reportId: reportRow().id }, 'GET'], [{ op: 'voice-delete', reportId: reportRow().id }, 'POST']] as const) assert.equal((await call(admin, bearer, 'reports', input, method)).status, 401);
+    assert.deepEqual([b2, logged(), live().length], [[], [], 1]);
+  });
+  test('only what was reported: no other recording is reached, by any number', async () => {
+    await say(1, 2); await say(1, 2); await report(2); b2 = [];
+    for (const id of [live()[0].id, live()[1].id, copies()[0].id, randomUUID(), 'x', '']) assert.equal((await listen(1, id)).status, 404, id);
+    for (const more of [{ seq: 2 }, { imageId: live()[1].id }, { id: live()[1].id }]) { const r = await asAdmin(1, { view: 'voice', reportId: reportRow().id, ...more }); heard(r); }
+    assert.ok(b2.every((x) => x.name === `evidence/${copies()[0].id}`)); assert.equal(b2.length, 3);
+    // Its report was changed to point at the other recording: the copy is not of it, so nothing opens
+    const other = X.openChat(rows('chat_messages')[1].body, 1)!; reportRow().chat_body = X.sealChat(other, 1); rows('admin_activity_logs').length = 0; b2 = [];
+    assert.equal((await listen(1)).status, 410); assert.deepEqual([b2, logged()], [[], []]);
+  });
+  test('not as an image, nor an image as a recording; a report about words has none', async () => {
+    await say(1, 2); await report(2);
+    assert.equal((await asAdmin(1, { view: 'image', reportId: reportRow().id })).status, 400); assert.equal((await asAdmin(1, { op: 'image-delete', reportId: reportRow().id }, 'POST')).status, 400);
+    copies()[0].media = 'image'; assert.equal((await listen(1)).status, 410); copies()[0].media = 'voice';
+    rows('player_reports').push({ id: '11111111-1111-4111-8111-111111111111', reported_id: 1, chat_seq: 2, chat_body: X.sealChat('سلام', 1) });
+    for (const r of [await listen(1, '11111111-1111-4111-8111-111111111111'), await remove(1, '11111111-1111-4111-8111-111111111111')]) { assert.equal(r.status, 400); assert.match(r.body.message, /صوتية/); }
+    assert.equal(live().length, 1); assert.deepEqual(logged(), []);
+  });
+  test('hidden by the founder: for the others there is no such recording', async () => {
+    await say(1, 2); await report(2); await asAdmin(1, { op: 'report-hide', reportId: reportRow().id, hidden: true }, 'POST');
+    assert.equal((await listen(2)).status, 404); assert.equal((await remove(2)).status, 404); assert.equal(live().length, 1); heard(await listen(1));
+  });
+  test('the list says that it is a voice message, its length and bars, and nothing more', async () => {
+    await say(1, 2); await report(2); const { body } = await asAdmin(1, {}); const { message } = body.reports[0];
+    assert.equal(message.body, 'رسالة صوتية'); assert.deepEqual([message.voice.kind, message.voice.bars, message.image], ['webm', BARS, undefined]); assert.deepEqual(Object.keys(message.voice).sort(), ['bars', 'kind', 'ms']);
+    for (const i of rows('chat_images')) assert.ok(!JSON.stringify(body).includes(i.id)); assert.equal((await asAdmin(3, {})).body.reports?.[0]?.message, undefined);
+  });
+
+  test('the copy stays and is heard: its sender deleted the message, an admin deleted it, or its 60 days passed', async () => {
+    const gone: [string, () => Promise<unknown>][] = [
+      ['its sender', async () => { assert.equal((await ask(1, 'chat-delete-for-all', { conversationId: 1, seq: 1 })).status, 200); const l = live()[0]; if (l) files.delete(`live/${l.id}@${l.version_id}`); tables.chat_images = copies(); }],
+      ['an admin', () => remove(1)],
+      ['its time', async () => { const l = live()[0]; files.delete(`live/${l.id}@${l.version_id}`); tables.chat_images = copies(); tables.chat_messages = []; }],
+    ];
+    for (const [who, work] of gone) {
+      tables.chat_images = []; tables.player_reports = []; tables.chat_messages = []; tables.chat_deleted_texts = []; files = new Map(); pairOf(1, 2)!.last_seq = 0;
+      await say(1, 2); await report(2); await work(); assert.deepEqual([inBucket('live/'), inBucket('evidence/')], [0, 1], who); heard(await listen(1)); await hear404(2);
+      assert.equal((await asAdmin(1, {})).body.reports[0].message.voice.removed, true, who);
+    }
+  });
+  const hear404 = async (as: number) => assert.equal((await ask(as, 'chat-voice', { conversationId: 1, seq: 1 })).status, 404);
+  test('deleted by its sender before the report: within 72 hours it still goes with it', async () => {
+    await say(1, 2); await ask(1, 'chat-delete-for-all', { conversationId: 1, seq: 1 }); assert.equal((await report(2)).status, 200); heard(await listen(1));
+  });
+  test('B2 does not copy: the report is saved all the same, nothing is deleted without a copy, and it is made when an admin listens', async () => {
+    await say(1, 2); b2Down = 'PUT'; const r = await report(2); assert.equal(r.status, 200); assert.match(r.log, /voice of a report waits for its copy/); assert.ok(!r.log.includes(live()[0].id));
+    assert.equal((await listen(1)).status, 503); assert.equal((await remove(1)).status, 503); assert.equal(live().length, 1); assert.deepEqual(logged(), []);
+    b2Down = null; heard(await listen(1)); assert.ok(copies()[0].version_id);
+  });
+  test('deleted by an admin: gone at once for both, with calm words in its place, neither forwarded nor heard; one line in the log', async () => {
+    await say(1, 2); await say(1, 2); await report(2); signals = 0;
+    assert.deepEqual((await remove(2)).body, { success: true, removed: true }); assert.deepEqual([live().length, inBucket('live/')], [1, 1], 'the other one stays');
+    for (const as of [1, 2]) { const m = await shown(as); assert.deepEqual([m.body, m.voiceRemoved, m.voice, m.imageRemoved, m.deleted], ['تم حذف الرسالة الصوتية', true, undefined, undefined, undefined]); await hear404(as); }
+    assert.ok(signals > 0); refused(await ask(1, 'chat-forward', { conversationId: 1, seq: 1, to: [{ friendId: 5, clientId: randomUUID() }] }), 403, 'VOICE_NOT_FORWARDED');
+    assert.equal((await remove(1)).status, 200, 'again'); const lines = rows('admin_activity_logs').filter((l) => l.action === 'delete_report_voice'); assert.deepEqual(lines.map((l) => [l.target_id, l.actor_admin_id]), [[reportRow().id, 2]]);
+  });
+  test('the same request after an admin deleted it: answered as sent, not sent again', async () => {
+    const clientId = randomUUID(); await say(1, 2, { clientId }); await report(2); await remove(1); const r = await say(1, 2, { clientId }); assert.equal(r.status, 200); assert.deepEqual([rows('chat_messages').length, live().length], [1, 0]);
+  });
+  test('stopped by an admin: images and voice together, the log says both; lifted, both go', async () => {
+    const stop = (stopped: boolean) => asAdmin(1, { op: 'images-stop', playerId: 1, stopped }, 'POST'); switches(true, true); rows('system_settings').push({ id: 17, version_control: { chatVoiceVisible: true } });
+    await stop(true); refused(await say(1, 2), 403, 'VOICE_STOPPED'); refused(await send(1, 2), 403, 'IMAGES_STOPPED'); assert.equal((await ask(1, 'chat-send', { friendId: 2, clientId: randomUUID(), body: 'سلام' })).status, 200);
+    await stop(false); assert.equal((await say(1, 2)).status, 200); assert.equal((await send(1, 2)).status, 200); assert.ok(rows('admin_activity_logs').every((l) => l.summary.includes('الصور والصوت')));
+  });
+  test('the marks of a removed image and a removed recording are apart, and cannot be typed', async () => {
+    const { packContent, readContent } = await import('../api/_lib/chatContent.ts');
+    assert.deepEqual(readContent(packContent({ text: '', voiceRemoved: true })), { text: 'تم حذف الرسالة الصوتية', voiceRemoved: true }); assert.deepEqual(readContent(packContent({ text: '', imageRemoved: true })), { text: 'تم حذف الصورة', imageRemoved: true });
+    await ask(1, 'chat-send', { friendId: 2, clientId: randomUUID(), body: packContent({ text: '', voiceRemoved: true }) }); assert.equal((await shown(2))?.voiceRemoved, undefined);
   });
 });

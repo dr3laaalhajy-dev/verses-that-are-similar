@@ -1,5 +1,5 @@
 /**
- * The image of a reported message, and who is stopped from sending images (docs/chat-images-design.md, stage 6; SQL 52 and 53).
+ * The image or the recording of a reported message, and who is stopped from sending images (docs/chat-images-design.md, stage 6; SQL 52 and 53).
  * For the messages of a group: groupImages.ts.
  * Without anything of chat.ts, which uses this file.
  *
@@ -34,7 +34,6 @@ export async function fileOfMessage(media: Media, me: number, other: number, mes
   return row && mediaOf(row) === media && row.kind === 'live' && Number(row.sender_id) === sender && row.client_id === message.client_id && Number(row.friend_id) === to
     && row.group_id == null && row.version_id && !row.dropped ? { row, content } : null;
 }
-export const imageOfMessage = async (me: number, other: number, message: any): Promise<any | null> => (await fileOfMessage('image', me, other, message))?.row ?? null;
 
 /** Copies the file and records it. A copy that is not recorded is deleted: nothing would ever delete it. */
 export async function copyEvidence(db: any, evidenceId: string, sourceId: string, version: string): Promise<void> {
@@ -56,13 +55,13 @@ export async function keepEvidence(reportId: string, imageId: string, kind: 'cha
   return 'kept';
 }
 
-/** After the report was saved. Never throws: the report is there without its image too. */
-export async function keepReportedImage(me: number, reportId: string, message: any): Promise<void> {
+/** After the report was saved. Never throws: the report is there without its file too. */
+export async function keepReportedFile(media: Media, me: number, reportId: string, message: any): Promise<void> {
   try {
-    const row = await imageOfMessage(me, Number(message.sender_id), message);
-    if (row) await keepEvidence(reportId, row.id);
+    const found = await fileOfMessage(media, me, Number(message.sender_id), message);
+    if (found) await keepEvidence(reportId, found.row.id);
   } catch (e: any) {
-    console.error(`[chatImages] the image of a report waits for its copy (${e instanceof B2Error ? e.message : String(e?.message).slice(0, 16)})`);
+    console.error(`[chatImages] the ${media} of a report waits for its copy (${e instanceof B2Error ? e.message : String(e?.message).slice(0, 16)})`);
   }
 }
 

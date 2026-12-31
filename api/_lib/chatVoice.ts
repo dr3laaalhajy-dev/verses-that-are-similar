@@ -136,7 +136,7 @@ export async function voiceRefusal(me: number, { friendId, clientId }: FriendTar
 
 const VOICE: MediaKind = {
   tag: 'chatVoice', begin: 'chat_voice_begin', limits: VOICE_SEND_LIMITS, refusals: REFUSALS, label: VOICE_LABEL,
-  own: (content) => (content?.voice ? content : undefined),
+  own: (content) => (content?.voice ? content : content?.voiceRemoved ? null : undefined),
   friendRefusal: voiceRefusal, groupRefusal: async () => 'voice_closed',
 };
 

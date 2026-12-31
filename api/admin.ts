@@ -1,5 +1,5 @@
 import { readWordWarnings, reportedMessage } from './_lib/chatSafety.js';
-import { handleImageDelete, handleImagesStop, handleReportImage, reportsWithoutImage, stoppedPlayers } from './_lib/chatImageAdmin.js';
+import { handleImageDelete, handleImagesStop, handleReportImage, reportsWithoutFile, stoppedPlayers } from './_lib/chatImageAdmin.js';
 import { ageStates } from './_lib/chatAge.js';
 import { ageLock, handleAgeWithdraw, withdrawnPlayers } from './_lib/chatAgeAdmin.js';
 import { imageStops } from './_lib/chatImageEvidence.js';
@@ -1531,8 +1531,8 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
 // Player reports (SQL 13). Any admin adminAuth accepts (FOUNDER, CO_FOUNDER, ADMIN).
 //   GET              newest first (200 at most) and the number of 'new' reports
 //   GET &view=chat-warnings[&playerId]  the warnings of the chat's word filter: counts, or one player's
-//   GET &view=image&reportId, POST {op: 'images-stop'}  the image of a report, and stopping a player's images (chatImageAdmin.ts)
-//   POST {op: 'image-delete', reportId}  the original of a reported image, for both sides
+//   GET &view=image|voice&reportId, POST {op: 'images-stop'}  the file of a report, and stopping a player's images and voice (chatImageAdmin.ts)
+//   POST {op: 'image-delete' | 'voice-delete', reportId}  the original of a reported file, for both sides
 //   POST {op: 'report-hide', reportId, hidden}  the founder alone: nobody else sees the report (hiddenReports.ts)
 //   POST {op: 'age-withdraw', playerId | username, withdrawn}  a player who turns out to be younger than 13 (chatAgeAdmin.ts)
 //   POST {reportId, status: 'reviewed' | 'dismissed', replyTemplate?, replyText?}
@@ -1559,10 +1559,12 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     }
   }
   const what = req.method === 'POST' ? req.body?.op : undefined;
-  const op = what === 'images-stop' ? handleImagesStop : what === 'image-delete' ? handleImageDelete : what === 'age-withdraw' ? handleAgeWithdraw : undefined;
-  if (op || (req.method === 'GET' && req.query.view === 'image')) {
+  const deleteVoice: typeof handleImagesStop = (q, s, a) => handleImageDelete(q, s, a, 'chat', 'voice');
+  const op = what === 'images-stop' ? handleImagesStop : what === 'image-delete' ? handleImageDelete : what === 'voice-delete' ? deleteVoice : what === 'age-withdraw' ? handleAgeWithdraw : undefined;
+  const view = req.query.view;
+  if (op || (req.method === 'GET' && (view === 'image' || view === 'voice'))) {
     if (!seesMessages) return res.status(403).json({ message: NOT_ALLOWED });
-    return op ? op(req, res, currentAdmin) : handleReportImage(req, res, currentAdmin);
+    return op ? op(req, res, currentAdmin) : handleReportImage(req, res, currentAdmin, 'chat', view as 'image' | 'voice');
   }
   if (req.method === 'GET') {
     // '*': the reply columns depend on which SQL files ran (19, 23). Only the fields below go out.
@@ -1610,14 +1612,14 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     let stoppedImages: Awaited<ReturnType<typeof stoppedPlayers>> = [];
     let withdrawnAges: Awaited<ReturnType<typeof withdrawnPlayers>> = [];
     let ages: Awaited<ReturnType<typeof ageStates>> = new Map();
-    let imageGone = new Set<string>();
+    let fileGone = new Set<string>();
     if (seesMessages) {
       // The reports are read without any of these too
       const quietly = (what: string, work: Promise<void>) => work.catch(() => console.error(`[admin/reports] ${what} not read`));
       await Promise.all([
         quietly('the stopped images were', Promise.all([imageStops([...players.keys()]), stoppedPlayers()]).then(([s, p]) => { stops = s; stoppedImages = p; })),
         quietly('the withdrawn ages were', Promise.all([withdrawnPlayers(), ageStates([...players.keys()])]).then(([p, a]) => { withdrawnAges = p; ages = a; })),
-        quietly('the reported images were', reportsWithoutImage(list).then((g) => { imageGone = g; })),
+        quietly('the reported images were', reportsWithoutFile(list).then((g) => { fileGone = g; })),
       ]);
     }
     const who = (id: any, withBlocked: boolean) => {
@@ -1650,7 +1652,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
           reporter: who(r.reporter_id, false),
           reported: who(r.reported_id, true),
           ...(isHidden(hidden, r.id) ? { hidden: true } : {}),
-          ...(seesMessages ? reportedMessage(r, imageGone.has(String(r.id))) : {}),
+          ...(seesMessages ? reportedMessage(r, fileGone.has(String(r.id))) : {}),
         };
       }),
     });

@@ -59,6 +59,8 @@ export interface ChatMessage { seq: number; mine: boolean; body: string; created
   imageRemoved?: true;
   /** A voice message: its length and its bars. Its bytes are asked for by the number of the message, when it is played. */
   voice?: VoiceShape;
+  /** There was one, and the administration deleted it. `body` says so. */
+  voiceRemoved?: true;
 }
 /** The answered message as it is now. missing: deleted, or not mine to see. */
 export interface ChatQuote { seq: number; mine: boolean; body: string; missing?: boolean; /** In a group. */ senderId?: number }
