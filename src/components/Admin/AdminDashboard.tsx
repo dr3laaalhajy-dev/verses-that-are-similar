@@ -39,6 +39,8 @@ import { forgetAdminSection, wantedAdminSection } from '../../lib/adminSection';
 import StatsPanel from './StatsPanel';
 import CompletionStatsPanel from './CompletionStatsPanel';
 import CompletionImport from './CompletionImport';
+import SurahSuggestions from './SurahSuggestions';
+import { versesForSurahs } from '../../services/surahSuggestions';
 import CompletionVersePicker from './CompletionVersePicker';
 import { questionWithStart, surahIdOf, takenStartMessage, verseAfter, verseToCut } from '../../services/completionVerses';
 import type { OpenFromRoom } from './StatsRooms';
@@ -1480,9 +1482,12 @@ export default function AdminDashboard({
     }
   };
   const [importing, setImporting] = useState(false);
+  /** The suggestions of the mushaf, in the tab of the surah names. */
+  const [suggesting, setSuggesting] = useState(false);
   const closeImport = (unsaved: number) => {
-    if (!unsaved) return setImporting(false);
-    showConfirm('الخروج من الاستيراد', `هنا أسئلة لم تُحفظ، عددها ${unsaved}. هل تخرج دون حفظها؟`, () => setImporting(false));
+    const close = () => { setImporting(false); setSuggesting(false); };
+    if (!unsaved) return close();
+    showConfirm('الخروج دون حفظ', `هنا أسئلة لم تُحفظ، عددها ${unsaved}. هل تخرج دون حفظها؟`, close);
   };
 
   const handleFetchMatches = () => {
@@ -1730,7 +1735,9 @@ export default function AdminDashboard({
       return;
     }
 
-    const payloadVerses = type === 'STANDARD' ? verses : [];
+    // A surah question keeps its places in the mushaf, so its juz is that of the verse.
+    const surahNames = correctSurahs.filter(s => s.trim());
+    const payloadVerses: any[] = type === 'STANDARD' ? verses : type === 'SURAH' ? versesForSurahs(keyword, surahNames) : [];
 
     const method = editingId ? 'PUT' : 'POST';
     const url = editingId ? `/api/challenges/${editingId}` : '/api/challenges';
@@ -1751,9 +1758,12 @@ export default function AdminDashboard({
     let payloadJuz: number | null | undefined;
     let versePlace: { surah_id: number | null; verse_number: number | null } | null = null;
     if (type === 'SURAH') {
-      const allJuzs = Array.from(new Set(
-        correctSurahs.filter(s => s.trim()).flatMap(s => getJuzsForSurah(s))
+      const allJuzs: number[] = Array.from(new Set<number>(
+        payloadVerses.length ? payloadVerses.map((v) => v.juz) : surahNames.flatMap(s => getJuzsForSurah(s))
       )).sort((a, b) => a - b);
+      // Written each time: the surah of before an edit would stay among the right answers.
+      payloadSurah = surahNames[0];
+      payloadJuz = payloadVerses[0]?.juz ?? null;
       if (allJuzs.length > 0) {
         finalCategory = formatJuzsDescription(allJuzs);
       }
@@ -1785,9 +1795,11 @@ export default function AdminDashboard({
       options: finalOptions, 
       correctText: finalCorrectText 
     };
-    if (type === 'COMPLETION') {
+    if (type === 'COMPLETION' || type === 'SURAH') {
       payload.surah = payloadSurah ?? null;
       payload.juz = payloadJuz ?? null;
+    }
+    if (type === 'COMPLETION') {
       Object.assign(payload, versePlace);
       const taken = questionWithStart(keyword, challenges, editingId);
       if (taken) {
@@ -4916,6 +4928,22 @@ export default function AdminDashboard({
             {activeTab === 'COMPLETION' && importing && (
               <div className={isAdding ? 'hidden' : undefined}>
                 <CompletionImport challenges={challenges} token={token} onSaved={fetchChallenges} onClose={closeImport} />
+              </div>
+            )}
+            {activeTab === 'SURAH' && allows('questions', 'add') && challengesRead && (
+              <div className={isAdding ? 'hidden' : undefined}>
+                {suggesting
+                  ? <SurahSuggestions challenges={challenges} token={token} onSaved={fetchChallenges} onClose={closeImport} />
+                  : (
+                    <button
+                      type="button"
+                      onClick={() => setSuggesting(true)}
+                      className="w-full sm:w-auto mb-3.5 inline-flex items-center justify-center gap-2 px-5 min-h-11 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <BookOpen className="w-4 h-4" aria-hidden="true" />
+                      <span>مقترحات من المصحف</span>
+                    </button>
+                  )}
               </div>
             )}
             <AnimatePresence>
