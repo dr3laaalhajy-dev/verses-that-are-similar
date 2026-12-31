@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { hasInnerPlace, readPlace } from '../src/lib/appPlaces.ts';
 import { ROUTE_TREE, findRoute, routeProblem, routeTitle, routeTreeWith, suggestRoutes, type RouteNode } from '../src/lib/routeTree.ts';
 import { settingsQuery } from '../src/lib/appRoute.ts';
-import { settingsPageOf } from '../src/lib/settingsPage.ts';
+import { settingsAddress, settingsPageOf } from '../src/lib/settingsPage.ts';
 import { isSupportRoute } from '../src/lib/supportStore.ts';
 import { ADMIN_PLACES, readAdminRoute } from '../api/_lib/adminPlaces.ts';
 import { surahStartPages } from '../src/services/PageRepository.ts';
@@ -84,6 +84,14 @@ describe('the addresses', () => {
     assert.deepEqual(readPlace('/chat/group/9'), { kind: 'group', route: '/group?open=9', own: false });
   });
 
+  test('an open page of the settings writes its address, which leads back to it', () => {
+    const type = /export type SettingsPageId = ([^;]+);/.exec(readFileSync(new URL('../src/components/Settings/SettingsMenu.tsx', import.meta.url), 'utf8'))![1];
+    const pages = [...type.matchAll(/'(\w+)'/g)].map((m) => m[1]).filter((p) => p !== 'main' && p !== 'admin');
+    assert.equal(pages.length, 9);
+    for (const page of pages) assert.equal(settingsPageOf(settingsAddress(page)), page);
+    assert.deepEqual(['main', 'profile', 'myReports', 'admin'].map(settingsAddress), ['/settings', '/settings/profile', '/settings/my-reports', '/settings/admin']);
+    assert.match(readFileSync(new URL('../src/components/Settings/SettingsView.tsx', import.meta.url), 'utf8'), /setAddress\(settingsAddress\(page\), 'settings'\)/);
+  });
   test('the pages of the settings, by both forms', () => {
     assert.equal(settingsPageOf('/settings/my-reports'), 'myReports');
     assert.equal(settingsPageOf('/settings?page=myReports'), 'myReports');
@@ -190,7 +198,7 @@ describe('a section of the dashboard goes only to who has it', () => {
   });
   test('the server asks before it saves or sends', () => {
     const src = read('api/_lib/sendNotification.ts');
-    assert.ok(src.indexOf('adminPlaceRefusal(cleanTargetUrl') < src.indexOf(".from('notifications')"));
+    assert.ok(src.indexOf('adminPlaceRefusal(cleanTargetUrl') > 0 && src.indexOf('adminPlaceRefusal(cleanTargetUrl') < src.indexOf('await saveNotifications('));
     assert.match(src, /adminPlaceRefusal\(typeof metadata\?\.route/);
     assert.match(read('api/notifications.ts'), /adminPlaceRefusal\(cleanTargetUrl, sent\?\.receiver_id/);
     assert.equal(readAdminRoute('/settings/admin/lost-streaks')?.place?.tab, 'stats');

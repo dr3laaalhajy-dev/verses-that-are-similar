@@ -66,7 +66,7 @@ export function challengeTypeArabic(type: unknown): string {
   return 'المتشابهات القرآنية';
 }
 
-function isMissingTableError(err: any): boolean {
+export function isMissingActivityTable(err: any): boolean {
   if (!err) return false;
   const code = String(err.code || '');
   const msg = String(err.message || '');
@@ -86,7 +86,7 @@ function isColumnErr(err: any): boolean {
   return code === '42703' || code === 'PGRST204' || msg.includes('column') || msg.includes('schema cache');
 }
 
-async function readFallbackLogs(db: any = supabaseAdmin): Promise<AdminActivityEntry[]> {
+export async function readFallbackLogs(db: any = supabaseAdmin): Promise<AdminActivityEntry[]> {
   try {
     const { data, error } = await db
       .from('system_settings')
@@ -141,7 +141,9 @@ async function writeFallbackLogs(entries: AdminActivityEntry[], db: any = supaba
   }
 }
 
-function normalizeDbRow(r: any): AdminActivityEntry {
+export const ACTIVITY_COLUMNS = 'id, actor_admin_id, actor_player_id, actor_name, actor_username, actor_role, action, summary, target_type, target_id, target_name, details, created_at';
+
+export function normalizeActivityRow(r: any): AdminActivityEntry {
   return {
     id: r.id ?? `${r.created_at}-${r.action}`,
     actorAdminId: r.actor_admin_id != null ? Number(r.actor_admin_id) : null,
@@ -200,7 +202,7 @@ export async function logAdminActivity(
   try {
     const { error } = await db.from('admin_activity_logs').insert(dbRow);
     if (!error) return;
-    if (!isMissingTableError(error)) {
+    if (!isMissingActivityTable(error)) {
       console.error('[adminActivity] insert error:', error?.message || error?.code);
       return;
     }
@@ -210,7 +212,7 @@ export async function logAdminActivity(
 
   try {
     const current = await readFallbackLogs(db);
-    const entry = normalizeDbRow({
+    const entry = normalizeActivityRow({
       id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       ...dbRow,
     });
@@ -221,25 +223,28 @@ export async function logAdminActivity(
 }
 
 /**
- * Fetches activity logs ordered newest first, with optional actor role and search filter.
+ * The newest activity logs, with optional actor role and search filter over those that were read.
+ * actorAdminId and action are applied by the database: the newest of that admin, however much the others did since.
+ * The panel reads page by page: adminActivityPage.ts.
  */
 export async function fetchAdminActivityLogs(
   db: any = supabaseAdmin,
-  options: { limit?: number; actorRole?: string; search?: string } = {}
+  options: { limit?: number; actorRole?: string; search?: string; actorAdminId?: number; action?: string } = {}
 ): Promise<AdminActivityEntry[]> {
   const limit = Math.max(1, Math.min(ACTIVITY_FETCH_LIMIT, Number(options.limit) || ACTIVITY_FETCH_LIMIT));
   let entries: AdminActivityEntry[] = [];
 
   try {
-    const { data, error } = await db
-      .from('admin_activity_logs')
-      .select('id, actor_admin_id, actor_player_id, actor_name, actor_username, actor_role, action, summary, target_type, target_id, target_name, details, created_at')
+    let query = db.from('admin_activity_logs').select(ACTIVITY_COLUMNS);
+    if (options.actorAdminId !== undefined) query = query.eq('actor_admin_id', options.actorAdminId);
+    if (options.action) query = query.eq('action', options.action);
+    const { data, error } = await query
       .order('created_at', { ascending: false })
       .limit(limit);
 
     if (!error && Array.isArray(data)) {
-      entries = data.map(normalizeDbRow);
-    } else if (isMissingTableError(error)) {
+      entries = data.map(normalizeActivityRow);
+    } else if (isMissingActivityTable(error)) {
       entries = await readFallbackLogs(db);
     }
   } catch {

@@ -152,6 +152,8 @@ export function resolveActivityNavigationTarget(
         targetId,
         highlightSelector: null,
       };
+    case 'app_update':
+      return { tab: 'app_update', targetId: null, highlightSelector: null };
     default:
       return null;
   }

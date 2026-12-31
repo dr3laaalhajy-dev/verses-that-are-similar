@@ -32,6 +32,12 @@ export function settingsPageOf(route: string): string | null {
   return place.open === 'guide' && section ? `guide:${section}` : place.open;
 }
 
+/** The address of a page that is open: 'main' is the list, and the dashboard has the one of adminSection.ts. */
+export function settingsAddress(open: string): string {
+  const slug = open === 'admin' ? 'admin' : Object.keys(SETTINGS_PLACES).find((s) => SETTINGS_PLACES[s].open === open);
+  return slug ? `/settings/${slug}` : '/settings';
+}
+
 onAppRoute((route) => {
   const page = settingsPageOf(route);
   if (page) askPart('settings', page);

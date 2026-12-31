@@ -13,6 +13,7 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 import { requirePlayer } from './playerSession.js';
 import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
 import { NONE_HIDDEN, countHiddenOpen, isHidden, type HiddenReports } from './hiddenReports.js';
+import { handledNow, reportHandlers } from './reportHandlers.js';
 import { insertReport, reportRoomId } from './reportRoom.js';
 import { replyPatch } from './reportReplies.js';
 import { isReplyRequest, parseReply } from './reportReplyRules.js';
@@ -154,6 +155,7 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
       const list: any[] = (Array.isArray(data) ? data : []).filter((r) => !isHidden(without, r.id)).slice(0, QUESTION_REPORTS_LIST_LIMIT);
       const idsOf = (source: QuestionSource) =>
         [...new Set(list.filter((r) => r.question_source === source).map((r) => String(r.question_id)))];
+      const handlers = await reportHandlers(currentAdmin, list);
       const [players, challenges, whoAmI] = await Promise.all([
         rowsById('players', 'id, name, username', [...new Set(list.map((r) => Number(r.reporter_id)).filter((n) => n > 0))]),
         rowsById('challenges', '*', idsOf('challenges').map(Number)),
@@ -184,6 +186,7 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
             ...(isHidden(hidden, r.id) ? { hidden: true } : {}),
             adminReply: r.admin_reply ?? null,
             adminRepliedAt: r.replied_at ?? null,
+            ...handlers(r),
             reporter: player ? { id: Number(player.id), name: player.name ?? '', username: player.username ?? '' } : null,
           };
         }),
@@ -231,6 +234,7 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
       status: data.status,
       reviewedAt: data.reviewed_at,
       ...(reply?.ok ? { adminReply: reply.text, adminRepliedAt: nowIso } : {}),
+      ...handledNow(currentAdmin, !!reply?.ok),
     });
   }
 

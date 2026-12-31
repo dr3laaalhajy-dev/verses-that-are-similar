@@ -8,10 +8,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, FileWarning, Loader2, PenLine, RefreshCw, X } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 import { ReportHide } from './ReportsPanel';
-import ReportReplyBox, { type ReplyPayload } from './ReportReplyBox';
+import ReportReplyBox, { HandledBy, handledAfter, type HandledByNames, type ReplyPayload } from './ReportReplyBox';
 import { QUESTION_REPORT_REASON_LABELS, isQuranQuestion, quranDisplay, staticPlace } from '../../lib/questionReports';
 
-export interface AdminQuestionReport {
+export interface AdminQuestionReport extends HandledByNames {
   id: string;
   /** 'static': the question is in the app's code, so there is nothing to open or edit. */
   source: 'challenges' | 'who_am_i_questions' | 'static';
@@ -126,6 +126,8 @@ export function QuestionReportCard({ report, busy, canHandle = true, onStatus, o
         <p><span className="font-bold">المبلّغ:</span> {report.reporter ? report.reporter.name || report.reporter.username : 'حساب محذوف'}</p>
       </div>
 
+      <HandledBy of={report} />
+
       {canHandle && <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
         <ReportReplyBox
           reportId={report.id}
@@ -235,6 +237,7 @@ export default function QuestionReportsPanel({ token, canHandle = true, isFounde
         status: reply.status,
         reviewedAt: data.reviewedAt ?? null,
         ...(data.adminReply ? { adminReply: data.adminReply, adminRepliedAt: data.adminRepliedAt ?? null } : {}),
+        ...handledAfter(r, data),
       };
       setReports((prev) =>
         filter === 'ALL' || filter === reply.status

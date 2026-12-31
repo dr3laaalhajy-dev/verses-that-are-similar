@@ -12,10 +12,10 @@ import { ROLE_LABEL } from '../chat/groupFormat';
 import type { GroupRole } from '../../lib/groupStore';
 import { AGE_CONFIRM, AGE_LOCK_LABEL, ageButtonLabel, IMAGE_DELETE_CONFIRM, REPORT_REASON_LABELS, REPORT_STATUS_LABELS, ReportHide, isUrgent, type AdminReportPlayer } from './ReportsPanel';
 import ReportedImage from './ReportedImage';
-import { ReviewBox, SavedReply, type ReplyPayload } from './ReportReplyBox';
+import { HandledBy, ReviewBox, SavedReply, type HandledByNames, type ReplyPayload } from './ReportReplyBox';
 
 type Player = AdminReportPlayer | null;
-export interface GroupReport {
+export interface GroupReport extends HandledByNames {
   id: string; reportNumber: number; kind: 'message' | 'member' | 'group'; reason: string; note: string | null; status: 'new' | 'reviewed' | 'dismissed';
   createdAt: string; reviewedAt: string | null; adminReply: string | null; adminRepliedAt: string | null;
   reporter: Player; reported: Player; leader: Player;
@@ -317,6 +317,7 @@ export default function GroupReportsPanel({ token, isFounder, canHandle, canBloc
                   </button>
                   {r.note && <p className={`p-2.5 text-xs [overflow-wrap:anywhere] ${SOFT} ${STRONG}`}>{r.note}</p>}
                   {r.adminReply && <SavedReply text={r.adminReply} repliedAt={r.adminRepliedAt ? when(r.adminRepliedAt) : ''} />}
+                  <HandledBy of={r} />
                   {isOpen && (details ? (
                     <GroupReportBody details={details} canHandle={canHandle} canBlock={canBlock} isFounder={isFounder} busy={busy} onSuspend={(on) => suspend(r, on)} onDelete={() => remove(r)} onBlock={block} onReply={(p) => reply(r, p)} onImagesStop={stopImages} onImageDelete={() => deleteImage(details.report)} onAge={changeAge} token={token} />
                   ) : <div className={`py-4 flex justify-center ${FAINT}`}><Loader2 className="w-5 h-5 animate-spin" aria-label="جاري فتح البلاغ" /></div>)}

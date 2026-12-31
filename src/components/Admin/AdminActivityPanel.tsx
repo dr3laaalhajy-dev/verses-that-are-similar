@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -12,6 +12,7 @@ import {
   Users,
   X
 } from 'lucide-react';
+import { ACTIVITY_SECTIONS } from '../../../api/_lib/adminActivitySections';
 import { resolveActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 
 export interface AdminActivityDiff {
@@ -162,6 +163,34 @@ export function ActivityLogCard({
   );
 }
 
+/** GET ?action=activity-log&view=people */
+export interface ActivityPerson { key: string; name: string; username: string; role: string; former?: boolean }
+
+export type ActivityPeriod = 'all' | 'today' | '7' | '30' | 'day';
+const PERIODS: ReadonlyArray<{ id: ActivityPeriod; label: string }> = [
+  { id: 'all', label: 'كل الأوقات' },
+  { id: 'today', label: 'اليوم' },
+  { id: '7', label: 'آخر 7 أيام' },
+  { id: '30', label: 'آخر 30 يوماً' },
+  { id: 'day', label: 'يوم محدد' },
+];
+
+/** The days of the device, as times for the server. to is the first moment after the last day. */
+export function periodRange(period: ActivityPeriod, day: string, now: Date = new Date()): { from?: string; to?: string } {
+  const midnight = (y: number, m: number, d: number) => new Date(y, m, d).toISOString();
+  if (period === 'day') {
+    const [y, m, d] = day.split('-').map(Number);
+    return y && m && d ? { from: midnight(y, m - 1, d), to: midnight(y, m - 1, d + 1) } : {};
+  }
+  if (period === 'all') return {};
+  const back = period === 'today' ? 0 : Number(period) - 1;
+  return { from: midnight(now.getFullYear(), now.getMonth(), now.getDate() - back) };
+}
+
+const personLabel = (p: ActivityPerson): string => `${p.name}${p.username ? ` (@${p.username})` : ''} - ${p.former ? 'سابق' : roleBadgeText(p.role)}`;
+
+const SELECT = 'w-full px-3 py-2 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs sm:text-sm font-medium text-[#1c1917] dark:text-regalGold-100 outline-none focus:border-[#064e3b] dark:focus:border-holyEmerald-400';
+
 export default function AdminActivityPanel({
   token,
   onNavigateEntry,
@@ -170,50 +199,81 @@ export default function AdminActivityPanel({
   onNavigateEntry?: (entry: AdminActivityLogItem) => void;
 }) {
   const [logs, setLogs] = useState<AdminActivityLogItem[]>([]);
+  const [next, setNext] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [people, setPeople] = useState<ActivityPerson[]>([]);
+  const [peopleFailed, setPeopleFailed] = useState<boolean>(false);
+  const [person, setPerson] = useState<string>('');
+  const [section, setSection] = useState<string>('');
+  const [period, setPeriod] = useState<ActivityPeriod>('all');
+  const [day, setDay] = useState<string>('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [search, setSearch] = useState<string>('');
+  /** What was typed, once the typing stops. */
+  const [wanted, setWanted] = useState<string>('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWanted(search.trim()), 400);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const get = useCallback(async (query: Record<string, string>) => {
+    const res = await fetch(`/api/admin?${new URLSearchParams({ action: 'activity-log', ...query })}`, { headers: { Authorization: `Bearer ${token}` } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.message || 'تعذر تحميل سجل النشاط');
+    return data;
+  }, [token]);
+
+  /** The last request: an answer to earlier filters that comes late is dropped. */
+  const turn = useRef(0);
+  const load = useCallback(async (before?: string) => {
+    const mine = ++turn.current;
+    if (before) setLoadingMore(true);
+    else { setLoading(true); setLoadingMore(false); }
     setError(null);
     try {
-      const res = await fetch('/api/admin?action=activity-log', {
-        headers: { Authorization: `Bearer ${token}` },
+      const data = await get({
+        paged: '1',
+        ...(person ? { person } : {}),
+        ...(section ? { section } : {}),
+        ...(roleFilter !== 'ALL' ? { role: roleFilter } : {}),
+        ...(wanted ? { search: wanted } : {}),
+        ...periodRange(period, day),
+        ...(before ? { before } : {}),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.message || 'تعذر تحميل سجل النشاط');
-      setLogs(Array.isArray(data.logs) ? data.logs : []);
+      if (mine !== turn.current) return;
+      const page: AdminActivityLogItem[] = Array.isArray(data.logs) ? data.logs : [];
+      setLogs((prev) => (before ? [...prev, ...page] : page));
+      setNext(data.next ?? null);
     } catch (e: any) {
+      if (mine !== turn.current) return;
+      // The entries of the filters before these are not an answer to these
+      if (!before) { setLogs([]); setNext(null); }
       setError(e?.message || 'تعذر تحميل سجل النشاط');
     } finally {
-      setLoading(false);
+      if (mine === turn.current) { setLoading(false); setLoadingMore(false); }
     }
-  }, [token]);
+  }, [get, person, section, roleFilter, wanted, period, day]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const filteredLogs = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return logs.filter((item) => {
-      if (roleFilter !== 'ALL' && item.actorRole !== roleFilter) return false;
-      if (!q) return true;
-      const hay = [
-        item.actorName,
-        item.actorUsername,
-        roleBadgeText(item.actorRole),
-        item.summary,
-        item.targetName || '',
-        item.targetId || '',
-      ]
-        .join(' ')
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  }, [logs, roleFilter, search]);
+  const loadPeople = useCallback(async () => {
+    try {
+      const data = await get({ view: 'people' });
+      setPeople(Array.isArray(data.people) ? data.people : []);
+      setPeopleFailed(false);
+    } catch { setPeopleFailed(true); }
+  }, [get]);
+  useEffect(() => {
+    void loadPeople();
+  }, [loadPeople]);
+
+  const filtering = Boolean(person || section || wanted || period !== 'all' || roleFilter !== 'ALL');
+  const clear = () => { setPerson(''); setSection(''); setPeriod('all'); setDay(''); setRoleFilter('ALL'); setSearch(''); setWanted(''); };
 
   return (
     <div className="space-y-3.5" data-activity-panel>
@@ -236,7 +296,7 @@ export default function AdminActivityPanel({
 
           <button
             type="button"
-            onClick={() => void load()}
+            onClick={() => { void load(); void loadPeople(); }}
             disabled={loading}
             aria-label="تحديث السجل"
             className="w-9 h-9 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-200 hover:bg-[#f5f5f4] flex items-center justify-center disabled:opacity-50 cursor-pointer shrink-0"
@@ -244,6 +304,25 @@ export default function AdminActivityPanel({
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
+
+        {/* One person, one section, a time: all of it over the whole log, by the server */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <select data-activity-person aria-label="الشخص" value={person} onChange={(e) => setPerson(e.target.value)} className={SELECT}>
+            <option value="">كل الأشخاص</option>
+            {people.map((p) => <option key={p.key} value={p.key}>{personLabel(p)}</option>)}
+          </select>
+          <select data-activity-section aria-label="القسم" value={section} onChange={(e) => setSection(e.target.value)} className={SELECT}>
+            <option value="">كل الأقسام</option>
+            {ACTIVITY_SECTIONS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+          <select data-activity-period aria-label="الوقت" value={period} onChange={(e) => setPeriod(e.target.value as ActivityPeriod)} className={SELECT}>
+            {PERIODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+        </div>
+        {period === 'day' && (
+          <input type="date" data-activity-day aria-label="اختر اليوم" value={day} onChange={(e) => setDay(e.target.value)} className={SELECT} />
+        )}
+        {peopleFailed && <p role="alert" className="text-[11px] font-medium text-[#b91c1c] dark:text-rose-300">تعذر تحميل قائمة الأشخاص. اضغط زر التحديث.</p>}
 
         {/* Search & Role Filters */}
         <div className="flex flex-col sm:flex-row gap-2.5">
@@ -298,23 +377,36 @@ export default function AdminActivityPanel({
         </div>
       )}
 
-      {loading && logs.length === 0 ? (
+      {loading ? (
         <div className="py-12 flex items-center justify-center gap-2 text-[#78716c] bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs font-bold">
           <Loader2 className="w-5 h-5 animate-spin" />
           <span>جاري تحميل سجل النشاط...</span>
         </div>
-      ) : filteredLogs.length === 0 && !error ? (
+      ) : logs.length === 0 ? (error ? null : (
         <div className="py-12 text-center bg-white dark:bg-obsidian-900 rounded-[18px] border-[0.5px] border-dashed border-[#e7e0cc] dark:border-regalGold-500/20">
           <Activity className="w-8 h-8 text-[#a8a29e] mx-auto mb-2" />
           <p className="text-[#57534e] dark:text-regalGold-200 font-bold text-sm">
-            {logs.length === 0 ? 'لا توجد نشاطات مسجلة حتى الآن' : 'لا توجد نتائج مطابقة للبحث'}
+            {filtering ? 'لا توجد نشاطات بهذا الاختيار' : 'لا توجد نشاطات مسجلة حتى الآن'}
           </p>
+          {filtering && <button type="button" onClick={clear} className="mt-3 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#064e3b] dark:bg-holyEmerald-600 text-white cursor-pointer">مسح التصفية</button>}
         </div>
-      ) : (
+      )) : (
         <div className="space-y-2.5">
-          {filteredLogs.map((entry) => (
+          {logs.map((entry) => (
             <ActivityLogCard key={entry.id} entry={entry} onNavigate={onNavigateEntry} />
           ))}
+          {next && (
+            <button
+              type="button"
+              data-activity-more
+              disabled={loadingMore}
+              onClick={() => void load(next)}
+              className="w-full py-2.5 rounded-xl text-xs font-bold bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#064e3b] dark:text-holyEmerald-300 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+            >
+              {loadingMore && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+              <span>تحميل المزيد</span>
+            </button>
+          )}
         </div>
       )}
     </div>

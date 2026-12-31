@@ -77,9 +77,9 @@ import {
   SETTINGS_PUSH_OFF_HINT,
   type SettingsPageId
 } from './SettingsMenu';
-import { useBackLayer } from '../../lib/backLayers';
+import { setAddress, useBackLayer } from '../../lib/backLayers';
 import { useAskedPart } from '../../lib/askedPart';
-import '../../lib/settingsPage';
+import { settingsAddress } from '../../lib/settingsPage';
 
 interface SettingsViewProps {
   playerName: string | null;
@@ -660,12 +660,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     });
     return () => { alive = false; };
   }, [app?.playerId]);
+  // The address says which page is open: it can be copied into a notification, and a reload stays on it
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (new URLSearchParams(window.location.search).get('page') === 'myReports') {
-      setPage('myReports');
-    }
-  }, []);
+    const write = () => setAddress(settingsAddress(page), 'settings');
+    write();
+    // The button of the settings in the bottom bar writes "/settings" and leaves the page open
+    const onNavigate = (e: Event) => { if ((e as CustomEvent).detail?.route === '/settings') write(); };
+    window.addEventListener('app_navigate', onNavigate);
+    return () => window.removeEventListener('app_navigate', onNavigate);
+  }, [page]);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onOpenSettingsPage = (e: Event) => {

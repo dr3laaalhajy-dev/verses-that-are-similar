@@ -66,3 +66,7 @@ export function parseReply(kind: ReportKind, body: any): ParsedReply {
   if (Array.from(text).length > ADMIN_REPLY_MAX) return no(`رد الإدارة يجب ألا يزيد على ${ADMIN_REPLY_MAX} حرفاً`);
   return { ok: true, text, template: template && template.text === text ? template.id : null, status };
 }
+
+/** The notification of a reply opens "بلاغاتي". Without a saved place the app knows it from the title (notificationRouting.ts). */
+export const REPORT_REPLY_TITLE = 'رد الإدارة على بلاغك';
+export const MY_REPORTS_URL = '/settings?page=myReports';
