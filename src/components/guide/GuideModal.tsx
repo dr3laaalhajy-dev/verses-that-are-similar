@@ -166,8 +166,10 @@ const TopicSections: React.FC<{ topic: GuideTopic }> = ({ topic }) => {
 
 export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, topicId, topic: ownTopic, topicIds }) => {
   useBackLayer(isOpen, onClose);
-  const fixedTopic = ownTopic ?? findGuideTopic(topicId);
   const shown = useShown();
+  // An address can ask for any topic: one that is hidden from this player opens the list
+  const askedTopic = findGuideTopic(topicId);
+  const fixedTopic = ownTopic ?? (askedTopic && shown(askedTopic) ? askedTopic : null);
   const listedTopics = GUIDE_TOPICS.filter((t) => (!topicIds || topicIds.includes(t.id)) && shown(t));
   // Full guide: the topic chosen from the list (null = the list).
   const [pickedId, setPickedId] = useState<string | null>(null);

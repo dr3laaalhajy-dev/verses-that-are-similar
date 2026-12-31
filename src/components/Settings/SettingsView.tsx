@@ -60,6 +60,7 @@ import { AchievementsMilestoneTracker } from '../AchievementsMilestoneTracker';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { AvatarPicker } from './AvatarPicker';
 import { GuideModal } from '../guide/GuideModal';
+import { findGuideTopic } from '../../content/guide';
 import { AdminAccessScreen, type AdminSignIn } from './AdminAccessScreen';
 import BlockedPlayersPage from './BlockedPlayersPage';
 import MyReportsPage from './MyReportsPage';
@@ -77,6 +78,8 @@ import {
   type SettingsPageId
 } from './SettingsMenu';
 import { useBackLayer } from '../../lib/backLayers';
+import { useAskedPart } from '../../lib/askedPart';
+import '../../lib/settingsPage';
 
 interface SettingsViewProps {
   playerName: string | null;
@@ -240,6 +243,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   // "دليل متين" window
   const [isGuideOpen, setIsGuideOpen] = useState(false);
+  /** One topic of the guide, when an address asked for it. */
+  const [guideTopic, setGuideTopic] = useState<string | undefined>(undefined);
 
   // Owner Account Detection (alaa)
   const isOwner = useMemo(() => {
@@ -695,6 +700,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   useEffect(() => {
     if (page === 'admin' && !hasAdminSession) setPage('main');
   }, [page, hasAdminSession]);
+  // The page an address asked for (lib/settingsPage.ts)
+  useAskedPart('settings', (asked) => {
+    if (asked === 'guide' || asked.startsWith('guide:')) {
+      setGuideTopic(findGuideTopic(asked.slice('guide:'.length))?.id);
+      setIsGuideOpen(true);
+    } else if (asked === 'whatsNew') void handleOpenWhatsNew();
+    else if (asked === 'rate') handleOpenRateModal();
+    else if (asked === 'install') setShowInstallModal(true);
+    else if (asked === 'privacy' || asked === 'terms') onOpenPrivacyPolicy?.(asked);
+    else openPage(asked as SettingsPageId);
+  });
   const uniquePlayerId = app?.uniquePlayerId || localStorage.getItem('quran_unique_player_id');
 
   const updatePreference = (patch: Partial<UserPreferences>) => {
@@ -1343,7 +1359,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* "دليل متين": opens the full guide */}
-      <GuideModal isOpen={isGuideOpen} onClose={() => setIsGuideOpen(false)} />
+      <GuideModal isOpen={isGuideOpen} topicId={guideTopic} onClose={() => { setIsGuideOpen(false); setGuideTopic(undefined); }} />
 
 
       {/* ================================================= */}

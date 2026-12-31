@@ -3,6 +3,64 @@
 // تطبيق متين - لعلوم ومتشابهات القرآن الكريم
 // ==============================================================================
 
+// ==============================================================================
+// الضغط على الإشعار: يفتح المكان المطلوب داخل التطبيق.
+// يجب أن يبقى قبل importScripts: مكتبة Firebase تسجّل مستمعها الخاص للضغط وتوقف ما بعده
+// (stopImmediatePropagation)، ثم ترسل للصفحة رسالة لا تحمل المكان.
+// ==============================================================================
+
+/** مدة انتظار رد الصفحة المفتوحة قبل فتح العنوان فيها مباشرة */
+const PAGE_ANSWER_MS = 3000;
+
+/** المسار داخل التطبيق فقط. الرابط الخارجي يفتح الرئيسية (الجرس داخل التطبيق هو من يفتحه). */
+function routeOfNotification(notification) {
+  const all = notification.data || {};
+  // الإشعار الذي عرضته Firebase يحمل بياناته داخل FCM_MSG
+  const data = (all.FCM_MSG && all.FCM_MSG.data) || all;
+  const inside = [data.route, data.target_url, data.relative_url].find((r) => typeof r === 'string' && r.trim());
+  const asked = String(inside || data.url || data.link || '/').trim();
+  try {
+    const parsed = new URL(asked, self.location.origin);
+    // الاسم في الرابط الكامل قد يكون اسم نسخة النشر لا اسم الموقع، فيؤخذ منه المسار إن لم يوجد غيره
+    if (inside && parsed.origin !== self.location.origin) return '/';
+    return parsed.pathname + parsed.search + parsed.hash;
+  } catch (e) {
+    return '/';
+  }
+}
+
+function askPage(client, route) {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => resolve(false), PAGE_ANSWER_MS);
+    channel.port1.onmessage = () => { clearTimeout(timer); resolve(true); };
+    client.postMessage({ type: 'DEEP_LINK_NAVIGATE', url: route, route, data: { route } }, [channel.port2]);
+  });
+}
+
+async function openRoute(route) {
+  const fullUrl = new URL(route, self.location.origin).href;
+  const windows = (await clients.matchAll({ type: 'window', includeUncontrolled: true }))
+    .filter((c) => new URL(c.url).origin === self.location.origin);
+  const page = windows.find((c) => c.focused) || windows.find((c) => c.visibilityState === 'visible') || windows[0];
+  if (!page) return clients.openWindow(fullUrl);
+  let shown = page;
+  try { shown = (await page.focus()) || page; } catch (e) { /* تبقى الرسالة */ }
+  // صفحة مجمّدة، أو لم تكتمل بعد، أو من نسخة قديمة: لا ترد، فيُفتح العنوان فيها
+  if (await askPage(shown, route)) return;
+  try { await shown.navigate(fullUrl); } catch (e) { await clients.openWindow(fullUrl); }
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.stopImmediatePropagation();
+  event.notification.close();
+  event.waitUntil(openRoute(routeOfNotification(event.notification)));
+});
+
+// النسخة الجديدة من هذا الملف تعمل فوراً، ولا تنتظر إغلاق كل الصفحات
+self.addEventListener('install', () => { self.skipWaiting(); });
+self.addEventListener('activate', (event) => { event.waitUntil(self.clients.claim()); });
+
 importScripts('https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.14.0/firebase-messaging-compat.js');
 
@@ -74,57 +132,4 @@ messaging.onBackgroundMessage((payload) => {
   };
 
   return self.registration.showNotification(notificationTitle, notificationOptions);
-});
-
-// التعامل مع حدث النقر على الإشعار من شريط التنبيهات بالهاتف / المتصفح
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-
-  const data = event.notification.data || {};
-  const rawUrl = data.url || data.link || '/';
-
-  // 1. الرابط الكامل لفتح نافذة جديدة في حال كان التطبيق مغلقاً
-  const fullUrl = (rawUrl.startsWith('http://') || rawUrl.startsWith('https://'))
-    ? rawUrl
-    : new URL(rawUrl, self.location.origin).href;
-
-  // 2. المسار النسبي لإرساله عبر postMessage دون إعادة تحميل الصفحة إذا كان التطبيق مفتوحاً
-  let relativePath = data.relative_url || '';
-  if (!relativePath || relativePath.startsWith('http')) {
-    try {
-      const parsed = new URL(fullUrl, self.location.origin);
-      relativePath = parsed.pathname + parsed.search + parsed.hash;
-    } catch (e) {
-      relativePath = rawUrl.startsWith('/') ? rawUrl : '/' + rawUrl;
-    }
-  }
-  if (!relativePath.startsWith('/')) {
-    relativePath = '/' + relativePath;
-  }
-
-  event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-      const explicitRoute = data.route || relativePath;
-
-      // إذا كان التطبيق مفتوحاً في الخلفية، استخدم client.postMessage لإرسال المسار النسبي دون تحديث الصفحة
-      for (const client of windowClients) {
-        if (client.url.includes(self.location.origin) && 'focus' in client) {
-          client.postMessage({
-            type: 'DEEP_LINK_NAVIGATE',
-            url: relativePath,
-            route: explicitRoute,
-            fullUrl: fullUrl,
-            data: { ...data, route: explicitRoute }
-          });
-
-          return client.focus();
-        }
-      }
-
-      // إذا لم يكن التطبيق مفتوحاً، افتح نافذة جديدة بالرابط الكامل المؤكد
-      if (clients.openWindow) {
-        return clients.openWindow(fullUrl);
-      }
-    })
-  );
 });

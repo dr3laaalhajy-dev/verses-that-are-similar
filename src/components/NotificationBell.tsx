@@ -9,6 +9,7 @@ import { saveServerStreak } from '../utils/streakManager';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { useApp, toast } from '../contexts/AppContext';
 import { router } from '../services/router';
+import { hasInnerPlace } from '../lib/appPlaces';
 import {
   getNotificationTargetRoute,
   isNotificationAllowedByPreferences,
@@ -299,6 +300,12 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ darkMode, us
     // Check external URL
     if (/^https?:\/\//i.test(target)) {
       window.open(target, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
+    // An address with a place inside it (lib/appPlaces.ts) is opened by AppContext, as from outside the app
+    if (hasInnerPlace(target)) {
+      router.push(target);
       return;
     }
 

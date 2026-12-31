@@ -21,6 +21,7 @@ import { Capacitor } from '@capacitor/core';
 import { quranData } from '../services/QuranRepository';
 import { normalizeArabicText } from '../utils/arabic';
 import { useBackLayer } from '../lib/backLayers';
+import { useAskedPart } from '../lib/askedPart';
 
 interface EncyclopediaProps {
   onBack: () => void;
@@ -155,6 +156,8 @@ const Encyclopedia: React.FC<EncyclopediaProps> = ({ onBack, darkMode = false })
     setIsLoadingIframe(true);
     setIframeHeight(DEFAULT_IFRAME_HEIGHT);
   };
+
+  useAskedPart('encyclopedia', (id) => { if (SECTION_OPTIONS.some((o) => o.id === id)) handleContentTypeChange(id); });
 
   const handleReloadEmbed = () => {
     setIsLoadingIframe(true);
