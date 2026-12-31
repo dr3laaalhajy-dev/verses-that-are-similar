@@ -1,4 +1,5 @@
 /** The page inside the settings that an address asks for: /settings/<slug>, or the older /settings?page=<id>. */
+import { REPORT_ID } from '../../api/_lib/reportReplyRules';
 import { askPart } from './askedPart';
 import { onAppRoute, settingsQuery } from './appRoute';
 
@@ -21,7 +22,7 @@ export const SETTINGS_PLACES: Readonly<Record<string, { open: string; title: str
   terms: { open: 'terms', title: 'شروط الاستخدام' },
 };
 
-/** 'guide:group' for a topic of the guide. null: the main list, or a page that somebody else opens. */
+/** 'guide:group' for a topic of the guide, 'myReports:<id>' for one report. null: the main list, or a page that somebody else opens. */
 export function settingsPageOf(route: string): string | null {
   const query = settingsQuery(route);
   const asked = query?.get('page');
@@ -29,6 +30,7 @@ export function settingsPageOf(route: string): string | null {
   const place = Object.prototype.hasOwnProperty.call(SETTINGS_PLACES, asked) ? SETTINGS_PLACES[asked] : Object.values(SETTINGS_PLACES).find((p) => p.open === asked);
   if (!place) return null;
   const section = query?.get('section');
+  if (place.open === 'myReports' && section && REPORT_ID.test(section)) return `myReports:${section.toLowerCase()}`;
   return place.open === 'guide' && section ? `guide:${section}` : place.open;
 }
 

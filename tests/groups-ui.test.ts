@@ -856,7 +856,7 @@ describe('what the screens show', () => {
     const one = (over: any) => ({ id: 'a', reason: 'other', note: null, status: 'new', createdAt: at(1), reviewedAt: null, adminReply: null, adminRepliedAt: null, reported: null, ...over });
     const list = (...reports: any[]) => renderToStaticMarkup(React.createElement(Y.MyReportsList, { reports, loading: false, error: null }));
     const html = list(one({ type: 'group', about: 'message', groupName: 'حلقة الفجر', reported: { id: 2, name: 'سعد', username: 'p2' }, adminReply: 'شكراً لك' }), one({ id: 'b', type: 'group', about: 'group', groupName: 'حلقة العصر' }));
-    assert.match(html, /رسالة من:[\s\S]*p2[\s\S]*في مجموعة حلقة الفجر[\s\S]*شكراً لك[\s\S]*المجموعة: [\s\S]*حلقة العصر/); assert.match(html, /data-my-reports-filter="group"/);
+    assert.match(html, /رسالة من:[\s\S]*p2[\s\S]*في مجموعة حلقة الفجر[\s\S]*وصل رد[\s\S]*المجموعة: [\s\S]*حلقة العصر/); assert.match(html, /data-my-reports-filter="group"/);
     assert.doesNotMatch(list(one({ type: 'player' })), /مجموعة|المجموعات/);
   });
   test('the dashboard: the evidence and each act only for who may; the founder alone deletes; a closed report has no box', () => {

@@ -78,13 +78,14 @@ describe('sent by an admin', () => {
   });
 });
 
-describe('the reply to a report opens "بلاغاتي"', () => {
+const ID = '11111111-1111-4111-8111-111111111111';
+describe('the reply to a report opens it', () => {
   it('by the saved place, and by the title when there is no column', async () => {
     for (const none of [[], SENDER, [...SENDER, 'target_url']]) {
       missing = none; saved = [];
-      await replies.notifyReporterOfReply({ reporterId: 9, reportNumber: 12, replyText: 'راجعنا السورة، شكراً لك', db });
+      await replies.notifyReporterOfReply({ reporterId: 9, reportId: ID, reportNumber: 12, replyText: 'راجعنا السورة، شكراً لك', db });
       assert.equal(saved.length, 1);
-      assert.equal(getNotificationTargetRoute({ id: '1', created_at: '', ...saved[0] } as any), '/settings?page=myReports');
+      assert.equal(getNotificationTargetRoute({ id: '1', created_at: '', ...saved[0] } as any), none.includes('target_url') ? '/settings?page=myReports' : `/settings/my-reports/${ID}`);
     }
   });
   it('the ones already received too, and no other title', () => {

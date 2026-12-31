@@ -1766,7 +1766,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
 
     if (replyText) {
       if (existing.reporter_id) {
-        await notifyReporterOfReply({ reporterId: existing.reporter_id, replyText, db: supabaseAdmin });
+        await notifyReporterOfReply({ reporterId: existing.reporter_id, reportId: data.id, replyText, db: supabaseAdmin });
       }
       return res.status(200).json({
         id: data.id,

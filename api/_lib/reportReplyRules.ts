@@ -70,3 +70,6 @@ export function parseReply(kind: ReportKind, body: any): ParsedReply {
 /** The notification of a reply opens "بلاغاتي". Without a saved place the app knows it from the title (notificationRouting.ts). */
 export const REPORT_REPLY_TITLE = 'رد الإدارة على بلاغك';
 export const MY_REPORTS_URL = '/settings?page=myReports';
+export const REPORT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** One report, on its own screen. The app looks for it among the player's own reports only. */
+export const myReportUrl = (id: unknown): string => (REPORT_ID.test(String(id ?? '')) ? `/settings/my-reports/${id}` : MY_REPORTS_URL);

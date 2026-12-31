@@ -76,8 +76,10 @@ export function SettingsPageBar({
   title,
   onBack,
   headerAction,
+  backLabel = 'رجوع إلى الإعدادات',
 }: {
   title: string;
+  backLabel?: string;
   onBack: () => void;
   headerAction?: React.ReactNode;
 }) {
@@ -89,7 +91,7 @@ export function SettingsPageBar({
       <button
         type="button"
         onClick={onBack}
-        aria-label="رجوع إلى الإعدادات"
+        aria-label={backLabel}
         data-settings-back
         className="w-9 h-9 rounded-full hover:bg-[#f5f5f4] dark:hover:bg-zinc-800 text-[#1c1917] dark:text-zinc-100 flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-all"
       >
@@ -672,6 +674,7 @@ export function SettingsSubPage({
   headerAction,
   children,
   bare = false,
+  inner,
 }: {
   page: Exclude<SettingsPageId, 'main'>;
   onBack: () => void;
@@ -679,10 +682,12 @@ export function SettingsSubPage({
   children: React.ReactNode;
   /** The page lays out its own white cards (achievements); no shared box. */
   bare?: boolean;
+  /** A screen open inside the page: its own title, and back to the page. */
+  inner?: { title: string; backLabel: string; onBack: () => void };
 }) {
   return (
     <div data-settings-page={page}>
-      <SettingsPageBar title={SETTINGS_PAGE_TITLES[page]} onBack={onBack} headerAction={headerAction} />
+      <SettingsPageBar title={inner?.title ?? SETTINGS_PAGE_TITLES[page]} onBack={inner?.onBack ?? onBack} backLabel={inner?.backLabel} headerAction={headerAction} />
       {bare ? (
         <div className="mt-3">{children}</div>
       ) : (

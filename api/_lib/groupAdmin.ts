@@ -219,7 +219,7 @@ async function close(admin: CurrentAdmin, body: any, res: VercelResponse) {
     actor: admin, action: 'close_group_report', summary: `رد ${formatActorPhrase(admin)} على بلاغ المجموعات رقم ${report.report_number} وأغلقه: "${reply.text.slice(0, 80)}"`,
     targetType: 'group_report', targetId: String(report.id), targetName: report.group_name, details: { adminReply: reply.text },
   });
-  if (report.reporter_id) await notifyReporterOfReply({ reporterId: report.reporter_id, replyText: reply.text, db: supabaseAdmin });
+  if (report.reporter_id) await notifyReporterOfReply({ reporterId: report.reporter_id, reportId: report.id, replyText: reply.text, db: supabaseAdmin });
   return res.status(200).json({ id: String(report.id), status: reply.status, reviewedAt: now, adminReply: reply.text, adminRepliedAt: now, ...handledNow(admin, true) });
 }
 

@@ -1,6 +1,6 @@
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { saveNotifications } from './saveNotifications.js';
-import { MY_REPORTS_URL, REPORT_REPLY_TITLE } from './reportReplyRules.js';
+import { REPORT_REPLY_TITLE, myReportUrl } from './reportReplyRules.js';
 import { signalNotifications } from './notificationSignal.js';
 
 const REPORT_REPLIES_FALLBACK_ROW_ID = 6;
@@ -113,6 +113,8 @@ export async function writeFallbackReportReply(
 
 export async function notifyReporterOfReply(params: {
   reporterId: unknown;
+  /** The report the notification opens. */
+  reportId?: unknown;
   reportNumber?: number | null;
   replyText: string;
   db?: any;
@@ -134,7 +136,7 @@ export async function notifyReporterOfReply(params: {
       body,
       receiver_id: receiverId,
       is_read: false,
-      target_url: MY_REPORTS_URL,
+      target_url: myReportUrl(params.reportId),
       sender_role: 'FOUNDER',
       sender_name: 'الإدارة',
     }], db);

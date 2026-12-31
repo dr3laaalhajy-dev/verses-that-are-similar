@@ -90,12 +90,16 @@ describe('the addresses', () => {
     assert.equal(pages.length, 9);
     for (const page of pages) assert.equal(settingsPageOf(settingsAddress(page)), page);
     assert.deepEqual(['main', 'profile', 'myReports', 'admin'].map(settingsAddress), ['/settings', '/settings/profile', '/settings/my-reports', '/settings/admin']);
-    assert.match(readFileSync(new URL('../src/components/Settings/SettingsView.tsx', import.meta.url), 'utf8'), /setAddress\(settingsAddress\(page\), 'settings'\)/);
+    assert.match(readFileSync(new URL('../src/components/Settings/SettingsView.tsx', import.meta.url), 'utf8'), /setAddress\(page === 'myReports' && openReportId \? myReportUrl\(openReportId\) : settingsAddress\(page\), 'settings'\)/);
   });
   test('the pages of the settings, by both forms', () => {
     assert.equal(settingsPageOf('/settings/my-reports'), 'myReports');
     assert.equal(settingsPageOf('/settings?page=myReports'), 'myReports');
     assert.equal(settingsPageOf('/settings/guide/group'), 'guide:group');
+    const report = '11111111-1111-4111-8111-11111111111a';
+    assert.equal(settingsPageOf(`/settings/my-reports/${report}`), `myReports:${report}`);
+    assert.equal(settingsPageOf('/settings/my-reports/12'), 'myReports');
+    assert.equal(routeProblem(`/settings/my-reports/${report}`), null);
     for (const route of ['/settings', '/settings/support', '/settings/admin/reports', '/settings/toString', '/library']) assert.equal(settingsPageOf(route), null, route);
     assert.ok(isSupportRoute('/settings/support') && isSupportRoute('/settings?page=support'));
     assert.equal(settingsQuery('/settings/admin/support')?.get('section'), 'support');

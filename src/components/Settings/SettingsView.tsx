@@ -80,6 +80,7 @@ import {
 import { setAddress, useBackLayer } from '../../lib/backLayers';
 import { useAskedPart } from '../../lib/askedPart';
 import { settingsAddress } from '../../lib/settingsPage';
+import { myReportUrl } from '../../../api/_lib/reportReplyRules';
 
 interface SettingsViewProps {
   playerName: string | null;
@@ -600,6 +601,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Inner page shown inside the settings screen ('main' = the grouped list).
   const [page, setPage] = useState<SettingsPageId>('main');
   useBackLayer(page !== 'main', () => openPage('main'));
+  // The report open inside "بلاغاتي", and how many times an address asked for one: each time the reports are read again
+  const [openReportId, setOpenReportId] = useState<string | null>(null);
+  const [reportsAsked, setReportsAsked] = useState(0);
+  const openReport = (id: string | null) => {
+    setOpenReportId(id);
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
+  };
+  useBackLayer(page === 'myReports' && openReportId !== null, () => openReport(null));
   useBackLayer(showUsernameConfirmModal, () => { if (isUpdatingProfile) return false; setShowUsernameConfirmModal(false); });
   useBackLayer(showOfflineConfirmModal, () => setShowOfflineConfirmModal(false));
   useBackLayer(showLogoutConfirmModal, () => { if (isLoggingOut) return false; setShowLogoutConfirmModal(false); });
@@ -608,6 +617,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   useBackLayer(showRateModal, () => setShowRateModal(false));
   const openPage = (next: SettingsPageId) => {
     setPage(next);
+    setOpenReportId(null);
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
   };
 
@@ -662,13 +672,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, [app?.playerId]);
   // The address says which page is open: it can be copied into a notification, and a reload stays on it
   useEffect(() => {
-    const write = () => setAddress(settingsAddress(page), 'settings');
+    const write = () => setAddress(page === 'myReports' && openReportId ? myReportUrl(openReportId) : settingsAddress(page), 'settings');
     write();
     // The button of the settings in the bottom bar writes "/settings" and leaves the page open
     const onNavigate = (e: Event) => { if ((e as CustomEvent).detail?.route === '/settings') write(); };
     window.addEventListener('app_navigate', onNavigate);
     return () => window.removeEventListener('app_navigate', onNavigate);
-  }, [page]);
+  }, [page, openReportId]);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onOpenSettingsPage = (e: Event) => {
@@ -712,7 +722,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     else if (asked === 'rate') handleOpenRateModal();
     else if (asked === 'install') setShowInstallModal(true);
     else if (asked === 'privacy' || asked === 'terms') onOpenPrivacyPolicy?.(asked);
-    else openPage(asked as SettingsPageId);
+    else if (asked.startsWith('myReports')) {
+      openPage('myReports');
+      setOpenReportId(asked.split(':')[1] ?? null);
+      setReportsAsked((n) => n + 1);
+    } else openPage(asked as SettingsPageId);
   });
   const uniquePlayerId = app?.uniquePlayerId || localStorage.getItem('quran_unique_player_id');
 
@@ -883,8 +897,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* Reports submitted by this player and admin replies */}
         {page === 'myReports' && (
-          <SettingsSubPage page="myReports" onBack={() => openPage('main')} bare>
-            <MyReportsPage onSeen={() => setUnreadReportReply(false)} />
+          <SettingsSubPage
+            page="myReports"
+            onBack={() => openPage('main')}
+            bare
+            inner={openReportId ? { title: 'تفاصيل البلاغ', backLabel: 'رجوع إلى بلاغاتي', onBack: () => openReport(null) } : undefined}
+          >
+            <MyReportsPage key={reportsAsked} openId={openReportId} onOpen={openReport} onSeen={() => setUnreadReportReply(false)} />
           </SettingsSubPage>
         )}
 

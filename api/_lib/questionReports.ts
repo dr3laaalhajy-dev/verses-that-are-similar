@@ -15,7 +15,7 @@ import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
 import { NONE_HIDDEN, countHiddenOpen, isHidden, type HiddenReports } from './hiddenReports.js';
 import { handledNow, reportHandlers } from './reportHandlers.js';
 import { insertReport, reportRoomId } from './reportRoom.js';
-import { replyPatch } from './reportReplies.js';
+import { notifyReporterOfReply, replyPatch } from './reportReplies.js';
 import { isReplyRequest, parseReply } from './reportReplyRules.js';
 import {
   QUESTION_TEXT_MAX,
@@ -215,7 +215,7 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
         ...(reply?.ok ? replyPatch(reply, currentAdmin.id, nowIso) : {}),
       })
       .eq('id', reportId)
-      .select('id, status, reviewed_at')
+      .select('id, status, reviewed_at, reporter_id')
       .maybeSingle();
     if (error) return res.status(500).json({ message: 'تعذر تحديث البلاغ' });
     if (!data) return res.status(404).json({ message: 'البلاغ غير موجود' });
@@ -229,6 +229,7 @@ export async function handleAdminQuestionReports(req: VercelRequest, res: Vercel
       targetId: data.id,
       ...(reply?.ok ? { details: { adminReply: reply.text } } : {}),
     });
+    if (reply?.ok && data.reporter_id) await notifyReporterOfReply({ reporterId: data.reporter_id, reportId: data.id, replyText: reply.text, db: supabaseAdmin });
     return res.status(200).json({
       id: data.id,
       status: data.status,

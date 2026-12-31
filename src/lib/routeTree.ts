@@ -165,7 +165,7 @@ export function routeProblem(route: string, tree: readonly RouteNode[] = ROUTE_T
   if (findRoute(asked, tree)?.isStep) return 'أكمل الاختيار: هذا قسم، اختر مكاناً داخله.';
   if (/^\/?room(\/|$)/i.test(asked) || readPlace(asked) === null) return 'هذا المكان غير موجود في التطبيق. اختر مكاناً من القائمة.';
   // A place of the tree that was misspelled: /settings/notificatons. The older addresses with "?" are understood
-  if (!asked.includes('?') && pathOf(asked).split('/').filter(Boolean).length > 1 && !findRoute(asked, tree) && !/^\/?(adhkar|chat|hadith)\//i.test(asked)) {
+  if (!asked.includes('?') && pathOf(asked).split('/').filter(Boolean).length > 1 && !findRoute(asked, tree) && !/^\/?(adhkar|chat|hadith|settings\/my-reports)\//i.test(asked)) {
     return 'هذا المكان غير موجود في التطبيق. اختر مكاناً من القائمة.';
   }
   return null;
