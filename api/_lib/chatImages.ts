@@ -28,7 +28,7 @@ import { B2Error, LIVE_PREFIX, b2Ready, getPart } from './b2Storage.js';
 import { openImagePart, partRange, sealImage, type ImagePart } from './chatImageCrypto.js';
 import { fileToOpen } from './chatMediaOpen.js';
 import { GROUP_MSG, refusal } from './groupCommon.js';
-import { groupImageRefusal, groupImageToOpen } from './groupImages.js';
+import { groupFileRefusal, groupFileToOpen } from './groupImages.js';
 import { fileRefusal, readDestination, refuseWith, sendMedia, type MediaKind, type Refusals } from './chatMediaSend.js';
 import { FULL_IMAGE, THUMB_IMAGE, cleanJpeg, type ImageLimits } from './chatImageFile.js';
 import { ageRefusal } from './chatAge.js';
@@ -159,7 +159,7 @@ export async function imageRefusal(me: number, { friendId, clientId }: FriendTar
 const IMAGES: MediaKind = {
   tag: 'chatImages', begin: 'chat_image_begin', limits: IMAGE_LIMITS, refusals: REFUSALS, label: IMAGE_LABEL,
   own: (content) => (content?.image ? content : content?.imageRemoved ? null : undefined),
-  friendRefusal: imageRefusal, groupRefusal: groupImageRefusal,
+  friendRefusal: imageRefusal, groupRefusal: (me, target, id) => groupFileRefusal('image', me, target, id),
 };
 
 async function sendImage(me: number, body: any, res: VercelResponse) {
@@ -187,18 +187,16 @@ async function sendImage(me: number, body: any, res: VercelResponse) {
   }, res);
 }
 
-/** The image of a message of a conversation that this player may open now, or null. */
-const chatImageToOpen = async (me: number, conversationId: number, seq: number): Promise<any | null> => (await fileToOpen('image', me, conversationId, seq))?.row ?? null;
-
 async function openImage(me: number, input: any, res: VercelResponse) {
   const inGroup = input?.groupId !== undefined;
   const place = positive(inGroup ? input.groupId : input?.conversationId);
   const seq = positive(input?.seq);
   const part: ImagePart | null = input?.part === 'thumb' || input?.part === 'full' ? input.part : null;
   if (!place || !seq || !part || (inGroup && input.conversationId !== undefined)) return refuse(res, 'invalid');
-  const row = inGroup ? await groupImageToOpen(me, place, seq, input.reveal === '1') : await chatImageToOpen(me, place, seq);
-  if (row === 'suspended') { const { status, body } = refusal({ status: 'suspended' }); return res.status(status).json(body); }
-  if (!row) return notFound(res);
+  const found = inGroup ? await groupFileToOpen('image', me, place, seq, input.reveal === '1') : await fileToOpen('image', me, place, seq);
+  if (found === 'suspended') { const { status, body } = refusal({ status: 'suspended' }); return res.status(status).json(body); }
+  if (!found) return notFound(res);
+  const { row } = found;
 
   const { start, length } = partRange(part, Number(row.thumb_bytes), Number(row.full_bytes));
   const counted = await must<string>(supabaseAdmin.rpc('chat_image_count_read', { p_player: me, p_bytes: length, p_limits: IMAGE_LIMITS }));

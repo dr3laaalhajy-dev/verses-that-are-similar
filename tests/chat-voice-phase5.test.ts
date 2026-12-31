@@ -267,9 +267,8 @@ describe('on the screen', () => {
     for (const text of ['', '   ']) { const out = box({ onVoice() {}, store: draft(text) }); assert.ok(out.includes('data-chat-mic') && !out.includes('type="submit"') && !out.includes('data-chat-voice-strip')); }
     const written = box({ onVoice() {}, store: draft('سلام') }); assert.ok(!written.includes('data-chat-mic') && written.includes('type="submit"'));
   }));
-  test('hidden, in a group, or on a device that does not record: the faint "send", as before', () => {
+  test('hidden, or on a device that does not record: the faint "send", as before', () => {
     able(() => assert.ok(!box().includes('data-chat-mic') && box().includes('type="submit"'))); assert.ok(!box({ onVoice() {} }).includes('data-chat-mic'));
-    assert.ok(!read('src/components/chat/GroupThread.tsx').includes('onVoice'));
   });
   test('while recording: the clock, then what is left; ready: delete, play, and its length', () => {
     const strip = (ms: number, over: object = {}) => html(VoiceStrip, { recorder: { look: () => ({ ms, levels: [0.1], silent: false, ...over }) }, phase: 'recording', ready: null, onDelete() {} });

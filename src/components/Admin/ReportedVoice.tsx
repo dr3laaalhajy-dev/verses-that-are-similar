@@ -13,12 +13,12 @@ import { VoiceBars } from '../chat/VoiceBars';
 const FAILED = 'تعذر تشغيل الرسالة';
 
 /** One recording of one report, for as long as it is on the screen. */
-export function reportedVoice(reportId: string, token: string, ask: typeof fetch = (input, init) => fetch(input, init), view: 'voice' | 'kept-file' = 'voice'): () => Promise<VoiceAnswer> {
+export function reportedVoice(reportId: string, token: string, ask: typeof fetch = (input, init) => fetch(input, init), view: 'voice' | 'kept-file' = 'voice', section: 'reports' | 'groups' = 'reports'): () => Promise<VoiceAnswer> {
   let kept: Blob | null = null;
   return async () => {
     if (kept) return { blob: kept };
     try {
-      const res = await ask(`/api/admin?action=reports&view=${view}&reportId=${encodeURIComponent(reportId)}`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await ask(`/api/admin?action=${section}&view=${view}&reportId=${encodeURIComponent(reportId)}`, { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok || !res.headers.get('content-type')?.startsWith('audio/')) return { error: (await res.json().catch(() => null))?.message || FAILED };
       kept = await res.blob();
       return { blob: kept };
@@ -31,11 +31,11 @@ export function reportedVoice(reportId: string, token: string, ask: typeof fetch
 /** What a deleted account left: neither its length nor its bars were kept. */
 const UNKNOWN: VoiceShape = { kind: 'mp4', ms: 0, bars: '6'.repeat(40) };
 
-export default function ReportedVoice({ reportId, voice: given, token, playable }: { reportId: string; /** Absent: what a deleted account left. */ voice?: VoiceShape; token: string; /** Given in the tests. */ playable?: boolean }) {
+export default function ReportedVoice({ reportId, voice: given, token, section, playable }: { reportId: string; /** Absent: what a deleted account left. */ voice?: VoiceShape; token: string; /** Whose reports: each has its own permission. */ section?: 'reports' | 'groups'; /** Given in the tests. */ playable?: boolean }) {
   const voice = given ?? UNKNOWN;
   const key = `report:${reportId}`;
   const now = useVoice(key);
-  const load = useMemo(() => reportedVoice(reportId, token, undefined, given ? 'voice' : 'kept-file'), [reportId, token, !given]);
+  const load = useMemo(() => reportedVoice(reportId, token, undefined, given ? 'voice' : 'kept-file', section), [reportId, token, !given, section]);
   const heights = useMemo(() => barHeights(voice.bars), [voice.bars]);
   const can = useMemo(() => playable ?? (!given || canPlay(voice.kind)), [playable, !given, voice.kind]);
   // The log says it was heard once; from then on it plays from memory

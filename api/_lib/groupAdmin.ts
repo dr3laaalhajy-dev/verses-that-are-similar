@@ -4,11 +4,11 @@
  *   GET  view=count                    open reports. available false: SQL 47 has not run
  *   GET  view=list                     the open reports and the last closed ones, without a text of a message
  *   GET  view=report  &reportId        one report with its evidence, and the group as it is now. Each opening is logged
- *   GET  view=image   &reportId        the reported image, from the copy of the report (chatImageAdmin.ts). Logged too
+ *   GET  view=image | voice &reportId  the reported image or voice message, from the copy of the report (chatImageAdmin.ts). Logged too
  *   POST op: close | suspend, and for the founder: delete
  *   POST op: report-hide { reportId, hidden }     the founder alone: nobody else sees the report (hiddenReports.ts, from api/admin.ts)
  *   POST op: images-stop { playerId, stopped }    no new images from this player, in the chat and in every group
- *   POST op: image-delete { reportId }            the original of the reported image, for the whole group (chatImageAdmin.ts)
+ *   POST op: image-delete | voice-delete { reportId }   the original of what was reported, for the whole group (chatImageAdmin.ts)
  *   POST op: age-withdraw { playerId, withdrawn } the player turns out to be younger than 13 (chatAgeAdmin.ts)
  *
  * Only what was reported: a group without a report does not exist here, and the only messages are the copies that
@@ -19,7 +19,7 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 import { NOT_ALLOWED } from './adminPermissions.js';
 import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
 import type { CurrentAdmin } from './adminAuth.js';
-import { readContent } from './chatContent.js';
+import { readContent, shownVoice } from './chatContent.js';
 import { chatKeyReady } from './chatCrypto.js';
 import { isNotThereYet } from './chatSwitches.js';
 import { must, positive } from './support.js';
@@ -64,12 +64,12 @@ export async function handleAdminGroups(req: VercelRequest, res: VercelResponse,
       if (what === 'count') return await count(res, without);
       if (what === 'list') return await list(res, hidden, without);
       if (what === 'report') return await openReport(admin, req.query.reportId, res, hidden, without);
-      if (what === 'image') return await handleReportImage(req, res, admin, 'group');
+      if (what === 'image' || what === 'voice') return await handleReportImage(req, res, admin, 'group', what);
       return refuse(res, 400, GROUP_ADMIN_MSG.badRequest);
     }
     if (what === 'images-stop') return await handleImagesStop(req, res, admin);
     if (what === 'auto-stop-lift') return await handleAutoStopLift(req, res, admin);
-    if (what === 'image-delete') return await handleImageDelete(req, res, admin, 'group');
+    if (what === 'image-delete' || what === 'voice-delete') return await handleImageDelete(req, res, admin, 'group', what === 'voice-delete' ? 'voice' : 'image');
     if (what === 'age-withdraw') return await handleAgeWithdraw(req, res, admin);
     if (what === 'close') return await close(admin, req.body, res);
     if (what === 'suspend') return await suspend(admin, req.body, res);
@@ -182,16 +182,16 @@ async function openReport(admin: CurrentAdmin, id: unknown, res: VercelResponse,
     report.reporter_id, report.reported_id, report.leader_id, ...evidence.map((m) => m.sender_id), ...seats.map((m) => m.player_id), ...events.flatMap((e) => [e.actor_id, e.target_id]),
   ]);
   const ready = chatKeyReady();
-  let imageId: string | undefined;
+  let fileId: string | undefined;
   const messages = evidence.map((m) => {
     const text = ready ? openGroup(m.body, groupId, Number(m.sender_id)) : null;
     const content = text === null ? null : readContent(text);
-    if (m.is_reported === true) imageId = content?.image?.id;
+    if (m.is_reported === true) fileId = (content?.image ?? content?.voice)?.id;
     return {
       seq: Number(m.seq), sentAt: m.sent_at, sender: players.get(Number(m.sender_id)) ?? null, reported: m.is_reported === true, wasDeleted: m.was_deleted === true,
       body: content?.text ?? null,
       // Only the reported one can be opened. Around it: the word alone
-      ...(m.is_reported === true && content?.image ? { image: { width: content.image.width, height: content.image.height } } : {}),
+      ...(m.is_reported === true && content?.image ? { image: { width: content.image.width, height: content.image.height } } : {}), ...(m.is_reported === true && content ? shownVoice(content) : {}),
     };
   });
   // Before the texts go out: an opening that is not in the log does not happen quietly
@@ -202,13 +202,13 @@ async function openReport(admin: CurrentAdmin, id: unknown, res: VercelResponse,
   const RANK: Record<string, number> = { leader: 0, admin: 1, member: 2 };
   const out = shown(report, players, group, hidden, ...await Promise.all([deadlinesOf([report]), keepsChild()]));
   const [stop, young, gone] = await Promise.all([
-    out.reported && imageId ? stopOf(out.reported.id) : undefined, out.reported ? ageLockOf(out.reported.id) : undefined, imageId ? isImageGone(imageId) : false,
+    out.reported && fileId ? stopOf(out.reported.id) : undefined, out.reported ? ageLockOf(out.reported.id) : undefined, fileId ? isImageGone(fileId) : false,
   ]);
   return res.status(200).json({
     report: stop || young ? { ...out, reported: { ...out.reported, ...(stop ? { imagesStopped: stop } : {}), ...(young ? { ageWithdrawn: young } : {}) } } : out,
-    // removed: the image is in the group no more, and only the copy of the report is left
+    // removed: its file is in the group no more, and only the copy of the report is left
     ...(report.reason === 'child_danger' && report.reported_id == null && await waitsForFounder(String(report.id)) ? { keptForFounder: true } : {}),
-    messages: gone ? messages.map((m) => (m.image ? { ...m, image: { ...m.image, removed: true } } : m)) : messages,
+    messages: gone ? messages.map((m) => ({ ...m, ...(m.image ? { image: { ...m.image, removed: true } } : {}), ...(m.voice ? { voice: { ...m.voice, removed: true } } : {}) })) : messages,
     reports: { open: others.filter((r) => r.status === 'new').length, total: others.length },
     now: group ? {
       name: group.name, description: group.description, icon: group.icon, color: group.color, createdAt: group.created_at, suspendedAt: group.suspended_at ?? null,

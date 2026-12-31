@@ -13,9 +13,9 @@ import { must, positive } from './support.js';
 import { GROUP_LIMITS } from './groupLimits.js';
 import { GROUP_MSG, blockedBy, callGroup, people, playerId, refuse } from './groupCommon.js';
 import { openGroup, readableSince } from './groupMessages.js';
-import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isImageReason, isReportReason } from './playerSafety.js';
+import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isImageReason, isReportReason, isVoiceReason } from './playerSafety.js';
 import { noteChildReport } from './chatAutoStop.js';
-import { keepReportedGroupImage, mayBeImage } from './groupImages.js';
+import { keepReportedGroupFile, mayFitReason } from './groupImages.js';
 
 /** The same number is written in group_report. */
 export const REPORT_AFTER_HOURS = 72;
@@ -30,17 +30,17 @@ export async function reportInGroup(me: number, input: any, res: VercelResponse)
   const seq = kind === 'message' ? positive(input.seq) : null;
   const target = kind === 'member' ? playerId(input.playerId) : null;
   if (!groupId || !KINDS.includes(kind) || (kind === 'message' && !seq) || (kind === 'member' && !target)) return bad(GROUP_MSG.badRequest);
-  const ofImage = kind === 'message' && isImageReason(input.reason);
-  if (!ofImage && !isReportReason(input.reason)) return bad(SAFETY_MSG.badReason);
+  const ofFile = kind === 'message' && (isImageReason(input.reason) || isVoiceReason(input.reason));
+  if (!ofFile && !isReportReason(input.reason)) return bad(SAFETY_MSG.badReason);
   const note = cleanReportNote(input.note);
   if (note && [...note].length > REPORT_NOTE_MAX) return bad(SAFETY_MSG.noteTooLong);
-  if (ofImage && !(await mayBeImage(me, groupId, seq!))) return bad(SAFETY_MSG.notAnImage);
+  if (ofFile && !(await mayFitReason(input.reason, me, groupId, seq!))) return bad(isImageReason(input.reason) ? SAFETY_MSG.notAnImage : SAFETY_MSG.notAVoice);
   const result = await callGroup('group_report', {
     p_reporter: me, p_group: groupId, p_kind: kind, p_seq: seq, p_target: target, p_reason: input.reason, p_note: note, p_limits: GROUP_LIMITS,
   });
   if (result?.status !== 'ok') return refuse(res, result, { rate_limited: GROUP_MSG.reportRate });
-  // An image is copied before the answer: nothing runs for sure after it
-  const reported = kind === 'message' ? await keepReportedGroupImage(me, groupId, seq!) : null;
+  // Its file is copied before the answer: nothing runs for sure after it
+  const reported = kind === 'message' ? await keepReportedGroupFile(me, groupId, seq!) : null;
   if (reported && input.reason === 'child_danger') await noteChildReport(reported);
   return res.status(200).json({ success: true, message: SAFETY_MSG.reported });
 }
@@ -91,7 +91,7 @@ export async function pastGroups(me: number, input: any, res: VercelResponse) {
       if (m.deleted_at) return { ...base, body: '', deleted: true };
       const text = openGroup(m.body, groupId, Number(m.sender_id));
       const content = text === null ? null : readContent(text);
-      return { ...base, body: content?.text ?? UNREADABLE_TEXT, ...(content?.image ? { image: true } : {}) };
+      return { ...base, body: content?.text ?? UNREADABLE_TEXT, ...(content?.image ? { image: true } : {}), ...(content?.voice ? { voice: true } : {}) };
     }),
     players: await people([...together.map((m) => m.player_id), ...messages.map((m) => m.sender_id)]),
   });

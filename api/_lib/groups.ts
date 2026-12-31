@@ -28,7 +28,7 @@
  *   POST group-poll-close  { groupId, seq }                  who made it, the leader or an admin; for good
  * Roles and settings (groupRoles.ts, SQL 44):
  *   POST group-update    { groupId, name?, description?, icon?, color? }
- *   POST group-settings  { groupId, write?, add?, slow?, join?, edit?, link?, images? }   edit, link and images (SQL 54): the leader only
+ *   POST group-settings  { groupId, write?, add?, slow?, join?, edit?, link?, images?, voice? }   edit, link, images (SQL 54) and voice (SQL 59): the leader only
  *   POST group-role      { groupId, playerId, role }         admin or member; the leader only
  *   POST group-mute-member { groupId, playerId, hours }      0, 1, 8, 24 or 168
  *   GET  group-banned    groupId                             the leader and the admins
@@ -61,7 +61,7 @@ import { extractBearerToken, requirePlayer } from './playerSession.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { chatKeyReady } from './chatCrypto.js';
 import { MUTE_FOR } from './chat.js';
-import { isNotThereYet, readGroupSwitches, readImagesVisible, type GroupSwitches } from './chatSwitches.js';
+import { isNotThereYet, readGroupSwitches, readImagesVisible, readVoiceVisible, type GroupSwitches } from './chatSwitches.js';
 import { ageRefusal } from './chatAge.js';
 import { cleanUuid, must, positive } from './support.js';
 import { GROUP_COLORS, GROUP_ICONS, GROUP_LIMITS } from './groupLimits.js';
@@ -71,7 +71,7 @@ import { markGroupRead, pageOf, playersOf, readGroupMessages, readableSince, sen
 import { closePoll, createPoll, voteInPoll } from './groupPolls.js';
 import { answerInvite, invitesWaiting, inviteToGroup, myInvites, saveAddSetting } from './groupInvites.js';
 import { bannedFrom, muteMember, saveGroupSettings, setRole, settingsShown, unban, updateGroup } from './groupRoles.js';
-import { whyNoImages } from './groupImages.js';
+import { whoSends, whyNoFile } from './groupImages.js';
 import { pastGroups, reportInGroup } from './groupReports.js';
 import { notifyRemoved } from './groupNotifications.js';
 import { answerRequest, mayLink, newLink, readLink, readRequests, requestCounts, stopLink, useLink } from './groupLinks.js';
@@ -283,7 +283,7 @@ async function groupInfo(me: number, { group }: Place, { links }: GroupSwitches,
   }
   const mine = members.find((m) => Number(m.player_id) === me);
   if (!mine) return refuse(res, { status: 'not_found' });
-  const [players, leaving, images] = await Promise.all([people(members.map((m) => m.player_id)), getPendingDeletionPlayerIds(supabaseAdmin), readImagesVisible()]);
+  const [players, leaving, images, voice] = await Promise.all([people(members.map((m) => m.player_id)), getPendingDeletionPlayerIds(supabaseAdmin), readImagesVisible(), readVoiceVisible()]);
   const staff = mine.role !== 'member';
   const mutedUntil = Date.parse(mine.write_muted_until) > Date.now() ? mine.write_muted_until : null;
   const running = !group.suspended_at;
@@ -299,8 +299,11 @@ async function groupInfo(me: number, { group }: Place, { links }: GroupSwitches,
     canAdd: running && (staff || group.settings?.add === 'all'),
     canEdit: running && (mine.role === 'leader' || (staff && group.settings?.edit !== 'leader')),
     ...(canLink ? { canLink: true, requests: (await requestCounts([groupId], me))[groupId] ?? 0 } : {}),
-    ...(images && canWrite && !whyNoImages({ group, mine }) ? { canImage: true } : {}),
-    ...(staff ? { settings: settingsShown(group.settings, images) } : {}),
+    ...(images && canWrite && !whyNoFile('image', { group, mine }) ? { canImage: true } : {}),
+    // To every member: who may send a recording here is said, also when it is nobody
+    ...(voice ? { voice: whoSends('voice', group) } : {}),
+    ...(voice && canWrite && !whyNoFile('voice', { group, mine }) ? { canVoice: true } : {}),
+    ...(staff ? { settings: settingsShown(group.settings, { images, voice }) } : {}),
     ...(mutedUntil ? { writeMutedUntil: mutedUntil } : {}),
     maxMembers: GROUP_LIMITS.maxMembers,
     // An account in its three days before deletion is not shown, like in the friends list

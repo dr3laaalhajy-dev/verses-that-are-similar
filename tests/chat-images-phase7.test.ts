@@ -275,7 +275,8 @@ describe('sending', () => {
     test(`refused after the upload, and the file is gone: ${name}`, async () => { onUpload = change as any; refused(await send(3), status, code); assert.deepEqual([(await messages()).length, files.size, b2.at(-1)], [0, 0, 'DELETE']); });
   }
   test('the check itself: an image that is in a message already is not used twice', async () => {
-    const { groupImageRefusal } = await import('../api/_lib/groupImages.ts');
+    const { groupFileRefusal } = await import('../api/_lib/groupImages.ts');
+    const groupImageRefusal = (me: number, target: any, id: string) => groupFileRefusal('image', me, target, id);
     const clientId = randomUUID(); await sent(3, { clientId }); const [{ id }] = await images();
     assert.equal(await groupImageRefusal(3, { groupId: G, clientId }, id), 'used');
     assert.equal(await groupImageRefusal(4, { groupId: G, clientId }, id), 'not_yours'); assert.equal(await groupImageRefusal(3, { groupId: other, clientId }, id), 'not_yours');
@@ -469,7 +470,7 @@ describe('the app', () => {
   });
   test('the screen of the group: everything of the images waits for the switch, and an image is not copied or forwarded', () => {
     const screen = read('src/components/chat/GroupThread.tsx');
-    for (const part of ['const canImage = images && info?.canImage === true;', 'onImage={canImage ? ', '{canImage && !readOnly && (', '{canImage && picked && !readOnly && (', '{images && viewed && (', 'image: images ? item.image : undefined', "!item.deleted && !item.image && !item.imageRemoved ? [{ label: 'نسخ'", '!item.poll && !item.image && !item.imageRemoved && item.seq']) assert.ok(screen.includes(part), part);
+    for (const part of ['const canImage = images && info?.canImage === true;', 'onImage={canImage ? ', '{canImage && !readOnly && (', '{canImage && picked && !readOnly && (', '{images && viewed && (', 'image: images ? item.image : undefined', "!item.deleted && !item.image && !item.imageRemoved && !item.voice && !item.voiceRemoved ? [{ label: 'نسخ'", '!item.poll && !item.image && !item.imageRemoved && !item.voice && !item.voiceRemoved && item.seq']) assert.ok(screen.includes(part), part);
   });
   test('the store: shown at once, one request, never written to the device, forgotten with the player', async () => {
     const { createChatStore } = await import('../src/lib/chatStore.ts'); const { createGroupStore } = await import('../src/lib/groupStore.ts');

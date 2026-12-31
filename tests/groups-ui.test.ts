@@ -756,7 +756,8 @@ describe('what the screens show', () => {
     assert.deepEqual(page({}), ['write', 'add', 'slow', 'edit']);
     assert.deepEqual(page({ role: 'admin', canLink: true }), ['write', 'add', 'slow']);
     const names = Object.fromEntries(M.SETTING_CHOICES.map((c: any) => [c.name, c.options.map((o: any) => o.value).sort()]));
-    assert.deepEqual(names, { write: ['admins', 'all'], add: ['admins', 'all'], slow: [0, 10, 30, 60], edit: ['admins', 'leader'], link: ['admins', 'leader'], images: ['admins', 'all', 'none'] });
+    assert.deepEqual(names, { write: ['admins', 'all'], add: ['admins', 'all'], slow: [0, 10, 30, 60], edit: ['admins', 'leader'], link: ['admins', 'leader'], images: ['admins', 'all', 'none'], voice: ['admins', 'all', 'none'] });
+    assert.deepEqual(page({ settings: { ...SETTINGS, images: 'none', voice: 'none' } }), ['write', 'add', 'slow', 'edit', 'images', 'voice']); assert.deepEqual(page({ role: 'admin', settings: { ...SETTINGS, voice: 'all' } }), ['write', 'add', 'slow']);
     assert.deepEqual(page({ settings: { ...SETTINGS, images: 'none' } }), ['write', 'add', 'slow', 'edit', 'images'], 'while the server tells of it');
     assert.deepEqual(page({ role: 'admin', settings: { ...SETTINGS, images: 'none' } }), ['write', 'add', 'slow']);
     const list = show(M.GroupSettingsScreen, { info: info({ canEdit: true, canLink: true, settings: { ...SETTINGS, write: 'admins', slow: 30 } }) });

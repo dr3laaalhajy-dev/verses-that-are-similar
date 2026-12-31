@@ -1003,7 +1003,7 @@ describe('the voice messages, between friends', () => {
     ['not a friend', () => say(1, 4), 403, 'CHAT_NOT_ALLOWED'],
     ['I blocked them in the chat', () => { place(1, 2).chat_blocked = true; return say(1, 2); }, 403, 'CHAT_BLOCKED_BY_ME'],
     ['the friend does not receive them', () => { place(2, 1).voice_off = true; return say(1, 2); }, 403, 'VOICE_OFF'],
-    ['a group', () => say(1, 2, { friendId: undefined, groupId: 3 }), 403, 'VOICE_CLOSED'],
+    ['a group, while the groups are hidden', () => say(1, 2, { friendId: undefined, groupId: 3 }), 403, 'GROUPS_HIDDEN'],
     ['to myself', () => say(1, 1), 400, 'VOICE_BAD_REQUEST'],
     ['bars that are not 40 heights', () => say(1, 2, { bars: `${BARS.slice(1)}\u0001` }), 400, 'VOICE_BAD_REQUEST'],
     ['no recording', () => say(1, 2, { voice: undefined }), 400, 'VOICE_BAD_FILE'],

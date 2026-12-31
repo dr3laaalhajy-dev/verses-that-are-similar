@@ -1,8 +1,8 @@
 /**
- * The voice messages between friends (docs/voice-messages-design.md, stage 4; SQL: supabase/hotfix/57-chat-voice.sql), in the way
+ * The voice messages between friends and in the groups (docs/voice-messages-design.md; SQL: supabase/hotfix/57-chat-voice.sql, 58 and 59), in the way
  * of the images. Served by api/friends.ts (no new top-level function):
- *   POST chat-voice-send  { friendId, clientId, voice, bars, replyTo? }   one recording in base64, and the 40 bars drawn for it
- *   GET  chat-voice       conversationId, seq                             the bytes, as audio/webm or audio/mp4
+ *   POST chat-voice-send  { friendId or groupId, clientId, voice, bars, replyTo? }   one recording in base64, and the 40 bars drawn for it
+ *   GET  chat-voice       conversationId or groupId, seq                  the bytes, as audio/webm or audio/mp4
  *   POST chat-voice-off   { friendId, off }     "I receive no voice messages from this friend". Mine alone, and one way
  * With chat-list, only while they are shown (voiceBeside): voice, and the friends of that choice.
  *
@@ -11,7 +11,7 @@
  * The steps of sending are in chatMediaSend.ts, and who may open one in chatMediaOpen.ts: the same as for the images.
  *
  * Only while both switches are on: the chat (row 12) and the voice messages (row 17). The images (row 16) are apart.
- * Not in the groups before stage 7. Never log a name of a file, a player or a byte of a recording.
+ * In a group: the switch of the groups (row 14) too, and its leader opens them (groupImages.ts). Never log a name of a file, a player or a byte of a recording.
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
@@ -19,9 +19,11 @@ import { extractBearerToken, sessionFailureStatus, verifyPlayerSession } from '.
 import { CHAT_MSG, membership, othersIn, type FriendTarget } from './chat.js';
 import { VOICE_LABEL, readBars } from './chatContent.js';
 import { chatKeyReady } from './chatCrypto.js';
-import { isNotThereYet, readVoiceVisible } from './chatSwitches.js';
+import { isNotThereYet, readGroupSwitches, readVoiceVisible } from './chatSwitches.js';
 import { B2Error, LIVE_PREFIX, b2Ready, getPart } from './b2Storage.js';
 import { fileToOpen } from './chatMediaOpen.js';
+import { GROUP_MSG, refusal } from './groupCommon.js';
+import { groupFileRefusal, groupFileToOpen } from './groupImages.js';
 import { fileRefusal, readDestination, refuseWith, sendMedia, type MediaKind, type Refusals } from './chatMediaSend.js';
 import { openVoice, sealVoice } from './chatVoiceCrypto.js';
 import { VOICE_LIMITS, VOICE_MIME, cleanVoice, type CleanVoice } from './chatVoiceFile.js';
@@ -48,7 +50,10 @@ export const VOICE_MSG = {
   rate: 'أرسلت رسائل صوتية كثيرة، انتظر قليلاً ثم حاول',
   dayFull: `أرسلت ${VOICE_SEND_LIMITS.perDay} رسالة صوتية اليوم، وهو الحد الأعلى. حاول غداً`,
   appFull: 'إرسال الصوت متوقف مؤقتاً لكثرة الاستعمال. حاول غداً',
+  /** In a group. */
   closedHere: 'الرسائل الصوتية مغلقة في هذه المجموعة',
+  adminsOnly: 'المشرفون فقط يرسلون الرسائل الصوتية في هذه المجموعة',
+  groupFull: `وصلت المجموعة إلى ${VOICE_SEND_LIMITS.groupPerDay} رسالة صوتية خلال يوم، وهو الحد الأعلى. حاول لاحقاً`,
   busy: 'الرسالة الصوتية قيد الإرسال، انتظر قليلاً',
   /** The same for every reason. */
   notFound: 'الرسالة الصوتية غير موجودة',
@@ -67,7 +72,9 @@ const REFUSALS: Refusals = {
   app_full: [429, 'VOICE_APP_FULL', VOICE_MSG.appFull],
   busy: [409, 'VOICE_BUSY', VOICE_MSG.busy],
   voice_closed: [403, 'VOICE_CLOSED', VOICE_MSG.closedHere],
-  /** The recording is not this sender's, not for this friend, or on its way out. */
+  voice_admins: [403, 'VOICE_ADMINS_ONLY', VOICE_MSG.adminsOnly],
+  group_full: [429, 'VOICE_GROUP_FULL', VOICE_MSG.groupFull],
+  /** The recording is not this sender's, not for this friend or group, or on its way out. */
   not_yours: [404, 'VOICE_NOT_FOUND', VOICE_MSG.notFound],
 };
 const refuse = (res: VercelResponse, status: unknown) => refuseWith(REFUSALS, res, status);
@@ -113,8 +120,7 @@ export async function handleChatVoiceAction(action: string, req: VercelRequest, 
     return res.status(503).json({ code: 'VOICE_UNAVAILABLE', error: VOICE_MSG.unavailable });
   }
   const input: any = isRead ? req.query : req.body;
-  // The groups come with stage 7
-  if (input?.groupId !== undefined) return refuse(res, 'voice_closed');
+  if (action !== 'chat-voice-off' && input?.groupId !== undefined && !(await readGroupSwitches()).groups) return res.status(403).json({ code: 'GROUPS_HIDDEN', error: GROUP_MSG.hidden });
   try {
     if (action === 'chat-voice-off') return await setVoiceOff(me, input, res);
     return isRead ? await hear(me, input, res) : await send(me, input, res);
@@ -137,7 +143,7 @@ export async function voiceRefusal(me: number, { friendId, clientId }: FriendTar
 const VOICE: MediaKind = {
   tag: 'chatVoice', begin: 'chat_voice_begin', limits: VOICE_SEND_LIMITS, refusals: REFUSALS, label: VOICE_LABEL,
   own: (content) => (content?.voice ? content : content?.voiceRemoved ? null : undefined),
-  friendRefusal: voiceRefusal, groupRefusal: async () => 'voice_closed',
+  friendRefusal: voiceRefusal, groupRefusal: (me, target, id) => groupFileRefusal('voice', me, target, id),
 };
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -164,9 +170,12 @@ async function send(me: number, body: any, res: VercelResponse) {
 }
 
 async function hear(me: number, input: any, res: VercelResponse) {
-  const [conversationId, seq] = [positive(input?.conversationId), positive(input?.seq)];
-  if (!conversationId || !seq) return refuse(res, 'invalid');
-  const found = await fileToOpen('voice', me, conversationId, seq);
+  const inGroup = input?.groupId !== undefined;
+  const place = positive(inGroup ? input.groupId : input?.conversationId);
+  const seq = positive(input?.seq);
+  if (!place || !seq || (inGroup && input.conversationId !== undefined)) return refuse(res, 'invalid');
+  const found = inGroup ? await groupFileToOpen('voice', me, place, seq, input.reveal === '1') : await fileToOpen('voice', me, place, seq);
+  if (found === 'suspended') { const { status, body } = refusal({ status: 'suspended' }); return res.status(status).json(body); }
   if (!found) return refuse(res, 'not_yours');
   const { row, content } = found;
   const length = Number(row.full_bytes);
