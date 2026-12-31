@@ -76,7 +76,8 @@ import {
   SETTINGS_PUSH_OFF_HINT,
   type SettingsPageId
 } from './SettingsMenu';
-import { useBackLayer } from '../../lib/backLayers';
+import { setAddress, useBackLayer } from '../../lib/backLayers';
+import { onSettingsPageAsked, settingsAddress, takeSettingsPage } from '../../lib/settingsRoute';
 
 interface SettingsViewProps {
   playerName: string | null;
@@ -655,12 +656,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     });
     return () => { alive = false; };
   }, [app?.playerId]);
+  // The page that a notification or the address asked for, also while the settings are already open
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (new URLSearchParams(window.location.search).get('page') === 'myReports') {
-      setPage('myReports');
-    }
+    const show = () => {
+      const asked = takeSettingsPage();
+      if (asked === 'admin') setPendingAdminPage(true);
+      else if (asked) openPage(asked);
+    };
+    show();
+    return onSettingsPageAsked(show);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // The address says which page is open: it can be copied into a notification, and a reload stays on it
+  useEffect(() => setAddress(settingsAddress(page), 'settings'), [page]);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onOpenSettingsPage = (e: Event) => {

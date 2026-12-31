@@ -48,6 +48,17 @@ export const STATIC_APP_ROUTES: RouteOption[] = [
   { label: 'موسوعة المتشابهات - Encyclopedia', value: '/encyclopedia', category: 'مسار رئيسي' },
   { label: 'كتاب المتشابهات - Quran Book', value: '/book', category: 'مسار رئيسي' },
   { label: 'الإعدادات - Settings', value: '/settings', category: 'مسار رئيسي' },
+  // الصفحات داخل الإعدادات (src/lib/settingsRoute.ts)
+  { label: 'الإعدادات: بلاغاتي - My Reports', value: '/settings?page=myReports', category: 'الإعدادات' },
+  { label: 'الإعدادات: البيانات الشخصية - Profile', value: '/settings?page=profile', category: 'الإعدادات' },
+  { label: 'الإعدادات: صورة البروفايل - Avatar', value: '/settings?page=avatar', category: 'الإعدادات' },
+  { label: 'الإعدادات: إطارات الصورة - Frames', value: '/settings?page=frames', category: 'الإعدادات' },
+  { label: 'الإعدادات: إنجازاتي - Certificates', value: '/settings?page=certificates', category: 'الإعدادات' },
+  { label: 'الإعدادات: إعدادات الخط - Font', value: '/settings?page=fontSettings', category: 'الإعدادات' },
+  { label: 'الإعدادات: إشعارات - Notifications', value: '/settings?page=notifications', category: 'الإعدادات' },
+  { label: 'الإعدادات: كلمة المرور - Password', value: '/settings?page=password', category: 'الإعدادات' },
+  { label: 'الإعدادات: اللاعبون المحظورون - Blocked', value: '/settings?page=blocked', category: 'الإعدادات' },
+  { label: 'الأصدقاء - Friends', value: '/friends', category: 'مسار رئيسي' },
   // سور المصحف الشريف الشائعة
   { label: 'سورة الكهف (صفحة 293) - Surah Al-Kahf', value: '/mushaf?page=293', category: 'مصحف' },
   { label: 'سورة البقرة (صفحة 2) - Surah Al-Baqarah', value: '/mushaf?page=2', category: 'مصحف' },
