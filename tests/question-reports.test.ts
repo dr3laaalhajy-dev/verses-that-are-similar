@@ -406,7 +406,7 @@ describe('the questions of the finished game', () => {
     assert.deepEqual([item.source, item.questionId], ['challenges', '7']);
     // Every place that makes a temporary id keeps the permanent one.
     const ctx = read('src/contexts/AppContext.tsx');
-    assert.match(ctx, /50000 \+ c\.id,\s+dbId: c\.dbId \?\? c\.id,/);
+    assert.doesNotMatch(ctx, /50000 \+ /, 'made in JuzRepository.ts alone, tested above');
     assert.equal((ctx.match(/id: 9[789]000 \+ [^\n]*\n\s+sourceKey: [gc]\.sourceKey,/g) || []).length, (ctx.match(/id: 9[789]000 \+/g) || []).length);
   });
 

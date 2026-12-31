@@ -153,7 +153,7 @@ describe('the 3D walk', () => {
     assert.match(modal, /surah: 30,/);
     assert.equal(modal.match(/points: 1 }/g)!.length, 2);
     assert.deepEqual(countChoices(), [5, 10, 15, 20]);
-    assert.match(read('src/components/challenge/HalaqahSetup.tsx'), /items=\{countChoices\(available\)\.map/);
+    assert.match(read('src/components/challenge/HalaqahSetup.tsx'), /items=\{COUNT_CHOICES\.map\([^\n]*locked: !countChoices\(available\)\.includes\(n\)/);
     assert.ok(text.includes('20 ثانية في «أكمل الآية»، و30 ثانية في «المتشابهات»'));
   });
 });

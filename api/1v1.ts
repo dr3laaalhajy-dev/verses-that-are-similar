@@ -628,8 +628,10 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
       }
 
       let selectedChallenges: any[] = []
+      const sent = storedOnly(customChallenges)
       if (Array.isArray(customChallenges) && customChallenges.length > 0) {
-        selectedChallenges = customChallenges
+        if (sent.length === 0) return res.status(400).json({ message: NO_QUESTIONS })
+        selectedChallenges = sent
       } else if (Array.isArray(questionIds) && questionIds.length > 0) {
         if (questionIds.length !== maxQuestions) {
           return res.status(400).json({ message: `يجب اختيار ${maxQuestions} أسئلة بالضبط` })
@@ -704,7 +706,7 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
       }
 
       const selectedIds = (Array.isArray(customChallenges) && customChallenges.length > 0)
-        ? customChallenges
+        ? sent
         : selectedChallenges.map(c => c.id)
       const finalQuestionCount = selectedChallenges.length
 
@@ -998,8 +1000,8 @@ async function handleCreate(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({
         counts: {
           audio: audioRes.count || 0,
-          complete: Math.max(100, completeRes.count || 0),
-          surah: Math.max(24, surahRes.count || 0)
+          complete: completeRes.count || 0,
+          surah: surahRes.count || 0
         }
       });
     } catch (err: any) {
@@ -2928,6 +2930,14 @@ async function handleUpdateRoomSettings(req: VercelRequest, res: VercelResponse)
   if (includesAudio(updatePayload.gameMode, null, updatePayload.challengeIds) && await readHideAudioChallenge()) {
     return res.status(403).json(AUDIO_HIDDEN)
   }
+  if (Array.isArray(updatePayload.challengeIds)) {
+    const stored = storedOnly(updatePayload.challengeIds)
+    if (stored.length < updatePayload.challengeIds.length) {
+      if (stored.length === 0) return res.status(400).json({ message: NO_QUESTIONS, error: NO_QUESTIONS })
+      updatePayload.challengeIds = stored
+      updatePayload.questionCount = stored.length
+    }
+  }
 
   try {
     let { error: updateErr } = await supabaseAdmin
@@ -3411,6 +3421,15 @@ export function questionTypeFamily(q: any): string {
   return t
 }
 
+const NO_QUESTIONS = 'لا توجد أسئلة كافية في هذا الاختيار'
+
+/**
+ * Without the questions an app made up from the mushaf (their key is the verse): players are asked
+ * what is stored alone. Versions of the app from before this still send them.
+ */
+export const storedOnly = (questions: unknown): any[] =>
+  (Array.isArray(questions) ? questions : []).filter((q) => !String((q as any)?.sourceKey ?? '').startsWith('ayah:'))
+
 const shuffled = <T,>(list: T[]): T[] => [...list].sort(() => Math.random() - 0.5)
 
 /**
@@ -3454,10 +3473,10 @@ export async function buildRematchQuestions(room: any): Promise<any[]> {
     let fresh: any[] = []
     if (freshTypes[family]) {
       const { data } = await supabaseAdmin.from('challenges').select('*').in('type', freshTypes[family])
-      fresh = shuffled((data || []).filter((c: any) => questionTypeFamily(c) === family && !usedIds.has(String(c.id)))).slice(0, count)
+      fresh = shuffled((data || []).filter((c: any) => questionTypeFamily(c) === family && !usedIds.has(String(c.id)) && (family !== 'COMPLETION' || (Array.isArray(c.options) && c.options.length > 1)))).slice(0, count)
     }
     fresh.forEach((c: any) => usedIds.add(String(c.id)))
-    result.push(...fresh, ...shuffled(list).slice(0, count - fresh.length))
+    result.push(...fresh, ...shuffled(storedOnly(list)).slice(0, count - fresh.length))
   }
   return shuffled(result)
 }

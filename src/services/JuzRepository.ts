@@ -16,6 +16,7 @@ import {
   splitSurahAnswersByScope,
   getChallengeSurahsList
 } from '../../api/_lib/quranScope';
+import { superNormalizeArabic } from '../utils/challengeHelpers';
 import type { JuzBoundary, QuranSurahItem, SurahAnswerWithDetails, SplitSurahAnswersResult, ActiveScope } from '../../api/_lib/quranScope';
 
 export {
@@ -140,6 +141,8 @@ export const getAvailableSurahChallenges = (
     (scopeMode === 'juz' && selectedJuzs.length > 0 && selectedJuzs.length < 30);
 
   const results: any[] = [];
+  // The same words are one question, whatever their spelling marks.
+  const asked = new Set<string>();
 
   for (const c of candidates) {
     const surahs = getChallengeSurahsList(c);
@@ -156,6 +159,10 @@ export const getAvailableSurahChallenges = (
       ? inRangeAnswers
       : (inRangeAnswers.length > 0 ? inRangeAnswers : outOfRangeAnswers);
     const effectiveOutOfRange = isScopeActive ? outOfRangeAnswers : [];
+
+    const words = superNormalizeArabic(String(c.keyword || c.verseText || c.text || ''));
+    if (!words || asked.has(words)) continue;
+    asked.add(words);
 
     // Re-anchor the challenge to inRangeAnswers
     const primaryInRange = effectiveInRange[0];
@@ -177,7 +184,6 @@ export interface ScopeValidationResult {
   availableQuestionsCount: number;
   isTooFewSurahs: boolean;
   isZeroQuestions: boolean;
-  isNotEnoughQuestions: boolean;
   errorMessage: string | null;
 }
 
@@ -187,8 +193,7 @@ export const validateSurahChallengeScope = (
     scopeMode?: 'juz' | 'surah';
     selectedJuzs?: number[] | null;
     selectedSurahs?: string[] | null;
-  },
-  requestedCount: number = 5
+  }
 ): ScopeValidationResult => {
   const scopeMode = scope.scopeMode || (scope.selectedSurahs?.length ? 'surah' : 'juz');
   const selectedJuzs = scope.selectedJuzs || [];
@@ -219,9 +224,8 @@ export const validateSurahChallengeScope = (
   const availableQuestionsCount = availableChallenges.length;
 
   const isTooFewSurahs = isScopeActive && uniqueSurahsCount < 3;
-  const isZeroQuestions = isScopeActive && availableQuestionsCount === 0;
-  const isNotEnoughQuestions =
-    isScopeActive && availableQuestionsCount > 0 && availableQuestionsCount < requestedCount;
+  // Fewer than asked for is a shorter challenge; none at all stops it.
+  const isZeroQuestions = availableQuestionsCount === 0;
 
   let errorMessage: string | null = null;
   if (isTooFewSurahs) {
@@ -230,18 +234,10 @@ export const validateSurahChallengeScope = (
         ? 'هذا النطاق يحتوي على أقل من 3 سور، مما يجعل التحدي سهلاً جداً. يرجى اختيار 3 سور على الأقل لزيادة الحماس!'
         : 'هذا النطاق يحتوي على أقل من 3 سور، مما يجعل التحدي سهلاً جداً. يرجى اختيار أجزاء إضافية لزيادة الحماس!';
   } else if (isZeroQuestions) {
-    errorMessage = 'لا توجد أي أسئلة في هذا النطاق. يرجى توسيع النطاق باختيار أجزاء أو سور أخرى.';
-  } else if (isNotEnoughQuestions) {
-    const questionsWord =
-      availableQuestionsCount === 1
-        ? 'سؤال واحد'
-        : availableQuestionsCount === 2
-        ? 'سؤالين'
-        : `${availableQuestionsCount} أسئلة`;
-    errorMessage = `لا يوجد سوى ${questionsWord} في هذا النطاق. يرجى تقليل عدد الأسئلة المطلوب أو توسيع النطاق.`;
+    errorMessage = 'لا توجد أسئلة كافية في هذا الاختيار';
   }
 
-  const isValid = !isTooFewSurahs && !isZeroQuestions && !isNotEnoughQuestions;
+  const isValid = !isTooFewSurahs && !isZeroQuestions;
 
   return {
     isValid,
@@ -249,7 +245,6 @@ export const validateSurahChallengeScope = (
     availableQuestionsCount,
     isTooFewSurahs,
     isZeroQuestions,
-    isNotEnoughQuestions,
     errorMessage
   };
 };

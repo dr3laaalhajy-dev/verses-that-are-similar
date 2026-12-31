@@ -10,8 +10,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  availableCompletion, countChoices, countWithin, dailyQuestionPool, locateCompletion, mergeCompletionBanks,
-  NO_COMPLETION_QUESTIONS, NO_DAILY_QUESTION, oneQuestionPerVerse, pickCompletion, questionsWord,
+  availableCompletion, availableNotice, choiceFor, countChoices, countWithin, dailyQuestionPool, locateCompletion, mergeCompletionBanks,
+  NO_QUESTIONS, NO_DAILY_QUESTION, oneQuestionPerVerse, pickCompletion, questionsWord,
 } from '../src/services/completionBank';
 import { drawHalaqahQuestions } from '../src/services/halaqahQuestions';
 import { quranData } from '../src/services/QuranRepository';
@@ -136,20 +136,24 @@ describe('the count shown is the real one', () => {
 });
 
 describe('the counts offered', () => {
-  test('never more than there is; all of it when it is not one of the four', () => {
+  test('each count not above what is stored, and the first above it; the others are locked', () => {
+    for (const [available, open] of [
+      [0, []], [1, [5]], [4, [5]], [5, [5]], [6, [5, 10]], [8, [5, 10]], [10, [5, 10]],
+      [11, [5, 10, 15]], [15, [5, 10, 15]], [16, [5, 10, 15, 20]], [20, [5, 10, 15, 20]], [117, [5, 10, 15, 20]],
+    ] as [number, number[]][]) assert.deepEqual(countChoices(available), open, String(available));
     assert.deepEqual(countChoices(), [5, 10, 15, 20]);
-    assert.deepEqual(countChoices(117), [5, 10, 15, 20]);
-    assert.deepEqual(countChoices(15), [5, 10, 15]);
-    assert.deepEqual(countChoices(7), [5, 7]);
-    assert.deepEqual(countChoices(3), [3]);
-    assert.deepEqual(countChoices(0), []);
   });
-  test('the count in force is always one of those offered', () => {
-    for (let available = 1; available <= 30; available++) {
-      for (const wanted of [5, 10, 15, 20]) {
-        assert.ok(countChoices(available).includes(countWithin(wanted, available)), `${wanted} of ${available}`);
-      }
+  test('what is played is never more than what is stored', () => {
+    for (const [available, played] of [[0, 0], [4, 4], [5, 5], [8, 8], [10, 10], [11, 10], [20, 10]]) {
+      assert.equal(countWithin(10, available), played, String(available));
     }
+    assert.equal(availableNotice(8), 'المتوفر 8 أسئلة');
+  });
+  test('the choice lit is always an open one', () => {
+    for (let available = 1; available <= 30; available++) {
+      for (const wanted of [1, 5, 8, 10, 15, 20]) assert.ok(countChoices(available).includes(choiceFor(wanted, available)), `${wanted} of ${available}`);
+    }
+    assert.deepEqual([choiceFor(10, 8), choiceFor(20, 8), choiceFor(8, 8), choiceFor(5, 0)], [10, 10, 10, 0]);
   });
   test('wording', () => {
     assert.deepEqual([1, 2, 5, 11].map(questionsWord), ['سؤال واحد', 'سؤالان', '5 أسئلة', '11 سؤالاً']);
@@ -168,27 +172,27 @@ describe('the solo screen', () => {
     } as any));
   };
   mock.module('../src/contexts/AppContext', { namedExports: { useApp: () => app } });
-  const offered = (html: string) => [...html.matchAll(/role="radio"[^>]*>\s*<span[^>]*>(\d+)</g)].map((m) => Number(m[1]));
+  const buttons = (html: string) => html.match(/<button[^>]*role="radio"[^>]*>[\s\S]*?<\/button>/g) || [];
+  const offered = (html: string) => buttons(html).filter((b) => !/ disabled=""/.test(b)).map((b) => Number(b.match(/>(\d+)</)![1]));
   const startIsDisabled = (html: string) => /<button[^>]*data-skills-start[^>]*disabled=""/.test(html);
 
   test('enough, too few, none', async () => {
     const enough = await page(bank, ['يوسف']);
     assert.deepEqual(offered(enough), [5, 10, 15, 20]);
     assert.match(enough, /المتاح في اختيارك: 30 سؤالاً/);
-    assert.ok(!startIsDisabled(enough));
+    assert.ok(!startIsDisabled(enough) && !enough.includes('data-available-notice'));
 
     const few = await page(naba.slice(0, 3), ['النبأ']);
-    assert.deepEqual(offered(few), [3]);
+    assert.deepEqual(offered(few), [5]);
+    assert.equal(buttons(few).length, 4, 'the locked ones are shown');
+    assert.match(few, /المتوفر 3 أسئلة/);
     assert.match(few, /ابدأ التحدي \(3 أسئلة\)/);
     assert.ok(!startIsDisabled(few));
 
     const none = await page(bank, ['الكهف']);
     assert.deepEqual(offered(none), []);
-    assert.ok(none.includes(NO_COMPLETION_QUESTIONS));
+    assert.ok(none.includes(NO_QUESTIONS));
     assert.ok(startIsDisabled(none));
-  });
-  test('the surah-name challenge keeps its four counts', async () => {
-    assert.deepEqual(offered(await page([], [], 'surah')), [5, 10, 15, 20]);
   });
 });
 
@@ -200,15 +204,15 @@ describe('wiring', () => {
     return ctx.slice(i, ctx.indexOf(to, i));
   };
 
-  test('no file a player runs calls the completion generator', () => {
+  test('no file a player runs calls a question generator', () => {
     const files = readdirSync(new URL('../src', import.meta.url), { recursive: true }) as string[];
-    const callers = files.filter((f) => /\.tsx?$/.test(f) && read(`src/${f}`).includes('generateCompletionChallenges'));
+    const callers = files.filter((f) => /\.tsx?$/.test(f) && /generate(Completion|Surah)Challenges/.test(read(`src/${f}`)));
     assert.deepEqual(callers, ['services/challengeGenerator.ts']);
   });
   test('solo: stored questions of the choice, and a message instead of an empty screen', () => {
     const solo = between('const handleStartSkillsSession = ', "setView('challenge');");
-    assert.match(solo, /pool = availableCompletion\(mergeCompletionBanks\(pool, completionBank\), \{/);
-    assert.match(solo, /if \(pool\.length === 0\) \{\s+toast\.error\(NO_COMPLETION_QUESTIONS\);\s+return;/);
+    assert.match(solo, /pool = availableCompletion\(mergeCompletionBanks\(pool, completionBank\), chosenScope\)/);
+    assert.match(solo, /if \(pool\.length === 0\) \{\s+toast\.error\(NO_QUESTIONS\);\s+return;/);
   });
   test('rooms: creating and changing pick from the bank and stop with the message when it is empty', () => {
     for (const [from, to, stop] of [
@@ -218,7 +222,7 @@ describe('wiring', () => {
       const part = between(from, to);
       assert.match(part, /const picked = pickCompletion\(\s+completionBank,/, from);
       const none = part.slice(part.indexOf('if (picked.length === 0) {'));
-      assert.ok(none.slice(0, 200).includes('toast.error(NO_COMPLETION_QUESTIONS);') && none.slice(0, 200).includes(stop), from);
+      assert.ok(none.slice(0, 200).includes('toast.error(NO_QUESTIONS);') && none.slice(0, 200).includes(stop), from);
       assert.match(part, /if \(picked\.length < completeCount\) \{\s+toast\.info\(/, from);
     }
   });
