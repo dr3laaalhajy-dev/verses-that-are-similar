@@ -7,7 +7,11 @@ export const ACCOUNT_PENDING_DELETION_MESSAGE =
 export const ACCOUNT_PERMANENTLY_DELETED_MESSAGE =
   'تم حذف هذا الحساب نهائياً بعد انقضاء مهلة الـ 3 أيام ولا يمكن استرداده إطلاقاً.';
 
+/** The days have passed, and an open report still keeps the account (heldByOpenReport). The reason is not told. */
+export const ACCOUNT_CLOSED_MESSAGE = 'انتهت مهلة استعادة هذا الحساب، ولم يعد يمكن الدخول إليه ولا استعادته.';
+
 const SETTINGS_DELETION_ROW_ID = 3;
+const NOT_THERE = new Set(['42P01', '42703', 'PGRST204', 'PGRST205']);
 
 export interface PendingDeletionRecord {
   deletedAt: string;
@@ -170,6 +174,26 @@ export async function clearPendingDeletion(db: any, playerId: number): Promise<v
 }
 
 /**
+ * An open report about an image or a voice message of this player: its copy goes with the account, so the account waits, closed, until
+ * the report is reviewed. Throws when this cannot be read: whoever asks deletes nothing then.
+ */
+export async function heldByOpenReport(db: any, playerId: number): Promise<boolean> {
+  const read = async (query: PromiseLike<{ data: any; error: any }>): Promise<any[]> => {
+    const { data, error } = await query;
+    // Before SQL 52 or 47 there is no such copy, or no such report
+    if (error && !NOT_THERE.has(String(error.code ?? ''))) throw new Error(`open reports not read (${String(error.code || 'db')})`);
+    return error || !Array.isArray(data) ? [] : data;
+  };
+  const copies = await read(db.from('chat_images').select('report_kind, report_id').eq('kind', 'evidence').eq('sender_id', playerId));
+  if (copies.length === 0) return false;
+  const open = await Promise.all([['chat', 'player_reports'], ['group', 'group_reports']].map(([kind, table]) => {
+    const ids = copies.filter((c) => c.report_kind === kind).map((c) => c.report_id);
+    return ids.length ? read(db.from(table).select('id').eq('status', 'new').in('id', ids).limit(1)) : [];
+  }));
+  return open.some((rows) => rows.length > 0);
+}
+
+/**
  * Permanently cleans up all data linked to the player and removes the `players` row itself.
  */
 export async function permanentlyDeletePlayer(
@@ -230,7 +254,7 @@ export async function getPendingDeletionPlayerIds(db: any): Promise<Set<number>>
 }
 
 /**
- * Finds and permanently deletes all player accounts whose 3-day grace period has elapsed.
+ * Finds and permanently deletes all player accounts whose 3-day grace period has elapsed. One with an open report waits for its review.
  */
 export async function purgeExpiredPendingDeletions(
   db: any,
@@ -289,6 +313,7 @@ export async function purgeExpiredPendingDeletions(
   const purgedIds: number[] = [];
   for (const [id, player] of candidates.entries()) {
     try {
+      if (await heldByOpenReport(db, id)) continue;
       await permanentlyDeletePlayer(db, player);
       purgedIds.push(id);
     } catch (e: any) {

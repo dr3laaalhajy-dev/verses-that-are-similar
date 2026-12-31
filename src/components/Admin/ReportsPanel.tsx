@@ -9,7 +9,7 @@
  * Loads once when the tab opens and on "تحديث" (no effect depends on the data it sets).
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Ban, Eye, EyeOff, Flag, Hash, ImageOff, Loader2, MessageCircle, RefreshCw, Search, Trash2, UserX, X } from 'lucide-react';
+import { AlertCircle, Ban, Eye, EyeOff, Flag, Hash, ImageOff, Loader2, MessageCircle, RefreshCw, Search, Trash2, UserX, X, RotateCcw } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 import ChatWarnings from './ChatWarnings';
 import ReportedImage from './ReportedImage';
@@ -57,6 +57,7 @@ export const IMAGE_DELETE_CONFIRM = 'تُحذف الصورة فوراً عند �
 export const VOICE_DELETE_CONFIRM = 'تُحذف الرسالة الصوتية فوراً عند الطرفين، وتظهر مكانها عبارة "تم حذف الرسالة الصوتية". لا يمكن التراجع. تبقى نسخة الدليل في هذا البلاغ.';
 /** Under a report about a child. */
 export const DO_NOT_COPY = 'لا تنسخ الصورة أو الصوت ولا تصوره ولا ترسله لأحد. إن كان الخطر حقيقياً فاحظر الحساب وأبلغ الجهة المختصة.';
+export const AUTO_LIFTED = 'رُفع الإيقاف التلقائي، وبقيت البلاغات مفتوحة. يتوقف من جديد إن وصلت بلاغات جديدة من لاعبين مختلفين.';
 
 export interface AdminReport {
   id: string;
@@ -127,7 +128,7 @@ export function ReportCard({
   busy,
   onReply,
   onBlock,
-  onImagesStop, onImageDelete, onVoiceDelete, onAge, onHide,
+  onImagesStop, onImageDelete, onVoiceDelete, onAutoLift, onAge, onHide,
   token = '',
 }: {
   report: AdminReport;
@@ -141,6 +142,8 @@ export function ReportCard({
   onImagesStop?: (player: AdminReportPlayer, stopped: boolean) => void;
   onImageDelete?: (r: AdminReport) => void;
   onVoiceDelete?: (r: AdminReport) => void;
+  /** The automatic stop alone, without closing its reports. */
+  onAutoLift?: (player: AdminReportPlayer) => void;
   onAge?: (player: AdminReportPlayer, withdrawn: boolean) => void;
   /** The founder only. */
   onHide?: (r: AdminReport, hidden: boolean) => void;
@@ -156,6 +159,7 @@ export function ReportCard({
   const stopped = report.reported?.imagesStopped;
   const canDeleteImage = canHandle && !!onImageDelete && !!image && !image.removed;
   const canDeleteVoice = canHandle && !!onVoiceDelete && !!voice && !voice.removed;
+  const canLift = canHandle && !!onAutoLift && stopped === 'auto';
   const canAge = canHandle && !!onAge && !!report.reported;
   const canStopImages = canHandle && !!onImagesStop && !!report.reported && (!!image || !!voice || stopped === 'admin');
 
@@ -232,7 +236,7 @@ export function ReportCard({
           <ReviewBox key={report.id} busy={busy} onSend={(reply) => onReply(report, reply)} />
         </div>
       )}
-      {(canBlock || canStopImages || canDeleteImage || canDeleteVoice || canAge || busy) && (
+      {(canBlock || canStopImages || canDeleteImage || canDeleteVoice || canLift || canAge || busy) && (
         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
           {canBlock && (
             <button
@@ -256,6 +260,18 @@ export function ReportCard({
             >
               <ImageOff className="w-3.5 h-3.5" />
               <span>{stopped === 'admin' ? 'السماح بالصور والصوت' : 'إيقاف الصور والصوت'}</span>
+            </button>
+          )}
+          {canLift && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onAutoLift!(report.reported!)}
+              data-report-action="auto-stop-lift"
+              className="px-3 py-1.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 text-[#57534e] dark:text-regalGold-200 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>رفع الإيقاف التلقائي</span>
             </button>
           )}
           {canDeleteImage && (
@@ -442,6 +458,8 @@ export default function ReportsPanel({
       () => act(`images-${player.id}`, { op: 'images-stop', playerId: player.id, stopped })
     );
   };
+  /** One press: it can be stopped again beside it, and the reports stay open. */
+  const liftAuto = (player: AdminReportPlayer) => void act(`images-${player.id}`, { op: 'auto-stop-lift', playerId: player.id }, () => AUTO_LIFTED);
   const deleteImage = (r: AdminReport) => askConfirm('حذف الصورة', IMAGE_DELETE_CONFIRM, () => act(r.id, { op: 'image-delete', reportId: r.id }, (d) => (
     d.fileLeft ? 'اختفت الصورة من المحادثة، ويُحذف ملفها في تنظيف الليلة.' : 'حُذفت الصورة، وبقيت نسخة الدليل.')));
   const deleteVoice = (r: AdminReport) => askConfirm('حذف الصوت', VOICE_DELETE_CONFIRM, () => act(r.id, { op: 'voice-delete', reportId: r.id }, (d) => (
@@ -713,7 +731,7 @@ export default function ReportsPanel({
               busy={busyId === r.id || (r.reported !== null && (busyId === `images-${r.reported.id}` || busyId === `age-${r.reported.id}`))}
               token={token}
               onImagesStop={stopImages}
-              onImageDelete={deleteImage} onVoiceDelete={deleteVoice}
+              onImageDelete={deleteImage} onVoiceDelete={deleteVoice} onAutoLift={liftAuto}
               onAge={changeAge}
               onReply={(x, reply) => void close(x, reply)}
               onBlock={block}

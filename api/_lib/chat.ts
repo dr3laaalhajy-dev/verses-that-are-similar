@@ -42,6 +42,7 @@ import { extractBearerToken, sessionFailureStatus, verifyPlayerSession } from '.
 import { attachAvatarIds } from './playerAvatar.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
 import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isImageReason, isReportReason, isVoiceReason } from './playerSafety.js';
+import { noteChildReport } from './chatAutoStop.js';
 import { keepReportedFile } from './chatImageEvidence.js';
 import { deletedText, keepDeletedText, saveMessageReport, warnAboutWords } from './chatSafety.js';
 import { UNREADABLE_TEXT, chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
@@ -809,6 +810,7 @@ async function reportMessage(me: number, mine: any, conversationId: number, inpu
   const saved = await saveMessageReport({ reporter: me, conversationId, seq, reason, note, message: { ...message, body: file ? text : wordsOf(text) } });
   if (saved === 'repeated') return res.status(409).json({ error: CHAT_MSG.reportRepeated });
   if (file) await keepReportedFile(file, me, saved.id, { ...message, body: stored });
+  if (reason === 'child_danger') await noteChildReport(Number(message.sender_id));
   return res.status(200).json({ success: true, message: SAFETY_MSG.reported });
 }
 

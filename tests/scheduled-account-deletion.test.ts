@@ -287,6 +287,15 @@ describe('3-day scheduled account deletion flow', () => {
     assert.equal(retryRes.statusCode, 401);
   });
 
+  it('with an open report of a file: closed for good, not deleted yet, and the reason is not told', async () => {
+    tables.players.push({ id: 5, name: 'خالد', username: 'khaled', uniquePlayerId: 'MT-5555', password: await bcrypt.hash('secret123', 4), deletedAt: new Date(Date.now() - 5 * 86400_000).toISOString(), scheduledDeleteAt: new Date(Date.now() - 86400_000).toISOString() });
+    (tables as any).chat_images = [{ id: 'e', kind: 'evidence', sender_id: 5, report_kind: 'chat', report_id: 'r' }]; (tables as any).player_reports = [{ id: 'r', reported_id: 5, status: 'new' }];
+    const login = () => call(registerHandler, 'POST', { body: { action: 'login', username: 'khaled', password: 'secret123', confirmRestore: true } });
+    const r = await login(); assert.deepEqual([r.statusCode, r.body.permanentlyDeleted, tables.players.length], [401, true, 1]); assert.ok(!/بلاغ|حُذف|تم حذف/.test(r.body.error)); assert.equal(r.body.token, undefined);
+    (tables as any).player_reports[0].status = 'reviewed'; assert.equal((await login()).statusCode, 401); assert.equal(tables.players.length, 0);
+    delete (tables as any).chat_images; delete (tables as any).player_reports;
+  });
+
   it('works cleanly with system_settings fallback when SQL 16 columns do not exist', async () => {
     missingDeleteColumns = true;
     const pwHash = await bcrypt.hash('pw9999', 4);

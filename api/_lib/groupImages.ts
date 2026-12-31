@@ -79,17 +79,20 @@ export async function mayBeImage(me: number, groupId: number, seq: number): Prom
   return opened !== null && Boolean(readContent(opened)?.image);
 }
 
-/** After group_report saved the report, from the text it copied. Never throws: the report is there without its image too. */
-export async function keepReportedGroupImage(me: number, groupId: number, seq: number): Promise<void> {
+/** After group_report saved the report, from the text it copied. Never throws: the report is there without its image too. Answers whose message it is. */
+export async function keepReportedGroupImage(me: number, groupId: number, seq: number): Promise<number | null> {
+  let sender: number | null = null;
   try {
     const report = await must<any>(supabaseAdmin.from('group_reports').select('id').eq('reporter_id', me).eq('group_id', groupId).eq('kind', 'message').eq('seq', seq).maybeSingle());
-    if (!report) return;
+    if (!report) return null;
     const [copy, message] = await Promise.all([
       must<any>(supabaseAdmin.from('group_report_messages').select('sender_id, body').eq('report_id', report.id).eq('is_reported', true).maybeSingle()), saved(groupId, seq),
     ]);
+    sender = Number(copy?.sender_id) || null;
     const row = copy && message ? await rowOf(groupId, { ...copy, client_id: message.client_id }) : null;
     if (row) await keepEvidence(report.id, row.id, 'group');
   } catch (e: any) {
     console.error(`[chatImages] the image of a group report waits for its copy (${e instanceof B2Error ? e.message : String(e?.message).slice(0, 16)})`);
   }
+  return sender;
 }

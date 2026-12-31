@@ -5,7 +5,7 @@
  * Stopping a player's account is the existing users action (toggle-block), for admins who may do it.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Ban, ChevronDown, Flag, Hash, ImageOff, Loader2, MessageCircle, PauseCircle, PlayCircle, RefreshCw, Trash2, User, UserX, Users } from 'lucide-react';
+import { AlertCircle, Ban, ChevronDown, Flag, Hash, ImageOff, Loader2, MessageCircle, PauseCircle, PlayCircle, RefreshCw, Trash2, User, UserX, Users, RotateCcw } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 import { GroupIcon } from '../chat/GroupIcon';
 import { ROLE_LABEL } from '../chat/groupFormat';
@@ -92,8 +92,8 @@ const Who: React.FC<{ player: Player }> = ({ player }) => (
 export const GroupReportBody: React.FC<{
   details: GroupReportDetails; canHandle: boolean; canBlock: boolean; isFounder: boolean; busy: boolean;
   onSuspend: (suspended: boolean) => void; onDelete: () => void; onBlock: (player: AdminReportPlayer) => void; onReply: (reply: ReplyPayload) => void;
-  onImagesStop?: (player: AdminReportPlayer, stopped: boolean) => void; onImageDelete?: () => void; onAge?: (player: AdminReportPlayer, withdrawn: boolean) => void; token?: string;
-}> = ({ details: { report, messages, reports, now }, canHandle, canBlock, isFounder, busy, onSuspend, onDelete, onBlock, onReply, onImagesStop, onImageDelete, onAge, token = '' }) => {
+  onImagesStop?: (player: AdminReportPlayer, stopped: boolean) => void; onImageDelete?: () => void; onAutoLift?: (player: AdminReportPlayer) => void; onAge?: (player: AdminReportPlayer, withdrawn: boolean) => void; token?: string;
+}> = ({ details: { report, messages, reports, now }, canHandle, canBlock, isFounder, busy, onSuspend, onDelete, onBlock, onReply, onImagesStop, onImageDelete, onAutoLift, onAge, token = '' }) => {
   const { state } = report.group;
   const leader = now?.members.find((m) => m.role === 'leader')?.player ?? report.leader;
   const ofImage = messages.some((m) => m.reported && m.image);
@@ -155,6 +155,7 @@ export const GroupReportBody: React.FC<{
           {canHandle && onImageDelete && ofImage && !imageGone && <button type="button" data-group-action="image-delete" disabled={busy} onClick={onImageDelete} className={`${BUTTON} ${RED}`}><Trash2 className="w-3.5 h-3.5" aria-hidden="true" />حذف الصورة</button>}
           {canHandle && onAge && report.reported && <button type="button" data-group-action="age-withdraw" disabled={busy} onClick={() => onAge(report.reported!, !report.reported!.ageWithdrawn)} className={`${BUTTON} ${CALM}`}><UserX className="w-3.5 h-3.5" aria-hidden="true" />{ageButtonLabel(report.reported.ageWithdrawn)}</button>}
           {canStopImages && <button type="button" data-group-action="images-stop" disabled={busy} onClick={() => onImagesStop!(report.reported!, stopped !== 'admin')} className={`${BUTTON} ${CALM}`}><ImageOff className="w-3.5 h-3.5" aria-hidden="true" />{stopped === 'admin' ? 'السماح بالصور والصوت' : 'إيقاف الصور والصوت'}</button>}
+          {canHandle && onAutoLift && report.reported && stopped === 'auto' && <button type="button" data-group-action="auto-stop-lift" disabled={busy} onClick={() => onAutoLift(report.reported!)} className={`${BUTTON} ${CALM}`}><RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />رفع الإيقاف التلقائي</button>}
           {canBlock && stoppable.map((p) => <button key={p.id} type="button" data-group-action="block" disabled={busy} onClick={() => onBlock(p)} className={`${BUTTON} ${RED}`}><Ban className="w-3.5 h-3.5" aria-hidden="true" /><span>حظر {p.id === report.reported?.id ? 'اللاعب' : 'القائد'} <bdi>{nameOf(p)}</bdi></span></button>)}
         </div>
       )}
@@ -250,6 +251,10 @@ export default function GroupReportsPanel({ token, isFounder, canHandle, canBloc
       return (d) => ({ ...d, report: { ...d.report, reported: d.report.reported?.id === p.id ? { ...d.report.reported, imagesStopped: done.imagesStopped } : d.report.reported } });
     })
   );
+  const liftAuto = (p: AdminReportPlayer) => void run(async () => {
+    const done = await ask('', { op: 'auto-stop-lift', playerId: p.id });
+    return (d) => ({ ...d, report: { ...d.report, reported: d.report.reported?.id === p.id ? { ...d.report.reported, imagesStopped: done.imagesStopped } : d.report.reported } });
+  });
   const deleteImage = (r: GroupReport) => askConfirm('حذف الصورة', IMAGE_DELETE_CONFIRM, () => void run(async () => {
     await ask('', { op: 'image-delete', reportId: r.id });
     return (d) => ({ ...d, messages: d.messages.map((m) => (m.image ? { ...m, image: { ...m.image, removed: true } } : m)) });
@@ -318,7 +323,7 @@ export default function GroupReportsPanel({ token, isFounder, canHandle, canBloc
                   {r.note && <p className={`p-2.5 text-xs [overflow-wrap:anywhere] ${SOFT} ${STRONG}`}>{r.note}</p>}
                   {r.adminReply && <SavedReply text={r.adminReply} repliedAt={r.adminRepliedAt ? when(r.adminRepliedAt) : ''} />}
                   {isOpen && (details ? (
-                    <GroupReportBody details={details} canHandle={canHandle} canBlock={canBlock} isFounder={isFounder} busy={busy} onSuspend={(on) => suspend(r, on)} onDelete={() => remove(r)} onBlock={block} onReply={(p) => reply(r, p)} onImagesStop={stopImages} onImageDelete={() => deleteImage(details.report)} onAge={changeAge} token={token} />
+                    <GroupReportBody details={details} canHandle={canHandle} canBlock={canBlock} isFounder={isFounder} busy={busy} onSuspend={(on) => suspend(r, on)} onDelete={() => remove(r)} onBlock={block} onReply={(p) => reply(r, p)} onImagesStop={stopImages} onAutoLift={liftAuto} onImageDelete={() => deleteImage(details.report)} onAge={changeAge} token={token} />
                   ) : <div className={`py-4 flex justify-center ${FAINT}`}><Loader2 className="w-5 h-5 animate-spin" aria-label="جاري فتح البلاغ" /></div>)}
                   {isFounder && <ReportHide hidden={r.hidden} busy={busy} onHide={(hidden) => hide(r, hidden)} />}
                 </li>

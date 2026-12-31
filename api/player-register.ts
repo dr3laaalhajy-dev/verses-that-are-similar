@@ -41,7 +41,9 @@ import {
   getPendingDeletion,
   clearPendingDeletion,
   permanentlyDeletePlayer,
-  purgeExpiredPendingDeletions
+  purgeExpiredPendingDeletions,
+  heldByOpenReport,
+  ACCOUNT_CLOSED_MESSAGE
 } from './_lib/scheduledDeletion.js';
 import {
   beginLoginAttempt,
@@ -341,6 +343,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       let accountRestored = false;
       if (pending) {
         if (pending.expired) {
+          if (await heldByOpenReport(supabaseAdmin, Number(player.id))) {
+            return res.status(401).json({ error: ACCOUNT_CLOSED_MESSAGE, permanentlyDeleted: true });
+          }
           await permanentlyDeletePlayer(supabaseAdmin, player);
           return res.status(401).json({
             error: ACCOUNT_PERMANENTLY_DELETED_MESSAGE,

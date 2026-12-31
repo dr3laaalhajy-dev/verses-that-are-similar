@@ -1,4 +1,6 @@
 import { readWordWarnings, reportedMessage } from './_lib/chatSafety.js';
+import { handleAutoStopLift } from './_lib/chatAutoStop.js';
+import { heldByOpenReport } from './_lib/scheduledDeletion.js';
 import { handleImageDelete, handleImagesStop, handleReportImage, reportsWithoutFile, stoppedPlayers } from './_lib/chatImageAdmin.js';
 import { ageStates } from './_lib/chatAge.js';
 import { ageLock, handleAgeWithdraw, withdrawnPlayers } from './_lib/chatAgeAdmin.js';
@@ -1219,6 +1221,11 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
     if (foundersErr) return res.status(500).json({ message: 'فشل حذف حساب المستخدم' });
     if (founders?.length) return res.status(403).json({ message: 'لا يمكن حذف حساب المؤسس' });
 
+    // The copy in a report would go with the account. When this cannot be read, nothing is deleted.
+    let held: boolean;
+    try { held = await heldByOpenReport(supabaseAdmin, id); } catch { return res.status(500).json({ message: 'فشل حذف حساب المستخدم' }); }
+    if (held) return res.status(409).json({ message: 'على هذا الحساب بلاغ مفتوح عن صورة أو رسالة صوتية، وحذفه يمحو الدليل. أغلق البلاغ أولاً، وإن لم تجده فراجع المؤسس.' });
+
     const { data: targetBeforeDelete } = await supabaseAdmin
       .from('players')
       .select('id, name, username, points, cups')
@@ -1533,6 +1540,7 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
 //   GET &view=chat-warnings[&playerId]  the warnings of the chat's word filter: counts, or one player's
 //   GET &view=image|voice&reportId, POST {op: 'images-stop'}  the file of a report, and stopping a player's images and voice (chatImageAdmin.ts)
 //   POST {op: 'image-delete' | 'voice-delete', reportId}  the original of a reported file, for both sides
+//   POST {op: 'auto-stop-lift', playerId}  the automatic stop, without closing its reports (chatAutoStop.ts)
 //   POST {op: 'report-hide', reportId, hidden}  the founder alone: nobody else sees the report (hiddenReports.ts)
 //   POST {op: 'age-withdraw', playerId | username, withdrawn}  a player who turns out to be younger than 13 (chatAgeAdmin.ts)
 //   POST {reportId, status: 'reviewed' | 'dismissed', replyTemplate?, replyText?}
@@ -1560,7 +1568,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
   }
   const what = req.method === 'POST' ? req.body?.op : undefined;
   const deleteVoice: typeof handleImagesStop = (q, s, a) => handleImageDelete(q, s, a, 'chat', 'voice');
-  const op = what === 'images-stop' ? handleImagesStop : what === 'image-delete' ? handleImageDelete : what === 'voice-delete' ? deleteVoice : what === 'age-withdraw' ? handleAgeWithdraw : undefined;
+  const op = what === 'images-stop' ? handleImagesStop : what === 'image-delete' ? handleImageDelete : what === 'voice-delete' ? deleteVoice : what === 'auto-stop-lift' ? handleAutoStopLift : what === 'age-withdraw' ? handleAgeWithdraw : undefined;
   const view = req.query.view;
   if (op || (req.method === 'GET' && (view === 'image' || view === 'voice'))) {
     if (!seesMessages) return res.status(403).json({ message: NOT_ALLOWED });

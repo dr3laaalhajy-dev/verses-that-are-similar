@@ -14,6 +14,7 @@ import { GROUP_LIMITS } from './groupLimits.js';
 import { GROUP_MSG, blockedBy, callGroup, people, playerId, refuse } from './groupCommon.js';
 import { openGroup, readableSince } from './groupMessages.js';
 import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isImageReason, isReportReason } from './playerSafety.js';
+import { noteChildReport } from './chatAutoStop.js';
 import { keepReportedGroupImage, mayBeImage } from './groupImages.js';
 
 /** The same number is written in group_report. */
@@ -39,7 +40,8 @@ export async function reportInGroup(me: number, input: any, res: VercelResponse)
   });
   if (result?.status !== 'ok') return refuse(res, result, { rate_limited: GROUP_MSG.reportRate });
   // An image is copied before the answer: nothing runs for sure after it
-  if (kind === 'message') await keepReportedGroupImage(me, groupId, seq!);
+  const reported = kind === 'message' ? await keepReportedGroupImage(me, groupId, seq!) : null;
+  if (reported && input.reason === 'child_danger') await noteChildReport(reported);
   return res.status(200).json({ success: true, message: SAFETY_MSG.reported });
 }
 

@@ -57,6 +57,8 @@ class ImagesDb extends FakeGroupsDb {
     return { status: 'ok', id: row.id };
   }
   chat_image_count_read() { return 'ok'; }
+  /** SQL 58. What it answers is tried in chat-images-phase4.test.ts. */
+  chat_auto_stop({ p_player, p_needed }: any) { assert.deepEqual([p_player, p_needed], [3, 2]); return false; }
   chat_image_keep({ p_image, p_report_kind, p_report }: any) {
     assert.equal(p_report_kind, 'group');
     const live = this.rows('chat_images').find((i) => i.id === p_image && i.kind === 'live');
@@ -417,7 +419,7 @@ describe('the report', () => {
   });
   test('two different players report a child in danger, from the groups or the chat: stopped until one is reviewed', async () => {
     const [a, b] = [await sent(3), await sent(3)];
-    await report(4, a, 'child_danger'); await report(4, b, 'child_danger'); await sent(3);
+    asked = []; await report(4, a, 'child_danger'); assert.ok(asked.includes('chat_auto_stop'), 'the admins are told from here too'); await report(4, b, 'child_danger'); await sent(3);
     // The same reporter in the private chat is still one
     await db.put('player_reports', { reporter_id: 4, reported_id: 3, reason: 'child_danger', status: 'new' }); await sent(3);
     await db.put('player_reports', { reporter_id: 1, reported_id: 3, reason: 'child_danger', status: 'new' }); refused(await send(3), 403, 'IMAGES_STOPPED');

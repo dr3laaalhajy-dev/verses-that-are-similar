@@ -40,7 +40,7 @@ function query(table: string): any {
     if (missing.has(table)) return { data: null, error: { code: 'PGRST205' } };
     if (op === 'insert' && table === 'player_reports' && rows(table).some((r) => r.reporter_id === payload.reporter_id && r.chat_conversation_id === payload.chat_conversation_id && r.chat_seq === payload.chat_seq)) return { data: null, error: { code: '23505' } };
     if (failOnce === `${op} ${table}`) { failOnce = null; return { data: null, error: { code: '08006' } }; }
-    if (op === 'insert') { const added = [payload].flat().map((p: Row) => ({ id: rows(table).length + 1, revoked_at: null, ...(table === 'player_reports' ? { status: 'new' } : {}), ...p })); rows(table).push(...added); return { data: structuredClone(added), error: null }; }
+    if (op === 'insert') { const added = [payload].flat().map((p: Row) => ({ id: rows(table).length + 1, revoked_at: null, ...(table === 'player_reports' ? { status: 'new', created_at: ago(0) } : {}), ...p })); rows(table).push(...added); return { data: structuredClone(added), error: null }; }
     let found = rows(table).filter((r) => tests.every((t) => t(r)));
     if (op === 'update') found.forEach((r) => Object.assign(r, payload));
     if (op === 'delete') tables[table] = rows(table).filter((r) => !found.includes(r));
@@ -62,6 +62,9 @@ const pairOf = (a: number, b: number) => rows('chat_conversations').find((c) => 
 const place = (a: number, b: number): Row => rows('chat_members').find((m) => m.conversation_id === pairOf(a, b)?.id && m.player_id === a) ?? {};
 const profileBlock = (a: number, b: number) => rows('player_blocks').some((x) => x.blocker_id === a && x.blocked_id === b);
 
+/** Open, about a child, by somebody who is still there, and newer than the last lift. */
+const childReports = (player: number) => rows('player_reports').filter((r) => r.reported_id === player && r.reason === 'child_danger' && r.status === 'new' && r.reporter_id != null
+  && !(Date.parse(r.created_at) <= Date.parse(rows('chat_auto_stops').find((s) => s.player_id === player)?.lifted_at)));
 const functions: Record<string, (a: any) => any> = {
   chat_image_begin({ p_sender: me, p_friend: to, p_client_id: client, p_limits }) {
     assert.ok(Object.values(p_limits).length === 9 && Object.values(p_limits).every((n) => typeof n === 'number'));
@@ -128,6 +131,20 @@ const functions: Record<string, (a: any) => any> = {
   },
   chat_image_kept({ p_evidence, p_version }) { const copy = rows('chat_images').find((i) => i.id === p_evidence); if (!copy) return false; copy.version_id = p_version; return true; },
   chat_list: () => [],
+  // SQL 58
+  chat_auto_stop({ p_player, p_needed }) {
+    const row = rows('chat_auto_stops').find((r) => r.player_id === p_player); const open = childReports(p_player);
+    const by = (list: Row[]) => new Set(list.map((r) => r.reporter_id)).size;
+    if (by(open) < p_needed || by(open.filter((r) => row?.reports.includes(r.id))) >= p_needed) return false;
+    if (row) row.reports = open.map((r) => r.id); else rows('chat_auto_stops').push({ player_id: p_player, reports: open.map((r) => r.id), lifted_at: null });
+    return true;
+  },
+  chat_auto_stop_lift({ p_player, p_admin, p_needed }) {
+    if (new Set(childReports(p_player).map((r) => r.reporter_id)).size < p_needed) return false;
+    const lifted = { reports: [], lifted_at: ago(0), lifted_by: p_admin }; const row = rows('chat_auto_stops').find((r) => r.player_id === p_player);
+    if (row) Object.assign(row, lifted); else rows('chat_auto_stops').push({ player_id: p_player, ...lifted });
+    return true;
+  },
   chat_set_images({ p_player: me, p_other: to, p_off: off }) { if (!pairOf(me, to)) return 'not_allowed'; place(me, to).images_off = off; return 'ok'; },
   chat_send({ p_sender: me, p_recipient: to, p_client_id: client, p_body: body }) {
     const again = rows('chat_messages').find((m) => m.sender_id === me && m.client_id === client);
@@ -1211,5 +1228,90 @@ describe('the report of a voice message (stage 6)', () => {
     const { packContent, readContent } = await import('../api/_lib/chatContent.ts');
     assert.deepEqual(readContent(packContent({ text: '', voiceRemoved: true })), { text: 'تم حذف الرسالة الصوتية', voiceRemoved: true }); assert.deepEqual(readContent(packContent({ text: '', imageRemoved: true })), { text: 'تم حذف الصورة', imageRemoved: true });
     await ask(1, 'chat-send', { friendId: 2, clientId: randomUUID(), body: packContent({ text: '', voiceRemoved: true }) }); assert.equal((await shown(2))?.voiceRemoved, undefined);
+  });
+});
+
+describe('the automatic stop: told once, in the log, and lifted by one press (SQL 58)', () => {
+  const BARS = '0123456789abcdef'.repeat(2) + '01234567';
+  const voice = webm({ seconds: 3 }).toString('base64');
+  const say = (from: number, to: number) => ask(from, 'chat-voice-send', { friendId: to, clientId: randomUUID(), voice, bars: BARS });
+  const asAdmin = (id: number, input: Row, method = 'POST') => call(admin, signAdmin({ adminId: id, tv: 0 }), 'reports', input, method);
+  const lift = (id: number, playerId: any = 1) => asAdmin(id, { op: 'auto-stop-lift', playerId });
+  const notices = () => rows('notifications').filter((n) => n.title === 'إيقاف تلقائي للصور والصوت');
+  const logged = (action: string) => rows('admin_activity_logs').filter((l) => l.action === action);
+  /** 1 sends each of their two friends a voice message, and each reports it. */
+  const twoReports = async () => {
+    assert.equal((await say(1, 2)).status, 200); assert.equal((await say(1, 5)).status, 200); const seqs = [1, 2].map((id) => rows('chat_conversations').find((c) => c.id === id)!.last_seq);
+    for (const [i, reporter] of [2, 5].entries()) assert.equal((await ask(reporter, 'chat-report', { conversationId: i + 1, seq: seqs[i], reason: 'child_danger' })).status, 200);
+  };
+  const past = () => rows('player_reports').forEach((r) => { r.created_at = ago(60_000); });
+  beforeEach(() => {
+    switches(true, true); rows('system_settings').push({ id: 17, version_control: { chatVoiceVisible: true } });
+    const one = (id: number, role: string, player_id: number | null, permissions: any = null) => rows('admins').push({ id, name: `A${id}`, username: `a${id}`, role, player_id, permissions, canManageUsers: false, revoked_at: null, token_version: 0 });
+    one(1, 'FOUNDER', 101); one(2, 'CO_FOUNDER', 102); one(3, 'ADMIN', 103); one(4, 'CO_FOUNDER', 104, { reports: [] }); one(5, 'CO_FOUNDER', 105, { reports: ['view'] }); one(6, 'CO_FOUNDER', 106, { reports: [], groups: ['view', 'handle'] });
+  });
+
+  test('two players: images and voice stop, whoever handles the reports is told once without a name, and it is in the log', async () => {
+    await twoReports(); refused(await say(1, 2), 403, 'VOICE_STOPPED'); refused(await send(1, 2), 403, 'IMAGES_STOPPED'); assert.equal((await say(2, 1)).status, 200, 'the other still sends');
+    assert.deepEqual(notices().map((n) => n.receiver_id).sort(), ['101', '102', '106']);
+    for (const word of ['P1', 'p1', 'P2', 'P5']) assert.ok(!JSON.stringify(notices()).includes(word), word); assert.equal(notices()[0].target_url, '/settings?page=admin&section=reports');
+    const [line] = logged('auto_stop_player_images'); assert.deepEqual([line.actor_role, line.actor_admin_id, line.target_id, line.target_name], ['SYSTEM', null, '1', 'P1']); assert.ok(!/P2|P5/.test(line.summary), 'not who reported');
+    rows('player_reports').push({ id: randomUUID(), reporter_id: 4, reported_id: 1, reason: 'child_danger', status: 'new', created_at: ago(0) });
+    const { noteChildReport } = await import('../api/_lib/chatAutoStop.ts'); await noteChildReport(1); assert.deepEqual([notices().length, logged('auto_stop_player_images').length], [3, 1], 'a third report: the same stop');
+  });
+  test('the reported player is an admin too: not told', async () => {
+    rows('admins')[1].player_id = 1; await twoReports(); assert.deepEqual(notices().map((n) => n.receiver_id).sort(), ['101', '106']);
+  });
+  test('until the review: when one is reviewed it ends by itself, and a later one is a new stop, told again', async () => {
+    await twoReports(); const [first] = rows('player_reports'); assert.equal((await asAdmin(1, { reportId: first.id, status: 'reviewed' })).status, 200);
+    assert.equal((await say(1, 2)).status, 200); await twoReports(); refused(await say(1, 2), 403, 'VOICE_STOPPED'); assert.equal(logged('auto_stop_player_images').length, 2);
+  });
+  test('lifted by one press: both go again, the reports stay open, it is in the log with the name; old reports do not stop again, new ones do', async () => {
+    await twoReports(); past(); assert.deepEqual((await lift(2)).body, { success: true });
+    assert.equal((await say(1, 2)).status, 200); assert.equal((await send(1, 2)).status, 200); assert.ok(rows('player_reports').every((r) => r.status === 'new'));
+    const [line] = logged('lift_auto_stop'); assert.deepEqual([line.actor_admin_id, line.target_id], [2, '1']); assert.match(line.summary, /A2/);
+    const shown = (await asAdmin(1, {}, 'GET')).body.reports; assert.ok(shown.every((r: any) => r.reported.imagesStopped === undefined));
+    assert.equal((await lift(1)).status, 409, 'nothing is left to lift'); assert.equal(logged('lift_auto_stop').length, 1);
+    rows('chat_auto_stops')[0].lifted_at = ago(30_000); await twoReports(); refused(await say(1, 2), 403, 'VOICE_STOPPED'); assert.equal(logged('auto_stop_player_images').length, 2);
+  });
+  test('the lift does not touch what an admin stopped', async () => {
+    await twoReports(); past(); await asAdmin(1, { op: 'images-stop', playerId: 1, stopped: true }); assert.deepEqual((await lift(1)).body, { success: true, imagesStopped: 'admin' }); refused(await say(1, 2), 403, 'VOICE_STOPPED');
+  });
+  test('who may lift: only who handles the reports', async () => {
+    await twoReports(); past(); for (const id of [3, 4, 5]) assert.equal((await lift(id)).status, 403);
+    for (const bearer of [null, token[1]]) assert.equal((await call(admin, bearer, 'reports', { op: 'auto-stop-lift', playerId: 1 }, 'POST')).status, 401);
+    assert.equal((await lift(1, 'x')).status, 400); assert.equal((await lift(1, 77)).status, 404); refused(await say(1, 2), 403, 'VOICE_STOPPED');
+  });
+  test('before SQL 58: it stops and ends as before, untold, and lifting names the file. The admins are not reached: the report is saved', async () => {
+    missing.add('chat_auto_stops'); instead = { chat_auto_stop: { error: { code: 'PGRST202' } }, chat_auto_stop_lift: { error: { code: 'PGRST202' } } };
+    await twoReports(); refused(await say(1, 2), 403, 'VOICE_STOPPED'); assert.deepEqual(notices(), []); const r = await lift(1); assert.equal(r.status, 503); assert.match(r.body.message, /58-chat-voice-safety/);
+    missing.clear(); instead = {}; tables.player_reports = []; missing.add('notifications'); await twoReports(); assert.equal(rows('player_reports').length, 2); assert.equal(logged('auto_stop_player_images').length, 1);
+  });
+  test('the lifts cannot be read: nothing is sent, rather than sent by who is stopped', async () => { failOnce = 'select chat_auto_stops'; refused(await say(1, 2), 503, 'VOICE_UNAVAILABLE'); nothingLeft(); });
+});
+
+describe('the account of a reported sender', () => {
+  const expired = () => { const p = rows('players').find((x) => x.id === 1)!; p.deletedAt = ago(5 * DAY); p.scheduledDeleteAt = ago(DAY); };
+  test('it waits for the review of the report of a file, and goes after it. A report about words does not hold it', async () => {
+    const { purgeExpiredPendingDeletions } = await import('../api/_lib/scheduledDeletion.ts');
+    await send(1, 2); await ask(2, 'chat-report', { conversationId: 1, seq: 1, reason: 'indecent_image' }); expired();
+    assert.deepEqual((await purgeExpiredPendingDeletions(db)).purgedIds, []); assert.ok(rows('players').some((p) => p.id === 1)); assert.equal([...files.keys()].filter((n) => n.startsWith('evidence/')).length, 1);
+    rows('player_reports')[0].status = 'reviewed'; rows('player_reports').push({ id: randomUUID(), reporter_id: 5, reported_id: 1, reason: 'offensive_behavior', status: 'new' });
+    assert.deepEqual((await purgeExpiredPendingDeletions(db)).purgedIds, [1]);
+  });
+  test('the reports cannot be read: not deleted today', async () => {
+    const { purgeExpiredPendingDeletions } = await import('../api/_lib/scheduledDeletion.ts'); expired(); failOnce = 'select chat_images';
+    const saved = console.error; console.error = () => {}; try { assert.deepEqual((await purgeExpiredPendingDeletions(db)).purgedIds, []); } finally { console.error = saved; }
+  });
+  test('an admin does not delete it either while the report is open', async () => {
+    rows('admins').push({ id: 1, name: 'A1', username: 'a1', role: 'FOUNDER', canManageUsers: true, revoked_at: null, token_version: 0 });
+    await send(1, 2); await ask(2, 'chat-report', { conversationId: 1, seq: 1, reason: 'indecent_image' });
+    const remove = async () => { const res: any = { statusCode: 200, setHeader() {}, status(c: number) { this.statusCode = c; return this; }, json(b: any) { this.body = b; return this; }, end() { return this; } }; await admin({ method: 'DELETE', headers: { authorization: `Bearer ${signAdmin({ adminId: 1, tv: 0 })}` }, query: { action: 'users', id: '1' } }, res); return res; };
+    const no = await remove(); assert.equal(no.statusCode, 409); assert.match(no.body.message, /بلاغ مفتوح/); assert.ok(rows('players').some((p) => p.id === 1));
+    rows('player_reports')[0].status = 'dismissed'; assert.equal((await remove()).statusCode, 200); assert.ok(!rows('players').some((p) => p.id === 1));
+  });
+  test('the daily deletion takes a copy only when its report has lost its text: never while the report is open', () => {
+    const sql = readFileSync(new URL('../supabase/hotfix/52-chat-images.sql', import.meta.url), 'utf8'); assert.match(sql, /i\.kind = 'evidence' and case i\.report_kind\s+when 'chat' then not exists \(select 1 from public\.player_reports r where r\.id = i\.report_id and r\.chat_body is not null\)/);
+    for (const later of ['54-chat-images-groups', '55-chat-age', '57-chat-voice', '58-chat-voice-safety']) assert.doesNotMatch(readFileSync(new URL(`../supabase/hotfix/${later}.sql`, import.meta.url), 'utf8'), /FUNCTION public\.chat_images_take/);
   });
 });

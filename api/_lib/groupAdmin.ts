@@ -27,6 +27,7 @@ import { callGroup, channelOf, signalGroup } from './groupCommon.js';
 import { openGroup } from './groupMessages.js';
 import { ageLock, handleAgeWithdraw, type AgeLock } from './chatAgeAdmin.js';
 import { ageStates } from './chatAge.js';
+import { handleAutoStopLift } from './chatAutoStop.js';
 import { handleImageDelete, handleImagesStop, handleReportImage, imagesGone } from './chatImageAdmin.js';
 import { NONE_HIDDEN, isHidden, type HiddenReports } from './hiddenReports.js';
 import { imageStops, type ImageStop } from './chatImageEvidence.js';
@@ -65,6 +66,7 @@ export async function handleAdminGroups(req: VercelRequest, res: VercelResponse,
       return refuse(res, 400, GROUP_ADMIN_MSG.badRequest);
     }
     if (what === 'images-stop') return await handleImagesStop(req, res, admin);
+    if (what === 'auto-stop-lift') return await handleAutoStopLift(req, res, admin);
     if (what === 'image-delete') return await handleImageDelete(req, res, admin, 'group');
     if (what === 'age-withdraw') return await handleAgeWithdraw(req, res, admin);
     if (what === 'close') return await close(admin, req.body, res);

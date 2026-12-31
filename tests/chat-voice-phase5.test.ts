@@ -334,5 +334,15 @@ describe('its report (stage 6)', () => {
     const out = card(SHAPE); assert.ok(['صوت غير لائق', 'data-reported-voice', 'حذف الصوت', 'إيقاف الصور والصوت'].every((w) => out.includes(w)));
     const gone = card({ ...SHAPE, removed: true }); assert.ok(gone.includes('data-voice-gone') && !gone.includes('حذف الصوت')); assert.ok(!card(SHAPE, { canHandle: false }).includes('data-report-action'));
   });
+  test('the automatic stop: said, with one button that lifts it, and none for who only reads', () => {
+    const card = (over: object = {}) => html(ReportCard, { report: { id: 'r1', reason: 'child_danger', note: null, status: 'new', createdAt: new Date().toISOString(), reviewedAt: null, reporter: null, reported: { id: 1, name: 'A', username: 'a', imagesStopped: 'auto' }, message: { body: 'رسالة صوتية', sentAt: null, voice: SHAPE } }, canManageUsers: false, busy: false, onReply() {}, onBlock() {}, onImagesStop() {}, onAutoLift() {}, ...over });
+    const out = card(); assert.ok(out.includes('موقوفة تلقائياً حتى المراجعة') && out.includes('رفع الإيقاف التلقائي') && out.includes('لا تنسخ الصورة أو الصوت')); assert.ok(!card({ canHandle: false }).includes('auto-stop-lift'));
+    const panel = read('src/components/Admin/GroupReportsPanel.tsx'); assert.ok(panel.includes('data-group-action="auto-stop-lift"') && panel.includes('onAutoLift={liftAuto}'));
+  });
   test('after an admin deleted it: quiet words, and no icon but ours', () => { const out = html(MessageBubble, { id: '1', body: 'تم حذف الرسالة الصوتية', voiceRemoved: true, mine: false, time: '1', joined: false, onMenu() {} }); assert.ok(out.includes('data-voice-removed') && out.includes('تم حذف الرسالة الصوتية') && !out.includes('data-image-removed')); });
+  test('SQL 58 takes every reason of the code, and its rollback gives back the six before it', () => {
+    const code = read('api/_lib/playerSafety.ts'); const of = (name: string) => [...code.match(new RegExp(`${name} = \\[(.*?)\\]`))![1].matchAll(/'(\w+)'/g)].map((m) => m[1]); const lists = (file: string) => [...read(`supabase/hotfix/${file}.sql`).matchAll(/CHECK \(reason IN \((.*?)\)\)/g)].map((m) => [...m[1].matchAll(/'(\w+)'/g)].map((x) => x[1]).sort());
+    const all = [...new Set(['REPORT_REASONS', 'IMAGE_REPORT_REASONS', 'VOICE_REPORT_REASONS'].flatMap(of))].sort();
+    assert.deepEqual(lists('58-chat-voice-safety'), [all, all]); const six = all.filter((r) => r !== 'indecent_voice'); assert.deepEqual(lists('58-rollback'), [six, six]);
+  });
 });
