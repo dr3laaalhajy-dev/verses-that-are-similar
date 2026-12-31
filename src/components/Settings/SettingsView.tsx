@@ -50,6 +50,8 @@ import {
   type FontSizeOption,
   type UserPreferences,
 } from '../../lib/userPreferences';
+import { chatOffered, chatStore, useChat } from '../../lib/chatStore';
+import { usePresenceMode } from '../../lib/presenceStore';
 import { usePushNotifications } from '../../hooks/usePushNotifications';
 import { router } from '../../services/router';
 import { supabase } from '../../services/supabase';
@@ -312,6 +314,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
   const [showDeletePass, setShowDeletePass] = useState(false);
   const [showLogoutConfirmModal, setShowLogoutConfirmModal] = useState(false);
+  const presenceMode = usePresenceMode();
+  const chat = useChat();
   const [showOfflineConfirmModal, setShowOfflineConfirmModal] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -798,6 +802,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 updatePreference({ showOnlineStatus: true });
               }
             }}
+            chatPrivacy={presenceMode !== 'server' ? undefined : chatOffered(chat) ? 'row' : 'none'}
+            onOpenChatPrivacy={() => chatStore.openScreen('settings')}
             pushGranted={isPushGranted}
             pushLoading={isPushLoading}
             pushHint={

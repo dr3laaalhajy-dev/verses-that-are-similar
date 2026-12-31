@@ -8,8 +8,8 @@ import {
 import { View } from '../types/challenges';
 import { ScopeSelector, JuzSurahSelector } from '../components/challenge/ScopeSelector';
 import { useApp, ModularRoomSettings } from '../contexts/AppContext';
-import { validateSurahChallengeScope, formatScopeSummary, getJuzsForSurah } from '../services/JuzRepository';
-import { normalizeSurahName } from '../utils/arabic';
+import { validateSurahChallengeScope, formatScopeSummary } from '../services/JuzRepository';
+import { availableCompletion, MAX_ROOM_COMPLETION, NO_COMPLETION_QUESTIONS, questionsWord } from '../services/completionBank';
 import { islamicCategoriesList } from '../data/islamicCategories';
 import { IslamicInfoSettingsForm } from '../components/challenge/IslamicInfoSettingsForm';
 import { WhoAmISettingsModal } from '../components/WhoAmISettingsModal';
@@ -221,7 +221,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
   setRoomSettings: propSetRoomSettings
 }) => {
   const isEditMode = mode === 'edit';
-  const { allChallenges, roomSettings: contextRoomSettings, setRoomSettings: contextSetRoomSettings } = useApp();
+  const { allChallenges, completionBank, roomSettings: contextRoomSettings, setRoomSettings: contextSetRoomSettings } = useApp();
 
   // 1. هيكل البيانات المستقل (Modular Room Settings)
   /** Covered again every time this opens. */
@@ -425,22 +425,17 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
     );
   }, [allChallenges, draftSurahScopeMode, draftSurahJuzs, draftSurahSurahs, draftSurahCount]);
 
-  // حساب الأسئلة المتوفرة لإكمال الآية داخل النطاق المختار
-  const draftAyahAvailableCount = useMemo(() => {
-    let pool = allChallenges.filter((c: any) => (c.type || '').toUpperCase() === 'COMPLETION');
-    if (draftAyahScopeMode === 'surah' && draftAyahSurahs.length > 0) {
-      pool = pool.filter((c: any) => {
-        const s = c.verses?.[0]?.surah || c.category || c.keyword || '';
-        return draftAyahSurahs.some((rs: string) => normalizeSurahName(rs) === normalizeSurahName(s) || s.includes(rs));
-      });
-    } else if (draftAyahScopeMode === 'juz' && draftAyahJuzs.length > 0 && draftAyahJuzs.length < 30) {
-      pool = pool.filter((c: any) => {
-        const j = c.verses?.[0]?.juz || (c.verses?.[0]?.surah ? getJuzsForSurah(c.verses[0].surah)[0] : null);
-        return j ? draftAyahJuzs.includes(Number(j)) : true;
-      });
-    }
-    return Math.max(pool.length, 50);
-  }, [allChallenges, draftAyahScopeMode, draftAyahSurahs, draftAyahJuzs]);
+  // المتوفر فعلاً في القاعدة لإكمال الآية داخل النطاق المختار (لا يُولَّد شيء)
+  const draftAyahAvailableCount = useMemo(
+    () => Math.min(MAX_ROOM_COMPLETION, availableCompletion(completionBank, {
+      scopeMode: draftAyahScopeMode,
+      selectedJuzs: draftAyahJuzs,
+      selectedSurahs: draftAyahSurahs
+    }).length),
+    [completionBank, draftAyahScopeMode, draftAyahSurahs, draftAyahJuzs]
+  );
+  // إن ضاق النطاق بعد كتابة العدد نزل العدد إلى المتاح (والخانة تبقى فارغة أثناء الكتابة)
+  const ayahCount = (draftAyahCount as unknown) === '' ? draftAyahCount : Math.min(draftAyahCount, draftAyahAvailableCount);
 
   // حساب الأسئلة المتوفرة للتحدي الصوتي
   const draftAudioAvailableCount = useMemo(() => {
@@ -1002,14 +997,15 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs text-[#44403c] dark:text-regalGold-200">
                       <span>عدد الأسئلة المطلوبة:</span>
-                      <span className="text-[#065f46]">{draftAyahCount} أسئلة</span>
+                      <span className="text-[#065f46]">{questionsWord(Number(ayahCount) || 0)}</span>
                     </div>
                     <div className="relative">
                       <input
                         type="number"
                         min={1}
                         max={draftAyahAvailableCount > 0 ? draftAyahAvailableCount : 1}
-                        value={draftAyahCount}
+                        value={ayahCount}
+                        disabled={draftAyahAvailableCount === 0}
                         onChange={(e) => {
                           const raw = e.target.value;
                           if (raw === '') {
@@ -1047,11 +1043,18 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                       <span>
                         الحد الأقصى المتاح:{' '}
                         <strong className="text-[#065f46]">
-                          {draftAyahAvailableCount} سؤال
+                          {questionsWord(draftAyahAvailableCount)}
                         </strong>
                       </span>
                     </div>
                   </div>
+
+                  {draftAyahAvailableCount === 0 && (
+                    <div role="status" className="p-3 rounded-2xl bg-[#fef3c7] text-[#92400e] text-xs leading-relaxed flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span className="flex-1">{NO_COMPLETION_QUESTIONS}</span>
+                    </div>
+                  )}
 
                   {/* مكون النطاق المستقل لإكمال الآية */}
                   <div className="pt-1">
@@ -1073,12 +1076,13 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                   <div className="pt-2 flex items-center gap-3">
                     <button
                       type="button"
+                      disabled={draftAyahAvailableCount === 0}
                       onClick={() => {
                         updateModularSettings({
                           ...roomSettings,
                           ayahCompletion: {
                             isSelected: true,
-                            questionsCount: Math.max(1, draftAyahCount),
+                            questionsCount: Math.max(1, Number(ayahCount) || 1),
                             scopeMode: draftAyahScopeMode,
                             selectedJuzRange: draftAyahJuzs,
                             selectedSurahs: draftAyahSurahs
@@ -1087,7 +1091,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                         });
                         setActiveModal(null);
                       }}
-                      className="flex-1 py-3 bg-[#064e3b] hover:bg-[#065f46] text-white rounded-2xl font-medium text-sm transition-all cursor-pointer flex items-center justify-center gap-2"
+                      className="flex-1 py-3 disabled:opacity-50 disabled:cursor-not-allowed bg-[#064e3b] hover:bg-[#065f46] text-white rounded-2xl font-medium text-sm transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
                       <Check className="w-4 h-4" />
                       <span>حفظ الإعدادات وتفعيل المهارة</span>

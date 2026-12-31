@@ -13,6 +13,8 @@
  * Sending never subscribes or removes anything.
  */
 
+import { roomPayload } from '../../api/_lib/roomMessage';
+
 export interface RoomChannelListener {
   /** Every broadcast on the topic: (event name, the whole message `{ event, payload, type }`). */
   onBroadcast?: (event: string, message: any) => void;
@@ -147,9 +149,11 @@ export function joinRoomChannel(
 
 /**
  * Broadcast on a room's topic without subscribing or removing anything: through the shared
- * channel when it is live, otherwise over HTTP (Supabase's REST broadcast).
+ * channel when it is live, otherwise over HTTP (Supabase's REST broadcast). Of a room it carries
+ * what roomMessage.ts says.
  */
-export function sendRoomBroadcast(client: any, roomId: string | number, event: string, payload: any): Promise<unknown> {
+export function sendRoomBroadcast(client: any, roomId: string | number, event: string, data: any): Promise<unknown> {
+  const payload = roomPayload(data);
   const topic = roomTopic(roomId);
   try {
     const live = entries.get(topic);

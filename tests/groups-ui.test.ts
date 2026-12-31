@@ -448,7 +448,8 @@ describe('looking after a group, and its link (phase 3)', () => {
 describe('one message', () => {
   const openGroup = async (messages: any[] = [system(1, 'created', null, 1), text(2, 2), text(3, 1)]) => {
     const all = setup();
-    Object.assign(all.server, { extras: true, messages });
+    // A long one was read: it opens at its end
+    Object.assign(all.server, { extras: true, messages, ...(messages.length > 30 ? { myReadSeq: messages.at(-1).seq } : {}) });
     await all.begin(); all.chat.openList(); all.store.open(5); await tick();
     all.server.calls.length = 0;
     return { ...all, last: (action: string) => all.server.calls.filter((c) => c.action === action).at(-1)?.input, seqs: () => all.t().messages.map((m) => m.seq), one: (seq: number) => all.t().messages.find((m) => m.seq === seq)! };
@@ -690,7 +691,8 @@ describe('what the screens show', () => {
     assert.equal((html.match(/role="radio"/g) || []).length, 20);
     assert.doesNotMatch(html, /type="file"/);
     assert.deepEqual([N.nameProblem('أ'), N.nameProblem('أب'), N.nameProblem('أ'.repeat(40)), N.nameProblem('أ'.repeat(41))].map(Boolean), [true, false, false, true]);
-    assert.match(show(R.ChatSettings, {}, { on: true, whoCanAdd: 'ask' }), /aria-checked="true"[\s\S]*اطلب إذني[\s\S]*aria-checked="false"[\s\S]*أصدقائي مباشرة[\s\S]*أي أحد مباشرة[\s\S]*لا أحد/);
+    assert.match(show(R.ChatSettings, {}, { on: true, whoCanAdd: 'ask' }), /من يستطيع إضافتي إلى مجموعة[\s\S]*اطلب إذني/);
+    assert.match(show(M.SettingSheet, { choice: R.ADD_CHOICE, value: 'ask', busy: null, onPick() {}, onClose() {} }), /aria-checked="true"[\s\S]*اطلب إذني[\s\S]*aria-checked="false"[\s\S]*أصدقائي مباشرة[\s\S]*أي أحد مباشرة[\s\S]*لا أحد/);
   });
   test('the messages: a quote, the counted reactions, deleted by an admin, a verse, forwarded, and the pinned one above', () => {
     const messages = [
@@ -963,8 +965,8 @@ describe('the notifications (phase 6)', () => {
       try { return renderToStaticMarkup(React.createElement(ChatSettings)); } finally { groupStore.getState = real; }
     };
     assert.ok(!shown(null).includes('إشعارات المجموعات'));
-    assert.match(shown(true), /role="switch" aria-checked="true"[^>]*data-group-notify/);
-    assert.match(shown(false), /role="switch" aria-checked="false"[^>]*data-group-notify/);
+    assert.match(shown(true), /data-chat-setting="notify"[^>]*role="switch" aria-checked="true"/);
+    assert.match(shown(false), /data-chat-setting="notify"[^>]*role="switch" aria-checked="false"/);
   });
   test('in the bell: where each leads with and without its address, and the switch of the friends hides them', async () => {
     const { getNotificationTargetRoute, isNotificationAllowedByPreferences } = await import('../src/lib/notificationRouting.ts');

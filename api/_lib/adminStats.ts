@@ -10,6 +10,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { addDays, streakDayOf } from './streakDay.js';
 import { questionPlace } from './questionReportRules.js';
+import { countHiddenOpen, hiddenFrom, isHidden, type HiddenReports } from './hiddenReports.js';
 import { NOT_ALLOWED, PERMISSION_SECTIONS, can, type PermissionHolder } from './adminPermissions.js';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -53,18 +54,19 @@ export function aliveStreakDay(now: number): string {
   return addDays(streakDayOf(now), -1);
 }
 
-async function topQuestions(since: string) {
+async function topQuestions(since: string, without: HiddenReports) {
   const groups = new Map<string, { source: string; questionId: string; count: number }>();
   for (let page = 0; page < MAX_PAGES; page++) {
     const { data, error } = await supabaseAdmin
       .from('question_reports')
-      .select('question_source, question_id')
+      .select('id, question_source, question_id')
       .gte('created_at', since)
       .order('created_at', { ascending: false })
       .order('id', { ascending: true })
       .range(page * PAGE, (page + 1) * PAGE - 1);
     if (error) throw new Error('question_reports');
     for (const r of data || []) {
+      if (isHidden(without, r.id)) continue;
       const key = `${r.question_source}|${r.question_id}`;
       const group = groups.get(key);
       if (group) group.count++;
@@ -96,7 +98,7 @@ async function topQuestions(since: string) {
   }));
 }
 
-export async function handleAdminStats(req: VercelRequest, res: VercelResponse, admin: PermissionHolder) {
+export async function handleAdminStats(req: VercelRequest, res: VercelResponse, admin: PermissionHolder & { role?: string | null }) {
   if (req.method !== 'GET') return res.status(405).json({ message: 'Method not allowed' });
   if (noStats(admin)) return res.status(403).json({ message: NOT_ALLOWED });
   const part = sectionFor(admin);
@@ -104,6 +106,13 @@ export async function handleAdminStats(req: VercelRequest, res: VercelResponse, 
   const now = Date.now();
   const daysAgo = (n: number) => new Date(now - n * DAY_MS).toISOString();
   const today = streakDayOf(now);
+  // Read once. What the founder hid is in no number; when it is not read, the numbers of the reports are not sent
+  let reading: Promise<HiddenReports> | undefined;
+  const without = () => (reading ??= hiddenFrom(admin));
+  const openReports = async (table: string) => {
+    const hidden = await without();
+    return Math.max(0, await countOf(table, (q) => q.eq('status', 'new')) - await countHiddenOpen(table, hidden));
+  };
   const yesterday = addDays(today, -1);
   const aliveSince = aliveStreakDay(now);
   const streakOf = (n: number) => countOf('players', (q) => q.gte('streak', n).gte('lastStreakDay', aliveSince));
@@ -143,9 +152,9 @@ export async function handleAdminStats(req: VercelRequest, res: VercelResponse, 
       ]);
       return { created7, played7 };
     }),
-    part('reports', 'player reports', () => countOf('player_reports', (q) => q.eq('status', 'new'))),
-    part('reports', 'question reports', () => countOf('question_reports', (q) => q.eq('status', 'new'))),
-    part('reports', 'top questions', () => topQuestions(daysAgo(30))),
+    part('reports', 'player reports', () => openReports('player_reports')),
+    part('reports', 'question reports', () => openReports('question_reports')),
+    part('reports', 'top questions', async () => topQuestions(daysAgo(30), await without())),
   ]);
 
   const stats = { players, daily, streaks, rooms, openReports: { players: playerReports, questions: questionReports }, topQuestions: reportedQuestions };

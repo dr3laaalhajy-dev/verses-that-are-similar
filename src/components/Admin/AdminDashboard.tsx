@@ -7,13 +7,16 @@ import {
   Crown, Lock, KeyRound, Copy, Check, User, Menu, LogOut, UserX, UserCheck,
   Trophy, Star, RefreshCw, Eye, EyeOff, ShieldCheck, CheckCircle2, XCircle,
   Smartphone, Mail, ExternalLink, Clock, CheckCircle, Video, Play, Rocket,
-  HelpCircle, Headset, Bell, Lightbulb, AlertTriangle, Building2, Mic, PenLine, Flag, Activity, FileWarning, BarChart3, Scissors
+  HelpCircle, Headset, Bell, Lightbulb, AlertTriangle, Building2, Mic, PenLine, Flag, Activity, FileWarning, BarChart3, Scissors,
+  ClipboardPaste,
 } from 'lucide-react';
 import { searchGroupedAyahsByStart, searchGroupedAyahs, findAyahsMatchingPrefix, GroupedAyah } from '../../services/QuranRepository';
 import { ALL_QURAN_SURAHS, getJuzsForSurah, formatJuzsDescription, JUZ_NAMES_AR } from '../../services/JuzRepository';
 import {
   normalizeCompletionOptions,
   parseCompletionSurahAndJuz,
+  completionPlaceToSave,
+  juzNamedIn,
   splitAyahAtWordIndex,
   suggestSmartAyahSplitIndex,
   getRecommendedAyahSplitIndices,
@@ -34,6 +37,10 @@ import GroupReportsPanel from './GroupReportsPanel';
 import { useSupportOn } from '../../lib/supportStore';
 import { forgetAdminSection, wantedAdminSection } from '../../lib/adminSection';
 import StatsPanel from './StatsPanel';
+import CompletionStatsPanel from './CompletionStatsPanel';
+import CompletionImport from './CompletionImport';
+import CompletionVersePicker from './CompletionVersePicker';
+import { questionWithStart, surahIdOf, takenStartMessage, verseAfter, verseToCut } from '../../services/completionVerses';
 import type { OpenFromRoom } from './StatsRooms';
 import PlayerStreakAdmin from './PlayerStreakAdmin';
 import { NOT_ALLOWED, can, questionSection, type AdminPermissions, type PermissionSection } from '../../../api/_lib/adminPermissions';
@@ -326,22 +333,7 @@ const CompletionSurahJuzPicker: React.FC<{
     }
 
     // Juz extraction
-    let foundJuz: number | null = null;
-    const matchNum = value.match(/جزء\s*(\d+)/i) || value.match(/الجزء\s*(\d+)/i);
-    if (matchNum && matchNum[1]) {
-      const num = parseInt(matchNum[1], 10);
-      if (num >= 1 && num <= 30) foundJuz = num;
-    }
-    if (!foundJuz) {
-      for (const [jNumStr, jName] of Object.entries(JUZ_NAMES_AR)) {
-        if (value.includes(jName)) {
-          foundJuz = parseInt(jNumStr, 10);
-          break;
-        }
-      }
-    }
-
-    return { surah: foundSurah, juz: foundJuz };
+    return { surah: foundSurah, juz: juzNamedIn(value) };
   }, [value]);
 
   const selectedSurah = parsed.surah;
@@ -654,6 +646,7 @@ export default function AdminDashboard({
   onBackHome 
 }: AdminDashboardProps) {
   const [challenges, setChallenges] = useState<Challenge[]>([]);
+  const [challengesRead, setChallengesRead] = useState(false);
   const [activeTab, setActiveTab] = useState<'STANDARD' | 'COMPLETION' | 'SURAH' | 'videos' | 'who_am_i' | 'admins' | 'users' | 'testers' | 'app_update' | 'whats_new' | 'notifications' | 'reports' | 'question_reports' | 'ratings' | 'activity' | 'stats' | 'support' | 'groups'>('STANDARD');
   /** Requests that wait and unread conversations of mine (badge on the support tab). */
   const [supportCount, setSupportCount] = useState(0);
@@ -1302,6 +1295,9 @@ export default function AdminDashboard({
     verseNumber: number;
     juz: number;
   } | null>(null);
+  /** Adding from the verses of a surah: which surah, and the verse to show first in its list. */
+  const [verseList, setVerseList] = useState<{ surahId: number; at: number } | null>(null);
+  const choosingVerse = type === 'COMPLETION' && verseList !== null && selectedAyahMeta === null;
   const [quickSaveNotice, setQuickSaveNotice] = useState<string | null>(null);
   const [optionSources, setOptionSources] = useState<Record<number, GeneratedDistractor>>({});
 
@@ -1462,6 +1458,7 @@ export default function AdminDashboard({
       }
       const data = await res.json();
       setChallenges(data);
+      setChallengesRead(true);
     } catch (err: any) {
       console.error(err);
       showAlert('خطأ', err.message || 'حدث خطأ أثناء تحميل البيانات');
@@ -1469,6 +1466,12 @@ export default function AdminDashboard({
       setLoading(false);
     }
   };
+  const [importing, setImporting] = useState(false);
+  const closeImport = (unsaved: number) => {
+    if (!unsaved) return setImporting(false);
+    showConfirm('الخروج من الاستيراد', `هنا أسئلة لم تُحفظ، عددها ${unsaved}. هل تخرج دون حفظها؟`, () => setImporting(false));
+  };
+
   const handleFetchMatches = () => {
     if (!keyword.trim()) return;
     setIsSearching(true);
@@ -1490,7 +1493,7 @@ export default function AdminDashboard({
     }
     setIsSearching(true);
     try {
-      const groupedMatches = searchGroupedAyahs(searchQuery);
+      const groupedMatches = searchGroupedAyahs(searchQuery, 40, verseList?.surahId);
       setSuggestions(groupedMatches);
       setCompletionSearchAttempted(true);
     } catch (err) {
@@ -1512,7 +1515,7 @@ export default function AdminDashboard({
 
     const timer = setTimeout(() => {
       try {
-        const groupedMatches = searchGroupedAyahs(trimmed);
+        const groupedMatches = searchGroupedAyahs(trimmed, 40, verseList?.surahId);
         setSuggestions(groupedMatches);
         setCompletionSearchAttempted(true);
       } catch (err) {
@@ -1520,7 +1523,7 @@ export default function AdminDashboard({
       }
     }, 180);
     return () => clearTimeout(timer);
-  }, [searchQuery, type, isAdding]);
+  }, [searchQuery, type, isAdding, verseList?.surahId]);
 
   const addSuggestion = (s: GroupedAyah) => {
     // Check if already in list by text
@@ -1611,6 +1614,10 @@ export default function AdminDashboard({
     setSearchQuery('');
     setCompletionSearchAttempted(false);
   };
+
+  // The list of a long surah is not drawn again with every change of this page: its onPick stays the same
+  const pickVerseRef = useRef(handleSelectCompletionSuggestion);
+  pickVerseRef.current = handleSelectCompletionSuggestion;
 
   const handleGenerateDistractors = () => {
     const optionTexts = [0, 1, 2, 3].map((i) => {
@@ -1729,6 +1736,7 @@ export default function AdminDashboard({
     let finalCategory = category;
     let payloadSurah: string | null | undefined;
     let payloadJuz: number | null | undefined;
+    let versePlace: { surah_id: number | null; verse_number: number | null } | null = null;
     if (type === 'SURAH') {
       const allJuzs = Array.from(new Set(
         correctSurahs.filter(s => s.trim()).flatMap(s => getJuzsForSurah(s))
@@ -1737,17 +1745,20 @@ export default function AdminDashboard({
         finalCategory = formatJuzsDescription(allJuzs);
       }
     } else if (type === 'COMPLETION') {
-      const parsedMeta = parseCompletionSurahAndJuz(
+      const before: any = editingId ? challenges.find((c) => c.id === editingId) : null;
+      const place = completionPlaceToSave({
         category,
-        completionSurah,
-        completionJuz,
-        selectedAyahMeta ? [{ surah: selectedAyahMeta.surah, juz: selectedAyahMeta.juz }] : null
-      );
-      payloadSurah = parsedMeta.surah;
-      payloadJuz = parsedMeta.juz;
-      if (!finalCategory && parsedMeta.category) {
-        finalCategory = parsedMeta.category;
-      }
+        surah: completionSurah,
+        juz: completionJuz,
+        picked: selectedAyahMeta,
+        keyword,
+        correctText: finalCorrectText,
+        saved: before?.surah_id ? { surahId: before.surah_id, verseNumber: before.verse_number } : null,
+      });
+      versePlace = { surah_id: place.surah_id, verse_number: place.verse_number };
+      payloadSurah = place.surah;
+      payloadJuz = place.juz;
+      finalCategory = place.category;
     }
     const finalLevel = level || 'medium';
 
@@ -1764,6 +1775,12 @@ export default function AdminDashboard({
     if (type === 'COMPLETION') {
       payload.surah = payloadSurah ?? null;
       payload.juz = payloadJuz ?? null;
+      Object.assign(payload, versePlace);
+      const taken = questionWithStart(keyword, challenges, editingId);
+      if (taken) {
+        showAlert('البداية مستعملة', takenStartMessage(taken));
+        return;
+      }
     }
 
     setIsSavingChallenge(true);
@@ -1779,11 +1796,15 @@ export default function AdminDashboard({
 
       const responseData = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (responseData.taken && type === 'COMPLETION') throw new Error(takenStartMessage(responseData.taken));
         throw new Error(responseData.message || `فشل الحفظ (كود الخطأ: ${res.status})`);
       }
 
       fetchChallenges();
-      if (addAnother && type === 'COMPLETION') {
+      if (verseList && selectedAyahMeta) {
+        backToVerses(verseAfter(verseList.surahId, selectedAyahMeta.verseNumber));
+        toast.success(`تم حفظ سؤال الآية ${selectedAyahMeta.verseNumber}`);
+      } else if (addAnother && type === 'COMPLETION') {
         resetForNextCompletion();
         toast.success('تم حفظ السؤال بنجاح! يمكنك إضافة السؤال التالي');
         setQuickSaveNotice('تم حفظ السؤال بنجاح — أضف السؤال التالي مع بقاء السورة/الجزء والمستوى');
@@ -2024,12 +2045,42 @@ export default function AdminDashboard({
     setSplitterAyahText('');
     setSplitterCutIndex(1);
     setSelectedAyahMeta(null);
+    setVerseList(null);
     setQuickSaveNotice(null);
     setOptionSources({});
     setCorrectSurahs(['']);
     setSearchQuery('');
     setCompletionSearchAttempted(false);
   };
+
+  /** From the numbers above the list: the same form as "إضافة تكملة", at the verses of that surah. */
+  const addCompletionFrom = (surah: string) => {
+    resetForm();
+    setType('COMPLETION');
+    setCategory(`سورة ${surah}`);
+    setCompletionSurah(surah);
+    setIsAdding(true);
+    setEditPresses((n) => n + 1);
+    openVersesOf(surah);
+  };
+
+  const openVersesOf = (surah: string) => {
+    const surahId = surahIdOf(surah);
+    setVerseList(surahId ? { surahId, at: 1 } : null);
+  };
+
+  /** Leaves the verse that is open, saved or not, and shows the list at this one. */
+  const backToVerses = (at: number) => {
+    resetForNextCompletion();
+    setVerseList((list) => list && { ...list, at });
+    setEditPresses((n) => n + 1);
+  };
+
+  const pickVerse = useCallback((verse: number) => {
+    if (!verseList) return;
+    pickVerseRef.current(verseToCut(verseList.surahId, verse));
+    setEditPresses((n) => n + 1);
+  }, [verseList]);
 
   const resetForNextCompletion = () => {
     setIsAdding(true);
@@ -2059,6 +2110,7 @@ export default function AdminDashboard({
     setSplitterAyahText('');
     setSplitterCutIndex(1);
     setSelectedAyahMeta(null);
+    setVerseList(null);
     setQuickSaveNotice(null);
     setOptionSources({});
     setLevel(c.level || '');
@@ -4261,11 +4313,11 @@ export default function AdminDashboard({
           )
         ) : activeTab === 'reports' ? (
           canSeeSystemSection ? (
-            <ReportsPanel canHandle={allows('reports', 'handle')} token={token} canManageUsers={canManageUsersTab} askConfirm={showConfirm} onNewCount={setReportsNewCount} />
+            <ReportsPanel isFounder={isCurrentUserFounder} canHandle={allows('reports', 'handle')} token={token} canManageUsers={canManageUsersTab} askConfirm={showConfirm} onNewCount={setReportsNewCount} />
           ) : null
         ) : activeTab === 'question_reports' ? (
           canSeeSystemSection ? (
-            <QuestionReportsPanel canHandle={allows('question_reports', 'handle')} token={token} onOpenQuestion={openReportedQuestion} onNewCount={setQuestionReportsNewCount} />
+            <QuestionReportsPanel isFounder={isCurrentUserFounder} canHandle={allows('question_reports', 'handle')} token={token} onOpenQuestion={openReportedQuestion} onNewCount={setQuestionReportsNewCount} />
           ) : null
         ) : activeTab === 'ratings' ? (
           canSeeSystemSection ? (
@@ -4829,6 +4881,30 @@ export default function AdminDashboard({
               <WhoAmIAdmin canAdd={allows('questions', 'add')} canEdit={allows('questions', 'edit')} canDelete={allows('questions', 'delete')} editQuestion={whoAmIEdit} onEditOpened={() => setWhoAmIEdit(null)} />
             ) : (
               <>
+            {activeTab === 'COMPLETION' && (
+              // Hidden, not removed, while the form is open: its tab and filter stay as they were
+              <div className={isAdding || importing ? 'hidden' : undefined}>
+                <CompletionStatsPanel
+                  challenges={challengesRead ? challenges : loading ? undefined : null}
+                  onAdd={allows('questions', 'add') ? addCompletionFrom : undefined}
+                />
+                {allows('questions', 'add') && challengesRead && (
+                  <button
+                    type="button"
+                    onClick={() => setImporting(true)}
+                    className="w-full sm:w-auto mb-3.5 inline-flex items-center justify-center gap-2 px-5 min-h-11 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-xs font-bold cursor-pointer"
+                  >
+                    <ClipboardPaste className="w-4 h-4" aria-hidden="true" />
+                    <span>استيراد أسئلة كثيرة دفعة واحدة</span>
+                  </button>
+                )}
+              </div>
+            )}
+            {activeTab === 'COMPLETION' && importing && (
+              <div className={isAdding ? 'hidden' : undefined}>
+                <CompletionImport challenges={challenges} token={token} onSaved={fetchChallenges} onClose={closeImport} />
+              </div>
+            )}
             <AnimatePresence>
               {isAdding && (
                 <motion.div
@@ -5024,10 +5100,62 @@ export default function AdminDashboard({
                           )}
                         </div>
 
+                        {!editingId && !(verseList && selectedAyahMeta) && (
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">
+                                اختر سورة لعرض آياتها
+                              </label>
+                              {verseList && (
+                                <button
+                                  type="button"
+                                  onClick={() => setVerseList(null)}
+                                  className="text-[11px] font-bold text-[#065f46] dark:text-holyEmerald-300 px-2.5 py-1.5 rounded-lg hover:bg-white dark:hover:bg-obsidian-900 cursor-pointer"
+                                >
+                                  البحث في كل القرآن
+                                </button>
+                              )}
+                            </div>
+                            <SurahPickerDropdown
+                              value={verseList ? ALL_QURAN_SURAHS[verseList.surahId - 1].name : ''}
+                              index={0}
+                              onChange={(surah) => { resetForNextCompletion(); openVersesOf(surah); }}
+                            />
+                          </div>
+                        )}
+
+                        {choosingVerse && verseList && (
+                          <CompletionVersePicker
+                            key={verseList.surahId}
+                            surahId={verseList.surahId}
+                            challenges={challenges}
+                            at={verseList.at}
+                            onPick={pickVerse}
+                          />
+                        )}
+
+                        {verseList && selectedAyahMeta && (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-[#1c1917] dark:text-regalGold-100">
+                              سورة {selectedAyahMeta.surah}، الآية {selectedAyahMeta.verseNumber}، الجزء {JUZ_NAMES_AR[selectedAyahMeta.juz]}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => backToVerses(selectedAyahMeta.verseNumber)}
+                              disabled={isSavingChallenge}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#065f46] dark:text-holyEmerald-300 text-[11px] font-bold disabled:opacity-50 cursor-pointer"
+                            >
+                              <ArrowRight className="w-3.5 h-3.5" />
+                              <span>آيات السورة</span>
+                            </button>
+                          </div>
+                        )}
+
+                        {!choosingVerse && <>
                         {/* Search Ayah Tool */}
                         <div className="bg-white dark:bg-obsidian-900 p-3.5 sm:p-4 rounded-[14px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 space-y-3">
                           <label className="block text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 mr-1">
-                            البحث السريع في القرآن (ابحث بأي كلمة أو جزء من الآية)
+                            {verseList ? 'البحث في هذه السورة (ابحث بأي كلمة أو جزء من الآية)' : 'البحث السريع في القرآن (ابحث بأي كلمة أو جزء من الآية)'}
                           </label>
                           <div className="flex gap-2">
                             <div className="relative flex-1">
@@ -5098,7 +5226,7 @@ export default function AdminDashboard({
 
                           {completionSearchAttempted && !isSearching && suggestions.length === 0 && searchQuery.trim() !== '' && type === 'COMPLETION' && (
                             <p className="text-[11px] font-bold text-[#78716c] dark:text-regalGold-200/70 pt-2 border-t border-[#efeae0] dark:border-regalGold-500/15">
-                              لا توجد آيات مطابقة لـ «{searchQuery.trim()}» في المصحف الشريف. جرّب كلمة أخرى أو بدون همزات/تشكيل.
+                              لا توجد آيات مطابقة لـ «{searchQuery.trim()}» في {verseList ? 'هذه السورة' : 'المصحف الشريف'}. جرّب كلمة أخرى أو بدون همزات/تشكيل.
                             </p>
                           )}
                         </div>
@@ -5276,7 +5404,7 @@ export default function AdminDashboard({
                         </div>
 
                         {/* Category / Juz + Surah Picker (Optional) */}
-                        <CompletionSurahJuzPicker
+                        {!(verseList && selectedAyahMeta) && <CompletionSurahJuzPicker
                           value={category}
                           onChange={(newCat) => {
                             setCategory(newCat);
@@ -5284,7 +5412,7 @@ export default function AdminDashboard({
                             setCompletionSurah(parsed.surah || '');
                             setCompletionJuz(parsed.juz);
                           }}
-                        />
+                        />}
 
                         <div className="space-y-2.5">
                           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -5384,6 +5512,7 @@ export default function AdminDashboard({
                             })}
                           </div>
                         </div>
+                        </>}
                       </div>
                     )}
 
@@ -5510,7 +5639,7 @@ export default function AdminDashboard({
                     >
                       إلغاء التعديلات
                     </button>
-                    {type === 'COMPLETION' && (
+                    {type === 'COMPLETION' && !verseList && (
                       <button
                         type="button"
                         onClick={() => handleSave(true)}
@@ -5521,15 +5650,15 @@ export default function AdminDashboard({
                         <span>حفظ وإضافة سؤال آخر</span>
                       </button>
                     )}
-                    <button
+                    {!choosingVerse && <button
                       type="button"
                       onClick={() => handleSave(false)}
                       disabled={isSavingChallenge}
                       className="flex items-center justify-center gap-2 px-6 py-2.5 bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white rounded-[12px] font-bold text-xs transition-all active:scale-95 disabled:opacity-50"
                     >
                       {isSavingChallenge ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                      <span>حفظ التحدي بالكامل</span>
-                    </button>
+                      <span>{verseList ? 'حفظ والعودة إلى الآيات' : 'حفظ التحدي بالكامل'}</span>
+                    </button>}
                   </div>
                 </motion.div>
               )}

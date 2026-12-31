@@ -5,6 +5,7 @@ import { chatStore, useChat } from '../../lib/chatStore';
 import { useGroups } from '../../lib/groupStore';
 import { withoutBlocked } from '../../lib/playerBlocks';
 import { normalizeArabic } from '../../utils/normalizeArabic';
+import { HiddenStateNote } from './ChatPrivacy';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { useFriends } from '../friends/useFriends';
 import { EmptyChat, RetryButton } from './ChatList';
@@ -180,6 +181,7 @@ export const NewChat: React.FC = () => {
       {all.length > 0 && <SearchField value={query} onChange={setQuery} label="ابحث في أصدقائك" />}
       <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto flex flex-col pb-[env(safe-area-inset-bottom,0px)]">
         {hasGroups && !wanted && <NewGroupRow />}
+        {!wanted && all.length > 0 && <HiddenStateNote />}
         {status === 'loading' || listStatus === 'loading' ? (
           <div className="flex-1 flex items-center justify-center" role="status" aria-label="جاري تحميل الأصدقاء"><Loader2 className="w-7 h-7 text-[#064e3b] dark:text-holyEmerald-400 animate-spin" /></div>
         ) : status === 'error' ? (

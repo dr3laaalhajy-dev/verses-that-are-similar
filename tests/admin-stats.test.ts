@@ -178,7 +178,7 @@ describe('no player data', () => {
       assert.deepEqual([r.columns, r.rows], ['bestStreak', 1]);
     }
     for (const r of ours.filter((x) => x.table === 'question_reports' && !x.head)) {
-      assert.ok(['question_source, question_id', 'question_text'].includes(r.columns), r.columns);
+      assert.ok(['id, question_source, question_id', 'question_text'].includes(r.columns), r.columns);
     }
   });
 });

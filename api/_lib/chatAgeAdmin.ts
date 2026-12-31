@@ -12,6 +12,7 @@ import type { CurrentAdmin } from './adminAuth.js';
 import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
 import { ageState, forgetAge, isClosed, type AgeState } from './chatAge.js';
 import { closing } from './chatAgeAnswer.js';
+import { forgetPresence } from './chatPrivacy.js';
 import { isNotThereYet } from './chatSwitches.js';
 import { escapeLikePattern } from './playerSecurity.js';
 import { must, positive } from './support.js';
@@ -56,6 +57,7 @@ export async function handleAgeWithdraw(req: VercelRequest, res: VercelResponse,
     if (done === 'not_found') return refuse(res, 404, AGE_ADMIN_MSG.noPlayer);
     if (done !== 'changed' && done !== 'same') throw new Error('chat_age_withdraw');
     forgetAge(id);
+    if (withdrawn) await forgetPresence(id);
     const name = player.name || player.username || `#${id}`;
     if (done === 'changed') {
       await logAdminActivity(supabaseAdmin, {

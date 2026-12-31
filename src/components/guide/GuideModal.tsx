@@ -17,10 +17,12 @@ import {
 import { StreakFlame } from '../StreakFlame';
 import {
   APP_GUIDE_SUBTITLE, APP_GUIDE_TITLE, GUIDE_TOPICS, findGuideTopic,
-  type GuideIcon, type GuideTopic,
+  type GuideIcon, type GuideNeed, type GuideTopic,
 } from '../../content/guide';
 import { useBackLayer } from '../../lib/backLayers';
-import { useChatImages } from '../../lib/chatStore';
+import { useChatImages, useChatOffered } from '../../lib/chatStore';
+import { useGroups } from '../../lib/groupStore';
+import { useChatPrivacyShown } from '../../lib/presenceStore';
 
 export const GUIDE_ICONS: Record<GuideIcon, LucideIcon> = {
   book: BookOpen,
@@ -95,13 +97,25 @@ interface GuideModalProps {
   topicIds?: readonly string[];
 }
 
+/** Is what a part of the guide is about shown to this player now? */
+function useShown(): (part: { needs?: GuideNeed }) => boolean {
+  const chat = useChatOffered();
+  const images = useChatImages();
+  const privacy = useChatPrivacyShown();
+  const { on: groups, links } = useGroups();
+  const shown: Record<GuideNeed, boolean> = {
+    chat, 'chat-images': images, 'chat-privacy': privacy, groups, 'group-links': groups && Boolean(links), 'group-images': groups && images,
+  };
+  return ({ needs }) => !needs || shown[needs];
+}
+
 /** The sections of one topic: plain numbered rows, all closed at first, one open at a time. */
 const TopicSections: React.FC<{ topic: GuideTopic }> = ({ topic }) => {
   const [openId, setOpenId] = useState<string | null>(null);
-  const images = useChatImages();
+  const shown = useShown();
   return (
     <div className="divide-y-[0.5px] divide-[#e7e5e4]">
-      {topic.sections.filter((s) => s.needs !== 'chat-images' || images).map((section, index) => {
+      {topic.sections.filter(shown).map((section, index) => {
         const isOpenSection = openId === section.id;
         const panelId = `guide-${topic.id}-${section.id}`;
         const Sign = isOpenSection ? Minus : Plus;
@@ -153,7 +167,8 @@ const TopicSections: React.FC<{ topic: GuideTopic }> = ({ topic }) => {
 export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, topicId, topic: ownTopic, topicIds }) => {
   useBackLayer(isOpen, onClose);
   const fixedTopic = ownTopic ?? findGuideTopic(topicId);
-  const listedTopics = topicIds ? GUIDE_TOPICS.filter((t) => topicIds.includes(t.id)) : GUIDE_TOPICS;
+  const shown = useShown();
+  const listedTopics = GUIDE_TOPICS.filter((t) => (!topicIds || topicIds.includes(t.id)) && shown(t));
   // Full guide: the topic chosen from the list (null = the list).
   const [pickedId, setPickedId] = useState<string | null>(null);
   const topic = fixedTopic ?? findGuideTopic(pickedId);

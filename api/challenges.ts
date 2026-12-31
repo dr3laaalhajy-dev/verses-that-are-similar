@@ -3,6 +3,8 @@ import { AUDIO_HIDDEN, isAudioType } from './_lib/audioChallengeVisibility.js'
 import { supabaseAdmin } from './_lib/supabaseAdmin.js'
 import { authenticateAdminRequest, type CurrentAdmin } from './_lib/adminAuth.js'
 import { NOT_ALLOWED, can, questionSection } from './_lib/adminPermissions.js'
+import { isTakenStart, readVersePlace, saveWithPlace, takenStart } from './_lib/versePlace.js'
+import { MAX_IMPORT, importCompletion, optionsProblem } from './_lib/completionImport.js'
 import { logAdminActivity, formatActorPhrase, challengeTypeArabic } from './_lib/adminActivity.js'
 
 const normalizeSurahField = (raw: unknown): string | null => {
@@ -100,14 +102,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           updateData.juz = normalizeJuzField(verses[0].juz);
         }
         updateData.updatedAt = new Date().toISOString();
+        const place = String(type ?? beforeRow?.type) === 'COMPLETION'
+          ? readVersePlace(req.body, updateData.surah !== undefined ? updateData.surah : beforeRow?.surah ?? null)
+          : { columns: {} };
+        if ('refused' in place) return res.status(400).json({ message: place.refused })
+        const problem = String(type ?? beforeRow?.type) === 'COMPLETION' && options !== undefined ? optionsProblem(options, correctText) : null;
+        if (problem) return res.status(400).json({ message: problem })
 
-        const { data: challenge, error } = await supabaseAdmin
+        const { data: challenge, error } = await saveWithPlace(updateData, place.columns, (row) => supabaseAdmin
           .from('challenges')
-          .update(updateData)
+          .update(row)
           .eq('id', Number(id))
           .select()
-          .single();
+          .single());
 
+        if (isTakenStart(error)) return res.status(409).json(await takenStart(supabaseAdmin, keyword))
         if (error) throw error;
         const typeLabel = challengeTypeArabic(challenge?.type || beforeRow?.type);
         const label = String(challenge?.keyword || beforeRow?.keyword || `#${id}`).slice(0, 60);
@@ -263,31 +272,61 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(401).json({ message: 'Unauthorized' })
     }
 
+    // Many "complete the verse" questions at once: the good ones are saved, the others come back with why
+    if (req.body?.import !== undefined) {
+      if (!mayChange(auth.admin, 'add', { type: 'COMPLETION' })) return res.status(403).json({ message: NOT_ALLOWED })
+      const questions = req.body.import;
+      if (!Array.isArray(questions) || !questions.length) return res.status(400).json({ message: 'لا توجد أسئلة للحفظ' })
+      if (questions.length > MAX_IMPORT) return res.status(400).json({ message: `الحد ${MAX_IMPORT} سؤالاً في المرة` })
+      try {
+        const results = await importCompletion(supabaseAdmin, questions);
+        const saved = results.filter((r) => r.saved);
+        if (saved.length) {
+          await logAdminActivity(supabaseAdmin, {
+            actor: auth.admin,
+            action: 'import_challenges',
+            summary: `قام ${formatActorPhrase(auth.admin)} باستيراد أسئلة في قسم ${challengeTypeArabic('COMPLETION')}، عددها ${saved.length}`,
+            targetType: 'challenge',
+            details: { ids: saved.map((r) => r.id) },
+          });
+        }
+        return res.status(200).json({ results })
+      } catch (error: any) {
+        console.error('Import Challenges API Crash:', { message: error.message, stack: error.stack })
+        return res.status(500).json({ message: 'تعذر حفظ الأسئلة الآن' })
+      }
+    }
+
     const { keyword, verses, category, level, type, audioUrl, options, correctText, surah: bodySurah, juz: bodyJuz } = req.body
 
     if (!mayChange(auth.admin, 'add', { type })) return res.status(403).json({ message: NOT_ALLOWED })
 
     // Use explicit surah and juz when supplied, falling back to verses[0]
     const { surah, juz } = resolveSurahAndJuz(bodySurah, bodyJuz, verses);
+    const place = type === 'COMPLETION' ? readVersePlace(req.body, surah) : { columns: {} };
+    if ('refused' in place) return res.status(400).json({ message: place.refused })
+    const problem = type === 'COMPLETION' ? optionsProblem(options, correctText) : null;
+    if (problem) return res.status(400).json({ message: problem })
 
     try {
-      const { data: challenge, error } = await supabaseAdmin
+      const { data: challenge, error } = await saveWithPlace({
+        keyword: keyword || '',
+        verses: verses || [],
+        category: category || '',
+        level: level || '',
+        type: type || 'STANDARD',
+        audioUrl: audioUrl || null,
+        options: options || null,
+        correctText: correctText || null,
+        juz,
+        surah
+      }, place.columns, (row) => supabaseAdmin
         .from('challenges')
-        .insert({
-          keyword: keyword || '',
-          verses: verses || [],
-          category: category || '',
-          level: level || '',
-          type: type || 'STANDARD',
-          audioUrl: audioUrl || null,
-          options: options || null,
-          correctText: correctText || null,
-          juz,
-          surah
-        })
+        .insert(row)
         .select()
-        .single();
+        .single());
 
+      if (isTakenStart(error)) return res.status(409).json(await takenStart(supabaseAdmin, keyword || ''))
       if (error) throw error;
       const typeLabel = challengeTypeArabic(challenge?.type || type);
       const label = String(challenge?.keyword || keyword || surah || `#${challenge?.id}`).slice(0, 60);

@@ -265,7 +265,7 @@ describe('the other sections', () => {
     assert.equal((await use(challenges, { method: 'PUT', query: { id: '2' }, body: { type: 'SURAH' } })).statusCode, 403);
     assert.equal((await use(challenges, { method: 'DELETE', query: { id: '2' } })).statusCode, 403);
     assert.equal((await use(challenges, { method: 'POST', body: { type: 'STANDARD', keyword: 'د' } })).statusCode, 403);
-    assert.equal((await use(challenges, { method: 'POST', body: { type: 'COMPLETION', keyword: 'د' } })).statusCode, 201);
+    assert.equal((await use(challenges, { method: 'POST', body: { type: 'COMPLETION', keyword: 'د', correctText: 'أ', options: ['أ', 'ب', 'ج', 'ه'] } })).statusCode, 201);
     assert.equal((await use(whoAmI, { method: 'POST', body: { action: 'delete-question', id: 'x' } })).statusCode, 403);
     assert.equal((await use(whoAmI, { method: 'POST', body: { action: 'add-category', name: 'x' } })).statusCode, 403);
     assert.deepEqual(db.rows('challenges').map((c) => c.type), ['SURAH', 'COMPLETION', 'COMPLETION']);

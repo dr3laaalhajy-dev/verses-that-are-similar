@@ -15,7 +15,9 @@ import { useSyncExternalStore } from 'react';
 import { IMAGE_TEXT, jpegUrl, type ImageSize, type ReadyImage } from './chatImage';
 import { IMAGE_TIMEOUT_MS, createImageShelf, type ImageAnswer } from './chatImageShelf';
 import { VOICE_TEXT, VOICE_TIMEOUT_MS, createVoiceShelf, toBase64, type ReadyVoice, type VoiceAnswer, type VoiceShape } from './chatVoice';
+import { backToRead, firstNew } from './chatUnread';
 import { hasPlayerToken } from './playerSession';
+import { presenceStore } from './presenceStore';
 import { CHAT_FORWARD_MAX, IMAGE_LABEL, VOICE_LABEL, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef } from '../../api/_lib/chatContent';
 
 export const THREAD_POLL_MS = 10_000;
@@ -125,12 +127,16 @@ export interface ChatThreadState {
   warned: boolean;
   /** The first message not read when it was opened, for the line above it. 0: none. null: not known yet. */
   newFrom: number | null;
+  /** What was read when it opened: older new messages move newFrom up as they load. */
+  readAtOpen?: number;
   /** The secret name of its Realtime channel. null: none with this friend now. */
   channel: string | null;
   /** The friend receives no images from this player. */
   imagesOff?: boolean;
   /** Nor voice messages. */
   voiceOff?: boolean;
+  /** The server's word on "typing", both ways. Not there: the app decides, as before SQL 60. */
+  typing?: boolean;
 }
 /** What is open over the conversation. */
 /** Over the open conversation, or in place of the list (`new`, `add`, `requests`). */
@@ -280,6 +286,8 @@ export interface ChatDeps {
   /** The app is in front of the player. */
   isActive: () => boolean;
   isOnline: () => boolean;
+  /** The states of the friends, that come with the list (presenceStore.ts). */
+  heardPresence?: (presence: unknown) => void;
 }
 
 /** What travels with the list of the chats (groupStore.ts): more to ask in the same request, and who hears the answer. */
@@ -292,6 +300,7 @@ export const browser: ChatDeps = {
   hasToken: () => hasPlayerToken(),
   isActive: () => document.visibilityState !== 'hidden',
   isOnline: () => navigator.onLine !== false,
+  heardPresence: (presence) => presenceStore.heard(presence),
 };
 
 export function createChatStore(deps: ChatDeps = browser) {
@@ -529,6 +538,7 @@ export function createChatStore(deps: ChatDeps = browser) {
         conversations: inOrder(conversations.map((c) => ((reported.get(c.conversationId) ?? 0) >= c.lastMessage.seq ? { ...c, unread: 0 } : c))),
       });
       rider?.heard(answer.body);
+      deps.heardPresence?.(answer.body.presence);
       const friend = wanted && conversations.find((c) => c.player.id === wanted);
       wanted = null;
       if (friend) openThread(friend.player);
@@ -573,7 +583,10 @@ export function createChatStore(deps: ChatDeps = browser) {
       const answer = await fresh(() => {
         const inFront = state.isOpen && state.openFriendId === friendId && deps.isActive();
         if (inFront && state.extras) shownOpen = conversationId;
-        return ask('chat-messages', { conversationId: String(conversationId), ...(inFront ? { open: '1' } : {}) }, 'GET');
+        const newest = ask('chat-messages', { conversationId: String(conversationId), ...(inFront ? { open: '1' } : {}) }, 'GET');
+        // Just opened: back to the first new message
+        return state.openFriendId !== friendId || state.threads[friendId]?.newFrom !== null ? newest : newest.then((page) => backToRead(page, state.threads[friendId]?.messages ?? [],
+          (before, until) => ask('chat-messages', { conversationId: String(conversationId), before: String(before), until: String(until) }, 'GET')));
       });
       const thread = state.threads[friendId];
       if (!answer || !thread) return;
@@ -588,12 +601,13 @@ export function createChatStore(deps: ChatDeps = browser) {
       const page = answer.body;
       const messages: ChatMessage[] = sending ? withoutOnTheWay(thread.messages, page.messages) : page.messages;
       if (sending && !messages.length) return;
+      const merged = mergeNewestPage(thread.messages, thread.hasMore, messages, page.hasMore);
       setThread(friendId, {
-        ...mergeNewestPage(thread.messages, thread.hasMore, messages, page.hasMore),
+        ...merged,
         status: 'ready', error: undefined, myReadSeq: page.myReadSeq,
         otherDeliveredSeq: page.otherDeliveredSeq, otherReadSeq: page.otherReadSeq, canSend: page.canSend !== false,
-        channel: page.channel || null, imagesOff: page.imagesOff === true, voiceOff: page.voiceOff === true,
-        newFrom: thread.newFrom ?? (page.messages.find((m: ChatMessage) => !m.mine && m.seq > page.myReadSeq)?.seq ?? 0),
+        channel: page.channel || null, imagesOff: page.imagesOff === true, voiceOff: page.voiceOff === true, typing: page.typing,
+        ...(thread.newFrom === null ? { newFrom: firstNew(merged.messages, page.myReadSeq), readAtOpen: page.myReadSeq } : {}),
       });
       if (page.extras && !state.extras) set({ extras: true });
       putInList(friendId);
@@ -801,7 +815,8 @@ export function createChatStore(deps: ChatDeps = browser) {
     if (!now) return;
     // Only if it still joins what is loaded
     if (!answer.ok || now.messages[0]?.seq !== before) return setThread(friendId, { loadingOlder: false });
-    setThread(friendId, { loadingOlder: false, messages: [...answer.body.messages, ...now.messages], hasMore: answer.body.hasMore });
+    const messages = [...answer.body.messages, ...now.messages];
+    setThread(friendId, { loadingOlder: false, messages, hasMore: answer.body.hasMore, ...(now.newFrom ? { newFrom: firstNew(messages, now.readAtOpen ?? 0) } : {}) });
   }
 
   /** The player sees the end of the conversation. */
@@ -1027,7 +1042,7 @@ export function createChatStore(deps: ChatDeps = browser) {
   const openPanel = (panel: ChatPanel) => set({ panel });
   const openList = () => { if (heldForAge(openList)) return; set({ isOpen: true, openFriendId: null, panel: null }); void refreshList().then(schedule); };
   /** The chat, on one of the screens that take the place of the list. */
-  const openScreen = (panel: 'new' | 'requests') => { if (heldForAge(() => openScreen(panel))) return; openList(); set({ panel }); };
+  const openScreen = (panel: 'new' | 'requests' | 'settings') => { if (heldForAge(() => openScreen(panel))) return; openList(); set({ panel }); };
   const closeThread = () => { set({ openFriendId: null, panel: null, target: null }); schedule(); };
   const close = () => { set({ isOpen: false, openFriendId: null, panel: null, target: null }); schedule(); };
 

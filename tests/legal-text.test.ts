@@ -55,7 +55,7 @@ describe('legal-text: privacy corrections', () => {
 
 describe('legal-text: privacy additions', () => {
   const items = [
-    'معرّف الجهاز:</strong> لمنع تعدد الحسابات وحماية الحساب.',
+    'معرّف الجهاز وعنوان الإنترنت:</strong> لحماية الحسابات من محاولات الدخول المتكررة',
     'الأصدقاء والإشعارات:</strong> طلبات الصداقة وحالتها، والإشعارات الموجّهة إليك.',
     'رمز الإشعارات:</strong> لتحديد جهازك وإرسال التنبيهات إليه.',
     'إجابات وتفاعلات الغرف:</strong> ما تجيب به وتتفاعل داخل الغرف الجماعية.',
@@ -65,7 +65,7 @@ describe('legal-text: privacy additions', () => {
     '/delete-account</a>). نحتفظ ببياناتك ما دام حسابك قائماً.',
     'يحق لك طلب الاطلاع على بياناتك أو تصحيحها أو حذفها، عبر الإعدادات أو بالتواصل معنا.',
     'قد نحدّث هذه السياسة، وسنبلغك بأي تغيير جوهري داخل التطبيق.',
-    'آخر تحديث: 27 ديسمبر 2026',
+    'آخر تحديث: 28 ديسمبر 2026',
   ];
   for (const [where, src] of both('privacy')) {
     test(`${where}: new items, rights, changes, last update`, () => {
@@ -127,6 +127,125 @@ describe('legal-text: friend chats and support', () => {
   });
 });
 
+describe('legal-text: what the app does beside the chat, and who is online', () => {
+  const NEW = ['معرّف الجهاز وعنوان الإنترنت', 'ملفك الشخصي', 'الورد والختمة', 'تقييم التطبيق وبلاغات الأسئلة', 'طلب تجربة التطبيق من Google Play', 'متصل الآن', 'آخر ظهور', 'يكتب الآن وإشعار القراءة', 'خصوصية الشات'];
+  /** Row 18: only while it is on. */
+  const SWITCHED = ['آخر ظهور', 'خصوصية الشات', 'لأنه متصل', 'لاعب أن يخفي حالته'];
+  const SWITCHED_EN = ['Last Seen', 'last seen', 'Chat Privacy'];
+  /** It works for the players whether row 18 is on or off. */
+  const ALWAYS = ['يعرض التطبيق لأصدقائك أنك متصل الآن', 'يكتب الآن وإشعار القراءة', 'قد يرى صديقك أنك تكتب الآن', 'لا تضايق لاعباً لأنه قرأ رسالتك ولم يرد', 'الوضع البطيء', 'وتُحذف كذلك ختمتك', 'فمحفوظة مع اسمك المعروض', 'من وقت إلى آخر، لا في موعد ثابت'];
+  const of = (src: string, title: string) => new RegExp(`<strong(?: className=\\{S\\})?>${title}:</strong> ([^<]+?)\\s*</(?:p|li)>`).exec(src)?.[1];
+  test('the same in the window and the page, and in English', () => {
+    for (const title of NEW) { assert.ok(of(SOURCES.privacy.window, title), title); assert.equal(of(SOURCES.privacy.page, title), of(SOURCES.privacy.window, title), title); }
+    const en = page.slice(page.indexOf('<div id="tab-en-policy"'));
+    for (const title of ['Device ID and IP Address', 'Your Profile', 'Daily Reading and Khatma', 'App Rating and Question Reports', 'Asking to Test the App on Google Play', 'Online', 'Last Seen', 'Typing and Read Receipts', 'Chat Privacy']) assert.equal(en.split(`<strong>${title}:</strong>`).length, 2, title);
+  });
+  test('the times are those of the code', () => {
+    const days = Number(/PRESENCE_KEEP_DAYS = (\d+)/.exec(read('api/_lib/chatPrivacy.ts'))![1]); const known = Number(/KNOWN_DEVICE_MS = (\d+) \* 24 \* 60/.exec(read('api/_lib/loginThrottle.ts'))![1]);
+    for (const [, src] of both('privacy')) assert.ok(src.includes(`بعد ${days} أيام من عدم الاستعمال`) && src.includes(`بعد ${known} يوماً من آخر دخول`));
+    assert.ok(page.includes(`after ${days} days without use`) && page.includes(`expires ${known} days after the last sign-in`));
+  });
+  test('every other site the app opens content from is named', () => {
+    const app = ['src/services/AyahSelectionService.ts', 'src/services/IslamicOccasionsService.ts', 'src/components/DailyAyah.tsx', 'src/components/Encyclopedia.tsx', 'src/index.css'].map(read).join('');
+    for (const [host, name] of [['everyayah.com', 'everyayah.com'], ['api.alquran.cloud', 'alquran.cloud'], ['quranpedia.net', 'quranpedia.net'], ['api.aladhan.com', 'aladhan.com'], ['fonts.googleapis.com', 'Google Fonts'], ['transparenttextures.com', 'transparenttextures.com']]) {
+      assert.ok(app.includes(host), host); for (const src of [SOURCES.privacy.window, SOURCES.privacy.page, page.slice(page.indexOf('<div id="tab-en-policy"'))]) assert.ok(src.includes(name), name);
+    }
+  });
+  test('YouTube is named only while the founder shows the Islamic videos', async () => {
+    const { PrivacyPolicy } = await import('../src/components/PrivacyPolicy');
+    // The sections are closed at first and draw nothing, so the elements are read before they are drawn
+    const render = (videosShown?: boolean) => JSON.stringify(PrivacyPolicy({ videosShown }), (key, value) => (key.startsWith('_') ? undefined : value));
+    assert.ok(render(true).includes('YouTube') && render().includes('YouTube'));
+    assert.ok(!render(false).includes('YouTube'));
+    assert.ok(read('src/components/common/GlobalOverlays.tsx').includes('videosShown={!app.systemSettings.hideIslamicVideos}'));
+
+    // The page: every line that names it is marked, and its own script hides the marked lines
+    const named = page.split('\n').filter((line) => line.includes('YouTube') && !line.trim().startsWith('//'));
+    assert.equal(named.length, 2);
+    for (const line of named) assert.ok(line.includes('<p data-videos>'), line);
+    const script = page.slice(page.indexOf("if (window.fetch) fetch('/api/settings')"), page.lastIndexOf('</script>'));
+    const run = async (answer: () => Promise<unknown>) => {
+      const lines = [{ hidden: false }, { hidden: false }];
+      const fetch = () => answer();
+      new Function('window', 'fetch', 'document', script)({ fetch }, fetch, { querySelectorAll: (of: string) => (of === '[data-videos]' ? lines : []) });
+      await new Promise((done) => setTimeout(done, 5));
+      return lines.map((line) => line.hidden);
+    };
+    const says = (body: unknown, ok = true) => async () => ({ ok, json: async () => body });
+    assert.deepEqual(await run(says({ hideIslamicVideos: true })), [true, true]);
+    assert.deepEqual(await run(says({ hideIslamicVideos: false })), [false, false]);
+    assert.deepEqual(await run(says({}, false)), [false, false]);
+    assert.deepEqual(await run(async () => { throw new Error('offline'); }), [false, false]);
+  });
+  test('the last seen and the privacy of the chat are named only while row 18 is on: the window', async () => {
+    const { PrivacyPolicy } = await import('../src/components/PrivacyPolicy');
+    const { TermsOfUse } = await import('../src/components/TermsOfUse');
+    const text = (element: unknown) => JSON.stringify(element, (key, value) => (key.startsWith('_') ? undefined : value));
+    const [on, off, unread] = [true, false, undefined].map((chatPrivacyShown) => text(PrivacyPolicy({ chatPrivacyShown })) + text(TermsOfUse({ chatPrivacyShown })));
+    assert.equal(unread, off, 'not read: hidden');
+    for (const t of SWITCHED) { assert.ok(on.includes(t), t); assert.ok(!off.includes(t), t); }
+    // What players have today stays in both
+    for (const t of ALWAYS) for (const s of [on, off]) assert.ok(s.includes(t), t);
+    const overlays = read('src/components/common/GlobalOverlays.tsx'); const modal = read('src/components/PrivacyModal.tsx');
+    assert.ok(overlays.includes('const chatPrivacyShown = useChatPrivacyShown();') && overlays.includes('chatPrivacyShown={chatPrivacyShown}'));
+    assert.equal(modal.split('chatPrivacyShown={chatPrivacyShown}').length, 3);
+  });
+  test('the same on the pages: hidden in the file, and shown by their script only when the settings say on', async () => {
+    for (const [name, marks] of [['public/privacy.html', 7], ['public/delete-account.html', 2]] as const) {
+      const src = read(name);
+      const body = src.slice(0, src.indexOf('<script>', src.indexOf('<body')));
+      assert.equal(body.split('data-chat-privacy hidden>').length - 1, marks, name);
+      assert.equal(body.split('data-chat-privacy').length - 1, marks, 'each marked one starts hidden');
+      const off = body.replace(/<(li|p|span) data-chat-privacy hidden>.*?<\/\1>/g, '');
+      for (const t of [...SWITCHED, ...SWITCHED_EN]) assert.ok(!off.includes(t), `${name}: ${t}`);
+      if (marks === 7) {
+        for (const t of [...SWITCHED, ...SWITCHED_EN]) assert.ok(body.includes(t), t);
+        for (const t of [...ALWAYS, 'Typing and Read Receipts', 'your friend may see that you are typing']) assert.ok(off.includes(t), t);
+        assert.ok(off.includes('<p>لا تضايق لاعباً لأنه قرأ رسالتك ولم يرد.</p>'));
+      }
+      const script = src.slice(src.indexOf("if (window.fetch) fetch('/api/settings')"), src.lastIndexOf('</script>'));
+      const run = async (answer: () => Promise<unknown>) => {
+        const line = { hidden: true };
+        new Function('window', 'fetch', 'document', script)({ fetch: answer }, answer, { querySelectorAll: (of: string) => (of === '[data-chat-privacy]' ? [line] : []) });
+        await new Promise((done) => setTimeout(done, 5));
+        return line.hidden;
+      };
+      const says = (settings: unknown, ok = true) => async () => ({ ok, json: async () => settings });
+      assert.equal(await run(says({ chatPrivacy: true })), false);
+      for (const settings of [{ chatPrivacy: false }, { chatPrivacy: null }, {}]) assert.equal(await run(says(settings)), true);
+      assert.equal(await run(says({ chatPrivacy: true }, false)), true);
+      assert.equal(await run(async () => { throw new Error('offline'); }), true);
+    }
+  });
+  test('the guide: what is about it is in sections that need the switch, and they ask what the server said', async () => {
+    const { GUIDE_TOPICS } = await import('../src/content/guide');
+    const sections = GUIDE_TOPICS.flatMap((t) => t.sections.map((s) => ({ at: `${t.id}/${s.id}`, needs: s.needs, text: [s.title, ...s.items].join(' ') })));
+    const about = sections.filter((s) => /آخر ظهور|خصوصية الشات|قسم «الخصوصية»/.test(s.text));
+    assert.deepEqual(about.map((s) => [s.at, s.needs]), [['matin-chat/privacy', 'chat-privacy'], ['account/chat-privacy', 'chat-privacy']]);
+    assert.ok(read('src/components/guide/GuideModal.tsx').includes('const privacy = useChatPrivacyShown();'));
+    // Shown to every player today
+    assert.ok(sections.some((s) => s.at === 'matin-chat/typing' && !s.needs && s.text.includes('يكتب الآن وإشعار القراءة')));
+    assert.ok(sections.some((s) => s.at === 'matin-chat/group-settings' && s.needs === 'groups' && s.text.includes('الوضع البطيء')));
+  });
+  test('the deletion page says the same about what goes and what stays', () => {
+    const del = read('public/delete-account.html');
+    for (const text of ['ختمتك، ومحادثاتك مع أصدقائك<span data-chat-privacy hidden>، ووقت آخر ظهورك</span>', 'وإعدادات الورد اليومي محفوظة مع اسمك المعروض', 'وبلاغاتك عن الأسئلة دون معرّفك', 'its reports about questions stay without its ID']) assert.ok(del.includes(text), text);
+  });
+  test('each promise about deleting is what the code does', () => {
+    // The times of last seen: a daily job. The attempts to sign in: after some wrong ones only, so no hour is promised
+    assert.ok((JSON.parse(read('vercel.json')).crons as { path: string; schedule: string }[]).some((c) => c.path.endsWith('job=cleanup-deleted') && c.schedule === '0 2 * * *'));
+    assert.match(read('api/notifications.ts'), /purgeOldPresence\(supabaseAdmin\)/);
+    assert.match(read('api/_lib/loginThrottle.ts'), /cleanupChance \?\? 0\.05/);
+    // The daily reading is saved under the display name, and the deletion never goes by a name. If this changes, so do the texts
+    assert.match(read('src/components/UserWirdModal.tsx'), /userId \|\| localStorage\.getItem\('player_name'\) \|\| localStorage\.getItem\('quran_player_name'\)/);
+    assert.doesNotMatch(read('src/pages/MushafPage.tsx').split('<UserWirdModal')[1].split('/>')[0], /userId=/);
+    for (const [, src] of both('privacy')) assert.ok(src.includes('إعدادات الورد اليومي فمحفوظة مع اسمك المعروض، فقد تبقى') && src.includes('من وقت إلى آخر، لا في موعد ثابت'));
+  });
+  test('the terms: the slow mode, and nobody is bothered for being online', () => {
+    for (const [, src] of both('terms')) assert.ok(src.includes('"الوضع البطيء" فينتظر العضو مدة بين رسالة وأخرى') && src.includes('لا تضايق لاعباً لأنه قرأ رسالتك ولم يرد'));
+  });
+});
+
 describe('legal-text: deletion page', () => {
   const del = read('public/delete-account.html');
   test('nothing says the deletion is immediate', () => {
@@ -183,7 +302,7 @@ describe('legal-text: terms', () => {
       assert.ok(src.includes('عن أي فقدان مؤقت أو دائم للبيانات في الحدود التي يسمح بها القانون.'));
       assert.ok(src.includes(IP));
       assert.ok(src.includes('تُتاح هذه المحتويات مجاناً كوقف رقمي لنفع أمة الإسلام، ويُمنع نسخها أو إعادة استخدامها لأغراض تجارية.'));
-      assert.ok(src.includes('آخر تحديث: 27 ديسمبر 2026'));
+      assert.ok(src.includes('آخر تحديث: 28 ديسمبر 2026'));
       assert.ok(src.includes('يمكنك الإبلاغ عن أي لاعب أو حظره من ملفه الشخصي. تراجع الإدارة البلاغات، ويحق لها اتخاذ الإجراء المناسب على الحسابات المخالفة، من تعديل الاسم إلى حظر الحساب.'));
     });
   }
@@ -281,13 +400,13 @@ describe('legal-text: English tab', () => {
 
   test('same corrections and additions as the Arabic text', () => {
     for (const t of [
-      '<strong>Last Updated:</strong> December 27, 2026',
+      '<strong>Last Updated:</strong> December 28, 2026',
       'Stored in encrypted form to protect your account',
       'may process the audio through Google servers depending on your device. We do not record or store your voice, and it does not reach our servers.',
       'We do not sell or rent user data, and we do not share it with marketing parties.',
       '<strong>Google Firebase:</strong> Sending notifications (FCM) and aggregated usage statistics to improve the app (Analytics).',
       'Your name, points, and cups are visible to other players on the leaderboard and in rooms.',
-      '<strong>Device ID:</strong>', '<strong>Friends & Notifications:</strong>', '<strong>Notification Token:</strong>',
+      '<strong>Device ID and IP Address:</strong>', '<strong>Friends & Notifications:</strong>', '<strong>Notification Token:</strong>',
       '<strong>Room Answers & Interactions:</strong>', '<strong>Usage Statistics:</strong>',
       'You choose the city for prayer times yourself from a list; we do not use GPS.',
       '<li>Send the notifications you asked for.</li>',

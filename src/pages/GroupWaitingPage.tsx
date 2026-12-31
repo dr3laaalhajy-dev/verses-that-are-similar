@@ -10,6 +10,7 @@ import { HubHeader, HubBadge } from '../components/hub/HubList';
 import { View } from '../types/challenges';
 import { LiveReactionsOverlay } from '../components/LiveReactionsOverlay';
 import { GroupCreatePage } from './GroupCreatePage';
+import { roomInvitePayload } from '../lib/roomInvite';
 import { friendsRealtimeService } from '../services/friendsRealtimeService';
 import { supabase } from '../services/supabase';
 import { joinRoomChannel } from '../lib/roomChannel';
@@ -18,6 +19,7 @@ import { useApp, toast } from '../contexts/AppContext';
 import { withoutBlocked } from '../lib/playerBlocks';
 import { INVITE_DND_SECONDS, dndRemaining, rememberDnd } from '../lib/inviteDnd';
 import { shouldBroadcastPresence } from '../lib/userPreferences';
+import { presenceStore, useFriendsPresence } from '../lib/presenceStore';
 import { RoomPasswordChip } from '../components/room/RoomPassword';
 import { PlayerAvatar } from '../components/common/PlayerAvatar';
 import { appConfirm } from '../lib/appDialog';
@@ -207,9 +209,11 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
   // Requirement 4: Sender State per friend ID (inviteStatuses[friendId]) tracking idle, sent (10s), declined (30s), accepted
   const [inviteStatuses, setInviteStatuses] = useState<Record<string | number, FriendInviteStateItem>>({});
 
+  const [, setPresenceTurn] = useState(0);
   useEffect(() => {
     const unsub = friendsRealtimeService.onPresenceChange(() => {
-      // triggers re-render when presence changes
+      // From the server: drawn again when the states change
+      if (presenceStore.getMode() === 'server') setPresenceTurn((n) => n + 1);
     });
     return () => unsub();
   }, []);
@@ -636,15 +640,18 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
 
   // Blocked players are never offered (the server refuses the invite too).
   const canSeePresence = shouldBroadcastPresence(app?.librarySettings);
+  // From the server: every friend can be invited, the online ones first. A friend without a state is shown by name alone
+  const byServer = useFriendsPresence(Boolean(isCreator)) === 'server';
+  const showsOnline = (f: any) => canSeePresence && !f?.hideOnlineStatus && friendsRealtimeService.isPlayerOnline(f);
   const onlineFriends = withoutBlocked(friendsList, app?.blockedPlayers || []).filter(f => {
-    if (!canSeePresence || f?.hideOnlineStatus) return false;
-    const isOnline = friendsRealtimeService.isPlayerOnline(f);
+    if (!byServer) if (!canSeePresence || f?.hideOnlineStatus) return false;
+    const isOnline = byServer || friendsRealtimeService.isPlayerOnline(f);
     const fName = (f.name || '').trim().toLowerCase();
     const fUser = (f.username || '').trim().toLowerCase().replace(/^@+/, '');
     const fId = String(f.id || '');
     const alreadyInRoom = participantsNames.includes(fName) || participantsUsernames.includes(fUser) || participantsIds.includes(fId);
     return isOnline && !alreadyInRoom;
-  });
+  }).sort((a, b) => (byServer ? Number(showsOnline(b)) - Number(showsOnline(a)) : 0));
 
   const handleSendInvite = async (friend: any) => {
     if (!isCreator) return;
@@ -697,21 +704,11 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
         console.warn('Could not verify DND status with backend:', checkErr);
       }
 
-      await friendsRealtimeService.sendRoomInvite(friendTarget, {
-        roomId: room.id,
-        roomCode: room.code,
-        roomName: room.name || 'غرفة التحدي',
-        hostName: playerName || 'صديقك',
-        hostUsername: playerUsername || undefined,
-        senderTarget: senderTarget,
-        senderId: app?.playerId,
-        isPrivate: room.isPrivate,
-        password: room.password,
-        isInvite: true,
-        invitedUserId: friend.id,
-        gameMode: room.gameMode,
-        timestamp: Date.now()
-      });
+      await friendsRealtimeService.sendRoomInvite(friendTarget, roomInvitePayload(
+        room,
+        { id: app?.playerId, name: playerName, username: playerUsername, target: senderTarget },
+        friend,
+      ));
 
       // Requirement 1 & 2: Set sent status with 10-second initial timeout timer
       // unless the friend's answer is already here.
@@ -848,11 +845,13 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
               {isLoadingFriends ? (
                 <div className="py-4 text-center">
                   <Loader2 className="w-4 h-4 animate-spin text-[#065f46] mx-auto mb-1" />
-                  <p className="text-xs text-[#78716c]">جاري البحث عن الأصدقاء المتصلين...</p>
+                  <p className="text-xs text-[#78716c]">{byServer ? 'جاري تحميل الأصدقاء...' : 'جاري البحث عن الأصدقاء المتصلين...'}</p>
                 </div>
               ) : onlineFriends.length === 0 ? (
                 <div className="py-3 px-3 text-center text-xs text-[#78716c] dark:text-regalGold-300/75">
-                  {canSeePresence
+                  {byServer
+                    ? 'لا يوجد أصدقاء لدعوتهم الآن'
+                    : canSeePresence
                     ? 'لا يوجد أصدقاء متصلون حالياً'
                     : 'حالة الاتصال مخفية من الإعدادات — فعّل «إظهار حالة متصل الآن» لرؤية أصدقائك ودعوتهم'}
                 </div>
@@ -875,7 +874,7 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
                           <div className="w-8 h-8 rounded-full overflow-hidden bg-[#d1fae5] text-[#064e3b] font-bold text-xs flex items-center justify-center">
                             <PlayerAvatar avatarId={friend.avatarId} name={friend.name} />
                           </div>
-                          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-obsidian-900" />
+                          {(!byServer || showsOnline(friend)) && <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-obsidian-900" />}
                         </div>
                         <span className="flex-1 min-w-0 text-sm text-[#1c1917] dark:text-regalGold-100 truncate">{friend.name}</span>
 

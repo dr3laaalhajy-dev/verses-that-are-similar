@@ -16,6 +16,9 @@ export const IMAGES_SETTINGS_ROW_ID = 16;
 /** SQL 57: its voice messages. */
 export const VOICE_SETTINGS_ROW_ID = 17;
 
+/** SQL 60: online and last seen, "typing" and "read" from the server (chatPrivacy.ts). Row 17 is left for the voice messages. */
+export const PRIVACY_SETTINGS_ROW_ID = 18;
+
 const HIDDEN = { chatVisible: false, supportVisible: false };
 
 /** Hidden unless the switch says otherwise: a missing row or a failed read hides the feature too. */
@@ -63,6 +66,21 @@ async function shownInChat(db: any, row: number, name: string): Promise<boolean>
 export const readImagesVisible = (db: any = supabaseAdmin): Promise<boolean> => shownInChat(db, IMAGES_SETTINGS_ROW_ID, 'chatImagesVisible');
 /** The voice messages: not with the images, each alone. */
 export const readVoiceVisible = (db: any = supabaseAdmin): Promise<boolean> => shownInChat(db, VOICE_SETTINGS_ROW_ID, 'chatVoiceVisible');
+
+/** The chat, and its privacy (SQL 60), in one read. The privacy is on only while the chat is shown. null: not read. */
+export async function readChatAndPrivacy(db: any = supabaseAdmin): Promise<{ chat: boolean; privacy: boolean } | null> {
+  try {
+    const { data, error } = await db.from('system_settings').select('*').in('id', [CHAT_SETTINGS_ROW_ID, PRIVACY_SETTINGS_ROW_ID]);
+    if (error || !Array.isArray(data)) return null;
+    const settings = (id: number) => { const row = data.find((r: any) => Number(r.id) === id); return row?.version_control ?? row?.versionControl; };
+    const chat = settings(CHAT_SETTINGS_ROW_ID)?.chatVisible === true;
+    return { chat, privacy: chat && settings(PRIVACY_SETTINGS_ROW_ID)?.chatPrivacy === true };
+  } catch {
+    return null;
+  }
+}
+/** null: not read. Then nobody is shown, and nobody's setting changes to "shown". */
+export const readPrivacyOn = async (db: any = supabaseAdmin): Promise<boolean | null> => (await readChatAndPrivacy(db))?.privacy ?? null;
 
 /** The table, column or function is not in the database: its SQL file has not run yet. */
 export const isNotThereYet = (code: unknown): boolean =>

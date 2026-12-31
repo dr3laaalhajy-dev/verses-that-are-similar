@@ -26,10 +26,11 @@ export const Quick: React.FC<{ icon: React.ReactNode; label: string; on?: boolea
   </button>
 );
 
-export const Line: React.FC<{ icon: React.ReactNode; title: string; hint?: string; danger?: boolean; onClick?: () => void }> = ({ icon, title, hint, danger, onClick }) => {
+/** `tone`: the colours of the box of the icon, in place of the green. */
+export const Line: React.FC<{ icon: React.ReactNode; title: string; hint?: string; danger?: boolean; tone?: string; onClick?: () => void }> = ({ icon, title, hint, danger, tone, onClick }) => {
   const inside = (
     <>
-      <span className={`w-9 h-9 shrink-0 rounded-[12px] flex items-center justify-center ${danger ? 'bg-[#fee2e2] dark:bg-rose-500/15' : 'bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300'}`}>{icon}</span>
+      <span className={`w-9 h-9 shrink-0 rounded-[12px] flex items-center justify-center ${danger ? 'bg-[#fee2e2] dark:bg-rose-500/15' : tone ?? 'bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300'}`}>{icon}</span>
       <span className="flex-1 min-w-0">
         <span className="block text-sm font-bold">{title}</span>
         {hint && <span className="mt-0.5 block text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75">{hint}</span>}

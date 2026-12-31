@@ -17,6 +17,7 @@ import { ChatSettings } from './ChatSettings';
 import { BlockedInChat, PastGroups } from './GroupReports';
 import { sendWaitingInvite } from '../../lib/chatChallenge';
 import { useChatChannels } from './useChatLive';
+import { usePresenceMode } from '../../lib/presenceStore';
 import { useBackLayer } from '../../lib/backLayers';
 
 /** The part of the screen above the keyboard: on iPhone the keyboard covers a fixed window. */
@@ -61,6 +62,8 @@ export const ChatWindow: React.FC = () => {
   const groups = useGroups();
   const groupThread = !thread && groups.openId ? groups.threads[groups.openId] : undefined;
   const hasThread = Boolean(thread || groupThread);
+  // The groups have settings there, and the privacy of the chat once its switch is on
+  const hasSettings = usePresenceMode() === 'server' || groups.on;
 
   // Before the first paint: the top bar never shows the friends button first
   useLayoutEffect(() => { groupStore.start(app.playerId); chatStore.start(app.playerId); }, [app.playerId]);
@@ -100,7 +103,7 @@ export const ChatWindow: React.FC = () => {
         <div className="relative flex flex-1 min-h-0">
           <div className={`${hasThread ? 'hidden md:flex' : 'flex'} relative w-full md:w-[320px] shrink-0 flex-col min-h-0 bg-white dark:bg-obsidian-900 md:border-l-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20`}>
             {state.panel === 'new' ? <NewChat /> : state.panel === 'add' ? <AddFriend /> : state.panel === 'requests' ? <FriendRequests />
-              : groups.on && state.panel === 'new-group' ? <NewGroup /> : groups.on && state.panel === 'settings' ? <ChatSettings />
+              : groups.on && state.panel === 'new-group' ? <NewGroup /> : hasSettings && state.panel === 'settings' ? <ChatSettings />
               : groups.on && state.panel === 'blocked' ? <BlockedInChat /> : groups.on && state.panel === 'group-past' ? <PastGroups />
               : groups.links && state.panel === 'group-join' ? <JoinByLink /> : (
               <>
@@ -108,7 +111,7 @@ export const ChatWindow: React.FC = () => {
                   <MatinChatLogo />
                   <h2 className="text-lg font-bold whitespace-nowrap text-[#0a4a5e] dark:text-[#7fc4d6]">متين <span className="text-[#118a67] dark:text-[#dcbc68]">شات</span></h2>
                   <RequestsButton count={(app.pendingFriendRequestsCount || 0) + (groups.on ? groups.inviteCount : 0)} label={groups.on ? 'الطلبات' : undefined} onClick={() => chatStore.openPanel('requests')} />
-                  {groups.on && (
+                  {hasSettings && (
                     <button type="button" onClick={() => chatStore.openPanel('settings')} aria-label="إعدادات الشات" title="إعدادات الشات" className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-[#57534e] dark:text-regalGold-200 hover:bg-[#faf8f2] dark:hover:bg-obsidian-850 cursor-pointer">
                       <Settings className="w-5 h-5" aria-hidden="true" />
                     </button>

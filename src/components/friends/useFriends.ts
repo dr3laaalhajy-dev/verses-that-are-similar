@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../../contexts/AppContext';
 import { friendsRealtimeService } from '../../services/friendsRealtimeService';
 import { shouldBroadcastPresence } from '../../lib/userPreferences';
+import { useFriendsPresence } from '../../lib/presenceStore';
 import { viewerKey, type SearchingPlayer } from './usePlayerSearch';
 
 /** Accepts or declines a friend request. Returns null, or the words to show when it could not. */
@@ -65,9 +66,13 @@ export function useFriends() {
   }, [profileOpen]);
 
   useEffect(() => friendsRealtimeService.onPresenceChange(() => setPresence((n) => n + 1)), []);
-  /** undefined: not to be shown, because the player hides their own. */
-  const isOnline = (player: any): boolean | undefined =>
-    shouldBroadcastPresence(app.librarySettings) ? !player.hideOnlineStatus && friendsRealtimeService.isPlayerOnline(player) : undefined;
+  const byServer = useFriendsPresence(true) === 'server';
+  /** undefined: not to be shown, because the player hides their own. From the server: also of a friend who is not online now. */
+  const isOnline = (player: any): boolean | undefined => {
+    if (!shouldBroadcastPresence(app.librarySettings)) return undefined;
+    const online = !player.hideOnlineStatus && friendsRealtimeService.isPlayerOnline(player);
+    return online || !byServer ? online : undefined;
+  };
 
   return { viewer, friends, incoming, status, reload, retry, isOnline };
 }

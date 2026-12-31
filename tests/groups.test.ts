@@ -846,6 +846,22 @@ describe('looking after a group (phase 3, SQL 44)', () => {
     assert.deepEqual([await raw({ other: 1 }), await raw({ write: 'x' }), await raw({ slow: 7 }), await raw({})], ['invalid', 'invalid', 'invalid', 'invalid']);
   });
 
+  test('the slow mode is told with what is left of it: to a member only, from their own last message here, and beside the refusal', async () => {
+    const groupId = await create(); await join(groupId, 2, 3); await admin(groupId, 2);
+    const slow = async (id: number, more: Row = {}) => (await ok(id, 'group-messages', { groupId: String(groupId), ...more })).slow;
+    assert.equal(await slow(3), undefined);
+    await ok(1, 'group-settings', { groupId, slow: 30 });
+    assert.deepEqual([await slow(3), await slow(1), await slow(2)], [{ seconds: 30, leftMs: 0 }, undefined, undefined]);
+    assert.equal((await say(2, groupId, 'من المشرف')).status, 200); assert.deepEqual(await slow(3), { seconds: 30, leftMs: 0 }, 'not for what others write');
+    const first = await say(3, groupId, 'أولى'); assert.equal(first.status, 200);
+    const near = (ms: number, want: number) => assert.ok(ms <= want && ms > want - 5000, `${ms} of ${want}`);
+    near((await slow(3)).leftMs, 30_000);
+    const no = await say(3, groupId, 'ثانية'); assert.deepEqual([no.status, no.body.code, no.body.slow.seconds], [429, 'GROUP_SLOW_MODE', 30]); near(no.body.slow.leftMs, 30_000);
+    assert.equal(await slow(3, { before: String(first.body.message.seq + 1) }), undefined, 'with the newest page only');
+    await db.set('group_messages', { sender_id: 3 }, { created_at: ago(20_000) }); near((await slow(3)).leftMs, 10_000);
+    await ok(1, 'group-settings', { groupId, slow: 10 }); assert.deepEqual(await slow(3), { seconds: 10, leftMs: 0 }, 'over, like in the database'); assert.equal((await say(3, groupId, 'ثالثة')).status, 200);
+    await ok(1, 'group-settings', { groupId, slow: 0 }); assert.equal(await slow(3), undefined);
+  });
   test('admins: made and unmade by the leader only, five with the leader, never oneself', async () => {
     const groupId = await create();
     await join(groupId, 2, 3, 4);

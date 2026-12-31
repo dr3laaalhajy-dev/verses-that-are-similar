@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { AlertTriangle, ArrowLeft, BookOpen, Search } from 'lucide-react';
 import { ALL_QURAN_SURAHS, validateSurahChallengeScope } from '../../services/JuzRepository';
 import { drawHalaqahQuestions, hasScope } from '../../services/halaqahQuestions';
+import { countChoices, countWithin, NO_COMPLETION_QUESTIONS, questionsWord } from '../../services/completionBank';
 import { filterSurahNames } from '../../utils/surahPicker';
 import { CARD, COLUMN, HalaqahFrame, PRIMARY, SOFT, TWO_COLUMNS } from './HalaqahFrame';
 
@@ -14,9 +15,6 @@ export interface HalaqahSetupProps {
   onClose: () => void;
   headerAction?: React.ReactNode;
 }
-
-const questionsWord = (n: number) =>
-  n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالان' : n <= 10 ? `${n} أسئلة` : `${n} سؤالاً`;
 
 const ALL_JUZS = Array.from({ length: 30 }, (_, i) => i + 1);
 const QUICK_SURAHS = [
@@ -83,11 +81,13 @@ export const HalaqahSetup: React.FC<HalaqahSetupProps> = ({ isSurahMode, title, 
     () => (bank && chosen && !tooFewSurahs ? drawHalaqahQuestions(isSurahMode, bank, scope) : null),
     [bank, chosen, tooFewSurahs, isSurahMode, scope]
   );
-  const count = drawn ? Math.min(wanted, drawn.length) : wanted;
+  // Verses come from the stored questions alone, so the choices follow how many the scope really holds.
+  const available = !isSurahMode && drawn ? drawn.length : null;
+  const count = countWithin(wanted, drawn?.length);
 
   let notice: string | null = tooFewSurahs;
   if (drawn && drawn.length === 0) {
-    notice = 'لا توجد أسئلة في هذا النطاق. اختر أجزاء أو سوراً أخرى.';
+    notice = isSurahMode ? 'لا توجد أسئلة في هذا النطاق. اختر أجزاء أو سوراً أخرى.' : NO_COMPLETION_QUESTIONS;
   } else if (drawn && count < wanted) {
     notice = `المتاح في اختيارك ${questionsWord(count)} فقط. وسّع النطاق لأسئلة أكثر.`;
   }
@@ -110,13 +110,17 @@ export const HalaqahSetup: React.FC<HalaqahSetupProps> = ({ isSurahMode, title, 
             value={scopeMode}
             onChange={setScopeMode}
           />
-          <div className={`text-xs mx-1.5 mt-1 ${SOFT}`}>عدد الأسئلة</div>
-          <Segments<number>
-            label="عدد الأسئلة"
-            items={[5, 10, 15, 20].map((n) => ({ value: n, label: String(n) }))}
-            value={wanted}
-            onChange={setWanted}
-          />
+          <div className={`text-xs mx-1.5 mt-1 ${SOFT}`}>
+            عدد الأسئلة{available ? ` (المتاح في اختيارك: ${questionsWord(available)})` : ''}
+          </div>
+          {available !== 0 && (
+            <Segments<number>
+              label="عدد الأسئلة"
+              items={countChoices(available).map((n) => ({ value: n, label: String(n) }))}
+              value={count}
+              onChange={setWanted}
+            />
+          )}
           {notice && (
             <div role="status" className="flex items-start gap-2 p-2.5 rounded-[14px] bg-[#fef3c7] text-[#92400e] text-[13px] leading-relaxed">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />

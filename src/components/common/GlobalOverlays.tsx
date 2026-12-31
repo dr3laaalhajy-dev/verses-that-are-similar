@@ -25,11 +25,13 @@ import { AgeGate } from '../chat/AgeGate';
 import { SupportWindow } from '../support/SupportWindow';
 import { RoomInviteModal } from '../friends/RoomInviteModal';
 import { GuideButton } from '../guide/GuideModal';
+import { useChatPrivacyShown } from '../../lib/presenceStore';
 import WhatsNewModal from '../WhatsNewModal';
 import { useBackLayer } from '../../lib/backLayers';
 
 export const GlobalOverlays: React.FC = () => {
   const app = useApp();
+  const chatPrivacyShown = useChatPrivacyShown();
   const [aboutTab, setAboutTab] = React.useState<'overview' | 'team'>('overview');
   useBackLayer(Boolean(app.showAboutModal), () => app.setShowAboutModal(false));
   useBackLayer(Boolean(app.selectedHadith), () => app.setSelectedHadith(null));
@@ -620,6 +622,8 @@ export const GlobalOverlays: React.FC = () => {
         isOpen={app.showPrivacyModal}
         onClose={() => app.setShowPrivacyModal(false)}
         initialTab={app.privacyModalInitialTab}
+        videosShown={!app.systemSettings.hideIslamicVideos}
+        chatPrivacyShown={chatPrivacyShown}
       />
 
       <IslamicRoomConfigModal

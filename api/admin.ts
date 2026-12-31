@@ -52,6 +52,7 @@ import {
   writeFallbackReportReply,
 } from './_lib/reportReplies.js';
 import { isReplyRequest, parseReply } from './_lib/reportReplyRules.js';
+import { HIDDEN_REPORTS_MSG, REPORT_KINDS, countHiddenOpen, handleReportHide, isHidden, readHiddenReports, NONE_HIDDEN, type HiddenReports, type ReportAction } from './_lib/hiddenReports.js';
 import { handleAdminQuestionReports } from './_lib/questionReports.js';
 import { handleAdminStats } from './_lib/adminStats.js';
 import { handleAdminStatsDetails } from './_lib/adminStatsDetails.js';
@@ -155,6 +156,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(403).json({ message: NOT_ALLOWED });
   }
 
+  // What the founder hid (hiddenReports.ts): for anybody else such a report does not exist, whatever is asked of it.
+  let hidden: HiddenReports = NONE_HIDDEN;
+  if (typeof action === 'string' && Object.hasOwn(REPORT_KINDS, action)) {
+    if (req.method === 'POST' && req.body?.op === 'report-hide') return handleReportHide(req, res, currentAdmin, action as ReportAction);
+    try {
+      hidden = await readHiddenReports();
+    } catch {
+      console.error('[admin/reports] the hidden reports were not read');
+      return res.status(503).json({ message: HIDDEN_REPORTS_MSG.failed });
+    }
+    if (!isFounder && (isHidden(hidden, req.query.reportId) || isHidden(hidden, req.body?.reportId))) {
+      return res.status(404).json({ message: HIDDEN_REPORTS_MSG.noReport });
+    }
+  }
+
   switch (action) {
     case 'me': {
       const canAddAdmins = isFounder || (currentAdmin.role === 'CO_FOUNDER' && await getCoFounderCanAddAdmins(currentAdmin.id));
@@ -174,15 +190,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     case 'testers':
       return handleTesters(req, res, currentAdmin);
     case 'reports':
-      return handleReports(req, res, currentAdmin);
+      return handleReports(req, res, currentAdmin, hidden);
     case 'question-reports':
-      return handleAdminQuestionReports(req, res, currentAdmin);
+      return handleAdminQuestionReports(req, res, currentAdmin, hidden);
     case 'ratings':
       return handleRatings(req, res, currentAdmin);
     case 'support':
       return handleAdminSupport(req, res, currentAdmin);
     case 'groups':
-      return handleAdminGroups(req, res, currentAdmin);
+      return handleAdminGroups(req, res, currentAdmin, hidden);
     case 'stats':
       return handleAdminStats(req, res, currentAdmin);
     case 'stats-details':
@@ -191,7 +207,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     case 'stats-room':
       // These name the players of a challenge.
       if (!can(currentAdmin, 'room_details', 'view')) return res.status(403).json({ message: NOT_ALLOWED });
-      return action === 'stats-room' ? handleAdminStatsRoom(req, res) : handleAdminStatsRooms(req, res);
+      return action === 'stats-room' ? handleAdminStatsRoom(req, res, currentAdmin) : handleAdminStatsRooms(req, res);
     case 'activity-log': {
       if (req.method !== 'GET') return res.status(405).json({ message: 'Method not allowed' });
       if (!isFounder) {
@@ -1517,6 +1533,7 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
 //   GET &view=chat-warnings[&playerId]  the warnings of the chat's word filter: counts, or one player's
 //   GET &view=image&reportId, POST {op: 'images-stop'}  the image of a report, and stopping a player's images (chatImageAdmin.ts)
 //   POST {op: 'image-delete', reportId}  the original of a reported image, for both sides
+//   POST {op: 'report-hide', reportId, hidden}  the founder alone: nobody else sees the report (hiddenReports.ts)
 //   POST {op: 'age-withdraw', playerId | username, withdrawn}  a player who turns out to be younger than 13 (chatAgeAdmin.ts)
 //   POST {reportId, status: 'reviewed' | 'dismissed', replyTemplate?, replyText?}
 // Blocking the reported player is the users action (isBlocked), with its own rules.
@@ -1525,7 +1542,9 @@ export const REPORTS_LIMIT = 200;
 const REPORT_REVIEW_STATUSES = ['reviewed', 'dismissed'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function handleReports(req: VercelRequest, res: VercelResponse, currentAdmin: any) {
+async function handleReports(req: VercelRequest, res: VercelResponse, currentAdmin: any, hidden: HiddenReports) {
+  /** Left out for this admin. The founder has them all, marked. */
+  const without = currentAdmin.role === 'FOUNDER' ? NONE_HIDDEN : hidden;
   // Private messages: only for the roles that have this section in the dashboard, not a plain ADMIN.
   const seesMessages = currentAdmin.role === 'FOUNDER' || currentAdmin.role === 'CO_FOUNDER';
   if (req.method === 'GET' && req.query.view === 'chat-warnings') {
@@ -1551,7 +1570,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       .from('player_reports')
       .select('*')
       .order('created_at', { ascending: false })
-      .limit(REPORTS_LIMIT);
+      .limit(REPORTS_LIMIT + without.size);
     if (error) return res.status(500).json({ message: 'تعذر تحميل البلاغات' });
     const { count, error: countErr } = await supabaseAdmin
       .from('player_reports')
@@ -1564,14 +1583,19 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       .select('id', { count: 'exact', head: true });
 
     const fallbackReplies = await readFallbackReportReplies(supabaseAdmin);
+    let hiddenOpen = 0;
+    try { hiddenOpen = await countHiddenOpen('player_reports', without); } catch { return res.status(500).json({ message: 'تعذر تحميل البلاغات' }); }
 
-    const list = Array.isArray(rows) ? rows : [];
+    // Its number comes from its place among all of them
+    const all: any[] = Array.isArray(rows) ? rows : [];
+    const places = new Map(all.map((r, i) => [r.id, i]));
+    const list = all.filter((r) => !isHidden(without, r.id)).slice(0, REPORTS_LIMIT);
     if (list.length >= REPORTS_LIMIT) {
       // "A child in danger" is never too old for the list while it is open
       const { data: urgent } = await supabaseAdmin.from('player_reports').select('*').eq('reason', 'child_danger').eq('status', 'new').limit(REPORTS_LIMIT);
-      list.push(...(urgent || []).filter((r: any) => !list.some((x: any) => x.id === r.id)));
+      list.push(...(urgent || []).filter((r: any) => !isHidden(without, r.id) && !list.some((x: any) => x.id === r.id)));
     }
-    const baseTotal = Math.max(Number(totalCount ?? list.length), list.length);
+    const baseTotal = Math.max(Number(totalCount ?? all.length), all.length);
     const ids = [...new Set(list.flatMap((r: any) => [r.reporter_id, r.reported_id]).filter((n: any) => Number.isSafeInteger(Number(n)) && Number(n) > 0).map(Number))];
     const players = new Map<number, any>();
     if (ids.length) {
@@ -1607,7 +1631,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       return out;
     };
     return res.status(200).json({
-      newCount: count ?? 0,
+      newCount: Math.max(0, (count ?? 0) - hiddenOpen),
       ...(stoppedImages.length ? { stoppedImages } : {}),
       ...(withdrawnAges.length ? { withdrawnAges } : {}),
       reports: list.map((r: any, idx: number) => {
@@ -1616,7 +1640,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
         const repliedAt = r.replied_at ?? r.admin_replied_at ?? fb?.repliedAt ?? null;
         return {
           id: r.id,
-          reportNumber: r.report_number != null ? Number(r.report_number) : Math.max(1, baseTotal - idx),
+          reportNumber: r.report_number != null ? Number(r.report_number) : Math.max(1, baseTotal - (places.get(r.id) ?? idx)),
           reason: r.reason,
           note: r.note ?? null,
           status: r.status,
@@ -1625,6 +1649,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
           ...(reply ? { adminReply: reply, adminRepliedAt: repliedAt } : {}),
           reporter: who(r.reporter_id, false),
           reported: who(r.reported_id, true),
+          ...(isHidden(hidden, r.id) ? { hidden: true } : {}),
           ...(seesMessages ? reportedMessage(r, imageGone.has(String(r.id))) : {}),
         };
       }),

@@ -1,16 +1,19 @@
 import React from 'react';
+import { countChoices } from '../../services/completionBank';
 import { HubGroup } from '../hub/HubList';
 
 export interface QuestionCountPickerProps {
   value: number;
   onChange: (count: number) => void;
+  /** How many questions there really are; without it every count is offered. */
+  available?: number;
 }
 
 /** عدد الأسئلة: مشترك بين التحدي الفردي وتحدي الحلقة. */
-export const QuestionCountPicker: React.FC<QuestionCountPickerProps> = ({ value, onChange }) => (
+export const QuestionCountPicker: React.FC<QuestionCountPickerProps> = ({ value, onChange, available }) => (
   <HubGroup>
     <div className="p-2 grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="عدد الأسئلة">
-      {[5, 10, 15, 20].map((num) => {
+      {countChoices(available).map((num) => {
         const on = value === num;
         return (
           <button

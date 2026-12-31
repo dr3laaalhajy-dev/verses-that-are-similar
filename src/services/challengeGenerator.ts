@@ -3,6 +3,7 @@ import { juzBoundaries } from './JuzRepository';
 import { normalizeQuranSearchText, formsValidQuranPrefix } from './QuranRepository';
 import { findMutashabihatCompletionDistractors } from './mutashabihatIndex';
 import { matchesStrictOpeningWord, stripQuranStopSigns } from './completionGrammar';
+import { continuesInMushaf } from './completionBank';
 import { normalizeOptionText } from '../../api/_lib/optionMatch';
 import { superNormalizeArabic } from '../utils/challengeHelpers';
 import { shuffled as shuffleList } from '../lib/shuffle';
@@ -451,6 +452,10 @@ export function generateTieredCompletionDistractors(params: {
   const chosenNorms = new Set<string>([normCorrect]);
   const chosenKeys = new Set<string>([answerKey]);
 
+  /** The start goes on with these words in another verse, so the player who chooses them is right too. */
+  const isAlsoRight = (text: string): boolean =>
+    Boolean(keyword) && (formsValidQuranPrefix(keyword, text) || continuesInMushaf(keyword, text));
+
   const tryAdd = (item: GeneratedDistractor, skipExcluded: boolean): boolean => {
     if (chosen.length >= count) return false;
     const norm = superNormalizeArabic(item.text);
@@ -463,7 +468,7 @@ export function generateTieredCompletionDistractors(params: {
       return false;
     }
     // Anti-Ambiguity Rule: reject any distractor that with `keyword` forms a valid Quran ayah prefix
-    if (keyword && formsValidQuranPrefix(keyword, item.text)) return false;
+    if (isAlsoRight(item.text)) return false;
     if (skipExcluded && excludeNormSet.has(norm)) return false;
 
     chosenNorms.add(norm);
@@ -554,7 +559,7 @@ export function generateTieredCompletionDistractors(params: {
       if (!tryAdd(candidateItem, false) && cleanCorrect.split(/\s+/).length === 1) {
         const norm = superNormalizeArabic(fb.text);
         const key = completionOptionKey(fb.text);
-        if (norm && key && !chosenNorms.has(norm) && !chosenKeys.has(key) && (!keyword || !formsValidQuranPrefix(keyword, fb.text))) {
+        if (norm && key && !chosenNorms.has(norm) && !chosenKeys.has(key) && !isAlsoRight(fb.text)) {
           chosenNorms.add(norm);
           chosenKeys.add(key);
           chosen.push(candidateItem);

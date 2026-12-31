@@ -213,8 +213,9 @@ export const normalizeQuranSearchText = (text: string, expandDaggerAlif = false)
 /**
  * Searches anywhere in Quran verses (prioritizing start-of-verse matches before middle/end matches)
  * and groups identical verses together. Handles both modern spelling and Uthmani dagger alif.
+ * With `surahId`, only the verses of that surah.
  */
-export const searchGroupedAyahs = (query: string, limit = 40): GroupedAyah[] => {
+export const searchGroupedAyahs = (query: string, limit = 40, surahId?: number | null): GroupedAyah[] => {
   const normQuery = normalizeQuranSearchText(query, false);
   const normQueryExpanded = normalizeQuranSearchText(query, true);
   if (!normQuery && !normQueryExpanded) return [];
@@ -225,7 +226,7 @@ export const searchGroupedAyahs = (query: string, limit = 40): GroupedAyah[] => 
   const startGroups: Record<string, GroupedAyah> = {};
   const containsGroups: Record<string, GroupedAyah> = {};
 
-  for (const surah of quranData) {
+  for (const surah of surahId ? [quranData[surahId - 1]] : quranData) {
     for (const verse of surah.verses) {
       const normVerseStripped = normalizeQuranSearchText(verse.text, false);
       const normVerseExpanded = normalizeQuranSearchText(verse.text, true);

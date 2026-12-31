@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { presenceStore } from '../lib/presenceStore';
 
 export interface RoomInvitePayload {
   roomId: string;
@@ -11,6 +12,7 @@ export interface RoomInvitePayload {
   senderTarget?: string;
   senderId?: number;
   isPrivate?: boolean;
+  /** Optional: passed on to join when it is there. */
   password?: string;
   isInvite?: boolean;
   invitedUserId?: string | number;
@@ -223,10 +225,11 @@ export class FriendsRealtimeService {
   }
 
   /**
-   * Check if a player is currently online
+   * Check if a player is currently online. Once the server says it (presenceStore.ts), only a friend has a state.
    */
-  public isPlayerOnline(player: { uniquePlayerId?: string | null; username?: string | null; name?: string | null }): boolean {
+  public isPlayerOnline(player: { id?: number | string | null; uniquePlayerId?: string | null; username?: string | null; name?: string | null }): boolean {
     if (!player) return false;
+    if (presenceStore.getMode() === 'server') return presenceStore.stateOf(player.id) === 'online';
     if (player.uniquePlayerId && this.onlineIdentities.has(player.uniquePlayerId.toLowerCase())) return true;
     if (player.username && this.onlineIdentities.has(player.username.toLowerCase().replace(/^@+/, ''))) return true;
     if (player.name && this.onlineIdentities.has(player.name.toLowerCase())) return true;
@@ -238,8 +241,10 @@ export class FriendsRealtimeService {
    */
   public onPresenceChange(listener: (onlineKeys: Set<string>) => void): () => void {
     this.presenceListeners.add(listener);
+    const stop = presenceStore.subscribe(() => listener(this.onlineIdentities));
     listener(this.onlineIdentities);
     return () => {
+      stop();
       this.presenceListeners.delete(listener);
     };
   }
@@ -381,7 +386,7 @@ export class FriendsRealtimeService {
    */
   public async sendRoomInvite(
     targetIdentifier: string,
-    payload: RoomInvitePayload
+    payload: Omit<RoomInvitePayload, 'password'>
   ): Promise<boolean> {
     const clean = this.sanitizeIdentifier(targetIdentifier);
     if (!clean) return false;

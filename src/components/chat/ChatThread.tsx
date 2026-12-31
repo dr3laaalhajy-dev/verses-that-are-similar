@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { ArrowRight, Ban, Bell, BellOff, CheckCheck, ChevronDown, CircleCheck, Copy, Flag, Forward, Info, Loader2, Lock, MoreVertical, Reply, RotateCw, Search, Swords, Trash2, UserRound, X } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
+import { placeAtNew } from '../../lib/chatUnread';
 import { copyTextToClipboard, shouldBroadcastPresence } from '../../lib/userPreferences';
 import { inRoom, joinByCard, readChallenge, joinChallenge, shortText, startChallenge } from '../../lib/chatChallenge';
 import { ayahToCopy, openAyah, openPage, readAyahRef, type AyahRef } from '../../lib/chatAyah';
@@ -9,6 +10,7 @@ import { CHAT_DELETE_FOR_ALL_MS, CHAT_DELETED_REPORT_MS, chatStore, isMuted, mes
 import { IMAGE_TEXT, type ImageSize } from '../../lib/chatImage';
 import { VOICE_TEXT } from '../../lib/chatVoice';
 import { NEW_VOICE, voicePlayer } from '../../lib/voicePlayer';
+import { useOwnPrivacy } from '../../lib/presenceStore';
 import { groupStore, useGroups } from '../../lib/groupStore';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { PlayerAvatar } from '../common/PlayerAvatar';
@@ -22,6 +24,7 @@ import { AyahPicker } from './AyahPicker';
 import { ImagePreview } from './ImagePreview';
 import { ImageViewer } from './ImageViewer';
 import { ForwardSheet } from './ForwardSheet';
+import { FriendStatus } from './FriendStatus';
 import { MessageBubble, type BubbleStatus } from './MessageBubble';
 import { PrivacyNote, showPrivacy } from './PrivacyNote';
 import { MuteSheet } from './MuteSheet';
@@ -53,7 +56,7 @@ interface Props {
 
 /** Give it key={friendId}. */
 export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
-  const { player, messages, hasMore, loadingOlder, otherDeliveredSeq, otherReadSeq } = thread;
+  const { player, messages, hasMore, loadingOlder, otherDeliveredSeq, otherReadSeq, newFrom } = thread;
   const friendId = player.id;
   const [menu, setMenu] = useState<{ item: Item | null; at: MenuPoint } | null>(null);
   const [sheet, setSheet] = useState<'report' | 'block' | 'mute' | 'ayah' | { seq: number; body: string; about?: 'image' | 'either' } | null>(null);
@@ -88,6 +91,8 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
 
   const scroller = useRef<HTMLDivElement>(null);
   const atEndRef = useRef(true);
+  /** Opened, and put where it starts. Once: after it only the player moves it. */
+  const placed = useRef(false);
   const before = useRef<{ first: number; height: number }>({ first: 0, height: 0 });
 
   const items = useMemo<Item[]>(() => [
@@ -101,14 +106,18 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   itemsRef.current = items;
 
   const lastSeq = messages.length ? messages[messages.length - 1].seq : 0;
-  // Whoever hides being online neither shows nor sees "typing"
+  const ownPrivacy = useOwnPrivacy();
+  // Whoever hides it neither shows nor sees "typing". Before the server says so it follows the "online" setting
+  // Hidden a moment ago: at once, before the conversation is read again
+  const mayType = (thread.typing ?? shouldBroadcastPresence(app.librarySettings)) && ownPrivacy?.typing !== false;
   const lastTheirs = messages.reduce((last, m) => (m.mine ? last : m.seq), 0);
-  const [typing, tellTyping] = useTyping(readOnly || !shouldBroadcastPresence(app.librarySettings) ? null : thread.channel, lastTheirs);
+  const [typing, tellTyping] = useTyping(readOnly || !mayType ? null : thread.channel, lastTheirs);
   const newCount = atEnd ? 0 : messages.filter((m) => !m.mine && m.seq > seenSeq).length;
 
   const toEnd = useCallback((smooth = false) => {
     const el = scroller.current;
     if (!el) return;
+    placed.current = true;
     atEndRef.current = true;
     setAtEnd(true);
     if (smooth && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
@@ -130,10 +139,19 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     const el = scroller.current;
     if (!el) return;
     const first = messages[0]?.seq ?? 0;
-    if (atEndRef.current) el.scrollTop = el.scrollHeight;
+    // The answer of the server after opening: the first new message, unless the player moved meanwhile
+    const start = !placed.current && newFrom !== null;
+    if (start) placed.current = true;
+    if (start && newFrom && atEndRef.current && placeAtNew(el, NEAR_END)) {
+      atEndRef.current = false;
+      setAtEnd(false);
+      setSeenSeq(newFrom - 1);
+      // Near the top: older ones are asked for, though nothing was scrolled by the player
+      requestAnimationFrame(() => { if (scroller.current) onScrollRef.current(); });
+    } else if (atEndRef.current) el.scrollTop = el.scrollHeight;
     else if (first < before.current.first) el.scrollTop += el.scrollHeight - before.current.height;
     before.current = { first, height: el.scrollHeight };
-  }, [items, messages, loadingOlder, hasMore]);
+  }, [items, messages, loadingOlder, hasMore, newFrom]);
 
   // The keyboard opened, or the field grew: the end stays in view.
   useEffect(() => {
@@ -152,13 +170,25 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
 
   useEffect(() => {
     if (!atEnd) return;
-    setSeenSeq(lastSeq);
+    // Not when it has just been put at the first new message
+    if (atEndRef.current) setSeenSeq(lastSeq);
     const read = () => void chatStore.markRead(friendId);
     read();
     // Arrived while the app was in the background: read when the player is back
     document.addEventListener('visibilitychange', read);
     return () => document.removeEventListener('visibilitychange', read);
   }, [atEnd, lastSeq, friendId]);
+
+  // Opening reads what it opened with, also when it does not start at the end
+  const hasNew = Boolean(newFrom);
+  useEffect(() => {
+    if (!hasNew) return;
+    const stop = () => document.removeEventListener('visibilitychange', read);
+    const read = () => { if (document.hidden) return; stop(); void chatStore.markRead(friendId); };
+    document.addEventListener('visibilitychange', read);
+    read();
+    return stop;
+  }, [hasNew, friendId]);
 
   const goTo = useCallback(async (seq: number) => {
     // The place being read moves on purpose: the end is not followed meanwhile
@@ -382,7 +412,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
         </span>
         <span className="flex-1 min-w-0">
           <span className="block text-sm sm:text-base font-bold truncate text-[#1c1917] dark:text-regalGold-100">{player.name}</span>
-          <span role="status" className="block text-[11px] leading-tight text-[#065f46] dark:text-holyEmerald-400">{typing ? 'يكتب الآن...' : ''}</span>
+          <FriendStatus friendId={friendId} typing={typing} shown={!readOnly && shouldBroadcastPresence(app.librarySettings)} />
         </span>
         </button>
         <button
@@ -424,7 +454,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
                         <span className="px-3 py-1 rounded-full bg-[#fef3c7] dark:bg-amber-500/15 border-[0.5px] border-[#fde68a] dark:border-amber-500/25 text-[10px] font-bold text-[#92400e] dark:text-amber-300">{dayLabel(item.createdAt)}</span>
                       </div>
                     )}
-                    {thread.newFrom !== null && thread.newFrom > 0 && item.seq === thread.newFrom && (
+                    {Boolean(newFrom) && item.seq === newFrom && (
                       <div data-chat-new className="my-3 flex items-center gap-3 text-[11px] font-bold text-[#065f46] dark:text-holyEmerald-300">
                         <span className="flex-1 h-px bg-[#6ee7b7] dark:bg-holyEmerald-500/40" />رسائل جديدة<span className="flex-1 h-px bg-[#6ee7b7] dark:bg-holyEmerald-500/40" />
                       </div>

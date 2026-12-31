@@ -138,6 +138,44 @@ const report = (token: string | null, body: Row = {}, method = 'POST') =>
 const admin = (token: string | null, opts: Row = {}) =>
   call(adminHandler, { method: opts.method ?? 'GET', token, body: opts.body, query: { action: 'question-reports', ...(opts.query || {}) } });
 
+describe('a report hidden by the founder', () => {
+  test('no other admin sees it, counts it or answers it; the founder has it marked', async () => {
+    await report(await tokenFor(1)); await report(await tokenFor(1), { questionId: '2' });
+    const [first, second] = db.rows('question_reports');
+    db.rows('admins').push({ id: 3, username: 'co', name: 'C', role: 'CO_FOUNDER', player_id: 2, revoked_at: null, token_version: 0, permissions: { question_reports: ['view', 'handle'] } });
+    const hide = (token: string) => admin(token, { method: 'POST', body: { op: 'report-hide', reportId: first.id, hidden: true } });
+    // The role is read from the row, not from the token
+    for (const [id, role] of [[2, 'ADMIN'], [3, 'CO_FOUNDER'], [3, 'FOUNDER']] as const) assert.equal((await hide(adminToken(id, role))).statusCode, 403, role);
+    assert.equal((await hide(adminToken(1, 'FOUNDER'))).statusCode, 200);
+    for (const [id, role] of [[2, 'ADMIN'], [3, 'CO_FOUNDER']] as const) {
+      const seen = (await admin(adminToken(id, role))).body;
+      assert.deepEqual([seen.reports.map((r: Row) => r.id), seen.newCount], [[second.id], 1]);
+      assert.equal((await admin(adminToken(id, role), { method: 'POST', body: { reportId: first.id, status: 'reviewed' } })).statusCode, 404);
+    }
+    const mine = (await admin(adminToken(1, 'FOUNDER'))).body;
+    assert.deepEqual([mine.newCount, mine.reports.find((r: Row) => r.id === first.id).hidden], [2, true]);
+    assert.equal(db.rows('question_reports').length, 2, 'nothing is deleted'); assert.equal(first.status, 'new');
+    // The home page of the statistics
+    const stats = async (id: number, role: string) => (await call(adminHandler, { method: 'GET', token: adminToken(id, role), query: { action: 'stats' } })).body;
+    assert.deepEqual([(await stats(2, 'ADMIN')).openReports.questions, (await stats(1, 'FOUNDER')).openReports.questions], [1, 2]);
+    // Nobody deletes a report
+    assert.equal((await admin(adminToken(1, 'FOUNDER'), { method: 'POST', body: { op: 'report-delete', reportId: first.id } })).statusCode, 400);
+    assert.equal(db.rows('question_reports').length, 2);
+  });
+  test('the button: only where the panel gives it, which is for the founder', () => {
+    const base: any = { id: 'r', source: 'challenges', questionId: '1', questionText: 'نص', place: '', question: null, reason: 'spelling', note: null, status: 'reviewed', createdAt: '', reviewedAt: null, reporter: null };
+    const html = (more: object, report: object = {}) => renderToStaticMarkup(React.createElement(QuestionReportCard, { report: { ...base, ...report }, busy: false, onStatus() {}, onOpenQuestion() {}, ...more }));
+    assert.ok(html({ onHide() {} }).includes('إخفاء عن المشرفين'));
+    const hidden = html({ onHide() {} }, { hidden: true }); assert.ok(hidden.includes('إظهار للمشرفين') && hidden.includes('لا يراه إلا المؤسس'));
+    assert.ok(!html({}).includes('data-report-action="report-hide"'));
+    const dashboard = read('src/components/Admin/AdminDashboard.tsx');
+    for (const panel of ['ReportsPanel', 'QuestionReportsPanel']) assert.ok(dashboard.includes(`<${panel} isFounder={isCurrentUserFounder}`), panel);
+    const players = read('src/components/Admin/ReportsPanel.tsx');
+    assert.ok(players.includes('{onHide && <ReportHide') && players.includes('onHide={isFounder ? hideReport : undefined}'));
+    assert.ok(read('src/components/Admin/GroupReportsPanel.tsx').includes('{isFounder && <ReportHide'));
+  });
+});
+
 describe('report-question', () => {
   test('needs the player session, and POST', async () => {
     assert.equal((await report(null)).statusCode, 401);

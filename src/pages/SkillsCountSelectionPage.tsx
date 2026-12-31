@@ -7,6 +7,7 @@ import { ScopeSelector, JuzSurahSelector } from '../components/challenge/ScopeSe
 import { QuestionCountPicker } from '../components/challenge/QuestionCountPicker';
 import { useApp } from '../contexts/AppContext';
 import { validateSurahChallengeScope } from '../services/JuzRepository';
+import { availableCompletion, countWithin, NO_COMPLETION_QUESTIONS, questionsWord } from '../services/completionBank';
 
 export interface SkillsCountSelectionPageProps {
   skillsType: any;
@@ -41,7 +42,20 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
   handleStartSkillsSession,
   setView
 }) => {
-  const { allChallenges } = useApp();
+  const { allChallenges, completionBank } = useApp();
+
+  // Verses come from the stored questions alone: how many the choice really holds.
+  const available = useMemo(
+    () => skillsType === 'complete'
+      ? availableCompletion(completionBank, {
+          scopeMode: skillsScopeMode,
+          selectedJuzs: selectedSkillJuzs,
+          selectedSurahs: selectedSkillSurahs
+        }).length
+      : undefined,
+    [skillsType, completionBank, skillsScopeMode, selectedSkillJuzs, selectedSkillSurahs]
+  );
+  const count = countWithin(selectedSkillCount, available);
 
   const surahValidation = useMemo(() => {
     if (skillsType !== 'surah') return { isValid: true, errorMessage: null };
@@ -58,7 +72,8 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
 
   if (skillsType === 'complete' || skillsType === 'surah') {
     const isSurah = skillsType === 'surah';
-    const blocked = isSurah && !surahValidation.isValid;
+    const blocked = isSurah ? !surahValidation.isValid : available === 0;
+    const warning = isSurah ? surahValidation.errorMessage : NO_COMPLETION_QUESTIONS;
     return (
       <motion.div
         key={isSurah ? 'skills_surah_selection' : 'skills_complete_selection'}
@@ -79,8 +94,14 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
           />
 
           {/* 1. عدد الأسئلة */}
-          <HubGroupLabel>عدد الأسئلة</HubGroupLabel>
-          <QuestionCountPicker value={selectedSkillCount} onChange={setSelectedSkillCount} />
+          {available !== 0 && (
+            <>
+              <HubGroupLabel>
+                عدد الأسئلة{available ? ` (المتاح في اختيارك: ${questionsWord(available)})` : ''}
+              </HubGroupLabel>
+              <QuestionCountPicker value={count} onChange={setSelectedSkillCount} available={available} />
+            </>
+          )}
 
           {/* 2. نطاق التحدي (الأجزاء أو السور) */}
           <HubGroupLabel>نطاق الأسئلة</HubGroupLabel>
@@ -97,11 +118,11 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
             description="اختر أجزاء أو سور معينة لحصر أسئلة التحدي داخلها"
           />
 
-          {/* تنبيه عند عدم استيفاء شروط تحدي اسم السورة */}
-          {isSurah && !surahValidation.isValid && surahValidation.errorMessage && (
+          {/* تنبيه عند عدم استيفاء شروط تحدي اسم السورة، أو عند خلوّ الاختيار من الأسئلة */}
+          {blocked && warning && (
             <div className="mt-4 p-3.5 rounded-[18px] bg-[#fffbeb] dark:bg-obsidian-900 border-[0.5px] border-[#f59e0b]/40 dark:border-amber-500/35 flex items-start gap-2.5 text-right text-xs text-[#92400e] dark:text-amber-200 leading-relaxed">
               <AlertTriangle className="w-[18px] h-[18px] text-[#b45309] dark:text-amber-400 shrink-0 mt-0.5" />
-              <div className="flex-1">{surahValidation.errorMessage}</div>
+              <div className="flex-1">{warning}</div>
             </div>
           )}
 
@@ -112,9 +133,9 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
             onClick={() => {
               if (blocked) return;
               if (skillsScopeMode === 'juz') {
-                handleStartSkillsSession(selectedSkillCount, selectedSkillJuzs, undefined);
+                handleStartSkillsSession(count, selectedSkillJuzs, undefined);
               } else {
-                handleStartSkillsSession(selectedSkillCount, undefined, selectedSkillSurahs);
+                handleStartSkillsSession(count, undefined, selectedSkillSurahs);
               }
             }}
             className={`mt-5 w-full py-3.5 rounded-2xl text-sm font-medium transition-all flex items-center justify-center gap-2 ${
@@ -124,7 +145,7 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
             }`}
           >
             <span>
-              ابدأ التحدي ({selectedSkillCount} أسئلة)
+              ابدأ التحدي ({isSurah ? `${count} أسئلة` : questionsWord(count)})
               {skillsScopeMode === 'surah' && selectedSkillSurahs.length > 0
                 ? ` • ${selectedSkillSurahs.length} سور`
                 : skillsScopeMode === 'juz' && selectedSkillJuzs.length > 0 && selectedSkillJuzs.length < 30
