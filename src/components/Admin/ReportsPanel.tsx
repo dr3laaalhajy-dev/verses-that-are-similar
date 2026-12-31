@@ -14,7 +14,7 @@ import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/admi
 import ChatWarnings from './ChatWarnings';
 import ReportedImage from './ReportedImage';
 import { useChatOn } from '../../lib/chatStore';
-import { ReviewBox, SavedReply, type ReplyPayload } from './ReportReplyBox';
+import { HandledBy, ReviewBox, SavedReply, handledAfter, type HandledByNames, type ReplyPayload } from './ReportReplyBox';
 
 export interface AdminReportPlayer {
   id: number;
@@ -52,7 +52,7 @@ export function ReportHide({ hidden = false, busy, onHide }: { hidden?: boolean;
 }
 export const IMAGE_DELETE_CONFIRM = 'تُحذف الصورة فوراً عند كل من يراها، وتظهر مكانها عبارة "تم حذف الصورة". لا يمكن التراجع. تبقى نسخة الدليل في هذا البلاغ.';
 
-export interface AdminReport {
+export interface AdminReport extends HandledByNames {
   id: string;
   reportNumber?: number;
   reason: string;
@@ -213,6 +213,7 @@ export function ReportCard({
       <div className="text-[11px] text-[#a8a29e]">{formatTime(report.createdAt)}</div>
 
       {report.adminReply && <SavedReply text={report.adminReply} repliedAt={report.adminRepliedAt ? formatTime(report.adminRepliedAt) : ''} />}
+      <HandledBy of={report} />
 
       {canHandle && report.status === 'new' && (
         <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
@@ -375,6 +376,7 @@ export default function ReportsPanel({
                 status: reply.status,
                 reviewedAt: data.reviewedAt ?? new Date().toISOString(),
                 ...(data.adminReply ? { adminReply: data.adminReply, adminRepliedAt: data.adminRepliedAt ?? null } : {}),
+                ...handledAfter(x, data),
               }
             : x
         );

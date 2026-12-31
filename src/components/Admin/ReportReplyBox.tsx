@@ -6,7 +6,7 @@
  * Texts and checks: api/_lib/reportReplyRules.ts (the server checks again).
  */
 import React, { useEffect, useState } from 'react';
-import { Check, Edit3, MessageSquareReply, Send } from 'lucide-react';
+import { Check, Edit3, MessageSquareReply, Send, UserCheck } from 'lucide-react';
 import { ADMIN_REPLY_MAX, REPLY_TEMPLATES, type ClosedStatus } from '../../../api/_lib/reportReplyRules';
 
 /** What the server takes besides the report's id. */
@@ -25,6 +25,21 @@ const CHOICE_ON = 'bg-[#d1fae5] border-[#6ee7b7] text-[#065f46] dark:bg-holyEmer
 const CHOICE_OFF = 'bg-[#faf8f2] hover:bg-[#f5f0e1] border-[#e7e0cc] text-[#57534e] dark:bg-obsidian-850 dark:hover:bg-obsidian-800 dark:border-regalGold-500/20 dark:text-regalGold-200';
 const BOX = 'w-full px-2.5 py-2 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs leading-relaxed text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#78716c] outline-none focus:border-[#064e3b] dark:focus:border-holyEmerald-400 resize-none disabled:opacity-60';
 const LABEL = 'text-[11px] font-bold text-[#57534e] dark:text-regalGold-200';
+
+/** Who answered and who reviewed. The server sends the names to the founder only (reportHandlers.ts): without them, nothing. */
+export interface HandledByNames { repliedBy?: string; reviewedBy?: string }
+export function HandledBy({ of }: { of: HandledByNames }) {
+  if (!of.repliedBy && !of.reviewedBy) return null;
+  return (
+    <p data-report-handled-by className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold text-[#57534e] dark:text-regalGold-200">
+      {([['ردّ', of.repliedBy], ['راجعه', of.reviewedBy]] as const).map(([did, name]) => name && (
+        <span key={did} className="inline-flex items-center gap-1"><UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />{did}: <bdi>{name}</bdi></span>
+      ))}
+    </p>
+  );
+}
+/** After an answer of the server: the one who answered before stays when this was a review alone. */
+export const handledAfter = (before: HandledByNames, done: any): HandledByNames => ({ repliedBy: done?.repliedBy ?? before.repliedBy, reviewedBy: done?.reviewedBy });
 
 export function SavedReply({ text, repliedAt, busy, onEdit }: { text: string; repliedAt?: string; busy?: boolean; onEdit?: () => void }) {
   return (

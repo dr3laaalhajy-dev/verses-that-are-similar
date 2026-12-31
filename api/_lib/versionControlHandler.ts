@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { authenticateAdminRequest } from './adminAuth.js'
 import { supabaseAdmin } from './supabaseAdmin.js'
+import { formatActorPhrase, logAdminActivity } from './adminActivity.js'
 
 export interface VersionControlData {
   latestAndroidVersionCode: number
@@ -82,7 +83,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     try {
       // Persist in system_settings record in Supabase
-      await supabaseAdmin
+      const { error: saveError } = await supabaseAdmin
         .from('system_settings')
         .upsert({
           id: 1,
@@ -93,6 +94,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .select()
         .maybeSingle()
 
+      if (!saveError) {
+        await logAdminActivity(supabaseAdmin, {
+          actor: currentAdmin, action: 'update_app_version',
+          summary: `قام ${formatActorPhrase(currentAdmin)} بحفظ تحديث التطبيق: الإصدار ${parsedCode}، ${parsedData.isForceUpdate ? 'إجباري' : 'اختياري'}، ${activeState ? 'مفعّل' : 'غير مفعّل'}`,
+          targetType: 'app_update', targetId: parsedCode, details: { updateNotes: parsedData.updateNotes },
+        })
+      }
       return res.status(200).json({
         message: 'تم نشر التحديث بنجاح وحفظ بيانات الإصدار',
         versionControl: parsedData
