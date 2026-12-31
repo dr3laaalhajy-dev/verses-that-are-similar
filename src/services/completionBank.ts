@@ -16,13 +16,14 @@ export interface CompletionScope {
   selectedSurahs?: string[] | null;
 }
 
-export const NO_COMPLETION_QUESTIONS = 'لا توجد أسئلة كافية لهذا الاختيار. اختر أجزاء أو سوراً أخرى.';
+export const NO_QUESTIONS = 'لا توجد أسئلة كافية في هذا الاختيار';
 export const NO_DAILY_QUESTION = 'لا توجد أسئلة متاحة لتحدي اليوم الآن. تحقق من الاتصال ثم حاول بعد قليل.';
-/** A room takes at most this many "complete the verse" questions. */
-export const MAX_ROOM_COMPLETION = 100;
 
 export const questionsWord = (n: number) =>
   n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالان' : n >= 3 && n <= 10 ? `${n} أسئلة` : `${n} سؤالاً`;
+
+/** Told before the start when fewer questions are stored than were asked for. */
+export const availableNotice = (n: number) => `المتوفر ${questionsWord(n)}`;
 
 export const isCompletion = (c: any) => String(c?.type || '').toUpperCase() === 'COMPLETION';
 
@@ -299,20 +300,26 @@ export function mergeCompletionBanks(...lists: (any[] | null | undefined)[]): an
  * with options to choose from; otherwise nothing, and the player is told.
  */
 export function dailyQuestionPool(completion: any[], others: any[]): any[] {
-  return completion.length > 0 ? completion : others.filter((c) => c && toPlayableCompletion(c));
+  const playable = completion.filter((c) => c && toPlayableCompletion(c));
+  if (playable.length > 0) return playable.length === completion.length ? completion : playable;
+  return others.filter((c) => c && toPlayableCompletion(c));
 }
 
-const COUNT_CHOICES = [5, 10, 15, 20];
+export const COUNT_CHOICES = [5, 10, 15, 20];
 
-/** The counts a player may choose: 5, 10, 15, 20 within what is available, and all of it when less. */
-export function countChoices(available?: number | null): number[] {
-  if (available === undefined || available === null) return COUNT_CHOICES;
-  const within = COUNT_CHOICES.filter((n) => n <= available);
-  const top = COUNT_CHOICES[COUNT_CHOICES.length - 1];
-  return available > 0 && available < top && !within.includes(available) ? [...within, available] : within;
+/**
+ * The counts a player may choose: each that is not above what is stored, and the first one above it.
+ * 0 stored: none. 1-5: 5. 6-10: 5, 10. 11-15: 5, 10, 15. 16 and more: all. The others are locked.
+ */
+export const countChoices = (available?: number | null): number[] =>
+  available === undefined || available === null ? COUNT_CHOICES : COUNT_CHOICES.filter((n) => available > n - 5);
+
+/** The choice lit on the screen for this count: the first that holds it, or the highest that is open. */
+export function choiceFor(wanted: number, available?: number | null): number {
+  const open = countChoices(available);
+  return open.find((n) => n >= wanted) ?? open[open.length - 1] ?? 0;
 }
 
-/** The count in force: what the player asked for, or the most there is. 0 when there is nothing. */
+/** How many are really played: what was asked for, or all there is when it is less. 0 when there is nothing. */
 export const countWithin = (wanted: number, available?: number | null): number =>
   available === undefined || available === null ? wanted : Math.min(wanted, available);
-

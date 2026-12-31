@@ -217,7 +217,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       // Asking for the audio questions starts an audio session. The list without a type keeps its
-      // STANDARD rows: the surah challenge is built from them too.
+      // STANDARD rows: older versions of the app build the surah challenge from them too.
       if (hideAudio && isAudioType(effectiveType)) {
         return res.status(403).json(AUDIO_HIDDEN);
       }

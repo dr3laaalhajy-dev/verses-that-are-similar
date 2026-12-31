@@ -45,7 +45,6 @@ import {
   splitSurahAnswersByScope,
   splitSurahAnswersByJuzRange,
   SurahAnswerWithDetails,
-  getAvailableSurahChallenges,
   getChallengeSurahsList,
   formatScopeSummary,
   validateSurahChallengeScope
@@ -122,10 +121,10 @@ import {
 import { withStreakColumnsFallback } from '../utils/streakDay';
 import { syncServerTime } from '../lib/serverClock';
 import { LeaderboardUser, compareLeaderboardUsers, calculateHiddenRankingScore } from '../utils/leaderboardRanking';
-import { generateSurahChallenges } from '../services/challengeGenerator';
+import { availableAudio, availableSurah, isAudioQuestion as isStoredAudio, pickSurah } from '../services/storedQuestions';
 import {
-  availableCompletion, dailyQuestionPool, mergeCompletionBanks, pickCompletion, questionsWord,
-  NO_COMPLETION_QUESTIONS, NO_DAILY_QUESTION,
+  availableCompletion, availableNotice, dailyQuestionPool, mergeCompletionBanks, pickCompletion,
+  NO_QUESTIONS, NO_DAILY_QUESTION,
 } from '../services/completionBank';
 import { defaultChallenges } from '../data/defaultChallenges';
 import {
@@ -1886,7 +1885,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // The founder may have hidden audio since the app opened: the effect on hideAudioChallenge
     // then shows the message and goes back to the challenges.
     if (skillsType === 'audio' && (await fetchSettings())?.hideAudioChallenge) return;
-    setQuestionsCount(count);
     setSessionCorrect(0);
     setSessionScore(0);
     setSessionWrong(0);
@@ -1930,7 +1928,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const next = new Set(prev);
           if (allChallenges.length > 0) {
             allChallenges
-              .filter(c => (dbType === 'STANDARD' ? (!c.type || c.type === 'STANDARD' || c.type === 'AUDIO') : c.type === dbType))
+              .filter(c => (dbType === 'STANDARD' ? isStoredAudio(c) : c.type === dbType))
               .forEach(c => next.delete(c.id));
           } else {
             next.clear();
@@ -1947,77 +1945,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       console.warn('Network fetch error for skills session:', err);
     }
 
-    // Merge with in-memory allChallenges
-    if (allChallenges.length > 0) {
-      const dbTypeMatches = allChallenges.filter(c => (c.type || '').toUpperCase() === dbType);
-      const existingIds = new Set(pool.map(c => c.id));
-      dbTypeMatches.forEach(c => {
-        if (!existingIds.has(c.id)) {
-          pool.push(c);
-          existingIds.add(c.id);
-        }
-      });
-    }
-
-    // For SURAH challenges: Also convert any STANDARD challenges that have mutashabihat verses across multiple surahs
-    if (dbType === 'SURAH' && allChallenges.length > 0) {
-      const existingKeywords = new Set(pool.map(c => c.keyword || c.verseText));
-      allChallenges.forEach(c => {
-        if ((!c.type || c.type === 'STANDARD') && Array.isArray(c.verses) && c.verses.length > 0) {
-          const kw = c.keyword || c.verseText;
-          if (kw && !existingKeywords.has(kw)) {
-            const surahs = Array.from(new Set(c.verses.map((v: any) => v.surah).filter(Boolean)));
-            if (surahs.length > 0) {
-              pool.push({
-                ...c,
-                id: c.id >= 10000 ? c.id : 50000 + c.id,
-                dbId: c.dbId ?? c.id,
-                type: 'SURAH',
-                correctText: JSON.stringify(surahs),
-                verses: c.verses
-              });
-              existingKeywords.add(kw);
-            }
-          }
-        }
-      });
-    }
-
-    // Strict Scope Filtering
-    if (dbType === 'SURAH') {
-      const currentScope = {
-        scopeMode: (chosenSurahs && chosenSurahs.length > 0 ? 'surah' : 'juz') as 'surah' | 'juz',
-        selectedJuzs: chosenJuzs || [],
-        selectedSurahs: chosenSurahs || []
-      };
-      const candidates = pool.length > 0 ? pool : allChallenges;
-      pool = getAvailableSurahChallenges(candidates, currentScope);
-    } else if (dbType === 'COMPLETION') {
-      // Stored questions only: when the choice holds fewer than asked for, the challenge is shorter.
-      pool = availableCompletion(mergeCompletionBanks(pool, completionBank), {
-        scopeMode: chosenSurahs && chosenSurahs.length > 0 ? 'surah' : 'juz',
-        selectedJuzs: chosenJuzs,
-        selectedSurahs: chosenSurahs
-      });
-      if (pool.length === 0) {
-        toast.error(NO_COMPLETION_QUESTIONS);
-        return;
-      }
-    }
-
-    if (pool && pool.length > 0) {
-      // Ensure we only take up to `count` questions and shuffle for variety
-      const finalSelection = [...pool].sort(() => Math.random() - 0.5).slice(0, count);
-      setChallenges(finalSelection);
-      if (isSpeedMode) {
-        setSpeedTimeLeft(getSpeedQuestionDuration(finalSelection[0]));
-      } else {
-        setSpeedTimeLeft(skillsType === 'audio' ? 30 : 15);
-      }
-      setView('challenge');
+    // Stored questions only, the server's and those in memory: when the choice holds fewer than asked
+    // for, the challenge is shorter, and with none it does not start.
+    const chosenScope = {
+      scopeMode: (chosenSurahs && chosenSurahs.length > 0 ? 'surah' : 'juz') as 'surah' | 'juz',
+      selectedJuzs: chosenJuzs || [],
+      selectedSurahs: chosenSurahs || []
+    };
+    if (dbType === 'COMPLETION') {
+      pool = availableCompletion(mergeCompletionBanks(pool, completionBank), chosenScope);
     } else {
-      setChallengesError('قاعدة البيانات فارغة حالياً لهذا النوع من التحديات أو لم يتم العثور على أسئلة للأجزاء أو السور المختارة.');
+      const known = new Set(pool.map(c => c.id));
+      const stored = [...pool, ...allChallenges.filter(c => !known.has(c.id))];
+      pool = dbType === 'SURAH' ? availableSurah(stored, chosenScope) : availableAudio(stored);
     }
+    if (pool.length === 0) {
+      toast.error(NO_QUESTIONS);
+      return;
+    }
+
+    const finalSelection = shuffleList(pool).slice(0, count);
+    setQuestionsCount(finalSelection.length);
+    setChallenges(finalSelection);
+    if (isSpeedMode) {
+      setSpeedTimeLeft(getSpeedQuestionDuration(finalSelection[0]));
+    } else {
+      setSpeedTimeLeft(skillsType === 'audio' ? 30 : 15);
+    }
+    setView('challenge');
   };
 
   const lastSyncedNotifPrefsRef = useRef<string>('');
@@ -2286,10 +2241,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   /** What the daily challenge draws from: stored questions only, nothing is generated. */
   const completionChallenges = useMemo(() => {
     // 1. Prioritize completion challenges added by the user/admin in the database
-    if (dbCompletionChallenges.length > 0) {
-      return dbCompletionChallenges;
-    }
-    return dailyQuestionPool(allChallenges.filter((c: any) => c.type === 'COMPLETION'), allChallenges);
+    return dailyQuestionPool(dbCompletionChallenges.length > 0 ? dbCompletionChallenges : allChallenges.filter((c: any) => c.type === 'COMPLETION'), allChallenges);
   }, [dbCompletionChallenges, allChallenges]);
 
   // The question of the day changes with the streak day, but not under a player who is answering it.
@@ -3049,21 +3001,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [fetchAvailableRooms, fetchSettings, fetchChallenges, fetchCompletionChallenges, uniquePlayerId, playerUsername, playerName]);
 
   const fetchAvailableSkillCounts = useCallback(async () => {
-    const audioLocal = allChallenges.filter(c => {
-      const t = (c.type || '').toUpperCase();
-      return t === 'STANDARD' || t === 'AUDIO' || t === '';
-    }).length;
+    const audioLocal = availableAudio(allChallenges).length;
     const completeLocal = allChallenges.filter(c => (c.type || '').toUpperCase() === 'COMPLETION').length;
-    const surahAvailable = getAvailableSurahChallenges(allChallenges, {
+    const surahAvailable = availableSurah(allChallenges, {
       scopeMode: roomScopeMode,
       selectedJuzs: roomSelectedJuzs,
       selectedSurahs: roomSelectedSurahs
     }).length;
 
     setAvailableSkillCounts({
-      audio: audioLocal > 0 ? audioLocal : 20,
+      audio: audioLocal,
       complete: completeLocal,
-      surah: Math.max(24, surahAvailable)
+      surah: surahAvailable
     });
 
     try {
@@ -3074,7 +3023,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setAvailableSkillCounts({
             audio: Math.max(audioLocal, Number(data.counts.audio) || 0),
             complete: Math.max(completeLocal, Number(data.counts.complete) || 0),
-            surah: Math.max(24, surahAvailable, Number(data.counts.surah) || 0)
+            surah: Math.max(surahAvailable, Number(data.counts.surah) || 0)
           });
         }
       }
@@ -3149,11 +3098,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return whoAmIRequestedConfig.length === 0;
     }
 
-    // 1. Audio challenge: manual database records
+    // 1. Audio challenge: stored questions; how many there are is settled when the room is made
     if (v1GameModes.includes('audio') && !systemSettings.hideAudioChallenge) {
       const audioCount = Math.max(0, Number(roomSettings.audio?.questionsCount || skillQuestionCounts.audio) || 0);
-      const maxAudio = availableSkillCounts.audio || 0;
-      if (audioCount <= 0 || (maxAudio > 0 && audioCount > maxAudio)) {
+      if (audioCount <= 0) {
         return true;
       }
     }
@@ -3166,7 +3114,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    // 3. Surah challenge: dynamic validation from Quran scope
+    // 3. Surah challenge: at least three surahs and one stored question in the choice
     if (v1GameModes.includes('surah') && !systemSettings.hideSurahChallenge) {
       const surahCount = Math.max(0, Number(roomSettings.surahName?.questionsCount || skillQuestionCounts.surah) || 0);
       if (surahCount <= 0) {
@@ -3177,7 +3125,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         selectedJuzs: roomSettings.surahName?.selectedJuzRange || roomSelectedJuzs,
         selectedSurahs: roomSettings.surahName?.selectedSurahs || roomSelectedSurahs
       };
-      const surahVal = validateSurahChallengeScope(allChallenges, sScope, surahCount);
+      const surahVal = validateSurahChallengeScope(allChallenges, sScope);
       if (!surahVal.isValid) {
         return true;
       }
@@ -3207,7 +3155,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     v1GameModes,
     skillQuestionCounts,
     roomSettings,
-    availableSkillCounts,
     allChallenges,
     roomScopeMode,
     roomSelectedJuzs,
@@ -3414,8 +3361,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
 
       const isIslamicIncluded = effectiveGameModes.includes('islamic');
-      const count = totalConfiguredQuestions;
-
       let customChallenges: any[] = [];
       // The creator's own "last seen" history: questions not seen lately come first.
       const seenStore = readSeenQuestions();
@@ -3426,12 +3371,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (effectiveGameModes.includes('audio') && !systemSettings.hideAudioChallenge) {
         const audioCount = Math.max(0, Number(skillQuestionCounts.audio) || 0);
         if (audioCount > 0) {
-          const pool = allChallenges.filter(c => {
-            const t = (c.type || '').toUpperCase();
-            return t === 'STANDARD' || t === 'AUDIO' || t === '';
-          });
-          const picked = pickUnseen(pool, audioCount, seenStore.audio);
-          if (picked.length < audioCount) shortages.push(`التحدي الصوتي: المتاح ${picked.length} من ${audioCount}`);
+          const picked = pickUnseen(availableAudio(allChallenges), audioCount, seenStore.audio);
+          if (picked.length === 0) {
+            setV1Error(NO_QUESTIONS);
+            toast.error(NO_QUESTIONS);
+            return;
+          }
+          if (picked.length < audioCount) toast.info(`التحدي الصوتي: ${availableNotice(picked.length)}`);
           customChallenges.push(...picked);
         }
       }
@@ -3452,12 +3398,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             seenStore.complete
           );
           if (picked.length === 0) {
-            setV1Error(NO_COMPLETION_QUESTIONS);
-            toast.error(NO_COMPLETION_QUESTIONS);
+            setV1Error(NO_QUESTIONS);
+            toast.error(NO_QUESTIONS);
             return;
           }
           if (picked.length < completeCount) {
-            toast.info(`إكمال الآية: المتاح في اختيارك ${questionsWord(picked.length)} فقط، وستُنشأ الغرفة بها.`);
+            toast.info(`إكمال الآية: ${availableNotice(picked.length)}`);
           }
           customChallenges.push(...picked);
         }
@@ -3468,23 +3414,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const surahCount = Math.max(0, Number(roomSettings.surahName.questionsCount || skillQuestionCounts.surah) || 0);
         if (surahCount > 0) {
           const sScopeMode = roomSettings.surahName.scopeMode || roomScopeMode;
-          const sSurahs = roomSettings.surahName.selectedSurahs?.length ? roomSettings.surahName.selectedSurahs : roomSelectedSurahs;
-          const sJuzs = roomSettings.surahName.selectedJuzRange?.length ? roomSettings.surahName.selectedJuzRange : roomSelectedJuzs;
-
-          const available = getAvailableSurahChallenges(allChallenges, {
-            scopeMode: sScopeMode,
-            selectedJuzs: sJuzs,
-            selectedSurahs: sSurahs
-          });
-          const picked = pickUnseen(available, surahCount, seenStore.surah);
-          if (picked.length < surahCount) {
-            const needed = surahCount - picked.length;
-            const extra = generateSurahChallenges(needed, {
-              surahs: sScopeMode === 'surah' ? sSurahs : undefined,
-              juzs: sScopeMode === 'juz' ? sJuzs : undefined
-            });
-            picked.push(...extra);
+          // Its own choice, as counted on the create screen: empty means the whole Quran.
+          const sSurahs = roomSettings.surahName.isSelected ? roomSettings.surahName.selectedSurahs || [] : roomSelectedSurahs;
+          const sJuzs = roomSettings.surahName.isSelected ? roomSettings.surahName.selectedJuzRange || [] : roomSelectedJuzs;
+          // Stored questions only, as for the verses above: nothing is generated to fill the count.
+          const picked = pickSurah(allChallenges, { scopeMode: sScopeMode, selectedJuzs: sJuzs, selectedSurahs: sSurahs }, surahCount, seenStore.surah);
+          if (picked.length === 0) {
+            setV1Error(NO_QUESTIONS);
+            toast.error(NO_QUESTIONS);
+            return;
           }
+          if (picked.length < surahCount) toast.info(`اسم السورة: ${availableNotice(picked.length)}`);
           customChallenges.push(...picked);
         }
       }
@@ -3546,7 +3486,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         category: isIslamicIncluded ? effectiveIslamicCategories[0] : v1Category,
         levels: isIslamicIncluded ? effectiveIslamicLevels : undefined,
         topics: isIslamicIncluded ? effectiveIslamicTopics : undefined,
-        questionCount: count,
+        questionCount: finalCustomChallenges.length,
         timePerQuestion: v1Timer ? v1TimePerQuestion : 0,
         transitionMode: v1TransitionMode,
         customChallenges: finalCustomChallenges,
@@ -3826,12 +3766,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (effectiveGameModes.includes('audio') && !systemSettings.hideAudioChallenge) {
           const audioCount = Math.max(0, Number(skillQuestionCounts.audio) || 0);
           if (audioCount > 0) {
-            const pool = allChallenges.filter(c => {
-              const t = (c.type || '').toUpperCase();
-              return t === 'STANDARD' || t === 'AUDIO' || t === '';
-            });
-            const picked = pickUnseen(pool, audioCount, seenStore.audio);
-          if (picked.length < audioCount) shortages.push(`التحدي الصوتي: المتاح ${picked.length} من ${audioCount}`);
+            const picked = pickUnseen(availableAudio(allChallenges), audioCount, seenStore.audio);
+            if (picked.length === 0) {
+              toast.error(NO_QUESTIONS);
+              return false;
+            }
+            if (picked.length < audioCount) toast.info(`التحدي الصوتي: ${availableNotice(picked.length)}`);
             customChallenges.push(...picked);
           }
         }
@@ -3851,11 +3791,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               seenStore.complete
             );
             if (picked.length === 0) {
-              toast.error(NO_COMPLETION_QUESTIONS);
+              toast.error(NO_QUESTIONS);
               return false;
             }
             if (picked.length < completeCount) {
-              toast.info(`إكمال الآية: المتاح في اختيارك ${questionsWord(picked.length)} فقط، وستُحفظ الغرفة بها.`);
+              toast.info(`إكمال الآية: ${availableNotice(picked.length)}`);
             }
             customChallenges.push(...picked);
           }
@@ -3866,23 +3806,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const surahCount = Math.max(0, Number(roomSettings.surahName.questionsCount || skillQuestionCounts.surah) || 0);
           if (surahCount > 0) {
             const sScopeMode = roomSettings.surahName.scopeMode || roomScopeMode;
-            const sSurahs = roomSettings.surahName.selectedSurahs?.length ? roomSettings.surahName.selectedSurahs : roomSelectedSurahs;
-            const sJuzs = roomSettings.surahName.selectedJuzRange?.length ? roomSettings.surahName.selectedJuzRange : roomSelectedJuzs;
-
-            const available = getAvailableSurahChallenges(allChallenges, {
-              scopeMode: sScopeMode,
-              selectedJuzs: sJuzs,
-              selectedSurahs: sSurahs
-            });
-            const picked = pickUnseen(available, surahCount, seenStore.surah);
-            if (picked.length < surahCount) {
-              const needed = surahCount - picked.length;
-              const extra = generateSurahChallenges(needed, {
-                surahs: sScopeMode === 'surah' ? sSurahs : undefined,
-                juzs: sScopeMode === 'juz' ? sJuzs : undefined
-              });
-              picked.push(...extra);
+            // Its own choice, as counted on the create screen: empty means the whole Quran.
+            const sSurahs = roomSettings.surahName.isSelected ? roomSettings.surahName.selectedSurahs || [] : roomSelectedSurahs;
+            const sJuzs = roomSettings.surahName.isSelected ? roomSettings.surahName.selectedJuzRange || [] : roomSelectedJuzs;
+            // Stored questions only, as for the verses above: nothing is generated to fill the count.
+            const picked = pickSurah(allChallenges, { scopeMode: sScopeMode, selectedJuzs: sJuzs, selectedSurahs: sSurahs }, surahCount, seenStore.surah);
+            if (picked.length === 0) {
+              toast.error(NO_QUESTIONS);
+              return false;
             }
+            if (picked.length < surahCount) toast.info(`اسم السورة: ${availableNotice(picked.length)}`);
             customChallenges.push(...picked);
           }
         }
@@ -5986,20 +5919,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const generateOptions = useCallback((type: 'complete' | 'surah', correctValue: string) => {
     if (type === 'surah') return;
     if (!currentChallenge) return;
-    let rawOptions: string[] = [];
-
-    if (currentChallenge?.options && Array.isArray(currentChallenge.options)) {
-      rawOptions = [...currentChallenge.options];
-    } else {
-      // Fallback
-      rawOptions = [correctValue];
-      const words = ["يؤمنون", "يتقون", "يعلمون", "يفلحون", "يبصرون", "يسمعون", "يشعرون", "ينصرون", "تعلمون", "تعملون"];
-      for (let i = 0; i < 3; i++) {
-        const rand = words[Math.floor(Math.random() * words.length)];
-        if (rand && !rawOptions.includes(rand)) rawOptions.push(rand);
-        else i--;
-      }
-    }
+    // The stored options only: wrong ones are never made up for the player.
+    const rawOptions: string[] = Array.isArray(currentChallenge.options) ? [...currentChallenge.options] : [];
 
     // Flag the right option with the shared rule (api/_lib/optionMatch.ts): the option flagged
     // isCorrect, else the exact answer, else the only option equal to it after normalization.

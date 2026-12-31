@@ -1,9 +1,7 @@
 /**
- * أسئلة تحدي الحلقة داخل الأجزاء أو السور المختارة وبدون تكرار. إكمال الآية من بنك الأسئلة فقط،
- * واسم السورة من البنك أولاً ثم من المولّد.
+ * أسئلة تحدي الحلقة داخل الأجزاء أو السور المختارة وبدون تكرار، من الأسئلة المخزّنة في القاعدة فقط.
  */
-import { generateSurahChallenges } from './challengeGenerator';
-import { ALL_QURAN_SURAHS, getAvailableSurahChallenges } from './JuzRepository';
+import { getAvailableSurahChallenges } from './JuzRepository';
 import {
   completionInScope, isCompletion, locateCompletion, oneQuestionPerVerse, questionText, textKey, toPlayableCompletion,
 } from './completionBank';
@@ -16,7 +14,6 @@ export interface HalaqahScope {
   selectedSurahs: string[];
 }
 
-export const MAX_HALAQAH_QUESTIONS = 20;
 /** The surah screen shows at most this many answer boxes. */
 export const MAX_SURAH_ANSWERS = 3;
 
@@ -63,7 +60,7 @@ export function parseSurahAnswers(challenge: any): string[] {
 export async function loadHalaqahBank(isSurah: boolean, inMemory: any[] | null | undefined): Promise<any[]> {
   let fetched: any[] = [];
   try {
-    const res = await fetch(`/api/challenges?type=${isSurah ? 'SURAH&limit=100' : 'COMPLETION'}`, {
+    const res = await fetch(`/api/challenges?type=${isSurah ? 'SURAH' : 'COMPLETION'}`, {
       signal: AbortSignal.timeout(4000),
     });
     if (res.ok) {
@@ -75,15 +72,8 @@ export async function loadHalaqahBank(isSurah: boolean, inMemory: any[] | null |
   return [...fetched, ...(Array.isArray(inMemory) ? inMemory : []).filter((c) => c && !ids.has(c.id))];
 }
 
-const isWholeQuran = (scope: HalaqahScope) => scope.scopeMode === 'juz' && scope.selectedJuzs.length >= 30;
-
 export const hasScope = (scope: HalaqahScope) =>
   scope.scopeMode === 'surah' ? scope.selectedSurahs.length > 0 : scope.selectedJuzs.length > 0;
-
-const generatorFilter = (scope: HalaqahScope) => {
-  if (isWholeQuran(scope)) return { surahs: ALL_QURAN_SURAHS.map((s) => s.name) };
-  return scope.scopeMode === 'surah' ? { surahs: scope.selectedSurahs } : { juzs: scope.selectedJuzs };
-};
 
 /**
  * As the shared rule, and stricter on one point: a verse whose words are not in the surah it is filed
@@ -104,26 +94,23 @@ const storedSurah = (bank: any[], scope: HalaqahScope): any[] =>
   );
 
 /**
- * Different questions inside the scope. Its length is what the player can ask for; the challenge takes
- * the first `count` of them. Verses: all the stored ones. Surah names: up to 20, stored ones first.
+ * Different stored questions inside the scope, in random order. Its length is what the player can ask
+ * for; the challenge takes the first `count` of them. Few or none is possible: nothing is generated.
  */
 export function drawHalaqahQuestions(isSurah: boolean, bank: any[], scope: HalaqahScope): any[] {
   if (!hasScope(scope)) return [];
   if (!isSurah) return storedCompletion(bank, scope);
   const picked: any[] = [];
   const seen: string[] = [];
-  const add = (c: any) => {
-    if (picked.length >= MAX_HALAQAH_QUESTIONS) return;
-    const text = textKey(questionText(c));
-    // The same verse may be cut at a different word in another question.
-    if (!text || seen.some((s) => s.startsWith(text) || text.startsWith(s))) return;
+  // The same verse may be cut at a different word in another question. Longest first, so how many
+  // remain does not depend on the shuffle.
+  const byLength = storedSurah(bank, scope)
+    .map((c) => ({ c, text: textKey(questionText(c)) }))
+    .sort((a, b) => b.text.length - a.text.length);
+  for (const { c, text } of byLength) {
+    if (!text || seen.some((s) => s.startsWith(text))) continue;
     seen.push(text);
     picked.push(c);
-  };
-  shuffled(storedSurah(bank, scope)).forEach(add);
-  // Ask for spares, since some generated verses repeat a question already picked.
-  if (picked.length < MAX_HALAQAH_QUESTIONS) {
-    generateSurahChallenges(MAX_HALAQAH_QUESTIONS * 2, generatorFilter(scope)).forEach(add);
   }
-  return picked;
+  return shuffled(picked);
 }
