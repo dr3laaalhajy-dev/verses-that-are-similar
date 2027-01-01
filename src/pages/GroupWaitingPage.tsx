@@ -26,6 +26,7 @@ import { PlayerAvatar } from '../components/common/PlayerAvatar';
 import { appConfirm } from '../lib/appDialog';
 import { chatStore, useChatOffered } from '../lib/chatStore';
 import { SendCardSheet } from '../components/room/SendCardSheet';
+import { RoomDetails } from '../components/room/RoomDetails';
 import { useBackLayer } from '../lib/backLayers';
 
 export interface FriendInviteStateItem {
@@ -112,27 +113,6 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
       document.body.classList.remove('overflow-hidden');
     };
   }, [isInfoModalOpen, isEditModalOpen, isCardSheetOpen]);
-
-  const formatGameModeName = (mode: string) => {
-    switch (String(mode || '').toUpperCase()) {
-      case 'COMPLETION':
-      case 'COMPLETE':
-        return 'إكمال الآية الكريمة';
-      case 'SURAH':
-        return 'تحديد اسم السورة';
-      case 'AUDIO':
-        return 'تحدي التلاوة الصوتية';
-      case 'WHO_AM_I':
-        return 'تحدي من أنا؟';
-      case 'ISLAMIC':
-        return 'معلومات إسلامية عامة';
-      case 'MIXED':
-        return 'تحدي مهارات متعددة (مختلط)';
-      case 'STANDARD':
-      default:
-        return 'تحدي المتشابهات (اختيار متعدد)';
-    }
-  };
 
   const handleSaveRoomSettings = async () => {
     if (!room?.id || !isCreator) return;
@@ -1098,119 +1078,25 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
         <AnimatePresence>
           {isInfoModalOpen && (
             <div
-              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto"
+              className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4 bg-black/50"
               dir="rtl"
               onClick={() => setIsInfoModalOpen(false)}
             >
               <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 10 }}
+                initial={{ opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 24 }}
                 onClick={(e) => e.stopPropagation()}
-                className="relative w-full max-w-md bg-white rounded-3xl p-5 sm:p-6 shadow-2xl border border-slate-100 text-right space-y-4 max-h-[90vh] overflow-y-auto"
+                className="w-full sm:max-w-md"
               >
-                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                  <div className="flex items-center gap-2">
-                    <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                      <Info className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h3 className="font-black text-slate-800 text-base">تفاصيل الغرفة</h3>
-                      <p className="text-[11px] text-slate-400 font-bold">إعدادات وقواعد التحدي الحالي</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsInfoModalOpen(false)}
-                    className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-all cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="space-y-2.5 text-xs sm:text-sm">
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-slate-500 font-bold">اسم الغرفة:</span>
-                    <span className="font-black text-slate-800">{room?.name || 'غرفة التحدي'}</span>
-                  </div>
-
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-slate-500 font-bold">رمز الدخول (Code):</span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono font-black text-amber-700 bg-amber-100 px-2 py-0.5 rounded text-sm">{room?.code}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (room?.code) navigator.clipboard.writeText(room.code);
-                          toast.success('تم نسخ رمز الغرفة');
-                        }}
-                        className="text-[11px] text-amber-600 font-bold underline cursor-pointer"
-                      >
-                        نسخ
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-slate-500 font-bold">نوع التحدي:</span>
-                    <span className="font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                      {formatGameModeName(room?.gameMode)}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-slate-500 font-bold">التصنيف / الفئة:</span>
-                    <span className="font-black text-slate-800">
-                      {room?.categoryFilter || room?.category || 'جميع التصنيفات العامة'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-slate-500 font-bold">عدد الأسئلة:</span>
-                    <span className="font-black text-slate-800">{room?.questionCount || 5} أسئلة</span>
-                  </div>
-
-                  {levelLines.length > 0 && (
-                    <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                      <span className="text-slate-500 font-bold shrink-0">صعوبة الأسئلة:</span>
-                      <span className="font-black text-slate-800 text-left">{levelLines.map((line) => <span key={line} className="block">{line}</span>)}</span>
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-slate-500 font-bold">الوقت لكل سؤال:</span>
-                    <span className="font-black text-slate-800">
-                      {room?.timePerQuestion && Number(room.timePerQuestion) > 0 ? `${room.timePerQuestion} ثانية` : 'بدون وقت محدد (مفتوح)'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-slate-500 font-bold">نمط الانتقال:</span>
-                    <span className="font-black text-slate-800">
-                      {room?.transitionMode === 'ASYNC' ? 'سباق فردي سريع (ASYNC)' : 'تزامن جماعي (SYNC)'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-slate-500 font-bold">نوع الغرفة:</span>
-                    <span className="font-black text-slate-800">
-                      {room?.isPrivate ? 'غرفة خاصة برمز سري' : 'غرفة عامة مفتوحة للجميع'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-slate-500 font-bold">منشئ الغرفة:</span>
-                    <span className="font-black text-slate-800">{room?.player1?.name || room?.hostName || 'المنشئ'}</span>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIsInfoModalOpen(false)}
-                  className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs sm:text-sm transition-all cursor-pointer"
-                >
-                  إغلاق
-                </button>
+                <RoomDetails
+                  room={room}
+                  onCopyCode={() => {
+                    navigator.clipboard.writeText(String(room.code))
+                      .then(() => toast.success('تم نسخ رمز الغرفة'), () => toast.error('تعذر النسخ'));
+                  }}
+                  onClose={() => setIsInfoModalOpen(false)}
+                />
               </motion.div>
             </div>
           )}
