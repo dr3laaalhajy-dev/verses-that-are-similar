@@ -17,7 +17,7 @@ const INK = {
 };
 const SIDES = [['شمال', 0], ['شرق', 90], ['جنوب', 180], ['غرب', 270]] as const;
 
-const Kaaba = () => (
+export const Kaaba = () => (
   <g>
     <path d="M-15-10 0-15 15-10V12L0 17-15 12z" fill="#1d1b19" stroke="#b9a67a" strokeWidth=".9" strokeLinejoin="round" />
     <path d="M-15-4 0-9 15-4V0L0-5-15 0z" fill="#d6ab45" />

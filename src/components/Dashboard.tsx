@@ -11,6 +11,8 @@ import {
   calculateTimesForCoordinates
 } from '../data/prayerCities';
 import { useBackLayer } from '../lib/backLayers';
+import { useHandheld } from '../hooks/useHandheld';
+import { QiblaButton } from './qibla/QiblaButton';
 import { QiblaCompass } from './qibla/QiblaCompass';
 
 interface DashboardProps {
@@ -79,9 +81,10 @@ const Dashboard: React.FC<DashboardProps> = ({ className = '' }) => {
     return 136;
   }, [selectedCountryName, selectedCityName]);
 
+  const handheld = useHandheld();
   const [isQiblaOpen, setIsQiblaOpen] = useState(false);
   const closeQibla = useCallback(() => setIsQiblaOpen(false), []);
-  // The first city of the app is no one's place: its angle is not shown, and the compass asks.
+  // The first city of the app is no one's place: the compass asks instead.
   const chosenCity = localStorage.getItem('quran_manual_city')
     ? PRAYER_COUNTRIES.find((c) => c.name === selectedCountryName)?.cities.find((c) => c.name === selectedCityName) ?? null
     : null;
@@ -275,16 +278,16 @@ const Dashboard: React.FC<DashboardProps> = ({ className = '' }) => {
               <span className="truncate max-w-[140px] sm:max-w-none font-bold">{locationName}</span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setIsQiblaOpen(true)}
-              data-qibla-open
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#faf8f2] hover:bg-[#f5f5f4] dark:bg-obsidian-850 dark:hover:bg-obsidian-800 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-300 text-[11px] sm:text-xs font-medium transition-colors active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
-              title="اتجاه القبلة المشرفة"
-            >
-              <Compass className="w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-400 shrink-0" aria-hidden="true" />
-              <span>{chosenCity ? `${qiblaAngle}° القِبلَة` : 'القِبلَة'}</span>
-            </button>
+            {/* A computer has no compass: there it is only a number to know, for the city beside it. */}
+            {!handheld && (
+              <div
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-300 text-xs font-medium"
+                title="اتجاه القبلة المشرفة"
+              >
+                <Compass className="w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-400 shrink-0" aria-hidden="true" />
+                <span>{qiblaAngle}° القِبلَة</span>
+              </div>
+            )}
           </div>
 
           <button
@@ -299,7 +302,8 @@ const Dashboard: React.FC<DashboardProps> = ({ className = '' }) => {
         </div>
 
         {/* Main Next Prayer & Countdown Row */}
-        <div className="flex flex-row items-center justify-between gap-2.5 py-0.5 flex-wrap sm:flex-nowrap">
+        <div className="flex flex-row items-center justify-between gap-2.5 py-0.5">
+          <div className={handheld ? 'min-w-0 flex flex-col items-start gap-2.5' : 'contents'}>
           <div className="flex items-center gap-3">
             <div className="w-[34px] h-[34px] rounded-[10px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
               <Bell className="w-[18px] h-[18px]" aria-hidden="true" />
@@ -327,6 +331,8 @@ const Dashboard: React.FC<DashboardProps> = ({ className = '' }) => {
               {nextPrayer ? nextPrayer.timeLeft : '00:00:00'}
             </div>
           </div>
+          </div>
+          {handheld && <QiblaButton onOpen={() => setIsQiblaOpen(true)} />}
         </div>
 
         {/* Five Prayers Grid */}

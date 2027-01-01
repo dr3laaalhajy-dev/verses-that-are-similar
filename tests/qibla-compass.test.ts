@@ -127,7 +127,9 @@ describe('the place of the player', () => {
   });
   test('the card opens it, and never stands on a city no one chose', () => {
     const dash = src('src/components/Dashboard.tsx');
-    assert.match(dash, /data-qibla-open/);
+    assert.match(dash, /\{handheld && <QiblaButton onOpen=\{\(\) => setIsQiblaOpen\(true\)\} \/>\}/);
+    assert.equal(dash.split('setIsQiblaOpen(true)').length, 2, 'on a computer the angle is not pressed');
+    assert.match(dash, /\{!handheld && \(\s*<div/);
     assert.match(dash, /chosenCity = localStorage\.getItem\('quran_manual_city'\)/);
     assert.match(dash, /city=\{chosenCity\}/);
   });
