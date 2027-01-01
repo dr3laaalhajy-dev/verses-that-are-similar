@@ -78,6 +78,9 @@ export function resolveActivityNavigationTarget(
         targetId,
         highlightSelector: escapedId ? `[data-report-card="${escapedId}"]` : null,
       };
+    // What a deleted account left of a report about a child: a list of its own in the same tab
+    case 'kept_evidence':
+      return { tab: 'reports', targetId, highlightSelector: escapedId ? `[data-kept="${escapedId}"]` : null };
     case 'group_report':
       return {
         tab: 'groups',
@@ -152,6 +155,8 @@ export function resolveActivityNavigationTarget(
         targetId,
         highlightSelector: null,
       };
+    case 'app_update':
+      return { tab: 'app_update', targetId: null, highlightSelector: null };
     default:
       return null;
   }

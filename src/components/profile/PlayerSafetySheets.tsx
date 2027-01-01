@@ -6,7 +6,7 @@ import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Ban, CheckCircle2, Flag, Loader2, X } from 'lucide-react';
 import {
-  IMAGE_REASON_OPTIONS,
+  IMAGE_REASON_OPTIONS, VOICE_REASON_OPTIONS,
   REPORT_NOTE_MAX,
   REPORT_REASON_OPTIONS,
   REPORT_SENT_MESSAGE,
@@ -139,19 +139,27 @@ export function ReportPlayerForm({ target, roomId, reasons = REPORT_REASON_OPTIO
   );
 }
 
+export type MessageAbout = keyof typeof MESSAGE_REPORT_REASONS;
+/** What a report of this message is about, by what this player is shown. undefined: as of words. */
+export function aboutOf(item: { deleted?: boolean; image?: unknown; voice?: unknown }, images: boolean, voice: boolean): MessageAbout | undefined {
+  if (item.deleted) return images && voice ? 'any' : images ? 'either' : voice ? 'eitherVoice' : undefined;
+  return images && item.image ? 'image' : voice && item.voice ? 'voice' : undefined;
+}
+const ABOUT_TITLE: Partial<Record<MessageAbout, string>> = { image: 'إبلاغ عن صورة', voice: 'إبلاغ عن رسالة صوتية' };
+
 /** One message of a conversation. The server copies the message itself. */
 export function ReportMessageSheet({ target, text, about = 'text', submit, onClose }: {
   target: SafetyTarget;
   text: string;
-  /** either: a deleted one, and the app no longer knows which it was. */
-  about?: 'text' | 'image' | 'either';
+  /** either, eitherVoice, any: a deleted one, and the app no longer knows which it was. The three differ by what this player is shown. */
+  about?: MessageAbout;
   submit: (reason: ReportReason, note: string) => Promise<SafetyResult>;
   onClose: () => void;
 }) {
   return (
-    <Sheet title={about === 'image' ? 'إبلاغ عن صورة' : 'إبلاغ عن رسالة'} icon={<Flag className="w-4 h-4 text-[#b91c1c]" />} onClose={onClose}>
+    <Sheet title={ABOUT_TITLE[about] ?? 'إبلاغ عن رسالة'} icon={<Flag className="w-4 h-4 text-[#b91c1c]" />} onClose={onClose}>
       <blockquote dir="auto" className="mb-2 max-h-24 overflow-y-auto px-3 py-2 rounded-[12px] bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-xs leading-relaxed text-[#1c1917] dark:text-regalGold-100 whitespace-pre-wrap break-words">{text}</blockquote>
-      <p className="mb-3 text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75">ترى الإدارة {about === 'image' ? 'هذه الصورة وحدها' : 'هذه الرسالة وحدها'}، ولا ترى بقية المحادثة. ولا يعرف صاحبها أنك أبلغت.</p>
+      <p className="mb-3 text-[11px] leading-relaxed text-[#78716c] dark:text-regalGold-300/75">{about === 'voice' ? 'تسمع' : 'ترى'} الإدارة {about === 'image' ? 'هذه الصورة وحدها' : 'هذه الرسالة وحدها'}، ولا ترى بقية المحادثة. ولا يعرف صاحبها أنك أبلغت.</p>
       <ReportPlayerForm target={target} reasons={MESSAGE_REPORT_REASONS[about]} submit={submit} onClose={onClose} />
     </Sheet>
   );
@@ -163,7 +171,10 @@ export const MESSAGE_REASONS: ReadonlyArray<{ value: ReportReason; label: string
 export const MESSAGE_REPORT_REASONS = {
   text: MESSAGE_REASONS,
   image: [...IMAGE_REASON_OPTIONS, MESSAGE_REASONS[1]],
+  voice: [...VOICE_REASON_OPTIONS, MESSAGE_REASONS[1]],
   either: [MESSAGE_REASONS[0], ...IMAGE_REASON_OPTIONS, MESSAGE_REASONS[1]],
+  eitherVoice: [MESSAGE_REASONS[0], ...VOICE_REASON_OPTIONS, MESSAGE_REASONS[1]],
+  any: [MESSAGE_REASONS[0], IMAGE_REASON_OPTIONS[0], ...VOICE_REASON_OPTIONS, MESSAGE_REASONS[1]],
 };
 
 export function ReportSheet({ target, onClose }: { target: SafetyTarget; onClose: () => void }) {

@@ -6,6 +6,7 @@ import {
 } from './notificationPrefs.js';
 import { getTargetPlayerDeviceTokens, unbindPlayerDeviceTokens } from './playerDeviceTokens.js';
 import { supabaseAdmin } from './supabaseAdmin.js';
+import { saveNotifications } from './saveNotifications.js';
 import { signalNotifications } from './notificationSignal.js';
 
 export function resolveFullUrl(pathOrUrl?: string | null): string | null {
@@ -99,43 +100,17 @@ export async function broadcastNotification({
   // 1. Mandatory Supabase persistence (Force save)
   if (!savedNotification) {
     try {
-      const insertRows = (cleanReceiverIds && cleanReceiverIds.length > 0)
-        ? cleanReceiverIds.map(rId => ({
-            title: cleanTitle,
-            body: cleanBody,
-            receiver_id: rId,
-            ...(cleanTargetUrl ? { target_url: cleanTargetUrl } : {}),
-            ...(senderRole ? { sender_role: senderRole } : {}),
-            ...(senderName ? { sender_name: senderName } : {})
-          }))
-        : [{
-            title: cleanTitle,
-            body: cleanBody,
-            receiver_id: null,
-            ...(cleanTargetUrl ? { target_url: cleanTargetUrl } : {}),
-            ...(senderRole ? { sender_role: senderRole } : {}),
-            ...(senderName ? { sender_name: senderName } : {})
-          }];
-
-      const { data: sbData, error: sbErr } = await supabaseAdmin
-        .from('notifications')
-        .insert(insertRows)
-        .select();
-
-      if (sbErr) {
-        console.error('[Broadcast] Critical Supabase Insert Error:', sbErr);
-        // Force simple insert if schema mismatch
-        const retryRows = (cleanReceiverIds && cleanReceiverIds.length > 0)
-          ? cleanReceiverIds.map(rId => ({ title: cleanTitle, body: cleanBody, receiver_id: rId }))
-          : [{ title: cleanTitle, body: cleanBody, receiver_id: null }];
-        const retry = await supabaseAdmin
-          .from('notifications')
-          .insert(retryRows)
-          .select();
-        if (retry.data && retry.data.length > 0) savedNotification = retry.data[0];
-      } else if (sbData && sbData.length > 0) {
-        savedNotification = sbData[0];
-      }
+      const receivers: Array<string | null> = cleanReceiverIds && cleanReceiverIds.length > 0 ? cleanReceiverIds : [null];
+      const { data: sbData, error: sbErr } = await saveNotifications(receivers.map((receiver_id) => ({
+        title: cleanTitle,
+        body: cleanBody,
+        receiver_id,
+        ...(cleanTargetUrl ? { target_url: cleanTargetUrl } : {}),
+        ...(senderRole ? { sender_role: senderRole } : {}),
+        ...(senderName ? { sender_name: senderName } : {})
+      })));
+      if (sbErr) console.error('[Broadcast] Critical Supabase Insert Error:', sbErr);
+      else if (sbData && sbData.length > 0) savedNotification = sbData[0];
 
       if (savedNotification) await signalNotifications(cleanReceiverIds);
     } catch (sbEx: any) {

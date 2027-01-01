@@ -31,6 +31,7 @@ import {
   INITIAL_ISLAMIC_VIDEOS
 } from '../data/islamicVideosData';
 import { useBackLayer } from '../lib/backLayers';
+import { useAskedPart } from '../lib/askedPart';
 
 interface IslamicVideosProps {
   onBack: () => void;
@@ -42,6 +43,13 @@ export const IslamicVideos: React.FC<IslamicVideosProps> = ({ onBack }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeVideo, setActiveVideo] = useState<IslamicVideo | null>(null);
   useBackLayer(activeVideo !== null, () => setActiveVideo(null));
+  // A category, or one video, asked for by an address
+  useAskedPart('islamic_videos', (id) => {
+    const video = INITIAL_ISLAMIC_VIDEOS.find((v) => v.id === id) ?? null;
+    setActiveVideo(video);
+    const category = video?.category ?? id;
+    if (VIDEO_CATEGORIES.some((c) => c.id === category)) { setSelectedCategory(category); setSelectedSubCategory(null); }
+  });
   const [playerMode, setPlayerMode] = useState<'bottomSheet' | 'topSticky' | 'fullscreen'>('bottomSheet');
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => {
     try {

@@ -7,6 +7,9 @@ const HOUR = 60 * 60 * 1000;
 /** As ACCOUNT_DELETION_GRACE_DAYS in api/_lib/scheduledDeletion.ts. */
 export const DELETION_GRACE_DAYS = 3;
 
+/** As DELETION_DELAY_NOTE there: for everybody, whatever the reason. */
+export const DELETION_DELAY_NOTE = 'قد يتأخر الحذف النهائي حتى 30 يوماً لأسباب تتعلق بالسلامة.';
+
 export interface DeletionTimeLeft {
   /** What is left of the grace, 0 to 1. */
   part: number;

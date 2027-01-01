@@ -2,9 +2,11 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { handleCors } from '../_lib/cors.js';
 import { broadcastNotification, resolveFullUrl } from '../_lib/broadcastNotification.js';
 import { supabaseAdmin } from '../_lib/supabaseAdmin.js';
+import { saveNotifications } from './saveNotifications.js';
 import { signalNotifications } from './notificationSignal.js';
 import { authenticateAdminRequest } from './adminAuth.js';
 import { NOT_ALLOWED, can } from './adminPermissions.js';
+import { adminPlaceRefusal } from './adminPlaceGuard.js';
 import { logAdminActivity, formatActorPhrase } from './adminActivity.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -63,6 +65,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
+    // A section of the dashboard goes only to the admins who have it: checked before anything is saved or sent
+    const refusal = await adminPlaceRefusal(cleanTargetUrl, targetReceiverIds)
+      // The phone follows metadata.route when there is one
+      ?? await adminPlaceRefusal(typeof metadata?.route === 'string' ? metadata.route : null, targetReceiverIds);
+    if (refusal) return res.status(400).json({ error: refusal, code: 'PLACE_NOT_OPEN' });
+
     // If target_url starts with '/' (relative path), resolve it to full URL using base URL
     const fullTargetUrl = resolveFullUrl(cleanTargetUrl);
     const senderRole = isFounder ? 'FOUNDER' : 'CO_FOUNDER';
@@ -72,67 +80,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let savedNotification: any = null;
     let savedIds: string[] = [];
     try {
-      const insertRows = targetReceiverIds.length > 0
-        ? targetReceiverIds.map(rId => ({
-            title: cleanTitle,
-            body: cleanBody,
-            receiver_id: rId,
-            ...(cleanTargetUrl ? { target_url: cleanTargetUrl } : {}),
-            ...(senderRole ? { sender_role: senderRole } : {}),
-            ...(senderName ? { sender_name: senderName } : {}),
-            sender_admin_id: Number(currentAdmin.id)
-          }))
-        : [{
-            title: cleanTitle,
-            body: cleanBody,
-            receiver_id: null,
-            ...(cleanTargetUrl ? { target_url: cleanTargetUrl } : {}),
-            ...(senderRole ? { sender_role: senderRole } : {}),
-            ...(senderName ? { sender_name: senderName } : {}),
-            sender_admin_id: Number(currentAdmin.id)
-          }];
-
-      const { data, error } = await supabaseAdmin.from('notifications').insert(insertRows).select();
-
+      const receivers: Array<string | null> = targetReceiverIds.length > 0 ? targetReceiverIds : [null];
+      const { data, error } = await saveNotifications(receivers.map((receiver_id) => ({
+        title: cleanTitle,
+        body: cleanBody,
+        receiver_id,
+        ...(cleanTargetUrl ? { target_url: cleanTargetUrl } : {}),
+        sender_role: senderRole,
+        sender_name: senderName,
+        sender_admin_id: Number(currentAdmin.id)
+      })));
       if (error) {
         console.error('Failed to save notification to Supabase:', error);
-        // Schema fallback in case optional columns (sender_admin_id, target_url, sender_role, sender_name) are missing
-        if (error.code === 'PGRST204' || error.code === '42703' || error.message?.includes('column')) {
-          console.warn('[sendNotification] Schema column mismatch on notifications table, retrying...');
-          const withMetaRows = targetReceiverIds.length > 0
-            ? targetReceiverIds.map(rId => ({
-                title: cleanTitle,
-                body: cleanBody,
-                receiver_id: rId,
-                ...(cleanTargetUrl ? { target_url: cleanTargetUrl } : {}),
-                ...(senderRole ? { sender_role: senderRole } : {}),
-                ...(senderName ? { sender_name: senderName } : {})
-              }))
-            : [{
-                title: cleanTitle,
-                body: cleanBody,
-                receiver_id: null,
-                ...(cleanTargetUrl ? { target_url: cleanTargetUrl } : {}),
-                ...(senderRole ? { sender_role: senderRole } : {}),
-                ...(senderName ? { sender_name: senderName } : {})
-              }];
-          const metaRetry = await supabaseAdmin.from('notifications').insert(withMetaRows).select();
-          if (!metaRetry.error && Array.isArray(metaRetry.data) && metaRetry.data.length > 0) {
-            savedNotification = metaRetry.data[0];
-            savedIds = metaRetry.data.map((r: any) => String(r.id)).filter(Boolean);
-          } else {
-            const retryRows = targetReceiverIds.length > 0
-              ? targetReceiverIds.map(rId => ({ title: cleanTitle, body: cleanBody, receiver_id: rId }))
-              : [{ title: cleanTitle, body: cleanBody, receiver_id: null }];
-            const retry = await supabaseAdmin.from('notifications').insert(retryRows).select();
-            if (retry.error) {
-              console.error('Failed to save notification to Supabase (core retry):', retry.error);
-            } else if (retry.data && retry.data.length > 0) {
-              savedNotification = retry.data[0];
-              savedIds = retry.data.map((r: any) => String(r.id)).filter(Boolean);
-            }
-          }
-        }
       } else if (data && data.length > 0) {
         savedNotification = data[0];
         savedIds = data.map((r: any) => String(r.id)).filter(Boolean);
@@ -186,6 +145,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       success: true,
       message: successMessage,
       notification: savedNotification || result.savedNotification,
+      // The phone gets the place either way. false: the bell will not have it (no target_url column, SQL 61)
+      ...(cleanTargetUrl ? { routeSaved: Boolean(savedNotification?.target_url) } : {}),
       stats: result.stats
     });
   } catch (error: any) {

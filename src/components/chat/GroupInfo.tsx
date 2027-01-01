@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Ban, Bell, BellOff, BookOpen, ChevronDown, ChevronLeft, Crown, Eye, EyeOff, Flag, Link2, Loader2, Lock, LogOut, MessageSquareOff, MoreVertical, Pencil, Pin, PinOff, Settings, Trash2, UserPlus } from 'lucide-react';
+import { ArrowRight, Ban, Bell, BellOff, BookOpen, ChevronDown, ChevronLeft, Crown, Eye, EyeOff, Flag, Link2, Loader2, Lock, LogOut, MessageSquareOff, Mic, MicOff, MoreVertical, Pencil, Pin, PinOff, Settings, Trash2, UserPlus } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appAlert, appConfirm } from '../../lib/appDialog';
 import { chatStore, isMuted } from '../../lib/chatStore';
@@ -13,7 +13,7 @@ import { GroupIcon } from './GroupIcon';
 import { changeGroupPrefs } from './GroupRow';
 import { MemberSheet } from './GroupManage';
 import type { ReportTarget } from './GroupReports';
-import { ROLE_LABEL, membersLabel, requestsLabel } from './groupFormat';
+import { ROLE_LABEL, VOICE_FOR, membersLabel, requestsLabel } from './groupFormat';
 
 /** The server holds the key: never called end-to-end. The name and the description are not encrypted. */
 export const GROUP_PRIVACY = [
@@ -139,6 +139,13 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
               {info.canLink && <Line icon={<Link2 className="w-[18px] h-[18px]" aria-hidden="true" />} title="رابط الدعوة" hint="نسخه أو إيقافه أو تجديده." onClick={() => chatStore.openPanel('group-link')} />}
               {info.canLink && <Line icon={<UserPlus className="w-[18px] h-[18px]" aria-hidden="true" />} title="طلبات الانضمام" hint={info.requests ? `${requestsLabel(info.requests)} بانتظار الرد` : 'لا توجد طلبات الآن.'} onClick={() => chatStore.openPanel('group-requests')} />}
               <Line icon={<Ban className="w-[18px] h-[18px]" aria-hidden="true" />} title="المحظورون" onClick={() => chatStore.openPanel('group-banned')} />
+            </div>
+          )}
+          {info.voice && (
+            <div data-group-voice={info.voice} className={`${CARD} min-h-12 px-3.5 py-2.5 flex items-center gap-3 text-sm`}>
+              {info.voice === 'none' ? <MicOff className="w-[18px] h-[18px] shrink-0 text-[#78716c] dark:text-regalGold-300/75" aria-hidden="true" /> : <Mic className="w-[18px] h-[18px] shrink-0 text-[#065f46] dark:text-holyEmerald-300" aria-hidden="true" />}
+              <span className="flex-1 min-w-0 font-bold text-[#1c1917] dark:text-regalGold-100">الرسائل الصوتية</span>
+              <span className="text-xs text-[#78716c] dark:text-regalGold-300/75">{VOICE_FOR[info.voice]}</span>
             </div>
           )}
           <section aria-label="الأعضاء">

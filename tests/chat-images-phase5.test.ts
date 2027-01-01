@@ -251,7 +251,10 @@ describe('the report (stage 6)', () => {
     assert.deepEqual(reasons(), ['offensive_behavior', 'other']); assert.deepEqual(reasons('image'), ['indecent_image', 'child_danger', 'other']); assert.deepEqual(reasons('either'), ['offensive_behavior', 'indecent_image', 'child_danger', 'other']);
     assert.ok(html(ReportMessageSheet, { target: BOB, text: 'صورة', about: 'image', onClose() {} }).includes('هذه الصورة وحدها'));
     const { IMAGE_REASON_OPTIONS } = await import('../src/lib/playerBlocks.ts'); assert.deepEqual(IMAGE_REASON_OPTIONS.map((o) => o.value), [...read('api/_lib/playerSafety.ts').match(/IMAGE_REPORT_REASONS = \[(.*?)\]/)![1].matchAll(/'(\w+)'/g)].map((m) => m[1]));
-    const screen = read('src/components/chat/ChatThread.tsx'); assert.ok(screen.includes("about: !images ? undefined : item.deleted ? 'either' : item.image ? 'image' : undefined"), 'hidden: as before'); assert.ok(screen.includes("body: 'صورة', about: 'image'"));
+    const screen = read('src/components/chat/ChatThread.tsx'); assert.ok(screen.includes('about: aboutOf(item, Boolean(images), Boolean(voice))'));
+    const { aboutOf } = await import('../src/components/profile/PlayerSafetySheets.tsx'); const [picture, words, gone, sound] = [{ image: {} }, {}, { deleted: true }, { voice: {} }];
+    assert.deepEqual([picture, words, gone, sound].map((m) => aboutOf(m, true, false)), ['image', undefined, 'either', undefined], 'the voice hidden: as before'); assert.deepEqual([picture, words, gone, sound].map((m) => aboutOf(m, false, false)), Array(4).fill(undefined), 'hidden: as before');
+    assert.deepEqual([picture, words, gone, sound].map((m) => aboutOf(m, true, true)), ['image', undefined, 'any', 'voice']); assert.equal(aboutOf(gone, false, true), 'eitherVoice'); assert.ok(screen.includes("body: 'صورة', about: 'image'"));
   });
   const REPORT = { id: 'r1', reason: 'child_danger', note: null, status: 'new', createdAt: '', reviewedAt: null, reporter: null, reported: { ...BOB }, message: { body: 'صورة', sentAt: null, image: { width: 900, height: 600 } } };
   test('for the admin: covered, a warning, and a button that stops the images. No link to save it', async () => {
@@ -267,7 +270,7 @@ describe('the report (stage 6)', () => {
     const { isUrgent } = await import('../src/components/Admin/ReportsPanel.tsx');
     assert.deepEqual([isUrgent({ reason: 'child_danger', status: 'new' }), isUrgent({ reason: 'child_danger', status: 'reviewed' }), isUrgent({ reason: 'indecent_image', status: 'new' })], [true, false, false]);
   });
-  test('in "my reports" the reason is in words', () => assert.match(read('src/components/Settings/MyReportsPage.tsx'), /\[\.\.\.REPORT_REASON_OPTIONS, \.\.\.IMAGE_REASON_OPTIONS\]/));
+  test('in "my reports" the reason is in words', () => assert.match(read('src/components/Settings/MyReportsPage.tsx'), /\[\.\.\.REPORT_REASON_OPTIONS, \.\.\.IMAGE_REASON_OPTIONS, \.\.\.VOICE_REASON_OPTIONS\]/));
 });
 
 describe('what is on the screen', () => {
@@ -288,7 +291,7 @@ describe('what is on the screen', () => {
   });
   test('an image is neither copied nor forwarded; back closes the full view alone', () => {
     const screen = read('src/components/chat/ChatThread.tsx');
-    assert.ok(screen.includes("!item.deleted && !item.image && !item.imageRemoved) list.push({ label: 'نسخ'") && /!item\.image && !item\.imageRemoved && !readChallenge\(item\.body\)\) list\.push\(\{ label: 'إعادة توجيه'/.test(screen));
+    assert.ok(screen.includes("!item.deleted && !item.image && !item.imageRemoved && !item.voice && !item.voiceRemoved) list.push({ label: 'نسخ'") && /!item\.image && !item\.voiceRemoved && !item\.imageRemoved && !readChallenge\(item\.body\)\) list\.push\(\{ label: 'إعادة توجيه'/.test(screen));
     assert.match(read('src/components/chat/ImageViewer.tsx'), /useBackLayer\(true, onClose\)/);
   });
   test('the usual chooser of the system, no new package', () => {

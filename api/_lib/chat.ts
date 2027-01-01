@@ -41,11 +41,12 @@ import { supabaseAdmin } from './supabaseAdmin.js';
 import { extractBearerToken, sessionFailureStatus, verifyPlayerSession } from './playerSession.js';
 import { attachAvatarIds } from './playerAvatar.js';
 import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
-import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isImageReason, isReportReason } from './playerSafety.js';
-import { keepReportedImage } from './chatImageEvidence.js';
+import { MSG as SAFETY_MSG, REPORT_NOTE_MAX, cleanReportNote, isImageReason, isReportReason, isVoiceReason } from './playerSafety.js';
+import { noteChildReport } from './chatAutoStop.js';
+import { keepReportedFile } from './chatImageEvidence.js';
 import { deletedText, keepDeletedText, saveMessageReport, warnAboutWords } from './chatSafety.js';
 import { UNREADABLE_TEXT, chatKeyReady, openChat, openRows, sealChat } from './chatCrypto.js';
-import { CARD_NOT_FORWARDED, CHAT_FORWARD_MAX, IMAGE_NOT_FORWARDED, ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, type ChatContent } from './chatContent.js';
+import { CARD_NOT_FORWARDED, CHAT_FORWARD_MAX, IMAGE_NOT_FORWARDED, VOICE_NOT_FORWARDED, ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, shownVoice, type ChatContent } from './chatContent.js';
 import { hiddenPresenceAmong } from './notificationPrefs.js';
 import { presenceOf, typingAllowed } from './chatPrivacy.js';
 import { afterAnswer, channelName, notifyNewMessage, signalChange } from './chatLive.js';
@@ -217,7 +218,7 @@ const shownContent = (opened: string) => {
   const content = readContent(opened);
   return { body: content?.text ?? UNREADABLE_TEXT, ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.page ? { page: content.page } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}),
     // Its size only, to keep its place. The number of the image is never answered (chatImages.ts)
-    ...(content?.image ? { image: { width: content.image.width, height: content.image.height } } : {}), ...(content?.imageRemoved ? { imageRemoved: true } : {}) };
+    ...(content?.image ? { image: { width: content.image.width, height: content.image.height } } : {}), ...(content?.imageRemoved ? { imageRemoved: true } : {}), ...(content ? shownVoice(content) : {}) };
 };
 
 const shownMessage = (row: any, me: number) => ({
@@ -463,6 +464,8 @@ async function readMessages(me: number, mine: any, conversationId: number, input
     canSend,
     // The friend receives no images from this player: told before one is chosen (chatImages.ts)
     ...(other?.images_off ? { imagesOff: true } : {}),
+    // Nor voice messages (chatVoice.ts)
+    ...(other?.voice_off ? { voiceOff: true } : {}),
     ...(hasExtras(mine) ? { extras: true } : {}),
     ...(channel ? { channel } : {}),
   });
@@ -590,6 +593,7 @@ async function forwardMessage(me: number, mine: any, conversationId: number, inp
   if (!content) throw new Error('the forwarded message did not open');
   if (content.card) return res.status(403).json(CARD_NOT_FORWARDED);
   if (content.image || content.imageRemoved) return res.status(403).json(IMAGE_NOT_FORWARDED);
+  if (content.voice || content.voiceRemoved) return res.status(403).json(VOICE_NOT_FORWARDED);
 
   return res.status(200).json({ results: await forwardTo(me, targets, content, toGroup) });
 }
@@ -787,7 +791,7 @@ async function reportMessage(me: number, mine: any, conversationId: number, inpu
   const seq = positive(input?.seq);
   if (!seq) return res.status(400).json({ error: CHAT_MSG.badRequest });
   const reason = input.reason;
-  if (!isReportReason(reason) && !isImageReason(reason)) return res.status(400).json({ error: SAFETY_MSG.badReason });
+  if (!isReportReason(reason) && !isImageReason(reason) && !isVoiceReason(reason)) return res.status(400).json({ error: SAFETY_MSG.badReason });
   const note = cleanReportNote(input.note);
   if (note && note.length > REPORT_NOTE_MAX) return res.status(400).json({ error: SAFETY_MSG.noteTooLong });
   const message = await messageInSight(me, mine, conversationId, seq);
@@ -799,11 +803,14 @@ async function reportMessage(me: number, mine: any, conversationId: number, inpu
 
   const text = openChat(stored, Number(message.sender_id));
   if (text === null) throw new Error('the reported message did not open');
-  const isImage = Boolean(readContent(text)?.image);
-  if (isImageReason(reason) && !isImage) return res.status(400).json({ error: SAFETY_MSG.notAnImage });
-  const saved = await saveMessageReport({ reporter: me, conversationId, seq, reason, note, message: { ...message, body: isImage ? text : wordsOf(text) } });
+  const content = readContent(text);
+  const file = content?.image ? 'image' : content?.voice ? 'voice' : null;
+  const fits = isReportReason(reason) || (file === 'image' ? isImageReason(reason) : file === 'voice' && isVoiceReason(reason));
+  if (!fits) return res.status(400).json({ error: isImageReason(reason) ? SAFETY_MSG.notAnImage : SAFETY_MSG.notAVoice });
+  const saved = await saveMessageReport({ reporter: me, conversationId, seq, reason, note, message: { ...message, body: file ? text : wordsOf(text) } });
   if (saved === 'repeated') return res.status(409).json({ error: CHAT_MSG.reportRepeated });
-  if (isImage) await keepReportedImage(me, saved.id, { ...message, body: stored });
+  if (file) await keepReportedFile(file, me, saved.id, { ...message, body: stored });
+  if (reason === 'child_danger') await noteChildReport(Number(message.sender_id));
   return res.status(200).json({ success: true, message: SAFETY_MSG.reported });
 }
 

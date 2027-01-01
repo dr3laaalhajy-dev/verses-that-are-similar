@@ -9,6 +9,7 @@
 import { isNotThereYet } from './chatSwitches.js';
 import { B2Error, EVIDENCE_PREFIX, LIVE_PREFIX, deleteFile } from './b2Storage.js';
 import { copyEvidence } from './chatImageEvidence.js';
+import { forgetOldEvidence } from './childEvidence.js';
 
 const BATCH = 50;
 const AT_ONCE = 10;
@@ -73,6 +74,7 @@ export async function purgeChatImages(db: any, now = Date.now()): Promise<ImageC
         if (due.length < BATCH || gone === 0 || Date.now() >= until) return;
       }
     }],
+    ['evidence of a year', () => run(forgetOldEvidence(db, now))],
     ['daily counts', () => run(db.from('chat_image_usage').delete().lt('day', daysAgo(USAGE_KEEP_DAYS).slice(0, 10)))],
   ];
   for (const [name, work] of steps) {

@@ -131,6 +131,11 @@ describe('wiring', () => {
       assert.match(src, /questionCount: finalCustomChallenges\.length,/, name);
     }
   });
+  test('no screen of the players makes surah name questions', () => {
+    for (const f of ['src/contexts/AppContext.tsx', 'src/pages/GroupCreatePage.tsx', 'src/services/halaqahQuestions.ts', 'src/services/JuzRepository.ts', 'src/components/challenge/HalaqahSetup.tsx', 'src/components/challenge/HalaqahChallengeModal.tsx']) {
+      assert.doesNotMatch(read(f), /generateSurahChallenges|challengeGenerator/, f);
+    }
+  });
   test('the numbers of the server have no floor', () => {
     assert.doesNotMatch(read('api/1v1.ts'), /Math\.max\((100|24),/);
   });

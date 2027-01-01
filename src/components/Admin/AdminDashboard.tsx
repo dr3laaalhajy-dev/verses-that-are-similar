@@ -45,6 +45,7 @@ import CompletionVersePicker from './CompletionVersePicker';
 import { questionWithStart, surahIdOf, takenStartMessage, verseAfter, verseToCut } from '../../services/completionVerses';
 import type { OpenFromRoom } from './StatsRooms';
 import PlayerStreakAdmin from './PlayerStreakAdmin';
+import PlayerChatStop from './PlayerChatStop';
 import { NOT_ALLOWED, can, questionSection, type AdminPermissions, type PermissionSection } from '../../../api/_lib/adminPermissions';
 import { levelLabel, levelOf } from '../../../api/_lib/questionLevel';
 import AdminActivityPanel, { type AdminActivityLogItem } from './AdminActivityPanel';
@@ -1133,12 +1134,25 @@ export default function AdminDashboard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTabAllowed, activePermissions, localSettings, canManageUsersTab]);
 
+  const wantedTabAllowed = (() => {
+    switch (wantedTab) {
+      case 'admins': return canSeeAdminsTab;
+      case 'users': return canManageUsersTab;
+      case 'testers': return canManageTestersTab;
+      case 'app_update': return canManageAppUpdateTab;
+      case 'whats_new': return canManageWhatsNewTab;
+      case 'activity': return canSeeActivityLogTab;
+      default: return wantedTab !== null && tabAllowed(wantedTab);
+    }
+  })();
   useEffect(() => forgetAdminSection(), []);
   useEffect(() => {
     if (!wantedTab) return;
-    if (canSeeSupportTab) setActiveTab(wantedTab);
-    if (canSeeSupportTab || permissionsKnown) setWantedTab(null);
-  }, [wantedTab, canSeeSupportTab, permissionsKnown]);
+    if (wantedTabAllowed) setActiveTab(wantedTab as typeof activeTab);
+    // The groups are known one answer later than the permissions
+    const isAsking = wantedTab === 'groups' && mayReadGroups && groupReportsCount === null;
+    if (wantedTabAllowed || (permissionsKnown && !isAsking)) setWantedTab(null);
+  }, [wantedTab, wantedTabAllowed, permissionsKnown, mayReadGroups, groupReportsCount]);
 
   // Asking also gives back to the list what an admin left without a word (api/_lib/support.ts)
   useEffect(() => {
@@ -6016,6 +6030,7 @@ export default function AdminDashboard({
               </form>
 
               <PlayerStreakAdmin key={editingUser.id} token={token} player={editingUser} allowed={allows('users', 'streak')} />
+              {canSeeReportsTab && allows('reports', 'handle') && <PlayerChatStop key={`stop-${editingUser.id}`} token={token} player={editingUser} />}
             </motion.div>
           </div>
         )}

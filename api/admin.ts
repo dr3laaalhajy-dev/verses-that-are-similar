@@ -1,7 +1,11 @@
 import { readWordWarnings, reportedMessage } from './_lib/chatSafety.js';
-import { handleImageDelete, handleImagesStop, handleReportImage, reportsWithoutImage, stoppedPlayers } from './_lib/chatImageAdmin.js';
+import { handleAutoStopLift, keptStops, noteBeforeConfirming } from './_lib/chatAutoStop.js';
+import { deleteIfReleased, getPendingDeletionPlayerIds, heldByOpenReport, reportDeadlines } from './_lib/scheduledDeletion.js';
+import { evidenceUntil, handleKeptDecide, handleKeptFile, keepsChildEvidence, keptEvidence } from './_lib/childEvidence.js';
+import { handleImageDelete, handleImagesStop, handleReportImage, reportsWithoutFile, stoppedPlayers } from './_lib/chatImageAdmin.js';
 import { ageStates } from './_lib/chatAge.js';
 import { ageLock, handleAgeWithdraw, withdrawnPlayers } from './_lib/chatAgeAdmin.js';
+import { handlePlayerStops } from './_lib/chatPlayerStops.js';
 import { imageStops } from './_lib/chatImageEvidence.js';
 import { compareAdminUsersList } from './_lib/ranking.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -40,9 +44,9 @@ import {
 } from './_lib/coFounderPermissions.js';
 import {
   logAdminActivity,
-  fetchAdminActivityLogs,
   formatActorPhrase,
   type ActivityDiffItem,
+  type AdminActorLike,
 } from './_lib/adminActivity.js';
 import {
   isReportReplyColumnError,
@@ -52,6 +56,9 @@ import {
   writeFallbackReportReply,
 } from './_lib/reportReplies.js';
 import { isReplyRequest, parseReply } from './_lib/reportReplyRules.js';
+import type { CurrentAdmin } from './_lib/adminAuth.js';
+import { handleActivityLog } from './_lib/adminActivityPage.js';
+import { handledNow, reportHandlers } from './_lib/reportHandlers.js';
 import { HIDDEN_REPORTS_MSG, REPORT_KINDS, countHiddenOpen, handleReportHide, isHidden, readHiddenReports, NONE_HIDDEN, type HiddenReports, type ReportAction } from './_lib/hiddenReports.js';
 import { handleAdminQuestionReports } from './_lib/questionReports.js';
 import { handleAdminStats } from './_lib/adminStats.js';
@@ -214,11 +221,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!isFounder) {
         return res.status(403).json({ message: 'سجل النشاط متاح للمؤسس فقط' });
       }
-      const actorRole = typeof req.query.role === 'string' ? req.query.role : undefined;
-      const search = typeof req.query.search === 'string' ? req.query.search : undefined;
-      const limit = req.query.limit ? Number(req.query.limit) : undefined;
-      const logs = await fetchAdminActivityLogs(supabaseAdmin, { actorRole, search, limit });
-      return res.status(200).json({ logs });
+      return handleActivityLog(req, res);
     }
     default:
       return res.status(400).json({ message: 'Invalid action' });
@@ -414,7 +417,7 @@ async function issuePlayerAdminToken(admin: any, playerId: number) {
  * The founder making this request: a valid admin token whose admin row, read now, is
  * FOUNDER and not revoked. Otherwise sends 401 / 403 and returns null.
  */
-async function requireFounder(req: VercelRequest, res: VercelResponse): Promise<{ id: number; player_id: number | null } | null> {
+async function requireFounder(req: VercelRequest, res: VercelResponse): Promise<CurrentAdmin | null> {
   const auth = await authenticateAdminRequest(req);
   if (!auth.ok) {
     res.status(401).json({ message: 'Unauthorized' });
@@ -424,7 +427,7 @@ async function requireFounder(req: VercelRequest, res: VercelResponse): Promise<
     res.status(403).json({ message: 'هذا الإجراء للمؤسس فقط' });
     return null;
   }
-  return { id: auth.admin.id, player_id: auth.admin.player_id };
+  return auth.admin;
 }
 
 async function requireAdminGranter(
@@ -473,6 +476,18 @@ async function permissionsReady(): Promise<boolean> {
  * a revoke clears the PIN. So a paused admin comes back with the PIN they have.
  */
 const isPaused = (row: any): boolean => row.revoked_at != null && row.activated_at != null && !!row.password;
+
+/** One line in the activity log about an admin's account. Never the code, the PIN or what they were. */
+async function logAboutAdmin(actor: AdminActorLike, target: { id: unknown; player_id?: unknown }, action: string, says: (name: string) => string, details?: Record<string, unknown>) {
+  let name = `#${target.id}`;
+  if (target.player_id != null) {
+    try {
+      const { data } = await supabaseAdmin.from('players').select('name, username').eq('id', target.player_id).maybeSingle();
+      name = data?.name || data?.username || name;
+    } catch { /* the line is written without the name */ }
+  }
+  await logAdminActivity(supabaseAdmin, { actor, action, summary: `قام ${formatActorPhrase(actor)} ${says(name)}`, targetType: 'admin', targetId: Number(target.id), targetName: name, details });
+}
 
 /** The admin row by id, with only what the founder routes need. */
 async function findAdminById(id: number) {
@@ -625,7 +640,7 @@ async function handleGrantAdmin(
 }
 
 /** POST ?action=revoke-admin { adminId, remove? } (founder). */
-async function handleRevokeAdmin(req: VercelRequest, res: VercelResponse, founder: { id: number }) {
+async function handleRevokeAdmin(req: VercelRequest, res: VercelResponse, founder: CurrentAdmin) {
   try {
     const target = await findAdminById(Number(req.body?.adminId));
     if (!target) return res.status(404).json({ message: 'المشرف غير موجود' });
@@ -649,10 +664,13 @@ async function handleRevokeAdmin(req: VercelRequest, res: VercelResponse, founde
         .from('admins')
         .delete()
         .eq('id', target.id);
+      // The right was taken either way
+      await logAboutAdmin(founder, target, deleteErr ? 'revoke_admin' : 'delete_admin', (name) => (deleteErr ? `بسحب صلاحية المشرف ${name}` : `بحذف المشرف ${name}`));
       if (deleteErr) throw deleteErr;
       return res.status(200).json({ success: true, adminId: Number(target.id), deleted: true });
     }
 
+    await logAboutAdmin(founder, target, 'revoke_admin', (name) => `بسحب صلاحية المشرف ${name}`);
     return res.status(200).json({ success: true, adminId: Number(target.id) });
   } catch (error: any) {
     console.error(`[admin] revoke failed (code ${String(error?.code || 'exception')})`);
@@ -661,7 +679,7 @@ async function handleRevokeAdmin(req: VercelRequest, res: VercelResponse, founde
 }
 
 /** POST ?action=pause-admin { adminId, paused } (founder): closes the dashboard to them, or opens it again with the same PIN. */
-async function handlePauseAdmin(req: VercelRequest, res: VercelResponse, founder: { id: number }) {
+async function handlePauseAdmin(req: VercelRequest, res: VercelResponse, founder: CurrentAdmin) {
   const paused = req.body?.paused;
   if (typeof paused !== 'boolean') return res.status(400).json({ message: 'طلب غير صالح' });
   try {
@@ -687,6 +705,7 @@ async function handlePauseAdmin(req: VercelRequest, res: VercelResponse, founder
       .maybeSingle();
     if (error) throw error;
     if (!updated) return res.status(409).json({ message: 'تغيّرت حالة هذا المشرف، حدّث القائمة' });
+    await logAboutAdmin(founder, target, paused ? 'pause_admin' : 'resume_admin', (name) => (paused ? `بإيقاف المشرف ${name} مؤقتاً` : `بإلغاء إيقاف المشرف ${name}`));
     return res.status(200).json({ adminId: Number(target.id), paused });
   } catch (error: any) {
     console.error(`[admin] pause failed (code ${String(error?.code || 'exception')})`);
@@ -695,7 +714,7 @@ async function handlePauseAdmin(req: VercelRequest, res: VercelResponse, founder
 }
 
 /** POST ?action=reactivate-admin { adminId, codeHours? } (founder): a new code, PIN cleared. */
-async function handleReactivateAdmin(req: VercelRequest, res: VercelResponse, founder: { id: number }) {
+async function handleReactivateAdmin(req: VercelRequest, res: VercelResponse, founder: CurrentAdmin) {
   const codeHours = req.body?.codeHours ?? DEFAULT_CODE_HOURS;
   if (!isCodeHours(codeHours)) return res.status(400).json({ message: BAD_CODE_HOURS });
   try {
@@ -727,6 +746,7 @@ async function handleReactivateAdmin(req: VercelRequest, res: VercelResponse, fo
       activationCode: code,
       kind: 'reactivate',
     });
+    await logAboutAdmin(founder, target, 'reactivate_admin', (name) => `بإصدار رمز تفعيل جديد للمشرف ${name}`);
 
     return res.status(200).json({ adminId: Number(target.id), activationCode: code, activationExpiresAt: expiresAt });
   } catch (error: any) {
@@ -736,7 +756,7 @@ async function handleReactivateAdmin(req: VercelRequest, res: VercelResponse, fo
 }
 
 /** POST ?action=set-admin-permissions { adminId, role, canManageUsers, canAddAdmins? } (founder): a linked, not revoked admin. */
-async function handleSetAdminPermissions(req: VercelRequest, res: VercelResponse, founder: { id: number }) {
+async function handleSetAdminPermissions(req: VercelRequest, res: VercelResponse, founder: CurrentAdmin) {
   const { role, canManageUsers, canAddAdmins } = req.body || {};
   if (role === 'FOUNDER') return res.status(403).json({ message: 'لا يمكن منح دور المؤسس' });
   if (role !== 'ADMIN' && role !== 'CO_FOUNDER') return res.status(400).json({ message: 'الدور يجب أن يكون ADMIN أو CO_FOUNDER' });
@@ -770,6 +790,16 @@ async function handleSetAdminPermissions(req: VercelRequest, res: VercelResponse
     if (canAddAdmins !== undefined || role !== 'CO_FOUNDER') {
       await setCoFounderCanAddAdmins(Number(target.id), addAdmins);
     }
+
+    const yesNo = (on: boolean) => (on ? 'نعم' : 'لا');
+    const roleName = (r: string) => (r === 'CO_FOUNDER' ? 'مساعد مؤسس' : 'مشرف');
+    const changes: ActivityDiffItem[] = [
+      ...((target.role || 'ADMIN') !== role ? [{ field: 'role', label: 'الدور', from: roleName(target.role), to: roleName(role) }] : []),
+      ...(!!target.canManageUsers !== manage ? [{ field: 'canManageUsers', label: 'إدارة المستخدمين', from: yesNo(!!target.canManageUsers), to: yesNo(manage) }] : []),
+    ];
+    await logAboutAdmin(founder, target, 'set_admin_permissions', (name) => `بتعديل صلاحيات المشرف ${name}`, {
+      ...(changes.length ? { changes } : {}), ...(canAddAdmins !== undefined ? { canAddAdmins: addAdmins } : {}), ...(ready ? { permissions } : {}),
+    });
 
     return res.status(200).json({
       adminId: Number(target.id),
@@ -845,7 +875,7 @@ async function handleActivateAdmin(req: VercelRequest, res: VercelResponse) {
   if (pin.length < PIN_MIN_LENGTH) return res.status(400).json({ message: PIN_TOO_SHORT });
 
   try {
-    const admin = await findAdminByPlayer(playerId, 'id, role, canManageUsers, activated_at, activation_code_hash, activation_expires_at, token_version');
+    const admin = await findAdminByPlayer(playerId, 'id, name, username, role, canManageUsers, activated_at, activation_code_hash, activation_expires_at, token_version');
     const attempt = await beginLoginAttempt(supabaseAdmin, {
       area: 'admin',
       account: loginAccountKey(admin?.id, `player-${playerId}`),
@@ -882,6 +912,7 @@ async function handleActivateAdmin(req: VercelRequest, res: VercelResponse) {
       return res.status(401).json({ message: ACTIVATION_FAILED });
     }
     await recordLoginSuccess(supabaseAdmin, attempt);
+    await logAboutAdmin({ ...admin, player_id: playerId }, { id: admin.id, player_id: playerId }, 'activate_admin', () => 'بتفعيل حسابه في لوحة الإدارة');
     return res.status(200).json(await issuePlayerAdminToken(admin, playerId));
   } catch (error: any) {
     console.error(`[admin] activate failed (code ${String(error?.code || 'exception')})`);
@@ -901,7 +932,7 @@ async function handleChangePin(req: VercelRequest, res: VercelResponse) {
   if (newPin.length < PIN_MIN_LENGTH) return res.status(400).json({ message: PIN_TOO_SHORT });
 
   try {
-    const admin = await findAdminByPlayer(playerId, 'id, password, activated_at, token_version');
+    const admin = await findAdminByPlayer(playerId, 'id, name, username, role, password, activated_at, token_version');
     const attempt = await beginLoginAttempt(supabaseAdmin, {
       area: 'admin',
       account: loginAccountKey(admin?.id, `player-${playerId}`),
@@ -927,6 +958,7 @@ async function handleChangePin(req: VercelRequest, res: VercelResponse) {
       .eq('id', admin.id);
     if (error) throw error;
     await recordLoginSuccess(supabaseAdmin, attempt);
+    await logAboutAdmin({ ...admin, player_id: playerId }, { id: admin.id, player_id: playerId }, 'change_admin_pin', () => 'بتغيير رمز دخوله إلى لوحة الإدارة');
     return res.status(200).json({ success: true, message: 'تم تغيير الرمز. سجّل الدخول من جديد.' });
   } catch (error: any) {
     console.error(`[admin] change-pin failed (code ${String(error?.code || 'exception')})`);
@@ -1225,6 +1257,11 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
     if (foundersErr) return res.status(500).json({ message: 'فشل حذف حساب المستخدم' });
     if (founders?.length) return res.status(403).json({ message: 'لا يمكن حذف حساب المؤسس' });
 
+    // The copy in a report would go with the account. When this cannot be read, nothing is deleted.
+    let held: boolean;
+    try { held = await heldByOpenReport(supabaseAdmin, id); } catch { return res.status(500).json({ message: 'فشل حذف حساب المستخدم' }); }
+    if (held) return res.status(409).json({ message: 'على هذا الحساب بلاغ مفتوح عن صورة أو رسالة صوتية، وحذفه يمحو الدليل. أغلق البلاغ أولاً، وإن لم تجده فراجع المؤسس.' });
+
     const { data: targetBeforeDelete } = await supabaseAdmin
       .from('players')
       .select('id, name, username, points, cups')
@@ -1421,6 +1458,13 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
   if (req.method === 'POST') {
     try {
       const { subAction, testerId, email } = req.body || {};
+      /** By the number of the request: an address stays out of the log, so that deleting it here deletes it. Nothing changed, nothing logged. */
+      const log = async (did: string, changed: unknown, id?: number) => {
+        if (!changed) return;
+        await logAdminActivity(supabaseAdmin, {
+          actor: currentAdmin, action: `tester_${String(subAction).replace(/-/g, '_')}`, summary: `قام ${formatActorPhrase(currentAdmin)} ${did}`, targetType: 'tester', targetId: id ?? null,
+        });
+      };
 
       if (subAction === 'approve') {
         const id = Number(testerId);
@@ -1428,6 +1472,7 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
         const { data, error } = await updateTesterRow(id, { status: 'APPROVED' });
         if (error) throw error;
         const updated = Array.isArray(data) ? data[0] : data;
+        await log(`بقبول طلب المختبر رقم ${id}`, updated, id);
         return res.status(200).json({ success: true, message: 'تم قبول طلب المختبر بنجاح', tester: updated });
       }
 
@@ -1437,6 +1482,7 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
         const { data, error } = await updateTesterRow(id, { status: 'REJECTED' });
         if (error) throw error;
         const updated = Array.isArray(data) ? data[0] : data;
+        await log(`برفض طلب المختبر رقم ${id}`, updated, id);
         return res.status(200).json({ success: true, message: 'تم رفض الطلب', tester: updated });
       }
 
@@ -1446,20 +1492,23 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
         const { data, error } = await updateTesterRow(id, { status: 'PENDING' });
         if (error) throw error;
         const updated = Array.isArray(data) ? data[0] : data;
+        await log(`بإعادة طلب المختبر رقم ${id} إلى الانتظار`, updated, id);
         return res.status(200).json({ success: true, message: 'تم إعادة حالة الطلب إلى قيد الانتظار', tester: updated });
       }
 
       if (subAction === 'delete') {
         const id = Number(testerId);
         if (!id) return res.status(400).json({ message: 'معرّف الطلب غير صالح' });
-        const { error } = await supabaseAdmin.from('app_testers').delete().eq('id', id);
+        const { data: gone, error } = await supabaseAdmin.from('app_testers').delete().eq('id', id).select('id');
         if (error) throw error;
+        await log(`بحذف طلب المختبر رقم ${id}`, gone?.length, id);
         return res.status(200).json({ success: true, message: 'تم حذف الطلب بنجاح' });
       }
 
       if (subAction === 'approve-all') {
-        const { error } = await updateTesterRow(null, { status: 'APPROVED' }, (q) => q.or('status.eq.PENDING,status.is.null'));
+        const { data: approved, error } = await updateTesterRow(null, { status: 'APPROVED' }, (q) => q.or('status.eq.PENDING,status.is.null'));
         if (error) throw error;
+        await log(`بقبول كل طلبات المختبرين المعلقة، وعددها ${approved?.length}`, approved?.length);
         return res.status(200).json({ success: true, message: 'تم قبول جميع الطلبات المعلقة بنجاح' });
       }
 
@@ -1467,6 +1516,7 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
         const { data: resData, error } = await updateTesterRow(null, { status: 'EXPORTED' }, (q) => q.eq('status', 'APPROVED'));
         if (error) throw error;
         const count = resData?.length || 0;
+        await log(`بنقل ${count} من المختبرين المقبولين إلى قائمة المنسوخين`, count);
         return res.status(200).json({
           success: true,
           message: `تم نسخ وإزالة ${count} إيميل من قائمة المقبولين بنجاح حتى لا تتكرر في Google Play`,
@@ -1482,6 +1532,7 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
           .select();
         if (error) throw error;
         const count = resData?.length || 0;
+        await log(`بحذف المختبرين المقبولين، وعددهم ${count}`, count);
         return res.status(200).json({
           success: true,
           message: `تم حذف ${count} مختبر نهائياً من قاعدة البيانات`,
@@ -1497,6 +1548,7 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
           .select();
         if (error) throw error;
         const count = resData?.length || 0;
+        await log(`بحذف طلبات المختبرين المرفوضة، وعددها ${count}`, count);
         return res.status(200).json({
           success: true,
           message: `تم حذف ${count} طلب مرفوض نهائياً من قاعدة البيانات`,
@@ -1510,6 +1562,7 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
         const { data, error } = await updateTesterRow(id, { status: 'APPROVED' });
         if (error) throw error;
         const updated = Array.isArray(data) ? data[0] : data;
+        await log(`بإعادة طلب المختبر رقم ${id} إلى قائمة المقبولين`, updated, id);
         return res.status(200).json({ success: true, message: 'تمت إعادة الطلب إلى قائمة المقبولين للنسخ', tester: updated });
       }
 
@@ -1520,6 +1573,7 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
         }
         const { data: tester, error } = await upsertManualTester(clean);
         if (error) throw error;
+        await log('بإضافة مختبر يدوياً', true, Number(tester?.id) || undefined);
         return res.status(200).json({ success: true, message: 'تمت إضافة البريد واعتماده بنجاح', tester });
       }
 
@@ -1537,8 +1591,9 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
 // Player reports (SQL 13). Any admin adminAuth accepts (FOUNDER, CO_FOUNDER, ADMIN).
 //   GET              newest first (200 at most) and the number of 'new' reports
 //   GET &view=chat-warnings[&playerId]  the warnings of the chat's word filter: counts, or one player's
-//   GET &view=image&reportId, POST {op: 'images-stop'}  the image of a report, and stopping a player's images (chatImageAdmin.ts)
-//   POST {op: 'image-delete', reportId}  the original of a reported image, for both sides
+//   GET &view=image|voice&reportId, POST {op: 'images-stop'}  the file of a report, and stopping a player's images and voice (chatImageAdmin.ts)
+//   POST {op: 'image-delete' | 'voice-delete', reportId}  the original of a reported file, for both sides
+//   POST {op: 'auto-stop-lift', playerId}  the automatic stop, without closing its reports (chatAutoStop.ts)
 //   POST {op: 'report-hide', reportId, hidden}  the founder alone: nobody else sees the report (hiddenReports.ts)
 //   POST {op: 'age-withdraw', playerId | username, withdrawn}  a player who turns out to be younger than 13 (chatAgeAdmin.ts)
 //   POST {reportId, status: 'reviewed' | 'dismissed', replyTemplate?, replyText?}
@@ -1564,11 +1619,20 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       return res.status(500).json({ message: 'تعذر تحميل تنبيهات المحادثات' });
     }
   }
+  if (req.method === 'GET' && req.query.view === 'player-stops') {
+    if (!seesMessages || !can(currentAdmin, 'reports', 'handle')) return res.status(403).json({ message: NOT_ALLOWED });
+    return handlePlayerStops(req, res);
+  }
+  // What a deleted account left: the founder alone
+  if (req.method === 'GET' && req.query.view === 'kept-file') return handleKeptFile(req, res, currentAdmin);
+  if (req.method === 'POST' && req.body?.op === 'kept-decide') return handleKeptDecide(req, res, currentAdmin);
   const what = req.method === 'POST' ? req.body?.op : undefined;
-  const op = what === 'images-stop' ? handleImagesStop : what === 'image-delete' ? handleImageDelete : what === 'age-withdraw' ? handleAgeWithdraw : undefined;
-  if (op || (req.method === 'GET' && req.query.view === 'image')) {
+  const deleteVoice: typeof handleImagesStop = (q, s, a) => handleImageDelete(q, s, a, 'chat', 'voice');
+  const op = what === 'images-stop' ? handleImagesStop : what === 'image-delete' ? handleImageDelete : what === 'voice-delete' ? deleteVoice : what === 'auto-stop-lift' ? handleAutoStopLift : what === 'age-withdraw' ? handleAgeWithdraw : undefined;
+  const view = req.query.view;
+  if (op || (req.method === 'GET' && (view === 'image' || view === 'voice'))) {
     if (!seesMessages) return res.status(403).json({ message: NOT_ALLOWED });
-    return op ? op(req, res, currentAdmin) : handleReportImage(req, res, currentAdmin);
+    return op ? op(req, res, currentAdmin) : handleReportImage(req, res, currentAdmin, 'chat', view as 'image' | 'voice');
   }
   if (req.method === 'GET') {
     // '*': the reply columns depend on which SQL files ran (19, 23). Only the fields below go out.
@@ -1597,9 +1661,12 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     const places = new Map(all.map((r, i) => [r.id, i]));
     const list = all.filter((r) => !isHidden(without, r.id)).slice(0, REPORTS_LIMIT);
     if (list.length >= REPORTS_LIMIT) {
-      // "A child in danger" is never too old for the list while it is open
-      const { data: urgent } = await supabaseAdmin.from('player_reports').select('*').eq('reason', 'child_danger').eq('status', 'new').limit(REPORTS_LIMIT);
-      list.push(...(urgent || []).filter((r: any) => !isHidden(without, r.id) && !list.some((x: any) => x.id === r.id)));
+      // "A child in danger", or the report of an account that is leaving, is never too old for the list while it is open
+      const open = () => supabaseAdmin.from('player_reports').select('*').eq('status', 'new').limit(REPORTS_LIMIT);
+      const leaving = [...await getPendingDeletionPlayerIds(supabaseAdmin)];
+      const more = await Promise.all([open().eq('reason', 'child_danger'), ...(leaving.length ? [open().in('reported_id', leaving)] : [])]);
+      const urgent = [...new Map(more.flatMap((m) => m.data || []).map((r: any) => [r.id, r])).values()];
+      list.push(...urgent.filter((r: any) => !isHidden(without, r.id) && !list.some((x: any) => x.id === r.id)));
     }
     const baseTotal = Math.max(Number(totalCount ?? all.length), all.length);
     const ids = [...new Set(list.flatMap((r: any) => [r.reporter_id, r.reported_id]).filter((n: any) => Number.isSafeInteger(Number(n)) && Number(n) > 0).map(Number))];
@@ -1616,14 +1683,23 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     let stoppedImages: Awaited<ReturnType<typeof stoppedPlayers>> = [];
     let withdrawnAges: Awaited<ReturnType<typeof withdrawnPlayers>> = [];
     let ages: Awaited<ReturnType<typeof ageStates>> = new Map();
-    let imageGone = new Set<string>();
+    let fileGone = new Set<string>();
+    let waitingStops: Awaited<ReturnType<typeof keptStops>> = [];
+    let deadlines: Awaited<ReturnType<typeof reportDeadlines>> = new Map();
+    // null: not read
+    let kept: Awaited<ReturnType<typeof keptEvidence>> | null = null;
+    let keepsChild = false;
+    // The reports are read without any of these too
+    const quietly = (what: string, work: Promise<void>) => work.catch(() => console.error(`[admin/reports] ${what} not read`));
+    await quietly('the accounts that are leaving were', reportDeadlines(supabaseAdmin, list.filter((r) => r.status === 'new').map((r) => r.reported_id)).then((d) => { deadlines = d; }));
     if (seesMessages) {
-      // The reports are read without any of these too
-      const quietly = (what: string, work: Promise<void>) => work.catch(() => console.error(`[admin/reports] ${what} not read`));
       await Promise.all([
         quietly('the stopped images were', Promise.all([imageStops([...players.keys()]), stoppedPlayers()]).then(([s, p]) => { stops = s; stoppedImages = p; })),
+        quietly('the stops that wait for a decision were', keptStops().then((p) => { waitingStops = p; })),
+        quietly('the evidence of deleted accounts was', (async () => { if (currentAdmin.role === 'FOUNDER') kept = await keptEvidence(); })()),
+        quietly('how the evidence is kept was', keepsChildEvidence().then((k) => { keepsChild = k; })),
         quietly('the withdrawn ages were', Promise.all([withdrawnPlayers(), ageStates([...players.keys()])]).then(([p, a]) => { withdrawnAges = p; ages = a; })),
-        quietly('the reported images were', reportsWithoutImage(list).then((g) => { imageGone = g; })),
+        quietly('the reported images were', reportsWithoutFile(list).then((g) => { fileGone = g; })),
       ]);
     }
     const who = (id: any, withBlocked: boolean) => {
@@ -1636,9 +1712,12 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       if (lock) out.ageWithdrawn = lock;
       return out;
     };
+    const handlers = await reportHandlers(currentAdmin, list);
     return res.status(200).json({
-      newCount: Math.max(0, (count ?? 0) - hiddenOpen),
+      newCount: Math.max(0, (count ?? 0) - hiddenOpen) + (kept ?? []).filter((k) => k.decision === 'new' && k.kind === 'chat').length,
+      ...(currentAdmin.role === 'FOUNDER' && seesMessages && keepsChild ? { keptEvidence: kept } : {}),
       ...(stoppedImages.length ? { stoppedImages } : {}),
+      ...(waitingStops.length ? { waitingStops } : {}),
       ...(withdrawnAges.length ? { withdrawnAges } : {}),
       reports: list.map((r: any, idx: number) => {
         const fb = fallbackReplies[String(r.id)];
@@ -1653,10 +1732,13 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
           createdAt: r.created_at,
           reviewedAt: r.reviewed_at ?? null,
           ...(reply ? { adminReply: reply, adminRepliedAt: repliedAt } : {}),
+          ...handlers(r),
           reporter: who(r.reporter_id, false),
           reported: who(r.reported_id, true),
+          ...(deadlines.has(String(r.id)) ? { deletion: deadlines.get(String(r.id)) } : {}),
+          ...(keepsChild && r.reason === 'child_danger' && r.status === 'new' ? { evidenceUntil: evidenceUntil(r.created_at) } : {}),
           ...(isHidden(hidden, r.id) ? { hidden: true } : {}),
-          ...(seesMessages ? reportedMessage(r, imageGone.has(String(r.id))) : {}),
+          ...(seesMessages ? reportedMessage(r, fileGone.has(String(r.id))) : {}),
         };
       }),
     });
@@ -1673,13 +1755,14 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
 
     const { data: existing, error: findErr } = await supabaseAdmin
       .from('player_reports')
-      .select('id, reporter_id, status, reviewed_at')
+      .select('id, reporter_id, reported_id, reason, status, reviewed_at')
       .eq('id', reportId)
       .maybeSingle();
     if (findErr) return res.status(500).json({ message: 'تعذر تحديث البلاغ' });
     if (!existing) return res.status(404).json({ message: 'البلاغ غير موجود' });
 
     const nextStatus = req.body.status as 'reviewed' | 'dismissed';
+    try { await noteBeforeConfirming(existing, nextStatus); } catch { return res.status(500).json({ message: 'تعذر تحديث البلاغ' }); }
     const nowIso = new Date().toISOString();
     const corePatch = { status: nextStatus, reviewed_at: nowIso, reviewed_by: Number(currentAdmin.id) };
     const replyText = reply?.ok ? reply.text : null;
@@ -1725,17 +1808,20 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
 
     if (replyText) {
       if (existing.reporter_id) {
-        await notifyReporterOfReply({ reporterId: existing.reporter_id, replyText, db: supabaseAdmin });
+        await notifyReporterOfReply({ reporterId: existing.reporter_id, reportId: data.id, replyText, db: supabaseAdmin });
       }
+      await deleteIfReleased(supabaseAdmin, Number(existing.reported_id));
       return res.status(200).json({
         id: data.id,
         status: data.status,
         reviewedAt: data.reviewed_at,
         adminReply: replyText,
         adminRepliedAt: nowIso,
+        ...handledNow(currentAdmin, used === 0),
       });
     }
-    return res.status(200).json({ id: data.id, status: data.status, reviewedAt: data.reviewed_at });
+    await deleteIfReleased(supabaseAdmin, Number(existing.reported_id));
+    return res.status(200).json({ id: data.id, status: data.status, reviewedAt: data.reviewed_at, ...handledNow(currentAdmin, false) });
   }
 
   return res.status(405).json({ message: 'Method not allowed' });

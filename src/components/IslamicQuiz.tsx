@@ -11,6 +11,7 @@ import { recordMilestoneAnswer } from '../services/milestoneProgressService';
 import { supabase } from '../services/supabase';
 import { isOnline, enqueueSyncItem, syncOfflineData } from '../services/offlineSyncManager';
 import { useBackLayer } from '../lib/backLayers';
+import { useAskedPart } from '../lib/askedPart';
 import { askToLeave, LEAVE_GAME_TEXT } from '../lib/viewLayers';
 
 /** 60% of the questions (12 of 20); some topics have fewer than 20. */
@@ -140,6 +141,14 @@ const IslamicQuiz: React.FC<{
   const backDepth = gameStatus === 'categories' ? 0 : gameStatus === 'difficulty' ? 1 : gameStatus === 'levels' ? topicsDepth : topicsDepth + 1;
   const statusRef = useRef(gameStatus);
   statusRef.current = gameStatus;
+  const openCategory = (id: string) => {
+    setSelectedCategory(id);
+    setGameStatus(id === 'seerah' ? 'levels' : 'difficulty');
+  };
+  // Asked for by an address: its levels, never a question. A round being played stays.
+  useAskedPart('islamic_quiz', (id) => {
+    if (statusRef.current !== 'playing' && islamicCategoriesList.some((c) => c.id === id)) openCategory(id);
+  });
   useBackLayer(backDepth, () => {
     if (gameStatus === 'playing') {
       void askToLeave(LEAVE_GAME_TEXT).then((sure) => { if (sure && statusRef.current === 'playing') setGameStatus('levels'); });
@@ -755,14 +764,7 @@ const IslamicQuiz: React.FC<{
                 title={cat.title}
                 sub={cat.type === 'custom' ? `${cat.topicsCount} موضوعاً • 3 مستويات` : (cat.id === 'seerah' ? '3 مجموعات • 60 سؤالاً' : '5 مجموعات • 100 سؤال')}
                 badge={claimedCategories.includes(cat.id) ? <HubBadge><Award className="w-3 h-3" />وسام</HubBadge> : undefined}
-                onClick={() => {
-                  setSelectedCategory(cat.id);
-                  if (cat.id === 'seerah') {
-                    setGameStatus('levels');
-                  } else {
-                    setGameStatus('difficulty');
-                  }
-                }}
+                onClick={() => openCategory(cat.id)}
               />
             ))}
           </HubGroup>

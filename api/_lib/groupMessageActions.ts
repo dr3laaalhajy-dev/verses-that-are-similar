@@ -4,7 +4,7 @@
  */
 import type { VercelResponse } from '@vercel/node';
 import { CHAT_REACTIONS, forwardTo, readTargets, type Answer, type GroupTarget } from './chat.js';
-import { CARD_NOT_FORWARDED, IMAGE_NOT_FORWARDED, POLL_NOT_FORWARDED, readContent, type ChatContent } from './chatContent.js';
+import { CARD_NOT_FORWARDED, IMAGE_NOT_FORWARDED, POLL_NOT_FORWARDED, VOICE_NOT_FORWARDED, readContent, type ChatContent } from './chatContent.js';
 import { afterAnswer } from './chatLive.js';
 import { isNotThereYet, readGroupSwitches } from './chatSwitches.js';
 import { positive } from './support.js';
@@ -55,6 +55,7 @@ export async function forwardFromGroup(me: number, { group }: Place, input: any,
   if (!content) throw new Error('the forwarded message did not open');
   if (content.card) return res.status(403).json(CARD_NOT_FORWARDED);
   if (content.image || content.imageRemoved) return res.status(403).json(IMAGE_NOT_FORWARDED);
+  if (content.voice || content.voiceRemoved) return res.status(403).json(VOICE_NOT_FORWARDED);
   return res.status(200).json({ results: await forwardTo(me, targets, content, deliverToGroup) });
 }
 

@@ -14,9 +14,9 @@ import {
 import { savePlayerNotificationPrefs } from './_lib/notificationPrefs.js';
 import { purgeExpiredPendingDeletions } from './_lib/scheduledDeletion.js';
 import { supabaseAdmin } from './_lib/supabaseAdmin.js';
-import { authenticateAdminRequest } from './_lib/adminAuth.js';
+import { authenticateAdminRequest, type CurrentAdmin } from './_lib/adminAuth.js';
 import { NOT_ALLOWED, can } from './_lib/adminPermissions.js';
-import { fetchAdminActivityLogs } from './_lib/adminActivity.js';
+import { fetchAdminActivityLogs, formatActorPhrase, logAdminActivity } from './_lib/adminActivity.js';
 import {
   extractSentNotificationIds,
   filterAdminNotificationHistory,
@@ -36,6 +36,8 @@ import { isExpiredReminder } from './_lib/dailyReminders.js';
 import { purgeTokenWarnings } from './_lib/playerTokenWarnings.js';
 import { requirePlayer } from './_lib/playerSession.js';
 import { identifierMatchesPlayer, isEmptyClaim } from './_lib/playerAuth.js';
+import { adminPlaceRefusal } from './_lib/adminPlaceGuard.js';
+import { readAdminRoute } from './_lib/adminPlaces.js';
 import { signalNotifications } from './_lib/notificationSignal.js';
 const supabase = supabaseAdmin;
 
@@ -94,12 +96,12 @@ async function checkNotificationOwner(
 /**
  * Admin token: FOUNDER can manage any notification; non-FOUNDER admins can only manage
  * notifications they sent. Otherwise the player token is required and the notification
- * must belong to that player. Returns true when allowed (response sent otherwise).
+ * must belong to that player. Returns the admin, or true for the player, when allowed (response sent otherwise).
  */
-async function guardNotification(req: VercelRequest, res: VercelResponse, id: string, allowBroadcast: boolean): Promise<boolean> {
+async function guardNotification(req: VercelRequest, res: VercelResponse, id: string, allowBroadcast: boolean): Promise<boolean | CurrentAdmin> {
   const adminAuth = await authenticateAdminRequest(req);
   if (adminAuth.ok) {
-    if (adminAuth.admin.role === 'FOUNDER') return true;
+    if (adminAuth.admin.role === 'FOUNDER') return adminAuth.admin;
     if (!can(adminAuth.admin, 'notifications', 'send')) {
       res.status(403).json({ error: 'صلاحيات غير كافية', message: NOT_ALLOWED });
       return false;
@@ -113,9 +115,9 @@ async function guardNotification(req: VercelRequest, res: VercelResponse, id: st
       res.status(404).json({ error: 'Notification not found' });
       return false;
     }
-    const logs = await fetchAdminActivityLogs(supabase, { limit: 200 });
+    const logs = await fetchAdminActivityLogs(supabase, { limit: 200, actorAdminId: adminAuth.admin.id, action: 'send_notification' });
     const sentIds = extractSentNotificationIds(logs, adminAuth.admin.id);
-    if (isNotificationOwnedByAdmin(row, adminAuth.admin, sentIds)) return true;
+    if (isNotificationOwnedByAdmin(row, adminAuth.admin, sentIds)) return adminAuth.admin;
     res.status(403).json({
       error: 'صلاحيات غير كافية',
       message: 'يمكنك تعديل أو حذف التنبيهات التي أرسلتها فقط'
@@ -125,6 +127,15 @@ async function guardNotification(req: VercelRequest, res: VercelResponse, id: st
   const player = await requireTokenPlayer(req, res);
   if (!player) return false;
   return checkNotificationOwner(String(id), player, res, allowBroadcast);
+}
+
+/** For an admin only: a player who deletes a notification of theirs is not in the log. The title, never the text: it may hold a code. */
+async function logNotificationChange(by: boolean | CurrentAdmin, action: string, did: string, id: string, title: unknown) {
+  if (typeof by === 'boolean') return;
+  const name = String(title ?? '').trim();
+  await logAdminActivity(supabase, {
+    actor: by, action, summary: `قام ${formatActorPhrase(by)} ${did}${name ? `: "${name.slice(0, 80)}"` : ''}`, targetType: 'notification', targetId: id, targetName: name || null,
+  });
 }
 
 /** Tells the bell of whoever these rows were for. */
@@ -385,7 +396,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         let sentIds = new Set<string>();
         if (currentAdmin.role !== 'FOUNDER') {
-          const logs = await fetchAdminActivityLogs(supabase, { limit: 200 });
+          const logs = await fetchAdminActivityLogs(supabase, { limit: 200, actorAdminId: currentAdmin.id, action: 'send_notification' });
           sentIds = extractSentNotificationIds(logs, currentAdmin.id);
         }
 
@@ -481,12 +492,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!id) {
         return res.status(400).json({ error: 'بيانات غير مكتملة', details: 'Notification ID is required' });
       }
-      if (!(await guardNotification(req, res, id, false))) return;
+      const by = await guardNotification(req, res, id, false);
+      if (!by) return;
 
       try {
-        const { data: gone, error: sbErr } = await supabase.from('notifications').delete().eq('id', id).select('receiver_id');
+        const { data: gone, error: sbErr } = await supabase.from('notifications').delete().eq('id', id).select('receiver_id, title');
         if (sbErr) throw sbErr;
         await signalReceivers(gone);
+        if (gone?.length) await logNotificationChange(by, 'delete_notification', 'بحذف إشعار', id, gone[0].title);
 
         return res.status(200).json({ success: true, message: 'Notification deleted successfully' });
       } catch (err: any) {
@@ -508,27 +521,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!title?.trim() || !body?.trim()) {
         return res.status(400).json({ error: 'بيانات غير مكتملة', details: 'Title and body are required' });
       }
-      if (!(await guardNotification(req, res, notificationId, false))) return;
+      const by = await guardNotification(req, res, notificationId, false);
+      if (!by) return;
 
       const cleanTitle = title.trim();
       const cleanBody = body.trim();
       const cleanTargetUrl = target_url !== undefined ? (target_url ? target_url.trim() : null) : (targetUrl ? targetUrl.trim() : null);
       const nowIso = new Date().toISOString();
+      if (cleanTargetUrl && readAdminRoute(cleanTargetUrl)) {
+        const { data: sent } = await supabase.from('notifications').select('receiver_id, target_url').eq('id', notificationId).maybeSingle();
+        const refusal = sent?.target_url === cleanTargetUrl ? null
+          : await adminPlaceRefusal(cleanTargetUrl, sent?.receiver_id ? [String(sent.receiver_id)] : []);
+        if (refusal) return res.status(400).json({ error: refusal, code: 'PLACE_NOT_OPEN' });
+      }
 
       try {
         const save = (values: Record<string, unknown>) =>
           supabase.from('notifications').update(values).eq('id', notificationId).select('receiver_id');
         let { data: saved, error: sbErr } = await save({ title: cleanTitle, body: cleanBody, target_url: cleanTargetUrl, updated_at: nowIso });
-        // A database without those columns keeps the title and the text.
+        // A database without one of those columns: the place is given up last.
         if (sbErr && ['42703', 'PGRST204'].includes(String(sbErr.code))) {
+          ({ data: saved, error: sbErr } = await save({ title: cleanTitle, body: cleanBody, target_url: cleanTargetUrl }));
+        }
+        let routeSaved = true;
+        if (sbErr && ['42703', 'PGRST204'].includes(String(sbErr.code))) {
+          routeSaved = false;
           ({ data: saved, error: sbErr } = await save({ title: cleanTitle, body: cleanBody }));
         }
         if (sbErr) throw sbErr;
         await signalReceivers(saved);
+        if (saved?.length) await logNotificationChange(by, 'update_notification', 'بتعديل إشعار', notificationId, cleanTitle);
 
         return res.status(200).json({
           success: true,
           message: 'Notification updated successfully',
+          ...(cleanTargetUrl ? { routeSaved } : {}),
           notification: {
             id: notificationId,
             title: cleanTitle,

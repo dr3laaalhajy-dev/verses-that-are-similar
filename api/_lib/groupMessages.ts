@@ -6,7 +6,7 @@
 import type { VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { CHAT_BODY_MAX, CHAT_MSG, CHAT_PAGE_SIZE, CHAT_RETENTION_DAYS, OPEN_MS, cleanChatBody, type Answer, type GroupTarget } from './chat.js';
-import { ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, type ChatContent } from './chatContent.js';
+import { ayahLabel, packContent, pageLabel, readAyahRef, readContent, readPageRef, shownVoice, type ChatContent } from './chatContent.js';
 import { UNREADABLE_TEXT, openChat, sealChat } from './chatCrypto.js';
 import { afterAnswer } from './chatLive.js';
 import { isNotThereYet } from './chatSwitches.js';
@@ -64,7 +64,7 @@ export function shownMessages(rows: any[], me: number) {
       ...mine, body: content?.text ?? UNREADABLE_TEXT,
       ...(content?.ayah ? { ayah: content.ayah } : {}), ...(content?.page ? { page: content.page } : {}), ...(content?.forwarded ? { forwarded: true } : {}), ...(content?.card ? { card: content.card } : {}), ...(content?.poll ? { poll: content.poll } : {}),
       // Its size only: the bytes are asked for by the number of the message (chatImages.ts)
-      ...(content?.image ? { image: { width: content.image.width, height: content.image.height } } : {}), ...(content?.imageRemoved ? { imageRemoved: true } : {}),
+      ...(content?.image ? { image: { width: content.image.width, height: content.image.height } } : {}), ...(content?.imageRemoved ? { imageRemoved: true } : {}), ...(content ? shownVoice(content) : {}),
       ...reactionsOf(row), ...quoteOf(row, me),
     };
   });

@@ -6,7 +6,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, ImageOff, Loader2 } from 'lucide-react';
 
-export default function ReportedImage({ reportId, size, token, section = 'reports' }: { reportId: string; size: { width: number; height: number }; token: string; /** Whose reports: each has its own permission. */ section?: 'reports' | 'groups' }) {
+export default function ReportedImage({ reportId, size, token, section = 'reports', view = 'image' }: { reportId: string; /** Not known for what a deleted account left. */ size?: { width: number; height: number }; token: string; view?: 'image' | 'kept-file'; /** Whose reports: each has its own permission. */ section?: 'reports' | 'groups' }) {
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -18,7 +18,7 @@ export default function ReportedImage({ reportId, size, token, section = 'report
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`/api/admin?action=${section}&view=image&reportId=${encodeURIComponent(reportId)}`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(`/api/admin?action=${section}&view=${view}&reportId=${encodeURIComponent(reportId)}`, { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok || !res.headers.get('content-type')?.startsWith('image/jpeg')) throw new Error((await res.json().catch(() => null))?.message || 'تعذر فتح الصورة');
       const blob = await res.blob();
       if (here.current) setUrl(URL.createObjectURL(blob));
@@ -32,7 +32,7 @@ export default function ReportedImage({ reportId, size, token, section = 'report
   if (url) {
     return (
       <div data-reported-image="open" className="space-y-1.5" onContextMenu={(e) => e.preventDefault()}>
-        <img src={url} alt="الصورة المبلَّغ عنها" draggable={false} style={{ aspectRatio: `${size.width} / ${size.height}` }} className="max-w-full max-h-[60vh] mx-auto rounded-lg object-contain pointer-events-none select-none" />
+        <img src={url} alt="الصورة المبلَّغ عنها" draggable={false} style={size && { aspectRatio: `${size.width} / ${size.height}` }} className="max-w-full max-h-[60vh] mx-auto rounded-lg object-contain pointer-events-none select-none" />
         <button type="button" onClick={() => setUrl(null)} className="w-full min-h-9 rounded-lg bg-white dark:bg-obsidian-900 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 font-bold flex items-center justify-center gap-1.5 cursor-pointer">
           <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />تغطية الصورة
         </button>

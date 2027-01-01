@@ -41,7 +41,7 @@ export interface MyReportItem {
   unread?: boolean;
 }
 
-export type ReportReason = 'offensive_name' | 'offensive_behavior' | 'cheating' | 'other' | 'indecent_image' | 'child_danger';
+export type ReportReason = 'offensive_name' | 'offensive_behavior' | 'cheating' | 'other' | 'indecent_image' | 'indecent_voice' | 'child_danger';
 
 export const REPORT_REASON_OPTIONS: ReadonlyArray<{ value: ReportReason; label: string }> = [
   { value: 'offensive_name', label: 'اسم مسيء' },
@@ -54,6 +54,12 @@ export const REPORT_REASON_OPTIONS: ReadonlyArray<{ value: ReportReason; label: 
 export const IMAGE_REASON_OPTIONS: ReadonlyArray<{ value: ReportReason; label: string }> = [
   { value: 'indecent_image', label: 'صورة غير لائقة' },
   { value: 'child_danger', label: 'خطر على طفل' },
+];
+
+/** Only about a voice message of the chat. */
+export const VOICE_REASON_OPTIONS: ReadonlyArray<{ value: ReportReason; label: string }> = [
+  { value: 'indecent_voice', label: 'صوت غير لائق' },
+  IMAGE_REASON_OPTIONS[1],
 ];
 
 export const REPORT_NOTE_MAX = 200;
@@ -185,9 +191,9 @@ export async function fetchMyReports(fetchImpl: typeof fetch = fetch): Promise<M
   }
 }
 
-/** The replies to this player's reports were read. */
-export function markReportsSeen(fetchImpl: typeof fetch = fetch) {
-  return post('mark-reports-seen', {}, fetchImpl);
+/** The reply to this report was read. */
+export function markReportSeen(reportId: string, fetchImpl: typeof fetch = fetch) {
+  return post('mark-reports-seen', { reportId }, fetchImpl);
 }
 
 const norm = (v: unknown) => String(v ?? '').trim().toLowerCase().replace(/^@+/, '');

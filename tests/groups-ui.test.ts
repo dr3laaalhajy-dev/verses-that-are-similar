@@ -756,7 +756,8 @@ describe('what the screens show', () => {
     assert.deepEqual(page({}), ['write', 'add', 'slow', 'edit']);
     assert.deepEqual(page({ role: 'admin', canLink: true }), ['write', 'add', 'slow']);
     const names = Object.fromEntries(M.SETTING_CHOICES.map((c: any) => [c.name, c.options.map((o: any) => o.value).sort()]));
-    assert.deepEqual(names, { write: ['admins', 'all'], add: ['admins', 'all'], slow: [0, 10, 30, 60], edit: ['admins', 'leader'], link: ['admins', 'leader'], images: ['admins', 'all', 'none'] });
+    assert.deepEqual(names, { write: ['admins', 'all'], add: ['admins', 'all'], slow: [0, 10, 30, 60], edit: ['admins', 'leader'], link: ['admins', 'leader'], images: ['admins', 'all', 'none'], voice: ['admins', 'all', 'none'] });
+    assert.deepEqual(page({ settings: { ...SETTINGS, images: 'none', voice: 'none' } }), ['write', 'add', 'slow', 'edit', 'images', 'voice']); assert.deepEqual(page({ role: 'admin', settings: { ...SETTINGS, voice: 'all' } }), ['write', 'add', 'slow']);
     assert.deepEqual(page({ settings: { ...SETTINGS, images: 'none' } }), ['write', 'add', 'slow', 'edit', 'images'], 'while the server tells of it');
     assert.deepEqual(page({ role: 'admin', settings: { ...SETTINGS, images: 'none' } }), ['write', 'add', 'slow']);
     const list = show(M.GroupSettingsScreen, { info: info({ canEdit: true, canLink: true, settings: { ...SETTINGS, write: 'admins', slow: 30 } }) });
@@ -833,6 +834,8 @@ describe('what the screens show', () => {
     assert.match(on, /dark:text-regalGold-200/);
     // The images only while they are shown
     assert.doesNotMatch(on, /aria-label="الصور"/); assert.match(show(GroupGuide, { onClose() {} }, { on: true, links: true }, { images: true }), /aria-label="الصور"/);
+    // And the voice
+    assert.doesNotMatch(on, /الرسائل الصوتية/); assert.match(show(GroupGuide, { onClose() {} }, { on: true, links: true }, { voice: true }), /aria-label="الرسائل الصوتية"[\s\S]*حده اليومي/);
     const text = GROUP_GUIDE_PARTS.flatMap((p: any) => p.lines).join(' ');
     assert.doesNotMatch(text, /\p{Extended_Pictographic}|طرف إلى طرف/u);
     assert.ok(text.includes(`بعد ${/CHAT_RETENTION_DAYS = (\d+)/.exec(read('api/_lib/chat.ts'))![1]} يوماً`));
@@ -856,7 +859,7 @@ describe('what the screens show', () => {
     const one = (over: any) => ({ id: 'a', reason: 'other', note: null, status: 'new', createdAt: at(1), reviewedAt: null, adminReply: null, adminRepliedAt: null, reported: null, ...over });
     const list = (...reports: any[]) => renderToStaticMarkup(React.createElement(Y.MyReportsList, { reports, loading: false, error: null }));
     const html = list(one({ type: 'group', about: 'message', groupName: 'حلقة الفجر', reported: { id: 2, name: 'سعد', username: 'p2' }, adminReply: 'شكراً لك' }), one({ id: 'b', type: 'group', about: 'group', groupName: 'حلقة العصر' }));
-    assert.match(html, /رسالة من:[\s\S]*p2[\s\S]*في مجموعة حلقة الفجر[\s\S]*شكراً لك[\s\S]*المجموعة: [\s\S]*حلقة العصر/); assert.match(html, /data-my-reports-filter="group"/);
+    assert.match(html, /رسالة من:[\s\S]*p2[\s\S]*في مجموعة حلقة الفجر[\s\S]*وصل رد[\s\S]*المجموعة: [\s\S]*حلقة العصر/); assert.match(html, /data-my-reports-filter="group"/);
     assert.doesNotMatch(list(one({ type: 'player' })), /مجموعة|المجموعات/);
   });
   test('the dashboard: the evidence and each act only for who may; the founder alone deletes; a closed report has no box', () => {

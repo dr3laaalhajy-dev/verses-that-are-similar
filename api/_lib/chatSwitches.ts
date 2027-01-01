@@ -13,6 +13,8 @@ export const GROUPS_SETTINGS_ROW_ID = 14;
 export const GROUP_LINKS_SETTINGS_ROW_ID = 15;
 /** SQL 52: the images of the chat. */
 export const IMAGES_SETTINGS_ROW_ID = 16;
+/** SQL 57: its voice messages. */
+export const VOICE_SETTINGS_ROW_ID = 17;
 
 /** SQL 60: online and last seen, "typing" and "read" from the server (chatPrivacy.ts). Row 17 is left for the voice messages. */
 export const PRIVACY_SETTINGS_ROW_ID = 18;
@@ -49,17 +51,21 @@ export async function readGroupSwitches(db: any = supabaseAdmin): Promise<GroupS
   }
 }
 
-/** The images of the chat: their own switch, and only while the chat itself is shown. Hidden unless both say so. */
-export async function readImagesVisible(db: any = supabaseAdmin): Promise<boolean> {
+/** A switch of its own, and only while the chat itself is shown. Hidden unless both say so. */
+async function shownInChat(db: any, row: number, name: string): Promise<boolean> {
   try {
-    const { data, error } = await db.from('system_settings').select('*').in('id', [CHAT_SETTINGS_ROW_ID, IMAGES_SETTINGS_ROW_ID]);
+    const { data, error } = await db.from('system_settings').select('*').in('id', [CHAT_SETTINGS_ROW_ID, row]);
     if (error || !Array.isArray(data)) return false;
     const settings = (id: number) => data.find((r: any) => Number(r.id) === id)?.version_control;
-    return settings(CHAT_SETTINGS_ROW_ID)?.chatVisible === true && settings(IMAGES_SETTINGS_ROW_ID)?.chatImagesVisible === true;
+    return settings(CHAT_SETTINGS_ROW_ID)?.chatVisible === true && settings(row)?.[name] === true;
   } catch {
     return false;
   }
 }
+/** The images of the chat. */
+export const readImagesVisible = (db: any = supabaseAdmin): Promise<boolean> => shownInChat(db, IMAGES_SETTINGS_ROW_ID, 'chatImagesVisible');
+/** The voice messages: not with the images, each alone. */
+export const readVoiceVisible = (db: any = supabaseAdmin): Promise<boolean> => shownInChat(db, VOICE_SETTINGS_ROW_ID, 'chatVoiceVisible');
 
 /** The chat, and its privacy (SQL 60), in one read. The privacy is on only while the chat is shown. null: not read. */
 export async function readChatAndPrivacy(db: any = supabaseAdmin): Promise<{ chat: boolean; privacy: boolean } | null> {

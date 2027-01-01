@@ -155,6 +155,10 @@ import { presenceStore, usePresenceMode } from '../lib/presenceStore';
 import { backLayers, setAddress, useBackLayer } from '../lib/backLayers';
 import { asksBeforeLeaving, askToLeave, LEAVE_GAME_TEXT, LEAVE_ROOM_TEXT, viewDepth, viewParent } from '../lib/viewLayers';
 import { openFriends } from '../lib/openFriends';
+import { groupStore } from '../lib/groupStore';
+import { readPlace, type AppPlace } from '../lib/appPlaces';
+import { keepRouteForLogin, startAddress, takeRouteForLogin } from '../lib/appRoute';
+import { askPart } from '../lib/askedPart';
 import { supportStore } from '../lib/supportStore';
 import { fetchPlayerAvatarId } from '../lib/playerAvatar';
 import { saveRoomPosition } from '../lib/roomPosition';
@@ -501,6 +505,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   });
   hideGroupChallengeRef.current = Boolean(systemSettings.hideGroupChallenge);
+  const systemSettingsRef = useRef(systemSettings);
+  systemSettingsRef.current = systemSettings;
 
   const fetchSettings = useCallback(async () => {
     try {
@@ -584,6 +590,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [challengesError, setChallengesError] = useState<string | null>(null);
 
   const [playerName, setPlayerName] = useState<string | null>(localStorage.getItem('quran_player_name'));
+  const playerNameRef = useRef(playerName);
+  playerNameRef.current = playerName;
   const [playerUsername, setPlayerUsername] = useState<string | null>(localStorage.getItem('quran_player_username'));
   const [uniquePlayerId, setUniquePlayerId] = useState<string | null>(() => localStorage.getItem('quran_unique_player_id'));
   const [playerId, setPlayerId] = useState<number | string | null>(() => localStorage.getItem('quran_player_id'));
@@ -2621,182 +2629,144 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     joinPendingRoom();
   }, [playerName]);
 
-  // Deep Linking: Check for /mushaf, /challenges, /library, or other routes on mount and handle Service Worker messages
-  useEffect(() => {
-    const handleAppDeepLink = (urlOrParams?: string | URLSearchParams) => {
-      let params: URLSearchParams;
-      let path = window.location.pathname;
+  /** Grows with every address that is opened: one that waited for the switches is dropped when another came meanwhile. */
+  const openTurnRef = useRef(0);
 
-      if (typeof urlOrParams === 'string') {
-        try {
-          const parsed = new URL(urlOrParams, window.location.origin);
-          params = parsed.searchParams;
-          path = parsed.pathname;
-        } catch {
-          params = new URLSearchParams(window.location.search);
-          path = (urlOrParams || '').split('?')[0];
-        }
-      } else if (urlOrParams instanceof URLSearchParams) {
-        params = urlOrParams;
-      } else {
-        params = new URLSearchParams(window.location.search);
+  /** The address of the page that is shown: after a window opened over it, Back or a reload does not open it once more. */
+  const keepPageAddress = (page?: View) => {
+    let shown: string = page || 'home';
+    if (!page) { try { shown = sessionStorage.getItem('current_app_view') || 'home'; } catch (e) { } }
+    setAddress(shown === 'home' ? '/' : `/${shown}`, shown);
+  };
+
+  /** Opens a place of the app (lib/appPlaces.ts). What a switch hides opens the home screen. */
+  const openPlace = async (place: AppPlace) => {
+    const turn = ++openTurnRef.current;
+    const show = (next: View) => {
+      setIsMushafFullscreen(false);
+      setView(next);
+      keepPageAddress(next);
+    };
+    const isGated = place.kind === 'skill' || place.kind === 'friends'
+      || ((place.kind === 'view' || place.kind === 'part') && ['city', 'islamic_videos', 'group_menu', 'group_join', 'group_create'].includes(place.view));
+    // The switches as they are now: the kept ones may be old, or not there at all
+    const switches = isGated ? (await fetchSettings()) ?? systemSettingsRef.current : systemSettingsRef.current;
+    if (turn !== openTurnRef.current) return;
+
+    switch (place.kind) {
+      case 'home':
+        setSelectedAdhkarCategoryId(null);
+        show('home');
+        return;
+      case 'streak':
+        show('home');
+        if (place.open) setIsStreakModalOpen(true);
+        return;
+      case 'mushaf':
+        if (place.page) setCurrentPage(place.page);
+        setIsPageModeActive(true);
+        show('mushaf');
+        return;
+      case 'adhkar':
+        setSelectedAdhkarCategoryId(place.category ? resolveAdhkarCategoryId(place.category) : null);
+        show('adhkar');
+        return;
+      case 'hadith':
+        setSelectedHadith(HADITHS.find((h) => h.id === place.id) ?? null);
+        show('hadith');
+        return;
+      case 'occasions':
+        setIsMushafFullscreen(false);
+        setSelectedOccasionId(place.id);
+        setIsOccasionsModalOpen(true);
+        keepPageAddress();
+        return;
+      case 'friends':
+        setIsMushafFullscreen(false);
+        openFriends({ setIsFriendsModalOpen }, place.requests);
+        keepPageAddress();
+        return;
+      case 'chat':
+        setIsMushafFullscreen(false);
+        chatStore.openFromLink(place.friend ?? 'list');
+        keepPageAddress();
+        return;
+      case 'chat-screen':
+        setIsMushafFullscreen(false);
+        chatStore.openFromLink(place.screen);
+        keepPageAddress();
+        return;
+      case 'group':
+        if (!place.own) groupStore.openRoute(place.route);
+        keepPageAddress();
+        return;
+      case 'skill': {
+        const { mode } = place;
+        const isHidden = (mode === 'audio' && switches.hideAudioChallenge) || (mode === 'complete' && switches.hideCompletionChallenge)
+          || (mode === 'surah' && switches.hideSurahChallenge);
+        if (isHidden) { show('home'); return; }
+        setIsSpeedMode(place.speed);
+        if (mode) setSkillsType(mode);
+        // Only the choice of the questions: the game starts by the player's own press
+        show(mode ? 'skills_count_selection' : place.speed ? 'speed_menu' : 'skills_menu');
+        return;
       }
+      case 'settings':
+        show('settings');
+        return;
+      case 'view':
+      case 'part': {
+        const { view: next } = place;
+        const isHidden = (next === 'city' && switches.hideCity) || (next === 'islamic_videos' && switches.hideIslamicVideos)
+          || (GROUP_ONLY_VIEWS.has(next) && switches.hideGroupChallenge);
+        if (isHidden) { show('home'); return; }
+        if (place.kind === 'part') askPart(next, place.part);
+        show(next);
+      }
+    }
+  };
 
-      // 0. Login / Auth route
+  // Every address: the one the app started with, a notification, the bell, a link inside the app
+  useEffect(() => {
+    const handleAppDeepLink = (urlOrParams?: string) => {
+      const route = urlOrParams ?? startAddress;
+      let params = new URLSearchParams();
+      let path = '/';
+      try {
+        const parsed = new URL(route || '/', window.location.origin);
+        params = parsed.searchParams;
+        path = parsed.pathname;
+      } catch { /* not an address: the home screen */ }
+
+      // Nobody is signed in: the welcome screen covers everything. Kept, and opened after the login.
+      if (!playerNameRef.current && keepRouteForLogin(route)) return;
+
       if (path === '/login' || path === '/auth') {
         setIsMushafFullscreen(false);
         setView('home');
         return;
       }
 
-      // 1. Mushaf route (/mushaf, /library/mushaf, /library/quran)
-      const isExplicitMushaf =
-        path === '/mushaf' ||
-        path.startsWith('/mushaf/') ||
-        path === '/library/mushaf' ||
-        path.startsWith('/library/mushaf/') ||
-        path === '/library/quran' ||
-        path.startsWith('/library/quran/') ||
-        params.get('view') === 'mushaf';
-
-      if (isExplicitMushaf) {
-        const pageParam = params.get('page');
-        const pageNum = pageParam ? parseInt(pageParam, 10) : NaN;
-        if (!isNaN(pageNum) && pageNum >= 1 && pageNum <= 604) {
-          setCurrentPage(pageNum);
-        }
-        setIsMushafFullscreen(false);
-        setIsPageModeActive(true);
-        setView('mushaf');
-        return;
-      }
-
-      // 2. Adhkar route (/library/adhkar/morning, /adhkar/morning, /adhkar/[type])
-      const isExplicitAdhkar =
-        path === '/adhkar' ||
-        path.startsWith('/adhkar/') ||
-        path === '/library/adhkar' ||
-        path.startsWith('/library/adhkar/') ||
-        params.get('view') === 'adhkar';
-
-      if (isExplicitAdhkar) {
-        let typeOrCategory: string | null = null;
-        if (path?.startsWith('/library/adhkar/')) {
-          const sub = (path || '').replace('/library/adhkar/', '').split('/')[0]?.split('?')[0]?.trim() || '';
-          if (sub) typeOrCategory = sub;
-        } else if (path?.startsWith('/adhkar/')) {
-          const sub = (path || '').replace('/adhkar/', '').split('/')[0]?.split('?')[0]?.trim() || '';
-          if (sub) typeOrCategory = sub;
-        }
-        if (!typeOrCategory) {
-          typeOrCategory = params.get('type') || params.get('category') || params.get('id');
-        }
-
-        if (typeOrCategory) {
-          const resolvedCategory = resolveAdhkarCategoryId(typeOrCategory);
-          setSelectedAdhkarCategoryId(resolvedCategory);
-        } else {
-          setSelectedAdhkarCategoryId(null);
-        }
-        setIsMushafFullscreen(false);
-        setView('adhkar');
-        return;
-      }
-
-      // 2b. Friends modal route (/friends, /friends?tab=requests) and streak reminder route
-      if (path === '/friends' || path?.startsWith('/friends/')) {
-        setIsMushafFullscreen(false);
-        const chatWith = Number(params.get('chat'));
-        let inChat = chatWith > 0;
-        if (chatWith > 0) {
-          chatStore.openFromLink(chatWith);
-        } else inChat = openFriends({ setIsFriendsModalOpen }, params.get('tab') === 'requests');
-        if (inChat) {
-          // The address of the page under the chat again: Back closes the chat, and does not open it once more
-          let shown = 'home';
-          try { shown = sessionStorage.getItem('current_app_view') || 'home'; } catch (e) { }
-          setAddress(shown === 'home' ? '/' : `/${shown}`, shown);
-        }
-        return;
-      }
-
-      if (path === '/streak' || params.get('streak') === '1') {
-        setIsMushafFullscreen(false);
-        setView('home');
-        return;
-      }
-
-      // 2c. Islamic Occasions & Sunan route (/occasions, /occasions?id=..., /occasions?occasion=...)
-      const isExplicitOccasions =
-        path === '/occasions' ||
-        path.startsWith('/occasions/') ||
-        params.get('view') === 'occasions';
-
-      if (isExplicitOccasions) {
-        const subId = path?.startsWith('/occasions/')
-          ? (path || '').replace('/occasions/', '').split('/')[0]?.split('?')[0]?.trim() || ''
-          : '';
-        const targetId = params.get('id') || params.get('occasion') || subId || null;
-        setIsMushafFullscreen(false);
-        setSelectedOccasionId(targetId);
-        setIsOccasionsModalOpen(true);
-        return;
-      }
-
-      // 3. Hadith route (/hadith, /library/hadith)
-      if (path === '/hadith' || path.startsWith('/hadith/') || path === '/library/hadith' || path.startsWith('/library/hadith/')) {
-        setIsMushafFullscreen(false);
-        setSelectedHadith(null);
-        setView('hadith');
-        return;
-      }
-
-      // 4. Book route (/book, /library/book)
-      if (path === '/book' || path.startsWith('/book/') || path === '/library/book' || path.startsWith('/library/book/')) {
-        setIsMushafFullscreen(false);
-        setView('book');
-        return;
-      }
-
-      // 5. Encyclopedia route (/encyclopedia, /library/encyclopedia)
-      if (path === '/encyclopedia' || path.startsWith('/encyclopedia/') || path === '/library/encyclopedia' || path.startsWith('/library/encyclopedia/')) {
-        setIsMushafFullscreen(false);
-        setView('encyclopedia');
-        return;
-      }
-
-      // 6. Islamic Videos route (/islamic_videos, /library/islamic_videos, /library/videos)
-      if (path === '/islamic_videos' || path.startsWith('/islamic_videos/') || path === '/library/islamic_videos' || path.startsWith('/library/islamic_videos/') || path === '/library/videos') {
-        setIsMushafFullscreen(false);
-        setView('islamic_videos');
-        return;
-      }
-
-      // If user is at root '/', stay on home (or restore view strictly on initial page mount)
-      if (path === '/' || path === '') {
-        // If this is an explicit navigation to root '/', always go to home immediately and clear saved view
-        if (typeof urlOrParams === 'string' && (urlOrParams === '/' || urlOrParams === '' || urlOrParams.includes('home'))) {
-          sessionStorage.setItem('current_app_view', 'home');
-          setSelectedAdhkarCategoryId(null);
-          setIsMushafFullscreen(false);
-          setView('home');
-          return;
-        }
-
-        const savedView = sessionStorage.getItem('current_app_view');
+      // The start at '/', or a reload: the page that was shown
+      if (typeof urlOrParams !== 'string' && (path === '/' || path === '') && readPlace(route)?.kind !== 'streak') {
+        const asked = readPlace(route);
+        if (asked && asked.kind !== 'home') { void openPlace(asked); return; }
+        let savedView: string | null = null;
+        try { savedView = sessionStorage.getItem('current_app_view'); } catch (e) { }
         setSelectedAdhkarCategoryId(null);
         setIsMushafFullscreen(false);
         if (savedView && VALID_VIEWS.includes(savedView as View) && savedView !== 'home') {
           setView(savedView as View);
         } else {
-          sessionStorage.setItem('current_app_view', 'home');
+          try { sessionStorage.setItem('current_app_view', 'home'); } catch (e) { }
           setView('home');
-        }
-        if (window.location.search && !params.get('roomId') && !params.get('code')) {
-          setAddress('/', 'home');
         }
         return;
       }
+
+      const place = readPlace(route);
+      if (place) { void openPlace(place); return; }
+      openTurnRef.current += 1;
 
       const cleanPath = (path || '').replace(/^\//, '').split('?')[0]?.split('#')[0] || '';
       const rootSegment = cleanPath.split('/')[0] || '';
@@ -2804,36 +2774,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (cleanPath === 'challenge/results' || cleanPath.startsWith('challenge/results')) {
         setIsMushafFullscreen(false);
         setView('group_game');
-        return;
-      }
-
-      if (rootSegment === 'leaderboard' || rootSegment === 'scores') {
-        setIsMushafFullscreen(false);
-        setView('scores');
-        return;
-      }
-
-      if (rootSegment === 'challenges') {
-        setIsMushafFullscreen(false);
-        setView('challenges');
-        return;
-      }
-
-      if (rootSegment === 'library') {
-        setIsMushafFullscreen(false);
-        setView('library');
-        return;
-      }
-
-      if (rootSegment === 'settings') {
-        setIsMushafFullscreen(false);
-        setView('settings');
-        return;
-      }
-
-      if (rootSegment === 'daily-chest-challenge' || rootSegment === 'chest-challenge') {
-        setIsMushafFullscreen(false);
-        setView('daily_chest_challenge');
         return;
       }
 
@@ -2867,8 +2807,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (VALID_VIEWS.includes(rootSegment as View)) {
         setIsMushafFullscreen(false);
-        setView(rootSegment as View);
+        // A game or its result is only for a reload: an address that comes later never starts one
+        if (typeof urlOrParams !== 'string') { setView(rootSegment as View); return; }
       }
+      // An address that is not of the app
+      if (typeof urlOrParams === 'string') void openPlace({ kind: 'home' });
     };
 
     // 1. Check URL parameters immediately on mount
@@ -2877,8 +2820,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // 2. Listen for deep link events from the Service Worker and the window (a notification was pressed)
     const deepLinkListener = (event: MessageEvent) => {
       if (event.data?.type === 'DEEP_LINK_NAVIGATE') {
+        // router.push says it by app_navigate too
+        if (event.data.source === 'internal_router') return;
         const targetRoute = event.data.data?.route || event.data.route || event.data.url;
-        handleAppDeepLink(targetRoute);
+        if (typeof targetRoute === 'string' && targetRoute) handleAppDeepLink(targetRoute);
+        // The service worker waits for this; without it, it loads the address in this page
+        event.ports?.[0]?.postMessage('opened');
       }
     };
 
@@ -2925,6 +2872,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     };
   }, [setView]);
+
+  // The address that waited for the login. By the router, so that whoever listens to the addresses hears it too.
+  useEffect(() => {
+    if (!playerName) return;
+    const kept = takeRouteForLogin();
+    if (kept) router.push(kept);
+  }, [playerName]);
 
   const openWird = useCallback((pageNumber?: number) => {
     const target = pageNumber || currentPage || 1;

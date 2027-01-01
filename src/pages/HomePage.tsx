@@ -17,6 +17,7 @@ import { pageBoundaries, juzStartPages } from '../services/PageRepository';
 import { useKhatmaView } from '../hooks/useKhatma';
 import { getTodayStreakDay, STREAK_DEADLINE_TEXT } from '../utils/streakManager';
 import { setAddress } from '../lib/backLayers';
+import { OTHER_SOUNDS } from '../lib/voicePlayer';
 
 export interface HomePageProps {
   activeRunningRoom: any;
@@ -185,6 +186,13 @@ export const HomePage: React.FC<HomePageProps> = ({
         audioRef.current = null;
       }
     };
+  }, []);
+
+  // A voice message of the chat starts, or is being recorded
+  useEffect(() => {
+    const quiet = () => { audioRef.current?.pause(); setIsAyahPlaying(false); };
+    window.addEventListener(OTHER_SOUNDS, quiet);
+    return () => window.removeEventListener(OTHER_SOUNDS, quiet);
   }, []);
 
   const handleTogglePlayAyah = () => {

@@ -6,9 +6,10 @@
 import type { VercelResponse } from '@vercel/node';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { must, positive } from './support.js';
-import { readImagesVisible } from './chatSwitches.js';
-import { imagesOf } from './groupImages.js';
+import { readImagesVisible, readVoiceVisible } from './chatSwitches.js';
+import { whoSends } from './groupImages.js';
 import { IMAGE_MSG } from './chatImages.js';
+import { VOICE_MSG } from './chatVoice.js';
 import { GROUP_COLORS, GROUP_ICONS, GROUP_LIMITS } from './groupLimits.js';
 import { GROUP_MSG, callGroup, cleanDescription, cleanName, people, playerId, refuse, signalGroup, type Place } from './groupCommon.js';
 
@@ -39,31 +40,38 @@ const allowed = (name: SettingName, value: unknown) => (GROUP_SETTINGS[name] as 
 export const settingsOf = (saved: any): Record<SettingName, string | number> =>
   Object.fromEntries(NAMES.map((name) => [name, allowed(name, saved?.[name]) ? saved[name] : GROUP_SETTINGS[name][0]])) as Record<SettingName, string | number>;
 
-/** Beside the others, and the leader's alone (SQL 54). Not in GROUP_SETTINGS: while the images are hidden nothing names it. */
-export const GROUP_IMAGES = ['none', 'admins', 'all'];
+/** Beside the others, and the leader's alone (SQL 54, SQL 59). Not in GROUP_SETTINGS: while they are hidden nothing names them. */
+export const WHO_SENDS = ['none', 'admins', 'all'];
+const FILES = [
+  { name: 'images', media: 'image', sql: 54, hidden: { code: 'CHAT_IMAGES_HIDDEN', error: IMAGE_MSG.hidden }, missing: { code: 'IMAGES_UNAVAILABLE', error: IMAGE_MSG.unavailable } },
+  { name: 'voice', media: 'voice', sql: 59, hidden: { code: 'CHAT_VOICE_HIDDEN', error: VOICE_MSG.hidden }, missing: { code: 'VOICE_UNAVAILABLE', error: VOICE_MSG.unavailable } },
+] as const;
+type FilesShown = Record<(typeof FILES)[number]['name'], boolean>;
 /** The settings as the app is told of them. */
-export const settingsShown = (saved: any, images: boolean) => ({ ...settingsOf(saved), ...(images ? { images: imagesOf({ settings: saved }) } : {}) });
+export const settingsShown = (saved: any, shown: FilesShown) => ({ ...settingsOf(saved), ...Object.fromEntries(FILES.filter((f) => shown[f.name]).map((f) => [f.name, whoSends(f.media, { settings: saved })])) });
 
-/** join: how a link lets in, for who may have the link. images: who sends images. */
+/** join: how a link lets in, for who may have the link. images, voice: who sends them. */
 export async function saveGroupSettings(me: number, input: any, links: boolean, res: VercelResponse) {
   const groupId = positive(input?.groupId);
   const sent = NAMES.filter((name) => input?.[name] !== undefined);
-  const images = input?.images;
-  if (!groupId || (sent.length === 0 && images === undefined) || sent.some((name) => !allowed(name, input[name])) || (images !== undefined && !GROUP_IMAGES.includes(images))) return bad(res);
+  const files = FILES.filter((f) => input?.[f.name] !== undefined);
+  if (!groupId || (sent.length === 0 && files.length === 0) || sent.some((name) => !allowed(name, input[name])) || files.some((f) => !WHO_SENDS.includes(input[f.name]))) return bad(res);
   if (sent.includes('join') && !links) return res.status(403).json({ code: 'GROUP_LINKS_OFF', error: GROUP_MSG.linksOff });
-  const visible = await readImagesVisible();
-  if (images !== undefined && !visible) return res.status(403).json({ code: 'CHAT_IMAGES_HIDDEN', error: IMAGE_MSG.hidden });
+  const [images, voice] = await Promise.all([readImagesVisible(), readVoiceVisible()]);
+  const hidden = files.find((f) => !{ images, voice }[f.name]);
+  if (hidden) return res.status(403).json(hidden.hidden);
   const result = await callGroup('group_settings_set', {
-    p_group: groupId, p_actor: me, p_patch: { ...Object.fromEntries(sent.map((name) => [name, input[name]])), ...(images !== undefined ? { images } : {}) }, p_limits: GROUP_LIMITS,
+    p_group: groupId, p_actor: me, p_patch: Object.fromEntries([...sent, ...files.map((f) => f.name)].map((name) => [name, input[name]])), p_limits: GROUP_LIMITS,
   });
   // The values were checked above: this database does not know the setting yet
-  if (images !== undefined && result?.status === 'invalid') {
-    console.error('[groups] the setting of the images needs SQL 54');
-    return res.status(503).json({ code: 'IMAGES_UNAVAILABLE', error: IMAGE_MSG.unavailable });
+  const missing = result?.status === 'invalid' && files[files.length - 1];
+  if (missing) {
+    console.error(`[groups] the setting of the ${missing.name} needs SQL ${missing.sql}`);
+    return res.status(503).json(missing.missing);
   }
   if (result?.status !== 'ok') return refuse(res, result);
   await signalGroup(groupId);
-  return res.status(200).json({ success: true, settings: settingsShown(result.settings, visible) });
+  return res.status(200).json({ success: true, settings: settingsShown(result.settings, { images, voice }) });
 }
 
 /** What is done to one member. null: a bad request. */

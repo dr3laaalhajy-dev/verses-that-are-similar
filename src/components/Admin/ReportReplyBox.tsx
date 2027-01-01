@@ -6,7 +6,7 @@
  * Texts and checks: api/_lib/reportReplyRules.ts (the server checks again).
  */
 import React, { useEffect, useState } from 'react';
-import { Check, Edit3, MessageSquareReply, Send } from 'lucide-react';
+import { Check, Edit3, MessageSquareReply, Send, UserCheck, X } from 'lucide-react';
 import { ADMIN_REPLY_MAX, REPLY_TEMPLATES, type ClosedStatus } from '../../../api/_lib/reportReplyRules';
 
 /** What the server takes besides the report's id. */
@@ -25,6 +25,21 @@ const CHOICE_ON = 'bg-[#d1fae5] border-[#6ee7b7] text-[#065f46] dark:bg-holyEmer
 const CHOICE_OFF = 'bg-[#faf8f2] hover:bg-[#f5f0e1] border-[#e7e0cc] text-[#57534e] dark:bg-obsidian-850 dark:hover:bg-obsidian-800 dark:border-regalGold-500/20 dark:text-regalGold-200';
 const BOX = 'w-full px-2.5 py-2 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs leading-relaxed text-[#1c1917] dark:text-regalGold-100 placeholder:text-[#78716c] outline-none focus:border-[#064e3b] dark:focus:border-holyEmerald-400 resize-none disabled:opacity-60';
 const LABEL = 'text-[11px] font-bold text-[#57534e] dark:text-regalGold-200';
+
+/** Who answered and who reviewed. The server sends the names to the founder only (reportHandlers.ts): without them, nothing. */
+export interface HandledByNames { repliedBy?: string; reviewedBy?: string }
+export function HandledBy({ of }: { of: HandledByNames }) {
+  if (!of.repliedBy && !of.reviewedBy) return null;
+  return (
+    <p data-report-handled-by className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold text-[#57534e] dark:text-regalGold-200">
+      {([['ردّ', of.repliedBy], ['راجعه', of.reviewedBy]] as const).map(([did, name]) => name && (
+        <span key={did} className="inline-flex items-center gap-1"><UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />{did}: <bdi>{name}</bdi></span>
+      ))}
+    </p>
+  );
+}
+/** After an answer of the server: the one who answered before stays when this was a review alone. */
+export const handledAfter = (before: HandledByNames, done: any): HandledByNames => ({ repliedBy: done?.repliedBy ?? before.repliedBy, reviewedBy: done?.reviewedBy });
 
 export function SavedReply({ text, repliedAt, busy, onEdit }: { text: string; repliedAt?: string; busy?: boolean; onEdit?: () => void }) {
   return (
@@ -53,11 +68,15 @@ export function SavedReply({ text, repliedAt, busy, onEdit }: { text: string; re
   );
 }
 
-/** Give it key={reportId}. What was written stays in the box when sending fails. */
-export function ReviewBox({ busy, onSend }: { busy: boolean; onSend: (reply: ReplyPayload) => void }) {
+const CLOSE = 'min-h-9 px-3 py-1.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer';
+/** Give it key={reportId}. What was written stays in the box when sending fails. verdict: about a child, where the answer decides if an automatic stop stays, and what becomes of the evidence: what each button does. */
+export function ReviewBox({ busy, onSend, verdict }: { busy: boolean; onSend: (reply: ReplyPayload) => void; verdict?: Record<ClosedStatus, string> }) {
   const [text, setText] = useState('');
   const chosen = REPLY_TEMPLATES.player.find((t) => t.text === text);
   const ready = text.trim() !== '';
+  const send = (status: ClosedStatus) => onSend({ status, replyText: text, ...(chosen ? { replyTemplate: chosen.id } : {}) });
+  /** A ready message that says the other thing is not sent with this answer. */
+  const cannot = (status: ClosedStatus) => busy || !ready || (!!verdict && !!chosen && chosen.status !== status);
   return (
     <div data-report-review-box className="space-y-2">
       <span className={`flex items-center gap-1 ${LABEL}`}>
@@ -91,18 +110,26 @@ export function ReviewBox({ busy, onSend }: { busy: boolean; onSend: (reply: Rep
         className={BOX}
       />
       <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          disabled={busy || !ready}
-          onClick={() => onSend({ status: 'reviewed', replyText: text, ...(chosen ? { replyTemplate: chosen.id } : {}) })}
-          data-report-action="reviewed"
-          className="px-3 py-1.5 rounded-xl bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
-        >
-          <Check className="w-3.5 h-3.5" />
-          <span>تمت المراجعة</span>
-        </button>
+        <span className="flex flex-wrap gap-1.5">
+          <button type="button" disabled={cannot('reviewed')} onClick={() => send('reviewed')} data-report-action="reviewed" className={`${CLOSE} bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white`}>
+            <Check className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{verdict ? 'مخالفة صحيحة' : 'تمت المراجعة'}</span>
+          </button>
+          {verdict && (
+            <button type="button" disabled={cannot('dismissed')} onClick={() => send('dismissed')} data-report-action="dismissed" className={`${CLOSE} border-[0.5px] ${CHOICE_OFF}`}>
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>بلاغ غير صحيح</span>
+            </button>
+          )}
+        </span>
         <span className="text-[10px] text-[#78716c] dark:text-regalGold-300/75 tabular-nums">{text.length}/{ADMIN_REPLY_MAX}</span>
       </div>
+      {verdict && (
+        <ul data-report-verdict className="space-y-1 text-[11px] leading-relaxed text-[#57534e] dark:text-regalGold-200">
+          <li><b>مخالفة صحيحة:</b> {verdict.reviewed}</li>
+          <li><b>بلاغ غير صحيح:</b> {verdict.dismissed}</li>
+        </ul>
+      )}
     </div>
   );
 }

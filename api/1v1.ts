@@ -3424,12 +3424,17 @@ export function questionTypeFamily(q: any): string {
 
 const NO_QUESTIONS = 'لا توجد أسئلة كافية في هذا الاختيار'
 
+/** An audio question that an older app sends as a "surah name" one: it gave it the id 50000 + its own (dbId). */
+const isBorrowedAudio = (q: any): boolean =>
+  String(q?.type ?? '').toUpperCase() === 'SURAH' && q.dbId != null && Number(q.id) === 50000 + Number(q.dbId)
+
 /**
- * Without the questions an app made up from the mushaf (their key is the verse): players are asked
- * what is stored alone. Versions of the app from before this still send them.
+ * Without the questions an app made up from the mushaf (their key is the verse), and without the audio
+ * ones under "surah name": players are asked what the admins stored for each challenge alone. Versions
+ * of the app from before this still send both.
  */
 export const storedOnly = (questions: unknown): any[] =>
-  (Array.isArray(questions) ? questions : []).filter((q) => !String((q as any)?.sourceKey ?? '').startsWith('ayah:'))
+  (Array.isArray(questions) ? questions : []).filter((q) => !String((q as any)?.sourceKey ?? '').startsWith('ayah:') && !isBorrowedAudio(q))
 
 const shuffled = <T,>(list: T[]): T[] => [...list].sort(() => Math.random() - 0.5)
 

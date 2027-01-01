@@ -10,6 +10,7 @@ import {
 import { isAdminGrantNotificationText } from './adminInviteMessage';
 import { LOST_STREAKS_TARGET_URL, LOST_STREAKS_TITLE, STREAK_GIFT_TARGET_URL, STREAK_GIFT_TITLE } from '../../api/_lib/streakGift';
 import { groupRouteOf, readGroupRoute } from '../../api/_lib/groupNotificationText';
+import { MY_REPORTS_URL, REPORT_REPLY_TITLE } from '../../api/_lib/reportReplyRules';
 import { SUPPORT_ADMIN_URL, SUPPORT_BACK_TITLE, SUPPORT_REQUEST_TITLE } from '../../api/_lib/supportText';
 
 export interface NotificationItem {
@@ -82,6 +83,8 @@ export const getNotificationTargetRoute = (item: NotificationItem): string | nul
   // Before the words below: the name of a group can hold any of them
   const ofGroup = groupRouteOf(titleText, bodyText);
   if (ofGroup) return ofGroup;
+  // Before the words below too: a reply can say "سورة". The number of the report may follow the title
+  if (/^( #\d+)?$/.test(titleText.replace(REPORT_REPLY_TITLE, '')) && titleText.startsWith(REPORT_REPLY_TITLE)) return MY_REPORTS_URL;
   if (titleText === STREAK_GIFT_TITLE) return STREAK_GIFT_TARGET_URL;
   if (titleText === LOST_STREAKS_TITLE) return LOST_STREAKS_TARGET_URL;
   if (titleText === SUPPORT_REQUEST_TITLE || titleText === SUPPORT_BACK_TITLE) return SUPPORT_ADMIN_URL;

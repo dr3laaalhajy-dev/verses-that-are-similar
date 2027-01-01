@@ -10,7 +10,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowRight, Bell, BookOpen, BookOpenText, CalendarCheck, ChartNoAxesColumn, ChevronLeft, Minus, Plus, Rocket,
   CircleDot, CircleHelp, Clock, Coins, Compass, Crown, Files, Frame, Gamepad2, Gift, Globe,
-  House, IdCard, Library, ListChecks, Medal, Quote, ScrollText, ShoppingBag, Snowflake, Sun, Target, Zap, Image, KeyRound, LogIn, Mail, RotateCcw, Scale, Search, ShieldCheck,
+  House, IdCard, Library, ListChecks, Medal, Mic, Quote, ScrollText, ShoppingBag, Snowflake, Sun, Target, Zap, Image, KeyRound, LogIn, Mail, RotateCcw, Scale, Search, ShieldCheck,
   SlidersHorizontal, Smartphone, Star, Timer, Trash2, Trophy, User, UserCheck, UserPlus, Users,
   UserX, WifiOff, X, type LucideIcon,
 } from 'lucide-react';
@@ -20,7 +20,7 @@ import {
   type GuideIcon, type GuideNeed, type GuideTopic,
 } from '../../content/guide';
 import { useBackLayer } from '../../lib/backLayers';
-import { useChatImages, useChatOffered } from '../../lib/chatStore';
+import { useChatImages, useChatOffered, useChatVoice } from '../../lib/chatStore';
 import { useGroups } from '../../lib/groupStore';
 import { useChatPrivacyShown } from '../../lib/presenceStore';
 
@@ -50,6 +50,7 @@ export const GUIDE_ICONS: Record<GuideIcon, LucideIcon> = {
   user: User,
   key: KeyRound,
   image: Image,
+  mic: Mic,
   frame: Frame,
   bell: Bell,
   shield: ShieldCheck,
@@ -101,10 +102,11 @@ interface GuideModalProps {
 function useShown(): (part: { needs?: GuideNeed }) => boolean {
   const chat = useChatOffered();
   const images = useChatImages();
+  const voice = useChatVoice();
   const privacy = useChatPrivacyShown();
   const { on: groups, links } = useGroups();
   const shown: Record<GuideNeed, boolean> = {
-    chat, 'chat-images': images, 'chat-privacy': privacy, groups, 'group-links': groups && Boolean(links), 'group-images': groups && images,
+    chat, 'chat-images': images, 'chat-voice': voice, 'chat-privacy': privacy, groups, 'group-links': groups && Boolean(links), 'group-images': groups && images, 'group-voice': groups && voice,
   };
   return ({ needs }) => !needs || shown[needs];
 }
@@ -166,8 +168,10 @@ const TopicSections: React.FC<{ topic: GuideTopic }> = ({ topic }) => {
 
 export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, topicId, topic: ownTopic, topicIds }) => {
   useBackLayer(isOpen, onClose);
-  const fixedTopic = ownTopic ?? findGuideTopic(topicId);
   const shown = useShown();
+  // An address can ask for any topic: one that is hidden from this player opens the list
+  const askedTopic = findGuideTopic(topicId);
+  const fixedTopic = ownTopic ?? (askedTopic && shown(askedTopic) ? askedTopic : null);
   const listedTopics = GUIDE_TOPICS.filter((t) => (!topicIds || topicIds.includes(t.id)) && shown(t));
   // Full guide: the topic chosen from the list (null = the list).
   const [pickedId, setPickedId] = useState<string | null>(null);

@@ -3,6 +3,7 @@
  * one before. Only for the admins who may edit players. Server: api/_lib/lostStreaks.ts, adminStreak.ts.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useAskedPart } from '../../lib/askedPart';
 import { CheckCircle2, Flame, Gift, Loader2, RotateCcw } from 'lucide-react';
 import ConfirmModal from '../ConfirmModal';
 import { daysLabel } from '../../lib/streakWeek';
@@ -129,6 +130,16 @@ export default function StatsLostStreaks({ token }: { token: string }) {
     }
   };
 
+  /** Opened by the daily notice: this part is below the others of the page. */
+  const [isAskedFor, setIsAskedFor] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
+  useAskedPart('lost-streaks', () => setIsAskedFor(true));
+  useEffect(() => {
+    if (!isAskedFor || lost === undefined) return;
+    setIsAskedFor(false);
+    top.current?.scrollIntoView({ block: 'start' });
+  }, [isAskedFor, lost]);
+
   if (!lost) {
     return (
       <Section icon={Flame} tone={RED} title="فقدوا الستريك" wide>
@@ -138,6 +149,7 @@ export default function StatsLostStreaks({ token }: { token: string }) {
   }
   return (
     <>
+      <div ref={top} className="scroll-mt-20" />
       <LostStreaksView lost={lost} restored={restored} busyId={busyId} failed={failed} onRestore={setAsking} />
       <ConfirmModal
         isOpen={asking !== null}

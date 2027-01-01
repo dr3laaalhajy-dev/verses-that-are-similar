@@ -1,7 +1,8 @@
 /**
  * Withdrawing the confirmation of an account that turns out to be younger than 13, and opening an account again (SQL 55). Part of
  * /api/admin?action=reports and ?action=groups, whose permissions api/admin.ts has checked: 'handle' of the reports of either.
- *   POST op: 'age-withdraw' { playerId | username, withdrawn }
+ *   POST op: 'age-withdraw' { playerId | username, withdrawn, reason? }
+ * With a reason it comes from the page of the player, where it is the button that stops the whole chat (PlayerChatStop.tsx).
  * Withdrawn: the chat, the groups and the images stop for the player at once, who also leaves every group (SQL 56); their messages stay. Lifted, whether an admin
  * closed it or the player's own "no" did: the player is asked again,
  * and is not back in the groups by itself.
@@ -12,6 +13,7 @@ import type { CurrentAdmin } from './adminAuth.js';
 import { formatActorPhrase, logAdminActivity } from './adminActivity.js';
 import { ageState, forgetAge, isClosed, type AgeState } from './chatAge.js';
 import { closing } from './chatAgeAnswer.js';
+import { reasonInLog, sentStopReason, STOP_REASON_MSG } from './chatStopReason.js';
 import { forgetPresence } from './chatPrivacy.js';
 import { isNotThereYet } from './chatSwitches.js';
 import { escapeLikePattern } from './playerSecurity.js';
@@ -45,6 +47,8 @@ export async function handleAgeWithdraw(req: VercelRequest, res: VercelResponse,
   const { playerId, username, withdrawn } = req.body ?? {};
   // One of the two, never both
   if (typeof withdrawn !== 'boolean' || (playerId === undefined) === (typeof username !== 'string')) return refuse(res, 400, AGE_ADMIN_MSG.badRequest);
+  const reason = sentStopReason(req.body);
+  if (reason === null) return refuse(res, 400, STOP_REASON_MSG);
   try {
     const player = await findPlayer(req.body);
     if (!player) return refuse(res, 404, AGE_ADMIN_MSG.noPlayer);
@@ -60,10 +64,13 @@ export async function handleAgeWithdraw(req: VercelRequest, res: VercelResponse,
     if (withdrawn) await forgetPresence(id);
     const name = player.name || player.username || `#${id}`;
     if (done === 'changed') {
+      const why = reasonInLog(reason);
+      const words = reason
+        ? withdrawn ? `أوقف ${formatActorPhrase(admin)} الشات كله عن اللاعب: ${name}` : `أعاد ${formatActorPhrase(admin)} الشات إلى اللاعب: ${name}`
+        : withdrawn ? `سحب ${formatActorPhrase(admin)} تأكيد العمر من اللاعب: ${name}` : `رفع ${formatActorPhrase(admin)} ${own ? 'قفل جواب "لا" عن العمر' : 'سحب تأكيد العمر'} عن اللاعب: ${name}`;
       await logAdminActivity(supabaseAdmin, {
         actor: admin, action: withdrawn ? 'withdraw_chat_age' : 'restore_chat_age',
-        summary: withdrawn ? `سحب ${formatActorPhrase(admin)} تأكيد العمر من اللاعب: ${name}` : `رفع ${formatActorPhrase(admin)} ${own ? 'قفل جواب "لا" عن العمر' : 'سحب تأكيد العمر'} عن اللاعب: ${name}`,
-        targetType: 'player', targetId: id, targetName: name,
+        summary: words + why.words, targetType: 'player', targetId: id, targetName: name, details: why.details,
       });
     }
     return res.status(200).json({ success: true, withdrawn, changed: done === 'changed', player: { id, name: player.name ?? '', username: player.username ?? '' } });

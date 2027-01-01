@@ -1,4 +1,6 @@
 import { supabaseAdmin } from './supabaseAdmin.js';
+import { saveNotifications } from './saveNotifications.js';
+import { REPORT_REPLY_TITLE, myReportUrl } from './reportReplyRules.js';
 import { signalNotifications } from './notificationSignal.js';
 
 const REPORT_REPLIES_FALLBACK_ROW_ID = 6;
@@ -111,6 +113,8 @@ export async function writeFallbackReportReply(
 
 export async function notifyReporterOfReply(params: {
   reporterId: unknown;
+  /** The report the notification opens. */
+  reportId?: unknown;
   reportNumber?: number | null;
   replyText: string;
   db?: any;
@@ -122,43 +126,21 @@ export async function notifyReporterOfReply(params: {
 
   const db = params.db || supabaseAdmin;
   const numPart = params.reportNumber != null ? ` #${params.reportNumber}` : '';
-  const title = `رد الإدارة على بلاغك${numPart}`;
+  const title = `${REPORT_REPLY_TITLE}${numPart}`;
   const body = replyText.length > 220 ? `${replyText.slice(0, 217)}...` : replyText;
   const receiverId = String(pid);
 
   try {
-    let savedRow: any = null;
-    const { data, error } = await db
-      .from('notifications')
-      .insert({
-        title,
-        body,
-        receiver_id: receiverId,
-        is_read: false,
-        target_url: '/settings?page=myReports',
-        sender_role: 'FOUNDER',
-        sender_name: 'الإدارة',
-      })
-      .select()
-      .maybeSingle();
-
-    if (error && isReportReplyColumnError(error)) {
-      const retry = await db
-        .from('notifications')
-        .insert({
-          title,
-          body,
-          receiver_id: receiverId,
-          is_read: false,
-        })
-        .select()
-        .maybeSingle();
-      if (!retry.error) savedRow = retry.data;
-    } else if (!error) {
-      savedRow = data;
-    }
-
-    if (savedRow) await signalNotifications([receiverId], db);
+    const { data } = await saveNotifications([{
+      title,
+      body,
+      receiver_id: receiverId,
+      is_read: false,
+      target_url: myReportUrl(params.reportId),
+      sender_role: 'FOUNDER',
+      sender_name: 'الإدارة',
+    }], db);
+    if (data?.length) await signalNotifications([receiverId], db);
   } catch {
     // Notification delivery must never fail the admin's report action.
   }

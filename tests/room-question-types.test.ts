@@ -219,6 +219,18 @@ describe('a room holds the stored questions it was given, and their number', () 
     const only = await call({ action: 'update-settings', roomId: room.id, updatePayload: { challengeIds: [made], questionCount: 1 } });
     assert.deepEqual([only.statusCode, only.body.message, room.challengeIds.length], [400, 'لا توجد أسئلة كافية في هذا الاختيار', 5]);
   });
+  it('an older app sending audio questions as surah name ones: they are left out too, in making, changing and playing again', async () => {
+    const borrowed = { id: 50007, dbId: 7, type: 'SURAH', keyword: 'y', correctText: '["هود"]' };
+    await create([...stored(3), borrowed], 4);
+    const room = db.rows('rooms')[0];
+    assert.deepEqual(room.challengeIds.map((c: any) => c.id), [1, 2, 3]);
+    room.id ??= 'room1';
+    await call({ action: 'update-settings', roomId: room.id, updatePayload: { challengeIds: [...stored(5), borrowed], questionCount: 6 } });
+    assert.deepEqual(room.challengeIds.map((c: any) => c.id), [1, 2, 3, 4, 5]);
+    const again = await (await import('../api/1v1')).buildRematchQuestions({ challengeIds: [...stored(2), borrowed], surahFilters: { selected_juz: [12] } });
+    assert.deepEqual(again.map((c: any) => c.id).sort(), [1, 2]);
+    assert.equal((await create([borrowed], 5)).statusCode, 400);
+  });
   it('nothing but made-up questions: no room, and the message', async () => {
     const r = await create([made], 5);
     assert.deepEqual([r.statusCode, r.body.message, db.rows('rooms').length], [400, 'لا توجد أسئلة كافية في هذا الاختيار', 0]);

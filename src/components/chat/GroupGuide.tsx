@@ -1,7 +1,7 @@
 /** The short guide of the groups, in one sheet: text only. What it says is checked in tests/groups-ui.test.ts. */
 import React from 'react';
-import { BookOpen, Crown, Eye, Flag, Image, Link2, ShieldCheck, UserPlus } from 'lucide-react';
-import { useChatImages } from '../../lib/chatStore';
+import { BookOpen, Crown, Eye, Flag, Image, Link2, Mic, ShieldCheck, UserPlus } from 'lucide-react';
+import { useChatImages, useChatVoice } from '../../lib/chatStore';
 import { useGroups } from '../../lib/groupStore';
 import { Sheet } from '../profile/PlayerSafetySheets';
 
@@ -33,6 +33,13 @@ export const GROUP_GUIDE_PARTS: readonly GuidePart[] = [
     'لا يمكن إعادة توجيه الصورة، ولا تظهر بعد 60 يوماً من إرسالها. وإذا حُذفت عند الجميع تختفي فوراً ويُحذف ملفها بعد 72 ساعة.',
     'صورة مسيئة: اضغط عليها مطولاً ثم "إبلاغ عن الصورة". قد تحذفها الإدارة فتظهر مكانها "تم حذف الصورة". لا تنسخها ولا ترسلها لأحد.',
   ] },
+  { id: 'voice', title: 'الرسائل الصوتية', Icon: Mic, lines: [
+    'الرسائل الصوتية مغلقة في كل مجموعة حتى يفتحها القائد من إعدادات المجموعة، للمشرفين فقط أو للجميع. وإذا أغلقها تبقى الرسائل السابقة.',
+    'يسمع رسالتك كل الأعضاء، ومنهم من ليس صديقك. ومن غادر المجموعة أو أُزيل منها لا يسمعها.',
+    'للمجموعة 30 رسالة صوتية في اليوم من كل الأعضاء. ويسري عليها الوضع البطيء مثل الرسائل النصية.',
+    'قد يتوقف إرسال الرسائل الصوتية مؤقتاً إذا وصل التطبيق إلى حده اليومي.',
+    'رسالة صوتية مسيئة: اضغط عليها مطولاً ثم "إبلاغ عن الرسالة الصوتية". قد تحذفها الإدارة فتظهر مكانها "تم حذف الرسالة الصوتية".',
+  ] },
   { id: 'admin', title: 'ما يراه المشرف وما لا يراه', Icon: ShieldCheck, lines: [
     'يرى ما يراه كل عضو، ومعه قائمة المحظورين، وطلبات الانضمام إن كانت إدارتها متاحة له.',
     'لا يرى من صوّت لأي خيار، ولا من أبلغ، ولا نص الرسائل المحذوفة، ولا محادثاتك الخاصة. والقائد مثله في ذلك.',
@@ -47,10 +54,11 @@ export const GROUP_GUIDE_PARTS: readonly GuidePart[] = [
 export const GroupGuide: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { links } = useGroups();
   const images = useChatImages();
+  const voice = useChatVoice();
   return (
     <Sheet title="دليل المجموعات" icon={<BookOpen className="w-4 h-4 text-[#065f46] dark:text-holyEmerald-300" aria-hidden="true" />} onClose={onClose}>
       <div data-group-guide className="space-y-4">
-        {GROUP_GUIDE_PARTS.filter((p) => (p.id !== 'link' || links) && (p.id !== 'images' || images)).map(({ id, title, Icon, lines }) => (
+        {GROUP_GUIDE_PARTS.filter((p) => (p.id !== 'link' || links) && (p.id !== 'images' || images) && (p.id !== 'voice' || voice)).map(({ id, title, Icon, lines }) => (
           <section key={id} aria-label={title}>
             <h4 className="flex items-center gap-2 text-sm font-bold text-[#1c1917] dark:text-regalGold-100"><Icon className="w-4 h-4 shrink-0 text-[#065f46] dark:text-holyEmerald-300" aria-hidden="true" /><span>{title}</span></h4>
             <ul className="mt-1.5 pr-5 list-disc space-y-1 text-xs leading-relaxed text-[#57534e] dark:text-regalGold-200 marker:text-[#a8a29e]">

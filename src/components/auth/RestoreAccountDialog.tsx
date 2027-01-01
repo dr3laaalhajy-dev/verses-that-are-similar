@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { deletionTimeLeft } from '../../lib/deletionTimeLeft';
+import { DELETION_DELAY_NOTE, deletionTimeLeft } from '../../lib/deletionTimeLeft';
 import { useBackLayer } from '../../lib/backLayers';
 
 interface RestoreAccountDialogProps {
@@ -57,7 +57,7 @@ export const RestoreAccountDialog: React.FC<RestoreAccountDialogProps> = ({ mess
           حسابك مجدول للحذف
         </h3>
         <p id="restore-account-dialog-text" className="text-sm text-[#78716c] leading-relaxed mb-5">
-          {left ? 'استعده قبل انتهاء المهلة، ويعود كما كان بنقاطك وكؤوسك وأصدقائك.' : message}
+          {left ? 'استعده قبل انتهاء المهلة، ويعود كما كان بنقاطك وكؤوسك وأصدقائك.' : message} {DELETION_DELAY_NOTE}
         </p>
         <button
           type="button"

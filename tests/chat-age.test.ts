@@ -116,7 +116,7 @@ describe('on the screen', () => {
     assert.deepEqual([AGE_TEXT.title, AGE_TEXT.yes, AGE_TEXT.no], ['هل عمرك 13 سنة أو أكثر؟', 'نعم', 'لا']);
     const asks = show({ age: 'required' }); const buttons = [...asks.matchAll(/<button[^>]*class="([^"]*)"[^>]*>([^<]*)<\/button>/g)]; assert.deepEqual(buttons.map((b) => b[2]), ['نعم', 'لا', 'فتح الأصدقاء']); assert.equal(buttons[0][1], buttons[1][1], 'neither is pushed'); const plain = asks.replace(/&quot;/g, '"'); assert.ok(plain.includes(AGE_TEXT.ifNo) && plain.indexOf(AGE_TEXT.ifNo) < plain.indexOf('<button'), 'what "no" does is said before the buttons'); assert.match(AGE_TEXT.ifNo, /ستخرج من مجموعاتك.*إلا بعد مراجعة الإدارة/); assert.ok(!asks.includes('ليس الآن')); assert.ok(show({ age: 'required', error: 'خطأ' }).includes('role="alert"'));
     for (const age of ['denied', 'withdrawn'] as const) { const closed = show({ age }); assert.ok(closed.includes(AGE_TEXT.close) && !closed.includes('نعم') && !closed.includes('data-chat-age-if-no')); assert.equal(closed.match(/<button/g)?.length, 1); assert.match(AGE_TEXT[age], /غير متاحة لحسابك/); }
-    assert.match(AGE_TEXT.body, /ولا نطلب تاريخ ميلادك/); assert.match(AGE_TEXT.body, /اللعب والأصدقاء/);
+    assert.match(AGE_TEXT.body, /والصور والرسائل الصوتية إن كانت متاحة/); assert.match(AGE_TEXT.body, /ولا نطلب تاريخ ميلادك/); assert.match(AGE_TEXT.body, /اللعب والأصدقاء/);
   });
   test('over the app, and nothing until asked', () => {
     const overlays = read('src/components/common/GlobalOverlays.tsx'); assert.ok(overlays.includes('<AgeGate />')); assert.equal(chatStore.getState().ageAsk, false);

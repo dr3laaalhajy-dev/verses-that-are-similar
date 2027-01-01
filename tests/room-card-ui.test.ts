@@ -292,7 +292,9 @@ describe('the notifications', () => {
     assert.equal(getNotificationTargetRoute({ id: '1', title: 'متين', body: 'صديقك سورة يدعوك إلى التحدي', created_at: '', metadata: { type: 'CHAT_CARD', route: '/friends?chat=2' } }), '/friends?chat=2');
     assert.match(read('api/_lib/roomCards.ts'), /const route = `\/friends\?chat=\$\{hostId\}`/);
     const context = read('src/contexts/AppContext.tsx');
-    assert.match(context, /const chatWith = Number\(params\.get\('chat'\)\);[\s\S]{0,120}chatStore\.openFromLink\(chatWith\)/);
+    const { readPlace } = await import('../src/lib/appPlaces.ts');
+    assert.deepEqual(readPlace('/friends?chat=2'), { kind: 'chat', friend: 2 });
+    assert.match(context, /case 'chat':[\s\S]{0,80}chatStore\.openFromLink\(place\.friend \?\? 'list'\)/);
     const chat = createChatStore({
       fetch: async () => ({ ok: true, status: 200, json: async () => ({ conversations: [{ conversationId: 7, player: { id: 2, name: 'سعد' }, unread: 1, otherDeliveredSeq: 0, otherReadSeq: 0, lastMessage: { seq: 1, mine: false, body: CARD_LABEL, card: ID(1), createdAt: new Date(NOW).toISOString() } }], messages: [], hasMore: false, myReadSeq: 0 }) }) as any,
       storage: () => null, hasToken: () => true, isActive: () => true, isOnline: () => true,

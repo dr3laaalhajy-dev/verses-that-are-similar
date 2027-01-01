@@ -57,6 +57,8 @@ class ImagesDb extends FakeGroupsDb {
     return { status: 'ok', id: row.id };
   }
   chat_image_count_read() { return 'ok'; }
+  /** SQL 58. What it answers is tried in chat-images-phase4.test.ts. */
+  chat_auto_stop({ p_player, p_needed }: any) { assert.deepEqual([p_player, p_needed], [3, 2]); return false; }
   chat_image_keep({ p_image, p_report_kind, p_report }: any) {
     assert.equal(p_report_kind, 'group');
     const live = this.rows('chat_images').find((i) => i.id === p_image && i.kind === 'live');
@@ -273,7 +275,8 @@ describe('sending', () => {
     test(`refused after the upload, and the file is gone: ${name}`, async () => { onUpload = change as any; refused(await send(3), status, code); assert.deepEqual([(await messages()).length, files.size, b2.at(-1)], [0, 0, 'DELETE']); });
   }
   test('the check itself: an image that is in a message already is not used twice', async () => {
-    const { groupImageRefusal } = await import('../api/_lib/groupImages.ts');
+    const { groupFileRefusal } = await import('../api/_lib/groupImages.ts');
+    const groupImageRefusal = (me: number, target: any, id: string) => groupFileRefusal('image', me, target, id);
     const clientId = randomUUID(); await sent(3, { clientId }); const [{ id }] = await images();
     assert.equal(await groupImageRefusal(3, { groupId: G, clientId }, id), 'used');
     assert.equal(await groupImageRefusal(4, { groupId: G, clientId }, id), 'not_yours'); assert.equal(await groupImageRefusal(3, { groupId: other, clientId }, id), 'not_yours');
@@ -417,13 +420,28 @@ describe('the report', () => {
   });
   test('two different players report a child in danger, from the groups or the chat: stopped until one is reviewed', async () => {
     const [a, b] = [await sent(3), await sent(3)];
-    await report(4, a, 'child_danger'); await report(4, b, 'child_danger'); await sent(3);
+    asked = []; await report(4, a, 'child_danger'); assert.ok(asked.includes('chat_auto_stop'), 'the admins are told from here too'); await report(4, b, 'child_danger'); await sent(3);
     // The same reporter in the private chat is still one
     await db.put('player_reports', { reporter_id: 4, reported_id: 3, reason: 'child_danger', status: 'new' }); await sent(3);
     await db.put('player_reports', { reporter_id: 1, reported_id: 3, reason: 'child_danger', status: 'new' }); refused(await send(3), 403, 'IMAGES_STOPPED');
     await db.set('player_reports', { reporter_id: 1 }, { status: 'dismissed' }); await sent(3);
     await report(2, a, 'child_danger'); refused(await send(3), 403, 'IMAGES_STOPPED');
     const r = await boss(10, 'POST', { op: 'images-stop', playerId: 3, stopped: false }); assert.equal(r.body.imagesStopped, 'auto', 'an admin is told that it still waits');
+  });
+  test('a true violation closed from here is written down first and keeps the stop; the account that waited for the report goes when it is closed', async () => {
+    const seq = await sent(3); await report(4, seq, 'child_danger'); const [r] = await db.all('group_reports'); const close = (status: string) => boss(30, 'POST', { op: 'close', reportId: r.id, status, replyText: 'شكراً لك' });
+    await db.set('players', { id: 3 }, { deletedAt: ago(8 * 24 * HOUR), scheduledDeleteAt: ago(5 * 24 * HOUR) });
+    const listed = async () => (await boss(30, 'GET', { view: 'list' })).body.reports.find((x: any) => x.id === r.id); assert.deepEqual((await listed()).deletion, { daysLeft: 25, closed: true }); assert.deepEqual((await boss(30, 'GET', { view: 'report', reportId: r.id })).body.report.deletion, { daysLeft: 25, closed: true });
+    await db.set('players', { id: 3 }, { deletedAt: null, scheduledDeleteAt: null }); await db.put('chat_auto_stops', { player_id: 3, reports: [r.id], lifted_at: null });
+    asked = []; const done = await close('reviewed'); assert.deepEqual([done.status, done.body.imagesStopped], [200, 'kept']); assert.ok(asked.includes('chat_auto_stop')); refused(await send(3), 403, 'IMAGES_STOPPED');
+    await db.set('group_reports', { id: r.id }, { status: 'new' }); await db.set('players', { id: 3 }, { deletedAt: ago(8 * 24 * HOUR), scheduledDeleteAt: ago(5 * 24 * HOUR) });
+    assert.equal((await close('dismissed')).status, 200); assert.ok(!(await db.all('players')).some((p) => p.id === 3));
+  });
+  test('the account of a report about a child is gone: only the founder answers it, where the evidence is', async () => {
+    const seq = await sent(3); await report(4, seq, 'child_danger'); const [r] = await db.all('group_reports'); await db.set('group_reports', { id: r.id }, { reported_id: null });
+    const close = () => boss(30, 'POST', { op: 'close', reportId: r.id, status: 'dismissed', replyText: 'شكراً لك' }); const seen = async () => (await boss(30, 'GET', { view: 'report', reportId: r.id })).body;
+    assert.equal((await seen()).keptForFounder, undefined); await db.put('chat_child_evidence', { report_id: r.id, report_kind: 'group', account_deleted: true, decision: 'new' });
+    assert.equal((await seen()).keptForFounder, true); const no = await close(); assert.equal(no.status, 409); assert.match(no.body.message, /المؤسس/); assert.equal((await db.all('group_reports'))[0].status, 'new');
   });
 });
 
@@ -452,7 +470,7 @@ describe('the app', () => {
   });
   test('the screen of the group: everything of the images waits for the switch, and an image is not copied or forwarded', () => {
     const screen = read('src/components/chat/GroupThread.tsx');
-    for (const part of ['const canImage = images && info?.canImage === true;', 'onImage={canImage ? ', '{canImage && !readOnly && (', '{canImage && picked && !readOnly && (', '{images && viewed && (', 'image: images ? item.image : undefined', "!item.deleted && !item.image && !item.imageRemoved ? [{ label: 'نسخ'", '!item.poll && !item.image && !item.imageRemoved && item.seq']) assert.ok(screen.includes(part), part);
+    for (const part of ['const canImage = images && info?.canImage === true;', 'onImage={canImage ? ', '{canImage && !readOnly && (', '{canImage && picked && !readOnly && (', '{images && viewed && (', 'image: images ? item.image : undefined', "!item.deleted && !item.image && !item.imageRemoved && !item.voice && !item.voiceRemoved ? [{ label: 'نسخ'", '!item.poll && !item.image && !item.imageRemoved && !item.voice && !item.voiceRemoved && item.seq']) assert.ok(screen.includes(part), part);
   });
   test('the store: shown at once, one request, never written to the device, forgotten with the player', async () => {
     const { createChatStore } = await import('../src/lib/chatStore.ts'); const { createGroupStore } = await import('../src/lib/groupStore.ts');
