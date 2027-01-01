@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   Gamepad2, Play, Trophy, Star, CheckCircle2, Sun, Moon, Zap, ArrowLeft,
   Volume2, VolumeX, BookOpen, Share2, Check, ChevronLeft, Copy
@@ -9,6 +9,7 @@ import { View } from '../types/challenges';
 import Dashboard from '../components/Dashboard';
 import { DailyChallengeEmblem, VideoLibraryIcon } from '../components/IslamicChallengeEmblems';
 import { GooglePlayButton } from '../components/GooglePlayTesterModal';
+import { TasbihCard } from '../components/home/TasbihCard';
 import { DailyMysteryBox } from '../components/DailyMysteryBox';
 import { useApp } from '../contexts/AppContext';
 import { getNearestOccasion } from '../services/IslamicOccasionsService';
@@ -60,21 +61,6 @@ const toArabicIndic = (num: number | string): string => {
     .join('');
 };
 
-// Daily Adhkar for Quick Tasbih Widget
-export interface DhikrItem {
-  text: string;
-  desc: string;
-}
-
-export const adhkarList: DhikrItem[] = [
-  { text: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ', desc: 'مئة مرة تحط بها الخطايا وإن كانت مثل زبد البحر' },
-  { text: 'أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ', desc: 'تفريج للهموم وتوسعة للرزق ومغفرة للذنوب' },
-  { text: 'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ', desc: 'عشر صلوات من الله ورفع عشر درجات بكل مرة' },
-  { text: 'لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ', desc: 'حرز من الشيطان وعتق أربع رقاب وأفضل الذكر' },
-  { text: 'سُبْحَانَ اللَّهِ وَالْحَمْدُ لِلَّهِ وَلَا إِلَهَ إِلَّا اللَّهُ وَاللَّهُ أَكْبَرُ', desc: 'أحب الكلام إلى الله وخير مما طلعت عليه الشمس' },
-  { text: 'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ', desc: 'كنز من كنوز الجنة ودواء للهم والغم' },
-];
-
 export const HomePage: React.FC<HomePageProps> = ({
   activeRunningRoom,
   handleResumeActiveRoom,
@@ -117,42 +103,6 @@ export const HomePage: React.FC<HomePageProps> = ({
   const activeOccasion = useMemo(() => {
     return nearestOccasion || app?.nearestOccasion || getNearestOccasion();
   }, [nearestOccasion, app?.nearestOccasion]);
-
-  // Quick Tasbih Dhikr Index State
-  const [dhikrIndex, setDhikrIndex] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem('tasbihIndex');
-      if (saved !== null) {
-        const parsed = Number(saved);
-        if (!isNaN(parsed) && parsed >= 0 && parsed < adhkarList.length) {
-          return parsed;
-        }
-      }
-    } catch {}
-    return 0;
-  });
-
-  // Quick Tasbih Counter State with localStorage persistence
-  const [tasbihCount, setTasbihCount] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem('tasbihCount');
-      if (saved !== null) {
-        const parsed = Number(saved);
-        if (!isNaN(parsed) && parsed >= 0) {
-          return parsed;
-        }
-      }
-    } catch {}
-    return 0;
-  });
-
-  // Sync Tasbih counter and dhikr index with localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem('tasbihCount', tasbihCount.toString());
-      localStorage.setItem('tasbihIndex', dhikrIndex.toString());
-    } catch {}
-  }, [tasbihCount, dhikrIndex]);
 
   // Extract content object details (text, audioUrl, type, etc.)
   const currentContent = useMemo(() => {
@@ -321,41 +271,6 @@ export const HomePage: React.FC<HomePageProps> = ({
       setView('mushaf');
       setAddress(`/mushaf?page=${targetPage}`, 'mushaf');
     }
-  };
-
-  // Tasbih increment with haptic feedback, auto dhikr switch upon reaching 100
-  const handleTasbihTap = () => {
-    if (tasbihCount >= 100) {
-      const nextIndex = (dhikrIndex + 1) % adhkarList.length;
-      setDhikrIndex(nextIndex);
-      setTasbihCount(1);
-      try {
-        localStorage.setItem('tasbihIndex', nextIndex.toString());
-        localStorage.setItem('tasbihCount', '1');
-      } catch {}
-    } else {
-      const nextCount = tasbihCount + 1;
-      setTasbihCount(nextCount);
-      try {
-        localStorage.setItem('tasbihCount', nextCount.toString());
-      } catch {}
-    }
-
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      navigator.vibrate(25);
-    }
-  };
-
-  // Manual switch to next dhikr
-  const handleNextDhikr = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    const nextIndex = (dhikrIndex + 1) % adhkarList.length;
-    setDhikrIndex(nextIndex);
-    setTasbihCount(0);
-    try {
-      localStorage.setItem('tasbihIndex', nextIndex.toString());
-      localStorage.setItem('tasbihCount', '0');
-    } catch {}
   };
 
   return (
@@ -746,59 +661,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
 
           <div className="p-3.5 border-b-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
-            <div className="rounded-2xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 p-3 flex items-center justify-between gap-3">
-              <div className="space-y-1 min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">الذِّكْرُ الحَالِي:</span>
-                    <span className="text-[11px] text-[#065f46] dark:text-holyEmerald-300 font-mono font-bold bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 px-1.5 py-0.5 rounded-md">
-                      {toArabicIndic(dhikrIndex + 1)} / {toArabicIndic(adhkarList.length)}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleNextDhikr}
-                    className="text-[11px] font-medium text-[#78716c] hover:text-[#065f46] dark:text-regalGold-300/75 dark:hover:text-holyEmerald-400 flex items-center gap-0.5 transition-colors px-2 py-1 rounded-lg hover:bg-white dark:hover:bg-obsidian-800 cursor-pointer"
-                    title="التبديل إلى الذكر التالي"
-                  >
-                    <span>الذكر التالي</span>
-                    <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={dhikrIndex}
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.16 }}
-                    className="space-y-0.5"
-                  >
-                    <p className="text-sm sm:text-[15px] font-bold text-[#1c1917] dark:text-regalGold-100">
-                      {adhkarList[dhikrIndex]?.text}
-                    </p>
-                    <p className="text-[11px] text-[#065f46] dark:text-holyEmerald-400">
-                      {adhkarList[dhikrIndex]?.desc}
-                    </p>
-                  </motion.div>
-                </AnimatePresence>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleTasbihTap}
-                className="flex flex-col items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white dark:bg-obsidian-900 border border-[#e7e0cc] dark:border-holyEmerald-500/40 hover:border-[#065f46] dark:hover:border-holyEmerald-400 active:scale-95 text-[#1c1917] dark:text-regalGold-100 transition-all select-none cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
-                title="انقر للتسبيح"
-              >
-                <span className="text-xl sm:text-2xl font-bold text-[#064e3b] dark:text-holyEmerald-300 tabular-nums">
-                  {toArabicIndic(tasbihCount)}
-                </span>
-                <span className="text-[10px] text-[#78716c] dark:text-regalGold-300/70 font-mono -mt-0.5">
-                  / ١٠٠
-                </span>
-              </button>
-            </div>
+            <TasbihCard />
           </div>
 
           {/* Morning & Evening Adhkar Rows (Settings-row style) */}

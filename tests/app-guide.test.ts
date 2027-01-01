@@ -368,7 +368,7 @@ describe('phase 6 topics: home, library', () => {
     for (const label of ['آية أخرى', 'إخفاء لهذا اليوم', 'عرض آية اليوم']) assert.ok(ayah.includes(label), label);
     const dash = read('src/components/Dashboard.tsx');
     for (const label of ['اختيار الدولة والمدينة', 'استعادة أوقات المدينة الافتراضية', 'اتجاه القبلة المشرفة']) assert.ok(dash.includes(label), label);
-    assert.ok(read('src/pages/HomePage.tsx').includes('/ ١٠٠'));
+    assert.ok(read('src/components/home/TasbihCard.tsx').includes('/ ١٠٠'));
   });
 });
 
