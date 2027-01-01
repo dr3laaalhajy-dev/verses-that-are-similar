@@ -106,23 +106,11 @@ export const TasbihCard: React.FC = () => {
     >
       <div className="flex items-center justify-between gap-3">
         <div className="space-y-1 min-w-0 flex-1">
-          {/* Floats, so the dhikr runs beside the buttons and then under them. A phone has the swipe and the dots for the next. */}
-          <div className="float-left ms-2 flex flex-col items-end">
-            <button type="button" onClick={(e) => { e.stopPropagation(); turn('next'); }} className={`${SMALL} max-sm:hidden`} title="التبديل إلى الذكر التالي">
-              <span>الذكر التالي</span>
-              <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              data-tasbih-reset
-              onClick={(e) => { e.stopPropagation(); setNow(resetCount); }}
-              className={`${SMALL} ${now.count ? '' : 'opacity-50'}`}
-              title="إرجاع العداد إلى الصفر"
-            >
-              <span>تصفير العداد</span>
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          </div>
+          {/* A phone has the swipe and the dots for the next. */}
+          <button type="button" onClick={(e) => { e.stopPropagation(); turn('next'); }} className={`${SMALL} float-left ms-2 max-sm:hidden`} title="التبديل إلى الذكر التالي">
+            <span>الذكر التالي</span>
+            <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
           <div className="flex flex-wrap items-center gap-x-1.5 whitespace-nowrap">
             <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">الذِّكْرُ الحَالِي:</span>
             <span className="text-[11px] text-[#065f46] dark:text-holyEmerald-300 font-mono font-bold bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 px-1.5 py-0.5 rounded-md">
@@ -149,15 +137,28 @@ export const TasbihCard: React.FC = () => {
           </motion.div>
         </div>
 
-        {/* Its click rises to the card, which counts it: one press, one tasbih. */}
-        <button
-          type="button"
-          aria-label={`تسبيحة، العدد ${arabicDigits(now.count)} من ١٠٠`}
-          className="flex flex-col items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white dark:bg-obsidian-900 border border-[#e7e0cc] dark:border-holyEmerald-500/40 group-hover:border-[#065f46] dark:group-hover:border-holyEmerald-400 group-active:scale-95 text-[#1c1917] dark:text-regalGold-100 transition-all cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
-        >
-          <span className="text-xl sm:text-2xl font-bold text-[#064e3b] dark:text-holyEmerald-300 tabular-nums">{arabicDigits(now.count)}</span>
-          <span className="text-[10px] text-[#78716c] dark:text-regalGold-300/70 font-mono -mt-0.5">/ ١٠٠</span>
-        </button>
+        <div className="shrink-0 flex flex-col items-center gap-1">
+          {/* Its click rises to the card, which counts it: one press, one tasbih. */}
+          <button
+            type="button"
+            aria-label={`تسبيحة، العدد ${arabicDigits(now.count)} من ١٠٠`}
+            className="flex flex-col items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white dark:bg-obsidian-900 border border-[#e7e0cc] dark:border-holyEmerald-500/40 group-hover:border-[#065f46] dark:group-hover:border-holyEmerald-400 group-active:scale-95 text-[#1c1917] dark:text-regalGold-100 transition-all cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
+          >
+            <span className="text-xl sm:text-2xl font-bold text-[#064e3b] dark:text-holyEmerald-300 tabular-nums">{arabicDigits(now.count)}</span>
+            <span className="text-[10px] text-[#78716c] dark:text-regalGold-300/70 font-mono -mt-0.5">/ ١٠٠</span>
+          </button>
+          <button
+            type="button"
+            data-tasbih-reset
+            aria-label="تصفير العداد"
+            onClick={(e) => { e.stopPropagation(); setNow(resetCount); }}
+            className={`${SMALL} ${now.count ? '' : 'opacity-50'}`}
+            title="إرجاع العداد إلى الصفر"
+          >
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>تصفير</span>
+          </button>
+        </div>
       </div>
 
       <div className="mt-2 -mb-2.5 flex justify-center" role="group" aria-label="اختيار الذكر">
