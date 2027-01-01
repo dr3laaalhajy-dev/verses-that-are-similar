@@ -30,14 +30,14 @@ describe('legal-text: privacy corrections', () => {
   ];
   const added = [
     'تُخزَّن بصيغة مشفّرة لحماية حسابك',
-    'نستخدم خدمة التعرف على الكلام المتوفرة في جهازك أو متصفحك، وقد تعالج هذه الخدمة الصوت عبر خوادم Google بحسب جهازك. نحن لا نسجّل صوتك ولا نخزّنه ولا يصل إلى خوادمنا.',
+    'في هذا التحدي نحن لا نسجّل صوتك ولا نخزّنه ولا يصل إلى خوادمنا.',
     'نحن لا نطلب ولا نصل بأي شكل من الأشكال إلى موقعك الجغرافي (GPS)',
     'المدينة التي تختارها لمواقيت الصلاة تختارها بنفسك من قائمة ولا نستخدم GPS.',
     'نحن لا نبيع ولا نؤجر بيانات المستخدمين، ولا نشاركها مع جهات تسويقية.',
     'لإرسال الإشعارات (FCM) وإحصائيات استخدام مجمّعة لتحسين التطبيق (Analytics).',
     'اسمك ونقاطك وكؤوسك تظهر للاعبين الآخرين في لوحة المتصدرين والغرف.',
     'نطبّق اتصالاً مشفّراً لضمان سرية البيانات',
-    'متاح لكل الأعمار، وهو خالٍ من الإعلانات. أما الشات والمجموعات والصور فلمن عمره 13 سنة أو أكثر: نسأل اللاعب مرة واحدة قبل استعمالها: هل عمره 13 سنة أو أكثر، نعم أم لا. ولا نسأله عن تاريخ ميلاده، ونحفظ مع حسابه جوابه ووقته فقط، ويُحذفان مع الحساب. ومن أجاب "لا" تُقفل عنه ويخرج من مجموعاته، ولا يتغير الجواب بعد ذلك إلا من الإدارة إن راسلنا لتصحيح خطأ. وإذا تبيّن لنا أن صاحب الحساب أصغر من ذلك نوقف عنه الشات والمجموعات والصور، ويبقى له باقي التطبيق. لا توجد فيه دردشة عامة ولا قائمة عامة للمجموعات: المراسلة بين الأصدقاء، وداخل المجموعات، وبين اللاعب والإدارة. وهي نصية، ومعها الصور بين الأصدقاء وداخل المجموعات إذا كانت متاحة. وقد تضم المجموعة لاعبين ليسوا أصدقاء، فيقرأ كل منهم ما يكتبه الآخر. والاختيار الأول لكل لاعب أن يُطلب إذنه قبل إضافته إلى مجموعة، ويمكن تغييره إلى "لا أحد" من إعدادات الشات. وفي مراسلة الأصدقاء والمجموعات فلتر آلي ينبّه مرسل الكلمة المسيئة ويسجّل ذلك للإدارة، لكنه لا يمنع الرسالة وقد لا يلتقط كل كلمة، ولا يفحص الصور. ويمكن الإبلاغ عن أي رسالة من صديق أو عضو في مجموعة، أو إيقاف المراسلة مع الصديق، أو حظر اللاعب، أو مغادرة المجموعة. ولا توجد في التطبيق أداة خاصة بالأهل لإيقاف المراسلة أو المجموعات أو الصور، ويمكن لولي أمر من هو أصغر من 13 سنة أن يراسلنا لنوقفها في حسابه. أما الغرف الجماعية فتظهر فيها للاعبين الآخرين الأسماء والإجابات وعبارات تفاعل جاهزة. لذلك نوصي الأهل بالإشراف على استخدام أبنائهم. ونمنع منعاً تاماً كل ما يستغل الأطفال أو يعرّضهم للخطر، ويمكن الإبلاغ عنه من داخل التطبيق أو بمراسلتنا على البريد المذكور في آخر هذه السياسة.',
+    'متاح لكل الأعمار، وهو خالٍ من الإعلانات. أما الشات والمجموعات والصور والرسائل الصوتية فلمن عمره 13 سنة أو أكثر: نسأل اللاعب مرة واحدة قبل استعمالها: هل عمره 13 سنة أو أكثر، نعم أم لا. ولا نسأله عن تاريخ ميلاده، ونحفظ مع حسابه جوابه ووقته فقط، ويُحذفان مع الحساب. ومن أجاب "لا" تُقفل عنه ويخرج من مجموعاته، ولا يتغير الجواب بعد ذلك إلا من الإدارة إن راسلنا لتصحيح خطأ. وإذا تبيّن لنا أن صاحب الحساب أصغر من ذلك نوقف عنه الشات والمجموعات والصور والرسائل الصوتية، ويبقى له باقي التطبيق. لا توجد فيه دردشة عامة ولا قائمة عامة للمجموعات: المراسلة بين الأصدقاء، وداخل المجموعات، وبين اللاعب والإدارة. وهي نصية، ومعها الصور والرسائل الصوتية بين الأصدقاء وداخل المجموعات إذا كانت متاحة. وقد تضم المجموعة لاعبين ليسوا أصدقاء، فيقرأ كل منهم ما يكتبه الآخر. والاختيار الأول لكل لاعب أن يُطلب إذنه قبل إضافته إلى مجموعة، ويمكن تغييره إلى "لا أحد" من إعدادات الشات. وفي مراسلة الأصدقاء والمجموعات فلتر آلي ينبّه مرسل الكلمة المسيئة ويسجّل ذلك للإدارة، لكنه لا يمنع الرسالة وقد لا يلتقط كل كلمة، ولا يفحص الصور ولا الرسائل الصوتية. ويمكن الإبلاغ عن أي رسالة من صديق أو عضو في مجموعة، أو إيقاف المراسلة مع الصديق، أو حظر اللاعب، أو مغادرة المجموعة. أما الغرف الجماعية فتظهر فيها للاعبين الآخرين الأسماء والإجابات وعبارات تفاعل جاهزة. لذلك نوصي الأهل بالإشراف على استخدام أبنائهم. ونمنع منعاً تاماً كل ما يستغل الأطفال أو يعرّضهم للخطر، ويمكن الإبلاغ عنه من داخل التطبيق أو بمراسلتنا على البريد المذكور في آخر هذه السياسة.',
   ];
   for (const [where, src] of both('privacy')) {
     test(`${where}: old claims gone, corrected wording in place`, () => {
@@ -65,7 +65,7 @@ describe('legal-text: privacy additions', () => {
     '/delete-account</a>). نحتفظ ببياناتك ما دام حسابك قائماً.',
     'يحق لك طلب الاطلاع على بياناتك أو تصحيحها أو حذفها، عبر الإعدادات أو بالتواصل معنا.',
     'قد نحدّث هذه السياسة، وسنبلغك بأي تغيير جوهري داخل التطبيق.',
-    'آخر تحديث: 28 ديسمبر 2026',
+    'آخر تحديث: 1 يناير 2027',
   ];
   for (const [where, src] of both('privacy')) {
     test(`${where}: new items, rights, changes, last update`, () => {
@@ -81,9 +81,9 @@ describe('legal-text: friend chats and support', () => {
   const plain = (src: string) => src.replace(/<strong className=\{S\}>/g, '<strong>');
   /** The paragraphs of these titles, as they are written. */
   const items = (src: string) => [...plain(src).matchAll(/<strong>([^<]+):<\/strong> ([^<]+?)\s*<\/(?:p|li)>/g)].map((m) => `${m[1]}: ${m[2]}`)
-    .filter((t) => /^(المحادثات بين|من ي|الإبلاغ|فلتر|محادثات الدعم|مدة حفظ|حذف الرسائل|المجموعات|رسائل المجموعات|رابط|القائد|الاستطلاعات|بطاقات|ما تراه|إشعارات المجموعات|الحظر في|صور الشات|إيقاف الصور)/.test(t));
-  test('32 paragraphs (nine of friends and support, 18 of the groups, five of the images), the same in the window and the page', () => {
-    assert.equal(items(SOURCES.privacy.window).length, 32);
+    .filter((t) => /^(المحادثات بين|من ي|الإبلاغ|فلتر|محادثات الدعم|مدة حفظ|حذف الرسائل|المجموعات|رسائل المجموعات|رابط|القائد|الاستطلاعات|بطاقات|ما تراه|إشعارات المجموعات|الحظر في|صور الشات|إيقاف|الرسائل الصوتية|ما قد يبقى|بلاغات المجموعات|للأهل)/.test(t));
+  test('41 paragraphs (nine of friends and support, 19 of the groups, five of the images, seven of the voice and what is reported, one for the parents), the same in the window and the page', () => {
+    assert.equal(items(SOURCES.privacy.window).length, 41);
     assert.deepEqual(items(SOURCES.privacy.page), items(SOURCES.privacy.window));
   });
   test('the times are those of the code; never called end-to-end', async () => {
@@ -229,7 +229,7 @@ describe('legal-text: what the app does beside the chat, and who is online', () 
   });
   test('the deletion page says the same about what goes and what stays', () => {
     const del = read('public/delete-account.html');
-    for (const text of ['ختمتك، ومحادثاتك مع أصدقائك<span data-chat-privacy hidden>، ووقت آخر ظهورك</span>', 'وإعدادات الورد اليومي محفوظة مع اسمك المعروض', 'وبلاغاتك عن الأسئلة دون معرّفك', 'its reports about questions stay without its ID']) assert.ok(del.includes(text), text);
+    for (const text of ['ختمتك، ومحادثاتك مع أصدقائك بما فيها من صور ورسائل صوتية، ورسائلك في المجموعات وصورها ورسائلها الصوتية<span data-chat-privacy hidden>، ووقت آخر ظهورك</span>', 'وإعدادات الورد اليومي محفوظة مع اسمك المعروض', 'وبلاغاتك عن الأسئلة دون معرّفك', 'its reports about questions stay without its ID']) assert.ok(del.includes(text), text);
   });
   test('each promise about deleting is what the code does', () => {
     // The times of last seen: a daily job. The attempts to sign in: after some wrong ones only, so no hour is promised
@@ -342,7 +342,7 @@ describe('legal-text: the images of the chat', () => {
     const months = num('api/_lib/chatSafety.ts', /REPORT_COPY_MONTHS = (\d+)/);
     const usage = num('api/_lib/chatImageCleanup.ts', /USAGE_KEEP_DAYS = (\d+)/);
     for (const [, src] of both('privacy')) {
-      for (const t of [`لا تظهر الصورة بعد ${days} يوماً`, `ملفها في التنظيف اليومي بعد ${hours} ساعة`, `المُبلَّغ عنها بعد ${months} أشهر من مراجعة البلاغ`, `عدد الصور اليومي بعد ${usage} يوماً`]) assert.ok(src.includes(t), t);
+      for (const t of [`لا تظهر الصورة بعد ${days} يوماً`, `ملفها في التنظيف اليومي بعد ${hours} ساعة`, `تُحذف النسخة بعد ${months} أشهر من مراجعة البلاغ`, `عدد الصور اليومي بعد ${usage} يوماً`]) assert.ok(src.includes(t), t);
     }
     for (const t of [`no longer shown ${days} days after`, `daily cleanup after ${hours} hours`, `deleted ${months} months after`, `number of images is deleted after ${usage} days`]) assert.ok(en.includes(t), t);
     const { FRIENDS_GUIDE } = await import('../src/content/guide/friends.ts');
@@ -358,11 +358,62 @@ describe('legal-text: the images of the chat', () => {
     for (const t of ['Chat Images', 'Who Sees Chat Images', 'Stopping Images', 'Reporting an Image', 'How Long Images Are Kept']) assert.equal(en.split(`<li><strong>${t}:</strong>`).length, 2, t);
   });
   test('the app for all ages, the chat for 13 and over by one question whose "no" only the administration changes, in the policy and the terms; the exploitation of children', async () => {
-    for (const src of [...both('privacy'), ...both('terms')].map(([, x]) => x)) { for (const t of ['متاح لكل الأعمار', 'أما الشات والمجموعات والصور فلمن عمره 13 سنة أو أكثر', 'حذف الصورة المُبلَّغ عنها', 'إلا من الإدارة']) assert.ok(src.includes(t), t); assert.doesNotMatch(src, /موجه لمن عمره 13|التطبيق لمن عمره 13|لا يسأل التطبيق عن عمر/); assert.match(src, /استغلال لطفل|يستغل الأطفال/); }
-    for (const t of ['for all ages', 'only for those aged 13 or older', 'We do not ask for a date of birth', 'only the admins can change the answer', 'turn off the chat, the groups and the images', 'recommend that parents supervise']) assert.ok(en.includes(t), t); assert.ok(!en.includes('aged 13 and over'));
+    for (const src of [...both('privacy'), ...both('terms')].map(([, x]) => x)) { for (const t of ['متاح لكل الأعمار', 'فلمن عمره 13 سنة أو أكثر', 'حذف الصورة المُبلَّغ عنها', 'إلا من الإدارة']) assert.ok(src.includes(t), t); assert.doesNotMatch(src, /موجه لمن عمره 13|التطبيق لمن عمره 13|لا يسأل التطبيق عن عمر/); assert.match(src, /استغلال لطفل|يستغل الأطفال/); }
+    for (const t of ['for all ages', 'only for those aged 13 or older', 'We do not ask for a date of birth', 'only the admins can change the answer', 'turn off the chat, the groups, the images and the voice messages', 'recommend that parents supervise']) assert.ok(en.includes(t), t); assert.ok(!en.includes('aged 13 and over'));
     for (const [, src] of both('privacy')) assert.ok(src.includes('لذلك نوصي الأهل بالإشراف على استخدام أبنائهم'));
     const { FRIENDS_GUIDE } = await import('../src/content/guide/friends.ts');
     for (const g of [FRIENDS_GUIDE.sections.find((s) => s.id === 'images')!.items.join(' '), read('src/components/chat/GroupGuide.tsx')]) { assert.match(g, /لمن عمره 13 سنة أو أكثر/); assert.match(g, /«تم حذف الصورة»|"تم حذف الصورة"/); }
+  });
+});
+
+describe('legal-text: the voice messages', () => {
+  const en = page.slice(page.indexOf('<div id="tab-en-policy"'));
+  const num = (p: string, re: RegExp) => Number(re.exec(read(p))![1]);
+  const days = num('api/_lib/chat.ts', /CHAT_RETENTION_DAYS = (\d+)/);
+  const hours = num('api/_lib/chatSafety.ts', /DELETED_KEEP_HOURS = (\d+)/);
+  const months = num('api/_lib/chatSafety.ts', /REPORT_COPY_MONTHS = (\d+)/);
+  const usage = num('api/_lib/chatImageCleanup.ts', /USAGE_KEEP_DAYS = (\d+)/);
+  const late = num('api/_lib/scheduledDeletion.ts', /DELETION_DELAY_MAX_DAYS = (\d+)/);
+  const seconds = Number(/VOICE_MAX_MS = ([\d_]+)/.exec(read('src/lib/chatVoice.ts'))![1].replace('_', ''));
+  const line = (src: string, title: string) => { const s = src.slice(src.indexOf(title)); return s.slice(0, s.indexOf('</')+ s.slice(s.indexOf('</') + 2).search(/<\/(p|li)>/) + 2); };
+  test('the times are those of the code and of the SQL, in both languages', () => {
+    assert.equal(num('api/_lib/chatSafety.ts', /CHILD_COPY_MONTHS = (\d+)/), 12);
+    const purge = read('supabase/hotfix/63-child-year.sql');
+    assert.match(purge, /'child_danger' and r\.status = 'reviewed'\s+then r\.created_at < now\(\) - interval '1 year'\s+else r\.reviewed_at < now\(\) - interval '6 months'/);
+    assert.match(purge, /delete from public\.group_reports r where r\.reviewed_at < now\(\) - interval '12 months'/);
+    for (const [, src] of both('privacy')) {
+      const kept = line(src, 'مدة حفظ الرسائل الصوتية وحذفها:'); const copies = line(src, 'مدة حفظ نسخ الصور والرسائل الصوتية'); const group = line(src, 'بلاغات المجموعات بعد حذف الحساب:');
+      for (const t of [`بعد ${days} يوماً من إرسالها`, `بعد ${hours} ساعة`, `العدد اليومي بعد ${usage} يوماً`]) assert.ok(kept.includes(t), t);
+      for (const t of [`بعد ${months} أشهر من مراجعة البلاغ`, 'سنة من تاريخ البلاغ', '400 يوم']) assert.ok(copies.includes(t), t);
+      for (const t of ['دون معرّفك', `بعد ${months} أشهر من مراجعة البلاغ`, 'بعد سنة من مراجعته', 'حتى يُراجع']) assert.ok(group.includes(t), t);
+      assert.ok(src.includes(`حتى ${late} يوماً`) && src.includes('سنة على الأكثر من تاريخ البلاغ') && src.includes('نوقف الاثنتين معاً'));
+    }
+    for (const t of [`no longer shown ${days} days`, `after ${hours} hours`, `daily count is deleted after ${usage} days`, `up to ${late} days`, `deleted ${months} months after the report is reviewed`, 'one year from the date of the report', 'one year at most', 'about 400 days', 'we stop both together']) assert.ok(en.includes(t), t);
+    assert.equal(seconds, 60000);
+    for (const t of ['حتى 60 ثانية', 'up to 60 seconds']) assert.ok(page.includes(t), t);
+  });
+  test('a report of a group stays without the number of a deleted account, and the copies of its messages go with it: SQL 47', () => {
+    const sql = read('supabase/hotfix/47-groups-safety.sql');
+    for (const c of ['reporter_id ', 'reported_id ']) assert.match(sql, new RegExp(`${c}\\s*integer\\s+REFERENCES public\\.players\\(id\\) ON DELETE SET NULL`));
+    assert.match(sql, /report_id\s+uuid[^\n]+\n[^\n]+\n\s+sender_id\s+integer\s+NOT NULL REFERENCES public\.players\(id\) ON DELETE CASCADE/);
+  });
+  test('the deletion page says what stays, in both languages', () => {
+    const del = read('public/delete-account.html');
+    for (const t of ['ما قد يبقى لسلامة الأطفال:', 'بلاغات المجموعات:', `حتى ${late} يوماً`, 'What May Stay to Protect Children:', 'Group Reports:', `up to ${late} days`]) assert.ok(del.includes(t), t);
+  });
+  test('the guide: its numbers are those of the code, and nothing tells of the voice while it is hidden', async () => {
+    const { GUIDE_TOPICS } = await import('../src/content/guide');
+    const limit = (name: string) => num('api/_lib/chatVoice.ts', new RegExp(`VOICE_SEND_LIMITS = [^\\n]*\\b${name}: (\\d+)`));
+    const about = GUIDE_TOPICS.flatMap((t) => t.sections.map((s) => ({ at: `${t.id}/${s.id}`, needs: s.needs, text: [s.title, ...s.items].join(' ') }))).filter((s) => /رسال(?:ة|تك|ئل) صوتية|الرسائل الصوتية|الميكروفون بجانب/.test(s.text));
+    assert.deepEqual(about.map((s) => [s.at, s.needs]), [['matin-chat/voice', 'chat-voice'], ['matin-chat/group-voice', 'group-voice']]);
+    for (const s of about) assert.ok(s.text.includes('قد يتوقف إرسال الرسائل الصوتية مؤقتاً إذا وصل التطبيق إلى حده اليومي.'), s.at);
+    assert.ok(limit('appPerDay') > 0); assert.equal(limit('accountHours'), 24);
+    for (const t of [`${limit('perDay')} رسالة صوتية في اليوم`, `بعد ${days} يوماً من إرسالها`]) assert.ok(about[0].text.includes(t), t);
+    assert.ok(about[1].text.includes(`للمجموعة ${limit('groupPerDay')} رسالة`));
+    const modal = read('src/components/guide/GuideModal.tsx');
+    for (const t of ['const voice = useChatVoice();', "'chat-voice': voice", "'group-voice': groups && voice"]) assert.ok(modal.includes(t), t);
+    // The age question comes before the server says that the voice is shown
+    assert.doesNotMatch(read('src/components/chat/AgeGate.tsx'), /صوت/);
   });
 });
 
@@ -400,9 +451,9 @@ describe('legal-text: English tab', () => {
 
   test('same corrections and additions as the Arabic text', () => {
     for (const t of [
-      '<strong>Last Updated:</strong> December 28, 2026',
+      '<strong>Last Updated:</strong> January 1, 2027',
       'Stored in encrypted form to protect your account',
-      'may process the audio through Google servers depending on your device. We do not record or store your voice, and it does not reach our servers.',
+      'may process the audio through Google servers depending on your device. In this challenge we do not record or store your voice, and it does not reach our servers.',
       'We do not sell or rent user data, and we do not share it with marketing parties.',
       '<strong>Google Firebase:</strong> Sending notifications (FCM) and aggregated usage statistics to improve the app (Analytics).',
       'Your name, points, and cups are visible to other players on the leaderboard and in rooms.',
@@ -413,7 +464,7 @@ describe('legal-text: English tab', () => {
       'We keep your data as long as your account exists.',
       'We therefore recommend that parents supervise their children\'s use of the app.',
       'If the recipient has stopped messaging with you, your messages are saved but do not reach them, and they are deleted with the other messages after 60 days.',
-      'It has no public chat and no public list of groups: messaging is between friends, inside groups, and between the player and the admins. It is text, with images between friends and inside groups if they are available.',
+      'It has no public chat and no public list of groups: messaging is between friends, inside groups, and between the player and the admins. It is text, with images and voice messages between friends and inside groups if they are available.',
       'it does not stop the message, may not catch every word and does not check images',
       '7. Your Rights</h3>', '8. Changes to This Policy</h3>', '9. Developer Contact</h3>',
     ]) assert.ok(en.includes(t), t);

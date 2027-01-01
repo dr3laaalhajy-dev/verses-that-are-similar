@@ -834,6 +834,8 @@ describe('what the screens show', () => {
     assert.match(on, /dark:text-regalGold-200/);
     // The images only while they are shown
     assert.doesNotMatch(on, /aria-label="الصور"/); assert.match(show(GroupGuide, { onClose() {} }, { on: true, links: true }, { images: true }), /aria-label="الصور"/);
+    // And the voice
+    assert.doesNotMatch(on, /الرسائل الصوتية/); assert.match(show(GroupGuide, { onClose() {} }, { on: true, links: true }, { voice: true }), /aria-label="الرسائل الصوتية"[\s\S]*حده اليومي/);
     const text = GROUP_GUIDE_PARTS.flatMap((p: any) => p.lines).join(' ');
     assert.doesNotMatch(text, /\p{Extended_Pictographic}|طرف إلى طرف/u);
     assert.ok(text.includes(`بعد ${/CHAT_RETENTION_DAYS = (\d+)/.exec(read('api/_lib/chat.ts'))![1]} يوماً`));

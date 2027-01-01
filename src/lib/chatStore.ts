@@ -1096,4 +1096,5 @@ export const useChatOn = (): boolean => useSyncExternalStore(chatStore.subscribe
 export const useChatOffered = (): boolean => { const read = () => { const s = chatStore.getState(); return s.on && !chatClosed(s); }; return useSyncExternalStore(chatStore.subscribe, read, read); };
 /** The images are shown to this player: for what speaks of them outside the chat. */
 export const useChatImages = (): boolean => useSyncExternalStore(chatStore.subscribe, () => chatStore.getState().images, () => chatStore.getState().images);
+export const useChatVoice = (): boolean => useSyncExternalStore(chatStore.subscribe, () => chatStore.getState().voice, () => chatStore.getState().voice);
 export const useChat = (): ChatState => useSyncExternalStore(chatStore.subscribe, chatStore.getState, chatStore.getState);
