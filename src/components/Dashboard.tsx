@@ -472,7 +472,7 @@ const Dashboard: React.FC<DashboardProps> = ({ className = '' }) => {
                         <button
                           type="button"
                           onClick={handleResetToCityDefaults}
-                          className="flex items-center gap-1 text-[11px] font-bold text-[#065f46] dark:text-holyEmerald-300 bg-[#d1fae5]/75 hover:bg-[#d1fae5] dark:bg-holyEmerald-500/15 border-[0.5px] border-[#a7f3d0] dark:border-holyEmerald-500/30 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                          className="flex items-center gap-1 text-[11px] font-bold text-[#065f46] dark:text-holyEmerald-300 bg-[#d1fae5]/75 hover:bg-[#d1fae5] dark:bg-holyEmerald-500/15 dark:hover:bg-holyEmerald-500/25 border-[0.5px] border-[#a7f3d0] dark:border-holyEmerald-500/30 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
                           title="استعادة أوقات المدينة الافتراضية"
                         >
                           <RotateCcw className="w-3 h-3" />

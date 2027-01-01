@@ -5320,7 +5320,7 @@ export default function AdminDashboard({
                                         className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold transition-colors cursor-pointer border ${
                                           isActive
                                             ? 'bg-[#064e3b] text-white border-[#064e3b] dark:bg-holyEmerald-600'
-                                            : 'bg-[#d1fae5]/50 text-[#065f46] border-[#065f46]/25 hover:bg-[#d1fae5] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300'
+                                            : 'bg-[#d1fae5]/50 text-[#065f46] border-[#065f46]/25 hover:bg-[#d1fae5] dark:bg-holyEmerald-500/15 dark:hover:bg-holyEmerald-500/25 dark:text-holyEmerald-300'
                                         }`}
                                       >
                                         {label}
@@ -5627,7 +5627,7 @@ export default function AdminDashboard({
                             <button
                               type="button"
                               onClick={() => setCorrectSurahs([...correctSurahs, ''])}
-                              className="flex items-center gap-1.5 text-xs font-extrabold text-[#065f46] dark:text-holyEmerald-300 bg-[#d1fae5]/60 hover:bg-[#d1fae5] px-3 py-1.5 rounded-[10px] transition-colors"
+                              className="flex items-center gap-1.5 text-xs font-extrabold text-[#065f46] dark:text-holyEmerald-300 bg-[#d1fae5]/60 hover:bg-[#d1fae5] dark:bg-holyEmerald-500/15 dark:hover:bg-holyEmerald-500/25 px-3 py-1.5 rounded-[10px] transition-colors"
                             >
                               <Plus className="w-3.5 h-3.5" />
                               <span>إضافة سورة أخرى</span>

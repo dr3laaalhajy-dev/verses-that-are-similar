@@ -451,13 +451,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                   onClick={handleTogglePlayAyah}
                   className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border transition-all text-xs font-bold shadow-xs active:scale-95 cursor-pointer ${
                     isAyahPlaying
-                      ? 'bg-holyEmerald-500/30 border-holyEmerald-400 text-holyEmerald-200'
+                      ? 'bg-holyEmerald-500/30 border-holyEmerald-400 text-emerald-800 dark:text-holyEmerald-200'
                       : 'bg-white dark:bg-obsidian-850 hover:bg-slate-50 dark:hover:bg-obsidian-800 border-slate-200 dark:border-regalGold-500/25 text-slate-700 dark:text-regalGold-200'
                   }`}
                   title={isAyahPlaying ? 'إيقاف الاستماع' : 'استماع'}
                 >
                   {isAyahPlaying ? (
-                    <VolumeX className="w-3.5 h-3.5 text-holyEmerald-300" />
+                    <VolumeX className="w-3.5 h-3.5 text-emerald-700 dark:text-holyEmerald-300" />
                   ) : (
                     <Volume2 className="w-3.5 h-3.5 text-emerald-600 dark:text-holyEmerald-400" />
                   )}
@@ -474,7 +474,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   onClick={handleCopyText}
                   className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border transition-all text-xs font-bold shadow-xs active:scale-95 cursor-pointer ${
                     isTextCopied
-                      ? 'bg-holyEmerald-500/25 border-holyEmerald-400 text-holyEmerald-300'
+                      ? 'bg-holyEmerald-500/25 border-holyEmerald-400 text-emerald-800 dark:text-holyEmerald-300'
                       : 'bg-white dark:bg-obsidian-850 hover:bg-slate-50 dark:hover:bg-obsidian-800 border-slate-200 dark:border-regalGold-500/25 text-slate-700 dark:text-regalGold-200'
                   }`}
                   title="نسخ النص"

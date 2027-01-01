@@ -733,7 +733,7 @@ export const NotificationAdmin: React.FC<NotificationAdminProps> = ({
                         <button
                           type="button"
                           onClick={handleSelectAllUsers}
-                          className="px-2 py-1 text-[10px] font-bold text-[#065f46] dark:text-holyEmerald-300 bg-[#d1fae5]/70 hover:bg-[#d1fae5] rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                          className="px-2 py-1 text-[10px] font-bold text-[#065f46] dark:text-holyEmerald-300 bg-[#d1fae5]/70 hover:bg-[#d1fae5] dark:bg-holyEmerald-500/15 dark:hover:bg-holyEmerald-500/25 rounded-lg transition-colors cursor-pointer flex items-center gap-1"
                           title="تحديد جميع اللاعبين الظاهرين"
                         >
                           <CheckSquare className="w-3 h-3" />
