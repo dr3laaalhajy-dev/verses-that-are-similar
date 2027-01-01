@@ -60,7 +60,7 @@
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "Permissions-Policy", "value": "camera=(), geolocation=(), microphone=(self)" }
+        { "key": "Permissions-Policy", "value": "camera=(), geolocation=(self), microphone=(self)" }
       ]
     },
     {
