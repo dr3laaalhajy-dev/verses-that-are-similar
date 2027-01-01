@@ -12,6 +12,26 @@ export interface SearchingPlayer {
 export const viewerKey = (player: SearchingPlayer | null) =>
   player ? String(player.uniquePlayerId || player.username || player.name || player.id || '') : '';
 
+/** Asks a player to be friends. ACCEPTED when they had asked first. */
+export async function sendFriendRequest(player: SearchingPlayer, target: any): Promise<{ status: string } | { error: string }> {
+  try {
+    const res = await fetch('/api/friends', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'send-request',
+        requesterId: player.uniquePlayerId || player.username || player.name,
+        targetId: target.uniquePlayerId || target.username || target.name || target.id
+      })
+    });
+    const data = await res.json().catch(() => null);
+    return res.ok ? { status: data?.status || 'PENDING_SENT' } : { error: data?.error || 'تعذر إرسال طلب الصداقة' };
+  } catch (e) {
+    console.error('Error sending friend request:', e);
+    return { error: 'تعذر إرسال طلب الصداقة' };
+  }
+}
+
 /** The search for players by name or id, and the friend request to one found: the friends window and the chats. */
 export function usePlayerSearch(currentPlayer: SearchingPlayer | null, onAnswered: () => void) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -51,35 +71,15 @@ export function usePlayerSearch(currentPlayer: SearchingPlayer | null, onAnswere
   const handleSendRequest = async (target: any) => {
     if (!currentPlayer) return;
     setSendingId(target.id);
-    try {
-      const requesterId = currentPlayer.uniquePlayerId || currentPlayer.username || currentPlayer.name;
-      const targetId = target.uniquePlayerId || target.username || target.name || target.id;
-
-      const res = await fetch('/api/friends', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'send-request',
-          requesterId,
-          targetId
-        })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setAnswers(prev => ({ ...prev, [target.id]: data.status || 'PENDING_SENT' }));
-        // Optimistically update the button state
-        setSearchResults(prev =>
-          prev.map(p => p.id === target.id ? { ...p, status: data.status || 'PENDING_SENT' } : p)
-        );
-      } else {
-        toast.error(data?.error || 'تعذر إرسال طلب الصداقة');
-      }
-      onAnswered();
-    } catch (e) {
-      console.error('Error sending friend request:', e);
-    } finally {
-      setSendingId(null);
+    const said = await sendFriendRequest(currentPlayer, target);
+    if ('error' in said) toast.error(said.error);
+    else {
+      setAnswers(prev => ({ ...prev, [target.id]: said.status }));
+      // Optimistically update the button state
+      setSearchResults(prev => prev.map(p => p.id === target.id ? { ...p, status: said.status } : p));
     }
+    setSendingId(null);
+    onAnswered();
   };
 
   return { searchQuery, searchResults, isSearching, sendingId, answers, handleSearch, handleSendRequest };

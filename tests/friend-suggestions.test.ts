@@ -75,6 +75,19 @@ describe('friend suggestions', () => {
     assert.ok(route.indexOf('SUGGESTION_ACTIONS.has(action)) return handleFriendSuggestions') < route.indexOf('if (await rejectUnlistedAction('));
   });
 
+  test('how many friends two players share: only the number, for the signed-in player, and nothing over a block', async () => {
+    tables.friendships.push(friends(2, 4), friends(4, 3), friends(1, 4), friends(4, 5), friends(1, 6, 'PENDING'), friends(4, 6));
+    const count = async (targetId: any) => { const { status, body } = await ask('GET', { action: 'friend-mutual', targetId, viewerId: '5' }); return [status, body.mutual]; };
+    const { body } = await ask('GET', { action: 'friend-mutual', targetId: '4' });
+    assert.deepEqual(body, { mutual: 2 });
+    assert.deepEqual([await count('4'), await count('7')], [[200, 2], [200, 0]]);
+    tables.players[1] = player(2, { scheduledDeleteAt: 'soon' }); assert.deepEqual(await count('4'), [200, 1]);
+    for (const block of [{ blocker_id: 1, blocked_id: 4 }, { blocker_id: 4, blocked_id: 1 }]) { tables.player_blocks = [block]; assert.deepEqual(await count('4'), [200, 0]); }
+    for (const bad of ['1', 'x', '-2', undefined]) assert.equal((await count(bad))[0], 400);
+    failing = 'player_blocks'; assert.deepEqual(await count('4'), [503, undefined]);
+    failing = ''; signedIn = null; assert.equal((await count('4'))[0], 401);
+  });
+
   test('the words', () => {
     assert.deepEqual([1, 2, 3, 11].map(mutualLabel), ['صديق مشترك', 'صديقان مشتركان', '3 أصدقاء مشتركين', '11 صديقًا مشتركًا']);
   });

@@ -10,7 +10,7 @@ import { getPendingDeletionPlayerIds } from './scheduledDeletion.js';
  * anyone with a request between the two (waiting or declined), a block either way, and an account that
  * is blocked or about to be deleted.
  */
-export const SUGGESTION_ACTIONS: ReadonlySet<string> = new Set(['friend-suggestions']);
+export const SUGGESTION_ACTIONS: ReadonlySet<string> = new Set(['friend-suggestions', 'friend-mutual']);
 export const SUGGESTIONS_LIMIT = 20;
 /** Reads stay small whatever the number of friends. */
 const FRIENDS_READ = 200;
@@ -21,12 +21,38 @@ const rowsOf = ({ data, error }: { data: any; error: any }): any[] => {
   return Array.isArray(data) ? data : [];
 };
 
+/** Friends of both players: only how many. 0 when there is a block either way. */
+async function countShared(me: number, target: number, res: VercelResponse) {
+  if (!Number.isSafeInteger(target) || target <= 0 || target === me) return res.status(400).json({ error: 'طلب غير صالح' });
+  try {
+    const friendsOf = async (player: number): Promise<Set<number>> => {
+      const [sent, received] = await Promise.all([
+        supabaseAdmin.from('friendships').select('friend_id').eq('user_id', String(player)).eq('status', 'ACCEPTED').limit(ROWS_READ),
+        supabaseAdmin.from('friendships').select('user_id').eq('friend_id', String(player)).eq('status', 'ACCEPTED').limit(ROWS_READ),
+      ]);
+      return new Set([...rowsOf(sent).map((f) => Number(f.friend_id)), ...rowsOf(received).map((f) => Number(f.user_id))]);
+    };
+    const [mine, theirs, byMe, byThem, leaving] = await Promise.all([
+      friendsOf(me), friendsOf(target),
+      supabaseAdmin.from('player_blocks').select('blocked_id').eq('blocker_id', me).eq('blocked_id', target).limit(1),
+      supabaseAdmin.from('player_blocks').select('blocked_id').eq('blocker_id', target).eq('blocked_id', me).limit(1),
+      getPendingDeletionPlayerIds(supabaseAdmin),
+    ]);
+    const blocked = rowsOf(byMe).length + rowsOf(byThem).length > 0;
+    return res.status(200).json({ mutual: blocked ? 0 : [...mine].filter((id) => theirs.has(id) && !leaving.has(id)).length });
+  } catch {
+    console.error('[friendSuggestions] a read failed');
+    return res.status(503).json({ error: 'تعذر تحميل الأصدقاء المشتركين' });
+  }
+}
+
 export async function handleFriendSuggestions(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   if (!extractBearerToken(req)) return res.status(401).json({ code: 'FRIENDS_AUTH_REQUIRED', error: 'سجّل الدخول من جديد أو حدّث التطبيق لإدارة أصدقائك' });
   const session = await requirePlayer(req, res);
   if (!session) return;
   const me = session.playerId;
+  if (req.query?.action === 'friend-mutual') return countShared(me, Number(req.query.targetId), res);
 
   try {
     const friends = new Set<number>();

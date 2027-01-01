@@ -62,7 +62,7 @@ export const LeaderLeaves: React.FC<{ others: GroupMember[]; busy: boolean; onLe
 export const MEMBERS_FIRST = 6;
 
 /** Over the group, opened from its name. */
-export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number; onMute: () => void; onReport: (target: ReportTarget) => void; onBlock: (playerId: number) => void }> = ({ info, group, me, onMute, onReport, onBlock }) => {
+export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number; onMute: () => void; onReport: (target: ReportTarget) => void; onBlock: (playerId: number) => void; onMember: (playerId: number) => void }> = ({ info, group, me, onMute, onReport, onBlock, onMember }) => {
   const app = useApp();
   const [leaving, setLeaving] = useState(false);
   const [guide, setGuide] = useState(false);
@@ -153,7 +153,7 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
             <ul className={CARD}>
               {(allMembers ? info.members : info.members.slice(0, MEMBERS_FIRST)).map((m) => (
                 <li key={m.player.id} className="flex items-center">
-                  <button type="button" disabled={m.player.id === me} onClick={() => app.handleOpenPlayerProfile(m.player)} className="flex-1 min-w-0 min-h-14 px-3.5 py-2 flex items-center gap-3 text-right cursor-pointer disabled:cursor-default hover:enabled:bg-[#faf8f2] dark:hover:enabled:bg-obsidian-850">
+                  <button type="button" disabled={m.player.id === me} aria-haspopup="dialog" onClick={() => onMember(m.player.id)} className="flex-1 min-w-0 min-h-14 px-3.5 py-2 flex items-center gap-3 text-right cursor-pointer disabled:cursor-default hover:enabled:bg-[#faf8f2] dark:hover:enabled:bg-obsidian-850">
                     <Avatar member={m} />
                     <span className="flex-1 min-w-0 truncate text-sm font-bold text-[#1c1917] dark:text-regalGold-100">{m.player.name}{m.player.id === me && <span className="font-normal text-[#78716c] dark:text-regalGold-300/75"> (أنت)</span>}</span>
                     {m.mutedUntil && <MessageSquareOff role="img" aria-label="ممنوع من الكتابة" className="w-4 h-4 shrink-0 text-[#92400e] dark:text-amber-300" />}

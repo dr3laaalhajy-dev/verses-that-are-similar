@@ -26,6 +26,7 @@ import { ImageViewer } from './ImageViewer';
 import { MessageBubble, type BubbleStatus } from './MessageBubble';
 import { GroupIcon } from './GroupIcon';
 import { GroupInfo, showGroupPrivacy } from './GroupInfo';
+import { GroupMemberCard } from './GroupMemberCard';
 import { InviteFriends } from './GroupInvites';
 import { GroupLinkScreen, GroupRequests } from './GroupLinks';
 import { BannedPlayers, GroupEdit, GroupSettingsScreen } from './GroupManage';
@@ -92,6 +93,8 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   /** The message being forwarded. */
   const [forwarding, setForwarding] = useState<{ seq: number; body: string } | null>(null);
   const [reporting, setReporting] = useState<ReportTarget | null>(null);
+  /** The player whose card is open. */
+  const [pressed, setPressed] = useState<number | null>(null);
   /** The image chosen from the device, not sent yet. And the one open over the screen. */
   const [picked, setPicked] = useState<File | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
@@ -243,8 +246,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   const showPage = useCallback((page: number) => openPage(appRef.current, page), []);
   const pressCard = useCallback((cardId: string) => joinByCard(() => appRef.current, cardId), []);
   const openPlayer = useCallback((id: number | undefined) => {
-    const player = id ? groupStore.getState().players[id] : undefined;
-    if (player) appRef.current.handleOpenPlayerProfile(player);
+    if (id && groupStore.getState().players[id]) setPressed(id);
   }, []);
   const openSender = useCallback((id: string) => openPlayer(itemsRef.current.find((i) => i.id === id)?.senderId), [openPlayer]);
 
@@ -283,6 +285,8 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   const canReact = extras && info !== null && !info.suspended;
   /** Also who is muted, and where only the admins write. */
   const canVote = info !== null && !info.suspended;
+  const pressedMember = info?.members.find((m) => m.player.id === pressed);
+  const pressedPlayer = pressed === null ? undefined : pressedMember?.player ?? players[pressed];
   const isBlocked = (id: number | undefined) => (app.blockedPlayers || []).some((b: BlockedPlayer) => b.id === id);
   const onBlockChanged = (id: number, blocked: boolean) => {
     const player = players[id];
@@ -501,13 +505,19 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
           blocked={app.blockedPlayers || []} chatBlockedIds={blockedIds} onClose={() => setForwarding(null)}
         />
       )}
-      {shown === 'group-info' && info && <GroupInfo info={info} group={group} me={me} onMute={() => setMuting(true)} onReport={setReporting} onBlock={setBlocking} />}
+      {shown === 'group-info' && info && <GroupInfo info={info} group={group} me={me} onMute={() => setMuting(true)} onReport={setReporting} onBlock={setBlocking} onMember={setPressed} />}
       {shown === 'group-invite' && info?.canAdd && <InviteFriends info={info} />}
       {shown === 'group-edit' && info && <GroupEdit info={info} />}
       {shown === 'group-settings' && info && <GroupSettingsScreen info={info} />}
       {shown === 'group-link' && info && <GroupLinkScreen info={info} />}
       {shown === 'group-requests' && info && <GroupRequests info={info} />}
       {shown === 'group-banned' && info && <BannedPlayers info={info} />}
+      {pressed !== null && pressedPlayer && (
+        <GroupMemberCard
+          player={pressedPlayer} role={pressedMember?.role} blocked={isBlocked(pressed)} onClose={() => setPressed(null)} onBlock={() => setBlocking(pressed)}
+          onReport={() => setReporting({ about: { kind: 'member', playerId: pressed }, name: pressedPlayer.name })}
+        />
+      )}
       {reporting && <GroupReportSheet groupId={groupId} target={reporting} onClose={() => setReporting(null)} />}
       {blocking !== null && (
         <BlockSheet
