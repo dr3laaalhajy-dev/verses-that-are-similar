@@ -50,7 +50,7 @@ describe('the content', () => {
   });
   test('the time and the speed of the player', () => {
     assert.deepEqual([0, 9.9, 65, 121, NaN, -3].map(clock), ['0:00', '0:09', '1:05', '2:01', '0:00', '0:00']);
-    assert.deepEqual([1, 1.25, 1.5, 0.75].map(nextSpeed), [1.25, 1.5, 0.75, 1]);
+    assert.deepEqual([1, 1.25, 1.5, 2, 0.75].map(nextSpeed), [1.25, 1.5, 2, 0.75, 1]);
   });
   test('no other site is asked for a video', () => {
     for (const path of ['src/components/help/HelpWindow.tsx', 'src/components/help/HelpPlayer.tsx', 'src/content/help/videos.ts']) assert.doesNotMatch(read(path), /youtube|iframe|https?:/i);

@@ -16,6 +16,7 @@ import { supportStore, useSupport } from '../../lib/supportStore';
 import { useAboveKeyboard } from '../chat/ChatWindow';
 import { GuideModal, useShown } from '../guide/GuideModal';
 import { HelpPlayer } from './HelpPlayer';
+import { useFullScreen } from './useFullScreen';
 
 const PART_NAMES: Record<HelpPart, string> = { questions: 'الأسئلة', videos: 'الفيديوهات', guide: 'الدليل' };
 const CARD = 'rounded-[18px] bg-white dark:bg-obsidian-900 px-4 divide-y divide-[#f0f1ed] dark:divide-regalGold-500/15';
@@ -40,6 +41,7 @@ const OpenHelp: React.FC = () => {
 
   useBackLayer(true, helpStore.close);
   useBackLayer(video !== null, () => setVideo(null));
+  const [full, setFull] = useFullScreen(video !== null);
   useAboveKeyboard(box, true);
   // Is there somebody to write to? Asked when the page opens, as the settings do
   useEffect(() => supportStore.look(), [app.playerId]);
@@ -106,7 +108,7 @@ const OpenHelp: React.FC = () => {
           </p>
         )}
 
-        {video && <HelpPlayer key={video.id} video={video} next={videos[videos.findIndex((v) => v.id === video.id) + 1]} onNext={setVideo} onClose={() => setVideo(null)} />}
+        {video && <HelpPlayer key={video.id} video={video} next={videos[videos.findIndex((v) => v.id === video.id) + 1]} full={full} onFull={setFull} onNext={setVideo} onClose={() => setVideo(null)} />}
       </div>
       <GuideModal isOpen={topicId !== undefined} topicId={topicId} onClose={() => setTopicId(undefined)} />
     </div>

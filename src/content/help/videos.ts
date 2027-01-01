@@ -27,5 +27,5 @@ export const clock = (seconds: number): string => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-export const SPEEDS = [1, 1.25, 1.5, 0.75] as const;
+export const SPEEDS = [1, 1.25, 1.5, 2, 0.75] as const;
 export const nextSpeed = (now: number): number => SPEEDS[(SPEEDS.findIndex((s) => s === now) + 1) % SPEEDS.length];

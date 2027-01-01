@@ -1,19 +1,22 @@
 /**
- * The app's own player of the videos of "المساعدة": play, ten seconds back or on, a bar to move on, the speed, the sound, and
- * the next video at the end. The bar fills from the right, as the one drawn inside the videos.
+ * The app's own player of the videos of "المساعدة": play, ten seconds back or on, a bar to move on, the speed (and twice as
+ * fast while a finger stays on the picture), the sound, the whole screen, and the next video at the end. The bar fills from
+ * the right, as the one drawn inside the videos.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Loader2, Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from 'lucide-react';
+import { ArrowRight, FastForward, Loader2, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from 'lucide-react';
 import { clock, nextSpeed, videoFile, type HelpVideo } from '../../content/help/videos';
 import { stopOtherSounds } from '../../lib/voicePlayer';
 
 const STEP = 10;
 const HIDE_AFTER = 3000;
+const HOLD_AFTER = 400;
+const HOLD_SPEED = 2;
 const ROUND = 'rounded-full flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-white';
 
-interface Props { video: HelpVideo; next?: HelpVideo; onNext: (video: HelpVideo) => void; onClose: () => void }
+interface Props { video: HelpVideo; next?: HelpVideo; full: boolean; onFull: (full: boolean) => void; onNext: (video: HelpVideo) => void; onClose: () => void }
 
-export const HelpPlayer: React.FC<Props> = ({ video, next, onNext, onClose }) => {
+export const HelpPlayer: React.FC<Props> = ({ video, next, full, onFull, onNext, onClose }) => {
   const box = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLVideoElement>(null);
   const [phase, setPhase] = useState<'playing' | 'paused' | 'ended' | 'failed'>('paused');
@@ -60,12 +63,34 @@ export const HelpPlayer: React.FC<Props> = ({ video, next, onNext, onClose }) =>
     return () => clearTimeout(timer);
   }, [phase, waiting, shown, touch]);
 
-  const visible = shown || phase !== 'playing';
+  // A finger that stays on the picture: faster until it leaves, and then the speed that was
+  const hold = useRef<{ timer?: ReturnType<typeof setTimeout>; held: boolean }>({ held: false });
+  const [fast, setFast] = useState(false);
+  const press = () => {
+    clearTimeout(hold.current.timer);
+    hold.current = { held: false };
+    if (phase !== 'playing') return;
+    hold.current.timer = setTimeout(() => {
+      if (!ref.current || ref.current.paused) return;
+      hold.current.held = true;
+      ref.current.playbackRate = HOLD_SPEED;
+      setShown(false);
+      setFast(true);
+    }, HOLD_AFTER);
+  };
+  const release = () => {
+    clearTimeout(hold.current.timer);
+    if (ref.current && hold.current.held) ref.current.playbackRate = speed;
+    setFast(false);
+  };
+  useEffect(() => () => clearTimeout(hold.current.timer), []);
+
+  const visible = (shown || phase !== 'playing') && !fast;
   const wake = () => { setShown(true); setTouch((n) => n + 1); };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     wake();
-    if (e.key === 'Escape') { e.stopPropagation(); onClose(); return; }
+    if (e.key === 'Escape') { e.stopPropagation(); if (full) onFull(false); else onClose(); return; }
     if (phase === 'failed') return;
     if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); toggle(); }
     // The bar fills to the left, so left is on
@@ -82,7 +107,7 @@ export const HelpPlayer: React.FC<Props> = ({ video, next, onNext, onClose }) =>
       // Not for the box itself: a touch on the picture focuses it, and then decides by its own click
       onFocus={(e) => { if (e.target !== e.currentTarget) wake(); }}
       onPointerMove={(e) => { if (e.pointerType === 'mouse' && !e.buttons) wake(); }}
-      className="absolute inset-0 z-10 bg-[#03261c] text-white outline-none select-none overflow-hidden"
+      className={`${full ? 'fixed' : 'absolute'} inset-0 z-10 bg-[#03261c] text-white outline-none select-none overflow-hidden`}
     >
       <video
         ref={ref} src={videoFile(video)} playsInline preload="auto" muted={muted} disablePictureInPicture
@@ -94,11 +119,23 @@ export const HelpPlayer: React.FC<Props> = ({ video, next, onNext, onClose }) =>
         onPause={(e) => { if (!e.currentTarget.ended) setPhase('paused'); }}
         onEnded={() => setPhase('ended')}
         onError={() => { setWaiting(false); setPhase('failed'); }}
-        className="absolute inset-0 w-full h-full object-contain"
+        // On an upright screen the picture grows until it fills it; the sides that are cut are empty
+        className={`absolute inset-0 w-full h-full object-contain ${full ? 'portrait:object-cover' : ''}`}
       />
 
-      {/* A touch on the picture shows the controls or hides them */}
-      <div className="absolute inset-0" onClick={() => (visible && phase === 'playing' ? setShown(false) : wake())} />
+      {/* A touch on the picture shows the controls or hides them; one that stays is not a touch */}
+      <div
+        className="absolute inset-0 touch-none [-webkit-touch-callout:none]"
+        onPointerDown={(e) => { if (e.button === 0 && e.isPrimary) press(); }}
+        onPointerUp={release} onPointerCancel={release} onPointerLeave={release}
+        onContextMenu={(e) => e.preventDefault()}
+        onClick={() => { if (hold.current.held) { hold.current.held = false; return; } if (visible && phase === 'playing') setShown(false); else wake(); }}
+      />
+      {fast && phase === 'playing' && (
+        <div role="status" className="absolute inset-x-0 top-[max(1rem,env(safe-area-inset-top))] flex justify-center pointer-events-none">
+          <span className="px-4 py-1.5 rounded-full bg-black/65 text-sm font-bold flex items-center gap-1.5"><FastForward className="w-4 h-4 fill-current -scale-x-100" aria-hidden="true" />السرعة <span dir="ltr">{HOLD_SPEED}x</span></span>
+        </div>
+      )}
 
       <div className={`absolute z-10 inset-x-0 top-0 px-3 pb-8 pt-[max(0.5rem,env(safe-area-inset-top))] flex items-center gap-2 bg-gradient-to-b from-black/60 to-transparent transition-opacity duration-200 ${hidden}`}>
         <button type="button" onClick={onClose} aria-label="إغلاق الفيديو" className={`${ROUND} w-11 h-11 shrink-0 hover:bg-white/15`}><ArrowRight className="w-[22px] h-[22px]" aria-hidden="true" /></button>
@@ -145,6 +182,7 @@ export const HelpPlayer: React.FC<Props> = ({ video, next, onNext, onClose }) =>
             <span className="flex items-center gap-1">
               <button type="button" onClick={() => { wake(); const to = nextSpeed(speed); setSpeed(to); if (ref.current) { ref.current.defaultPlaybackRate = to; ref.current.playbackRate = to; } }} aria-label={`سرعة التشغيل ${speed}`} className={`${ROUND} min-w-14 h-11 px-2 hover:bg-white/15 text-sm font-bold`}><span dir="ltr">{speed}x</span></button>
               <button type="button" onClick={() => { wake(); setMuted(!muted); }} aria-label={muted ? 'تشغيل الصوت' : 'كتم الصوت'} className={`${ROUND} w-11 h-11 hover:bg-white/15`}>{muted ? <VolumeX className="w-5 h-5" aria-hidden="true" /> : <Volume2 className="w-5 h-5" aria-hidden="true" />}</button>
+              <button type="button" onClick={() => { wake(); onFull(!full); }} aria-label={full ? 'تصغير الفيديو' : 'ملء الشاشة'} className={`${ROUND} w-11 h-11 hover:bg-white/15`}>{full ? <Minimize className="w-5 h-5" aria-hidden="true" /> : <Maximize className="w-5 h-5" aria-hidden="true" />}</button>
             </span>
           </div>
         </div>
