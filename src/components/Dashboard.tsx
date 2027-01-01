@@ -11,6 +11,7 @@ import {
   calculateTimesForCoordinates
 } from '../data/prayerCities';
 import { useBackLayer } from '../lib/backLayers';
+import { QiblaCompass } from './qibla/QiblaCompass';
 
 interface DashboardProps {
   streakCount: number;
@@ -77,6 +78,13 @@ const Dashboard: React.FC<DashboardProps> = ({ className = '' }) => {
     }
     return 136;
   }, [selectedCountryName, selectedCityName]);
+
+  const [isQiblaOpen, setIsQiblaOpen] = useState(false);
+  const closeQibla = useCallback(() => setIsQiblaOpen(false), []);
+  // The first city of the app is no one's place: its angle is not shown, and the compass asks.
+  const chosenCity = localStorage.getItem('quran_manual_city')
+    ? PRAYER_COUNTRIES.find((c) => c.name === selectedCountryName)?.cities.find((c) => c.name === selectedCityName) ?? null
+    : null;
 
   // Settings Modal state
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -267,13 +275,16 @@ const Dashboard: React.FC<DashboardProps> = ({ className = '' }) => {
               <span className="truncate max-w-[140px] sm:max-w-none font-bold">{locationName}</span>
             </div>
 
-            <div
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-300 text-[11px] sm:text-xs font-medium"
+            <button
+              type="button"
+              onClick={() => setIsQiblaOpen(true)}
+              data-qibla-open
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#faf8f2] hover:bg-[#f5f5f4] dark:bg-obsidian-850 dark:hover:bg-obsidian-800 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-[#57534e] dark:text-regalGold-300 text-[11px] sm:text-xs font-medium transition-colors active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#064e3b] focus-visible:outline-offset-2"
               title="اتجاه القبلة المشرفة"
             >
               <Compass className="w-3.5 h-3.5 text-[#065f46] dark:text-holyEmerald-400 shrink-0" aria-hidden="true" />
-              <span>{qiblaAngle}° القِبلَة</span>
-            </div>
+              <span>{chosenCity ? `${qiblaAngle}° القِبلَة` : 'القِبلَة'}</span>
+            </button>
           </div>
 
           <button
@@ -356,6 +367,14 @@ const Dashboard: React.FC<DashboardProps> = ({ className = '' }) => {
             })}
         </div>
       </motion.div>
+
+      {isQiblaOpen && (
+        <QiblaCompass
+          city={chosenCity}
+          onChooseCity={() => { closeQibla(); handleOpenSettings(); }}
+          onClose={closeQibla}
+        />
+      )}
 
       {/* Settings Modal - Direct Manual City & Time Customization (Rendered via Portal to break free of parent transforms) */}
       {typeof document !== 'undefined' &&
