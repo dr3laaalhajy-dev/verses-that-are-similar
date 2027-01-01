@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, Gift } from 'lucide-react';
 import { Lottie } from 'lottie-react';
 import dollarCoinsChestAnimation from '../assets/lottie/dollar-coins-chest.json';
 import { useApp } from '../contexts/AppContext';
 import { calculateDecayingPoints, MAX_POINTS } from '../utils/dailyChestChallenge';
 import { useBackLayer } from '../lib/backLayers';
-import { GiftTicket } from './home/GiftTicket';
+import { GiftCard } from './home/GiftCard';
+import { GiftTicket, type GiftStage } from './home/GiftTicket';
 
 // Helper: Convert to Arabic-Indic digits
 const toArabicIndic = (num: number | string): string => {
@@ -234,65 +234,34 @@ export const DailyMysteryBox: React.FC<DailyMysteryBoxProps> = ({ className = ''
     app?.revealDailyGift?.();
   };
 
+  const stage: GiftStage = isClaimed ? 'claimed' : isCompleted ? 'ready' : isRevealed ? 'doing' : 'unopened';
+  const progressText = type === 'reading_time'
+    ? `${formatMinutesSeconds(currentProgress)} من ${formatMinutesSeconds(target)}`
+    : `${toArabicIndic(currentProgress)} من ${toArabicIndic(target)}`;
+  const timeLeft = timeLeftStr || '٠٠:٠٠:٠٠';
+
   return (
     <>
-      {/* ======================================================== */}
-      {/* 1. MINIMAL CARD IN MAIN DASHBOARD (البطاقة المبسطة)       */}
-      {/* ======================================================== */}
-      <button
-        type="button"
-        onClick={() => setIsModalOpen(true)}
-        className={`w-full bg-white dark:bg-[#181D21] p-2.5 sm:p-3 rounded-[18px] flex flex-col justify-between border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 hover:border-[#d6cbb0] dark:hover:border-zinc-700 transition-colors text-center relative overflow-hidden group select-none cursor-pointer h-full ${className}`}
-        title="انقر لفتح نافذة الهدية اليومية"
-      >
-        <div className="flex items-center justify-between w-full gap-1.5">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span
-              className="w-6 h-6 rounded-[8px] flex items-center justify-center shrink-0"
-              style={{ background: '#fef3c7', color: '#b45309' }}
-            >
-              <Gift className="w-3.5 h-3.5" aria-hidden="true" />
-            </span>
-            <span className="text-[11px] sm:text-xs font-bold text-[#1c1917] dark:text-zinc-100 truncate">
-              الهدية اليومية
-            </span>
-          </div>
-          <span
-            className={`text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
-              isClaimed
-                ? 'bg-[#d1fae5] text-[#065f46] dark:bg-emerald-950/60 dark:text-emerald-300'
-                : 'bg-[#fef3c7] text-[#92400e] dark:bg-amber-950/60 dark:text-amber-300'
-            }`}
-          >
-            {isClaimed ? 'تم الاستلام' : isCompleted ? 'جاهز للاستلام' : 'تحدي اليوم'}
-          </span>
-        </div>
-
-        <div className="my-auto py-1 flex items-center justify-center">
-          <div className="w-13 h-13 sm:w-14 sm:h-14 flex items-center justify-center shrink-0 mx-auto pointer-events-none">
-            <Lottie
-              lottieRef={setCardLottieRef}
-              src={dollarCoinsChestAnimation}
-              loop={false}
-              autoplay={false}
-              className="w-full h-full object-contain"
-            />
-          </div>
-        </div>
-
-        <div className="w-full py-1.5 px-2.5 rounded-xl bg-[#faf8f2] group-hover:bg-[#f5f1e6] dark:bg-zinc-900 dark:group-hover:bg-zinc-800 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 text-[#1c1917] dark:text-zinc-100 font-bold text-[10px] sm:text-[11px] flex items-center justify-center gap-1 transition-colors mt-auto">
-          <span>
-            {isClaimed
-              ? 'تفاصيل المكافأة'
-              : isCompleted
-              ? 'استلم هديتك الآن'
-              : !isRevealed
-              ? 'كشف التحدي'
-              : (dailyGift?.actionButtonText || 'متابعة التحدي')}
-          </span>
-          <ChevronLeft className="w-3 h-3 text-[#78716c] dark:text-zinc-400" aria-hidden="true" />
-        </div>
-      </button>
+      {/* The card on the home page */}
+      <GiftCard
+        stage={stage}
+        chest={(
+          <Lottie
+            lottieRef={setCardLottieRef}
+            src={dollarCoinsChestAnimation}
+            loop={false}
+            autoplay={false}
+            className="w-full h-full object-contain"
+          />
+        )}
+        category={dailyGift?.categoryTitle}
+        points={rewardPoints}
+        maxPoints={MAX_POINTS}
+        progressText={progressText}
+        timeLeft={timeLeft}
+        onOpen={() => setIsModalOpen(true)}
+        className={className}
+      />
 
       {/* ======================================================== */}
       {/* 2. GIFT WINDOW (شكل القسيمة: home/GiftTicket.tsx)        */}
@@ -318,7 +287,7 @@ export const DailyMysteryBox: React.FC<DailyMysteryBoxProps> = ({ className = ''
                 className="relative w-full max-w-[360px] my-auto"
               >
                 <GiftTicket
-                  stage={isClaimed ? 'claimed' : isCompleted ? 'ready' : isRevealed ? 'doing' : 'unopened'}
+                  stage={stage}
                   titleId={titleId}
                   chest={(
                     <Lottie
@@ -334,11 +303,9 @@ export const DailyMysteryBox: React.FC<DailyMysteryBoxProps> = ({ className = ''
                   attempt={attemptsCount}
                   points={rewardPoints}
                   maxPoints={MAX_POINTS}
-                  progressText={type === 'reading_time'
-                    ? `${formatMinutesSeconds(currentProgress)} من ${formatMinutesSeconds(target)}`
-                    : `${toArabicIndic(currentProgress)} من ${toArabicIndic(target)}`}
+                  progressText={progressText}
                   progressPercent={progressPercent}
-                  timeLeft={timeLeftStr || '٠٠:٠٠:٠٠'}
+                  timeLeft={timeLeft}
                   playLabel={dailyGift?.actionButtonText || (type === 'reading_time' ? 'متابعة القراءة في المصحف' : 'ابدأ التحدي اليومي')}
                   onReveal={handleRevealAndStart}
                   onPlay={handleGoToChallenge}

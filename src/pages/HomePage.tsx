@@ -563,7 +563,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </button>
         </div>
 
-        {/* 2. صندوق الهدية اليومية (preserved exact box & Lottie animation) */}
+        {/* 2. صندوق الهدية اليومية (the chest and its animation stay as they are) */}
         <DailyMysteryBox className="h-full" />
 
         {/* 3. التقدم الكلي */}

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { GiftCard } from '../src/components/home/GiftCard';
 import { GiftTicket } from '../src/components/home/GiftTicket';
 
 const none = () => {};
@@ -42,5 +43,22 @@ describe('the daily gift ticket', () => {
     for (const s of ['unopened', 'doing', 'ready', 'claimed']) assert.equal(show(s).match(/id="chest"/g)?.length, 1, s);
     const box = readFileSync('src/components/DailyMysteryBox.tsx', 'utf8');
     assert.match(box, /chest=\{\(\s*<Lottie\s+lottieRef=\{setModalLottieRef\}\s+src=\{dollarCoinsChestAnimation\}/);
+  });
+  test('the card on the home page says what waits inside, and keeps the secret', () => {
+    const card = (stage: any) => renderToStaticMarkup(React.createElement(GiftCard, {
+      stage, chest: React.createElement('i', { id: 'chest' }), category: 'العقيدة الإسلامية', points: 40, maxPoints: 50, progressText: '٢ من ٥', timeLeft: '٠٨:٤٥:١٢', onOpen: none,
+    }));
+    const says: Record<string, string[]> = {
+      unopened: ['الهدية اليومية', 'حتى ٥٠ نقطة', 'اكشف التحدي'],
+      doing: ['العقيدة الإسلامية', 'أنجزت ٢ من ٥', 'تابع التحدي'],
+      ready: ['لك ٤٠ نقطة', 'استلم هديتك'],
+      claimed: ['استُلمت', '٤٠\u00a0نقطة', '٠٨:٤٥:١٢', 'تفاصيل المكافأة'],
+    };
+    for (const [stage, texts] of Object.entries(says)) {
+      const html = card(stage);
+      assert.equal(html.match(/id="chest"/g)?.length, 1, stage);
+      for (const t of texts) assert.ok(html.includes(t), `${stage}: ${t}`);
+    }
+    assert.ok(!card('unopened').includes('العقيدة'));
   });
 });

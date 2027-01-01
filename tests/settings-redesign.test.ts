@@ -501,16 +501,16 @@ describe('user preferences, one-tap copy, install, and rate controls', () => {
       const src = read(file);
       assert.doesNotMatch(src, EMOJI, file);
       assert.match(src, /createPortal\([\s\S]*z-\[9999\][\s\S]*document\.body/, file);
-      assert.match(src, /bg-\[#faf8f2\]/, file);
-      assert.match(src, /border-\[#e7e0cc\]/, file);
     }
     const streak = read('src/components/StreakModal.tsx');
+    assert.match(streak, /bg-\[#faf8f2\]/);
+    assert.match(streak, /border-\[#e7e0cc\]/);
     assert.match(streak, /bg-\[#064e3b\]/);
     assert.match(streak, /<StreakRing small/);
     assert.match(streak, /<StreakWeek streak=/);
     const gift = read('src/components/DailyMysteryBox.tsx');
     assert.match(gift, /<GiftTicket/);
-    assert.doesNotMatch(read('src/components/home/GiftTicket.tsx'), EMOJI);
+    for (const f of ['GiftTicket', 'GiftCard']) assert.doesNotMatch(read(`src/components/home/${f}.tsx`), EMOJI, f);
 
     const gp = read('src/components/GooglePlayTesterModal.tsx');
     assert.doesNotMatch(gp, EMOJI, 'GooglePlayTesterModal');
