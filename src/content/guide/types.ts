@@ -10,13 +10,13 @@ export type GuideIcon =
   | 'book' | 'users' | 'settings' | 'invite' | 'play' | 'points' | 'tie' | 'cup'
   | 'connection' | 'host' | 'timer' | 'kicked' | 'again' | 'faq'
   | 'home' | 'login' | 'compass' | 'device' | 'search' | 'requests' | 'profile' | 'mail'
-  | 'user' | 'key' | 'image' | 'frame' | 'bell' | 'shield' | 'trash'
+  | 'user' | 'key' | 'image' | 'mic' | 'frame' | 'bell' | 'shield' | 'trash'
   | 'flame' | 'gift' | 'calendar' | 'medal' | 'mushaf' | 'pages'
   | 'speed' | 'freeze' | 'quiz' | 'store' | 'coins' | 'ranking' | 'target'
   | 'library' | 'clock' | 'tasbih' | 'sun' | 'hadith' | 'globe' | 'quote' | 'rocket';
 
 /** What a part of the guide is about, when it can be hidden from the player (GuideModal reads each). */
-export type GuideNeed = 'chat' | 'chat-images' | 'chat-privacy' | 'groups' | 'group-links' | 'group-images';
+export type GuideNeed = 'chat' | 'chat-images' | 'chat-voice' | 'chat-privacy' | 'groups' | 'group-links' | 'group-images' | 'group-voice';
 
 /** One collapsible section: a title and its lines. */
 export interface GuideSection {

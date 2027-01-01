@@ -22,24 +22,26 @@ export type ImagePart = 'thumb' | 'full';
 /** Whose image it is. id: a uuid in small letters. */
 export interface ImageOwner { id: string; senderId: number }
 
-function imageKey(id: string): Buffer | null {
+/** What a sealed part is: the name its key is made from, and what it opens as. The recordings have their own (chatVoiceCrypto.ts). */
+export interface SealedAs { key: string; context: string }
+function keyFor({ key }: SealedAs): Buffer | null {
   const root = keyOf(`v${VERSION}`);
-  return root && Buffer.from(hkdfSync('sha256', root, '', `matin-chat-image:v${VERSION}:${id}`, 32));
+  return root && Buffer.from(hkdfSync('sha256', root, '', key, 32));
 }
-const context = ({ id, senderId }: ImageOwner, part: ImagePart) => Buffer.from(`v${VERSION}:image:${id}:${senderId}:${part}`);
+const asImage = ({ id, senderId }: ImageOwner, part: ImagePart): SealedAs => ({ key: `matin-chat-image:v${VERSION}:${id}`, context: `v${VERSION}:image:${id}:${senderId}:${part}` });
 
-/** Throws without a key: an image is never saved plain. */
-function seal(bytes: Buffer, owner: ImageOwner, part: ImagePart): Buffer {
-  const key = imageKey(owner.id);
+/** Throws without a key: nothing is ever saved plain. */
+export function seal(bytes: Buffer, as: SealedAs): Buffer {
+  const key = keyFor(as);
   if (!key) throw new Error('no chat key');
   const iv = randomBytes(IV);
-  const cipher = createCipheriv('aes-256-gcm', key, iv).setAAD(context(owner, part));
+  const cipher = createCipheriv('aes-256-gcm', key, iv).setAAD(Buffer.from(as.context));
   return Buffer.concat([Buffer.of(VERSION), iv, cipher.update(bytes), cipher.final(), cipher.getAuthTag()]);
 }
 
 /** The file to save, and how long each part of it is. */
 export function sealImage(thumb: Buffer, full: Buffer, owner: ImageOwner): { file: Buffer; thumbBytes: number; fullBytes: number } {
-  const parts = [seal(thumb, owner, 'thumb'), seal(full, owner, 'full')];
+  const parts = [seal(thumb, asImage(owner, 'thumb')), seal(full, asImage(owner, 'full'))];
   return { file: Buffer.concat(parts), thumbBytes: parts[0].length, fullBytes: parts[1].length };
 }
 
@@ -47,16 +49,17 @@ export function sealImage(thumb: Buffer, full: Buffer, owner: ImageOwner): { fil
 export const partRange = (part: ImagePart, thumbBytes: number, fullBytes: number): { start: number; length: number } =>
   (part === 'thumb' ? { start: 0, length: thumbBytes } : { start: thumbBytes, length: fullBytes });
 
-/** The bytes of one part, or null when it does not open: another key, another image, or a changed file. */
-export function openImagePart(sealed: Buffer, owner: ImageOwner, part: ImagePart): Buffer | null {
+/** The bytes, or null when they do not open: another key, another owner, or a changed file. */
+export function unseal(sealed: Buffer, as: SealedAs): Buffer | null {
   if (sealed.length <= SEAL_BYTES || sealed[0] !== VERSION) return null;
-  const key = imageKey(owner.id);
+  const key = keyFor(as);
   if (!key) return null;
   try {
     const decipher = createDecipheriv('aes-256-gcm', key, sealed.subarray(1, HEAD), { authTagLength: TAG })
-      .setAAD(context(owner, part)).setAuthTag(sealed.subarray(-TAG));
+      .setAAD(Buffer.from(as.context)).setAuthTag(sealed.subarray(-TAG));
     return Buffer.concat([decipher.update(sealed.subarray(HEAD, -TAG)), decipher.final()]);
   } catch {
     return null;
   }
 }
+export const openImagePart = (sealed: Buffer, owner: ImageOwner, part: ImagePart): Buffer | null => unseal(sealed, asImage(owner, part));

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowRight, Ban, Bell, BellOff, CheckCheck, ChevronDown, CircleCheck, Copy, Flag, Forward, Info, Loader2, Lock, MoreVertical, Reply, RotateCw, Search, Swords, Trash2, UserRound, X } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
@@ -8,11 +8,13 @@ import { inRoom, joinByCard, readChallenge, joinChallenge, shortText, startChall
 import { ayahToCopy, openAyah, openPage, readAyahRef, type AyahRef } from '../../lib/chatAyah';
 import { CHAT_DELETE_FOR_ALL_MS, CHAT_DELETED_REPORT_MS, chatStore, isMuted, messageStatus, useChat, type ChatMessage, type ChatQuote, type ChatThreadState, type OutgoingMessage } from '../../lib/chatStore';
 import { IMAGE_TEXT, type ImageSize } from '../../lib/chatImage';
+import { VOICE_TEXT } from '../../lib/chatVoice';
+import { NEW_VOICE, voicePlayer } from '../../lib/voicePlayer';
 import { useOwnPrivacy } from '../../lib/presenceStore';
 import { groupStore, useGroups } from '../../lib/groupStore';
 import { isBlockedPlayer, type BlockedPlayer } from '../../lib/playerBlocks';
 import { PlayerAvatar } from '../common/PlayerAvatar';
-import { BlockSheet, ReportMessageSheet, ReportSheet } from '../profile/PlayerSafetySheets';
+import { BlockSheet, ReportMessageSheet, ReportSheet, aboutOf, type MessageAbout } from '../profile/PlayerSafetySheets';
 import { ChatMenu, type MenuItem, type MenuPoint } from './ChatMenu';
 import { EmptyChat, RetryButton, changePrefs, confirmDeleteConversation } from './ChatList';
 import { ChatProfile } from './ChatProfile';
@@ -41,6 +43,8 @@ const BAR_BUTTON = 'w-10 h-10 shrink-0 rounded-full flex items-center justify-ce
 /** For the clipboard: a verse with its words, not its number alone. */
 const textToCopy = (m: { body: string; ayah?: AyahRef }): string => { const ayah = readAyahRef(m.ayah); return ayah ? ayahToCopy(ayah) : m.body; };
 
+const playingKey = () => voicePlayer.getState().key;
+
 interface Item extends Omit<ChatMessage, 'seq'> { id: string; seq: number | null; status?: BubbleStatus; error?: string; imageSrc?: string }
 
 interface Props {
@@ -55,13 +59,13 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const { player, messages, hasMore, loadingOlder, otherDeliveredSeq, otherReadSeq, newFrom } = thread;
   const friendId = player.id;
   const [menu, setMenu] = useState<{ item: Item | null; at: MenuPoint } | null>(null);
-  const [sheet, setSheet] = useState<'report' | 'block' | 'mute' | 'ayah' | { seq: number; body: string; about?: 'image' | 'either' } | null>(null);
+  const [sheet, setSheet] = useState<'report' | 'block' | 'mute' | 'ayah' | { seq: number; body: string; about?: MessageAbout } | null>(null);
   /** The message being forwarded. */
   const [forwarding, setForwarding] = useState<{ seq: number; body: string } | null>(null);
   const app = useApp();
   const blockedByMe = isBlockedPlayer({ id: friendId }, app.blockedPlayers || []);
   /** In the chat only: the friendship stays. A block from the profile comes first. */
-  const { blockedIds, extras, panel, conversations, target, images, imagesOffIds } = useChat();
+  const { blockedIds, extras, panel, conversations, target, images, imagesOffIds, voice, voiceOffIds } = useChat();
   /** The image chosen from the device, not sent yet. And the one open over the screen. */
   const [picked, setPicked] = useState<File | null>(null);
   const [viewing, setViewing] = useState<{ seq: number; mine: boolean; size: ImageSize } | null>(null);
@@ -96,7 +100,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
       ...m, id: String(m.seq), imageSrc: m.image?.src,
       status: m.mine && !m.deleted ? messageStatus(m.seq, otherDeliveredSeq, otherReadSeq, m.delivered) : undefined,
     })),
-    ...outgoing.map((m) => ({ id: m.clientId, seq: null, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error, replyTo: m.replyTo, ayah: m.ayah, page: m.page, image: m.image, imageSrc: m.image?.src })),
+    ...outgoing.map((m) => ({ id: m.clientId, seq: null, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error, replyTo: m.replyTo, ayah: m.ayah, page: m.page, image: m.image, imageSrc: m.image?.src, voice: m.voice })),
   ], [messages, outgoing, otherDeliveredSeq, otherReadSeq]);
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -222,7 +226,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   }), []);
   /** Those still here: one may be gone meanwhile. */
   const chosenMessages = chosen ? messages.filter((m) => chosen.has(m.seq)) : [];
-  const withText = chosenMessages.filter((m) => !m.deleted && !m.image && !m.imageRemoved);
+  const withText = chosenMessages.filter((m) => !m.deleted && !m.image && !m.imageRemoved && !m.voice && !m.voiceRemoved);
   const allChosen = chosenMessages.length === messages.length;
   const loadImage = useCallback((seq: number, part: 'thumb' | 'full') => chatStore.openImage(friendId, seq, part), [friendId]);
   const viewImage = useCallback((id: string) => {
@@ -237,6 +241,22 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
   const changeImagesOff = async (off: boolean) => {
     const error = await chatStore.setImagesOff(friendId, off);
     if (error) toast.error(error);
+  };
+  const loadVoice = useCallback((id: string) => chatStore.openVoice(friendId, id), [friendId]);
+  // Nothing goes on speaking after the conversation was left, or its message deleted, or the voice hidden
+  useEffect(() => () => voicePlayer.stop(), []);
+  const playing = useSyncExternalStore(voicePlayer.subscribe, playingKey, playingKey);
+  const playingGone = playing !== null && playing !== NEW_VOICE && !(voice && items.some((i) => i.id === playing && !i.deleted));
+  useEffect(() => { if (playingGone) voicePlayer.stop(); }, [playingGone]);
+  const changeVoiceOff = async (off: boolean) => {
+    const error = await chatStore.setVoiceOff(friendId, off);
+    if (error) toast.error(error);
+  };
+  /** Before any recording. The microphone is for one: the voice challenge stops listening. */
+  const mayRecord = () => {
+    if (thread.voiceOff) { toast.info(VOICE_TEXT.friendOff); return false; }
+    if (app.isListening) app.stopListening?.();
+    return true;
   };
   const retry = useCallback((id: string) => void chatStore.retry(friendId, id), [friendId]);
 
@@ -340,13 +360,13 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
     }
     const list: MenuItem[] = [];
     if (extras && !readOnly && item.seq !== null && !item.deleted) list.push({ label: 'رد', icon: <Reply className="w-4 h-4" aria-hidden="true" />, onSelect: () => setReply({ seq: item.seq!, mine: item.mine, body: item.body }) });
-    if (!item.deleted && !item.image && !item.imageRemoved) list.push({ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(textToCopy(item)) });
-    // Also from a conversation that can only be read: it goes to other friends. An invitation is for one player, and a card for where it was sent. An image stays here
-    if (!item.card && item.seq !== null && !item.deleted && !item.image && !item.imageRemoved && !readChallenge(item.body)) list.push({ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) });
+    if (!item.deleted && !item.image && !item.imageRemoved && !item.voice && !item.voiceRemoved) list.push({ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(textToCopy(item)) });
+    // Also from a conversation that can only be read: it goes to other friends. An invitation is for one player, and a card for where it was sent. An image and a voice message stay here
+    if (!item.card && item.seq !== null && !item.deleted && !item.voice && !item.image && !item.voiceRemoved && !item.imageRemoved && !readChallenge(item.body)) list.push({ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) });
     if (item.seq !== null) list.push({ label: 'تحديد', icon: select, onSelect: () => setChosen(new Set([item.seq!])) });
     if (item.status === 'failed') list.push({ label: 'إعادة المحاولة', icon: <RotateCw className="w-4 h-4" aria-hidden="true" />, onSelect: () => retry(item.id) });
     if (item.seq !== null && !item.mine && (!item.deleted || Date.now() - Date.parse(item.createdAt) < CHAT_DELETED_REPORT_MS)) {
-      list.push({ label: images && item.image ? 'إبلاغ عن الصورة' : 'إبلاغ عن الرسالة', icon: flag, onSelect: () => setSheet({ seq: item.seq!, body: item.deleted ? 'رسالة محذوفة. إن بقيت نسختها لدى الخادم تصل إلى الإدارة مع بلاغك.' : item.body, about: !images ? undefined : item.deleted ? 'either' : item.image ? 'image' : undefined }) });
+      list.push({ label: images && item.image ? 'إبلاغ عن الصورة' : voice && item.voice ? 'إبلاغ عن الرسالة الصوتية' : 'إبلاغ عن الرسالة', icon: flag, onSelect: () => setSheet({ seq: item.seq!, body: item.deleted ? 'رسالة محذوفة. إن بقيت نسختها لدى الخادم تصل إلى الإدارة مع بلاغك.' : item.body, about: aboutOf(item, Boolean(images), Boolean(voice)) }) });
     }
     if (item.seq !== null) list.push({ label: 'حذف لي', icon: trash, danger: true, onSelect: () => void deleteForMe(item.seq!) });
     if (extras && item.seq !== null && item.mine && !item.deleted && Date.now() - Date.parse(item.createdAt) < CHAT_DELETE_FOR_ALL_MS) {
@@ -449,6 +469,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
                       onQuote={goTo} found={found !== null && item.seq === found} onJoin={canChallenge ? join : undefined} onGroup={links ? groupStore.openLink : undefined}
                       ayah={item.ayah} onAyah={showAyah} page={item.page} onPage={showPage} forwarded={item.forwarded} theme={theme}
                       image={images ? item.image : undefined} imageSrc={item.imageSrc} imageRemoved={item.imageRemoved} loadImage={loadImage} onImage={viewImage}
+                      voice={voice ? item.voice : undefined} voiceRemoved={item.voiceRemoved} loadVoice={loadVoice}
                       card={item.card} cardHost={item.mine ? 'أنت' : player.name} sentAt={item.createdAt} onCard={pressCard} inRoom={inRoom(app)}
                       onReply={extras && !readOnly && item.seq !== null ? answer : undefined}
                     />
@@ -490,7 +511,8 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
           )}
         </div>
       ) : (
-        <Composer friendId={friendId} name={player.name} onSent={() => { setReply(null); toEnd(); }} reply={reply} onCancelReply={() => setReply(null)} onTyping={tellTyping} onAyah={() => setSheet('ayah')} onImage={images ? attachImage : undefined} />
+        <Composer friendId={friendId} name={player.name} onSent={() => { setReply(null); toEnd(); }} reply={reply} onCancelReply={() => setReply(null)} onTyping={tellTyping} onAyah={() => setSheet('ayah')} onImage={images ? attachImage : undefined}
+          onVoice={voice ? (ready) => void chatStore.sendVoice(friendId, ready, reply ?? undefined) : undefined} mayRecord={mayRecord} />
       )}
       {images && !readOnly && (
         <input
@@ -521,6 +543,7 @@ export const ChatThread: React.FC<Props> = ({ thread, outgoing, onBack }) => {
           hasMessages={messages.length > 0} blocked={blockedByMe || chatBlocked}
           theme={theme} onTheme={(next) => chatStore.setTheme(friendId, next)}
           imagesOff={imagesOffIds.includes(friendId)} onImagesOff={images && (thread.canSend || imagesOffIds.includes(friendId)) ? changeImagesOff : undefined}
+          voiceOff={voiceOffIds.includes(friendId)} onVoiceOff={voice && (thread.canSend || voiceOffIds.includes(friendId)) ? changeVoiceOff : undefined}
           onClose={() => chatStore.openPanel(null)} onSearch={() => chatStore.openPanel('search')} onGameProfile={() => app.handleOpenPlayerProfile(player)}
           onMute={changeMute} onPin={() => void changePrefs(friendId, { pinned: !inList?.pinned })}
           onChallenge={canChallenge ? () => startChallenge(app, player) : undefined}

@@ -10,12 +10,14 @@
  */
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { randomUUID } from 'node:crypto';
-import { IMAGE_LABEL, readContent } from './chatContent.js';
+import { IMAGE_LABEL, VOICE_LABEL, readContent, shownVoice } from './chatContent.js';
 import { isNotThereYet } from './chatSwitches.js';
 import { openChat, sealChat } from './chatCrypto.js';
 import { chatWordKind, type ChatWordKind } from './chatWords.js';
 
 export const REPORT_COPY_MONTHS = 6;
+/** From the report, not from its review. */
+export const CHILD_COPY_MONTHS = 12;
 export const WARNING_KEEP_MONTHS = 6;
 /** How long a message deleted for both can still be reported. The same number in src/lib/chatStore.ts. */
 export const DELETED_KEEP_HOURS = 72;
@@ -90,14 +92,15 @@ export async function saveMessageReport(report: {
 /** A report about one message, not about the player as a whole. */
 export const isMessageReport = (row: any): boolean => row?.chat_seq != null;
 
-/** What an admin sees of the reported message. image: its size, and it is opened apart (chatImageAdmin.ts). body null: the copy was deleted, or (unreadable) the key does not open it. imageGone: it is in the chat no more. */
-export function reportedMessage(row: any, imageGone = false) {
+/** What an admin sees of the reported message. image: its size, voice: its length and bars; each is opened apart (chatImageAdmin.ts). body null: the copy was deleted, or (unreadable) the key does not open it. fileGone: it is in the chat no more. */
+export function reportedMessage(row: any, fileGone = false) {
   if (!isMessageReport(row)) return {};
   const opened = row.chat_body == null ? null : openChat(row.chat_body, Number(row.reported_id));
-  // Of a report about an image the copy is its mark; of any other, plain words
-  const image = opened === null ? undefined : readContent(opened)?.image;
-  const body = image ? IMAGE_LABEL : opened;
-  return { message: { body, sentAt: row.chat_sent_at ?? null, ...(row.chat_body != null && body === null ? { unreadable: true } : {}), ...(image ? { image: { width: image.width, height: image.height, ...(imageGone ? { removed: true } : {}) } } : {}) } };
+  // Of a report about an image or a recording the copy is its mark; of any other, plain words
+  const { image, voice } = (opened === null ? null : readContent(opened)) ?? {};
+  const body = image ? IMAGE_LABEL : voice ? VOICE_LABEL : opened;
+  const removed = fileGone ? { removed: true } : {};
+  return { message: { body, sentAt: row.chat_sent_at ?? null, ...(row.chat_body != null && body === null ? { unreadable: true } : {}), ...(image ? { image: { width: image.width, height: image.height, ...removed } } : {}), ...(voice ? { voice: { ...shownVoice({ voice }).voice, ...removed } } : {}) } };
 }
 
 const playerNames = async (ids: number[]) => {
@@ -163,9 +166,15 @@ export async function purgeOldChat(db: any, now = Date.now()): Promise<{ message
     return data;
   };
 
-  await step('reports', () => run(
-    db.from('player_reports').update({ chat_body: null }).not('chat_body', 'is', null).lt('reviewed_at', monthsBefore(REPORT_COPY_MONTHS, now))
-  ));
+  // The file of a report goes with its text (chat_images_take)
+  const copies = () => db.from('player_reports').update({ chat_body: null }).not('chat_body', 'is', null);
+  const old = monthsBefore(REPORT_COPY_MONTHS, now);
+  await step('reports', async () => {
+    await run(copies().neq('reason', 'child_danger').lt('reviewed_at', old));
+    await run(copies().eq('reason', 'child_danger').neq('status', 'reviewed').lt('reviewed_at', old));
+    // A true violation about a child: a year from the report, whether the account is there or not. In the groups: SQL 63
+    await run(copies().eq('reason', 'child_danger').eq('status', 'reviewed').lt('created_at', monthsBefore(CHILD_COPY_MONTHS, now)));
+  });
   await step('warnings', () => run(db.from('chat_word_warnings').delete().lt('created_at', monthsBefore(WARNING_KEEP_MONTHS, now))));
   await step('deleted', () => run(db.from('chat_deleted_texts').delete().lt('deleted_at', deletedSince(now))));
   await step('messages', async () => {

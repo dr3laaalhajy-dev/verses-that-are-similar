@@ -51,6 +51,7 @@ const ROLE_FILTERS: Array<{ id: string; label: string }> = [
 function roleBadgeText(role: string): string {
   if (role === 'FOUNDER') return 'المؤسس';
   if (role === 'CO_FOUNDER') return 'مساعد مؤسس';
+  if (role === 'SYSTEM') return 'تلقائي';
   return 'مشرف';
 }
 

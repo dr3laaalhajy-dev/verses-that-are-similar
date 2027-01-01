@@ -9,10 +9,12 @@
  * Loads once when the tab opens and on "تحديث" (no effect depends on the data it sets).
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Ban, Eye, EyeOff, Flag, Hash, ImageOff, Loader2, MessageCircle, RefreshCw, Search, Trash2, UserX, X } from 'lucide-react';
+import { AlertCircle, Ban, Eye, EyeOff, Flag, Hash, ImageOff, Loader2, MessageCircle, RefreshCw, Search, Trash2, UserX, X, RotateCcw } from 'lucide-react';
 import { ADMIN_FOCUS_EVENT, type ActivityNavigationTarget } from '../../lib/adminActivityNavigation';
 import ChatWarnings from './ChatWarnings';
 import ReportedImage from './ReportedImage';
+import ReportedVoice from './ReportedVoice';
+import type { VoiceShape } from '../../lib/chatVoice';
 import { useChatOn } from '../../lib/chatStore';
 import { HandledBy, ReviewBox, SavedReply, handledAfter, type HandledByNames, type ReplyPayload } from './ReportReplyBox';
 
@@ -21,8 +23,8 @@ export interface AdminReportPlayer {
   name: string;
   username: string;
   isBlocked?: boolean;
-  /** Sends no images in the chat. admin: until it is lifted. auto: by two open reports about a child, until they are reviewed. */
-  imagesStopped?: 'admin' | 'auto';
+  /** Sends no images and no voice messages in the chat. admin: until it is lifted. auto: by two open reports about a child, until they are reviewed. kept: one of those was confirmed, and an admin has not decided yet. */
+  imagesStopped?: 'admin' | 'auto' | 'kept';
   /** The chat, the groups and the images are closed for the account. admin: an admin withdrew it. player: the player's own "no" to being 13 or older. */
   ageWithdrawn?: 'admin' | 'player';
 }
@@ -30,7 +32,7 @@ export interface AdminReportPlayer {
 export const AGE_LOCK_LABEL = { admin: 'الشات موقوف: سحبت الإدارة تأكيد العمر', player: 'الشات مقفل: أجاب اللاعب "لا" عن العمر' } as const;
 export const ageButtonLabel = (lock?: 'admin' | 'player') => (lock === 'admin' ? 'رفع سحب التأكيد' : lock === 'player' ? 'رفع قفل جواب "لا"' : 'سحب تأكيد العمر');
 export const AGE_CONFIRM = (name: string, withdrawn: boolean): [title: string, message: string] => (withdrawn
-  ? ['سحب تأكيد العمر', `يتوقف الشات والمجموعات والصور فوراً في حساب ${name}، ولا يستطيع أن يفتحها بنفسه حتى ترفع السحب. رسائله السابقة واللعب والأصدقاء لا تتغير.`]
+  ? ['سحب تأكيد العمر', `يتوقف الشات والمجموعات والصور والصوت فوراً في حساب ${name}، ولا يستطيع أن يفتحها بنفسه حتى ترفع السحب. رسائله السابقة واللعب والأصدقاء لا تتغير.`]
   : ['رفع القفل', `رفع قفل العمر عن ${name}؟ يُسأل عن عمره من جديد عند دخوله الشات، وتُفتح له الميزات إن أجاب "نعم".`]);
 /** For the three panels of reports, drawn for the founder only; the server refuses everybody else. Nothing is deleted. */
 export function ReportHide({ hidden = false, busy, onHide }: { hidden?: boolean; busy: boolean; onHide: (hidden: boolean) => void }) {
@@ -52,6 +54,71 @@ export function ReportHide({ hidden = false, busy, onHide }: { hidden?: boolean;
 }
 export const IMAGE_DELETE_CONFIRM = 'تُحذف الصورة فوراً عند كل من يراها، وتظهر مكانها عبارة "تم حذف الصورة". لا يمكن التراجع. تبقى نسخة الدليل في هذا البلاغ.';
 
+export const VOICE_DELETE_CONFIRM = 'تُحذف الرسالة الصوتية فوراً عند الطرفين، وتظهر مكانها عبارة "تم حذف الرسالة الصوتية". لا يمكن التراجع. تبقى نسخة الدليل في هذا البلاغ.';
+/** Under a report about a child. */
+export const DO_NOT_COPY = 'لا تنسخ الصورة أو الصوت ولا تصوره ولا ترسله لأحد. إن كان الخطر حقيقياً فاحظر الحساب وأبلغ الجهة المختصة.';
+export const AUTO_LIFTED = 'رُفع الإيقاف التلقائي، ولم يتغير أي بلاغ. يتوقف اللاعب من جديد إن وصلت بلاغات جديدة من لاعبين مختلفين.';
+export const STOP_LABELS = { admin: 'موقوفة', auto: 'موقوفة تلقائياً حتى المراجعة', kept: 'موقوفة تلقائياً بعد مخالفة مؤكدة، وتنتظر قرارك' } as const;
+export const stopButtonLabel = (stopped?: 'admin' | 'auto' | 'kept') => (stopped === 'admin' ? 'السماح بالصور والصوت' : stopped === 'kept' ? 'إيقاف دائم للصور والصوت' : 'إيقاف الصور والصوت');
+/** An open report that holds the deletion of the account it is about. */
+export interface ReportDeletion { daysLeft: number; closed: boolean; /** Others hold it too: closing this one alone does not delete it. */ others?: boolean }
+const daysLeftText = (n: number) => (n <= 1 ? 'باقٍ يوم واحد' : n === 2 ? 'باقٍ يومان' : n <= 10 ? `باقٍ ${n} أيام` : `باقٍ ${n} يوماً`);
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString('ar-EG', { dateStyle: 'medium' });
+/** evidenceUntil: about a child, whose evidence outlives the account. */
+export function DeletionNotice({ deletion, evidenceUntil }: { deletion?: ReportDeletion; evidenceUntil?: string }) {
+  return deletion ? (
+    <div data-report-deletion={deletion.daysLeft} className="p-2.5 rounded-xl bg-[#fee2e2] dark:bg-rose-500/15 text-[11px] leading-relaxed text-[#b91c1c] dark:text-rose-300">
+      <p className="font-bold">عاجل: صاحبه طلب حذف حسابه، {daysLeftText(deletion.daysLeft)}</p>
+      <p>{evidenceUntil ? `بعدها يُحذف الحساب ولو بقي البلاغ مفتوحاً، ويبقى الدليل للمؤسس وحده حتى المراجعة، وأقصاه ${dayOf(evidenceUntil)}.`
+        : !deletion.closed ? 'بعدها يُحذف الحساب ونسخة الدليل ولو بقي البلاغ مفتوحاً.'
+          : deletion.others ? 'على الحساب بلاغات أخرى تؤخر حذفه. إغلاق آخرها يحذف الحساب ونسخ الدليل فوراً.' : 'إغلاق البلاغ يحذف الحساب ونسخة الدليل فوراً.'}</p>
+    </div>
+  ) : null;
+}
+
+/** What each of the two answers to a report about a child does. */
+export function childVerdict({ deletion, evidenceUntil }: { deletion?: ReportDeletion; evidenceUntil?: string }): Record<'reviewed' | 'dismissed', string> {
+  const account = !deletion ? '' : !deletion.closed ? 'يُحذف الحساب عند انتهاء مهلته' : deletion.others ? 'يُحذف الحساب عند إغلاق آخر بلاغ يؤخره' : 'يُحذف الحساب فوراً';
+  const over = !!evidenceUntil && Date.parse(evidenceUntil) <= Date.now();
+  const year = over ? 'مرّت سنة على البلاغ، فيُحذف الدليل في تنظيف الليلة.' : evidenceUntil && `يبقى الدليل حتى ${dayOf(evidenceUntil)}، أي سنة من تاريخ البلاغ`;
+  return {
+    reviewed: `${over ? `${account && `${account}. `}${year}` : account ? `${account}، و${year ? `${year}، ولا يفتحه إلا المؤسس.` : 'معه الدليل.'}` : year ? `${year}، ولو حُذف الحساب. وبعد حذفه لا يفتحه إلا المؤسس.` : 'يبقى الدليل سنة من تاريخ البلاغ، وإن حُذف الحساب قبلها حُذف معه.'} والإيقاف التلقائي القائم يبقى حتى تقرر.`,
+    dismissed: `${account ? `${account}، ومعه الدليل.` : 'يبقى الدليل 6 أشهر من اليوم، وإن حُذف الحساب قبلها حُذف معه.'} والإيقاف التلقائي يُرفع إن لم يبق بلاغان مفتوحان من لاعبين مختلفين.`,
+  };
+}
+
+/** What a deleted account left of a report about a child. Sent to the founder only. */
+export interface KeptEvidenceItem { reportId: string; kind: 'chat' | 'group'; accountId: number; username: string; messageAt: string | null; reportedAt: string; decision: 'new' | 'reviewed'; media: 'image' | 'voice'; until: string }
+export function KeptEvidenceList({ items, busyId, token, onDecide }: { items: KeptEvidenceItem[] | null; busyId: string | null; token: string; onDecide: (item: KeptEvidenceItem, status: 'reviewed' | 'dismissed') => void }) {
+  const open = (items ?? []).filter((k) => k.decision === 'new').length;
+  return (
+    <details data-kept-evidence open={open > 0 || undefined} className="bg-white dark:bg-obsidian-900 px-3.5 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs text-[#1c1917] dark:text-regalGold-100">
+      <summary className="py-3 font-bold cursor-pointer">أدلة محفوظة بعد حذف الحساب: {items ? items.length : 'تعذر تحميلها، حدّث الصفحة'}{open > 0 && `، تنتظر المراجعة: ${open}`}</summary>
+      <p className="pb-2 leading-relaxed text-[#57534e] dark:text-regalGold-200">ينتقل الدليل إلى هنا عندما يُحذف حساب عليه بلاغ خطر على طفل.</p>
+      {items?.length === 0 && <p className="pb-3 text-[#78716c] dark:text-regalGold-300/75">لا يوجد دليل محفوظ الآن.</p>}
+      {!!items?.length && <><p className="pb-2 leading-relaxed text-[#78716c] dark:text-regalGold-300/75">تراها أنت وحدك، ويُسجَّل كل فتح باسمك. {DO_NOT_COPY}</p>
+      <ul className="pb-3 space-y-3">
+        {items.map((k) => (
+          <li key={k.reportId} data-kept={k.reportId} className="pt-3 space-y-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+            <p className="font-bold"><bdi>{at(k.username) || 'بلا اسم مستخدم'}</bdi> <span className="font-normal text-[#78716c] dark:text-regalGold-300/75">(اسمه وقت البلاغ)، حساب رقم {k.accountId}</span></p>
+            <p className="leading-relaxed text-[#57534e] dark:text-regalGold-200">{k.kind === 'group' ? 'من مجموعة' : 'من محادثة'}. {k.messageAt && `الرسالة: ${formatTime(k.messageAt)}. `}البلاغ: {formatTime(k.reportedAt)}. القرار: {k.decision === 'new' ? 'لم يُراجع بعد' : 'مخالفة صحيحة'}. يُحذف الدليل بعد {dayOf(k.until)}.</p>
+            {k.media === 'voice' ? <ReportedVoice reportId={k.reportId} token={token} /> : <ReportedImage reportId={k.reportId} token={token} view="kept-file" />}
+            {k.decision === 'new' && (
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" disabled={busyId !== null} onClick={() => onDecide(k, 'reviewed')} data-kept-action="reviewed" className="min-h-9 px-3 rounded-xl bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold cursor-pointer disabled:opacity-50">مخالفة صحيحة</button>
+                  <button type="button" disabled={busyId !== null} onClick={() => onDecide(k, 'dismissed')} data-kept-action="dismissed" className="min-h-9 px-3 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 font-bold cursor-pointer disabled:opacity-50">بلاغ غير صحيح</button>
+                </div>
+                <p className="leading-relaxed text-[#57534e] dark:text-regalGold-200"><b>مخالفة صحيحة:</b> يبقى الدليل حتى {dayOf(k.until)}. <b>بلاغ غير صحيح:</b> لا يُفتح الدليل بعدها، ويُحذف في تنظيف الليلة.</p>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul></>}
+    </details>
+  );
+}
+
 export interface AdminReport extends HandledByNames {
   id: string;
   reportNumber?: number;
@@ -64,11 +131,14 @@ export interface AdminReport extends HandledByNames {
   adminRepliedAt?: string | null;
   reporter: AdminReportPlayer | null;
   reported: AdminReportPlayer | null;
+  deletion?: ReportDeletion;
+  /** Open and about a child: how long the evidence stays when the account goes. */
+  evidenceUntil?: string;
   /** Sent to the founder only: nobody else sees this report. */
   hidden?: boolean;
   /** The report is about one chat message: the server's copy of it. body null: deleted, 6 months after the review,
    *  or unreadable: the server's key does not open it. */
-  message?: { body: string | null; sentAt: string | null; unreadable?: boolean; image?: { width: number; height: number; /** In the chat no more: only the copy of the report is left. */ removed?: boolean } };
+  message?: { body: string | null; sentAt: string | null; unreadable?: boolean; image?: { width: number; height: number; /** In the chat no more: only the copy of the report is left. */ removed?: boolean }; voice?: VoiceShape & { removed?: boolean } };
 }
 
 export type ReportSection = 'players' | 'messages';
@@ -84,10 +154,13 @@ export const REPORT_REASON_LABELS: Record<string, string> = {
   cheating: 'غش',
   other: 'أخرى',
   indecent_image: 'صورة غير لائقة',
+  indecent_voice: 'صوت غير لائق',
   child_danger: 'خطر على طفل',
 };
 /** Open, and about a child: before every other. */
 export const isUrgent = (r: Pick<AdminReport, 'reason' | 'status'>): boolean => r.reason === 'child_danger' && r.status === 'new';
+/** Those first, and among the others the ones whose account is leaving. */
+export const urgency = (r: Pick<AdminReport, 'reason' | 'status' | 'deletion'>): number => (isUrgent(r) ? 2 : 0) + (r.deletion ? 1 : 0);
 
 export const REPORT_STATUS_LABELS: Record<string, string> = {
   new: 'جديد',
@@ -120,7 +193,7 @@ export function ReportCard({
   busy,
   onReply,
   onBlock,
-  onImagesStop, onImageDelete, onAge, onHide,
+  onImagesStop, onImageDelete, onVoiceDelete, onAutoLift, onAge, onHide,
   token = '',
 }: {
   report: AdminReport;
@@ -133,10 +206,13 @@ export function ReportCard({
   onBlock: (r: AdminReport) => void;
   onImagesStop?: (player: AdminReportPlayer, stopped: boolean) => void;
   onImageDelete?: (r: AdminReport) => void;
+  onVoiceDelete?: (r: AdminReport) => void;
+  /** The automatic stop alone, without closing its reports. */
+  onAutoLift?: (player: AdminReportPlayer) => void;
   onAge?: (player: AdminReportPlayer, withdrawn: boolean) => void;
   /** The founder only. */
   onHide?: (r: AdminReport, hidden: boolean) => void;
-  /** To open a reported image. */
+  /** To open a reported image or voice message. */
   token?: string;
 }) {
   const reporter = report.reporter ? at(report.reporter.username) || report.reporter.name : 'حساب محذوف';
@@ -144,10 +220,13 @@ export function ReportCard({
   const displayNumber = reportNumber ?? report.reportNumber;
   const canBlock = canManageUsers && !!report.reported && !report.reported.isBlocked;
   const image = report.message?.image;
+  const voice = report.message?.voice;
   const stopped = report.reported?.imagesStopped;
   const canDeleteImage = canHandle && !!onImageDelete && !!image && !image.removed;
+  const canDeleteVoice = canHandle && !!onVoiceDelete && !!voice && !voice.removed;
+  const canLift = canHandle && !!onAutoLift && (stopped === 'auto' || stopped === 'kept');
   const canAge = canHandle && !!onAge && !!report.reported;
-  const canStopImages = canHandle && !!onImagesStop && !!report.reported && (!!image || stopped === 'admin');
+  const canStopImages = canHandle && !!onImagesStop && !!report.reported && (!!image || !!voice || !!stopped);
 
   return (
     <div
@@ -176,22 +255,26 @@ export function ReportCard({
           {REPORT_STATUS_LABELS[report.status] || report.status}
         </span>
       </div>
+      <DeletionNotice deletion={report.deletion} evidenceUntil={report.evidenceUntil} />
       {report.message && (
         <div data-reported-message className="rounded-xl p-2.5 border-r-2 border-[#b91c1c] bg-[#fee2e2]/40 dark:bg-rose-500/10 text-xs">
           <div className="mb-1 flex flex-wrap justify-between gap-1 text-[10px] font-bold text-[#78716c] dark:text-regalGold-300/75">
-            <span>{image ? 'الصورة المبلَّغ عنها' : 'الرسالة المبلَّغ عنها'}</span>
+            <span>{image ? 'الصورة المبلَّغ عنها' : voice ? 'الرسالة الصوتية المبلَّغ عنها' : 'الرسالة المبلَّغ عنها'}</span>
             {report.message.sentAt && <span>{formatTime(report.message.sentAt)}</span>}
           </div>
           {image
             ? <ReportedImage reportId={report.id} size={image} token={token} />
+            : voice
+            ? <ReportedVoice reportId={report.id} voice={voice} token={token} />
             : report.message.body === null
             ? <p className="text-[#78716c] dark:text-regalGold-300/75">{report.message.unreadable ? 'تعذر فك تشفير الرسالة: تحقق من مفتاح تشفير المحادثات على الخادم' : 'حُذفت نسخة الرسالة بعد انتهاء مدة حفظها'}</p>
             : <p dir="auto" className="text-[#1c1917] dark:text-regalGold-100 whitespace-pre-wrap break-words">{report.message.body}</p>}
           {image?.removed && <p data-image-gone className="mt-1.5 text-[11px] font-bold text-[#57534e] dark:text-regalGold-200">لم تعد الصورة في المحادثة، وهذه نسخة الدليل.</p>}
+          {voice?.removed && <p data-voice-gone className="mt-1.5 text-[11px] font-bold text-[#57534e] dark:text-regalGold-200">لم تعد الرسالة الصوتية في المحادثة، وهذه نسخة الدليل.</p>}
         </div>
       )}
       {isUrgent(report) && (
-        <p className="text-[11px] leading-relaxed font-bold text-[#b91c1c] dark:text-rose-300">لا تنسخ الصورة ولا تصورها ولا ترسلها لأحد. إن كان الخطر حقيقياً فاحظر الحساب وأبلغ الجهة المختصة.</p>
+        <p className="text-[11px] leading-relaxed font-bold text-[#b91c1c] dark:text-rose-300">{DO_NOT_COPY}</p>
       )}
       {report.note && (
         <p className="text-xs text-[#57534e] dark:text-regalGold-200 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 rounded-xl p-2.5 break-words">
@@ -206,7 +289,7 @@ export function ReportCard({
           <span className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fee2e2] text-[#b91c1c] font-bold">محظور</span>
         )}
         {stopped && (
-          <span data-images-stopped={stopped} className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">{stopped === 'admin' ? 'صوره موقوفة' : 'صوره موقوفة تلقائياً حتى المراجعة'}</span>
+          <span data-images-stopped={stopped} className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">صوره وصوته {STOP_LABELS[stopped]}</span>
         )}
         {report.reported?.ageWithdrawn && <span data-age-withdrawn={report.reported.ageWithdrawn} className="text-[10px] px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#92400e] font-bold">{AGE_LOCK_LABEL[report.reported.ageWithdrawn]}</span>}
       </div>
@@ -217,10 +300,10 @@ export function ReportCard({
 
       {canHandle && report.status === 'new' && (
         <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
-          <ReviewBox key={report.id} busy={busy} onSend={(reply) => onReply(report, reply)} />
+          <ReviewBox key={report.id} busy={busy} verdict={report.reason === 'child_danger' ? childVerdict(report) : undefined} onSend={(reply) => onReply(report, reply)} />
         </div>
       )}
-      {(canBlock || canStopImages || canDeleteImage || canAge || busy) && (
+      {(canBlock || canStopImages || canDeleteImage || canDeleteVoice || canLift || canAge || busy) && (
         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
           {canBlock && (
             <button
@@ -243,7 +326,19 @@ export function ReportCard({
               className="px-3 py-1.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 text-[#57534e] dark:text-regalGold-200 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
             >
               <ImageOff className="w-3.5 h-3.5" />
-              <span>{stopped === 'admin' ? 'السماح بالصور' : 'إيقاف الصور'}</span>
+              <span>{stopButtonLabel(stopped)}</span>
+            </button>
+          )}
+          {canLift && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onAutoLift!(report.reported!)}
+              data-report-action="auto-stop-lift"
+              className="px-3 py-1.5 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 bg-[#faf8f2] dark:bg-obsidian-850 text-[#57534e] dark:text-regalGold-200 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>رفع الإيقاف التلقائي</span>
             </button>
           )}
           {canDeleteImage && (
@@ -256,6 +351,18 @@ export function ReportCard({
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>حذف الصورة</span>
+            </button>
+          )}
+          {canDeleteVoice && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onVoiceDelete!(report)}
+              data-report-action="voice-delete"
+              className="px-3 py-1.5 rounded-xl border-[0.5px] border-[#fecaca] bg-[#fee2e2]/50 text-[#b91c1c] hover:bg-[#fee2e2] dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 text-[11px] font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>حذف الصوت</span>
             </button>
           )}
           {canAge && (
@@ -300,6 +407,9 @@ export default function ReportsPanel({
   const [reports, setReports] = useState<AdminReport[]>([]);
   /** Whose images an admin stopped, also when their report is no longer in the list. */
   const [stoppedImages, setStoppedImages] = useState<AdminReportPlayer[]>([]);
+  const [kept, setKept] = useState<KeptEvidenceItem[] | null | undefined>();
+  /** Stopped by themselves, and a report of them was confirmed. */
+  const [waitingStops, setWaitingStops] = useState<AdminReportPlayer[]>([]);
   /** The accounts closed for the age, by an admin or by their own answer. */
   const [withdrawnAges, setWithdrawnAges] = useState<AdminReportPlayer[]>([]);
   const [ageName, setAgeName] = useState('');
@@ -322,6 +432,9 @@ export default function ReportsPanel({
       if (!res.ok) throw new Error(data?.message || 'تعذر تحميل البلاغات');
       setReports(Array.isArray(data.reports) ? data.reports : []);
       setStoppedImages(Array.isArray(data.stoppedImages) ? data.stoppedImages : []);
+      // Sent to the founder alone. null: it was not read
+      setKept(data.keptEvidence);
+      setWaitingStops(Array.isArray(data.waitingStops) ? data.waitingStops : []);
       setWithdrawnAges(Array.isArray(data.withdrawnAges) ? data.withdrawnAges : []);
       onNewCount?.(Number(data.newCount) || 0);
     } catch (e: any) {
@@ -414,13 +527,22 @@ export default function ReportsPanel({
   const stopImages = (player: AdminReportPlayer, stopped: boolean) => {
     const name = at(player.username) || player.name;
     askConfirm(
-      stopped ? 'إيقاف الصور' : 'السماح بالصور',
-      stopped ? `لن يستطيع ${name} إرسال صور في المحادثات ولا في المجموعات حتى ترفع الإيقاف. رسائله النصية تستمر.` : `رفع الإيقاف عن ${name}، فيستطيع إرسال الصور من جديد؟`,
+      stopped ? 'إيقاف الصور والصوت' : 'السماح بالصور والصوت',
+      stopped ? `لن يستطيع ${name} إرسال صور ولا رسائل صوتية في المحادثات ولا في المجموعات حتى ترفع الإيقاف. رسائله النصية تستمر.` : `رفع الإيقاف عن ${name}، فيستطيع إرسال الصور والرسائل الصوتية من جديد؟`,
       () => act(`images-${player.id}`, { op: 'images-stop', playerId: player.id, stopped })
     );
   };
+  /** One press: it can be stopped again beside it, and the reports stay open. */
+  const liftAuto = (player: AdminReportPlayer) => void act(`images-${player.id}`, { op: 'auto-stop-lift', playerId: player.id }, () => AUTO_LIFTED);
+  const decideKept = (k: KeptEvidenceItem, status: 'reviewed' | 'dismissed') => askConfirm(
+    status === 'reviewed' ? 'مخالفة صحيحة' : 'بلاغ غير صحيح',
+    status === 'reviewed' ? `يبقى الدليل حتى ${dayOf(k.until)}، ثم يُحذف تلقائياً.` : 'لا يستطيع أحد فتح الدليل بعدها، ويُحذف في تنظيف الليلة. لا يمكن التراجع.',
+    () => act(`kept-${k.reportId}`, { op: 'kept-decide', reportId: k.reportId, status })
+  );
   const deleteImage = (r: AdminReport) => askConfirm('حذف الصورة', IMAGE_DELETE_CONFIRM, () => act(r.id, { op: 'image-delete', reportId: r.id }, (d) => (
     d.fileLeft ? 'اختفت الصورة من المحادثة، ويُحذف ملفها في تنظيف الليلة.' : 'حُذفت الصورة، وبقيت نسخة الدليل.')));
+  const deleteVoice = (r: AdminReport) => askConfirm('حذف الصوت', VOICE_DELETE_CONFIRM, () => act(r.id, { op: 'voice-delete', reportId: r.id }, (d) => (
+    d.fileLeft ? 'اختفت الرسالة الصوتية من المحادثة، ويُحذف ملفها في تنظيف الليلة.' : 'حُذف الصوت، وبقيت نسخة الدليل.')));
   const hideReport = (r: AdminReport, hidden: boolean) => void act(r.id, { op: 'report-hide', reportId: r.id, hidden }, () => (hidden ? 'أُخفي البلاغ عن المشرفين ومساعدي المؤسس.' : 'عاد البلاغ ظاهراً للمشرفين.'));
   const changeAge = (player: AdminReportPlayer, withdrawn: boolean) => askConfirm(...AGE_CONFIRM(at(player.username) || player.name, withdrawn), () => act(`age-${player.id}`, { op: 'age-withdraw', playerId: player.id, withdrawn }));
   /** Of an account without a report: a parent who wrote to the support, for example. */
@@ -496,7 +618,7 @@ export default function ReportsPanel({
       return hay.includes(q);
     });
   }, [numberedReports, searchQuery, statusFilter]);
-  const filteredReports = matching.filter((r) => sectionOf(r) === section).sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)));
+  const filteredReports = matching.filter((r) => sectionOf(r) === section).sort((a, b) => urgency(b) - urgency(a));
   const other = SECTIONS.find((s) => s.id !== section)!;
   const inOther = matching.length - filteredReports.length;
   const filtering = !!searchQuery || statusFilter !== 'ALL';
@@ -598,14 +720,35 @@ export default function ReportsPanel({
 
       {chatOn && <ChatWarnings token={token} />}
 
+      {kept !== undefined && <KeptEvidenceList items={kept} busyId={busyId} token={token} onDecide={decideKept} />}
+
+      {waitingStops.length > 0 && (
+        <section data-waiting-stops className="bg-white dark:bg-obsidian-900 px-3.5 rounded-[16px] border-[0.5px] border-[#fde68a] dark:border-regalGold-500/40 text-xs text-[#1c1917] dark:text-regalGold-100">
+          <h4 className="py-3 font-bold">إيقاف تلقائي ينتظر قرارك: {waitingStops.length}</h4>
+          <ul className="pb-2">
+            {waitingStops.map((p) => (
+              <li key={p.id} className="min-h-11 py-1 flex flex-wrap items-center justify-between gap-x-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
+                <span dir="ltr" className="truncate">{at(p.username) || p.name}</span>
+                {canHandle && (
+                  <span className="flex gap-1">
+                    <button type="button" disabled={busyId !== null} onClick={() => stopImages(p, true)} className="min-h-9 px-2 font-bold text-[#b91c1c] dark:text-rose-300 cursor-pointer disabled:opacity-50">إيقاف دائم</button>
+                    <button type="button" disabled={busyId !== null} onClick={() => liftAuto(p)} className="min-h-9 px-2 font-bold text-[#047857] dark:text-holyEmerald-300 cursor-pointer disabled:opacity-50">رفع الإيقاف التلقائي</button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {stoppedImages.length > 0 && (
         <details data-stopped-images className="bg-white dark:bg-obsidian-900 px-3.5 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs text-[#1c1917] dark:text-regalGold-100">
-          <summary className="py-3 font-bold cursor-pointer">لاعبون أوقفت الإدارة صورهم: {stoppedImages.length}</summary>
+          <summary className="py-3 font-bold cursor-pointer">لاعبون أوقفت الإدارة صورهم وصوتهم: {stoppedImages.length}</summary>
           <ul className="pb-2">
             {stoppedImages.map((p) => (
               <li key={p.id} className="min-h-11 flex items-center justify-between gap-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
                 <span dir="ltr" className="truncate">{at(p.username) || p.name}</span>
-                {canHandle && <button type="button" disabled={busyId !== null} onClick={() => stopImages(p, false)} className="min-h-9 px-2 font-bold text-[#047857] dark:text-holyEmerald-300 cursor-pointer disabled:opacity-50">السماح بالصور</button>}
+                {canHandle && <button type="button" disabled={busyId !== null} onClick={() => stopImages(p, false)} className="min-h-9 px-2 font-bold text-[#047857] dark:text-holyEmerald-300 cursor-pointer disabled:opacity-50">السماح بالصور والصوت</button>}
               </li>
             ))}
           </ul>
@@ -616,7 +759,7 @@ export default function ReportsPanel({
         <details data-withdrawn-ages className="bg-white dark:bg-obsidian-900 px-3.5 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs text-[#1c1917] dark:text-regalGold-100">
           <summary className="py-3 font-bold cursor-pointer">قفل العمر{withdrawnAges.length > 0 && `: ${withdrawnAges.length}`}</summary>
           <div className="pb-3 space-y-2.5">
-            <p className="leading-relaxed text-[#78716c] dark:text-regalGold-300/75">اسحب التأكيد من حساب تبيّن أن صاحبه أصغر من 13 سنة: يتوقف له الشات والمجموعات والصور، ويبقى اللعب والأصدقاء. وارفع القفل إن كان فيه خطأ، سواء سحبته الإدارة أو أجاب اللاعب "لا".</p>
+            <p className="leading-relaxed text-[#78716c] dark:text-regalGold-300/75">اسحب التأكيد من حساب تبيّن أن صاحبه أصغر من 13 سنة: يتوقف له الشات والمجموعات والصور والصوت، ويبقى اللعب والأصدقاء. وارفع القفل إن كان فيه خطأ، سواء سحبته الإدارة أو أجاب اللاعب "لا".</p>
             <form className="flex flex-wrap gap-2" onSubmit={(e) => e.preventDefault()}>
               <input dir="ltr" value={ageName} onChange={(e) => setAgeName(e.target.value)} maxLength={60} autoComplete="off" aria-label="اسم المستخدم" placeholder="username" className="basis-full sm:basis-0 flex-1 min-w-0 min-h-11 px-3 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20" />
               <button type="button" onClick={() => changeAgeByName(true)} disabled={busyId !== null || !ageName.trim()} className="min-h-11 px-3 rounded-xl bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold cursor-pointer disabled:opacity-50">سحب التأكيد</button>
@@ -688,7 +831,7 @@ export default function ReportsPanel({
               busy={busyId === r.id || (r.reported !== null && (busyId === `images-${r.reported.id}` || busyId === `age-${r.reported.id}`))}
               token={token}
               onImagesStop={stopImages}
-              onImageDelete={deleteImage}
+              onImageDelete={deleteImage} onVoiceDelete={deleteVoice} onAutoLift={liftAuto}
               onAge={changeAge}
               onReply={(x, reply) => void close(x, reply)}
               onBlock={block}

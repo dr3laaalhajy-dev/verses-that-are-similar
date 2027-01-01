@@ -33,6 +33,9 @@ export type ReportReason = (typeof REPORT_REASONS)[number];
 /** Only about an image of the chat (SQL 53). */
 export const IMAGE_REPORT_REASONS = ['indecent_image', 'child_danger'] as const;
 export const isImageReason = (value: unknown): boolean => (IMAGE_REPORT_REASONS as readonly unknown[]).includes(value);
+/** Only about a voice message of the chat (SQL 58). */
+export const VOICE_REPORT_REASONS = ['indecent_voice', 'child_danger'] as const;
+export const isVoiceReason = (value: unknown): boolean => (VOICE_REPORT_REASONS as readonly unknown[]).includes(value);
 export const REPORT_NOTE_MAX = 200;
 export const REPORT_REPEAT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -41,6 +44,7 @@ export const MSG = {
   self: 'لا يمكنك تنفيذ هذا على حسابك',
   badReason: 'اختر سبب البلاغ',
   notAnImage: 'هذه الرسالة ليست صورة، اختر سبباً آخر',
+  notAVoice: 'هذه الرسالة ليست صوتية، اختر سبباً آخر',
   noteTooLong: `الملاحظة يجب ألا تزيد على ${REPORT_NOTE_MAX} حرفاً`,
   repeated: 'أبلغت عن هذا اللاعب خلال آخر 24 ساعة، وبلاغك قيد المراجعة',
   reported: 'وصل بلاغك للإدارة، شكراً',

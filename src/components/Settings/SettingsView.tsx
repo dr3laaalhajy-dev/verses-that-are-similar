@@ -1,5 +1,6 @@
 "use client";
 
+import { DELETION_DELAY_NOTE } from '../../lib/deletionTimeLeft';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -531,7 +532,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
 
     setIsDeletingAccount(true);
-    let deleteSuccessMessage = 'تم جدولة حذف حسابك نهائياً بعد 3 أيام ما لم تسجل الدخول.';
+    let deleteSuccessMessage = `تم جدولة حذف حسابك نهائياً بعد 3 أيام ما لم تسجل الدخول. ${DELETION_DELAY_NOTE}`;
     try {
       if (app?.handleDeletePlayerAccount) {
         await app.handleDeletePlayerAccount(deletePasswordInput.trim());
@@ -1620,7 +1621,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                   <div className="p-3.5 bg-[#fef2f2] dark:bg-red-950/30 border border-[#fecaca] dark:border-red-900/40 rounded-2xl mb-4 text-right">
                     <p className="text-xs sm:text-sm font-medium text-[#7f1d1d] dark:text-red-200 leading-relaxed">
-                      تحذير: سيتم جدولة حذف حسابك <span className="font-mono text-[#b91c1c] dark:text-red-400 font-bold" dir="ltr">@{playerUsername || playerName}</span> نهائياً بعد 3 أيام. يمكنك التراجع عن القرار واستعادة حسابك إذا قمت بتسجيل الدخول خلال هذه المدة، أما بعد مرور 3 أيام دون تسجيل الدخول فيُحذف الحساب نهائياً ولا يمكن استرداده إطلاقاً.
+                      تحذير: سيتم جدولة حذف حسابك <span className="font-mono text-[#b91c1c] dark:text-red-400 font-bold" dir="ltr">@{playerUsername || playerName}</span> نهائياً بعد 3 أيام. يمكنك التراجع عن القرار واستعادة حسابك إذا قمت بتسجيل الدخول خلال هذه المدة، أما بعد مرور 3 أيام دون تسجيل الدخول فيُحذف الحساب نهائياً ولا يمكن استرداده إطلاقاً. {DELETION_DELAY_NOTE}
                     </p>
                   </div>
 

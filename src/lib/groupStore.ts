@@ -24,7 +24,8 @@ import {
 } from './chatStore';
 import { IMAGE_TEXT, jpegUrl, type ImageSize, type ReadyImage } from './chatImage';
 import { IMAGE_TIMEOUT_MS, createImageShelf, type ImageAnswer } from './chatImageShelf';
-import { CHAT_FORWARD_MAX, IMAGE_LABEL, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef, type PollText } from '../../api/_lib/chatContent';
+import { VOICE_TEXT, VOICE_TIMEOUT_MS, createVoiceShelf, toBase64, type ReadyVoice, type VoiceAnswer, type VoiceShape } from './chatVoice';
+import { CHAT_FORWARD_MAX, IMAGE_LABEL, VOICE_LABEL, ayahLabel, pageLabel, readAyahRef, readPageRef, type AyahRef, type PollText } from '../../api/_lib/chatContent';
 import { SLOW_TEXT, readSlow, slowAgain, slowLeftMs, type SlowMode } from './slowMode';
 import { setAddress } from './backLayers';
 import { backToRead, firstNew } from './chatUnread';
@@ -50,6 +51,8 @@ export interface GroupMessage {
   image?: ImageSize & { src?: string };
   /** There was an image, and the administration deleted it. `body` says so. */
   imageRemoved?: true;
+  /** A voice message: its length and its bars. voiceRemoved: the administration deleted it. */
+  voice?: VoiceShape; voiceRemoved?: true;
   /** The words of a poll. How it stands is in GroupThreadState.polls. */
   poll?: PollText;
   /** For the leader and the admins: one of a player they blocked, without its text. */
@@ -70,9 +73,12 @@ export interface GroupSummary extends GroupShape {
 }
 /** mutedUntil: for the leader and the admins only. */
 export interface GroupMember { player: ChatPlayer; role: GroupRole; joinedAt: string; mutedUntil?: string }
+export type WhoSends = 'none' | 'admins' | 'all';
 export interface GroupSettings { write: 'all' | 'admins'; add: 'admins' | 'all'; slow: 0 | 10 | 30 | 60; join: 'direct' | 'approve'; edit: 'admins' | 'leader'; link: 'admins' | 'leader';
   /** Who sends images. Not there while the images are hidden. */
-  images?: 'none' | 'admins' | 'all' }
+  images?: WhoSends;
+  /** The same for voice messages. */
+  voice?: WhoSends }
 export interface GroupInfo extends GroupShape {
   groupId: number; description: string; createdAt: string; role: GroupRole; canWrite: boolean; canAdd: boolean; suspended?: boolean;
   writeMutedUntil?: string; maxMembers: number; members: GroupMember[];
@@ -83,6 +89,8 @@ export interface GroupInfo extends GroupShape {
   canPoll?: boolean;
   /** This player may send images here now. */
   canImage?: boolean;
+  /** Who sends voice messages here, told to every member. Not there while they are hidden. canVoice: this player may, now. */
+  voice?: WhoSends; canVoice?: boolean;
   /** For the leader and the admins. */
   settings?: GroupSettings;
 }
@@ -95,7 +103,7 @@ export interface GroupInvite { inviteId: number; createdAt: string; inviter: Cha
 export type ReportAbout = { kind: 'message'; seq: number } | { kind: 'member'; playerId: number } | { kind: 'group' };
 /** A group the player left, was removed from, or that was deleted, less than 72 hours ago: it can be reported until then. */
 export interface PastGroup extends GroupShape { groupId: number; how: 'left' | 'removed' | 'deleted'; until: string }
-export interface PastGroupPage extends PastGroup { messages: { seq: number; senderId: number; createdAt: string; body: string; deleted?: boolean; image?: boolean }[]; players: Record<number, ChatPlayer> }
+export interface PastGroupPage extends PastGroup { messages: { seq: number; senderId: number; createdAt: string; body: string; deleted?: boolean; image?: boolean; voice?: boolean }[]; players: Record<number, ChatPlayer> }
 /**
  * How a poll stands: numbers only, and my own choices (from 1). quiz: a question with a right answer. While it is open its
  * counts and its answer come only to who has answered it, and to who wrote it.
@@ -213,11 +221,14 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   const revealed = new Map<number, Map<number, GroupMessage>>();
   /** clientId -> the image waiting to be sent. */
   const pictures = new Map<string, ReadyImage>();
+  /** The same for the recordings. */
+  const recordings = new Map<string, Blob>();
+  const voices = createVoiceShelf({ fetch: (url, init) => deps.fetch(url, init), errorText: chatErrorText, heard: (code) => heardOfFiles(code) });
   /** The images that were shown or sent, by "group:message". */
-  const shelf = createImageShelf({ fetch: (url, init) => deps.fetch(url, init), errorText: chatErrorText, heard: (code) => heardOfImages(code) });
+  const shelf = createImageShelf({ fetch: (url, init) => deps.fetch(url, init), errorText: chatErrorText, heard: (code) => heardOfFiles(code) });
   /** Turned off since: the list of the chats says so to both. */
-  const heardOfImages = (code: unknown) => {
-    if (code === 'CHAT_IMAGES_HIDDEN') void chat.poll();
+  const heardOfFiles = (code: unknown) => {
+    if (code === 'CHAT_IMAGES_HIDDEN' || code === 'CHAT_VOICE_HIDDEN') void chat.poll();
     // The age is asked for the chat and the groups together
     if (code === 'AGE_REQUIRED' || code === 'AGE_DENIED' || code === 'AGE_WITHDRAWN') chat.heardCode(code);
   };
@@ -255,12 +266,12 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     const outbox = { ...state.outbox, [id]: items };
     if (items.length === 0) delete outbox[id];
     set({ outbox });
-    if (pictures.size) {
+    if (pictures.size || recordings.size) {
       const waiting = new Set(Object.values(outbox).flat().map((m) => m.clientId));
-      for (const key of [...pictures.keys()]) if (!waiting.has(key)) pictures.delete(key);
+      for (const files of [pictures, recordings]) for (const key of [...files.keys()]) if (!waiting.has(key)) files.delete(key);
     }
-    // An image is not kept when the app closes: it is chosen again
-    const texts = Object.entries(outbox).map(([key, list]) => [key, list.filter((m) => !m.image)] as const).filter(([, list]) => list.length);
+    // An image and a recording are not kept when the app closes
+    const texts = Object.entries(outbox).map(([key, list]) => [key, list.filter((m) => !m.image && !m.voice)] as const).filter(([, list]) => list.length);
     keep(outboxKey(), texts.length ? JSON.stringify(Object.fromEntries(texts)) : '');
   };
   const patchOutgoing = (id: number, clientId: string, patch: Partial<OutgoingMessage>) =>
@@ -363,7 +374,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
         : await deps.fetch('/api/friends', { method, keepalive, signal: stop.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...input }) });
       const body = await res.json().catch(() => null);
       if (body?.code === 'GROUPS_HIDDEN' && asker === playerId) turnOff();
-      if (asker === playerId) heardOfImages(body?.code);
+      if (asker === playerId) heardOfFiles(body?.code);
       if (body?.code === 'GROUP_LINKS_OFF' && asker === playerId && state.links) set({ links: false });
       const ok = res.ok && body !== null;
       return { ok, status: res.status, code: body?.code, error: ok ? '' : chatErrorText(res.status, body), body };
@@ -574,11 +585,12 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
         const next = state.outbox[id]?.find((m) => m.state === 'sending');
         if (!next) return;
         const picture = next.image ? pictures.get(next.clientId) : undefined;
-        const answer = next.image ? await sendPicture(id, next, picture) : await ask('group-send', { groupId: id, clientId: next.clientId, ...(next.ayah ? { ayah: next.ayah } : next.page ? { page: next.page } : { body: next.body }), ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
+        const recording = next.voice ? recordings.get(next.clientId) : undefined;
+        const answer = next.voice ? await sendRecording(id, next, recording) : next.image ? await sendPicture(id, next, picture) : await ask('group-send', { groupId: id, clientId: next.clientId, ...(next.ayah ? { ayah: next.ayah } : next.page ? { page: next.page } : { body: next.body }), ...(next.replyTo ? { replyTo: next.replyTo.seq } : {}) });
         if (asker !== playerId || !state.on) return;
         if (!answer.ok) {
-          // An image that was refused is not the group that is gone
-          if (answer.status === 404 && answer.code !== 'IMAGE_NOT_FOUND') { lose(id); return; }
+          // A file that was refused is not the group that is gone
+          if (answer.status === 404 && answer.code !== 'IMAGE_NOT_FOUND' && answer.code !== 'VOICE_NOT_FOUND') { lose(id); return; }
           const waits = answer.status === 0 && !deps.isOnline();
           const slow = answer.code === 'GROUP_SLOW_MODE';
           // The countdown over the field says why
@@ -591,6 +603,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
         epoch += 1;
         const { message } = answer.body;
         if (picture) shelf.putSent(`${id}:${message?.seq}`, picture);
+        if (recording) voices.put(`${id}:${message?.seq}`, recording);
         // It does not leave the screen for a moment while the message takes its number
         // From now, until the next page says it exactly
         setThread(id, { slow: slowAgain(state.threads[id]?.slow) });
@@ -610,6 +623,9 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   const sendPicture = (id: number, { clientId, replyTo }: OutgoingMessage, picture?: ReadyImage): Promise<Answer> => (picture
     ? ask('chat-image-send', { groupId: id, clientId, image: picture.image, thumb: picture.thumb, ...(replyTo ? { replyTo: replyTo.seq } : {}) }, 'POST', false, IMAGE_TIMEOUT_MS)
     : Promise.resolve({ ok: false, status: 400, error: IMAGE_TEXT.chooseAgain, body: null }));
+  const sendRecording = async (id: number, { clientId, replyTo, voice }: OutgoingMessage, recording?: Blob): Promise<Answer> => (recording
+    ? ask('chat-voice-send', { groupId: id, clientId, voice: await toBase64(recording), bars: voice!.bars, ...(replyTo ? { replyTo: replyTo.seq } : {}) }, 'POST', false, VOICE_TIMEOUT_MS)
+    : { ok: false, status: 400, error: VOICE_TEXT.again, body: null });
   function send(id: number, text: string, replyTo?: ChatQuote): Promise<void> {
     const body = text.trim();
     if (!body || [...body].length > CHAT_BODY_MAX) return Promise.resolve();
@@ -632,12 +648,25 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     pictures.set(clientId, picture);
     return enqueue(id, { body: IMAGE_LABEL, image: { width: picture.width, height: picture.height, src: jpegUrl(picture.thumb) } }, replyTo, clientId);
   }
+  function sendVoice(id: number, { blob, kind, ms, bars }: ReadyVoice, replyTo?: ChatQuote): Promise<void> {
+    if (!chat.getState().voice) return Promise.resolve();
+    const clientId = newClientId();
+    recordings.set(clientId, blob);
+    return enqueue(id, { body: VOICE_LABEL, voice: { kind, ms, bars } }, replyTo, clientId);
+  }
+  /** The bytes of a voice message, when it is played, with the rule of openImage. message: its number, or that of one on its way out. */
+  function openVoice(id: number, message: string): Promise<VoiceAnswer> {
+    const here = recordings.get(message);
+    if (here) return Promise.resolve({ blob: here });
+    if (!state.on || !chat.getState().voice || !/^\d+$/.test(message)) return Promise.resolve({ error: VOICE_TEXT.notPlayed });
+    return voices.open(`${id}:${message}`, { groupId: String(id), seq: message, ...(revealed.get(id)?.has(Number(message)) ? { reveal: '1' } : {}) });
+  }
   /** The bytes of an image, by its message. One of a player I blocked: only after I asked to see the message. */
   function openImage(id: number, seq: number, part: 'thumb' | 'full'): Promise<ImageAnswer> {
     if (!state.on || !chat.getState().images) return Promise.resolve({ error: IMAGE_TEXT.notShown });
     return shelf.open(`${id}:${seq}`, { groupId: String(id), seq: String(seq), ...(revealed.get(id)?.has(seq) ? { reveal: '1' } : {}) }, part);
   }
-  function enqueue(id: number, content: Pick<OutgoingMessage, 'body' | 'ayah' | 'page' | 'image'>, replyTo?: ChatQuote, clientId = newClientId()): Promise<void> {
+  function enqueue(id: number, content: Pick<OutgoingMessage, 'body' | 'ayah' | 'page' | 'image' | 'voice'>, replyTo?: ChatQuote, clientId = newClientId()): Promise<void> {
     setOutbox(id, [...(state.outbox[id] ?? []), {
       clientId, ...content, createdAt: new Date().toISOString(), state: deps.isOnline() ? 'sending' : 'waiting', ...(replyTo ? { replyTo } : {}),
     }]);
@@ -985,14 +1014,14 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     const next = id === null || id === undefined || id === '' ? null : String(id);
     if (next === playerId) return;
     playerId = next;
-    refreshing.clear(); pumping.clear(); olderWork.clear(); reading.clear(); pictures.clear(); shelf.clear();
+    refreshing.clear(); pumping.clear(); olderWork.clear(); reading.clear(); pictures.clear(); shelf.clear(); recordings.clear(); voices.clear();
     turnOff();
   }
 
   return {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    start, poll, changed, setLive, setOnline, refreshList, refreshInfo, open, close, send, sendAyah, sendPage, sendImage, openImage, retry, discard, loadOlder, loadUntil, markRead, reveal,
+    start, poll, changed, setLive, setOnline, refreshList, refreshInfo, open, close, send, sendAyah, sendPage, sendImage, openImage, sendVoice, openVoice, retry, discard, loadOlder, loadUntil, markRead, reveal,
     vote, closePoll, createPoll, react, pin, deleteForMe, deleteForAll, forward,
     create, setPrefs, leave, transfer, invite, loadInvites, answerInvite, setWhoCanAdd, setNotify, closeWarning, getDraft, setDraft,
     update, saveSettings, setRole, muteMember, remove, unban, destroy, loadLink, newLink, stopLink, loadRequests, answerRequest, loadBanned,

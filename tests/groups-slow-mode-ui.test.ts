@@ -111,6 +111,6 @@ describe('the field', () => {
   });
   test('the group gives it to the field; the private chat has none', () => {
     assert.ok(read('src/components/chat/GroupThread.tsx').includes("slow={thread.slow} pending={outgoing.some((m) => m.state !== 'failed')}")); assert.doesNotMatch(read('src/components/chat/ChatThread.tsx'), /slow=/);
-    assert.match(read('src/components/chat/Composer.tsx'), /if \(length === 0 \|\| tooLong \|\| locked\) return;/);
+    assert.match(read('src/components/chat/Composer.tsx'), /if \(length === 0 \|\| tooLong \|\| speaking \|\| locked\) return;/);
   });
 });

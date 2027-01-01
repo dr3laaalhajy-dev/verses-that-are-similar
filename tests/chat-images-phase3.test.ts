@@ -158,7 +158,7 @@ describe('the daily deletion of the images', () => {
     assert.deepEqual(await purgeChatImages(db), { deleted: 0, left: 0, copied: 0, failed: [] });
     assert.deepEqual(lines, []);
     broken.db = () => '57014';
-    assert.deepEqual((await purgeChatImages(db)).failed, ['report copies', 'files', 'daily counts']);
+    assert.deepEqual((await purgeChatImages(db)).failed, ['report copies', 'files', 'evidence of a year', 'daily counts']);
   });
 
   test('the daily counts are kept 60 days', async () => {

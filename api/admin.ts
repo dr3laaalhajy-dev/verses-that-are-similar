@@ -1,7 +1,11 @@
 import { readWordWarnings, reportedMessage } from './_lib/chatSafety.js';
-import { handleImageDelete, handleImagesStop, handleReportImage, reportsWithoutImage, stoppedPlayers } from './_lib/chatImageAdmin.js';
+import { handleAutoStopLift, keptStops, noteBeforeConfirming } from './_lib/chatAutoStop.js';
+import { deleteIfReleased, getPendingDeletionPlayerIds, heldByOpenReport, reportDeadlines } from './_lib/scheduledDeletion.js';
+import { evidenceUntil, handleKeptDecide, handleKeptFile, keepsChildEvidence, keptEvidence } from './_lib/childEvidence.js';
+import { handleImageDelete, handleImagesStop, handleReportImage, reportsWithoutFile, stoppedPlayers } from './_lib/chatImageAdmin.js';
 import { ageStates } from './_lib/chatAge.js';
 import { ageLock, handleAgeWithdraw, withdrawnPlayers } from './_lib/chatAgeAdmin.js';
+import { handlePlayerStops } from './_lib/chatPlayerStops.js';
 import { imageStops } from './_lib/chatImageEvidence.js';
 import { compareAdminUsersList } from './_lib/ranking.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -1247,6 +1251,11 @@ async function handleUsers(req: VercelRequest, res: VercelResponse, currentAdmin
     if (foundersErr) return res.status(500).json({ message: 'فشل حذف حساب المستخدم' });
     if (founders?.length) return res.status(403).json({ message: 'لا يمكن حذف حساب المؤسس' });
 
+    // The copy in a report would go with the account. When this cannot be read, nothing is deleted.
+    let held: boolean;
+    try { held = await heldByOpenReport(supabaseAdmin, id); } catch { return res.status(500).json({ message: 'فشل حذف حساب المستخدم' }); }
+    if (held) return res.status(409).json({ message: 'على هذا الحساب بلاغ مفتوح عن صورة أو رسالة صوتية، وحذفه يمحو الدليل. أغلق البلاغ أولاً، وإن لم تجده فراجع المؤسس.' });
+
     const { data: targetBeforeDelete } = await supabaseAdmin
       .from('players')
       .select('id, name, username, points, cups')
@@ -1576,8 +1585,9 @@ async function handleTesters(req: VercelRequest, res: VercelResponse, currentAdm
 // Player reports (SQL 13). Any admin adminAuth accepts (FOUNDER, CO_FOUNDER, ADMIN).
 //   GET              newest first (200 at most) and the number of 'new' reports
 //   GET &view=chat-warnings[&playerId]  the warnings of the chat's word filter: counts, or one player's
-//   GET &view=image&reportId, POST {op: 'images-stop'}  the image of a report, and stopping a player's images (chatImageAdmin.ts)
-//   POST {op: 'image-delete', reportId}  the original of a reported image, for both sides
+//   GET &view=image|voice&reportId, POST {op: 'images-stop'}  the file of a report, and stopping a player's images and voice (chatImageAdmin.ts)
+//   POST {op: 'image-delete' | 'voice-delete', reportId}  the original of a reported file, for both sides
+//   POST {op: 'auto-stop-lift', playerId}  the automatic stop, without closing its reports (chatAutoStop.ts)
 //   POST {op: 'report-hide', reportId, hidden}  the founder alone: nobody else sees the report (hiddenReports.ts)
 //   POST {op: 'age-withdraw', playerId | username, withdrawn}  a player who turns out to be younger than 13 (chatAgeAdmin.ts)
 //   POST {reportId, status: 'reviewed' | 'dismissed', replyTemplate?, replyText?}
@@ -1603,11 +1613,20 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       return res.status(500).json({ message: 'تعذر تحميل تنبيهات المحادثات' });
     }
   }
+  if (req.method === 'GET' && req.query.view === 'player-stops') {
+    if (!seesMessages || !can(currentAdmin, 'reports', 'handle')) return res.status(403).json({ message: NOT_ALLOWED });
+    return handlePlayerStops(req, res);
+  }
+  // What a deleted account left: the founder alone
+  if (req.method === 'GET' && req.query.view === 'kept-file') return handleKeptFile(req, res, currentAdmin);
+  if (req.method === 'POST' && req.body?.op === 'kept-decide') return handleKeptDecide(req, res, currentAdmin);
   const what = req.method === 'POST' ? req.body?.op : undefined;
-  const op = what === 'images-stop' ? handleImagesStop : what === 'image-delete' ? handleImageDelete : what === 'age-withdraw' ? handleAgeWithdraw : undefined;
-  if (op || (req.method === 'GET' && req.query.view === 'image')) {
+  const deleteVoice: typeof handleImagesStop = (q, s, a) => handleImageDelete(q, s, a, 'chat', 'voice');
+  const op = what === 'images-stop' ? handleImagesStop : what === 'image-delete' ? handleImageDelete : what === 'voice-delete' ? deleteVoice : what === 'auto-stop-lift' ? handleAutoStopLift : what === 'age-withdraw' ? handleAgeWithdraw : undefined;
+  const view = req.query.view;
+  if (op || (req.method === 'GET' && (view === 'image' || view === 'voice'))) {
     if (!seesMessages) return res.status(403).json({ message: NOT_ALLOWED });
-    return op ? op(req, res, currentAdmin) : handleReportImage(req, res, currentAdmin);
+    return op ? op(req, res, currentAdmin) : handleReportImage(req, res, currentAdmin, 'chat', view as 'image' | 'voice');
   }
   if (req.method === 'GET') {
     // '*': the reply columns depend on which SQL files ran (19, 23). Only the fields below go out.
@@ -1636,9 +1655,12 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     const places = new Map(all.map((r, i) => [r.id, i]));
     const list = all.filter((r) => !isHidden(without, r.id)).slice(0, REPORTS_LIMIT);
     if (list.length >= REPORTS_LIMIT) {
-      // "A child in danger" is never too old for the list while it is open
-      const { data: urgent } = await supabaseAdmin.from('player_reports').select('*').eq('reason', 'child_danger').eq('status', 'new').limit(REPORTS_LIMIT);
-      list.push(...(urgent || []).filter((r: any) => !isHidden(without, r.id) && !list.some((x: any) => x.id === r.id)));
+      // "A child in danger", or the report of an account that is leaving, is never too old for the list while it is open
+      const open = () => supabaseAdmin.from('player_reports').select('*').eq('status', 'new').limit(REPORTS_LIMIT);
+      const leaving = [...await getPendingDeletionPlayerIds(supabaseAdmin)];
+      const more = await Promise.all([open().eq('reason', 'child_danger'), ...(leaving.length ? [open().in('reported_id', leaving)] : [])]);
+      const urgent = [...new Map(more.flatMap((m) => m.data || []).map((r: any) => [r.id, r])).values()];
+      list.push(...urgent.filter((r: any) => !isHidden(without, r.id) && !list.some((x: any) => x.id === r.id)));
     }
     const baseTotal = Math.max(Number(totalCount ?? all.length), all.length);
     const ids = [...new Set(list.flatMap((r: any) => [r.reporter_id, r.reported_id]).filter((n: any) => Number.isSafeInteger(Number(n)) && Number(n) > 0).map(Number))];
@@ -1655,14 +1677,23 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     let stoppedImages: Awaited<ReturnType<typeof stoppedPlayers>> = [];
     let withdrawnAges: Awaited<ReturnType<typeof withdrawnPlayers>> = [];
     let ages: Awaited<ReturnType<typeof ageStates>> = new Map();
-    let imageGone = new Set<string>();
+    let fileGone = new Set<string>();
+    let waitingStops: Awaited<ReturnType<typeof keptStops>> = [];
+    let deadlines: Awaited<ReturnType<typeof reportDeadlines>> = new Map();
+    // null: not read
+    let kept: Awaited<ReturnType<typeof keptEvidence>> | null = null;
+    let keepsChild = false;
+    // The reports are read without any of these too
+    const quietly = (what: string, work: Promise<void>) => work.catch(() => console.error(`[admin/reports] ${what} not read`));
+    await quietly('the accounts that are leaving were', reportDeadlines(supabaseAdmin, list.filter((r) => r.status === 'new').map((r) => r.reported_id)).then((d) => { deadlines = d; }));
     if (seesMessages) {
-      // The reports are read without any of these too
-      const quietly = (what: string, work: Promise<void>) => work.catch(() => console.error(`[admin/reports] ${what} not read`));
       await Promise.all([
         quietly('the stopped images were', Promise.all([imageStops([...players.keys()]), stoppedPlayers()]).then(([s, p]) => { stops = s; stoppedImages = p; })),
+        quietly('the stops that wait for a decision were', keptStops().then((p) => { waitingStops = p; })),
+        quietly('the evidence of deleted accounts was', (async () => { if (currentAdmin.role === 'FOUNDER') kept = await keptEvidence(); })()),
+        quietly('how the evidence is kept was', keepsChildEvidence().then((k) => { keepsChild = k; })),
         quietly('the withdrawn ages were', Promise.all([withdrawnPlayers(), ageStates([...players.keys()])]).then(([p, a]) => { withdrawnAges = p; ages = a; })),
-        quietly('the reported images were', reportsWithoutImage(list).then((g) => { imageGone = g; })),
+        quietly('the reported images were', reportsWithoutFile(list).then((g) => { fileGone = g; })),
       ]);
     }
     const who = (id: any, withBlocked: boolean) => {
@@ -1677,8 +1708,10 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
     };
     const handlers = await reportHandlers(currentAdmin, list);
     return res.status(200).json({
-      newCount: Math.max(0, (count ?? 0) - hiddenOpen),
+      newCount: Math.max(0, (count ?? 0) - hiddenOpen) + (kept ?? []).filter((k) => k.decision === 'new' && k.kind === 'chat').length,
+      ...(currentAdmin.role === 'FOUNDER' && seesMessages && keepsChild ? { keptEvidence: kept } : {}),
       ...(stoppedImages.length ? { stoppedImages } : {}),
+      ...(waitingStops.length ? { waitingStops } : {}),
       ...(withdrawnAges.length ? { withdrawnAges } : {}),
       reports: list.map((r: any, idx: number) => {
         const fb = fallbackReplies[String(r.id)];
@@ -1696,8 +1729,10 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
           ...handlers(r),
           reporter: who(r.reporter_id, false),
           reported: who(r.reported_id, true),
+          ...(deadlines.has(String(r.id)) ? { deletion: deadlines.get(String(r.id)) } : {}),
+          ...(keepsChild && r.reason === 'child_danger' && r.status === 'new' ? { evidenceUntil: evidenceUntil(r.created_at) } : {}),
           ...(isHidden(hidden, r.id) ? { hidden: true } : {}),
-          ...(seesMessages ? reportedMessage(r, imageGone.has(String(r.id))) : {}),
+          ...(seesMessages ? reportedMessage(r, fileGone.has(String(r.id))) : {}),
         };
       }),
     });
@@ -1714,13 +1749,14 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
 
     const { data: existing, error: findErr } = await supabaseAdmin
       .from('player_reports')
-      .select('id, reporter_id, status, reviewed_at')
+      .select('id, reporter_id, reported_id, reason, status, reviewed_at')
       .eq('id', reportId)
       .maybeSingle();
     if (findErr) return res.status(500).json({ message: 'تعذر تحديث البلاغ' });
     if (!existing) return res.status(404).json({ message: 'البلاغ غير موجود' });
 
     const nextStatus = req.body.status as 'reviewed' | 'dismissed';
+    try { await noteBeforeConfirming(existing, nextStatus); } catch { return res.status(500).json({ message: 'تعذر تحديث البلاغ' }); }
     const nowIso = new Date().toISOString();
     const corePatch = { status: nextStatus, reviewed_at: nowIso, reviewed_by: Number(currentAdmin.id) };
     const replyText = reply?.ok ? reply.text : null;
@@ -1768,6 +1804,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       if (existing.reporter_id) {
         await notifyReporterOfReply({ reporterId: existing.reporter_id, reportId: data.id, replyText, db: supabaseAdmin });
       }
+      await deleteIfReleased(supabaseAdmin, Number(existing.reported_id));
       return res.status(200).json({
         id: data.id,
         status: data.status,
@@ -1777,6 +1814,7 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
         ...handledNow(currentAdmin, used === 0),
       });
     }
+    await deleteIfReleased(supabaseAdmin, Number(existing.reported_id));
     return res.status(200).json({ id: data.id, status: data.status, reviewedAt: data.reviewed_at, ...handledNow(currentAdmin, false) });
   }
 

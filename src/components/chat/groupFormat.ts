@@ -1,8 +1,13 @@
 /** Words and shapes of the groups: no state, no requests. */
 import type { ChatPlayer } from '../../lib/chatStore';
-import type { GroupMessage, GroupRole } from '../../lib/groupStore';
+import type { GroupMessage, GroupRole, WhoSends } from '../../lib/groupStore';
 import { dayKey } from './chatFormat';
 
+/** Who sends voice messages in a group, in its information. */
+export const VOICE_FOR: Record<WhoSends, string> = { none: 'مغلقة، يفتحها القائد', admins: 'للمشرفين فقط', all: 'متاحة للجميع' };
+/** Over the field of who may not. */
+export const voiceClosedText = (voice: Exclude<WhoSends, 'all'>, role: GroupRole): string => (voice === 'admins' ? 'الرسائل الصوتية هنا للمشرفين فقط'
+  : role === 'leader' ? 'الرسائل الصوتية مغلقة. تفتحها من إعدادات المجموعة' : 'الرسائل الصوتية مغلقة في هذه المجموعة. يفتحها القائد');
 export const ROLE_LABEL: Record<GroupRole, string> = { leader: 'قائد', admin: 'مشرف', member: 'عضو' };
 
 export function requestsLabel(n: number): string {

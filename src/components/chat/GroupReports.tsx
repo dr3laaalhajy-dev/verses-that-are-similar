@@ -6,7 +6,7 @@ import { appConfirm } from '../../lib/appDialog';
 import { chatStore, useChat, type ChatPlayer } from '../../lib/chatStore';
 import { groupStore, type PastGroup, type PastGroupPage, type ReportAbout } from '../../lib/groupStore';
 import { REPORT_REASON_OPTIONS, unblockPlayer, type BlockedPlayer, type ReportReason } from '../../lib/playerBlocks';
-import { MESSAGE_REASONS, MESSAGE_REPORT_REASONS, ReportPlayerForm, Sheet } from '../profile/PlayerSafetySheets';
+import { MESSAGE_REASONS, MESSAGE_REPORT_REASONS, ReportPlayerForm, Sheet, aboutOf, type MessageAbout } from '../profile/PlayerSafetySheets';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { EmptyChat, RetryButton } from './ChatList';
 import { timeLabel, untilLabel } from './chatFormat';
@@ -15,7 +15,7 @@ import { NOTE, PanelWait, useLoaded } from './GroupManage';
 import { GroupTitle, ROWS, ScreenHeader } from './NewChat';
 import { nameOf } from './groupFormat';
 
-export type ReportTarget = { about: ReportAbout; name: string; text?: string; /** A message that is an image, or deleted and may have been one. */ of?: 'image' | 'either' };
+export type ReportTarget = { about: ReportAbout; name: string; text?: string; /** A message that is an image or a voice message, or deleted and may have been one. */ of?: MessageAbout };
 const GROUP_REASONS: ReadonlyArray<{ value: ReportReason; label: string }> = [
   { value: 'offensive_name', label: 'اسم أو وصف مسيء' }, { value: 'offensive_behavior', label: 'محتوى مسيء' }, { value: 'other', label: 'أخرى' },
 ];
@@ -27,8 +27,10 @@ export const REPORT_WORDS: Record<ReportAbout['kind'], { title: string; note: st
 };
 const IMAGE_WORDS = { title: 'إبلاغ عن صورة', note: 'تصل إلى الإدارة نسخة من هذه الصورة وحتى ثلاث رسائل قبلها وثلاث بعدها، ولا ترى بقية المحادثة ولا الصور الأخرى. لا يعرف أحد في المجموعة أنك أبلغت.' };
 
+const VOICE_WORDS = { title: 'إبلاغ عن رسالة صوتية', note: 'تصل إلى الإدارة نسخة من هذه الرسالة الصوتية وحتى ثلاث رسائل قبلها وثلاث بعدها، ولا تسمع الإدارة الرسائل الصوتية الأخرى ولا ترى بقية المحادثة. لا يعرف أحد في المجموعة أنك أبلغت.' };
+
 export const GroupReportSheet: React.FC<{ groupId: number; target: ReportTarget; onClose: () => void }> = ({ groupId, target: { about, name, text, of }, onClose }) => {
-  const { title, note, reasons } = { ...REPORT_WORDS[about.kind], ...(of ? { reasons: MESSAGE_REPORT_REASONS[of] } : {}), ...(of === 'image' ? IMAGE_WORDS : {}) };
+  const { title, note, reasons } = { ...REPORT_WORDS[about.kind], ...(of ? { reasons: MESSAGE_REPORT_REASONS[of] } : {}), ...(of === 'image' ? IMAGE_WORDS : of === 'voice' ? VOICE_WORDS : {}) };
   return (
     <Sheet title={title} icon={<Flag className="w-4 h-4 text-[#b91c1c] dark:text-rose-300" aria-hidden="true" />} onClose={onClose}>
       <p className="mb-2 text-sm font-bold [overflow-wrap:anywhere] text-[#1c1917] dark:text-regalGold-100">{name}</p>
@@ -47,7 +49,7 @@ const LINE = 'w-full min-h-14 px-3.5 py-2.5 flex items-center gap-3 text-right c
 const Past: React.FC<{ group: PastGroup; onBack: () => void }> = ({ group, onBack }) => {
   const { found, error, reload } = useLoaded<PastGroupPage>(() => groupStore.loadPastGroup(group.groupId), group.groupId);
   const [target, setTarget] = useState<ReportTarget | null>(null);
-  const { images } = useChat();
+  const { images, voice } = useChat();
   const members = found ? Object.values(found.players) : [];
   return (
     <>
@@ -61,7 +63,7 @@ const Past: React.FC<{ group: PastGroup; onBack: () => void }> = ({ group, onBac
             <ul className={ROWS}>
               {found.messages.map((m) => (
                 <li key={m.seq}>
-                  <button type="button" data-past-message={m.seq} onClick={() => setTarget({ about: { kind: 'message', seq: m.seq }, name: nameOf(found.players, m.senderId), text: m.deleted ? DELETED_TEXT : m.body, of: !images ? undefined : m.deleted ? 'either' : m.image ? 'image' : undefined })} className={LINE}>
+                  <button type="button" data-past-message={m.seq} onClick={() => setTarget({ about: { kind: 'message', seq: m.seq }, name: nameOf(found.players, m.senderId), text: m.deleted ? DELETED_TEXT : m.body, of: aboutOf(m, Boolean(images), Boolean(voice)) })} className={LINE}>
                     <MessageCircle className="w-4 h-4 shrink-0 text-[#78716c] dark:text-regalGold-300/75" aria-hidden="true" />
                     <span className="flex-1 min-w-0">
                       <span className="flex items-baseline justify-between gap-2 text-[11px] text-[#78716c] dark:text-regalGold-300/75"><span className="truncate font-bold">{nameOf(found.players, m.senderId)}</span><span className="shrink-0 tabular-nums">{timeLabel(m.createdAt)}</span></span>

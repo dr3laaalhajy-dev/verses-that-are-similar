@@ -15,7 +15,7 @@ export interface ActivitySection {
 export const ACTIVITY_SECTIONS: readonly ActivitySection[] = [
   { id: 'users', label: 'إدارة المستخدمين', targets: ['player'] },
   { id: 'admins', label: 'المشرفون والصلاحيات', targets: ['admin'] },
-  { id: 'reports', label: 'بلاغات اللاعبين والرسائل', targets: ['report'] },
+  { id: 'reports', label: 'بلاغات اللاعبين والرسائل', targets: ['report', 'kept_evidence'] },
   { id: 'question_reports', label: 'بلاغات الأسئلة', targets: ['question_report'] },
   { id: 'groups', label: 'المجموعات وبلاغاتها', targets: ['group_report', 'group'] },
   { id: 'support', label: 'محادثات الدعم', targets: ['support'], actions: ['block_support', 'unblock_support'] },

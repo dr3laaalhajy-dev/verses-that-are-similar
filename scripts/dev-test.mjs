@@ -12,6 +12,8 @@
  *
  *   node scripts/dev-test.mjs               check, then run
  *   node scripts/dev-test.mjs --check-only  check only
+ *   node scripts/dev-test.mjs --https       check, then run with https on the local network, for the phones
+ *                                           (npm run dev:test:https, scripts/dev-test/https.mjs)
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -19,11 +21,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { checkTestEnv } from './dev-test/check-env.mjs';
+import { isPortBusy, lanAddress, makeCertificate } from './dev-test/https.mjs';
 import { IMAGES_ENV_FILE, checkImagesEnv } from './dev-test/check-images-env.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ENV_FILE = join(ROOT, '.env.test.local');
 const PORT = 3002;
+const https = process.argv.includes('--https');
 const checkOnly = process.argv.includes('--check-only');
 
 const fail = (lines) => {
@@ -87,12 +91,25 @@ for (const [k, val] of Object.entries({ ...vars, ...imagesVars })) {
 }
 env.MATIN_DEV_TEST = '1';
 
-console.log(`\n▶️  التطبيق والخادم على matin-test:  http://localhost:${PORT}\n   (للإيقاف: Ctrl + C)\n`);
+let certificate = null;
+if (https) {
+  if (await isPortBusy(PORT)) fail([`المنفذ ${PORT} مشغول. أوقف خادم متين الذي يعمل الآن بـ Ctrl + C في نافذته، ثم أعد الأمر.`]);
+  const address = lanAddress();
+  try { certificate = makeCertificate(address); } catch { fail(['تعذر صنع الشهادة المؤقتة بالأمر openssl.']); }
+  env.MATIN_DEV_HTTPS_DIR = certificate.dir;
+  env.MATIN_DEV_HTTPS_KEY = certificate.key;
+  console.log('\nالتطبيق والخادم على matin-test، عبر https وبشهادة مؤقتة:\n');
+  console.log(`  على هذا الماك:              https://localhost:${PORT}`);
+  console.log(address ? `  على الآيفون والتابلت:       https://${address}:${PORT}/${certificate.key}` : '  لا توجد شبكة: صل الماك بالواي فاي نفسه وأعد الأمر.');
+  console.log('\nالمتصفح سيحذّر من الشهادة، وهذا متوقع هنا فقط. الرمز في آخر العنوان يتغير في كل تشغيل.\nللإيقاف: Ctrl + C\n');
+} else console.log(`\n▶️  التطبيق والخادم على matin-test:  http://localhost:${PORT}\n   (للإيقاف: Ctrl + C)\n`);
 
-const child = spawn(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(PORT), '--strictPort', '--host', 'localhost'], {
+const child = spawn(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(PORT), '--strictPort', '--host', https ? '0.0.0.0' : 'localhost',
+  // Vite would print the addresses without the key
+  ...(https ? ['--logLevel', 'warn'] : [])], {
   cwd: ROOT,
   env,
   stdio: 'inherit',
 });
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => child.kill(sig));
-child.on('exit', (code) => process.exit(code ?? 0));
+for (const sig of ['SIGINT', 'SIGTERM', ...(https ? ['SIGHUP'] : [])]) process.on(sig, () => child.kill(sig));
+child.on('exit', (code) => { certificate?.remove(); process.exit(code ?? 0); });

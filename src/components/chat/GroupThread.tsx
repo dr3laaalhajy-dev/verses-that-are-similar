@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Ban, ChevronDown, Copy, Eye, Flag, Forward, Info, Loader2, Lock, Pin, PinOff, Reply, RotateCw, Trash2, UserPlus, X } from 'lucide-react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ArrowRight, Ban, ChevronDown, Copy, Eye, Flag, Forward, Info, Loader2, Lock, MicOff, Pin, PinOff, Reply, RotateCw, Trash2, UserPlus, X } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
 import { inRoom, joinByCard, readChallenge, shortText } from '../../lib/chatChallenge';
@@ -8,10 +8,12 @@ import { copyTextToClipboard } from '../../lib/userPreferences';
 import { ayahToCopy, openAyah, openPage, readAyahRef, type AyahRef } from '../../lib/chatAyah';
 import { CHAT_DELETED_REPORT_MS, CHAT_DELETE_FOR_ALL_MS, chatStore, panelBefore, useChat, type ChatPanel, type ChatQuote, type OutgoingMessage } from '../../lib/chatStore';
 import type { ImageSize } from '../../lib/chatImage';
+import type { VoiceShape } from '../../lib/chatVoice';
+import { NEW_VOICE, voicePlayer } from '../../lib/voicePlayer';
 import { groupStore, useGroups, type GroupInfo as InfoState, type GroupThreadState } from '../../lib/groupStore';
 import type { BlockedPlayer } from '../../lib/playerBlocks';
 import { PlayerAvatar } from '../common/PlayerAvatar';
-import { BlockSheet } from '../profile/PlayerSafetySheets';
+import { BlockSheet, aboutOf } from '../profile/PlayerSafetySheets';
 import { ChatMenu, type MenuItem, type MenuPoint } from './ChatMenu';
 import { EmptyChat, RetryButton } from './ChatList';
 import type { PollText } from '../../../api/_lib/chatContent';
@@ -31,7 +33,7 @@ import { GroupPinned } from './GroupPinned';
 import { DELETED_TEXT, GroupReportSheet, type ReportTarget } from './GroupReports';
 import { GroupMute } from './GroupRow';
 import { ReactionRow } from './reactions';
-import { membersLabel, nameOf, requestsLabel, runsOf, systemText } from './groupFormat';
+import { membersLabel, voiceClosedText, nameOf, requestsLabel, runsOf, systemText } from './groupFormat';
 import { countLabel, dayLabel, timeLabel, untilLabel } from './chatFormat';
 
 /** This close to the end counts as reading it. */
@@ -41,7 +43,7 @@ const NEAR_TOP = 160;
 interface Item {
   id: string; seq: number | null; kind: string; createdAt: string; senderId?: number; mine: boolean; body: string;
   status?: BubbleStatus; error?: string; deleted?: boolean; fromBlocked?: boolean; ayah?: AyahRef; page?: number; forwarded?: boolean; card?: string; poll?: PollText;
-  image?: ImageSize & { src?: string }; imageRemoved?: true;
+  image?: ImageSize & { src?: string }; imageRemoved?: true; voice?: VoiceShape; voiceRemoved?: true;
   deletedByAdmin?: boolean; replyTo?: ChatQuote; reaction?: number; reactions?: { n: number; count: number }[];
   event?: string; actorId?: number | null; targetId?: number | null;
 }
@@ -71,10 +73,12 @@ export function mayDeleteForAll(info: InfoState | null, m: { mine: boolean; send
   return info.role === 'admin' && (info.members.find((x) => x.player.id === m.senderId)?.role ?? 'member') === 'member';
 }
 
+const playingKey = () => voicePlayer.getState().key;
+
 /** Give it key={groupId}. */
 export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: OutgoingMessage[]; onBack: () => void }> = ({ thread, outgoing, onBack }) => {
   const app = useApp();
-  const { panel, blockedIds, images } = useChat();
+  const { panel, blockedIds, images, voice } = useChat();
   const { groups, players, links } = useGroups();
   const { groupId, messages, hasMore, loadingOlder, info, extras, pinned, polls, newFrom } = thread;
   const me = Number(app.playerId);
@@ -106,7 +110,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
 
   const items = useMemo<Item[]>(() => [
     ...messages.map((m) => ({ ...m, id: String(m.seq), mine: m.mine === true, body: m.body ?? '', status: m.mine && !m.deleted ? 'sent' as const : undefined })),
-    ...outgoing.map((m) => ({ id: m.clientId, seq: null, kind: 'text', senderId: me, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error, replyTo: m.replyTo, ayah: m.ayah, page: m.page, image: m.image })),
+    ...outgoing.map((m) => ({ id: m.clientId, seq: null, kind: 'text', senderId: me, mine: true, body: m.body, createdAt: m.createdAt, status: m.state, error: m.error, replyTo: m.replyTo, ayah: m.ayah, page: m.page, image: m.image, voice: m.voice })),
   ], [messages, outgoing, me]);
   const runs = useMemo(() => runsOf(items), [items]);
   const itemsRef = useRef(items);
@@ -213,6 +217,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   }, []);
   const retry = useCallback((id: string) => void groupStore.retry(groupId, id), [groupId]);
   const loadImage = useCallback((seq: number, part: 'thumb' | 'full') => groupStore.openImage(groupId, seq, part), [groupId]);
+  const loadVoice = useCallback((id: string) => groupStore.openVoice(groupId, id), [groupId]);
   const viewImage = useCallback((id: string) => {
     const item = itemsRef.current.find((i) => i.id === id);
     if (item?.image && item.seq !== null) setViewing(item.seq);
@@ -222,6 +227,14 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
   const viewed = viewing === null ? undefined : items.find((i) => i.seq === viewing && i.image && !i.deleted && !i.fromBlocked);
   useEffect(() => { if (viewing !== null && !viewed) setViewing(null); }, [viewing, viewed]);
   const canImage = images && info?.canImage === true;
+  const canVoice = voice && info?.canVoice === true;
+  // Nothing goes on speaking after the group was left or suspended, or its message deleted, its sender blocked, or the voice hidden
+  useEffect(() => () => voicePlayer.stop(), []);
+  const playing = useSyncExternalStore(voicePlayer.subscribe, playingKey, playingKey);
+  const playingGone = playing !== null && playing !== NEW_VOICE && !(voice && !info?.suspended && items.some((i) => i.id === playing && !i.deleted && !i.fromBlocked));
+  useEffect(() => { if (playingGone) voicePlayer.stop(); }, [playingGone]);
+  /** The microphone is for one: the voice challenge stops listening. */
+  const mayRecord = () => { if (app.isListening) app.stopListening?.(); return true; };
   // The leader closed the images meanwhile
   useEffect(() => { if (!canImage) setPicked(null); }, [canImage]);
   const appRef = useRef(app);
@@ -281,23 +294,23 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
     void app.refreshBlockedPlayers();
     void chatStore.poll();
   };
-  /** A deleted message may have been an image. */
+  /** A deleted message may have been an image or a voice message. */
   const report = (item: Item) => setReporting({
     about: { kind: 'message', seq: item.seq! }, name: nameOf(players, item.senderId), text: item.deleted ? DELETED_TEXT : item.body,
-    of: !images ? undefined : item.deleted ? 'either' : item.image ? 'image' : undefined,
+    of: aboutOf(item, Boolean(images), Boolean(voice)),
   });
   const isPinned = (seq: number | null) => pinned.some((m) => m.seq === seq);
   const menuItems = (item: Item): MenuItem[] => [
     ...(canAnswer && item.seq !== null && !item.deleted ? [{ label: 'رد', icon: <Reply className="w-4 h-4" aria-hidden="true" />, onSelect: () => answer(item.id) }] : []),
-    ...(!item.deleted && !item.image && !item.imageRemoved ? [{ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(item) }] : []),
-    // Also from a group where I may not write: it goes elsewhere. An invitation to a challenge is for one player, and a card, a poll or an image for where it was sent
-    ...(!item.card && canReact && !item.poll && !item.image && !item.imageRemoved && item.seq !== null && !item.deleted && !readChallenge(item.body) ? [{ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) }] : []),
+    ...(!item.deleted && !item.image && !item.imageRemoved && !item.voice && !item.voiceRemoved ? [{ label: 'نسخ', icon: <Copy className="w-4 h-4" aria-hidden="true" />, onSelect: () => void copy(item) }] : []),
+    // Also from a group where I may not write: it goes elsewhere. An invitation to a challenge is for one player, and a card, a poll, an image or a voice message for where it was sent
+    ...(!item.card && canReact && !item.poll && !item.image && !item.imageRemoved && !item.voice && !item.voiceRemoved && item.seq !== null && !item.deleted && !readChallenge(item.body) ? [{ label: 'إعادة توجيه', icon: <Forward className="w-4 h-4 -scale-x-100" aria-hidden="true" />, onSelect: () => setForwarding({ seq: item.seq!, body: item.body }) }] : []),
     ...(canReact && info?.role !== 'member' && item.seq !== null && !item.deleted ? [isPinned(item.seq)
       ? { label: 'إلغاء التثبيت', icon: <PinOff className="w-4 h-4" aria-hidden="true" />, onSelect: () => void tell(groupStore.pin(groupId, item.seq!, false)) }
       : { label: 'تثبيت للجميع', icon: <Pin className="w-4 h-4" aria-hidden="true" />, onSelect: () => void tell(groupStore.pin(groupId, item.seq!, true)) }] : []),
     // A deleted one while its copy may still be there. An account that is gone has no messages
     ...(item.seq !== null && !item.mine && (!item.deleted || Date.now() - Date.parse(item.createdAt) < CHAT_DELETED_REPORT_MS)
-      ? [{ label: images && item.image ? 'إبلاغ عن الصورة' : 'إبلاغ عن الرسالة', icon: <Flag className="w-4 h-4" aria-hidden="true" />, onSelect: () => report(item) }] : []),
+      ? [{ label: images && item.image ? 'إبلاغ عن الصورة' : voice && item.voice ? 'إبلاغ عن الرسالة الصوتية' : 'إبلاغ عن الرسالة', icon: <Flag className="w-4 h-4" aria-hidden="true" />, onSelect: () => report(item) }] : []),
     ...(item.seq !== null && !item.mine && item.senderId && players[item.senderId]
       ? [{ label: isBlocked(item.senderId) ? 'إلغاء حظر المرسل' : 'حظر المرسل', icon: <Ban className="w-4 h-4" aria-hidden="true" />, danger: !isBlocked(item.senderId), onSelect: () => setBlocking(item.senderId!) }] : []),
     ...(item.status === 'failed' ? [{ label: 'إعادة المحاولة', icon: <RotateCw className="w-4 h-4" aria-hidden="true" />, onSelect: () => retry(item.id) }] : []),
@@ -372,6 +385,7 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
                   card: item.card, cardHost: item.mine ? 'أنت' : nameOf(players, item.senderId), sentAt: item.createdAt, onCard: pressCard, inRoom: inRoom(app),
                   poll: item.poll, pollResult: item.poll && item.seq !== null ? polls?.[item.seq] : undefined, onVote: item.poll && canVote ? vote : undefined,
                   image: images ? item.image : undefined, imageSrc: item.image?.src, imageRemoved: item.imageRemoved, loadImage, onImage: viewImage,
+                  voice: voice ? item.voice : undefined, voiceRemoved: item.voiceRemoved, loadVoice,
                   onClosePoll: item.poll && canVote && (item.mine || info?.role !== 'member') ? closePoll : undefined,
                   reaction: item.reaction, reactions: item.reactions, found: found !== null && item.seq === found,
                   quoteSeq: quote?.seq, quoteName: quote && (quote.missing ? 'رد على رسالة' : quote.mine ? 'أنت' : nameOf(players, quote.senderId)),
@@ -443,7 +457,16 @@ export const GroupThread: React.FC<{ thread: GroupThreadState; outgoing: Outgoin
       )}
       {readOnly ? (
         <p role="status" data-group-read-only className="shrink-0 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-xs font-bold text-[#78716c] dark:text-regalGold-300/75">{readOnly}</p>
-      ) : <Composer friendId={groupId} name={shape.name} store={groupStore} slow={thread.slow} pending={outgoing.some((m) => m.state !== 'failed')} onSent={() => { setReply(null); toEnd(); }} reply={reply} replyName={nameOf(players, reply?.senderId)} onCancelReply={() => setReply(null)} onAyah={() => setChoosingAyah(true)} onImage={canImage ? () => chooser.current?.click() : undefined} onPoll={info?.canPoll ? () => setMakingPoll(true) : undefined} />}
+      ) : <>
+        {/* No microphone here: said why */}
+        {voice && !canVoice && info?.voice && info.voice !== 'all' && (
+          <p data-group-voice-closed={info.voice} className="shrink-0 px-3 pt-2 flex items-center justify-center gap-1.5 bg-white dark:bg-obsidian-900 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15 text-[11px] text-[#78716c] dark:text-regalGold-300/75">
+            <MicOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span>{voiceClosedText(info.voice, info.role)}</span>
+          </p>
+        )}
+        <Composer friendId={groupId} name={shape.name} store={groupStore} slow={thread.slow} pending={outgoing.some((m) => m.state !== 'failed')} onSent={() => { setReply(null); toEnd(); }} reply={reply} replyName={nameOf(players, reply?.senderId)} onCancelReply={() => setReply(null)} onAyah={() => setChoosingAyah(true)} onImage={canImage ? () => chooser.current?.click() : undefined} onPoll={info?.canPoll ? () => setMakingPoll(true) : undefined}
+          onVoice={canVoice ? (ready) => void groupStore.sendVoice(groupId, ready, reply ?? undefined) : undefined} mayRecord={mayRecord} />
+      </>}
 
       {menu && <ChatMenu at={menu.at} items={menuItems(menu.item)} onClose={() => setMenu(null)}>
         {canReact && menu.item.seq !== null && !menu.item.deleted
