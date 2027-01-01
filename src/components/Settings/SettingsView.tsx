@@ -66,6 +66,7 @@ import { AdminAccessScreen, type AdminSignIn } from './AdminAccessScreen';
 import BlockedPlayersPage from './BlockedPlayersPage';
 import MyReportsPage from './MyReportsPage';
 import { fetchMyReports } from '../../lib/playerBlocks';
+import { helpStore } from '../../lib/helpStore';
 import { supportStore, useSupport } from '../../lib/supportStore';
 import { adminPageAsked, adminPageOpened, onAdminPageAsked } from '../../lib/adminSection';
 import { FontSettingsPage } from './FontSettingsPage';
@@ -873,7 +874,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             occasionsNotifications={shouldSendOccasionsNotifications(prefs)}
             onToggleAdhkarNotifications={() => updatePreference({ adhkarNotifications: prefs.adhkarNotifications === false })}
             onToggleOccasionsNotifications={() => updatePreference({ occasionsNotifications: prefs.occasionsNotifications === false })}
-            onOpenGuide={() => setIsGuideOpen(true)}
+            onOpenGuide={() => helpStore.open()}
             onOpenAdmin={handleAdminAccessClick}
             onOpenPrivacy={() => onOpenPrivacyPolicy?.('privacy')}
             onOpenTerms={() => onOpenPrivacyPolicy?.('terms')}
@@ -1298,7 +1299,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Certificates and achievements */}
         {page === 'certificates' && (
           <SettingsSubPage page="certificates" onBack={() => openPage('main')} bare>
-                  {/* The achievements guide is in «دليل متين» (the app group row). */}
+                  {/* The achievements guide is in «دليل متين» (the help row of the app group). */}
                   <AchievementsMilestoneTracker
                     playerName={playerName}
                     playerUsername={playerUsername}
@@ -1381,7 +1382,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
       </div>
 
-      {/* "دليل متين": opens the full guide */}
+      {/* "دليل متين": opened by its address (/settings/guide); the row opens "المساعدة" */}
       <GuideModal isOpen={isGuideOpen} topicId={guideTopic} onClose={() => { setIsGuideOpen(false); setGuideTopic(undefined); }} />
 
 

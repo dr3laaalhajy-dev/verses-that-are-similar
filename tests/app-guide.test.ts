@@ -439,14 +439,14 @@ describe('entry points', () => {
     assert.doesNotMatch(btn[0], /topicId/);
   });
 
-  test('settings: a "دليل متين" row in the app group opens the full guide', () => {
+  test('settings: the help row in the app group opens "المساعدة", and the address of the guide still opens it', () => {
     const view = read('src/components/Settings/SettingsView.tsx');
     const menu = read('src/components/Settings/SettingsMenu.tsx');
     const app = menu.indexOf('<GroupLabel>التطبيق</GroupLabel>');
-    const row = menu.indexOf('text="دليل متين" onClick={p.onOpenGuide}');
+    const row = menu.search(/text="المساعدة" sub="[^"]*دليل متين" onClick=\{p\.onOpenGuide\}/);
     const legal = menu.indexOf('<GroupLabel>القانونية</GroupLabel>');
     assert.ok(app > 0 && app < row && row < legal);
-    assert.match(view, /onOpenGuide=\{\(\) => setIsGuideOpen\(true\)\}/);
+    assert.match(view, /onOpenGuide=\{\(\) => helpStore\.open\(\)\}/);
     assert.match(view, /<GuideModal isOpen=\{isGuideOpen\} topicId=\{guideTopic\} onClose=\{\(\) => \{ setIsGuideOpen\(false\); setGuideTopic\(undefined\); \}\} \/>/);
   });
 

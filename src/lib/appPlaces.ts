@@ -5,12 +5,14 @@
  */
 import type { View } from '../types/challenges';
 import { surahStartPages } from '../services/PageRepository';
+import { HELP_PARTS, type HelpPart } from './helpStore';
 import { readGroupRoute } from '../../api/_lib/groupNotificationText';
 
 export type SkillMode = 'audio' | 'complete' | 'surah';
 export type AppPlace =
   | { kind: 'home' }
   | { kind: 'streak'; open: boolean }
+  | { kind: 'help'; part: HelpPart }
   | { kind: 'view'; view: View }
   | { kind: 'mushaf'; page: number | null }
   | { kind: 'adhkar'; category: string | null }
@@ -72,6 +74,7 @@ export function readPlace(route: string): AppPlace | null {
   switch (name(0)) {
     case 'home': return { kind: 'home' };
     case 'streak': return { kind: 'streak', open: true };
+    case 'help': return { kind: 'help', part: HELP_PARTS.find((p) => p === name(1)) ?? 'questions' };
     case 'library': return { kind: 'view', view: 'library' };
     case 'leaderboard':
     case 'scores': return { kind: 'view', view: 'scores' };
@@ -140,5 +143,5 @@ export function readPlace(route: string): AppPlace | null {
 /** /library/hadith/5, /settings/notifications, /chat...: more than the name of one screen. */
 export function hasInnerPlace(route: string): boolean {
   const parts = pathOf(route).split(/[?#]/)[0].split('/').filter(Boolean);
-  return readPlace(route) !== null && (parts.length > 1 || parts[0] === 'chat' || parts[0] === 'streak');
+  return readPlace(route) !== null && (parts.length > 1 || parts[0] === 'chat' || parts[0] === 'streak' || parts[0] === 'help');
 }

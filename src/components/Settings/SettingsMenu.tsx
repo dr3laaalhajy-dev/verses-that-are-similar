@@ -9,7 +9,7 @@ import {
   Award,
   Ban,
   Bell,
-  BookOpen,
+  CircleHelp,
   BookOpenCheck,
   Check,
   ChevronLeft,
@@ -619,8 +619,8 @@ export function SettingsMenu(p: SettingsMenuProps) {
           sub={p.pushGranted ? 'مفعّلة — اضغط لإدارة الإشعارات' : 'متوقفة — اضغط لتفعيل وإدارة الإشعارات'}
           onClick={() => p.onOpenPage('notifications')}
         />
-        <SettingsRow id="guide" icon={<BookOpen className={ICON} />} bg="#dbeafe" color="#1e3a8a"
-          text="دليل متين" onClick={p.onOpenGuide} />
+        <SettingsRow id="guide" icon={<CircleHelp className={ICON} />} bg="#dbeafe" color="#1e3a8a"
+          text="المساعدة" sub="أسئلة متكررة وفيديوهات ودليل متين" onClick={p.onOpenGuide} />
         <SettingsRow id="install" icon={<Download className={ICON} />} bg="#e0f2fe" color="#0369a1"
           text="تثبيت التطبيق" sub={p.installSub || 'تثبيت على الهاتف أو الكمبيوتر'}
           onClick={p.onInstallApp ?? (() => {})} />

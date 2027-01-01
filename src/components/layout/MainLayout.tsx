@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Trophy, Sun, Moon, Info, ArrowRight, BookOpen, LogOut, Trash2,
+  Trophy, Sun, Moon, CircleHelp, ArrowRight, BookOpen, LogOut, Trash2,
   Home, Zap, Settings, ChevronRight, ChevronLeft, X, Users
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
@@ -14,6 +14,7 @@ import { Link } from '../common/Link';
 import { router } from '../../services/router';
 import { supabase } from '../../services/supabase';
 import { isImmersiveRoomView } from '../../lib/immersiveView';
+import { helpStore } from '../../lib/helpStore';
 import { REFRESH_PAGES } from '../../lib/pullToRefresh';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { showRoomExitButtons } from '../../lib/roomExitButtons';
@@ -183,16 +184,17 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
 
             {/* Navigation Actions & Profile */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pl-0.5">
-              {/* About App Modal Trigger */}
+              {/* Help: the questions, the videos, the guide, and what was the about button */}
               <button
                 type="button"
-                onClick={() => app.setShowAboutModal(true)}
+                data-help-button
+                onClick={() => helpStore.open()}
                 className="h-9 w-9 sm:w-auto px-0 sm:px-2.5 flex items-center justify-center gap-1.5 rounded-[11px] bg-white/10 hover:bg-white/18 dark:bg-obsidian-900 dark:hover:bg-obsidian-850 text-white dark:text-regalGold-200 border-[0.5px] border-white/15 dark:border-regalGold-500/25 transition-colors text-xs font-bold active:scale-95 cursor-pointer shrink-0"
-                title="عن التطبيق"
-                aria-label="عن التطبيق"
+                title="المساعدة"
+                aria-label="المساعدة"
               >
-                <Info className="w-4 h-4 text-white dark:text-regalGold-300" aria-hidden="true" />
-                <span className="hidden sm:inline">عن التطبيق</span>
+                <CircleHelp className="w-4 h-4 text-white dark:text-regalGold-300" aria-hidden="true" />
+                <span className="hidden sm:inline">المساعدة</span>
               </button>
 
               {/* Dark Mode / Light Mode Toggle Button */}

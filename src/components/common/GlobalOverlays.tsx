@@ -22,6 +22,7 @@ import { FriendsModal } from '../friends/FriendsModal';
 import { PublicProfileModal } from '../profile/PublicProfileModal';
 import { ChatWindow } from '../chat/ChatWindow';
 import { AgeGate } from '../chat/AgeGate';
+import { HelpWindow } from '../help/HelpWindow';
 import { SupportWindow } from '../support/SupportWindow';
 import { RoomInviteModal } from '../friends/RoomInviteModal';
 import { GuideButton } from '../guide/GuideModal';
@@ -966,6 +967,9 @@ export const GlobalOverlays: React.FC = () => {
           uniquePlayerId: app.uniquePlayerId
         }}
       />
+
+      {/* "المساعدة": under the support window, which it opens */}
+      <HelpWindow />
 
       {/* The player and the admins */}
       <SupportWindow />

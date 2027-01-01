@@ -99,7 +99,7 @@ interface GuideModalProps {
 }
 
 /** Is what a part of the guide is about shown to this player now? */
-function useShown(): (part: { needs?: GuideNeed }) => boolean {
+export function useShown(): (part: { needs?: GuideNeed }) => boolean {
   const chat = useChatOffered();
   const images = useChatImages();
   const voice = useChatVoice();

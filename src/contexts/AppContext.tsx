@@ -159,6 +159,7 @@ import { groupStore } from '../lib/groupStore';
 import { readPlace, type AppPlace } from '../lib/appPlaces';
 import { keepRouteForLogin, startAddress, takeRouteForLogin } from '../lib/appRoute';
 import { askPart } from '../lib/askedPart';
+import { helpStore } from '../lib/helpStore';
 import { supportStore } from '../lib/supportStore';
 import { fetchPlayerAvatarId } from '../lib/playerAvatar';
 import { saveRoomPosition } from '../lib/roomPosition';
@@ -2661,6 +2662,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'streak':
         show('home');
         if (place.open) setIsStreakModalOpen(true);
+        return;
+      case 'help':
+        setIsMushafFullscreen(false);
+        helpStore.open(place.part);
+        keepPageAddress();
         return;
       case 'mushaf':
         if (place.page) setCurrentPage(place.page);
