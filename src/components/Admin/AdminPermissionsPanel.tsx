@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 
 import PermissionEditor from './PermissionEditor';
-import { BAD_CODE_HOURS, isCodeHours, type AdminPermissions } from '../../../api/_lib/adminPermissions';
+import { BAD_CODE_HOURS, can, canAddCoFounder, isCodeHours, withAddCoFounder, type AdminPermissions, type PermissionHolder } from '../../../api/_lib/adminPermissions';
 import { useBackLayer } from '../../lib/backLayers';
 
 export type GrantRole = 'ADMIN' | 'CO_FOUNDER';
@@ -202,10 +202,10 @@ export function LinkedAdminCard({ admin, busy, now, readOnly = false, onEdit, on
             )}
             {admin.role === 'CO_FOUNDER' && admin.canAddAdmins && !revoked && (
               <span data-add-admins-badge className="text-[10px] px-2 py-0.5 rounded-lg font-bold border-[0.5px] bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300 border-[#a7f3d0] dark:border-holyEmerald-500/30">
-                إدارة المشرفين (مشرفين فقط)
+                {admin.permissions?.admins ? 'إضافة مشرفين ومساعدي مؤسس' : 'إدارة المشرفين (مشرفين فقط)'}
               </span>
             )}
-            {admin.permissions && !revoked && (
+            {admin.permissions && Object.keys(admin.permissions).some((id) => id !== 'admins') && !revoked && (
               <span data-custom-permissions-badge className="text-[10px] px-2 py-0.5 rounded-lg font-bold border-[0.5px] bg-[#fef3c7] dark:bg-regalGold-500/15 text-[#92400e] dark:text-regalGold-300 border-[#e7e0cc] dark:border-regalGold-500/30">
                 صلاحيات مخصصة
               </span>
@@ -477,6 +477,19 @@ export function CodeLifePicker({ value, onChange }: { value: CodeLife; onChange:
   );
 }
 
+/** The founder's alone: a co-founder who has it adds co-founders, and cannot give it. */
+function AddCoFounderSwitch({ value, onChange, dataAttr }: { value: AdminPermissions; onChange: (v: AdminPermissions) => void; dataAttr: string }) {
+  return (
+    <PermissionSwitch
+      title="السماح بإضافة مساعد مؤسس"
+      subtitle="يضيف مساعد مؤسس آخر ويعطيه من الصلاحيات التي عنده. من يضيفه لا يستطيع إضافة مساعد مؤسس"
+      checked={Boolean(value.admins)}
+      onChange={(on) => onChange(withAddCoFounder(value, on))}
+      dataAttr={dataAttr}
+    />
+  );
+}
+
 type ConfirmKind = 'pause' | 'resume' | 'revoke' | 'reactivate' | 'delete';
 type Confirming = { kind: ConfirmKind; admin: LinkedAdmin } | null;
 
@@ -488,7 +501,13 @@ const CONFIRM: Record<ConfirmKind, { icon: React.ElementType; title: string; tex
   delete: { icon: Trash2, title: 'حذف المشرف', text: 'ستُسحب صلاحية هذا الحساب من لوحة الإدارة فوراً وتُحذف بطاقته نهائياً من قائمة المشرفين والصلاحيات.', button: 'حذف نهائياً' },
 };
 
-export default function AdminPermissionsPanel({ token, isFounder = true }: { token: string; isFounder?: boolean }) {
+export default function AdminPermissionsPanel({ token, isFounder = true, granter }: {
+  token: string; isFounder?: boolean;
+  /** The co-founder looking at it, with what they have themselves. */
+  granter?: PermissionHolder;
+}) {
+  const addsCoFounders = isFounder || Boolean(granter && canAddCoFounder(granter));
+  const canGiveUsers = isFounder || Boolean(granter?.canManageUsers);
   const [admins, setAdmins] = useState<LinkedAdmin[]>([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -568,13 +587,14 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
     setGrantError(null);
     setNotice(null);
     try {
-      const effectiveRole: GrantRole = isFounder ? role : 'ADMIN';
+      const effectiveRole: GrantRole = addsCoFounders ? role : 'ADMIN';
+      const toCoFounder = effectiveRole === 'CO_FOUNDER';
       const data = await adminCall(token, 'POST', 'grant-admin', {
         username: clean,
         role: effectiveRole,
-        canManageUsers: isFounder && effectiveRole === 'CO_FOUNDER' && manageUsers,
-        ...(isFounder && effectiveRole === 'CO_FOUNDER' ? { canAddAdmins: addAdmins } : {}),
-        ...(isFounder && permissionsReady ? { permissions } : {}),
+        canManageUsers: toCoFounder && manageUsers,
+        ...(toCoFounder ? { canAddAdmins: addAdmins } : {}),
+        ...((isFounder || toCoFounder) && permissionsReady ? { permissions } : {}),
         ...(isFounder ? { codeHours: codeHoursOf(codeLife) } : {}),
       });
       setUsername('');
@@ -677,11 +697,12 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
           </div>
           <div className="min-w-0">
             <h3 className="font-bold text-[#1c1917] dark:text-regalGold-100 text-[15px]">
-              {isFounder ? 'منح صلاحية إدارة للاعب' : 'إضافة مشرف جديد'}
+              {isFounder ? 'منح صلاحية إدارة للاعب' : addsCoFounders ? 'إضافة مشرف أو مساعد مؤسس' : 'إضافة مشرف جديد'}
             </h3>
             <p className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">
               {isFounder
                 ? 'يدخل صاحب الحساب لوحة الإدارة من حسابه في اللعبة بعد التفعيل'
+                : addsCoFounders ? 'تعطيه من الصلاحيات التي عندك فقط. يدخل بعد تفعيل حسابه'
                 : 'بصلاحيتك يمكنك إضافة مشرفين جدد فقط؛ يدخل المشرف بعد تفعيل حسابه'}
             </p>
           </div>
@@ -706,7 +727,7 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
 
           <div className="space-y-1">
             <span className="block text-xs text-[#57534e] dark:text-regalGold-300/75 mr-0.5">الدور</span>
-            {isFounder ? (
+            {addsCoFounders ? (
               <RolePicker
                 role={role}
                 onChange={(r) => {
@@ -714,6 +735,7 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
                   if (r !== 'CO_FOUNDER') {
                     setManageUsers(false);
                     setAddAdmins(false);
+                    setPermissions((p) => withAddCoFounder(p, false));
                   }
                 }}
               />
@@ -728,25 +750,29 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
           </div>
         </div>
 
-        {isFounder && role === 'CO_FOUNDER' && (
+        {addsCoFounders && role === 'CO_FOUNDER' && (
           <div className="space-y-2">
-            <PermissionSwitch
+            {canGiveUsers && <PermissionSwitch
               title="إدارة المستخدمين"
               subtitle="تعديل اللاعبين وحظرهم وحذفهم"
               checked={manageUsers}
               onChange={setManageUsers}
               dataAttr="manage-users"
-            />
+            />}
             <PermissionSwitch
               title="منح صلاحية المشرفين (إدارة المشرفين والصلاحيات)"
-              subtitle="تظهر له واجهة إدارة المشرفين والصلاحيات لإضافة مشرفين فقط، ولا يمكنه إضافة مساعد مؤسس"
+              subtitle="تظهر له واجهة إدارة المشرفين والصلاحيات لإضافة مشرفين"
               checked={addAdmins}
-              onChange={setAddAdmins}
+              onChange={(on) => { setAddAdmins(on); if (!on) setPermissions((p) => withAddCoFounder(p, false)); }}
               dataAttr="add-admins"
             />
+            {isFounder && permissionsReady && addAdmins && <AddCoFounderSwitch value={permissions} onChange={setPermissions} dataAttr="add-co-founders" />}
           </div>
         )}
         {isFounder && permissionsReady && <PermissionEditor role={role} manageUsers={manageUsers} value={permissions} onChange={setPermissions} />}
+        {!isFounder && granter && addsCoFounders && role === 'CO_FOUNDER' && permissionsReady && (
+          <PermissionEditor role={role} manageUsers={manageUsers} value={permissions} onChange={setPermissions} allowed={(section, item) => can(granter, section, item)} />
+        )}
         {isFounder && <CodeLifePicker value={codeLife} onChange={setCodeLife} />}
 
         {grantError && (
@@ -846,6 +872,7 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
                   if (r !== 'CO_FOUNDER') {
                     setEditManage(false);
                     setEditAddAdmins(false);
+                    setEditPermissions((p) => withAddCoFounder(p, false));
                   }
                 }}
               />
@@ -860,11 +887,12 @@ export default function AdminPermissionsPanel({ token, isFounder = true }: { tok
                   />
                   <PermissionSwitch
                     title="منح صلاحية المشرفين (إدارة المشرفين والصلاحيات)"
-                    subtitle="تظهر له واجهة إدارة المشرفين والصلاحيات لإضافة مشرفين فقط، ولا يمكنه إضافة مساعد مؤسس"
+                    subtitle="تظهر له واجهة إدارة المشرفين والصلاحيات لإضافة مشرفين"
                     checked={editAddAdmins}
-                    onChange={setEditAddAdmins}
+                    onChange={(on) => { setEditAddAdmins(on); if (!on) setEditPermissions((p) => withAddCoFounder(p, false)); }}
                     dataAttr="edit-add-admins"
                   />
+                  {permissionsReady && editAddAdmins && <AddCoFounderSwitch value={editPermissions} onChange={setEditPermissions} dataAttr="edit-add-co-founders" />}
                 </div>
               )}
               {permissionsReady

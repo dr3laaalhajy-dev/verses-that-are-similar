@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { can, cleanPermissions } from '../api/_lib/adminPermissions.ts';
-import { formatRemaining } from '../src/components/Admin/AdminPermissionsPanel.tsx';
+import AdminPermissionsPanel, { formatRemaining } from '../src/components/Admin/AdminPermissionsPanel.tsx';
 import PermissionEditor from '../src/components/Admin/PermissionEditor.tsx';
 import { StatsView } from '../src/components/Admin/StatsPanel.tsx';
 import { test, describe, before, beforeEach, mock } from 'node:test';
@@ -398,5 +398,79 @@ describe('the screens', () => {
     const panel = readFileSync(new URL('../src/components/Admin/NotificationAdmin.tsx', import.meta.url), 'utf8');
     assert.doesNotMatch(dashboard + panel, /للمؤسسين|بالمؤسسين/);
     assert.match(panel, /\{isFounder && \([\s\S]{0,300}خاص بالمؤسس</);
+  });
+});
+
+describe('a co-founder who may add another co-founder: the founder gives it, and it goes no further', () => {
+  const ADDS = { admins: ['co_founder'] };
+  const added = (player: number) => db.rows('admins').find((a) => a.player_id === player);
+  const grant = (more: Row = {}) => asHelper('POST', 'grant-admin', { username: 'target1', role: 'CO_FOUNDER', ...more });
+  const set = (body: Row) => callAdmin('POST', 'set-admin-permissions', tok(10, 'FOUNDER'), { adminId: 20, role: 'CO_FOUNDER', ...body });
+  beforeEach(() => db.rows('system_settings').push({ id: 2 }));
+
+  test('not with the right to add admins alone, nor with the tick alone', async () => {
+    give(null, { canManageAdmins: true });
+    assert.equal((await grant()).statusCode, 403);
+    give(ADDS, { canManageAdmins: false });
+    assert.equal((await grant()).statusCode, 403);
+    give(ADDS, { canManageAdmins: true, role: 'ADMIN' });
+    assert.equal((await grant()).statusCode, 403);
+    assert.equal(added(5), undefined);
+  });
+  test('the founder ticks it, and then it works; the one added cannot do the same', async () => {
+    assert.equal((await set({ canManageUsers: true, canAddAdmins: true, permissions: ADDS })).statusCode, 200);
+    assert.deepEqual(helper().permissions, ADDS);
+    Object.assign(helper(), { token_version: 0 });
+    const r = await grant({ canManageUsers: true, canAddAdmins: true, permissions: ADDS });
+    assert.equal(r.statusCode, 201);
+    const second = added(5)!;
+    assert.deepEqual([second.role, second.canManageUsers, second.canManageAdmins, second.permissions], ['CO_FOUNDER', true, true, null]);
+    Object.assign(second, { activated_at: new Date().toISOString(), activation_code_hash: null });
+    const third = (role: string) => callAdmin('POST', 'grant-admin', tok(second.id, 'CO_FOUNDER'), { username: 'target2', role });
+    assert.equal((await third('CO_FOUNDER')).statusCode, 403);
+    assert.equal(added(6), undefined);
+    assert.equal((await third('ADMIN')).statusCode, 201);
+  });
+  test('only what the giver has: the players, a part of a section, and what only a tick gives', async () => {
+    give({ ...ADDS, users: ['points'], questions: ['SURAH', 'add'], support: ['view'] }, { canManageAdmins: true });
+    await grant({ canManageUsers: true, permissions: { users: ['points', 'delete'], support: ['view', 'handle'], groups: ['view'], stats: ['rooms'] } });
+    assert.deepEqual(added(5)!.permissions, { users: ['points'], stats: ['rooms'], support: ['view'], questions: ['SURAH', 'add'] });
+    // Nothing chosen: all the giver has, without what only a tick gives
+    await grant({ username: 'target2', canManageUsers: true });
+    assert.deepEqual(added(6)!.permissions, { users: ['points'], questions: ['SURAH', 'add'] });
+  });
+  test('without the players himself, he does not give them; a bad choice is refused', async () => {
+    give(ADDS, { canManageAdmins: true, canManageUsers: false });
+    assert.equal((await grant({ permissions: { users: ['all'] } })).statusCode, 400);
+    await grant({ canManageUsers: true });
+    assert.equal(added(5)!.canManageUsers, false);
+  });
+  test('he sees the co-founders, not the founder, and changes nobody', async () => {
+    give(ADDS, { canManageAdmins: true });
+    const roles = (await asHelper('GET', 'linked-admins')).body.admins.map((a: any) => a.role);
+    assert.ok(roles.includes('CO_FOUNDER') && roles.includes('ADMIN') && !roles.includes('FOUNDER'));
+    for (const action of ['set-admin-permissions', 'pause-admin', 'revoke-admin', 'reactivate-admin']) {
+      assert.equal((await asHelper('POST', action, { adminId: 30, role: 'CO_FOUNDER', permissions: ADDS })).statusCode, 403, action);
+    }
+  });
+  test('the rule: kept for a co-founder only, and never for another word', () => {
+    assert.deepEqual(cleanPermissions(ADDS, 'CO_FOUNDER', false), ADDS);
+    assert.equal(cleanPermissions(ADDS, 'ADMIN', false), null);
+    assert.equal(cleanPermissions({ admins: [] }, 'CO_FOUNDER', false), null);
+    assert.equal(cleanPermissions({ admins: ['founder'] }, 'CO_FOUNDER', false), undefined);
+  });
+  test('the screen: he chooses the role, the list holds what he has, and the switch is the founder\'s', () => {
+    const granter: any = { role: 'CO_FOUNDER', canManageUsers: true, permissions: { ...ADDS, users: ['points'], ratings: [] } };
+    const panel = (g: any) => renderToStaticMarkup(React.createElement(AdminPermissionsPanel, { token: 't', isFounder: false, granter: g }));
+    assert.ok(!panel(granter).includes('data-locked-role-admin'));
+    assert.ok(panel({ ...granter, permissions: null }).includes('data-locked-role-admin'));
+    const editor = renderToStaticMarkup(React.createElement(PermissionEditor, {
+      role: 'CO_FOUNDER', manageUsers: true, value: {}, onChange() {}, allowed: (section: any, item: string) => can(granter, section, item),
+    }));
+    assert.deepEqual([...editor.matchAll(/data-permission="users\.([a-z]+)"/g)].map((m) => m[1]), ['points']);
+    for (const hidden of ['ratings', 'support', 'groups', 'room_details']) assert.ok(!editor.includes(`data-permission-section="${hidden}"`), hidden);
+    const source = readFileSync(new URL('../src/components/Admin/AdminPermissionsPanel.tsx', import.meta.url), 'utf8');
+    assert.match(source, /\{isFounder && permissionsReady && addAdmins && <AddCoFounderSwitch/);
+    assert.equal(source.match(/<AddCoFounderSwitch/g)?.length, 2);
   });
 });

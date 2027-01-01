@@ -7,7 +7,7 @@
  *   gives them. support is also the one section beside the questions that a plain ADMIN can be given.
  * The role comes first, as before: this only takes away. "إدارة المستخدمين" also needs canManageUsers.
  */
-export type PermissionSection = 'users' | 'stats' | 'room_details' | 'reports' | 'question_reports' | 'ratings' | 'support' | 'groups' | 'notifications' | 'questions';
+export type PermissionSection = 'users' | 'stats' | 'room_details' | 'reports' | 'question_reports' | 'ratings' | 'support' | 'groups' | 'notifications' | 'questions' | 'admins';
 
 export const PERMISSION_SECTIONS: ReadonlyArray<{ id: PermissionSection; title: string; items: ReadonlyArray<readonly [string, string]> }> = [
   { id: 'users', title: 'إدارة المستخدمين', items: [
@@ -31,6 +31,17 @@ export const PERMISSION_SECTIONS: ReadonlyArray<{ id: PermissionSection; title: 
   ] },
 ];
 
+/**
+ * A co-founder who may add another co-founder: the founder's tick alone, never passed on. Kept with the permissions
+ * (no column of its own) and drawn as a switch, so it is not one of the sections above.
+ */
+const ADD_CO_FOUNDER = 'co_founder';
+export const canAddCoFounder = (admin: PermissionHolder): boolean => can(admin, 'admins', ADD_CO_FOUNDER);
+export const withAddCoFounder = (value: AdminPermissions, on: boolean): AdminPermissions => {
+  const { admins: _, ...rest } = value;
+  return on ? { ...rest, admins: [ADD_CO_FOUNDER] } : rest;
+};
+
 export type AdminPermissions = Partial<Record<PermissionSection, string[]>>;
 export interface PermissionHolder { role: string; canManageUsers: boolean; permissions?: AdminPermissions | null }
 
@@ -46,7 +57,7 @@ export const PERMISSIONS_NEED_SQL = 'تخصيص الصلاحيات يحتاج ت
 const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Given only by a tick: nothing chosen means no. */
-export const TICK_ONLY: ReadonlySet<PermissionSection> = new Set(['room_details', 'support', 'groups']);
+export const TICK_ONLY: ReadonlySet<PermissionSection> = new Set(['room_details', 'support', 'groups', 'admins']);
 
 /** The sections a role has: a plain ADMIN only works on the questions, and on the support when it is given. */
 export function sectionsOf(role: string) {
@@ -57,6 +68,9 @@ export function can(admin: PermissionHolder, section: PermissionSection, item: s
   if (admin.role === 'FOUNDER') return true;
   if (section === 'users' && !(admin.role === 'CO_FOUNDER' && admin.canManageUsers)) return false;
   const all = admin.permissions;
+  if (section === 'admins') {
+    return admin.role === 'CO_FOUNDER' && isPlainObject(all) && Array.isArray(all.admins) && all.admins.includes(item);
+  }
   if (section === 'room_details') {
     return admin.role === 'CO_FOUNDER' && isPlainObject(all) && Array.isArray(all.room_details) && all.room_details.includes(item)
       && can(admin, 'stats', 'rooms'); // it is drawn inside that part
@@ -85,6 +99,11 @@ export function cleanPermissions(value: unknown, role: string, canManageUsers: b
   if (!isPlainObject(value)) return undefined;
   const out: AdminPermissions = {};
   for (const [id, list] of Object.entries(value)) {
+    if (id === 'admins') {
+      if (!Array.isArray(list) || !list.every((item) => item === ADD_CO_FOUNDER)) return undefined;
+      if (role === 'CO_FOUNDER' && list.length) out.admins = [ADD_CO_FOUNDER];
+      continue;
+    }
     const section = PERMISSION_SECTIONS.find((s) => s.id === id);
     const known = section?.items.map(([item]) => item);
     if (!section || !known || !Array.isArray(list) || !list.every((item) => known.includes(item))) return undefined;
@@ -100,6 +119,22 @@ export function cleanPermissions(value: unknown, role: string, canManageUsers: b
 export function withoutTickOnly(value: AdminPermissions | null | undefined): AdminPermissions | null {
   if (!isPlainObject(value)) return value ?? null;
   return Object.fromEntries(Object.entries(value).filter(([id]) => !TICK_ONLY.has(id as PermissionSection)));
+}
+
+/**
+ * What a co-founder gives the co-founder they add: what was asked for, and only what they have themselves, the
+ * ticked sections too. Adding co-founders is not in it, whatever was sent. undefined: not a valid choice.
+ */
+export function permissionsWithin(giver: PermissionHolder, asked: unknown, canManageUsers: boolean): AdminPermissions | null | undefined {
+  const clean = cleanPermissions(asked, 'CO_FOUNDER', canManageUsers);
+  if (clean === undefined) return undefined;
+  const out: AdminPermissions = {};
+  for (const { id, items } of sectionsOf('CO_FOUNDER')) {
+    const all = items.map(([item]) => item);
+    const given = (clean?.[id] ?? (TICK_ONLY.has(id) ? [] : all)).filter((item) => can(giver, id, item));
+    if (TICK_ONLY.has(id) || given.length < all.length) out[id] = given;
+  }
+  return cleanPermissions(out, 'CO_FOUNDER', canManageUsers);
 }
 
 /** The permissions column does not exist (SQL 28 has not run). */

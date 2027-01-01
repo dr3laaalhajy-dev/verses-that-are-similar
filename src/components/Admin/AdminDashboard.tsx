@@ -5863,8 +5863,8 @@ export default function AdminDashboard({
               </div>
             </div>
 
-            {/* Admin rights granted to player accounts (founder, or co-founder with canAddAdmins to add ADMINs only) */}
-            {canSeeAdminsTab && <AdminPermissionsPanel token={token} isFounder={isCurrentUserFounder} />}
+            {/* Admin rights granted to player accounts (founder, or co-founder with canAddAdmins: ADMINs, and co-founders with the founder's tick) */}
+            {canSeeAdminsTab && <AdminPermissionsPanel token={token} isFounder={isCurrentUserFounder} granter={{ role: adminRole || 'ADMIN', canManageUsers: activeCanManageUsers, permissions: activePermissions }} />}
 
           </div>
         ) : (

@@ -46,11 +46,13 @@ function Boxes({ section, items, chosen, onToggle }: {
   );
 }
 
-export default function PermissionEditor({ role, manageUsers, value, onChange }: {
+export default function PermissionEditor({ role, manageUsers, value, onChange, allowed }: {
   role: 'ADMIN' | 'CO_FOUNDER';
   manageUsers: boolean;
   value: AdminPermissions;
   onChange: (value: AdminPermissions) => void;
+  /** What the one choosing has to give; without it (the founder), all. */
+  allowed?: (section: PermissionSection, item: string) => boolean;
 }) {
   const set = (section: PermissionSection, list: string[] | undefined) => {
     const next = { ...value };
@@ -69,7 +71,9 @@ export default function PermissionEditor({ role, manageUsers, value, onChange }:
 
   return (
     <div className="space-y-2" data-permission-editor>
-      {sectionsOf(role).map(({ id, title, items }) => {
+      {sectionsOf(role).map(({ id, title, items: known }) => {
+        const items = allowed ? known.filter(([item]) => allowed(id, item)) : known;
+        if (!items.length) return null;
         const all = items.map(([item]) => item);
         const list = value[id];
         const card = 'p-3 bg-[#faf8f2] dark:bg-obsidian-850 rounded-xl border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20';

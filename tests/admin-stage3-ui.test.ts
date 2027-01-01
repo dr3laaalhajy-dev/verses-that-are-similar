@@ -145,7 +145,7 @@ describe('the dashboard', () => {
     assert.doesNotMatch(dash, /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{FE0F}]/u);
   });
   test('the permissions section shows for founder and delegated co-founder (add-admins), with founder flag', () => {
-    assert.match(dash, /\{canSeeAdminsTab && <AdminPermissionsPanel token=\{token\} isFounder=\{isCurrentUserFounder\} \/>\}/);
+    assert.match(dash, /\{canSeeAdminsTab && <AdminPermissionsPanel token=\{token\} isFounder=\{isCurrentUserFounder\} granter=/);
     assert.match(dash, /const canManageTestersTab = isCurrentUserFounder;/);
     assert.match(dash, /const canManageAppUpdateTab = isCurrentUserFounder;/);
     assert.match(dash, /const canSeeSystemSection = isCurrentUserFounder \|\| isCurrentUserCoFounder;/);
