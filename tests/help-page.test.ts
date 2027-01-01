@@ -4,10 +4,10 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { GUIDE_TOPICS } from '../src/content/guide/index.ts';
 import { HELP_QUESTIONS } from '../src/content/help/questions.ts';
-import { HELP_VIDEOS, readyVideos } from '../src/content/help/videos.ts';
+import { clock, HELP_VIDEOS, nextSpeed, videoFile, videoPicture } from '../src/content/help/videos.ts';
 import { helpWords, searchHelp } from '../src/lib/helpSearch.ts';
 import { HELP_PARTS, helpStore } from '../src/lib/helpStore.ts';
 import { hasInnerPlace, readPlace } from '../src/lib/appPlaces.ts';
@@ -36,9 +36,24 @@ describe('the content', () => {
   test('who was closed out of the chat for the age still finds why', () => {
     assert.equal(HELP_QUESTIONS.find((q) => q.id === 'chat-closed')!.needs, 'chat-switch');
   });
-  test('the three videos are ready, and one without an id is not shown', () => {
-    assert.deepEqual(readyVideos().map((v) => v.youtubeId), ['CRMR7r1K5aU', '8Pa83GvTh-A', '2_-N4dFn7Hk']);
-    assert.deepEqual(readyVideos([{ id: 'x', title: 'x', length: '', youtubeId: '' }, { id: 'y', title: 'y', length: '', youtubeId: 'https://youtu.be/CRMR7r1K5aU' }]), []);
+  test('every video has its file and its picture, small enough for a phone', () => {
+    for (const v of HELP_VIDEOS) {
+      const size = (path: string) => statSync(new URL(`../public${path}`, import.meta.url)).size;
+      assert.ok(size(videoFile(v)) > 500_000 && size(videoFile(v)) < 9_000_000, v.id);
+      assert.ok(size(videoPicture(v)) > 3_000 && size(videoPicture(v)) < 60_000, v.id);
+      const file = readFileSync(new URL(`../public${videoFile(v)}`, import.meta.url));
+      // Starts before all of it arrives: the index is before the pictures. And the length shown is its own.
+      assert.ok(file.indexOf('moov') < file.indexOf('mdat'), v.id);
+      const mvhd = file.indexOf('mvhd') + 4;
+      assert.ok(Math.abs(file.readUInt32BE(mvhd + 16) / file.readUInt32BE(mvhd + 12) - v.seconds) < 1, v.id);
+    }
+  });
+  test('the time and the speed of the player', () => {
+    assert.deepEqual([0, 9.9, 65, 121, NaN, -3].map(clock), ['0:00', '0:09', '1:05', '2:01', '0:00', '0:00']);
+    assert.deepEqual([1, 1.25, 1.5, 0.75].map(nextSpeed), [1.25, 1.5, 0.75, 1]);
+  });
+  test('no other site is asked for a video', () => {
+    for (const path of ['src/components/help/HelpWindow.tsx', 'src/components/help/HelpPlayer.tsx', 'src/content/help/videos.ts']) assert.doesNotMatch(read(path), /youtube|iframe|https?:/i);
   });
 });
 

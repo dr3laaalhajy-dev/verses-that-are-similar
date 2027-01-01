@@ -6,7 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronLeft, Play, Search, X } from 'lucide-react';
 import { GUIDE_TOPICS } from '../../content/guide';
 import { HELP_QUESTIONS } from '../../content/help/questions';
-import { readyVideos, type HelpVideo } from '../../content/help/videos';
+import { clock, HELP_VIDEOS, videoPicture, type HelpVideo } from '../../content/help/videos';
 import { useApp } from '../../contexts/AppContext';
 import { useBackLayer } from '../../lib/backLayers';
 import { useChatOn } from '../../lib/chatStore';
@@ -15,6 +15,7 @@ import { helpStore, useHelp, type HelpPart } from '../../lib/helpStore';
 import { supportStore, useSupport } from '../../lib/supportStore';
 import { useAboveKeyboard } from '../chat/ChatWindow';
 import { GuideModal, useShown } from '../guide/GuideModal';
+import { HelpPlayer } from './HelpPlayer';
 
 const PART_NAMES: Record<HelpPart, string> = { questions: 'الأسئلة', videos: 'الفيديوهات', guide: 'الدليل' };
 const CARD = 'rounded-[18px] bg-white dark:bg-obsidian-900 px-4 divide-y divide-[#f0f1ed] dark:divide-regalGold-500/15';
@@ -45,7 +46,7 @@ const OpenHelp: React.FC = () => {
 
   const questions = HELP_QUESTIONS.filter(({ needs }) => (needs === 'chat-switch' ? chatOn : shown({ needs })));
   const topics = GUIDE_TOPICS.filter(shown).map((t) => ({ ...t, sections: t.sections.filter(shown) }));
-  const videos = readyVideos().filter(shown);
+  const videos = HELP_VIDEOS.filter(shown);
   const parts = (Object.keys(PART_NAMES) as HelpPart[]).filter((p) => p !== 'videos' || videos.length > 0);
   const part = parts.includes(asked) ? asked : 'questions';
   const found = searchHelp(text, { questions, videos, topics });
@@ -105,7 +106,7 @@ const OpenHelp: React.FC = () => {
           </p>
         )}
 
-        {video && <Player video={video} onClose={() => setVideo(null)} />}
+        {video && <HelpPlayer key={video.id} video={video} next={videos[videos.findIndex((v) => v.id === video.id) + 1]} onNext={setVideo} onClose={() => setVideo(null)} />}
       </div>
       <GuideModal isOpen={topicId !== undefined} topicId={topicId} onClose={() => setTopicId(undefined)} />
     </div>
@@ -151,29 +152,13 @@ const Videos: React.FC<{ videos: HelpVideo[]; onPlay: (video: HelpVideo) => void
   <div className="space-y-4">
     {videos.map((v) => (
       <button key={v.id} type="button" aria-haspopup="dialog" onClick={() => onPlay(v)} className="w-full flex items-center gap-4 text-right cursor-pointer">
-        <span className="w-[104px] h-[76px] shrink-0 rounded-2xl flex items-center justify-center bg-[#dff0e7] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-300">
-          <Play className="w-5 h-5 fill-current" aria-hidden="true" />
+        <span className="relative w-[132px] h-[88px] shrink-0 rounded-2xl overflow-hidden flex items-center justify-center bg-[#064e3b]">
+          <img src={videoPicture(v)} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
+          <span className="relative w-9 h-9 rounded-full flex items-center justify-center bg-white/95 text-[#065f46] shadow"><Play className="w-4 h-4 fill-current" aria-hidden="true" /></span>
+          <span dir="ltr" className="absolute bottom-1.5 left-1.5 px-1.5 rounded-md bg-black/70 text-white text-[11px] font-bold leading-[18px] tabular-nums">{clock(v.seconds)}</span>
         </span>
-        <span className="min-w-0">
-          <span className="block text-[17px] font-bold">{v.title}</span>
-          <span className={`block mt-0.5 text-sm ${SOFT}`}>{v.length}</span>
-        </span>
+        <span className="min-w-0 text-[17px] font-bold leading-relaxed">{v.title}</span>
       </button>
     ))}
-  </div>
-);
-
-/** YouTube is asked for nothing until a video is pressed. */
-const Player: React.FC<{ video: HelpVideo; onClose: () => void }> = ({ video, onClose }) => (
-  <div role="dialog" aria-modal="true" aria-label={video.title} className="absolute inset-0 z-10 flex flex-col bg-black text-white pt-[env(safe-area-inset-top,0px)] md:pt-0 pb-[env(safe-area-inset-bottom,0px)]">
-    <div className="shrink-0 h-14 px-3 flex items-center gap-2">
-      <button type="button" onClick={onClose} aria-label="إغلاق الفيديو" className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center hover:bg-white/15 cursor-pointer"><X className="w-5 h-5" aria-hidden="true" /></button>
-      <span className="min-w-0 font-bold truncate">{video.title}</span>
-    </div>
-    <iframe
-      src={`https://www.youtube-nocookie.com/embed/${video.youtubeId}?autoplay=1&playsinline=1&rel=0`}
-      title={video.title} className="flex-1 min-h-0 w-full border-0"
-      allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen
-    />
   </div>
 );

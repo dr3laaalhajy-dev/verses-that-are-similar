@@ -11,7 +11,7 @@ const S = 'text-[#1c1917] font-bold';
 export const PrivacyPolicy: React.FC<{ videosShown?: boolean; chatPrivacyShown?: boolean }> = ({ videosShown = true, chatPrivacyShown = false }) => {
   return (
     <div className="space-y-3 text-right" dir="rtl">
-      <p className="text-xs font-semibold text-[#78716c] px-1">آخر تحديث: 2 يناير 2027</p>
+      <p className="text-xs font-semibold text-[#78716c] px-1">آخر تحديث: 1 يناير 2027</p>
       <p className="text-sm leading-[1.8] text-[#44403c] px-1">
         نحن نحترم خصوصيتكم التامة ونلتزم بأعلى معايير حماية البيانات الشخصية وفقاً لسياسات Google Play الرسمية ومعايير حماية الخصوصية العالمية.
       </p>
@@ -201,7 +201,6 @@ export const PrivacyPolicy: React.FC<{ videosShown?: boolean; chatPrivacyShown?:
           <li><strong className={S}>Backblaze B2</strong>: لحفظ صور الشات ورسائله الصوتية، ويشفّرها خادمنا قبل وصولها إليه.</li>
         </ul>
         <p>يتصل جهازك مباشرة بمواقع أخرى، بعضها عند فتح التطبيق وبعضها عند استعمال ميزة: Google Fonts للخطوط وGoogle لملفات الإشعارات، وaladhan.com للتاريخ الهجري، وalquran.cloud لآية اليوم والتفسير، وquranpedia.net للموسوعة القرآنية، وeveryayah.com للتلاوة، وtransparenttextures.com للزخارف. يصل إلى هذه المواقع عنوان الإنترنت ونوع متصفحك مثل أي موقع تفتحه، وما تطلبه منها كرقم الآية أو التاريخ. ولا نرسل إليها اسمك ولا بيانات حسابك. ولكل منها سياسته الخاصة.</p>
-        <p>وعند تشغيل فيديو شرح من صفحة «المساعدة» يتصل جهازك بموقع YouTube، ويصل إليه ما يصل إلى المواقع السابقة، وقد يحفظ على جهازك ما يحتاجه لتشغيل الفيديو.</p>
         {videosShown && <p>وعند تشغيل فيديو من قسم الفيديوهات الإسلامية يتصل جهازك كذلك بموقع YouTube، ويصل إليه ما يصل إلى المواقع السابقة.</p>}
         <p>اسمك ونقاطك وكؤوسك تظهر للاعبين الآخرين في لوحة المتصدرين والغرف.</p>
       </PolicySection>

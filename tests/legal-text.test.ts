@@ -67,7 +67,7 @@ describe('legal-text: privacy additions', () => {
     '/delete-account</a>). نحتفظ ببياناتك ما دام حسابك قائماً.',
     'يحق لك طلب الاطلاع على بياناتك أو تصحيحها أو حذفها، عبر الإعدادات أو بالتواصل معنا.',
     'قد نحدّث هذه السياسة، وسنبلغك بأي تغيير جوهري داخل التطبيق.',
-    'آخر تحديث: 2 يناير 2027',
+    'آخر تحديث: 1 يناير 2027',
   ];
   for (const [where, src] of both('privacy')) {
     test(`${where}: new items, rights, changes, last update`, () => {
@@ -153,18 +153,18 @@ describe('legal-text: what the app does beside the chat, and who is online', () 
       assert.ok(app.includes(host), host); for (const src of [SOURCES.privacy.window, SOURCES.privacy.page, page.slice(page.indexOf('<div id="tab-en-policy"'))]) assert.ok(src.includes(name), name);
     }
   });
-  test('YouTube is always named for the help videos, and for the Islamic videos only while the founder shows them', async () => {
+  test('YouTube is named only while the founder shows the Islamic videos', async () => {
     const { PrivacyPolicy } = await import('../src/components/PrivacyPolicy');
     // The sections are closed at first and draw nothing, so the elements are read before they are drawn
     const render = (videosShown?: boolean) => JSON.stringify(PrivacyPolicy({ videosShown }), (key, value) => (key.startsWith('_') ? undefined : value));
     assert.ok(render(true).includes('YouTube') && render().includes('YouTube'));
-    assert.ok(render(false).includes('YouTube') && render(false).includes('«المساعدة»') && !render(false).includes('الفيديوهات الإسلامية'));
+    assert.ok(!render(false).includes('YouTube'));
     assert.ok(read('src/components/common/GlobalOverlays.tsx').includes('videosShown={!app.systemSettings.hideIslamicVideos}'));
 
     // The page: every line that names it is marked, and its own script hides the marked lines
     const named = page.split('\n').filter((line) => line.includes('YouTube') && !line.trim().startsWith('//'));
-    assert.equal(named.length, 4);
-    for (const line of named) assert.equal(line.includes('<p data-videos>'), /الفيديوهات الإسلامية|Islamic videos/.test(line), line);
+    assert.equal(named.length, 2);
+    for (const line of named) assert.ok(line.includes('<p data-videos>'), line);
     const script = page.slice(page.indexOf("if (window.fetch) fetch('/api/settings')"), page.lastIndexOf('</script>'));
     const run = async (answer: () => Promise<unknown>) => {
       const lines = [{ hidden: false }, { hidden: false }];
@@ -459,7 +459,7 @@ describe('legal-text: English tab', () => {
 
   test('same corrections and additions as the Arabic text', () => {
     for (const t of [
-      '<strong>Last Updated:</strong> January 2, 2027',
+      '<strong>Last Updated:</strong> January 1, 2027',
       'Stored in encrypted form to protect your account',
       'may process the audio through Google servers depending on your device. In this challenge we do not record or store your voice, and it does not reach our servers.',
       'We do not sell or rent user data, and we do not share it with marketing parties.',
