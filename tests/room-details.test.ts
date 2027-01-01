@@ -20,14 +20,14 @@ const room = {
 describe('the details of a room', () => {
   test('everything it was set to, and never its password', () => {
     const html = show(room);
-    assert.deepEqual(rows(html), ['mode', 'category', 'count', 'levels', 'time', 'transition', 'privacy', 'host']);
-    for (const t of ['غرفة الأحبة', '4821', 'تحدي مهارات متعددة (مختلط)', 'السيرة', '12 سؤالاً', 'إكمال الآية: سهل', 'اسم السورة: صعب', '30 ثانية', 'تلقائي فردي', 'خاصة', 'سعد']) assert.ok(html.includes(t), t);
+    assert.deepEqual(rows(html), ['name', 'host', 'privacy', 'mode', 'count', 'levels', 'category', 'time', 'transition']);
+    for (const t of ['غرفة الأحبة', '4821', 'تحدي مهارات متعددة (مختلط)', 'السيرة', '12 سؤالاً', 'إكمال الآية: سهل', 'اسم السورة: صعب', '30 ثانية', 'تلقائي فردي', 'بكلمة المرور', 'سعد']) assert.ok(html.includes(t), t);
     assert.ok(!html.includes('sirr77'));
   });
   test('an open room with nothing chosen: no time, no difficulty, no code', () => {
     const html = show({});
-    assert.deepEqual(rows(html), ['mode', 'category', 'count', 'time', 'transition', 'privacy', 'host']);
-    for (const t of ['غرفة التحدي', 'تحدي المتشابهات', 'جميع التصنيفات', '5 أسئلة', 'بدون وقت محدد', 'متزامن للجميع', 'مفتوحة للجميع']) assert.ok(html.includes(t), t);
+    assert.deepEqual(rows(html), ['name', 'host', 'privacy', 'mode', 'count', 'category', 'time', 'transition']);
+    for (const t of ['غرفة التحدي', 'تحدي المتشابهات', 'جميع التصنيفات', '5 أسئلة', 'بدون وقت محدد', 'متزامن للجميع', 'مفتوح للجميع']) assert.ok(html.includes(t), t);
     assert.doesNotMatch(html, /data-room-code/);
     show(null);
   });
