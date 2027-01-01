@@ -1,14 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  Coins, Trophy, CheckCircle2, ChevronLeft, Gift, X, Clock
-} from 'lucide-react';
+import { ChevronLeft, Gift } from 'lucide-react';
 import { Lottie } from 'lottie-react';
 import dollarCoinsChestAnimation from '../assets/lottie/dollar-coins-chest.json';
 import { useApp } from '../contexts/AppContext';
-import { calculateDecayingPoints } from '../utils/dailyChestChallenge';
+import { calculateDecayingPoints, MAX_POINTS } from '../utils/dailyChestChallenge';
 import { useBackLayer } from '../lib/backLayers';
+import { GiftTicket } from './home/GiftTicket';
 
 // Helper: Convert to Arabic-Indic digits
 const toArabicIndic = (num: number | string): string => {
@@ -235,14 +234,6 @@ export const DailyMysteryBox: React.FC<DailyMysteryBoxProps> = ({ className = ''
     app?.revealDailyGift?.();
   };
 
-  const statusLabel = isClaimed
-    ? 'تم الاستلام'
-    : isCompleted
-      ? 'جاهز للاستلام'
-      : isRevealed
-        ? 'جاري التنفيذ'
-        : 'مكافأة اليوم';
-
   return (
     <>
       {/* ======================================================== */}
@@ -304,7 +295,7 @@ export const DailyMysteryBox: React.FC<DailyMysteryBoxProps> = ({ className = ''
       </button>
 
       {/* ======================================================== */}
-      {/* 2. GIFT MODAL (مطابق لتصميم الإعدادات)                   */}
+      {/* 2. GIFT WINDOW (شكل القسيمة: home/GiftTicket.tsx)        */}
       {/* ======================================================== */}
       {typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
@@ -324,224 +315,36 @@ export const DailyMysteryBox: React.FC<DailyMysteryBoxProps> = ({ className = ''
                 exit={{ scale: 0.94, opacity: 0, y: 12 }}
                 transition={{ duration: 0.18, ease: 'easeOut' }}
                 onClick={(e) => e.stopPropagation()}
-                className="relative w-full max-w-md my-auto max-h-[90dvh] bg-[#faf8f2] dark:bg-[#151518] rounded-3xl shadow-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 flex flex-col overflow-hidden text-right"
+                className="relative w-full max-w-[360px] my-auto"
               >
-                {/* Flat Settings-style Header Bar */}
-                <div className="bg-white dark:bg-[#181D21] border-b-[0.5px] border-[#e7e0cc] dark:border-zinc-800 px-4 py-3 flex items-center justify-between gap-3 shrink-0">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className="w-[38px] h-[38px] rounded-[11px] flex items-center justify-center shrink-0"
-                      style={{ background: '#fef3c7', color: '#b45309' }}
-                    >
-                      <Gift className="w-[18px] h-[18px]" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h3
-                          id={titleId}
-                          className="text-[15px] sm:text-base font-bold text-[#1c1917] dark:text-zinc-100 truncate"
-                        >
-                          صندوق الهدية اليومية
-                        </h3>
-                        <span
-                          className={`text-[10px] px-2 py-0.5 rounded-lg font-bold shrink-0 ${
-                            isClaimed
-                              ? 'bg-[#d1fae5] dark:bg-emerald-950/60 text-[#065f46] dark:text-emerald-300'
-                              : 'bg-[#fef3c7] dark:bg-amber-950/60 text-[#92400e] dark:text-amber-300'
-                          }`}
-                        >
-                          {statusLabel}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#78716c] dark:text-zinc-400 truncate">
-                        تحدٍّ يومي ومكافأة نقاط إضافية
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleCloseModal}
-                    aria-label="إغلاق"
-                    className="w-8 h-8 rounded-full bg-[#faf8f2] hover:bg-[#f5f5f4] dark:bg-zinc-800 dark:hover:bg-zinc-700 border-[0.5px] border-[#e7e0cc] dark:border-zinc-700 text-[#57534e] dark:text-zinc-300 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {/* Body */}
-                <div className="p-4 space-y-3 overflow-y-auto overscroll-contain flex-1">
-                  {/* Chest Showcase Card */}
-                  <div className="bg-white dark:bg-[#181D21] rounded-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 p-4 text-center space-y-2.5">
-                    <div className="w-24 h-24 mx-auto rounded-2xl bg-[#faf8f2] dark:bg-zinc-900 border-[0.5px] border-[#efeae0] dark:border-zinc-800 flex items-center justify-center p-2">
-                      <Lottie
-                        lottieRef={setModalLottieRef}
-                        src={dollarCoinsChestAnimation}
-                        loop={false}
-                        autoplay={false}
-                        className="w-full h-full object-contain pointer-events-none"
-                      />
-                    </div>
-
-                    {!isRevealed ? (
-                      <>
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#92400e] dark:text-amber-300 bg-[#fef3c7] dark:bg-amber-950/50 border-[0.5px] border-[#fde68a] dark:border-amber-800/40 px-2.5 py-1 rounded-xl">
-                          <Gift className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>مكافأة يومية مفاجئة</span>
-                        </span>
-                        <div>
-                          <h4 className="text-sm sm:text-[15px] font-bold text-[#1c1917] dark:text-zinc-100">
-                            صندوق اليوم: اضغط لكشف التحدي
-                          </h4>
-                          <p className="text-xs text-[#78716c] dark:text-zinc-400 mt-1 leading-relaxed">
-                            أكمل التحدي اليومي واكسب نقاطاً إضافية في رصيدك
-                          </p>
-                        </div>
-                      </>
-                    ) : isClaimed ? (
-                      <>
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#065f46] dark:text-emerald-300 bg-[#d1fae5] dark:bg-emerald-950/60 border-[0.5px] border-[#a7f3d0] dark:border-emerald-800/40 px-2.5 py-1 rounded-xl">
-                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>+{toArabicIndic(rewardPoints)} نقطة مكتسبة</span>
-                        </span>
-                        <div>
-                          <h4 className="text-sm sm:text-[15px] font-bold text-[#1c1917] dark:text-zinc-100">
-                            تم إنجاز تحدي اليوم بنجاح
-                          </h4>
-                          <p className="text-xs text-[#78716c] dark:text-zinc-400 mt-1">
-                            بارك الله فيك وتقبل طاعتك
-                          </p>
-                        </div>
-                      </>
-                    ) : isCompleted ? (
-                      <>
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#92400e] dark:text-amber-300 bg-[#fef3c7] dark:bg-amber-950/60 border-[0.5px] border-[#fde68a] dark:border-amber-800/40 px-2.5 py-1 rounded-xl">
-                          <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>اكتمل التحدي! ما شاء الله</span>
-                        </span>
-                        <div>
-                          <h4 className="text-sm sm:text-[15px] font-bold text-[#1c1917] dark:text-zinc-100">
-                            أنجزت مهمة اليوم بنجاح!
-                          </h4>
-                          <p className="text-xs text-[#78716c] dark:text-zinc-400 mt-1">
-                            انقر بالأسفل لفتح الصندوق واستلام مكافأتك
-                          </p>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#92400e] dark:text-amber-300 bg-[#fef3c7] dark:bg-amber-950/50 border-[0.5px] border-[#fde68a] dark:border-amber-800/40 px-2.5 py-1 rounded-xl">
-                          <Coins className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>
-                            المكافأة: +{toArabicIndic(finalEarnedPoints)} نقطة
-                            {attemptsCount > 1 ? ` (المحاولة ${toArabicIndic(attemptsCount)})` : ''}
-                          </span>
-                        </span>
-                        <h4 className="text-sm sm:text-[15px] font-bold text-[#1c1917] dark:text-zinc-100">
-                          {title}
-                        </h4>
-                      </>
-                    )}
-                  </div>
-
-                  {/* Secondary Details Card (Countdown or Progress) */}
-                  {isRevealed && isClaimed && (
-                    <div className="bg-white dark:bg-[#181D21] rounded-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 px-3.5 py-3 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className="w-[34px] h-[34px] rounded-[10px] flex items-center justify-center shrink-0"
-                          style={{ background: '#f5f5f4', color: '#57534e' }}
-                        >
-                          <Clock className="w-[18px] h-[18px]" aria-hidden="true" />
-                        </span>
-                        <span className="text-xs font-medium text-[#57534e] dark:text-zinc-400 truncate">
-                          الصندوق القادم متاح خلال:
-                        </span>
-                      </div>
-                      <span className="font-mono font-bold text-sm text-[#1c1917] dark:text-zinc-100 tabular-nums shrink-0" dir="ltr">
-                        {timeLeftStr || '٠٠:٠٠:٠٠'}
-                      </span>
-                    </div>
+                <GiftTicket
+                  stage={isClaimed ? 'claimed' : isCompleted ? 'ready' : isRevealed ? 'doing' : 'unopened'}
+                  titleId={titleId}
+                  chest={(
+                    <Lottie
+                      lottieRef={setModalLottieRef}
+                      src={dollarCoinsChestAnimation}
+                      loop={false}
+                      autoplay={false}
+                      className="w-full h-full object-contain pointer-events-none"
+                    />
                   )}
-
-                  {isRevealed && !isClaimed && !isCompleted && (
-                    <div className="bg-white dark:bg-[#181D21] rounded-2xl border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 p-3.5 space-y-2">
-                      <div className="flex items-center justify-between text-xs font-bold">
-                        <span className="text-[#78716c] dark:text-zinc-400">التقدم:</span>
-                        <span className="font-mono text-[#065f46] dark:text-emerald-400">
-                          {type === 'reading_time'
-                            ? `${formatMinutesSeconds(currentProgress)} / ${formatMinutesSeconds(target)}`
-                            : `${toArabicIndic(currentProgress)} / ${toArabicIndic(target)}`}
-                        </span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-[#faf8f2] dark:bg-zinc-900 border-[0.5px] border-[#efeae0] dark:border-zinc-800 overflow-hidden">
-                        <motion.div
-                          className="h-full rounded-full bg-[#064e3b] dark:bg-emerald-600"
-                          initial={{ width: 0 }}
-                          animate={{ width: `${progressPercent}%` }}
-                          transition={{ duration: 0.4 }}
-                        />
-                      </div>
-                      <div className="text-left">
-                        <span className="text-[11px] font-mono font-bold text-[#78716c] dark:text-zinc-400">
-                          {toArabicIndic(progressPercent)}٪
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Action Buttons */}
-                  <div className="space-y-2 pt-0.5">
-                    {!isRevealed ? (
-                      <button
-                        type="button"
-                        onClick={handleRevealAndStart}
-                        className="w-full py-3 px-4 rounded-xl bg-[#064e3b] hover:bg-[#065f46] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm transition-colors active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        <Gift className="w-4 h-4 text-[#fde68a]" aria-hidden="true" />
-                        <span>افتح واكشف التحدي</span>
-                      </button>
-                    ) : isClaimed ? (
-                      <button
-                        type="button"
-                        onClick={handleCloseModal}
-                        className="w-full py-2.5 px-4 rounded-xl bg-white dark:bg-[#181D21] hover:bg-[#f5f5f4] dark:hover:bg-zinc-800 border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 text-[#1c1917] dark:text-zinc-200 font-bold text-xs transition-colors cursor-pointer"
-                      >
-                        إغلاق
-                      </button>
-                    ) : isCompleted ? (
-                      <button
-                        type="button"
-                        onClick={handleClaimReward}
-                        className="w-full py-3 px-4 rounded-xl bg-[#064e3b] hover:bg-[#065f46] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm transition-colors active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        <Trophy className="w-4 h-4 text-[#fde68a]" aria-hidden="true" />
-                        <span>الحصول على الجائزة (+{toArabicIndic(finalEarnedPoints)} نقطة)</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleGoToChallenge}
-                        className="w-full py-3 px-4 rounded-xl bg-[#064e3b] hover:bg-[#065f46] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors active:scale-[0.99] cursor-pointer"
-                      >
-                        <span>
-                          {dailyGift?.actionButtonText || (type === 'reading_time' ? 'متابعة القراءة في المصحف' : 'ابدأ التحدي اليومي')}
-                        </span>
-                        <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                    )}
-
-                    {!isClaimed && (
-                      <button
-                        type="button"
-                        onClick={handleCloseModal}
-                        className="w-full py-2.5 px-4 rounded-xl bg-white dark:bg-[#181D21] hover:bg-[#f5f5f4] dark:hover:bg-zinc-800 border-[0.5px] border-[#e7e0cc] dark:border-zinc-800 text-[#57534e] dark:text-zinc-300 font-bold text-xs transition-colors cursor-pointer"
-                      >
-                        إغلاق
-                      </button>
-                    )}
-                  </div>
-                </div>
+                  challenge={title}
+                  category={dailyGift?.categoryTitle}
+                  attempt={attemptsCount}
+                  points={rewardPoints}
+                  maxPoints={MAX_POINTS}
+                  progressText={type === 'reading_time'
+                    ? `${formatMinutesSeconds(currentProgress)} من ${formatMinutesSeconds(target)}`
+                    : `${toArabicIndic(currentProgress)} من ${toArabicIndic(target)}`}
+                  progressPercent={progressPercent}
+                  timeLeft={timeLeftStr || '٠٠:٠٠:٠٠'}
+                  playLabel={dailyGift?.actionButtonText || (type === 'reading_time' ? 'متابعة القراءة في المصحف' : 'ابدأ التحدي اليومي')}
+                  onReveal={handleRevealAndStart}
+                  onPlay={handleGoToChallenge}
+                  onClaim={handleClaimReward}
+                  onClose={handleCloseModal}
+                />
               </motion.div>
             </div>
           )}

@@ -495,7 +495,7 @@ describe('user preferences, one-tap copy, install, and rate controls', () => {
     assert.match(VIEW, /onClick=\{executeLogout\}/);
   });
 
-  test('StreakModal and DailyMysteryBox match Settings design language without emojis', () => {
+  test('StreakModal matches Settings design language, the daily gift its ticket, without emojis', () => {
     const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{2713}\u{2714}\u{FE0F}]/u;
     for (const file of ['src/components/StreakModal.tsx', 'src/components/DailyMysteryBox.tsx']) {
       const src = read(file);
@@ -503,14 +503,14 @@ describe('user preferences, one-tap copy, install, and rate controls', () => {
       assert.match(src, /createPortal\([\s\S]*z-\[9999\][\s\S]*document\.body/, file);
       assert.match(src, /bg-\[#faf8f2\]/, file);
       assert.match(src, /border-\[#e7e0cc\]/, file);
-      assert.match(src, /bg-\[#064e3b\]/, file);
     }
     const streak = read('src/components/StreakModal.tsx');
+    assert.match(streak, /bg-\[#064e3b\]/);
     assert.match(streak, /<StreakRing small/);
     assert.match(streak, /<StreakWeek streak=/);
     const gift = read('src/components/DailyMysteryBox.tsx');
-    assert.match(gift, /صندوق اليوم: اضغط لكشف التحدي/);
-    assert.match(gift, /افتح واكشف التحدي/);
+    assert.match(gift, /<GiftTicket/);
+    assert.doesNotMatch(read('src/components/home/GiftTicket.tsx'), EMOJI);
 
     const gp = read('src/components/GooglePlayTesterModal.tsx');
     assert.doesNotMatch(gp, EMOJI, 'GooglePlayTesterModal');
