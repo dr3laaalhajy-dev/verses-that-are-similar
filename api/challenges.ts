@@ -277,6 +277,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.body?.import !== undefined) {
       const section = req.body.type === 'SURAH' ? 'SURAH' : 'COMPLETION';
       if (!mayChange(auth.admin, 'add', { type: section })) return res.status(403).json({ message: NOT_ALLOWED })
+      // The pasted import is the founder's alone; the suggestions of the mushaf (SURAH) follow the permission
+      if (section === 'COMPLETION' && auth.admin.role !== 'FOUNDER') return res.status(403).json({ message: NOT_ALLOWED })
       const questions = req.body.import;
       if (!Array.isArray(questions) || !questions.length) return res.status(400).json({ message: 'لا توجد أسئلة للحفظ' })
       if (questions.length > MAX_IMPORT) return res.status(400).json({ message: `الحد ${MAX_IMPORT} سؤالاً في المرة` })

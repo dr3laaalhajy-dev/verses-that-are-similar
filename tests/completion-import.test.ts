@@ -219,6 +219,15 @@ describe('api/challenges.ts import', () => {
     rows = [];
     admin = { id: 2, role: 'ADMIN', permissions: { questions: { add: false, edit: true, completion: true } } };
     assert.equal((await send(q(2, 3))).code, 403);
+    // Of the founder alone, whatever the others may add
+    for (const role of ['ADMIN', 'CO_FOUNDER']) {
+      admin = { id: 2, role, permissions: null };
+      assert.equal((await send(q(2, 3))).code, 403, role);
+    }
+    assert.equal(rows.length, 0);
+    const dashboard = readFileSync(new URL('../src/components/Admin/AdminDashboard.tsx', import.meta.url), 'utf8');
+    assert.match(dashboard, /\{isCurrentUserFounder && challengesRead && \(\s*<button\s+type="button"\s+onClick=\{\(\) => setImporting\(true\)\}/);
+    assert.match(dashboard, /activeTab === 'COMPLETION' && isCurrentUserFounder && importing/);
     admin = null;
     assert.equal((await send(q(2, 3))).code, 401);
     assert.equal(rows.length, 0);

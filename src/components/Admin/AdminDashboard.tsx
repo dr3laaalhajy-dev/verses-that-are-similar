@@ -4901,7 +4901,7 @@ export default function AdminDashboard({
                   challenges={challengesRead ? challenges : loading ? undefined : null}
                   onAdd={allows('questions', 'add') ? addCompletionFrom : undefined}
                 />
-                {allows('questions', 'add') && challengesRead && (
+                {isCurrentUserFounder && challengesRead && (
                   <button
                     type="button"
                     onClick={() => setImporting(true)}
@@ -4913,7 +4913,7 @@ export default function AdminDashboard({
                 )}
               </div>
             )}
-            {activeTab === 'COMPLETION' && importing && (
+            {activeTab === 'COMPLETION' && isCurrentUserFounder && importing && (
               <div className={isAdding ? 'hidden' : undefined}>
                 <CompletionImport challenges={challenges} token={token} onSaved={fetchChallenges} onClose={closeImport} />
               </div>
