@@ -12,7 +12,7 @@ import { quranData } from '../src/services/QuranRepository';
 import { availableSurah } from '../src/services/storedQuestions';
 import { getChallengeSurahsList, getJuzForVerse, splitSurahAnswersByScope } from '../src/services/JuzRepository';
 import {
-  findPhrase, isSaved, letters, moved, phraseProblem, phraseText, placesOfText, savedTexts, searchPhrases, suggest, toSaveSurah, versesForSurahs, type Phrase,
+  findPhrase, isSaved, letters, moved, phraseProblem, phraseText, placesOfText, savedLast, savedTexts, searchPhrases, suggest, toSaveSurah, versesForSurahs, type Phrase,
 } from '../src/services/surahSuggestions';
 import SurahSuggestions, { PhraseCard } from '../src/components/Admin/SurahSuggestions';
 
@@ -85,6 +85,18 @@ describe('the phrases', () => {
     const other = savedTexts([{ type: 'STANDARD', keyword: phraseText(p) }]);
     assert.ok(!isSaved(p, other));
     assert.match(phraseProblem(p, other)!, /قسم آخر/);
+  });
+  test('the saved ones go to the end, and the rest keep their order', () => {
+    const list = suggest({ juz: 1 }).map((s) => s.phrase);
+    const done = [list[0], list[2]];
+    const saved = savedTexts(done.map((p) => ({ type: 'SURAH', keyword: phraseText(p) })));
+    const sorted = savedLast(list, saved);
+    assert.deepEqual(sorted, [...list.filter((p) => !done.includes(p)), ...done]);
+    assert.deepEqual(savedLast(list, nothing), list);
+    // Saved after its words were changed in the card
+    const edited = list.map((p) => [p, moved(p, 'notLast')] as const).find(([p, next]) => next !== p)!;
+    const after = savedLast(list, savedTexts([{ type: 'SURAH', keyword: phraseText(edited[1]) }]), { [edited[0].id]: edited[1] });
+    assert.equal(after.at(-1), edited[0]);
   });
   test('search: nothing for too little or for what is not there', () => {
     assert.deepEqual(searchPhrases('قل'), []);

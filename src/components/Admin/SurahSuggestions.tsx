@@ -6,7 +6,7 @@ import { availableSurah } from '../../services/storedQuestions';
 import { questionsWord } from '../../services/completionBank';
 import { LEVELS, MAX_IMPORT } from '../../services/completionDraft';
 import {
-  findPhrase, isSaved, moved, phraseProblem, phraseText, savedTexts, searchPhrases, suggest, toSaveSurah,
+  findPhrase, isSaved, moved, phraseProblem, phraseText, savedLast, savedTexts, searchPhrases, suggest, toSaveSurah,
   type Move, type Phrase, type SavedTexts,
 } from '../../services/surahSuggestions';
 import { CARD, GOLD, GREEN, INK, MUTED, RED } from './StatsCharts';
@@ -129,8 +129,12 @@ export default function SurahSuggestions({ challenges, token, onSaved, onClose }
     if (searching) return searchPhrases(query);
     return placed ? suggest({ juz, surahId }).map((s) => s.phrase) : [];
   }, [searching, query, placed, juz, surahId]);
-  const away = new Set(hidden);
-  const visible = searching ? found : found.filter((p) => !away.has(p.id));
+  // Without `changed` in the list: a card does not jump away while its words are being changed
+  const visible = useMemo(() => {
+    const away = new Set(hidden);
+    return savedLast(searching ? found : found.filter((p) => !away.has(p.id)), saved, changed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searching, found, hidden, saved]);
   const hiddenHere = found.length - visible.length;
 
   const keepHidden = (list: string[]) => {

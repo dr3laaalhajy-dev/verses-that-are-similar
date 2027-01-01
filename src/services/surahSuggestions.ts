@@ -271,6 +271,12 @@ export const savedTexts = (challenges: any[]): SavedTexts => ({
 
 export const isSaved = (p: Phrase, saved: SavedTexts): boolean => saved.surah.has(textKey(phraseText(p)));
 
+/** The ones already saved go to the end; the rest keep their order. `changed`: how a card was edited, by its id. */
+export function savedLast(list: Phrase[], saved: SavedTexts, changed: Record<string, Phrase> = {}): Phrase[] {
+  const done = new Set(list.filter((p) => isSaved(changed[p.id] ?? p, saved)));
+  return [...list.filter((p) => !done.has(p)), ...done];
+}
+
 /** Why it cannot be saved as it is; null when it can. */
 export function phraseProblem(p: Phrase, saved: SavedTexts): string | null {
   if (isSaved(p, saved)) return 'محفوظ من قبل';
