@@ -9,11 +9,14 @@ import { superNormalizeArabic } from '../utils/challengeHelpers';
 import { normalizeSurahName } from '../utils/arabic';
 import { shuffled } from '../lib/shuffle';
 import { pickUnseen } from '../lib/seenQuestions';
+import { inLevels, type Level } from '../../api/_lib/questionLevel';
 
 export interface CompletionScope {
   scopeMode?: 'juz' | 'surah';
   selectedJuzs?: number[] | null;
   selectedSurahs?: string[] | null;
+  /** The chosen difficulties; without them, all. */
+  levels?: readonly Level[] | null;
 }
 
 export const NO_QUESTIONS = 'لا توجد أسئلة كافية في هذا الاختيار';
@@ -276,7 +279,7 @@ export function oneQuestionPerVerse(questions: any[]): any[] {
 /** The stored questions a player can really be asked in this scope. Its length is the count to show. */
 export function availableCompletion(bank: any[] | null | undefined, scope: CompletionScope = {}): any[] {
   return oneQuestionPerVerse(
-    (Array.isArray(bank) ? bank : []).filter((c) => isCompletion(c) && toPlayableCompletion(c) && completionInScope(c, scope))
+    (Array.isArray(bank) ? bank : []).filter((c) => isCompletion(c) && inLevels(c, scope.levels) && toPlayableCompletion(c) && completionInScope(c, scope))
   );
 }
 

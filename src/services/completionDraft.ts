@@ -8,14 +8,14 @@ import { continuesInMushaf } from './completionBank';
 import { generateTieredCompletionDistractors, splitAyahAtWordIndex, suggestSmartAyahSplitIndex } from './completionHelpers';
 import { askedVerses, questionWithStart, savedTexts, takenStartMessage, wordsOfVerse } from './completionVerses';
 import { MAX_IMPORT, optionsProblem } from '../../api/_lib/completionImport';
+import { LEVELS, type Level } from '../../api/_lib/questionLevel';
 import { shuffled } from '../lib/shuffle';
 
 export { MAX_IMPORT };
 const MAX_LETTERS = 20_000;
 /** An answer longer than this is not selected for saving until the admin moves the cut. */
 export const LONG_ANSWER = 12;
-export const LEVELS = [['easy', 'سهل'], ['medium', 'متوسط'], ['hard', 'صعب']] as const;
-export type Level = (typeof LEVELS)[number][0];
+export { LEVELS, type Level };
 
 /** Names no surah, verse or count: the admin writes those above it, in his own words. */
 export const IMPORT_PROMPT = `حوّل الآيات التي حددتها لك فوق إلى أسئلة "أكمل الآية"، ولا تخرج عنها.

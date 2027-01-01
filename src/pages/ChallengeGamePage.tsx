@@ -15,6 +15,7 @@ import { HubGroup, HubRow } from '../components/hub/HubList';
 import { RoomSettingsMenu, RoomPlayerAvatar, RoomBottomBar } from '../components/room/RoomGameChrome';
 import { RoundRevealCard } from '../components/room/RoundRevealCard';
 import { getRoundState, REVEAL_DURATION_MS } from '../../api/_lib/roundReveal';
+import { levelOf } from '../../api/_lib/questionLevel';
 import { useApp } from '../contexts/AppContext';
 import { router } from '../services/router';
 import { supabase } from '../services/supabase';
@@ -1189,7 +1190,7 @@ export const ChallengeGamePage: React.FC<ChallengeGamePageProps> = ({
         index={challengeMode === 'daily' ? 0 : currentChallengeIndex}
         total={challengeMode === 'daily' ? 1 : (challenges.length > 50 ? 20 : Math.max(challenges.length, 1))}
         points={totalPoints || 0}
-        level={currentChallenge?.level}
+        level={currentChallenge && !isIslamicQuestion(currentChallenge) ? levelOf(currentChallenge) : undefined}
         timer={isSpeedMode || (room && (room.timePerQuestion || 0) > 0)
           ? { seconds: speedTimeLeft, frozen: isFreezeActive, frozenSeconds: freezeSecondsLeft }
           : null}

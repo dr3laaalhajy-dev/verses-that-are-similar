@@ -10,7 +10,9 @@ import { ScopeSelector, JuzSurahSelector } from '../components/challenge/ScopeSe
 import { useApp, ModularRoomSettings } from '../contexts/AppContext';
 import { validateSurahChallengeScope, formatScopeSummary } from '../services/JuzRepository';
 import { availableCompletion, availableNotice, countWithin, NO_QUESTIONS, questionsWord } from '../services/completionBank';
-import { availableAudio, availableSurah } from '../services/storedQuestions';
+import { availableAudio, availableSurah, countByLevel } from '../services/storedQuestions';
+import { DifficultyPicker } from '../components/challenge/DifficultyPicker';
+import { chosenLevels, levelsText, type Level } from '../../api/_lib/questionLevel';
 import { QuestionCountPicker } from '../components/challenge/QuestionCountPicker';
 import { islamicCategoriesList } from '../data/islamicCategories';
 import { IslamicInfoSettingsForm } from '../components/challenge/IslamicInfoSettingsForm';
@@ -237,14 +239,16 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
           questionsCount: existing.ayahCompletion?.questionsCount ?? (skillQuestionCounts.complete || 5),
           scopeMode: existing.ayahCompletion?.scopeMode ?? roomScopeMode ?? 'juz',
           selectedJuzRange: existing.ayahCompletion?.selectedJuzRange ?? roomSelectedJuzs ?? [],
-          selectedSurahs: existing.ayahCompletion?.selectedSurahs ?? roomSelectedSurahs ?? []
+          selectedSurahs: existing.ayahCompletion?.selectedSurahs ?? roomSelectedSurahs ?? [],
+          levels: chosenLevels(existing.ayahCompletion?.levels)
         },
         surahName: {
           isSelected: existing.surahName?.isSelected ?? v1GameModes.includes('surah'),
           questionsCount: existing.surahName?.questionsCount ?? (skillQuestionCounts.surah || 5),
           scopeMode: existing.surahName?.scopeMode ?? roomScopeMode ?? 'juz',
           selectedJuzRange: existing.surahName?.selectedJuzRange ?? roomSelectedJuzs ?? [],
-          selectedSurahs: existing.surahName?.selectedSurahs ?? roomSelectedSurahs ?? []
+          selectedSurahs: existing.surahName?.selectedSurahs ?? roomSelectedSurahs ?? [],
+          levels: chosenLevels(existing.surahName?.levels)
         },
         islamicQuestions: {
           isSelected: existing.islamicQuestions?.isSelected ?? v1GameModes.includes('islamic'),
@@ -256,7 +260,8 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
         },
         audio: {
           isSelected: existing.audio?.isSelected ?? v1GameModes.includes('audio'),
-          questionsCount: existing.audio?.questionsCount ?? (skillQuestionCounts.audio || 5)
+          questionsCount: existing.audio?.questionsCount ?? (skillQuestionCounts.audio || 5),
+          levels: chosenLevels(existing.audio?.levels)
         },
         whoAmI: {
           isSelected: existing.whoAmI?.isSelected ?? v1GameModes.includes('who_am_i'),
@@ -340,6 +345,12 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
     }
   };
 
+  // A room being changed: what is shown is what is saved, also when the page was loaded again since it was made
+  useEffect(() => {
+    if (isEditMode && (initialData?.roomSettings || initialData?.room_settings || initialData?.surahFilters?.roomSettings)) updateModularSettings(roomSettings);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // حالة النافذة المنبثقة المفتوحة حالياً (Modal State)
   const [activeModal, setActiveModal] = useState<'complete' | 'surah' | 'islamic' | 'audio' | 'who_am_i' | null>(null);
   useBackLayer(activeModal !== null, () => setActiveModal(null));
@@ -362,6 +373,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
   const [draftAyahScopeMode, setDraftAyahScopeMode] = useState<'juz' | 'surah'>(roomSettings.ayahCompletion.scopeMode);
   const [draftAyahJuzs, setDraftAyahJuzs] = useState<number[]>(roomSettings.ayahCompletion.selectedJuzRange);
   const [draftAyahSurahs, setDraftAyahSurahs] = useState<string[]>(roomSettings.ayahCompletion.selectedSurahs);
+  const [draftAyahLevels, setDraftAyahLevels] = useState<Level[]>(chosenLevels(roomSettings.ayahCompletion.levels));
   const [draftAyahSearch, setDraftAyahSearch] = useState('');
 
   // 2. مسودة تحديد اسم السورة
@@ -369,6 +381,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
   const [draftSurahScopeMode, setDraftSurahScopeMode] = useState<'juz' | 'surah'>(roomSettings.surahName.scopeMode);
   const [draftSurahJuzs, setDraftSurahJuzs] = useState<number[]>(roomSettings.surahName.selectedJuzRange);
   const [draftSurahSurahs, setDraftSurahSurahs] = useState<string[]>(roomSettings.surahName.selectedSurahs);
+  const [draftSurahLevels, setDraftSurahLevels] = useState<Level[]>(chosenLevels(roomSettings.surahName.levels));
   const [draftSurahSearch, setDraftSurahSearch] = useState('');
 
   // 3. مسودة المعلومات الإسلامية
@@ -379,6 +392,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
 
   // 4. مسودة الصوت
   const [draftAudioCount, setDraftAudioCount] = useState(roomSettings.audio?.questionsCount || 5);
+  const [draftAudioLevels, setDraftAudioLevels] = useState<Level[]>(chosenLevels(roomSettings.audio?.levels));
 
   // 5. مسودة من أنا؟
   const [draftWhoAmICategories, setDraftWhoAmICategories] = useState<string[]>(roomSettings.whoAmI?.categories || []);
@@ -392,12 +406,14 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
       setDraftAyahScopeMode(roomSettings.ayahCompletion.scopeMode);
       setDraftAyahJuzs(roomSettings.ayahCompletion.selectedJuzRange);
       setDraftAyahSurahs(roomSettings.ayahCompletion.selectedSurahs);
+      setDraftAyahLevels(chosenLevels(roomSettings.ayahCompletion.levels));
       setDraftAyahSearch('');
     } else if (skill === 'surah') {
       setDraftSurahCount(roomSettings.surahName.questionsCount);
       setDraftSurahScopeMode(roomSettings.surahName.scopeMode);
       setDraftSurahJuzs(roomSettings.surahName.selectedJuzRange);
       setDraftSurahSurahs(roomSettings.surahName.selectedSurahs);
+      setDraftSurahLevels(chosenLevels(roomSettings.surahName.levels));
       setDraftSurahSearch('');
     } else if (skill === 'islamic') {
       setDraftIslamicTopics(roomSettings.islamicQuestions.topics);
@@ -406,6 +422,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
       setDraftIslamicLevels(roomSettings.islamicQuestions.levels);
     } else if (skill === 'audio') {
       setDraftAudioCount(roomSettings.audio?.questionsCount || 5);
+      setDraftAudioLevels(chosenLevels(roomSettings.audio?.levels));
     } else if (skill === 'who_am_i') {
       setDraftWhoAmICategories(roomSettings.whoAmI?.categories || []);
       setDraftWhoAmIQuestionCount(roomSettings.whoAmI?.questionsCount || 10);
@@ -419,39 +436,54 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
     return validateSurahChallengeScope(allChallenges, {
       scopeMode: draftSurahScopeMode,
       selectedJuzs: draftSurahJuzs,
-      selectedSurahs: draftSurahSurahs
+      selectedSurahs: draftSurahSurahs,
+      levels: draftSurahLevels
     });
-  }, [allChallenges, draftSurahScopeMode, draftSurahJuzs, draftSurahSurahs]);
+  }, [allChallenges, draftSurahScopeMode, draftSurahJuzs, draftSurahSurahs, draftSurahLevels]);
 
   // المتوفر فعلاً في القاعدة داخل النطاق المختار (لا يُولَّد شيء)
-  const draftAyahAvailableCount = useMemo(
-    () => availableCompletion(completionBank, {
+  const draftAyahHeld = useMemo(
+    () => (levels: Level[]) => availableCompletion(completionBank, {
       scopeMode: draftAyahScopeMode,
       selectedJuzs: draftAyahJuzs,
-      selectedSurahs: draftAyahSurahs
-    }).length,
+      selectedSurahs: draftAyahSurahs,
+      levels
+    }),
     [completionBank, draftAyahScopeMode, draftAyahSurahs, draftAyahJuzs]
   );
+  const draftAyahAvailableCount = useMemo(() => draftAyahHeld(draftAyahLevels).length, [draftAyahHeld, draftAyahLevels]);
+  // ما في كل صعوبة داخل النطاق المختار، يُكتب على زرها
+  const draftAyahLevelCounts = useMemo(() => countByLevel(draftAyahHeld), [draftAyahHeld]);
+  const draftSurahLevelCounts = useMemo(
+    () => countByLevel((levels) => availableSurah(allChallenges, {
+      scopeMode: draftSurahScopeMode, selectedJuzs: draftSurahJuzs, selectedSurahs: draftSurahSurahs, levels
+    })),
+    [allChallenges, draftSurahScopeMode, draftSurahJuzs, draftSurahSurahs]
+  );
+  const audioLevelCounts = useMemo(() => countByLevel((levels) => availableAudio(allChallenges, levels)), [allChallenges]);
   const draftSurahAvailableCount = draftSurahValidation.availableQuestionsCount;
-  const audioAvailableCount = useMemo(() => availableAudio(allChallenges).length, [allChallenges]);
+  const draftAudioAvailableCount = useMemo(() => availableAudio(allChallenges, draftAudioLevels).length, [allChallenges, draftAudioLevels]);
 
   // والمتوفر في الإعدادات المحفوظة: العدد الذي ستُلعب به الغرفة فعلاً، لا العدد المختار
   const savedAvailable = useMemo(() => ({
     complete: availableCompletion(completionBank, {
       scopeMode: roomSettings.ayahCompletion.scopeMode,
       selectedJuzs: roomSettings.ayahCompletion.selectedJuzRange,
-      selectedSurahs: roomSettings.ayahCompletion.selectedSurahs
+      selectedSurahs: roomSettings.ayahCompletion.selectedSurahs,
+      levels: roomSettings.ayahCompletion.levels
     }).length,
     surah: availableSurah(allChallenges, {
       scopeMode: roomSettings.surahName.scopeMode,
       selectedJuzs: roomSettings.surahName.selectedJuzRange,
-      selectedSurahs: roomSettings.surahName.selectedSurahs
-    }).length
-  }), [completionBank, allChallenges, roomSettings.ayahCompletion, roomSettings.surahName]);
+      selectedSurahs: roomSettings.surahName.selectedSurahs,
+      levels: roomSettings.surahName.levels
+    }).length,
+    audio: availableAudio(allChallenges, roomSettings.audio?.levels).length
+  }), [completionBank, allChallenges, roomSettings.ayahCompletion, roomSettings.surahName, roomSettings.audio]);
   const played = {
     complete: countWithin(roomSettings.ayahCompletion.questionsCount, savedAvailable.complete),
     surah: countWithin(roomSettings.surahName.questionsCount, savedAvailable.surah),
-    audio: countWithin(roomSettings.audio?.questionsCount || 5, audioAvailableCount)
+    audio: countWithin(roomSettings.audio?.questionsCount || 5, savedAvailable.audio)
   };
   const countLine = (count: number, wanted: number) =>
     count === 0 ? NO_QUESTIONS : count < wanted ? availableNotice(count) : questionsWord(count);
@@ -545,7 +577,8 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
       {
         scopeMode: roomSettings.surahName.scopeMode,
         selectedJuzs: roomSettings.surahName.selectedJuzRange,
-        selectedSurahs: roomSettings.surahName.selectedSurahs
+        selectedSurahs: roomSettings.surahName.selectedSurahs,
+        levels: roomSettings.surahName.levels
       }
     );
   }, [roomSettings.surahName, allChallenges]);
@@ -734,7 +767,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                 roomSettings.ayahCompletion.scopeMode,
                 roomSettings.ayahCompletion.selectedJuzRange,
                 roomSettings.ayahCompletion.selectedSurahs
-              )}`}
+              )} • ${levelsText(roomSettings.ayahCompletion.levels)}`}
               hint={isWhoAmISelected ? 'معطّل (مستبعد مع من أنا؟)' : 'توقع الكلمات المفقودة في الآيات'}
               onToggle={() => handleSkillToggle('complete')}
               onOpen={() => openModal('complete')}
@@ -754,7 +787,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                 roomSettings.surahName.scopeMode,
                 roomSettings.surahName.selectedJuzRange,
                 roomSettings.surahName.selectedSurahs
-              )}`}
+              )} • ${levelsText(roomSettings.surahName.levels)}`}
               hint={isWhoAmISelected ? 'معطّل (مستبعد مع من أنا؟)' : 'التعرف على أسماء السور للآيات'}
               onToggle={() => handleSkillToggle('surah')}
               onOpen={() => openModal('surah')}
@@ -788,7 +821,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
               title="التحدي الصوتي"
               selected={!!roomSettings.audio?.isSelected}
               dimmed={isWhoAmISelected}
-              summary={countLine(played.audio, roomSettings.audio?.questionsCount || 5)}
+              summary={`${countLine(played.audio, roomSettings.audio?.questionsCount || 5)} • ${levelsText(roomSettings.audio?.levels)}`}
               hint={isWhoAmISelected ? 'معطّل (مستبعد مع من أنا؟)' : 'تلاوة بداية الآيات بالصوت'}
               onToggle={() => handleSkillToggle('audio')}
               onOpen={() => openModal('audio')}
@@ -995,7 +1028,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                       </div>
                       <div>
                         <h3 className="text-base font-bold text-[#1c1917] dark:text-regalGold-100">إعدادات تحدي إكمال الآية</h3>
-                        <p className="text-xs text-[#78716c] dark:text-regalGold-300/75">حدد نطاق الآيات وعدد الأسئلة المطلوبة</p>
+                        <p className="text-xs text-[#78716c] dark:text-regalGold-300/75">حدد صعوبة الأسئلة وعددها ونطاق الآيات</p>
                       </div>
                     </div>
                     <button
@@ -1005,6 +1038,12 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                     >
                       <X className="w-4 h-4" />
                     </button>
+                  </div>
+
+                  {/* صعوبة الأسئلة */}
+                  <div>
+                    <div className="text-xs text-[#44403c] dark:text-regalGold-200 mb-2">صعوبة الأسئلة:</div>
+                    <DifficultyPicker value={draftAyahLevels} onChange={setDraftAyahLevels} counts={draftAyahLevelCounts} />
                   </div>
 
                   {/* عدد الأسئلة */}
@@ -1052,7 +1091,8 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                             questionsCount: draftAyahCount,
                             scopeMode: draftAyahScopeMode,
                             selectedJuzRange: draftAyahJuzs,
-                            selectedSurahs: draftAyahSurahs
+                            selectedSurahs: draftAyahSurahs,
+                            levels: draftAyahLevels
                           },
                           whoAmI: roomSettings.whoAmI ? { ...roomSettings.whoAmI, isSelected: false } : undefined
                         });
@@ -1084,7 +1124,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                       </div>
                       <div>
                         <h3 className="text-base font-bold text-[#1c1917] dark:text-regalGold-100">إعدادات تحدي تحديد اسم السورة</h3>
-                        <p className="text-xs text-[#78716c] dark:text-regalGold-300/75">حدد نطاق السور وعدد الأسئلة مع قيود الذكاء</p>
+                        <p className="text-xs text-[#78716c] dark:text-regalGold-300/75">حدد صعوبة الأسئلة وعددها ونطاق السور</p>
                       </div>
                     </div>
                     <button
@@ -1094,6 +1134,12 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                     >
                       <X className="w-4 h-4" />
                     </button>
+                  </div>
+
+                  {/* صعوبة الأسئلة */}
+                  <div>
+                    <div className="text-xs text-[#44403c] dark:text-regalGold-200 mb-2">صعوبة الأسئلة:</div>
+                    <DifficultyPicker value={draftSurahLevels} onChange={setDraftSurahLevels} counts={draftSurahLevelCounts} />
                   </div>
 
                   {/* عدد الأسئلة */}
@@ -1149,7 +1195,8 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                             questionsCount: draftSurahCount,
                             scopeMode: draftSurahScopeMode,
                             selectedJuzRange: draftSurahJuzs,
-                            selectedSurahs: draftSurahSurahs
+                            selectedSurahs: draftSurahSurahs,
+                            levels: draftSurahLevels
                           },
                           whoAmI: roomSettings.whoAmI ? { ...roomSettings.whoAmI, isSelected: false } : undefined
                         });
@@ -1260,7 +1307,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                       </div>
                       <div>
                         <h3 className="text-base font-bold text-[#1c1917] dark:text-regalGold-100">إعدادات التحدي الصوتي</h3>
-                        <p className="text-xs text-[#78716c] dark:text-regalGold-300/75">حدد عدد الأسئلة الصوتية</p>
+                        <p className="text-xs text-[#78716c] dark:text-regalGold-300/75">حدد صعوبة الأسئلة الصوتية وعددها</p>
                       </div>
                     </div>
                     <button
@@ -1272,29 +1319,44 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                     </button>
                   </div>
 
+                  {/* صعوبة الأسئلة */}
+                  <div>
+                    <div className="text-xs text-[#44403c] dark:text-regalGold-200 mb-2">صعوبة الأسئلة:</div>
+                    <DifficultyPicker value={draftAudioLevels} onChange={setDraftAudioLevels} counts={audioLevelCounts} />
+                  </div>
+
                   <div>
                     <div className="flex items-center justify-between text-xs text-[#44403c] dark:text-regalGold-200 mb-2">
                       <span>عدد الأسئلة:</span>
-                      <span className="text-[#065f46] dark:text-emerald-300">{questionsWord(countWithin(draftAudioCount, audioAvailableCount))}</span>
+                      <span className="text-[#065f46] dark:text-emerald-300">{questionsWord(countWithin(draftAudioCount, draftAudioAvailableCount))}</span>
                     </div>
-                    <QuestionCountPicker value={draftAudioCount} onChange={setDraftAudioCount} available={audioAvailableCount} />
+                    <QuestionCountPicker value={draftAudioCount} onChange={setDraftAudioCount} available={draftAudioAvailableCount} />
                   </div>
+
+                  {draftAudioAvailableCount === 0 && (
+                    <div role="status" className="p-3 rounded-2xl bg-[#fef3c7] text-[#92400e] text-xs leading-relaxed flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span className="flex-1">{NO_QUESTIONS}</span>
+                    </div>
+                  )}
 
                   <div className="pt-2 flex items-center gap-3">
                     <button
                       type="button"
+                      disabled={draftAudioAvailableCount === 0}
                       onClick={() => {
                         updateModularSettings({
                           ...roomSettings,
                           audio: {
                             isSelected: true,
-                            questionsCount: draftAudioCount
+                            questionsCount: draftAudioCount,
+                            levels: draftAudioLevels
                           },
                           whoAmI: roomSettings.whoAmI ? { ...roomSettings.whoAmI, isSelected: false } : undefined
                         });
                         setActiveModal(null);
                       }}
-                      className="flex-1 py-3 bg-[#064e3b] hover:bg-[#065f46] text-white rounded-2xl font-medium text-sm transition-all cursor-pointer flex items-center justify-center gap-2"
+                      className="flex-1 py-3 disabled:opacity-50 disabled:cursor-not-allowed bg-[#064e3b] hover:bg-[#065f46] text-white rounded-2xl font-medium text-sm transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
                       <Check className="w-4 h-4" />
                       <span>حفظ الإعدادات وتفعيل المهارة</span>

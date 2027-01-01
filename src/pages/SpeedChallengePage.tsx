@@ -2,6 +2,7 @@ import React from 'react';
 import { canDeleteOptions } from '../lib/roomUi';
 import { motion } from 'framer-motion';
 import { Zap, AlertCircle, RotateCcw, Loader2, Users, Plus, ShoppingBag, Snowflake, Scissors, Coins, Rocket } from 'lucide-react';
+import { levelOf } from '../../api/_lib/questionLevel';
 import { View } from '../types/challenges';
 import { SkillsChallengeHeader } from '../components/challenge/SkillsChallengeHeader';
 import { AudioChallengeUI } from '../components/challenge/AudioChallengeUI';
@@ -385,7 +386,7 @@ export const SpeedChallengePage: React.FC<SpeedChallengePageProps> = ({
             mode={skillsType}
             verseText={KEYWORD}
             totalPoints={totalPoints}
-            level={currentChallenge?.level}
+            level={currentChallenge ? levelOf(currentChallenge) : undefined}
           />
 
           {skillsType === 'audio' ? (

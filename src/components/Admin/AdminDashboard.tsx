@@ -46,6 +46,7 @@ import { questionWithStart, surahIdOf, takenStartMessage, verseAfter, verseToCut
 import type { OpenFromRoom } from './StatsRooms';
 import PlayerStreakAdmin from './PlayerStreakAdmin';
 import { NOT_ALLOWED, can, questionSection, type AdminPermissions, type PermissionSection } from '../../../api/_lib/adminPermissions';
+import { levelLabel, levelOf } from '../../../api/_lib/questionLevel';
 import AdminActivityPanel, { type AdminActivityLogItem } from './AdminActivityPanel';
 import WhatsNewAdminSection from './WhatsNewAdminSection';
 import { appAlert, appConfirm } from '../../lib/appDialog';
@@ -2125,7 +2126,7 @@ export default function AdminDashboard({
     setVerseList(null);
     setQuickSaveNotice(null);
     setOptionSources({});
-    setLevel(c.level || '');
+    setLevel(levelOf(c));
     setActiveTab(cType);
     setType(cType as 'STANDARD' | 'COMPLETION' | 'SURAH');
     setAudioUrl(c.audioUrl || '');
@@ -5712,6 +5713,9 @@ export default function AdminDashboard({
                           #{c.id}
                         </span>
                         {activeTab === 'STANDARD' && (
+                          <span className="px-2 py-0.5 bg-[#fef3c7] text-[#92400e] dark:bg-amber-500/15 dark:text-amber-300 rounded-[7px] font-bold text-[10px]">{levelLabel(c)}</span>
+                        )}
+                        {activeTab === 'STANDARD' && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[7px] bg-[#d1fae5] text-[#065f46] dark:bg-holyEmerald-500/15 dark:text-holyEmerald-300 font-bold text-[10px]">
                             <List className="w-3 h-3" />
                             <span>{c.verses.length} آيات</span>
@@ -5774,11 +5778,9 @@ export default function AdminDashboard({
                               {c.category}
                             </span>
                           )}
-                          {c.level && (
-                            <span className="px-2 py-0.5 bg-[#fef3c7] text-[#92400e] dark:bg-amber-500/15 dark:text-amber-300 rounded-[6px] font-bold text-[10px]">
-                              {c.level === 'easy' ? 'سهل' : c.level === 'hard' ? 'صعب' : 'متوسط'}
-                            </span>
-                          )}
+                          <span className="px-2 py-0.5 bg-[#fef3c7] text-[#92400e] dark:bg-amber-500/15 dark:text-amber-300 rounded-[6px] font-bold text-[10px]">
+                            {levelLabel(c)}
+                          </span>
                         </div>
                       </div>
                     )}
@@ -5793,11 +5795,9 @@ export default function AdminDashboard({
                                 : `سورة ${c.verses[0].surah}${c.verses[0].juz ? ` - الجزء ${JUZ_NAMES_AR[c.verses[0].juz] || c.verses[0].juz}` : ''}`)}
                             </span>
                           )}
-                          {c.level && (
-                            <span className="px-2 py-0.5 bg-[#fef3c7] text-[#92400e] dark:bg-amber-500/15 dark:text-amber-300 rounded-[6px] font-bold text-[10px]">
-                              {c.level === 'easy' ? 'سهل' : c.level === 'hard' ? 'صعب' : 'متوسط'}
-                            </span>
-                          )}
+                          <span className="px-2 py-0.5 bg-[#fef3c7] text-[#92400e] dark:bg-amber-500/15 dark:text-amber-300 rounded-[6px] font-bold text-[10px]">
+                            {levelLabel(c)}
+                          </span>
                         </div>
 
                         {(() => {

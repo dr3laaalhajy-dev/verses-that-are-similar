@@ -117,7 +117,7 @@ describe('wiring', () => {
 
   test('solo: the session holds the questions played, and no wrong option is made up', () => {
     const solo = body('handleStartSkillsSession');
-    assert.match(solo, /availableSurah\(stored, chosenScope\) : availableAudio\(stored\)/);
+    assert.match(solo, /availableSurah\(stored, chosenScope\) : availableAudio\(stored, chosenLevels\)/);
     assert.match(solo, /if \(pool\.length === 0\) \{\s+toast\.error\(NO_QUESTIONS\);\s+return;/);
     assert.match(solo, /slice\(0, count\);\s+setQuestionsCount\(finalSelection\.length\);\s+setChallenges\(finalSelection\);/);
     assert.doesNotMatch(ctx, /"يؤمنون", "يتقون"/);
@@ -126,7 +126,7 @@ describe('wiring', () => {
     for (const name of ['handleCreateV1', 'handleUpdateRoomSettings']) {
       const src = body(name);
       assert.match(src, /pickSurah\(allChallenges, /, name);
-      assert.match(src, /pickUnseen\(availableAudio\(allChallenges\), audioCount/, name);
+      assert.match(src, /pickUnseen\(availableAudio\(allChallenges, roomSettings\.audio\?\.levels\), audioCount/, name);
       assert.equal((src.match(/if \(picked\.length === 0\) \{/g) || []).length, 3, name);
       assert.match(src, /questionCount: finalCustomChallenges\.length,/, name);
     }

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, AlertTriangle, Lock } from 'lucide-react';
 import { HubScreen, HubHeader, HubGroupLabel, HubGroup, HubRow, HubBackButton } from '../components/hub/HubList';
@@ -8,7 +8,9 @@ import { QuestionCountPicker } from '../components/challenge/QuestionCountPicker
 import { useApp } from '../contexts/AppContext';
 import { validateSurahChallengeScope } from '../services/JuzRepository';
 import { availableCompletion, availableNotice, COUNT_CHOICES, countChoices, countWithin, NO_QUESTIONS, questionsWord } from '../services/completionBank';
-import { availableAudio, availableSurah } from '../services/storedQuestions';
+import { availableAudio, availableSurah, countByLevel } from '../services/storedQuestions';
+import { DifficultyPicker } from '../components/challenge/DifficultyPicker';
+import { ALL_LEVELS, type Level } from '../../api/_lib/questionLevel';
 
 export interface SkillsCountSelectionPageProps {
   skillsType: any;
@@ -23,7 +25,7 @@ export interface SkillsCountSelectionPageProps {
   selectedSkillSurahs: string[];
   setSelectedSkillSurahs: React.Dispatch<React.SetStateAction<string[]>>;
   filteredSurahsList: any[];
-  handleStartSkillsSession: (count: number, juzs?: number[], surahs?: string[]) => void;
+  handleStartSkillsSession: (count: number, juzs?: number[], surahs?: string[], levels?: Level[]) => void;
   setView: (view: View) => void;
 }
 
@@ -46,12 +48,15 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
   const { allChallenges, completionBank } = useApp();
 
   // Every challenge takes its questions from the database alone: how many the choice really holds.
-  const available = useMemo(() => {
-    const scope = { scopeMode: skillsScopeMode, selectedJuzs: selectedSkillJuzs, selectedSurahs: selectedSkillSurahs };
-    if (skillsType === 'complete') return availableCompletion(completionBank, scope).length;
-    if (skillsType === 'surah') return availableSurah(allChallenges, scope).length;
-    return availableAudio(allChallenges).length;
+  const [levels, setLevels] = useState<Level[]>([...ALL_LEVELS]);
+  const held = useMemo(() => (chosen: Level[]) => {
+    const scope = { scopeMode: skillsScopeMode, selectedJuzs: selectedSkillJuzs, selectedSurahs: selectedSkillSurahs, levels: chosen };
+    if (skillsType === 'complete') return availableCompletion(completionBank, scope);
+    if (skillsType === 'surah') return availableSurah(allChallenges, scope);
+    return availableAudio(allChallenges, chosen);
   }, [skillsType, completionBank, allChallenges, skillsScopeMode, selectedSkillJuzs, selectedSkillSurahs]);
+  const levelCounts = useMemo(() => countByLevel(held), [held]);
+  const available = useMemo(() => held(levels).length, [held, levels]);
   const count = countWithin(selectedSkillCount, available);
 
   // One or two surahs give the answer away.
@@ -60,9 +65,10 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
     return validateSurahChallengeScope(allChallenges, {
       scopeMode: skillsScopeMode,
       selectedJuzs: selectedSkillJuzs,
-      selectedSurahs: selectedSkillSurahs
+      selectedSurahs: selectedSkillSurahs,
+      levels
     });
-  }, [skillsType, allChallenges, skillsScopeMode, selectedSkillJuzs, selectedSkillSurahs]);
+  }, [skillsType, allChallenges, skillsScopeMode, selectedSkillJuzs, selectedSkillSurahs, levels]);
 
   if (skillsType === 'complete' || skillsType === 'surah') {
     const isSurah = skillsType === 'surah';
@@ -87,7 +93,11 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
               : 'حدد عدد الأسئلة والأجزاء التي تود التحدي في آياتها'}
           />
 
-          {/* 1. عدد الأسئلة */}
+          {/* 1. الصعوبة */}
+          <HubGroupLabel>صعوبة الأسئلة</HubGroupLabel>
+          <DifficultyPicker value={levels} onChange={setLevels} counts={levelCounts} />
+
+          {/* 2. عدد الأسئلة */}
           {available !== 0 && (
             <>
               <HubGroupLabel>
@@ -97,7 +107,7 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
             </>
           )}
 
-          {/* 2. نطاق التحدي (الأجزاء أو السور) */}
+          {/* 3. نطاق التحدي (الأجزاء أو السور) */}
           <HubGroupLabel>نطاق الأسئلة</HubGroupLabel>
           <JuzSurahSelector
             scopeMode={skillsScopeMode}
@@ -127,9 +137,9 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
             onClick={() => {
               if (blocked) return;
               if (skillsScopeMode === 'juz') {
-                handleStartSkillsSession(count, selectedSkillJuzs, undefined);
+                handleStartSkillsSession(count, selectedSkillJuzs, undefined, levels);
               } else {
-                handleStartSkillsSession(count, undefined, selectedSkillSurahs);
+                handleStartSkillsSession(count, undefined, selectedSkillSurahs, levels);
               }
             }}
             className={`mt-5 w-full py-3.5 rounded-2xl text-sm font-medium transition-all flex items-center justify-center gap-2 ${
@@ -167,7 +177,10 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
         </div>
         <HubHeader title="اختر عدد الأسئلة" sub="كم عدد الأسئلة التي تود التحدي فيها؟ يبدأ التحدي مباشرة عند الاختيار" />
 
-        <HubGroupLabel>عدد الأسئلة</HubGroupLabel>
+        <HubGroupLabel>صعوبة الأسئلة</HubGroupLabel>
+        <DifficultyPicker value={levels} onChange={setLevels} counts={levelCounts} />
+
+        <HubGroupLabel>عدد الأسئلة{available ? ` (المتاح في اختيارك: ${questionsWord(available)})` : ''}</HubGroupLabel>
         <HubGroup>
           {COUNT_CHOICES.map((n) => {
             const locked = !countChoices(available).includes(n);
@@ -183,7 +196,7 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
                 disabled={locked}
                 dim={locked}
                 trailing={locked ? <Lock className="w-4 h-4 text-[#a8a29e]" aria-label="مقفل" /> : undefined}
-                onClick={() => handleStartSkillsSession(countWithin(n, available))}
+                onClick={() => handleStartSkillsSession(countWithin(n, available), undefined, undefined, levels)}
               />
             );
           })}

@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Users, Lock, Globe, Loader2, Trash2, ArrowRight, LogOut,
   UserPlus, ChevronDown, ChevronUp, Check, Swords, Sparkles, Clock, X, UserX,
-  Info, Settings, BookOpen, Layers, Zap, Hash, Crown, Play, Send
+  Info, Settings, BookOpen, Layers, Zap, Hash, Crown, Play, Send, SlidersHorizontal
 } from 'lucide-react';
 import { HubHeader, HubBadge } from '../components/hub/HubList';
 import { View } from '../types/challenges';
@@ -13,6 +13,7 @@ import { GroupCreatePage } from './GroupCreatePage';
 import { roomInvitePayload } from '../lib/roomInvite';
 import { friendsRealtimeService } from '../services/friendsRealtimeService';
 import { supabase } from '../services/supabase';
+import { roomLevelLines } from '../../api/_lib/questionLevel';
 import { joinRoomChannel } from '../lib/roomChannel';
 import { GroupGuideButton } from '../components/GroupGuideModal';
 import { useApp, toast } from '../contexts/AppContext';
@@ -723,6 +724,7 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
     }
   };
   const participantsCount = room?.participants?.length || 1;
+  const levelLines = roomLevelLines(room);
   const canStart = (room?.participants?.length || 0) >= 2;
 
   return (
@@ -771,6 +773,15 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
             />
           )}
         </div>
+
+        {/* الصعوبة التي اختارها المنشئ */}
+        {levelLines.length > 0 && (
+          <div data-waiting-levels className="mx-3.5 mb-3 px-3 py-2 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 flex items-start gap-2 text-xs text-[#1c1917] dark:text-regalGold-100">
+            <SlidersHorizontal className="w-4 h-4 shrink-0 text-[#065f46] dark:text-emerald-300" aria-hidden="true" />
+            <span className="text-[#78716c] dark:text-regalGold-300/75 shrink-0">صعوبة الأسئلة:</span>
+            <span className="flex-1 min-w-0 font-medium">{levelLines.map((line) => <span key={line} className="block">{line}</span>)}</span>
+          </div>
+        )}
 
         {/* الأزرار الصغيرة: التفاصيل، الإعدادات (للمنشئ)، دعوة صديق */}
         <div className="flex items-center gap-1.5 px-3.5 pb-3">
@@ -1158,6 +1169,13 @@ export const GroupWaitingPage: React.FC<GroupWaitingPageProps> = ({
                     <span className="text-slate-500 font-bold">عدد الأسئلة:</span>
                     <span className="font-black text-slate-800">{room?.questionCount || 5} أسئلة</span>
                   </div>
+
+                  {levelLines.length > 0 && (
+                    <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-slate-500 font-bold shrink-0">صعوبة الأسئلة:</span>
+                      <span className="font-black text-slate-800 text-left">{levelLines.map((line) => <span key={line} className="block">{line}</span>)}</span>
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
                     <span className="text-slate-500 font-bold">الوقت لكل سؤال:</span>

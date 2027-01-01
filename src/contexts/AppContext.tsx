@@ -56,6 +56,8 @@ export interface AyahCompletionSettings {
   scopeMode: 'juz' | 'surah';
   selectedJuzRange: number[];
   selectedSurahs: string[];
+  /** The chosen difficulties (api/_lib/questionLevel.ts); without them, all. */
+  levels?: Level[];
 }
 
 export interface SurahNameSettings {
@@ -64,6 +66,8 @@ export interface SurahNameSettings {
   scopeMode: 'juz' | 'surah';
   selectedJuzRange: number[];
   selectedSurahs: string[];
+  /** The chosen difficulties (api/_lib/questionLevel.ts); without them, all. */
+  levels?: Level[];
 }
 
 export interface IslamicQuestionsSettings {
@@ -78,6 +82,7 @@ export interface IslamicQuestionsSettings {
 export interface AudioSettings {
   isSelected: boolean;
   questionsCount: number;
+  levels?: Level[];
 }
 
 export interface WhoAmISettings {
@@ -121,6 +126,7 @@ import {
 import { withStreakColumnsFallback } from '../utils/streakDay';
 import { syncServerTime } from '../lib/serverClock';
 import { LeaderboardUser, compareLeaderboardUsers, calculateHiddenRankingScore } from '../utils/leaderboardRanking';
+import { type Level } from '../../api/_lib/questionLevel';
 import { availableAudio, availableSurah, isAudioQuestion as isStoredAudio, pickSurah } from '../services/storedQuestions';
 import {
   availableCompletion, availableNotice, dailyQuestionPool, mergeCompletionBanks, pickCompletion,
@@ -1873,7 +1879,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const handleStartSkillsSession = async (count: number, chosenJuzs?: number[], chosenSurahs?: string[]) => {
+  const handleStartSkillsSession = async (count: number, chosenJuzs?: number[], chosenSurahs?: string[], chosenLevels?: Level[]) => {
     // The founder may have hidden audio since the app opened: the effect on hideAudioChallenge
     // then shows the message and goes back to the challenges.
     if (skillsType === 'audio' && (await fetchSettings())?.hideAudioChallenge) return;
@@ -1942,14 +1948,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const chosenScope = {
       scopeMode: (chosenSurahs && chosenSurahs.length > 0 ? 'surah' : 'juz') as 'surah' | 'juz',
       selectedJuzs: chosenJuzs || [],
-      selectedSurahs: chosenSurahs || []
+      selectedSurahs: chosenSurahs || [],
+      levels: chosenLevels
     };
     if (dbType === 'COMPLETION') {
       pool = availableCompletion(mergeCompletionBanks(pool, completionBank), chosenScope);
     } else {
       const known = new Set(pool.map(c => c.id));
       const stored = [...pool, ...allChallenges.filter(c => !known.has(c.id))];
-      pool = dbType === 'SURAH' ? availableSurah(stored, chosenScope) : availableAudio(stored);
+      pool = dbType === 'SURAH' ? availableSurah(stored, chosenScope) : availableAudio(stored, chosenLevels);
     }
     if (pool.length === 0) {
       toast.error(NO_QUESTIONS);
@@ -3169,7 +3176,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const sScope = {
         scopeMode: roomSettings.surahName?.scopeMode || roomScopeMode,
         selectedJuzs: roomSettings.surahName?.selectedJuzRange || roomSelectedJuzs,
-        selectedSurahs: roomSettings.surahName?.selectedSurahs || roomSelectedSurahs
+        selectedSurahs: roomSettings.surahName?.selectedSurahs || roomSelectedSurahs,
+        levels: roomSettings.surahName?.levels
       };
       const surahVal = validateSurahChallengeScope(allChallenges, sScope);
       if (!surahVal.isValid) {
@@ -3417,7 +3425,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (effectiveGameModes.includes('audio') && !systemSettings.hideAudioChallenge) {
         const audioCount = Math.max(0, Number(skillQuestionCounts.audio) || 0);
         if (audioCount > 0) {
-          const picked = pickUnseen(availableAudio(allChallenges), audioCount, seenStore.audio);
+          const picked = pickUnseen(availableAudio(allChallenges, roomSettings.audio?.levels), audioCount, seenStore.audio);
           if (picked.length === 0) {
             setV1Error(NO_QUESTIONS);
             toast.error(NO_QUESTIONS);
@@ -3439,7 +3447,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // Stored questions inside the choice only: fewer than asked for is a shorter room, none stops here.
           const picked = pickCompletion(
             completionBank,
-            { scopeMode: cScopeMode, selectedJuzs: cJuzs, selectedSurahs: cSurahs },
+            { scopeMode: cScopeMode, selectedJuzs: cJuzs, selectedSurahs: cSurahs, levels: roomSettings.ayahCompletion.levels },
             completeCount,
             seenStore.complete
           );
@@ -3464,7 +3472,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const sSurahs = roomSettings.surahName.isSelected ? roomSettings.surahName.selectedSurahs || [] : roomSelectedSurahs;
           const sJuzs = roomSettings.surahName.isSelected ? roomSettings.surahName.selectedJuzRange || [] : roomSelectedJuzs;
           // Stored questions only, as for the verses above: nothing is generated to fill the count.
-          const picked = pickSurah(allChallenges, { scopeMode: sScopeMode, selectedJuzs: sJuzs, selectedSurahs: sSurahs }, surahCount, seenStore.surah);
+          const picked = pickSurah(allChallenges, { scopeMode: sScopeMode, selectedJuzs: sJuzs, selectedSurahs: sSurahs, levels: roomSettings.surahName.levels }, surahCount, seenStore.surah);
           if (picked.length === 0) {
             setV1Error(NO_QUESTIONS);
             toast.error(NO_QUESTIONS);
@@ -3812,7 +3820,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (effectiveGameModes.includes('audio') && !systemSettings.hideAudioChallenge) {
           const audioCount = Math.max(0, Number(skillQuestionCounts.audio) || 0);
           if (audioCount > 0) {
-            const picked = pickUnseen(availableAudio(allChallenges), audioCount, seenStore.audio);
+            const picked = pickUnseen(availableAudio(allChallenges, roomSettings.audio?.levels), audioCount, seenStore.audio);
             if (picked.length === 0) {
               toast.error(NO_QUESTIONS);
               return false;
@@ -3832,7 +3840,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             // Stored questions inside the choice only: fewer than asked for is a shorter room, none stops here.
             const picked = pickCompletion(
               completionBank,
-              { scopeMode: cScopeMode, selectedJuzs: cJuzs, selectedSurahs: cSurahs },
+              { scopeMode: cScopeMode, selectedJuzs: cJuzs, selectedSurahs: cSurahs, levels: roomSettings.ayahCompletion.levels },
               completeCount,
               seenStore.complete
             );
@@ -3856,7 +3864,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const sSurahs = roomSettings.surahName.isSelected ? roomSettings.surahName.selectedSurahs || [] : roomSelectedSurahs;
             const sJuzs = roomSettings.surahName.isSelected ? roomSettings.surahName.selectedJuzRange || [] : roomSelectedJuzs;
             // Stored questions only, as for the verses above: nothing is generated to fill the count.
-            const picked = pickSurah(allChallenges, { scopeMode: sScopeMode, selectedJuzs: sJuzs, selectedSurahs: sSurahs }, surahCount, seenStore.surah);
+            const picked = pickSurah(allChallenges, { scopeMode: sScopeMode, selectedJuzs: sJuzs, selectedSurahs: sSurahs, levels: roomSettings.surahName.levels }, surahCount, seenStore.surah);
             if (picked.length === 0) {
               toast.error(NO_QUESTIONS);
               return false;

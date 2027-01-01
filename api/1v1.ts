@@ -17,6 +17,7 @@ import { notifyInApp } from './_lib/inAppNotification.js'
 import { roomInviteText } from './_lib/dailyReminders.js'
 import { readHideGroupChallenge } from './_lib/groupChallengeVisibility.js'
 import { AUDIO_HIDDEN, includesAudio, isAudioType, readHideAudioChallenge } from './_lib/audioChallengeVisibility.js'
+import { inLevels, roomLevels } from './_lib/questionLevel.js'
 import {
   REVEAL_DURATION_MS,
   areAllOnlineRevealPlayersReady,
@@ -3473,7 +3474,8 @@ export async function buildRematchQuestions(room: any): Promise<any[]> {
     let fresh: any[] = []
     if (freshTypes[family]) {
       const { data } = await supabaseAdmin.from('challenges').select('*').in('type', freshTypes[family])
-      fresh = shuffled((data || []).filter((c: any) => questionTypeFamily(c) === family && !usedIds.has(String(c.id)) && (family !== 'COMPLETION' || (Array.isArray(c.options) && c.options.length > 1)))).slice(0, count)
+      const levels = roomLevels(room, family === 'AUDIO' ? 'audio' : family === 'SURAH' ? 'surahName' : 'ayahCompletion')
+      fresh = shuffled((data || []).filter((c: any) => questionTypeFamily(c) === family && inLevels(c, levels) && !usedIds.has(String(c.id)) && (family !== 'COMPLETION' || (Array.isArray(c.options) && c.options.length > 1)))).slice(0, count)
     }
     fresh.forEach((c: any) => usedIds.add(String(c.id)))
     result.push(...fresh, ...shuffled(storedOnly(list)).slice(0, count - fresh.length))

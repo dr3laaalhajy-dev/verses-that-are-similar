@@ -17,6 +17,7 @@ import {
   getChallengeSurahsList
 } from '../../api/_lib/quranScope';
 import { superNormalizeArabic } from '../utils/challengeHelpers';
+import { inLevels, type Level } from '../../api/_lib/questionLevel';
 import type { JuzBoundary, QuranSurahItem, SurahAnswerWithDetails, SplitSurahAnswersResult, ActiveScope } from '../../api/_lib/quranScope';
 
 export {
@@ -99,12 +100,13 @@ export const getAvailableSurahChallenges = (
     scopeMode?: 'juz' | 'surah';
     selectedJuzs?: number[] | null;
     selectedSurahs?: string[] | null;
+    levels?: readonly Level[] | null;
   }
 ): any[] => {
   if (!allChallenges || allChallenges.length === 0) return [];
 
   // Its own questions alone: the audio ones are another challenge, though their verses name a surah.
-  const candidates = allChallenges.filter((c) => String(c?.type || '').toUpperCase() === 'SURAH');
+  const candidates = allChallenges.filter((c) => String(c?.type || '').toUpperCase() === 'SURAH' && inLevels(c, scope?.levels));
 
   const scopeMode = scope?.scopeMode || (scope?.selectedSurahs?.length ? 'surah' : 'juz');
   const selectedSurahs = scope?.selectedSurahs || [];
@@ -167,6 +169,7 @@ export const validateSurahChallengeScope = (
     scopeMode?: 'juz' | 'surah';
     selectedJuzs?: number[] | null;
     selectedSurahs?: string[] | null;
+    levels?: readonly Level[] | null;
   }
 ): ScopeValidationResult => {
   const scopeMode = scope.scopeMode || (scope.selectedSurahs?.length ? 'surah' : 'juz');
@@ -193,7 +196,8 @@ export const validateSurahChallengeScope = (
   const availableChallenges = getAvailableSurahChallenges(allChallenges, {
     scopeMode,
     selectedJuzs,
-    selectedSurahs
+    selectedSurahs,
+    levels: scope.levels
   });
   const availableQuestionsCount = availableChallenges.length;
 
