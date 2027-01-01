@@ -32,7 +32,7 @@ export interface AdminReportPlayer {
 export const AGE_LOCK_LABEL = { admin: 'الشات موقوف: سحبت الإدارة تأكيد العمر', player: 'الشات مقفل: أجاب اللاعب "لا" عن العمر' } as const;
 export const ageButtonLabel = (lock?: 'admin' | 'player') => (lock === 'admin' ? 'رفع سحب التأكيد' : lock === 'player' ? 'رفع قفل جواب "لا"' : 'سحب تأكيد العمر');
 export const AGE_CONFIRM = (name: string, withdrawn: boolean): [title: string, message: string] => (withdrawn
-  ? ['سحب تأكيد العمر', `يتوقف الشات والمجموعات والصور فوراً في حساب ${name}، ولا يستطيع أن يفتحها بنفسه حتى ترفع السحب. رسائله السابقة واللعب والأصدقاء لا تتغير.`]
+  ? ['سحب تأكيد العمر', `يتوقف الشات والمجموعات والصور والصوت فوراً في حساب ${name}، ولا يستطيع أن يفتحها بنفسه حتى ترفع السحب. رسائله السابقة واللعب والأصدقاء لا تتغير.`]
   : ['رفع القفل', `رفع قفل العمر عن ${name}؟ يُسأل عن عمره من جديد عند دخوله الشات، وتُفتح له الميزات إن أجاب "نعم".`]);
 /** For the three panels of reports, drawn for the founder only; the server refuses everybody else. Nothing is deleted. */
 export function ReportHide({ hidden = false, busy, onHide }: { hidden?: boolean; busy: boolean; onHide: (hidden: boolean) => void }) {
@@ -759,7 +759,7 @@ export default function ReportsPanel({
         <details data-withdrawn-ages className="bg-white dark:bg-obsidian-900 px-3.5 rounded-[16px] border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 text-xs text-[#1c1917] dark:text-regalGold-100">
           <summary className="py-3 font-bold cursor-pointer">قفل العمر{withdrawnAges.length > 0 && `: ${withdrawnAges.length}`}</summary>
           <div className="pb-3 space-y-2.5">
-            <p className="leading-relaxed text-[#78716c] dark:text-regalGold-300/75">اسحب التأكيد من حساب تبيّن أن صاحبه أصغر من 13 سنة: يتوقف له الشات والمجموعات والصور، ويبقى اللعب والأصدقاء. وارفع القفل إن كان فيه خطأ، سواء سحبته الإدارة أو أجاب اللاعب "لا".</p>
+            <p className="leading-relaxed text-[#78716c] dark:text-regalGold-300/75">اسحب التأكيد من حساب تبيّن أن صاحبه أصغر من 13 سنة: يتوقف له الشات والمجموعات والصور والصوت، ويبقى اللعب والأصدقاء. وارفع القفل إن كان فيه خطأ، سواء سحبته الإدارة أو أجاب اللاعب "لا".</p>
             <form className="flex flex-wrap gap-2" onSubmit={(e) => e.preventDefault()}>
               <input dir="ltr" value={ageName} onChange={(e) => setAgeName(e.target.value)} maxLength={60} autoComplete="off" aria-label="اسم المستخدم" placeholder="username" className="basis-full sm:basis-0 flex-1 min-w-0 min-h-11 px-3 rounded-xl bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20" />
               <button type="button" onClick={() => changeAgeByName(true)} disabled={busyId !== null || !ageName.trim()} className="min-h-11 px-3 rounded-xl bg-[#064e3b] dark:bg-holyEmerald-600 text-white font-bold cursor-pointer disabled:opacity-50">سحب التأكيد</button>

@@ -19,6 +19,7 @@ import { signalChange } from './chatLive.js';
 import { signalGroup } from './groupCommon.js';
 import { openGroup, sealGroup } from './groupMessages.js';
 import { liftAutoStop } from './chatAutoStop.js';
+import { reasonInLog, sentStopReason, STOP_REASON_MSG } from './chatStopReason.js';
 import { evidenceBytes, imageStops, keepEvidence, mediaOf, type Media } from './chatImageEvidence.js';
 import { VOICE_MIME } from './chatVoiceFile.js';
 import { isNotThereYet } from './chatSwitches.js';
@@ -217,6 +218,8 @@ export async function handleImagesStop(req: VercelRequest, res: VercelResponse, 
   const id = positive(req.body?.playerId);
   const stopped = req.body?.stopped;
   if (!id || typeof stopped !== 'boolean') return refuse(res, 400, IMAGE_ADMIN_MSG.badRequest);
+  const reason = sentStopReason(req.body);
+  if (reason === null) return refuse(res, 400, STOP_REASON_MSG);
   const stops = () => supabaseAdmin.from('chat_image_stops');
   try {
     const player = await must<any>(supabaseAdmin.from('players').select('id, name, username').eq('id', id).maybeSingle());
@@ -229,10 +232,11 @@ export async function handleImagesStop(req: VercelRequest, res: VercelResponse, 
         if (error && error.code !== '23505') throw new Error(String(error.code || 'db'));
       } else await must(stops().delete().eq('player_id', id));
       const name = player.name || player.username || `#${id}`;
+      const why = reasonInLog(reason);
       await logAdminActivity(supabaseAdmin, {
         actor: admin, action: stopped ? 'stop_player_images' : 'resume_player_images',
-        summary: stopped ? `أوقف ${formatActorPhrase(admin)} إرسال الصور والصوت من اللاعب: ${name}` : `رفع ${formatActorPhrase(admin)} إيقاف الصور والصوت عن اللاعب: ${name}`,
-        targetType: 'player', targetId: id, targetName: name,
+        summary: (stopped ? `أوقف ${formatActorPhrase(admin)} إرسال الصور والصوت من اللاعب: ${name}` : `رفع ${formatActorPhrase(admin)} إيقاف الصور والصوت عن اللاعب: ${name}`) + why.words,
+        targetType: 'player', targetId: id, targetName: name, details: why.details,
       });
     }
     // Allowed again by an admin, it may still wait for the review of its reports. After a confirmed one, this is the decision it waited for

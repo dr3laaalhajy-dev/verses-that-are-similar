@@ -247,6 +247,12 @@ describe('sending and hearing', () => {
     const b = await app(); b.env.friendOff = true; b.instead['chat-voice-send'] = [{ status: 403, body: { code: 'VOICE_OFF', error: VOICE_TEXT.friendOff } }]; await b.store.sendVoice(2, READY); await settle(); assert.equal(b.thread().voiceOff, true);
     assert.equal(await b.store.setVoiceOff(2, true), null); assert.deepEqual(b.store.getState().voiceOffIds, [2]); assert.deepEqual(b.store.getState().imagesOffIds, []); await b.store.setVoiceOff(2, false); assert.deepEqual(b.store.getState().voiceOffIds, []); b.end();
   });
+  test('the server names no voice, as when row 17 is not there: the app has none, neither the microphone nor the guide nor the settings', async () => {
+    const a = await app({ voice: false }); assert.deepEqual([a.store.getState().visible, a.store.getState().voice, a.store.getState().voiceOffIds], [true, false, []]); a.end();
+    const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+    assert.match(src('lib/chatStore.ts'), /voice: answer\.body\.voice === true/); assert.match(src('components/chat/GroupThread.tsx'), /const canVoice = voice && info\?\.canVoice === true/);
+    assert.match(src('components/guide/GuideModal.tsx'), /'chat-voice': voice/); assert.match(src('components/chat/GroupGuide.tsx'), /const voice = useChatVoice\(\)/);
+  });
   test('hidden: nothing is sent or asked for. Turned off meanwhile: from any answer, and the chat stays', async () => {
     const a = await app({ voice: false }); await a.store.sendVoice(2, READY); assert.ok((await a.store.openVoice(2, '1')).error); assert.equal(a.calls.filter((c) => c.action.includes('voice')).length, 0); a.end();
     const b = await app(); b.instead['chat-voice'] = [HIDDEN]; await b.store.openVoice(2, '1'); assert.deepEqual([b.store.getState().voice, b.store.getState().visible], [false, true]); b.end();

@@ -5,6 +5,7 @@ import { evidenceUntil, handleKeptDecide, handleKeptFile, keepsChildEvidence, ke
 import { handleImageDelete, handleImagesStop, handleReportImage, reportsWithoutFile, stoppedPlayers } from './_lib/chatImageAdmin.js';
 import { ageStates } from './_lib/chatAge.js';
 import { ageLock, handleAgeWithdraw, withdrawnPlayers } from './_lib/chatAgeAdmin.js';
+import { handlePlayerStops } from './_lib/chatPlayerStops.js';
 import { imageStops } from './_lib/chatImageEvidence.js';
 import { compareAdminUsersList } from './_lib/ranking.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -1611,6 +1612,10 @@ async function handleReports(req: VercelRequest, res: VercelResponse, currentAdm
       console.error('[admin/reports] chat warnings failed');
       return res.status(500).json({ message: 'تعذر تحميل تنبيهات المحادثات' });
     }
+  }
+  if (req.method === 'GET' && req.query.view === 'player-stops') {
+    if (!seesMessages || !can(currentAdmin, 'reports', 'handle')) return res.status(403).json({ message: NOT_ALLOWED });
+    return handlePlayerStops(req, res);
   }
   // What a deleted account left: the founder alone
   if (req.method === 'GET' && req.query.view === 'kept-file') return handleKeptFile(req, res, currentAdmin);

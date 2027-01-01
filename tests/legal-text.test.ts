@@ -302,7 +302,7 @@ describe('legal-text: terms', () => {
       assert.ok(src.includes('عن أي فقدان مؤقت أو دائم للبيانات في الحدود التي يسمح بها القانون.'));
       assert.ok(src.includes(IP));
       assert.ok(src.includes('تُتاح هذه المحتويات مجاناً كوقف رقمي لنفع أمة الإسلام، ويُمنع نسخها أو إعادة استخدامها لأغراض تجارية.'));
-      assert.ok(src.includes('آخر تحديث: 28 ديسمبر 2026'));
+      assert.ok(src.includes('آخر تحديث: 1 يناير 2027'));
       assert.ok(src.includes('يمكنك الإبلاغ عن أي لاعب أو حظره من ملفه الشخصي. تراجع الإدارة البلاغات، ويحق لها اتخاذ الإجراء المناسب على الحسابات المخالفة، من تعديل الاسم إلى حظر الحساب.'));
     });
   }
@@ -358,7 +358,7 @@ describe('legal-text: the images of the chat', () => {
     for (const t of ['Chat Images', 'Who Sees Chat Images', 'Stopping Images', 'Reporting an Image', 'How Long Images Are Kept']) assert.equal(en.split(`<li><strong>${t}:</strong>`).length, 2, t);
   });
   test('the app for all ages, the chat for 13 and over by one question whose "no" only the administration changes, in the policy and the terms; the exploitation of children', async () => {
-    for (const src of [...both('privacy'), ...both('terms')].map(([, x]) => x)) { for (const t of ['متاح لكل الأعمار', 'فلمن عمره 13 سنة أو أكثر', 'حذف الصورة المُبلَّغ عنها', 'إلا من الإدارة']) assert.ok(src.includes(t), t); assert.doesNotMatch(src, /موجه لمن عمره 13|التطبيق لمن عمره 13|لا يسأل التطبيق عن عمر/); assert.match(src, /استغلال لطفل|يستغل الأطفال/); }
+    for (const src of [...both('privacy'), ...both('terms')].map(([, x]) => x)) { for (const t of ['متاح لكل الأعمار', 'فلمن عمره 13 سنة أو أكثر', 'المُبلَّغ عنها', 'إلا من الإدارة']) assert.ok(src.includes(t), t); assert.doesNotMatch(src, /موجه لمن عمره 13|التطبيق لمن عمره 13|لا يسأل التطبيق عن عمر/); assert.match(src, /استغلال لطفل|يستغل الأطفال/); }
     for (const t of ['for all ages', 'only for those aged 13 or older', 'We do not ask for a date of birth', 'only the admins can change the answer', 'turn off the chat, the groups, the images and the voice messages', 'recommend that parents supervise']) assert.ok(en.includes(t), t); assert.ok(!en.includes('aged 13 and over'));
     for (const [, src] of both('privacy')) assert.ok(src.includes('لذلك نوصي الأهل بالإشراف على استخدام أبنائهم'));
     const { FRIENDS_GUIDE } = await import('../src/content/guide/friends.ts');
@@ -412,8 +412,14 @@ describe('legal-text: the voice messages', () => {
     assert.ok(about[1].text.includes(`للمجموعة ${limit('groupPerDay')} رسالة`));
     const modal = read('src/components/guide/GuideModal.tsx');
     for (const t of ['const voice = useChatVoice();', "'chat-voice': voice", "'group-voice': groups && voice"]) assert.ok(modal.includes(t), t);
-    // The age question comes before the server says that the voice is shown
-    assert.doesNotMatch(read('src/components/chat/AgeGate.tsx'), /صوت/);
+  });
+  test('the age question and the terms name the voice with the images, "if available": they are read before the server says what is shown', () => {
+    const shown = 'والصور والرسائل الصوتية إن كانت متاحة';
+    for (const p of ['src/components/chat/AgeGate.tsx', 'api/_lib/chatAge.ts']) assert.ok(read(p).includes(shown), p);
+    assert.match(read('src/components/chat/AgeGate.tsx'), /نسألك مرة واحدة/);
+    for (const [, src] of both('terms')) {
+      for (const t of [shown, 'وعن الصور والرسائل الصوتية التي ترسلها', 'ما يحق لك إرساله من صورة أو رسالة صوتية', 'ومنه الصور والرسائل الصوتية:', 'ولا يفحص الصور ولا الرسائل الصوتية', 'وحذف الصورة أو الرسالة الصوتية المُبلَّغ عنها، وإيقاف إرسال الصور والرسائل الصوتية', 'صورة أو رسالة صوتية فيها استغلال لطفل']) assert.ok(src.includes(t), t);
+    }
   });
 });
 

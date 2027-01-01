@@ -1,5 +1,5 @@
 /**
- * "Are you 13 or older?", yes or no, asked once before the first way into the chat, the groups or the images (api/_lib/chatAge.ts, SQL 55).
+ * "Are you 13 or older?", yes or no, asked once before the first way into the chat, the groups, the images or the voice (api/_lib/chatAge.ts, SQL 55).
  * "No" is kept and closes them for the account: only the administration changes it. Closing the window without an answer keeps nothing.
  * The game and the friends need no answer, and no birth date is asked for. The server refuses, so nothing here protects by itself.
  */
@@ -11,14 +11,14 @@ import { GlobalModalWrapper, ModalButton } from '../common/GlobalModalWrapper';
 
 export const AGE_TEXT = {
   title: 'هل عمرك 13 سنة أو أكثر؟',
-  body: 'نسألك مرة واحدة قبل الشات والمجموعات والصور. نحفظ جوابك، ولا يتغير بعد ذلك إلا من الإدارة. ولا نطلب تاريخ ميلادك.\nاللعب والأصدقاء متاحان لك في كل الأحوال.',
+  body: 'نسألك مرة واحدة قبل الشات والمجموعات، والصور والرسائل الصوتية إن كانت متاحة. نحفظ جوابك، ولا يتغير بعد ذلك إلا من الإدارة. ولا نطلب تاريخ ميلادك.\nاللعب والأصدقاء متاحان لك في كل الأحوال.',
   /** Above the two buttons: what "no" does, before it is pressed. */
   ifNo: 'إذا اخترت "لا" فستخرج من مجموعاتك، ولن تعمل ميزات التواصل في حسابك إلا بعد مراجعة الإدارة.',
   yes: 'نعم',
   no: 'لا',
   closedTitle: 'متين شات غير متاح لحسابك',
-  denied: 'الشات والمجموعات والصور غير متاحة لحسابك. اللعب والأصدقاء وبقية التطبيق كالمعتاد.\nإن كان في الجواب خطأ فراسل الدعم.',
-  withdrawn: 'الشات والمجموعات والصور غير متاحة لحسابك، فقد أوقفتها الإدارة. اللعب والأصدقاء وبقية التطبيق كالمعتاد.\nإن كان في الأمر خطأ فراسل الدعم.',
+  denied: 'الشات والمجموعات والصور والرسائل الصوتية غير متاحة لحسابك. اللعب والأصدقاء وبقية التطبيق كالمعتاد.\nإن كان في الجواب خطأ فراسل الدعم.',
+  withdrawn: 'الشات والمجموعات والصور والرسائل الصوتية غير متاحة لحسابك، فقد أوقفتها الإدارة. اللعب والأصدقاء وبقية التطبيق كالمعتاد.\nإن كان في الأمر خطأ فراسل الدعم.',
   close: 'حسناً',
   friends: 'فتح الأصدقاء',
 } as const;

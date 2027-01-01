@@ -191,6 +191,11 @@ describe('the setting', () => {
     await switches(true, true, false); const i = await info(1); assert.ok(!('voice' in i) && !('canVoice' in i) && !('voice' in i.settings));
     refused(await api(1, 'group-settings', { groupId: G, voice: 'none' }), 403, 'CHAT_VOICE_HIDDEN'); assert.ok(!('voice' in (await ok(1, 'group-settings', { groupId: G, slow: 10 })).settings));
   });
+  test('row 17 is not there at all: the same as hidden', async () => {
+    await setting('all'); (await db.client.from('system_settings').delete().eq('id', 17)); assert.ok(!(await db.all('system_settings')).some((r) => Number(r.id) === 17));
+    const i = await info(1); assert.ok(!('voice' in i) && !('canVoice' in i) && !('voice' in i.settings)); assert.ok(!('voice' in (await ok(1, 'group-list'))));
+    for (const r of [await send(1), await hear(1, 1), await api(1, 'group-settings', { groupId: G, voice: 'all' })]) refused(r, 403, 'CHAT_VOICE_HIDDEN');
+  });
   test('before SQL 59: "not available now", and the other settings go on', async () => {
     (db as unknown as VoiceDb).before59 = true; const r = await api(1, 'group-settings', { groupId: G, voice: 'all' }); refused(r, 503, 'VOICE_UNAVAILABLE'); assert.match(r.log, /SQL 59/);
     assert.equal((await api(1, 'group-settings', { groupId: G, slow: 10 })).status, 200);

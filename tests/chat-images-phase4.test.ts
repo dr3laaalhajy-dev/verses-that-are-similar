@@ -29,15 +29,18 @@ let onUpload: (() => void) | undefined;
 let failOnce: string | null = null;
 /** Tables of a SQL file that has not run. */
 let missing = new Set<string>();
+/** Columns of one: 'table.column'. A filter on one of them, or naming it, is refused as Postgres does. */
+let noColumns = new Set<string>();
 
 function query(table: string): any {
-  const tests: ((r: Row) => boolean)[] = [];
+  const tests: ((r: Row) => boolean)[] = []; const named = new Set<string>();
   let [op, payload, max, sort]: [string, any, number, string | null] = ['select', null, Infinity, null];
   const on = (f: (r: Row) => boolean) => { tests.push(f); return q; };
   const run = () => {
     // Until a test has it (SQL 55): the age of nobody is asked
     if (table === 'chat_age_confirmations' && !tables[table]) return { data: null, error: { code: 'PGRST205' } };
     if (missing.has(table)) return { data: null, error: { code: 'PGRST205' } };
+    if ([...named, ...Object.keys([payload].flat()[0] ?? {})].some((c) => noColumns.has(`${table}.${c}`))) return { data: null, error: { code: '42703' } };
     if (op === 'insert' && table === 'player_reports' && rows(table).some((r) => r.reporter_id === payload.reporter_id && r.chat_conversation_id === payload.chat_conversation_id && r.chat_seq === payload.chat_seq)) return { data: null, error: { code: '23505' } };
     if (failOnce === `${op} ${table}`) { failOnce = null; return { data: null, error: { code: '08006' } }; }
     if (op === 'insert') { const added = [payload].flat().map((p: Row) => ({ id: rows(table).length + 1, revoked_at: null, ...(table === 'player_reports' ? { status: 'new', created_at: ago(0) } : {}), ...p })); rows(table).push(...added); return { data: structuredClone(added), error: null }; }
@@ -49,12 +52,13 @@ function query(table: string): any {
   };
   const one = async () => { const r = run(); return { data: r.data?.[0] ?? null, error: r.error }; };
   const q: any = {
-    select: () => q, insert: (p: any) => { op = 'insert'; payload = p; return q; }, update: (p: any) => { op = 'update'; payload = p; return q; }, delete: () => { op = 'delete'; return q; }, upsert: (p: any) => q.insert(p),
+    select: (list = '*') => { for (const c of String(list).split(',')) named.add(c.trim()); return q; }, insert: (p: any) => { op = 'insert'; payload = p; return q; }, update: (p: any) => { op = 'update'; payload = p; return q; }, delete: () => { op = 'delete'; return q; }, upsert: (p: any) => q.insert(p),
     eq: (c: string, v: any) => on((r) => String(r[c]) === String(v)), neq: (c: string, v: any) => on((r) => String(r[c]) !== String(v)), is: (c: string, v: any) => on((r) => (r[c] ?? null) === v),
     not: (c: string, _o: string, v: any) => on((r) => (r[c] ?? null) !== v), in: (c: string, v: any[]) => on((r) => v.map(String).includes(String(r[c]))),
     ilike: (c: string, v: string) => on((r) => String(r[c]).toLowerCase() === v.replace(/\\(.)/g, '$1').toLowerCase()), gt: (c: string, v: any) => on((r) => r[c] > v), gte: (c: string, v: any) => on((r) => r[c] >= v), lt: (c: string, v: any) => on((r) => r[c] < v), lte: (c: string, v: any) => on((r) => r[c] <= v), or: () => q,
-    order: (c: string) => { sort = c; return q; }, limit: (n: number) => { max = n; return q; }, maybeSingle: one, single: one, then: (ok: any, no: any) => Promise.resolve(run()).then(ok, no),
+    order: (c: string) => { sort = c; named.add(c); return q; }, limit: (n: number) => { max = n; return q; }, maybeSingle: one, single: one, then: (ok: any, no: any) => Promise.resolve(run()).then(ok, no),
   };
+  for (const f of ['eq', 'neq', 'is', 'not', 'in', 'gt', 'gte', 'lt', 'lte']) { const filter = q[f]; q[f] = (c: string, ...more: any[]) => { named.add(c); return filter(c, ...more); }; }
   return q;
 }
 const friendsOf = (a: number, b: number) => rows('friendships').some((f) => f.status === 'ACCEPTED' && [f.user_id, f.friend_id].sort().join() === [String(a), String(b)].sort().join());
@@ -233,7 +237,7 @@ const switches = (chatVisible: any, chatImagesVisible: any) => { tables.system_s
 
 // 1 is a friend of 2 and 5, with a conversation each (1 and 2). 4 is nobody's friend; 2 and 5 are not friends.
 beforeEach(async () => {
-  tables = {}; instead = {}; calls = []; onUpload = undefined; failOnce = null; missing = new Set(); signals = 0; pushes = [];
+  tables = {}; instead = {}; calls = []; onUpload = undefined; failOnce = null; missing = new Set(); noColumns = new Set(); signals = 0; pushes = [];
   files = new Map(); b2 = []; b2Down = null;
   Object.assign(process.env, B2_ENV);
   S.__clearSessionCacheForTests();
@@ -1401,5 +1405,87 @@ describe('the account of a reported sender', () => {
   test('the daily deletion takes a copy only when its report has lost its text: never while the report is open', () => {
     const sql = readFileSync(new URL('../supabase/hotfix/52-chat-images.sql', import.meta.url), 'utf8'); assert.match(sql, /i\.kind = 'evidence' and case i\.report_kind\s+when 'chat' then not exists \(select 1 from public\.player_reports r where r\.id = i\.report_id and r\.chat_body is not null\)/);
     for (const later of ['54-chat-images-groups', '55-chat-age', '57-chat-voice', '58-chat-voice-safety', '62-child-evidence']) assert.doesNotMatch(readFileSync(new URL(`../supabase/hotfix/${later}.sql`, import.meta.url), 'utf8'), /FUNCTION public\.chat_images_take/);
+  });
+});
+
+describe('the page of a player: stopping without a report', () => {
+  const ADMINS: [number, string, any?][] = [[1, 'FOUNDER'], [2, 'CO_FOUNDER'], [3, 'ADMIN'], [4, 'CO_FOUNDER', { reports: [] }], [5, 'CO_FOUNDER', { reports: ['view'] }]];
+  const as = (id: number, input: Row, method = 'POST') => call(admin, signAdmin({ adminId: id, tv: 0 }), 'reports', input, method);
+  const stops = async (id = 1) => { const r = await as(id, { view: 'player-stops', playerId: 1 }, 'GET'); assert.equal(r.status, 200, r.log); return r.body; };
+  const pictures = (stopped: boolean, reason: unknown = 'طلب ولي الأمر', id = 1) => as(id, { op: 'images-stop', playerId: 1, stopped, reason });
+  const chat = (withdrawn: boolean, reason: unknown = 'طلب ولي الأمر', id = 1) => as(id, { op: 'age-withdraw', playerId: 1, withdrawn, reason });
+  const log = () => rows('admin_activity_logs').map((l) => [l.action, l.summary, l.details]);
+  beforeEach(() => {
+    for (const [id, role, permissions = null] of ADMINS) rows('admins').push({ id, name: `A${id}`, username: `a${id}`, role, permissions, canManageUsers: true, revoked_at: null, token_version: 0 });
+    tables.chat_age_confirmations = [1, 2].map((player_id) => ({ player_id, confirmed_at: ago(DAY), withdrawn_at: null })); forgetAge();
+  });
+  test('the images and the voice: stopped and given back, with the reason in the activity log', async () => {
+    assert.deepEqual(await stops(), { images: null, chat: null });
+    assert.equal((await pictures(true, '  طلب\nولي   الأمر ')).status, 200); assert.deepEqual(await stops(), { images: 'admin', chat: null }); refused(await send(1, 2), 403, 'IMAGES_STOPPED');
+    assert.equal((await ask(1, 'chat-send', { friendId: 2, clientId: randomUUID(), body: 'سلام' })).status, 200, 'the chat goes on');
+    assert.equal((await pictures(false, 'وافق ولي الأمر')).status, 200); assert.equal((await send(1, 2)).status, 200); assert.deepEqual(await stops(), { images: null, chat: null });
+    const lines = log(); assert.deepEqual(lines.map(([a, , d]) => [a, d]), [['stop_player_images', { reason: 'طلب ولي الأمر' }], ['resume_player_images', { reason: 'وافق ولي الأمر' }]]);
+    assert.match(lines[0][1], /أوقف .*الصور والصوت من اللاعب: P1\. السبب: طلب ولي الأمر$/); assert.match(lines[1][1], /السبب: وافق ولي الأمر$/);
+  });
+  test('the whole chat: the images and the voice stop with it; given back, the player is asked again', async () => {
+    assert.equal((await chat(true)).status, 200); assert.deepEqual(await stops(), { images: null, chat: 'admin' });
+    for (const r of [await send(1, 2), await ask(1, 'chat-send', { friendId: 2, clientId: randomUUID(), body: 'سلام' })]) refused(r, 403, 'AGE_WITHDRAWN');
+    assert.equal((await chat(false, 'انتهى السبب')).status, 200); assert.deepEqual(await stops(), { images: null, chat: null }); refused(await send(1, 2), 403, 'AGE_REQUIRED');
+    const lines = log(); assert.deepEqual(lines.map(([a, , d]) => [a, d]), [['withdraw_chat_age', { reason: 'طلب ولي الأمر' }], ['restore_chat_age', { reason: 'انتهى السبب' }]]);
+    assert.match(lines[0][1], /أوقف .*الشات كله عن اللاعب: P1\. السبب: طلب ولي الأمر$/); assert.match(lines[1][1], /أعاد .*الشات إلى اللاعب: P1\. السبب: انتهى السبب$/);
+  });
+  test('a reason that says nothing, or is too long, is refused and nothing changes; from a report none is asked for', async () => {
+    for (const bad of ['', '  ', 'لا', 'س'.repeat(121), 5, null, {}]) { for (const r of [await pictures(true, bad), await chat(true, bad)]) { assert.equal(r.status, 400); assert.match(r.body.message, /سبباً قصيراً/); } }
+    assert.deepEqual([await stops(), log()], [{ images: null, chat: null }, []]);
+    await as(1, { op: 'images-stop', playerId: 1, stopped: true }); await as(1, { op: 'age-withdraw', playerId: 1, withdrawn: true }); assert.deepEqual(log().map(([, s, d]) => [s.includes('السبب'), d]), [[false, null], [false, null]]);
+  });
+  test('an automatic stop and the player\'s own "no" are told apart', async () => {
+    for (const reporter_id of [2, 5]) rows('player_reports').push({ id: randomUUID(), reporter_id, reported_id: 1, reason: 'child_danger', status: 'new', created_at: ago(0) });
+    tables.chat_age_confirmations = [{ player_id: 1, confirmed_at: null, withdrawn_at: ago(0), withdrawn_by: null }]; assert.deepEqual(await stops(2), { images: 'auto', chat: 'player' });
+  });
+  test('only the founder and who handles the reports, for reading it too', async () => {
+    for (const id of [3, 4, 5]) for (const r of [await pictures(true, 'سبب كاف', id), await chat(true, 'سبب كاف', id), await as(id, { view: 'player-stops', playerId: 1 }, 'GET')]) assert.equal(r.status, 403, String(id));
+    for (const bearer of [null, token[2]]) assert.equal((await call(admin, bearer, 'reports', { view: 'player-stops', playerId: 1 }, 'GET')).status, 401);
+    assert.equal((await as(1, { view: 'player-stops', playerId: 'x' }, 'GET')).status, 400); failOnce = 'select chat_image_stops'; assert.equal((await as(1, { view: 'player-stops', playerId: 1 }, 'GET')).status, 503);
+  });
+});
+
+describe('this code on a database where the images are shown, and SQL 57 to 63 have not run', () => {
+  const as = (input: Row, method = 'POST') => call(admin, signAdmin({ adminId: 1, tv: 0 }), 'reports', input, method);
+  beforeEach(() => {
+    rows('admins').push({ id: 1, name: 'A1', username: 'a1', role: 'FOUNDER', permissions: null, canManageUsers: true, revoked_at: null, token_version: 0 });
+    for (const t of ['chat_auto_stops', 'chat_child_evidence']) missing.add(t);
+    noColumns = new Set(['chat_images.media', 'chat_members.voice_off', 'chat_image_usage.voice_sent', 'chat_image_usage.voice_reads', 'chat_image_usage.voice_read_bytes']);
+    for (const name of ['chat_voice_begin', 'chat_voice_count_read', 'chat_set_voice', 'chat_auto_stop', 'chat_auto_stop_lift', 'chat_child_decide']) instead[name] = { error: { code: 'PGRST202' } };
+  });
+  test('the chat and the images go on: list, text, image, opening, turning off', async () => {
+    assert.equal((await ask(1, 'chat-send', { friendId: 2, clientId: randomUUID(), body: 'سلام' })).status, 200);
+    const sent = await send(1, 2); assert.deepEqual([sent.status, sent.log], [200, '']); const seq = sent.body.message.seq;
+    for (const part of ['thumb', 'full']) { const o = await open(2, seq, part); assert.deepEqual([o.status, o.log], [200, '']); }
+    const list = await ask(2, 'chat-list'); assert.deepEqual([list.status, list.body.images, 'voice' in list.body, list.log], [200, true, false, '']);
+    const page = await ask(2, 'chat-messages', { conversationId: 1 }); assert.equal(page.status, 200); assert.ok(page.body.messages.at(-1).image && !('voiceOff' in page.body));
+    assert.equal((await ask(2, 'chat-image-off', { friendId: 1, off: true })).status, 200); refused(await send(1, 2), 403, 'IMAGES_OFF');
+    assert.ok(!calls.some((c) => /voice/.test(c)));
+  });
+  test('the report of an image, and what the admins do with it: as before', async () => {
+    await send(1, 2); const r = await ask(2, 'chat-report', { conversationId: 1, seq: 1, reason: 'child_danger' }); assert.deepEqual([r.status, r.log], [200, '']);
+    const id = rows('player_reports')[0].id; const list = await as({}, 'GET'); assert.equal(list.status, 200); assert.ok(list.body.reports[0].message.image); assert.equal((await as({ view: 'image', reportId: id }, 'GET')).status, 200);
+    assert.equal((await as({ op: 'images-stop', playerId: 1, stopped: true, reason: 'طلب ولي الأمر' })).status, 200); refused(await send(1, 2), 403, 'IMAGES_STOPPED');
+    assert.equal((await as({ op: 'images-stop', playerId: 1, stopped: false, reason: 'طلب ولي الأمر' })).status, 200); assert.equal((await send(1, 2)).status, 200);
+    assert.equal((await as({ op: 'image-delete', reportId: id })).status, 200); assert.equal((await as({ reportId: id, status: 'reviewed' })).status, 200); assert.equal(rows('player_reports')[0].status, 'reviewed');
+  });
+  test('and the night cleanup deletes as before', async () => {
+    const { purgeExpiredPendingDeletions } = await import('../api/_lib/scheduledDeletion.ts'); await send(1, 2);
+    const p = rows('players').find((x) => x.id === 1)!; p.deletedAt = ago(5 * DAY); p.scheduledDeleteAt = ago(DAY); assert.deepEqual((await purgeExpiredPendingDeletions(db)).purgedIds, [1]);
+  });
+});
+
+describe('row 17 is not there: the voice is hidden, whatever SQL has run', () => {
+  test('the server: nothing names it, and every way in is refused before the database and the bucket', async () => {
+    assert.ok(!rows('system_settings').some((r) => r.id === 17)); const { readVoiceVisible, readImagesVisible } = await import('../api/_lib/chatSwitches.ts'); assert.deepEqual([await readVoiceVisible(db), await readImagesVisible(db)], [false, true]);
+    const list = (await ask(1, 'chat-list')).body; assert.equal(list.images, true); assert.ok(!('voice' in list) && !('voiceOffIds' in list)); calls = []; b2 = [];
+    const voice = webm({ seconds: 3 }).toString('base64');
+    for (const r of [await ask(1, 'chat-voice-send', { friendId: 2, clientId: randomUUID(), voice, bars: '0'.repeat(40) }), await ask(1, 'chat-voice-send', { groupId: 1, clientId: randomUUID(), voice, bars: '0'.repeat(40) }), await ask(2, 'chat-voice', { conversationId: 1, seq: 1 }), await ask(2, 'chat-voice-off', { friendId: 1, off: true })]) refused(r, 403, 'CHAT_VOICE_HIDDEN');
+    assert.deepEqual([calls, b2], [[], []]); nothingLeft();
   });
 });

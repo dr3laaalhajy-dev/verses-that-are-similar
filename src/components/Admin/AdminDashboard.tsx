@@ -45,6 +45,7 @@ import CompletionVersePicker from './CompletionVersePicker';
 import { questionWithStart, surahIdOf, takenStartMessage, verseAfter, verseToCut } from '../../services/completionVerses';
 import type { OpenFromRoom } from './StatsRooms';
 import PlayerStreakAdmin from './PlayerStreakAdmin';
+import PlayerChatStop from './PlayerChatStop';
 import { NOT_ALLOWED, can, questionSection, type AdminPermissions, type PermissionSection } from '../../../api/_lib/adminPermissions';
 import AdminActivityPanel, { type AdminActivityLogItem } from './AdminActivityPanel';
 import WhatsNewAdminSection from './WhatsNewAdminSection';
@@ -6029,6 +6030,7 @@ export default function AdminDashboard({
               </form>
 
               <PlayerStreakAdmin key={editingUser.id} token={token} player={editingUser} allowed={allows('users', 'streak')} />
+              {canSeeReportsTab && allows('reports', 'handle') && <PlayerChatStop key={`stop-${editingUser.id}`} token={token} player={editingUser} />}
             </motion.div>
           </div>
         )}
