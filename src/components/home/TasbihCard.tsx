@@ -31,6 +31,8 @@ const slide = {
   leave: (side: number) => ({ opacity: 0, x: 24 * side }),
 };
 
+const SMALL = 'px-2 py-1 rounded-lg flex items-center gap-1 text-[11px] font-medium whitespace-nowrap text-[#78716c] hover:text-[#065f46] dark:text-regalGold-300/75 dark:hover:text-holyEmerald-400 hover:bg-white dark:hover:bg-obsidian-800 transition-all cursor-pointer';
+
 /** Quick tasbih: a press anywhere counts, a swipe turns to another dhikr (same direction as the Mushaf). */
 export const TasbihCard: React.FC = () => {
   const [now, setNow] = useState<Tasbih>(() => ({ index: saved('tasbihIndex', TOTAL), count: saved('tasbihCount', 101) }));
@@ -104,22 +106,28 @@ export const TasbihCard: React.FC = () => {
     >
       <div className="flex items-center justify-between gap-3">
         <div className="space-y-1 min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">الذِّكْرُ الحَالِي:</span>
-              <span className="text-[11px] text-[#065f46] dark:text-holyEmerald-300 font-mono font-bold bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 px-1.5 py-0.5 rounded-md">
-                {arabicDigits(now.index + 1)} / {arabicDigits(TOTAL)}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); turn('next'); }}
-              className="text-[11px] font-medium text-[#78716c] hover:text-[#065f46] dark:text-regalGold-300/75 dark:hover:text-holyEmerald-400 flex items-center gap-0.5 transition-colors px-2 py-1 rounded-lg hover:bg-white dark:hover:bg-obsidian-800 cursor-pointer"
-              title="التبديل إلى الذكر التالي"
-            >
+          {/* Floats, so the dhikr runs beside the buttons and then under them. A phone has the swipe and the dots for the next. */}
+          <div className="float-left ms-2 flex flex-col items-end">
+            <button type="button" onClick={(e) => { e.stopPropagation(); turn('next'); }} className={`${SMALL} max-sm:hidden`} title="التبديل إلى الذكر التالي">
               <span>الذكر التالي</span>
               <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
+            <button
+              type="button"
+              data-tasbih-reset
+              onClick={(e) => { e.stopPropagation(); setNow(resetCount); }}
+              className={`${SMALL} ${now.count ? '' : 'opacity-50'}`}
+              title="إرجاع العداد إلى الصفر"
+            >
+              <span>تصفير العداد</span>
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-1.5 whitespace-nowrap">
+            <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75">الذِّكْرُ الحَالِي:</span>
+            <span className="text-[11px] text-[#065f46] dark:text-holyEmerald-300 font-mono font-bold bg-[#d1fae5]/70 dark:bg-holyEmerald-500/15 px-1.5 py-0.5 rounded-md">
+              {arabicDigits(now.index + 1)} / {arabicDigits(TOTAL)}
+            </span>
           </div>
 
           <motion.div style={{ x }}>
@@ -152,33 +160,20 @@ export const TasbihCard: React.FC = () => {
         </button>
       </div>
 
-      <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center">
-        {/* Away from the counter, so a quick hand does not reset by mistake. */}
-        <button
-          type="button"
-          data-tasbih-reset
-          onClick={(e) => { e.stopPropagation(); setNow(resetCount); }}
-          className={`justify-self-start -mr-2 px-2 py-1.5 rounded-lg flex items-center gap-1 text-[11px] font-medium whitespace-nowrap text-[#78716c] hover:text-[#065f46] dark:text-regalGold-300/75 dark:hover:text-holyEmerald-400 hover:bg-white dark:hover:bg-obsidian-800 transition-all cursor-pointer ${now.count ? '' : 'opacity-50'}`}
-          title="إرجاع العداد إلى الصفر"
-        >
-          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>تصفير العداد</span>
-        </button>
-        <div className="flex" role="group" aria-label="اختيار الذكر">
-          {ADHKAR.map((dhikr, i) => (
-            <button
-              key={dhikr.text}
-              type="button"
-              data-tasbih-dot
-              aria-label={dhikr.text}
-              aria-current={i === now.index || undefined}
-              onClick={(e) => { e.stopPropagation(); open(i); }}
-              className="w-6 h-8 flex items-center justify-center cursor-pointer"
-            >
-              <span className={`rounded-full transition-all ${i === now.index ? 'w-2.5 h-2.5 bg-[#065f46] dark:bg-holyEmerald-400' : 'w-2 h-2 bg-[#065f46]/25 dark:bg-holyEmerald-400/30'}`} />
-            </button>
-          ))}
-        </div>
+      <div className="mt-2 -mb-2.5 flex justify-center" role="group" aria-label="اختيار الذكر">
+        {ADHKAR.map((dhikr, i) => (
+          <button
+            key={dhikr.text}
+            type="button"
+            data-tasbih-dot
+            aria-label={dhikr.text}
+            aria-current={i === now.index || undefined}
+            onClick={(e) => { e.stopPropagation(); open(i); }}
+            className="w-6 h-8 flex items-center justify-center cursor-pointer"
+          >
+            <span className={`rounded-full transition-all ${i === now.index ? 'w-1.5 h-1.5 bg-[#065f46] dark:bg-holyEmerald-400' : 'w-[5px] h-[5px] bg-[#065f46]/25 dark:bg-holyEmerald-400/30'}`} />
+          </button>
+        ))}
       </div>
     </div>
   );
