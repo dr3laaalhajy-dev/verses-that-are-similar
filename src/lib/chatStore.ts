@@ -322,8 +322,8 @@ export function createChatStore(deps: ChatDeps = browser) {
   let shownOpen: number | null = null;
   /** The channels that are joined now. */
   const live = new Set<string>();
-  /** A friend whose notification was pressed: opened when the list is here. */
-  let wanted: number | null = null;
+  /** What an address asked for, opened when the list is here: a friend by id or by fixed code (MT-...), 'list', or a screen. */
+  let wanted: number | string | null = null;
   /** What the player was opening when asked for their age: opened after the answer. */
   let afterAge: (() => void) | null = null;
   /** Grows with a confirmation: a refusal asked for before it is out of date. */
@@ -541,9 +541,9 @@ export function createChatStore(deps: ChatDeps = browser) {
       });
       rider?.heard(answer.body);
       deps.heardPresence?.(answer.body.presence);
-      const friend = wanted && conversations.find((c) => c.player.id === wanted);
+      const asked = wanted;
       wanted = null;
-      if (friend) openThread(friend.player);
+      if (asked !== null) openAsked(asked, conversations);
       return true;
     })().finally(() => { listing = null; });
     return listing;
@@ -1036,10 +1036,17 @@ export function createChatStore(deps: ChatDeps = browser) {
     if (state.isOpen && state.openFriendId === player.id && state.threads[player.id]?.status === 'ready') set({ target: { friendId: player.id, seq } });
   }
   const targetReached = () => set({ target: null });
-  /** From a notification. The list may not be here yet, nor the player signed in. */
-  function openFromLink(friendId: number) {
-    wanted = friendId;
-    if (playerId && state.on && deps.hasToken()) void Promise.resolve(listing).then(() => { if (wanted) void refreshList(); });
+  /** Only a conversation the player is in. Any other code opens the list, and does not say whether such a player exists. */
+  function openAsked(asked: number | string, conversations: ChatConversation[]) {
+    const found = conversations.find((c) => c.player.id === asked || (typeof asked === 'string' && c.player.uniquePlayerId?.toUpperCase() === asked));
+    if (found) openThread(found.player);
+    else if (asked === 'new' || asked === 'requests' || asked === 'settings') openScreen(asked);
+    else if (typeof asked === 'string') openList();
+  }
+  /** From a notification or an address. The list may not be here yet, nor the player signed in. */
+  function openFromLink(asked: number | string) {
+    wanted = asked;
+    if (playerId && state.on && deps.hasToken()) void Promise.resolve(listing).then(() => { if (wanted !== null) void refreshList(); });
   }
   const openPanel = (panel: ChatPanel) => set({ panel });
   const openList = () => { if (heldForAge(openList)) return; set({ isOpen: true, openFriendId: null, panel: null }); void refreshList().then(schedule); };

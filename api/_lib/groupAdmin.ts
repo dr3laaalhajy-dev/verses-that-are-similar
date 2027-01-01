@@ -35,6 +35,7 @@ import { NONE_HIDDEN, isHidden, type HiddenReports } from './hiddenReports.js';
 import { imageStops, type ImageStop } from './chatImageEvidence.js';
 import { notifySuspended } from './groupNotifications.js';
 import { notifyReporterOfReply, replyPatch } from './reportReplies.js';
+import { handledNow, reportHandlers } from './reportHandlers.js';
 import { parseReply } from './reportReplyRules.js';
 
 const OPEN_MAX = 200;
@@ -62,7 +63,7 @@ export async function handleAdminGroups(req: VercelRequest, res: VercelResponse,
   try {
     if (req.method === 'GET') {
       if (what === 'count') return await count(res, without);
-      if (what === 'list') return await list(res, hidden, without);
+      if (what === 'list') return await list(admin, res, hidden, without);
       if (what === 'report') return await openReport(admin, req.query.reportId, res, hidden, without);
       if (what === 'image' || what === 'voice') return await handleReportImage(req, res, admin, 'group', what);
       return refuse(res, 400, GROUP_ADMIN_MSG.badRequest);
@@ -120,7 +121,7 @@ const shown = (r: any, players: Map<number, any>, group: any, hidden: HiddenRepo
   group: { groupId: Number(r.group_id), name: r.group_name, description: r.group_description, icon: r.group_icon, color: r.group_color, state: stateOf(group) },
 });
 
-async function list(res: VercelResponse, hidden: HiddenReports, without: HiddenReports) {
+async function list(admin: CurrentAdmin, res: VercelResponse, hidden: HiddenReports, without: HiddenReports) {
   const seen = (rows: any[] | null, max: number) => (rows || []).filter((r) => !isHidden(without, r.id)).slice(0, max);
   const [allOpen, allClosed] = await Promise.all([
     must<any[]>(reports().eq('status', 'new').order('created_at', { ascending: false }).limit(OPEN_MAX + without.size)),
@@ -143,8 +144,9 @@ async function list(res: VercelResponse, hidden: HiddenReports, without: HiddenR
     deadlinesOf(rows),
     keepsChild(),
   ]);
+  const handlers = await reportHandlers(admin, rows);
   const byId = new Map((groups || []).map((g) => [Number(g.id), g]));
-  return res.status(200).json({ openCount: open.length, reports: rows.map((r) => shown(r, players, byId.get(Number(r.group_id)), hidden, deadlines, keeps)) });
+  return res.status(200).json({ openCount: open.length, reports: rows.map((r) => ({ ...shown(r, players, byId.get(Number(r.group_id)), hidden, deadlines, keeps), ...handlers(r) })) });
 }
 
 const reportById = (id: unknown): Promise<any | null> =>
@@ -239,10 +241,10 @@ async function close(admin: CurrentAdmin, body: any, res: VercelResponse) {
     actor: admin, action: 'close_group_report', summary: `رد ${formatActorPhrase(admin)} على بلاغ المجموعات رقم ${report.report_number} وأغلقه: "${reply.text.slice(0, 80)}"`,
     targetType: 'group_report', targetId: String(report.id), targetName: report.group_name, details: { adminReply: reply.text },
   });
-  if (report.reporter_id) await notifyReporterOfReply({ reporterId: report.reporter_id, replyText: reply.text, db: supabaseAdmin });
+  if (report.reporter_id) await notifyReporterOfReply({ reporterId: report.reporter_id, reportId: report.id, replyText: reply.text, db: supabaseAdmin });
   if (report.reported_id) await deleteIfReleased(supabaseAdmin, Number(report.reported_id));
   const stop = report.reported_id ? await stopOf(Number(report.reported_id)) : undefined;
-  return res.status(200).json({ id: String(report.id), status: reply.status, reviewedAt: now, adminReply: reply.text, adminRepliedAt: now, ...(stop ? { imagesStopped: stop } : {}) });
+  return res.status(200).json({ id: String(report.id), status: reply.status, reviewedAt: now, adminReply: reply.text, adminRepliedAt: now, ...handledNow(admin, true), ...(stop ? { imagesStopped: stop } : {}) });
 }
 
 const nameOf = async (groupId: number): Promise<string> => (await must<any>(supabaseAdmin.from('groups').select('name').eq('id', groupId).maybeSingle()))?.name ?? '';

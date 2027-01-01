@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, BookOpen, Search } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BookOpen, Lock, Search } from 'lucide-react';
 import { ALL_QURAN_SURAHS, validateSurahChallengeScope } from '../../services/JuzRepository';
 import { drawHalaqahQuestions, hasScope } from '../../services/halaqahQuestions';
-import { countChoices, countWithin, NO_COMPLETION_QUESTIONS, questionsWord } from '../../services/completionBank';
+import { availableNotice, choiceFor, COUNT_CHOICES, countChoices, countWithin, NO_QUESTIONS, questionsWord } from '../../services/completionBank';
 import { filterSurahNames } from '../../utils/surahPicker';
 import { CARD, COLUMN, HalaqahFrame, PRIMARY, SOFT, TWO_COLUMNS } from './HalaqahFrame';
 
@@ -32,7 +32,7 @@ const choice = (on: boolean) =>
 /** A row of choices of which one is on, like the segments in the settings. */
 function Segments<T extends string | number>({ label, items, value, onChange }: {
   label: string;
-  items: { value: T; label: string }[];
+  items: { value: T; label: string; locked?: boolean }[];
   value: T;
   onChange: (value: T) => void;
 }) {
@@ -44,12 +44,16 @@ function Segments<T extends string | number>({ label, items, value, onChange }: 
           type="button"
           role="radio"
           aria-checked={item.value === value}
+          disabled={item.locked}
           onClick={() => onChange(item.value)}
-          className={`flex-1 min-h-11 rounded-[14px] text-[15px] font-bold transition-colors cursor-pointer ${
-            item.value === value ? 'bg-[#064e3b] dark:bg-emerald-700 text-white' : 'hover:bg-[#faf8f2] dark:hover:bg-obsidian-850'
+          className={`flex-1 min-h-11 rounded-[14px] text-[15px] font-bold transition-colors ${
+            item.locked ? 'flex items-center justify-center gap-1 text-[#a8a29e] cursor-not-allowed' : 'cursor-pointer'
+          } ${
+            item.value === value ? 'bg-[#064e3b] dark:bg-emerald-700 text-white' : item.locked ? '' : 'hover:bg-[#faf8f2] dark:hover:bg-obsidian-850'
           }`}
         >
           {item.label}
+          {item.locked && <Lock className="w-3 h-3" aria-label="مقفل" />}
         </button>
       ))}
     </div>
@@ -73,7 +77,7 @@ export const HalaqahSetup: React.FC<HalaqahSetupProps> = ({ isSurahMode, title, 
   // One or two surahs give the answer away: same rule and wording as the individual challenge.
   const tooFewSurahs = useMemo(() => {
     if (!isSurahMode || !chosen) return null;
-    const check = validateSurahChallengeScope([], scope, 0);
+    const check = validateSurahChallengeScope([], scope);
     return check.isTooFewSurahs ? check.errorMessage : null;
   }, [isSurahMode, chosen, scope]);
 
@@ -81,15 +85,15 @@ export const HalaqahSetup: React.FC<HalaqahSetupProps> = ({ isSurahMode, title, 
     () => (bank && chosen && !tooFewSurahs ? drawHalaqahQuestions(isSurahMode, bank, scope) : null),
     [bank, chosen, tooFewSurahs, isSurahMode, scope]
   );
-  // Verses come from the stored questions alone, so the choices follow how many the scope really holds.
-  const available = !isSurahMode && drawn ? drawn.length : null;
+  // Both take the stored questions alone, so the choices follow how many the scope really holds.
+  const available = drawn ? drawn.length : null;
   const count = countWithin(wanted, drawn?.length);
 
   let notice: string | null = tooFewSurahs;
   if (drawn && drawn.length === 0) {
-    notice = isSurahMode ? 'لا توجد أسئلة في هذا النطاق. اختر أجزاء أو سوراً أخرى.' : NO_COMPLETION_QUESTIONS;
+    notice = NO_QUESTIONS;
   } else if (drawn && count < wanted) {
-    notice = `المتاح في اختيارك ${questionsWord(count)} فقط. وسّع النطاق لأسئلة أكثر.`;
+    notice = availableNotice(count);
   }
   const ready = Boolean(drawn && drawn.length > 0);
 
@@ -116,8 +120,8 @@ export const HalaqahSetup: React.FC<HalaqahSetupProps> = ({ isSurahMode, title, 
           {available !== 0 && (
             <Segments<number>
               label="عدد الأسئلة"
-              items={countChoices(available).map((n) => ({ value: n, label: String(n) }))}
-              value={count}
+              items={COUNT_CHOICES.map((n) => ({ value: n, label: String(n), locked: !countChoices(available).includes(n) }))}
+              value={choiceFor(wanted, available)}
               onChange={setWanted}
             />
           )}

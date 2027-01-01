@@ -620,7 +620,7 @@ describe('achievements page: compact, display only', () => {
 
   test('no floating "دليل" chip: the topic is in the full guide of the «دليل متين» row', () => {
     assert.doesNotMatch(certs, /GuideButton/);
-    assert.match(VIEW, /<GuideModal isOpen=\{isGuideOpen\} onClose=\{\(\) => setIsGuideOpen\(false\)\} \/>/);
+    assert.match(VIEW, /<GuideModal isOpen=\{isGuideOpen\} topicId=\{guideTopic\} onClose=\{\(\) => \{ setIsGuideOpen\(false\); setGuideTopic\(undefined\); \}\} \/>/);
   });
 
   test('summary: one row, the percent once, one thin bar', () => {

@@ -17,7 +17,6 @@ import {
   reportableWhoAmI, shownSession, staticPlace,
 } from '../src/lib/questionReports.ts';
 import { cleanLine, cleanQuestionId, cutText, questionPlace } from '../api/_lib/questionReportRules.ts';
-import { getAvailableSurahChallenges } from '../src/services/JuzRepository.ts';
 import { generateCompletionChallenges, generateSurahChallenges } from '../src/services/challengeGenerator.ts';
 import { getTargetedIslamicQuestions } from '../src/utils/islamicChallengeHelper.ts';
 import { quranData } from '../src/services/QuranRepository.ts';
@@ -399,14 +398,13 @@ describe('the questions of the finished game', () => {
     assert.deepEqual(reportableShown(shown, 'room:1').map((x) => x.questionId), ['3', '4', 'ayah:2:42']);
   });
 
-  test('a surah question made from a mutashabihat row is sent with the id of the row, not 50000+id', () => {
-    const [made] = getAvailableSurahChallenges([q(7)], {});
-    assert.equal(made.id, 50007);
+  test('a surah question an older app made from a mutashabihat row is sent with the id of the row, not 50000+id', () => {
+    const made = { ...q(7), id: 50007, dbId: 7, type: 'SURAH' };
     const [item] = reportableChallenges([made]);
     assert.deepEqual([item.source, item.questionId], ['challenges', '7']);
     // Every place that makes a temporary id keeps the permanent one.
     const ctx = read('src/contexts/AppContext.tsx');
-    assert.match(ctx, /50000 \+ c\.id,\s+dbId: c\.dbId \?\? c\.id,/);
+    assert.doesNotMatch(ctx, /50000 \+ /, 'no temporary ids are made any more');
     assert.equal((ctx.match(/id: 9[789]000 \+ [^\n]*\n\s+sourceKey: [gc]\.sourceKey,/g) || []).length, (ctx.match(/id: 9[789]000 \+/g) || []).length);
   });
 

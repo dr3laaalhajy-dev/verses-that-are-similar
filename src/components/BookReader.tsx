@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAskedPart } from '../lib/askedPart';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowRight, BookOpen, ChevronLeft, Book as BookIcon } from 'lucide-react';
 import { alabbadBook, Chapter } from '../data/alabbadBook';
@@ -12,6 +13,7 @@ interface BookReaderProps {
 const BookReader: React.FC<BookReaderProps> = ({ onBack, darkMode = false }) => {
   const [selectedChapter, setSelectedChapter] = useState<Chapter | null>(null);
   useBackLayer(selectedChapter !== null, () => setSelectedChapter(null));
+  useAskedPart('book', (id) => setSelectedChapter(alabbadBook.find((c) => c.id === id) ?? null));
 
   const containerVariants = {
     hidden: { opacity: 0, y: 20 },

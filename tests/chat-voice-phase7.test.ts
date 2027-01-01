@@ -370,3 +370,13 @@ test('SQL 59: the function of 54 with only the new setting in it, the leader\'s 
   const code = (f: string) => read(`supabase/hotfix/${f}.sql`).replace(/--.*$/gm, ''); assert.equal([...code('59-chat-voice-groups').matchAll(/CREATE OR REPLACE FUNCTION/g)].length, 1); assert.ok(!/SECURITY DEFINER|UPDATE public|DELETE FROM|DROP /.test(code('59-chat-voice-groups')));
   assert.ok(!/CREATE|UPDATE|DELETE|DROP|ALTER|GRANT/.test(code('59-check'))); assert.match(code('59-rollback'), /settings - 'voice'/);
 });
+
+test('the activity log: what was done with the evidence of a deleted account is under the reports, and opens it there', async () => {
+  const { activitySectionOf } = await import('../api/_lib/adminActivitySections.ts');
+  const { resolveActivityNavigationTarget } = await import('../src/lib/adminActivityNavigation.ts');
+  for (const action of ['open_kept_voice', 'open_kept_image', 'confirm_kept_evidence', 'drop_kept_evidence']) {
+    assert.equal(activitySectionOf({ action, targetType: 'kept_evidence' }), 'reports');
+    assert.deepEqual(resolveActivityNavigationTarget({ action, targetType: 'kept_evidence', targetId: 'r1' }), { tab: 'reports', targetId: 'r1', highlightSelector: '[data-kept="r1"]' });
+  }
+  assert.equal(activitySectionOf({ action: 'auto_stop_player_images', targetType: 'player' }), 'users');
+});

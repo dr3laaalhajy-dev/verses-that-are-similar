@@ -16,7 +16,7 @@ import ReportedImage from './ReportedImage';
 import ReportedVoice from './ReportedVoice';
 import type { VoiceShape } from '../../lib/chatVoice';
 import { useChatOn } from '../../lib/chatStore';
-import { ReviewBox, SavedReply, type ReplyPayload } from './ReportReplyBox';
+import { HandledBy, ReviewBox, SavedReply, handledAfter, type HandledByNames, type ReplyPayload } from './ReportReplyBox';
 
 export interface AdminReportPlayer {
   id: number;
@@ -119,7 +119,7 @@ export function KeptEvidenceList({ items, busyId, token, onDecide }: { items: Ke
   );
 }
 
-export interface AdminReport {
+export interface AdminReport extends HandledByNames {
   id: string;
   reportNumber?: number;
   reason: string;
@@ -296,6 +296,7 @@ export function ReportCard({
       <div className="text-[11px] text-[#a8a29e]">{formatTime(report.createdAt)}</div>
 
       {report.adminReply && <SavedReply text={report.adminReply} repliedAt={report.adminRepliedAt ? formatTime(report.adminRepliedAt) : ''} />}
+      <HandledBy of={report} />
 
       {canHandle && report.status === 'new' && (
         <div className="pt-2 border-t-[0.5px] border-[#efeae0] dark:border-regalGold-500/15">
@@ -488,6 +489,7 @@ export default function ReportsPanel({
                 status: reply.status,
                 reviewedAt: data.reviewedAt ?? new Date().toISOString(),
                 ...(data.adminReply ? { adminReply: data.adminReply, adminRepliedAt: data.adminRepliedAt ?? null } : {}),
+                ...handledAfter(x, data),
               }
             : x
         );

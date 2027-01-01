@@ -9,7 +9,9 @@ import { View } from '../types/challenges';
 import { ScopeSelector, JuzSurahSelector } from '../components/challenge/ScopeSelector';
 import { useApp, ModularRoomSettings } from '../contexts/AppContext';
 import { validateSurahChallengeScope, formatScopeSummary } from '../services/JuzRepository';
-import { availableCompletion, MAX_ROOM_COMPLETION, NO_COMPLETION_QUESTIONS, questionsWord } from '../services/completionBank';
+import { availableCompletion, availableNotice, countWithin, NO_QUESTIONS, questionsWord } from '../services/completionBank';
+import { availableAudio, availableSurah } from '../services/storedQuestions';
+import { QuestionCountPicker } from '../components/challenge/QuestionCountPicker';
 import { islamicCategoriesList } from '../data/islamicCategories';
 import { IslamicInfoSettingsForm } from '../components/challenge/IslamicInfoSettingsForm';
 import { WhoAmISettingsModal } from '../components/WhoAmISettingsModal';
@@ -414,34 +416,45 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
 
   // قيود الذكاء لتحدي اسم السورة (داخل المسودة)
   const draftSurahValidation = useMemo(() => {
-    return validateSurahChallengeScope(
-      allChallenges,
-      {
-        scopeMode: draftSurahScopeMode,
-        selectedJuzs: draftSurahJuzs,
-        selectedSurahs: draftSurahSurahs
-      },
-      draftSurahCount
-    );
-  }, [allChallenges, draftSurahScopeMode, draftSurahJuzs, draftSurahSurahs, draftSurahCount]);
+    return validateSurahChallengeScope(allChallenges, {
+      scopeMode: draftSurahScopeMode,
+      selectedJuzs: draftSurahJuzs,
+      selectedSurahs: draftSurahSurahs
+    });
+  }, [allChallenges, draftSurahScopeMode, draftSurahJuzs, draftSurahSurahs]);
 
-  // المتوفر فعلاً في القاعدة لإكمال الآية داخل النطاق المختار (لا يُولَّد شيء)
+  // المتوفر فعلاً في القاعدة داخل النطاق المختار (لا يُولَّد شيء)
   const draftAyahAvailableCount = useMemo(
-    () => Math.min(MAX_ROOM_COMPLETION, availableCompletion(completionBank, {
+    () => availableCompletion(completionBank, {
       scopeMode: draftAyahScopeMode,
       selectedJuzs: draftAyahJuzs,
       selectedSurahs: draftAyahSurahs
-    }).length),
+    }).length,
     [completionBank, draftAyahScopeMode, draftAyahSurahs, draftAyahJuzs]
   );
-  // إن ضاق النطاق بعد كتابة العدد نزل العدد إلى المتاح (والخانة تبقى فارغة أثناء الكتابة)
-  const ayahCount = (draftAyahCount as unknown) === '' ? draftAyahCount : Math.min(draftAyahCount, draftAyahAvailableCount);
+  const draftSurahAvailableCount = draftSurahValidation.availableQuestionsCount;
+  const audioAvailableCount = useMemo(() => availableAudio(allChallenges).length, [allChallenges]);
 
-  // حساب الأسئلة المتوفرة للتحدي الصوتي
-  const draftAudioAvailableCount = useMemo(() => {
-    const pool = allChallenges.filter((c: any) => (c.type || '').toUpperCase() === 'STANDARD');
-    return (availableSkillCounts && availableSkillCounts.audio) ? availableSkillCounts.audio : (pool.length > 0 ? pool.length : 20);
-  }, [allChallenges, availableSkillCounts]);
+  // والمتوفر في الإعدادات المحفوظة: العدد الذي ستُلعب به الغرفة فعلاً، لا العدد المختار
+  const savedAvailable = useMemo(() => ({
+    complete: availableCompletion(completionBank, {
+      scopeMode: roomSettings.ayahCompletion.scopeMode,
+      selectedJuzs: roomSettings.ayahCompletion.selectedJuzRange,
+      selectedSurahs: roomSettings.ayahCompletion.selectedSurahs
+    }).length,
+    surah: availableSurah(allChallenges, {
+      scopeMode: roomSettings.surahName.scopeMode,
+      selectedJuzs: roomSettings.surahName.selectedJuzRange,
+      selectedSurahs: roomSettings.surahName.selectedSurahs
+    }).length
+  }), [completionBank, allChallenges, roomSettings.ayahCompletion, roomSettings.surahName]);
+  const played = {
+    complete: countWithin(roomSettings.ayahCompletion.questionsCount, savedAvailable.complete),
+    surah: countWithin(roomSettings.surahName.questionsCount, savedAvailable.surah),
+    audio: countWithin(roomSettings.audio?.questionsCount || 5, audioAvailableCount)
+  };
+  const countLine = (count: number, wanted: number) =>
+    count === 0 ? NO_QUESTIONS : count < wanted ? availableNotice(count) : questionsWord(count);
 
   // التحقق من حالة التحديات المفعلة لضبط الاستبعاد المتبادل (Mutual Exclusivity)
   const isWhoAmISelected = Boolean(roomSettings.whoAmI?.isSelected);
@@ -533,17 +546,16 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
         scopeMode: roomSettings.surahName.scopeMode,
         selectedJuzs: roomSettings.surahName.selectedJuzRange,
         selectedSurahs: roomSettings.surahName.selectedSurahs
-      },
-      roomSettings.surahName.questionsCount
+      }
     );
   }, [roomSettings.surahName, allChallenges]);
 
   // إجمالي الأسئلة المحسوبة
   const totalQuestions = useMemo(() => {
     let sum = 0;
-    if (roomSettings.ayahCompletion.isSelected) sum += roomSettings.ayahCompletion.questionsCount;
-    if (roomSettings.surahName.isSelected) sum += roomSettings.surahName.questionsCount;
-    if (roomSettings.audio?.isSelected) sum += (roomSettings.audio.questionsCount || 0);
+    if (roomSettings.ayahCompletion.isSelected) sum += played.complete;
+    if (roomSettings.surahName.isSelected) sum += played.surah;
+    if (roomSettings.audio?.isSelected) sum += played.audio;
     if (roomSettings.islamicQuestions.isSelected) {
       if (roomSettings.islamicQuestions.topics.includes('all')) {
         sum += (roomSettings.islamicQuestions.topicCounts['all'] || 5);
@@ -555,7 +567,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
       sum += roomSettings.whoAmI.questionsCount || roomSettings.whoAmI.categories.reduce((acc, c) => acc + (roomSettings.whoAmI?.categoryCounts[c] || 0), 0);
     }
     return sum;
-  }, [roomSettings]);
+  }, [roomSettings, played.complete, played.surah, played.audio]);
 
   const activeSkillsCount = useMemo(() => {
     return [
@@ -573,6 +585,8 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
     isCreatingRoom ||
     activeSkillsCount === 0 ||
     totalQuestions <= 0 ||
+    (roomSettings.ayahCompletion.isSelected && played.complete === 0) ||
+    (Boolean(roomSettings.audio?.isSelected) && played.audio === 0) ||
     (roomSettings.surahName.isSelected && !savedSurahValidation.isValid);
 
   return (
@@ -716,7 +730,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
               title="تحدي إكمال الآية"
               selected={roomSettings.ayahCompletion.isSelected}
               dimmed={isWhoAmISelected}
-              summary={`${roomSettings.ayahCompletion.questionsCount} أسئلة • ${formatScopeSummary(
+              summary={`${countLine(played.complete, roomSettings.ayahCompletion.questionsCount)} • ${formatScopeSummary(
                 roomSettings.ayahCompletion.scopeMode,
                 roomSettings.ayahCompletion.selectedJuzRange,
                 roomSettings.ayahCompletion.selectedSurahs
@@ -736,7 +750,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
               title="تحديد اسم السورة"
               selected={roomSettings.surahName.isSelected}
               dimmed={isWhoAmISelected}
-              summary={`${roomSettings.surahName.questionsCount} أسئلة • ${formatScopeSummary(
+              summary={`${countLine(played.surah, roomSettings.surahName.questionsCount)} • ${formatScopeSummary(
                 roomSettings.surahName.scopeMode,
                 roomSettings.surahName.selectedJuzRange,
                 roomSettings.surahName.selectedSurahs
@@ -774,7 +788,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
               title="التحدي الصوتي"
               selected={!!roomSettings.audio?.isSelected}
               dimmed={isWhoAmISelected}
-              summary={`${roomSettings.audio?.questionsCount || 5} أسئلة صوتية`}
+              summary={countLine(played.audio, roomSettings.audio?.questionsCount || 5)}
               hint={isWhoAmISelected ? 'معطّل (مستبعد مع من أنا؟)' : 'تلاوة بداية الآيات بالصوت'}
               onToggle={() => handleSkillToggle('audio')}
               onOpen={() => openModal('audio')}
@@ -994,65 +1008,18 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                   </div>
 
                   {/* عدد الأسئلة */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs text-[#44403c] dark:text-regalGold-200">
-                      <span>عدد الأسئلة المطلوبة:</span>
-                      <span className="text-[#065f46]">{questionsWord(Number(ayahCount) || 0)}</span>
+                  <div>
+                    <div className="flex items-center justify-between text-xs text-[#44403c] dark:text-regalGold-200 mb-2">
+                      <span>عدد الأسئلة:</span>
+                      <span className="text-[#065f46] dark:text-emerald-300">{questionsWord(countWithin(draftAyahCount, draftAyahAvailableCount))}</span>
                     </div>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        min={1}
-                        max={draftAyahAvailableCount > 0 ? draftAyahAvailableCount : 1}
-                        value={ayahCount}
-                        disabled={draftAyahAvailableCount === 0}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          if (raw === '') {
-                            setDraftAyahCount('' as any);
-                            return;
-                          }
-                          const num = parseInt(raw, 10);
-                          if (isNaN(num)) {
-                            setDraftAyahCount('' as any);
-                            return;
-                          }
-                          if (draftAyahAvailableCount > 0 && num > draftAyahAvailableCount) {
-                            setDraftAyahCount(draftAyahAvailableCount);
-                          } else {
-                            setDraftAyahCount(num);
-                          }
-                        }}
-                        onFocus={(e) => {
-                          e.target.select();
-                          if (e.target.value === '0') {
-                            setDraftAyahCount('' as any);
-                          }
-                        }}
-                        onBlur={(e) => {
-                          if (e.target.value === '' || Number(e.target.value) < 1) {
-                            setDraftAyahCount(1);
-                          }
-                        }}
-                        className="w-full p-3 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-xl text-center text-lg font-bold font-mono text-[#1c1917] dark:text-regalGold-100 focus:outline-none focus:border-[#065f46] transition-all"
-                        placeholder="أدخل عدد الأسئلة"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-[#78716c] dark:text-regalGold-300/75 px-1">
-                      <span>الحد الأدنى: 1 سؤال</span>
-                      <span>
-                        الحد الأقصى المتاح:{' '}
-                        <strong className="text-[#065f46]">
-                          {questionsWord(draftAyahAvailableCount)}
-                        </strong>
-                      </span>
-                    </div>
+                    <QuestionCountPicker value={draftAyahCount} onChange={setDraftAyahCount} available={draftAyahAvailableCount} />
                   </div>
 
                   {draftAyahAvailableCount === 0 && (
                     <div role="status" className="p-3 rounded-2xl bg-[#fef3c7] text-[#92400e] text-xs leading-relaxed flex items-start gap-2">
                       <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span className="flex-1">{NO_COMPLETION_QUESTIONS}</span>
+                      <span className="flex-1">{NO_QUESTIONS}</span>
                     </div>
                   )}
 
@@ -1082,7 +1049,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                           ...roomSettings,
                           ayahCompletion: {
                             isSelected: true,
-                            questionsCount: Math.max(1, Number(ayahCount) || 1),
+                            questionsCount: draftAyahCount,
                             scopeMode: draftAyahScopeMode,
                             selectedJuzRange: draftAyahJuzs,
                             selectedSurahs: draftAyahSurahs
@@ -1130,58 +1097,12 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                   </div>
 
                   {/* عدد الأسئلة */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs text-[#44403c] dark:text-regalGold-200">
-                      <span>عدد الأسئلة المطلوبة:</span>
-                      <span className="text-[#065f46]">{draftSurahCount} أسئلة</span>
+                  <div>
+                    <div className="flex items-center justify-between text-xs text-[#44403c] dark:text-regalGold-200 mb-2">
+                      <span>عدد الأسئلة:</span>
+                      <span className="text-[#065f46] dark:text-emerald-300">{questionsWord(countWithin(draftSurahCount, draftSurahAvailableCount))}</span>
                     </div>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        min={1}
-                        max={draftSurahValidation.availableQuestionsCount > 0 ? draftSurahValidation.availableQuestionsCount : 1}
-                        value={draftSurahCount}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          if (raw === '') {
-                            setDraftSurahCount('' as any);
-                            return;
-                          }
-                          const num = parseInt(raw, 10);
-                          if (isNaN(num)) {
-                            setDraftSurahCount('' as any);
-                            return;
-                          }
-                          if (draftSurahValidation.availableQuestionsCount > 0 && num > draftSurahValidation.availableQuestionsCount) {
-                            setDraftSurahCount(draftSurahValidation.availableQuestionsCount);
-                          } else {
-                            setDraftSurahCount(num);
-                          }
-                        }}
-                        onFocus={(e) => {
-                          e.target.select();
-                          if (e.target.value === '0') {
-                            setDraftSurahCount('' as any);
-                          }
-                        }}
-                        onBlur={(e) => {
-                          if (e.target.value === '' || Number(e.target.value) < 1) {
-                            setDraftSurahCount(1);
-                          }
-                        }}
-                        className="w-full p-3 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-xl text-center text-lg font-bold font-mono text-[#1c1917] dark:text-regalGold-100 focus:outline-none focus:border-[#065f46] transition-all"
-                        placeholder="أدخل عدد الأسئلة"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-[#78716c] dark:text-regalGold-300/75 px-1">
-                      <span>الحد الأدنى: 1 سؤال</span>
-                      <span>
-                        الحد الأقصى المتاح:{' '}
-                        <strong className="text-[#065f46]">
-                          {draftSurahValidation.availableQuestionsCount} سؤال
-                        </strong>
-                      </span>
-                    </div>
+                    <QuestionCountPicker value={draftSurahCount} onChange={setDraftSurahCount} available={draftSurahAvailableCount} />
                   </div>
 
                   {/* مكون النطاق المستقل لتحدي اسم السورة */}
@@ -1225,7 +1146,7 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                           ...roomSettings,
                           surahName: {
                             isSelected: true,
-                            questionsCount: Math.max(1, draftSurahCount),
+                            questionsCount: draftSurahCount,
                             scopeMode: draftSurahScopeMode,
                             selectedJuzRange: draftSurahJuzs,
                             selectedSurahs: draftSurahSurahs
@@ -1351,58 +1272,12 @@ export const GroupCreatePage: React.FC<GroupCreatePageProps> = ({
                     </button>
                   </div>
 
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs text-[#44403c] dark:text-regalGold-200">
+                  <div>
+                    <div className="flex items-center justify-between text-xs text-[#44403c] dark:text-regalGold-200 mb-2">
                       <span>عدد الأسئلة:</span>
-                      <span className="text-[#065f46]">{draftAudioCount} أسئلة</span>
+                      <span className="text-[#065f46] dark:text-emerald-300">{questionsWord(countWithin(draftAudioCount, audioAvailableCount))}</span>
                     </div>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        min={1}
-                        max={draftAudioAvailableCount > 0 ? draftAudioAvailableCount : 1}
-                        value={draftAudioCount}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          if (raw === '') {
-                            setDraftAudioCount('' as any);
-                            return;
-                          }
-                          const num = parseInt(raw, 10);
-                          if (isNaN(num)) {
-                            setDraftAudioCount('' as any);
-                            return;
-                          }
-                          if (draftAudioAvailableCount > 0 && num > draftAudioAvailableCount) {
-                            setDraftAudioCount(draftAudioAvailableCount);
-                          } else {
-                            setDraftAudioCount(num);
-                          }
-                        }}
-                        onFocus={(e) => {
-                          e.target.select();
-                          if (e.target.value === '0') {
-                            setDraftAudioCount('' as any);
-                          }
-                        }}
-                        onBlur={(e) => {
-                          if (e.target.value === '' || Number(e.target.value) < 1) {
-                            setDraftAudioCount(1);
-                          }
-                        }}
-                        className="w-full p-3 bg-[#faf8f2] dark:bg-obsidian-850 border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 rounded-xl text-center text-lg font-bold font-mono text-[#1c1917] dark:text-regalGold-100 focus:outline-none focus:border-[#065f46] transition-all"
-                        placeholder="أدخل عدد الأسئلة"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-[#78716c] dark:text-regalGold-300/75 px-1">
-                      <span>الحد الأدنى: 1 سؤال</span>
-                      <span>
-                        الحد الأقصى المتاح:{' '}
-                        <strong className="text-[#065f46] font-black">
-                          {draftAudioAvailableCount} سؤال
-                        </strong>
-                      </span>
-                    </div>
+                    <QuestionCountPicker value={draftAudioCount} onChange={setDraftAudioCount} available={audioAvailableCount} />
                   </div>
 
                   <div className="pt-2 flex items-center gap-3">

@@ -11,6 +11,7 @@
  * acting player is the session's player, never a field of the body.
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { REPORT_ID } from './reportReplyRules.js';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { insertReport, reportRoomId } from './reportRoom.js';
 import { requirePlayer } from './playerSession.js';
@@ -130,7 +131,7 @@ export async function handleSafetyAction(action: string, req: VercelRequest, res
   try {
     if (action === 'blocked-list') return await blockedList(me, res);
     if (action === 'my-reports') return await myReportsList(me, res);
-    if (action === 'mark-reports-seen') return await markReportsSeen(me, res);
+    if (action === 'mark-reports-seen') return await markReportsSeen(me, req.body?.reportId, res);
 
     const target = await findTarget(req.body);
     if (!target) return res.status(404).json({ error: MSG.notFound });
@@ -324,15 +325,21 @@ async function myReportsList(me: number, res: VercelResponse) {
   return res.status(200).json({ reports });
 }
 
-/** Marks the replies to this player's own reports as read. Before SQL 23 there is nothing to mark. */
-async function markReportsSeen(me: number, res: VercelResponse) {
+/**
+ * Marks the reply to one of this player's own reports as read, or all of them when none is named (an app from
+ * before the screen of a report). Before SQL 23 there is nothing to mark.
+ */
+async function markReportsSeen(me: number, reportId: unknown, res: VercelResponse) {
+  if (reportId != null && !REPORT_ID.test(String(reportId))) return res.status(400).json({ error: 'طلب غير صالح' });
   for (const table of ['player_reports', 'question_reports', 'group_reports']) {
-    const { error } = await supabaseAdmin
+    let marking = supabaseAdmin
       .from(table)
       .update({ reply_seen_at: new Date().toISOString() })
       .eq('reporter_id', me)
       .is('reply_seen_at', null)
       .not('replied_at', 'is', null);
+    if (reportId != null) marking = marking.eq('id', String(reportId));
+    const { error } = await marking;
     if (error && !isMissingTableError(error) && !isReportReplyColumnError(error)) throw new Error('seen');
   }
   return res.status(200).json({ success: true });

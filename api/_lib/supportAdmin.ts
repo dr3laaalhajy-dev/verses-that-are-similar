@@ -159,6 +159,16 @@ async function messages(admin: CurrentAdmin, isFounder: boolean, input: any, res
 }
 const noteOf = (t: any): string | null => (t.rating_note ? openSupport(t.rating_note, Number(t.player_id), 'player') ?? UNREADABLE_TEXT : null);
 
+/** Who took a conversation and who closed it. Not every message: the conversation itself keeps those. */
+async function logTicket(admin: CurrentAdmin, action: string, did: string, ticket: any) {
+  let name = '';
+  try { const p = (await playersById([Number(ticket.player_id)])).get(Number(ticket.player_id)); name = p?.name || p?.username || ''; } catch { /* the line is written without the name */ }
+  await logAdminActivity(supabaseAdmin, {
+    actor: admin, action, summary: `قام ${formatActorPhrase(admin)} ${did} محادثة الدعم رقم ${ticket.id}${name ? ` مع اللاعب ${name}` : ''}`,
+    targetType: 'support', targetId: String(ticket.id), targetName: name || null,
+  });
+}
+
 async function accept(admin: CurrentAdmin, body: any, res: VercelResponse) {
   const ticketId = positive(body?.ticketId);
   if (!ticketId) return refuse(res, 400, SUPPORT_MSG.badRequest);
@@ -172,6 +182,7 @@ async function accept(admin: CurrentAdmin, body: any, res: VercelResponse) {
   switch (result?.status) {
     case 'accepted':
       await pushPlayer(ticket, 'قبل مشرف طلبك، اضغط لفتح المحادثة');
+      await logTicket(admin, 'accept_support', 'بقبول', ticket);
     // falls through
     case 'mine': return res.status(200).json({ success: true });
     case 'taken': return refuse(res, 409, SUPPORT_ADMIN_MSG.taken, 'SUPPORT_TAKEN');
@@ -211,7 +222,10 @@ async function close(admin: CurrentAdmin, isFounder: boolean, body: any, res: Ve
   const ticket = await readable(admin, isFounder, body?.ticketId);
   if (!ticket || (!isFounder && Number(ticket.admin_id) !== admin.id)) return refuse(res, 404, SUPPORT_ADMIN_MSG.notYours);
   const closed = await closeTicket(Number(ticket.id), 'admin', isFounder ? undefined : admin.id);
-  if (closed) await pushPlayer(closed, 'انتهت محادثتك مع الإدارة');
+  if (closed) {
+    await pushPlayer(closed, 'انتهت محادثتك مع الإدارة');
+    await logTicket(admin, 'close_support', 'بإغلاق', ticket);
+  }
   return res.status(200).json({ success: true });
 }
 

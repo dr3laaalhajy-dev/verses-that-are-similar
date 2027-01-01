@@ -191,9 +191,9 @@ export async function fetchMyReports(fetchImpl: typeof fetch = fetch): Promise<M
   }
 }
 
-/** The replies to this player's reports were read. */
-export function markReportsSeen(fetchImpl: typeof fetch = fetch) {
-  return post('mark-reports-seen', {}, fetchImpl);
+/** The reply to this report was read. */
+export function markReportSeen(reportId: string, fetchImpl: typeof fetch = fetch) {
+  return post('mark-reports-seen', { reportId }, fetchImpl);
 }
 
 const norm = (v: unknown) => String(v ?? '').trim().toLowerCase().replace(/^@+/, '');

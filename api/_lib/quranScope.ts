@@ -509,10 +509,18 @@ export const splitSurahAnswersByScope = (
     let rawJuz: number | null = null;
 
     if (Array.isArray(verses) && verses.length > 0) {
-      const matchedVerse = verses.find(v => {
+      // A question may be in several verses of one surah: it is of the juz of each of them.
+      const ofSurah = verses.filter(v => v && normalize(v.surah || '') === normSurah);
+      const placed = ofSurah.map(v => getJuzForVerse(cleanSurah, v.verse_number || v.number));
+      if (placed.length > 1 && ofSurah.every(v => v.verse_number || v.number) && placed.every((j): j is number => j !== null)) {
+        const juzs = [...new Set(placed)].sort((a, b) => a - b);
+        return { surah: cleanSurah, juzs, juzText: formatJuzsDescription(juzs) };
+      }
+      // The name inside another one only when it is written nowhere by itself: ق is in البقرة.
+      const matchedVerse = ofSurah[0] ?? verses.find(v => {
         if (!v) return false;
         const vSurah = normalize(v.surah || '');
-        return vSurah === normSurah || vSurah.includes(normSurah) || normSurah.includes(vSurah);
+        return vSurah.includes(normSurah) || normSurah.includes(vSurah);
       });
       if (matchedVerse) {
         verseNumber = matchedVerse.verse_number || matchedVerse.number || null;

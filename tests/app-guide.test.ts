@@ -153,7 +153,7 @@ describe('the 3D walk', () => {
     assert.match(modal, /surah: 30,/);
     assert.equal(modal.match(/points: 1 }/g)!.length, 2);
     assert.deepEqual(countChoices(), [5, 10, 15, 20]);
-    assert.match(read('src/components/challenge/HalaqahSetup.tsx'), /items=\{countChoices\(available\)\.map/);
+    assert.match(read('src/components/challenge/HalaqahSetup.tsx'), /items=\{COUNT_CHOICES\.map\([^\n]*locked: !countChoices\(available\)\.includes\(n\)/);
     assert.ok(text.includes('20 ثانية في «أكمل الآية»، و30 ثانية في «المتشابهات»'));
   });
 });
@@ -380,7 +380,7 @@ describe('entry points', () => {
   test('every topic has a page button or is reached from the full guide', () => {
     // achievements: no chip on its page; the settings row «دليل متين» opens the full guide, which lists it. solo and city: the challenges page (below).
     assert.ok(GUIDE_TOPICS.some((t) => t.id === 'achievements'));
-    assert.match(read('src/components/Settings/SettingsView.tsx'), /<GuideModal isOpen=\{isGuideOpen\} onClose=\{\(\) => setIsGuideOpen\(false\)\} \/>/);
+    assert.match(read('src/components/Settings/SettingsView.tsx'), /<GuideModal isOpen=\{isGuideOpen\} topicId=\{guideTopic\} onClose=\{\(\) => \{ setIsGuideOpen\(false\); setGuideTopic\(undefined\); \}\} \/>/);
     const files = ['src/pages/HomePage.tsx', 'src/pages/ChallengesHubPage.tsx', 'src/pages/LeaderboardPage.tsx',
       'src/pages/LibraryHubPage.tsx', 'src/pages/MushafPage.tsx', 'src/components/StreakModal.tsx',
       'src/components/Settings/SettingsView.tsx', 'src/components/GroupGuideModal.tsx'];
@@ -447,7 +447,7 @@ describe('entry points', () => {
     const legal = menu.indexOf('<GroupLabel>القانونية</GroupLabel>');
     assert.ok(app > 0 && app < row && row < legal);
     assert.match(view, /onOpenGuide=\{\(\) => setIsGuideOpen\(true\)\}/);
-    assert.match(view, /<GuideModal isOpen=\{isGuideOpen\} onClose=\{\(\) => setIsGuideOpen\(false\)\} \/>/);
+    assert.match(view, /<GuideModal isOpen=\{isGuideOpen\} topicId=\{guideTopic\} onClose=\{\(\) => \{ setIsGuideOpen\(false\); setGuideTopic\(undefined\); \}\} \/>/);
   });
 
   test('settings guide topic: the names it gives are the row names', () => {

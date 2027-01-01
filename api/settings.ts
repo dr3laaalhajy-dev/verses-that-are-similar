@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { authenticateAdminRequest } from './_lib/adminAuth.js'
 import { supabaseAdmin } from './_lib/supabaseAdmin.js'
+import { formatActorPhrase, logAdminActivity } from './_lib/adminActivity.js'
 import testersHandler from './_lib/testersHandler.js'
 import versionControlHandler from './_lib/versionControlHandler.js'
 import wirdHandler from './_lib/wirdHandler.js'
@@ -10,6 +11,34 @@ import gameSoundHandler from './_lib/gameSound.js'
 import { readHideCity, writeHideCity } from './_lib/cityVisibility.js'
 import { readChatSwitches, readPrivacyOn } from './_lib/chatSwitches.js'
 import { readHideGroupChallenge, writeHideGroupChallenge } from './_lib/groupChallengeVisibility.js'
+
+const SECTION_NAMES = {
+  hideAudioChallenge: 'المتشابهات',
+  hideCompletionChallenge: 'تكملة الآية',
+  hideSurahChallenge: 'اسم السورة',
+  hideIslamicVideos: 'المكتبة المرئية',
+  hideCity: 'مدينة متين',
+  hideGroupChallenge: 'التحدي الجماعي',
+} as const
+type HiddenSections = Record<keyof typeof SECTION_NAMES, boolean>
+
+/** What is hidden now, for the activity log: the dashboard sends every switch, changed or not. null: not read. */
+async function readHidden(): Promise<HiddenSections | null> {
+  try {
+    const { data, error } = await supabaseAdmin.from('system_settings').select('*').eq('id', 1).maybeSingle()
+    if (error) return null
+    return {
+      hideAudioChallenge: Boolean(data?.hideAudioChallenge),
+      hideCompletionChallenge: Boolean(data?.hideCompletionChallenge),
+      hideSurahChallenge: Boolean(data?.hideSurahChallenge),
+      hideIslamicVideos: Boolean(data?.hideIslamicVideos),
+      hideCity: await readHideCity(),
+      hideGroupChallenge: await readHideGroupChallenge(supabaseAdmin, data),
+    }
+  } catch {
+    return null
+  }
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const target = req.query.target as string | undefined;
@@ -103,6 +132,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } = req.body || {}
 
     try {
+      const before = await readHidden()
       const payload: any = {
         id: 1,
         updated_at: new Date().toISOString()
@@ -126,6 +156,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const finalHideGroupChallenge = hideGroupChallenge !== undefined
         ? await writeHideGroupChallenge(Boolean(hideGroupChallenge), supabaseAdmin)
         : await readHideGroupChallenge(supabaseAdmin, updated);
+
+      const shown = (hide: boolean) => (hide ? 'مخفي' : 'ظاهر')
+      const changes = (Object.keys(SECTION_NAMES) as Array<keyof HiddenSections>)
+        .filter((key) => req.body?.[key] !== undefined && before && Boolean(req.body[key]) !== before[key])
+        .map((key) => ({ field: key, label: SECTION_NAMES[key], from: shown(before![key]), to: shown(Boolean(req.body[key])) }))
+      if (changes.length || !before) {
+        await logAdminActivity(supabaseAdmin, {
+          actor: currentAdmin, action: 'update_settings', targetType: 'settings', targetId: 1,
+          summary: `قام ${formatActorPhrase(currentAdmin)} بتغيير الأقسام الظاهرة${changes.length ? `: ${changes.map((c) => `${c.label} (${c.to})`).join('، ')}` : ''}`,
+          details: changes.length ? { changes } : null,
+        })
+      }
 
       return res.status(200).json({
         success: true,

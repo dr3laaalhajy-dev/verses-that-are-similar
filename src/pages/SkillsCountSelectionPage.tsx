@@ -1,13 +1,14 @@
 import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, Lock } from 'lucide-react';
 import { HubScreen, HubHeader, HubGroupLabel, HubGroup, HubRow, HubBackButton } from '../components/hub/HubList';
 import { View } from '../types/challenges';
 import { ScopeSelector, JuzSurahSelector } from '../components/challenge/ScopeSelector';
 import { QuestionCountPicker } from '../components/challenge/QuestionCountPicker';
 import { useApp } from '../contexts/AppContext';
 import { validateSurahChallengeScope } from '../services/JuzRepository';
-import { availableCompletion, countWithin, NO_COMPLETION_QUESTIONS, questionsWord } from '../services/completionBank';
+import { availableCompletion, availableNotice, COUNT_CHOICES, countChoices, countWithin, NO_QUESTIONS, questionsWord } from '../services/completionBank';
+import { availableAudio, availableSurah } from '../services/storedQuestions';
 
 export interface SkillsCountSelectionPageProps {
   skillsType: any;
@@ -44,36 +45,29 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
 }) => {
   const { allChallenges, completionBank } = useApp();
 
-  // Verses come from the stored questions alone: how many the choice really holds.
-  const available = useMemo(
-    () => skillsType === 'complete'
-      ? availableCompletion(completionBank, {
-          scopeMode: skillsScopeMode,
-          selectedJuzs: selectedSkillJuzs,
-          selectedSurahs: selectedSkillSurahs
-        }).length
-      : undefined,
-    [skillsType, completionBank, skillsScopeMode, selectedSkillJuzs, selectedSkillSurahs]
-  );
+  // Every challenge takes its questions from the database alone: how many the choice really holds.
+  const available = useMemo(() => {
+    const scope = { scopeMode: skillsScopeMode, selectedJuzs: selectedSkillJuzs, selectedSurahs: selectedSkillSurahs };
+    if (skillsType === 'complete') return availableCompletion(completionBank, scope).length;
+    if (skillsType === 'surah') return availableSurah(allChallenges, scope).length;
+    return availableAudio(allChallenges).length;
+  }, [skillsType, completionBank, allChallenges, skillsScopeMode, selectedSkillJuzs, selectedSkillSurahs]);
   const count = countWithin(selectedSkillCount, available);
 
+  // One or two surahs give the answer away.
   const surahValidation = useMemo(() => {
     if (skillsType !== 'surah') return { isValid: true, errorMessage: null };
-    return validateSurahChallengeScope(
-      allChallenges,
-      {
-        scopeMode: skillsScopeMode,
-        selectedJuzs: selectedSkillJuzs,
-        selectedSurahs: selectedSkillSurahs
-      },
-      selectedSkillCount
-    );
-  }, [skillsType, allChallenges, skillsScopeMode, selectedSkillJuzs, selectedSkillSurahs, selectedSkillCount]);
+    return validateSurahChallengeScope(allChallenges, {
+      scopeMode: skillsScopeMode,
+      selectedJuzs: selectedSkillJuzs,
+      selectedSurahs: selectedSkillSurahs
+    });
+  }, [skillsType, allChallenges, skillsScopeMode, selectedSkillJuzs, selectedSkillSurahs]);
 
   if (skillsType === 'complete' || skillsType === 'surah') {
     const isSurah = skillsType === 'surah';
-    const blocked = isSurah ? !surahValidation.isValid : available === 0;
-    const warning = isSurah ? surahValidation.errorMessage : NO_COMPLETION_QUESTIONS;
+    const blocked = available === 0 || !surahValidation.isValid;
+    const warning = surahValidation.errorMessage || NO_QUESTIONS;
     return (
       <motion.div
         key={isSurah ? 'skills_surah_selection' : 'skills_complete_selection'}
@@ -99,7 +93,7 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
               <HubGroupLabel>
                 عدد الأسئلة{available ? ` (المتاح في اختيارك: ${questionsWord(available)})` : ''}
               </HubGroupLabel>
-              <QuestionCountPicker value={count} onChange={setSelectedSkillCount} available={available} />
+              <QuestionCountPicker value={selectedSkillCount} onChange={setSelectedSkillCount} available={available} />
             </>
           )}
 
@@ -145,7 +139,7 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
             }`}
           >
             <span>
-              ابدأ التحدي ({isSurah ? `${count} أسئلة` : questionsWord(count)})
+              ابدأ التحدي{blocked ? '' : ` (${questionsWord(count)})`}
               {skillsScopeMode === 'surah' && selectedSkillSurahs.length > 0
                 ? ` • ${selectedSkillSurahs.length} سور`
                 : skillsScopeMode === 'juz' && selectedSkillJuzs.length > 0 && selectedSkillJuzs.length < 30
@@ -175,18 +169,28 @@ export const SkillsCountSelectionPage: React.FC<SkillsCountSelectionPageProps> =
 
         <HubGroupLabel>عدد الأسئلة</HubGroupLabel>
         <HubGroup>
-          {[5, 10, 15, 20].map((count) => (
-            <HubRow
-              key={count}
-              id={`skills-count-${count}`}
-              icon={<span className="text-sm font-bold">{count}</span>}
-              bg="#d1fae5"
-              color="#065f46"
-              title={`${count} أسئلة`}
-              onClick={() => handleStartSkillsSession(count)}
-            />
-          ))}
+          {COUNT_CHOICES.map((n) => {
+            const locked = !countChoices(available).includes(n);
+            return (
+              <HubRow
+                key={n}
+                id={`skills-count-${n}`}
+                icon={<span className="text-sm font-bold">{n}</span>}
+                bg="#d1fae5"
+                color="#065f46"
+                title={questionsWord(n)}
+                sub={!locked && n > available ? availableNotice(available) : undefined}
+                disabled={locked}
+                dim={locked}
+                trailing={locked ? <Lock className="w-4 h-4 text-[#a8a29e]" aria-label="مقفل" /> : undefined}
+                onClick={() => handleStartSkillsSession(countWithin(n, available))}
+              />
+            );
+          })}
         </HubGroup>
+        {available === 0 && (
+          <p role="status" className="mt-3 px-1.5 text-[13px] text-[#78716c] dark:text-regalGold-300/75">{NO_QUESTIONS}</p>
+        )}
       </HubScreen>
     </motion.div>
   );

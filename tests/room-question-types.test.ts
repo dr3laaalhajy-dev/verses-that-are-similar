@@ -69,7 +69,7 @@ const call = async (body: any) => {
 /** The challenges table: mostly audio (STANDARD), a few COMPLETION and SURAH rows. */
 const seedChallenges = () => {
   for (let i = 1; i <= 30; i++) db.rows('challenges').push({ id: i, type: 'STANDARD', keyword: 'a' + i, verses: [{ surah: 'البقرة', juz: 1 }] });
-  for (let i = 31; i <= 36; i++) db.rows('challenges').push({ id: i, type: 'COMPLETION', keyword: 'c' + i, correctText: 'x' });
+  for (let i = 31; i <= 36; i++) db.rows('challenges').push({ id: i, type: 'COMPLETION', keyword: 'c' + i, correctText: 'x', options: ['x', 'y'] });
   for (let i = 37; i <= 39; i++) db.rows('challenges').push({ id: i, type: 'SURAH', keyword: 's' + i, correctText: '["الفاتحة"]' });
 };
 /** The finished mixed room: 2 "surah name" + 2 "complete the verse" (objects, as the app builds them). */
@@ -186,6 +186,57 @@ describe('create / update-settings keep the chosen types', () => {
   });
 });
 
+describe('a room holds the stored questions it was given, and their number', () => {
+  const stored = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i + 1, type: 'SURAH', keyword: 's' + i, correctText: '["يوسف"]' }));
+  const made = { id: 85001, type: 'SURAH', keyword: 'x', sourceKey: 'ayah:12:4' };
+  const create = (customChallenges: any[], questionCount: number) => {
+    db = new Db();
+    db.rows('players').push({ id: 1, name: 'P1', username: 'p1' }, { id: 2, name: 'P2', username: 'p2' });
+    return call({ action: 'create', player1Id: 1, name: 'غرفة', gameMode: 'SURAH', gameModes: ['SURAH'], customChallenges, questionCount });
+  };
+
+  for (const n of [4, 5, 8, 10, 11, 20]) {
+    it(`${n} stored and 20 asked for: ${n} in the room, the same for everyone who opens it`, async () => {
+      const r = await create(stored(n), 20);
+      assert.ok(r.statusCode === 200 || r.statusCode === 201, JSON.stringify(r.body));
+      const room = db.rows('rooms')[0];
+      assert.equal(room.questionCount, n);
+      room.id ??= 'room1';
+      const views = [];
+      for (const playerId of [1, 2]) views.push((await call({ action: 'update-settings', roomId: room.id, playerId, updatePayload: { name: 'غرفة' } })).body.room);
+      assert.deepEqual(views[0].challenges.map((c: any) => c.id), stored(n).map((c) => c.id));
+      assert.deepEqual(views[0].challenges, views[1].challenges);
+      assert.deepEqual(views.map((v) => v.questionCount), [n, n]);
+    });
+  }
+  it('an older app sending made-up questions: they are left out, in making and in changing the room', async () => {
+    await create([...stored(3), made], 4);
+    const room = db.rows('rooms')[0];
+    assert.deepEqual([room.challengeIds.length, room.questionCount], [3, 3]);
+    room.id ??= 'room1';
+    await call({ action: 'update-settings', roomId: room.id, updatePayload: { challengeIds: [...stored(5), made], questionCount: 6 } });
+    assert.deepEqual([room.challengeIds.length, room.questionCount], [5, 5]);
+    const only = await call({ action: 'update-settings', roomId: room.id, updatePayload: { challengeIds: [made], questionCount: 1 } });
+    assert.deepEqual([only.statusCode, only.body.message, room.challengeIds.length], [400, 'لا توجد أسئلة كافية في هذا الاختيار', 5]);
+  });
+  it('an older app sending audio questions as surah name ones: they are left out too, in making, changing and playing again', async () => {
+    const borrowed = { id: 50007, dbId: 7, type: 'SURAH', keyword: 'y', correctText: '["هود"]' };
+    await create([...stored(3), borrowed], 4);
+    const room = db.rows('rooms')[0];
+    assert.deepEqual(room.challengeIds.map((c: any) => c.id), [1, 2, 3]);
+    room.id ??= 'room1';
+    await call({ action: 'update-settings', roomId: room.id, updatePayload: { challengeIds: [...stored(5), borrowed], questionCount: 6 } });
+    assert.deepEqual(room.challengeIds.map((c: any) => c.id), [1, 2, 3, 4, 5]);
+    const again = await (await import('../api/1v1')).buildRematchQuestions({ challengeIds: [...stored(2), borrowed], surahFilters: { selected_juz: [12] } });
+    assert.deepEqual(again.map((c: any) => c.id).sort(), [1, 2]);
+    assert.equal((await create([borrowed], 5)).statusCode, 400);
+  });
+  it('nothing but made-up questions: no room, and the message', async () => {
+    const r = await create([made], 5);
+    assert.deepEqual([r.statusCode, r.body.message, db.rows('rooms').length], [400, 'لا توجد أسئلة كافية في هذا الاختيار', 0]);
+  });
+});
+
 describe('app (wiring)', () => {
   const ctx = readFileSync(fileURLToPath(new URL('../src/contexts/AppContext.tsx', import.meta.url)), 'utf8');
 
@@ -193,8 +244,9 @@ describe('app (wiring)', () => {
     assert.equal((ctx.match(/if \(effectiveGameModes\.includes\('audio'\) && !systemSettings\.hideAudioChallenge\) \{/g) || []).length, 2);
   });
 
-  it('a short type stops with a message in create and save-settings (no silent fill)', () => {
-    assert.equal((ctx.match(/if \(picked\.length < audioCount\) shortages\.push\(/g) || []).length, 2);
+  it('a short type is told in create and save-settings (no silent fill)', () => {
+    assert.equal((ctx.match(/if \(picked\.length < audioCount\) toast\.info\(/g) || []).length, 2);
+    assert.equal((ctx.match(/if \(picked\.length < surahCount\) toast\.info\(/g) || []).length, 2);
     assert.equal((ctx.match(/if \(islamicQs\.length < islamicWanted\) shortages\.push\(/g) || []).length, 2);
     assert.equal((ctx.match(/لا توجد أسئلة كافية: \$\{shortages\.join/g) || []).length, 2);
   });

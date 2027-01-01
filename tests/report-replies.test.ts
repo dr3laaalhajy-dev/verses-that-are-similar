@@ -233,7 +233,7 @@ describe('Admin report replies + My Reports API', () => {
 
       const notif = db.rows('notifications').find((n) => String(n.receiver_id) === '1');
       assert.ok(notif, 'reporter notification should be created');
-      assert.equal(notif.target_url, '/settings?page=myReports');
+      assert.equal(notif.target_url, `/settings/my-reports/${P1}`);
       assert.equal(notif.body, template.text);
 
       const my = await mine(ptok1);
@@ -287,6 +287,10 @@ describe('Admin report replies + My Reports API', () => {
 
     const logs = db.rows('admin_activity_logs').filter((l) => l.action === 'reply_question_report');
     assert.equal(logs.length, 3);
+    // The reporter is told, and the notification opens this report
+    const told = db.rows('notifications').filter((n) => String(n.receiver_id) === '1');
+    assert.equal(told.length, 3);
+    assert.ok(told.every((n) => n.target_url === `/settings/my-reports/${Q1}`));
   });
 
   test('replies need an active admin, any role: not a player, not a revoked admin', async () => {
@@ -322,7 +326,15 @@ describe('Admin report replies + My Reports API', () => {
     assert.equal((await call(friendsHandler, { method: 'POST', query: { action: 'mark-reports-seen' } })).statusCode, 401);
     assert.equal((await call(friendsHandler, { query: { action: 'mark-reports-seen' }, token: ptok1 })).statusCode, 405);
 
-    const r = await mine(ptok1, 'mark-reports-seen', { playerId: 3, reportId: P3 });
+    // One report: only it, and only the player's own
+    assert.equal((await mine(ptok1, 'mark-reports-seen', { reportId: P3 })).statusCode, 200);
+    assert.equal((await mine(ptok1, 'mark-reports-seen', { reportId: 'x' })).statusCode, 400);
+    assert.deepEqual([P1, P3].map((id) => row('player_reports', id).reply_seen_at), [null, null]);
+    await mine(ptok1, 'mark-reports-seen', { reportId: Q1 });
+    assert.ok(row('question_reports', Q1).reply_seen_at);
+    assert.equal(row('player_reports', P1).reply_seen_at, null);
+    // An app from before names none: all of them
+    const r = await mine(ptok1, 'mark-reports-seen', { playerId: 3 });
     assert.equal(r.statusCode, 200);
     assert.ok(row('player_reports', P1).reply_seen_at);
     assert.ok(row('question_reports', Q1).reply_seen_at);
@@ -484,10 +496,21 @@ describe('Admin ReportCard & Player MyReportsList UI', () => {
         error: null,
       })
     );
-    assert.match(listHtml, /data-my-report-reply="rep-1"/);
-    assert.ok(listHtml.includes('تم رصد مخالفة وتم معاقبة الشخص ونشكرك على تبليغك'));
-    assert.match(listHtml, /data-my-report-pending="rep-2"/);
-    assert.ok(listHtml.includes('بلاغك قيد المراجعة'));
+    // A short card each: the reply itself is on the screen of the report
+    assert.match(listHtml, /<button[^>]*data-my-report-card="rep-1"[\s\S]*وصل رد[\s\S]*data-my-report-card="rep-2"[\s\S]*قيد المراجعة/);
+    assert.ok(!listHtml.includes('تم رصد مخالفة'));
+  });
+
+  test('the screen of a report: sent, reviewed, answered, whatever its state', async () => {
+    const { MyReportDetails } = await import('../src/components/Settings/MyReportsPage.tsx');
+    const show = (over: any) => renderToStaticMarkup(React.createElement(MyReportDetails, { report: {
+      id: 'r', reportNumber: 9, reason: 'other', note: 'ما كتبته', status: 'new', createdAt: '2026-12-14T10:00:00Z', reviewedAt: null,
+      adminReply: null, adminRepliedAt: null, reported: { id: 2, name: 'Bob', username: 'bob' }, ...over,
+    } }));
+    assert.match(show({}), /أرسلت البلاغ[\s\S]*ما كتبته[\s\S]*data-my-report-pending="r"[\s\S]*سيظهر الرد هنا/);
+    assert.match(show({ status: 'reviewed', adminReply: 'شكراً <b>', reviewedAt: '2026-12-15T10:00:00Z' }), /تمت المراجعة[\s\S]*data-my-report-reply="r"[^>]*>شكراً &lt;b&gt;/);
+    assert.match(show({ status: 'dismissed' }), /رُفض البلاغ[\s\S]*أُغلق البلاغ[\s\S]*لم تكتب رداً/);
+    assert.doesNotMatch(show({ status: 'reviewed' }), /قيد المراجعة|سيظهر الرد/);
   });
 
   test('MyReportsList: a question report, the type filter, "رُفض", and an error is not "no reports"', async () => {
@@ -517,7 +540,7 @@ describe('Admin ReportCard & Player MyReportsList UI', () => {
     );
     assert.match(rowHtml('رد جديد من الإدارة'), /data-settings-row-dot/);
     assert.doesNotMatch(rowHtml(), /data-settings-row-dot/);
-    assert.match(read('src/components/Settings/SettingsView.tsx'), /<MyReportsPage onSeen=\{\(\) => setUnreadReportReply\(false\)\} \/>/);
+    assert.match(read('src/components/Settings/SettingsView.tsx'), /<MyReportsPage [^>]*openId=\{openReportId\} onOpen=\{openReport\} onSeen=\{\(\) => setUnreadReportReply\(false\)\} \/>/);
   });
 
   test('SQL 23: the template ids of the code, one transaction, nothing dropped; its rollback keeps SQL 19', () => {

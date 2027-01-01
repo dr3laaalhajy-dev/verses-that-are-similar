@@ -307,7 +307,7 @@ describe('source rules', () => {
     assert.doesNotMatch(stage1, /createdAt|updatedAt|createdBy|usedAt|select\('\*'\)/);
     for (const cols of [...stage1.matchAll(/findAdminByPlayer\([^,]+, '([^']+)'\)/g)].map((m) => m[1])) {
       for (const c of cols.split(',').map((x) => x.trim())) {
-        assert.ok(['id', 'role', 'canManageUsers', 'password', ...LINK_COLUMNS].includes(c), c);
+        assert.ok(['id', 'name', 'username', 'role', 'canManageUsers', 'password', ...LINK_COLUMNS].includes(c), c);
       }
     }
   });
