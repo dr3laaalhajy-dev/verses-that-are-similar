@@ -66,6 +66,8 @@ export function eventText({ kind, actor, target }: { kind: string; actor: Player
     case 'banned': return `أزال ${by} ${whom} وحظره`;
     case 'unban': return `فك ${by} حظر ${whom}`;
     case 'leader': return `انتقلت القيادة إلى ${whom}`;
+    case 'co_leader_on': return `عيّن ${by} ${whom} قائداً`;
+    case 'co_leader_off': return `سحب ${by} القيادة من ${whom}`;
     case 'role': return `غيّر ${by} دور ${whom}`;
     case 'mute': return `غيّر ${by} منع ${whom} من الكتابة`;
     case 'update': return `عدّل ${by} بيانات المجموعة`;

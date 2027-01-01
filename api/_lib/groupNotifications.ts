@@ -9,6 +9,7 @@
  * - Nothing to who has not confirmed the age of the chat (chatAge.ts, SQL 55), nor to who turned off the notifications of the groups (SQL 50), of the friends, or all of them.
  * The switches of the chat and the groups were read by whoever calls; the suspension comes from the admins, so it reads them.
  */
+import { asLeader } from './groupCommon.js';
 import { saveNotifications } from './saveNotifications.js';
 import { supabaseAdmin } from './supabaseAdmin.js';
 import { broadcastNotification } from './broadcastNotification.js';
@@ -155,11 +156,11 @@ export const notifyJoinRequest = (linkHash: string, playerId: number): Promise<v
   const [group, request, staff] = await Promise.all([
     must<any>(supabaseAdmin.from('groups').select('name, settings').eq('id', groupId).maybeSingle()),
     must<any>(supabaseAdmin.from('group_join_requests').select('created_at').eq('group_id', groupId).eq('player_id', playerId).eq('status', 'pending').maybeSingle()),
-    must<any[]>(supabaseAdmin.from('group_members').select('player_id, role, muted_until, hidden').eq('group_id', groupId).eq('status', 'active').in('role', ['leader', 'admin'])),
+    must<any[]>(supabaseAdmin.from('group_members').select('*').eq('group_id', groupId).eq('status', 'active').in('role', ['leader', 'admin'])),
   ]);
   if (!group?.name || !request || Date.parse(request.created_at) < Date.now() - 60_000) return;
   const text = groupRequestsText(group.name);
-  const ids = (staff || []).filter((m) => (m.role === 'leader' || group.settings?.link !== 'leader') && !m.hidden
+  const ids = (staff || []).map(asLeader).filter((m) => (m.role === 'leader' || group.settings?.link !== 'leader') && !m.hidden
     && !(m.muted_until && Date.parse(m.muted_until) > Date.now())).map((m) => Number(m.player_id));
   if (!ids.length) return;
   const row = rowsOf(text, ids);

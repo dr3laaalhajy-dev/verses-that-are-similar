@@ -29,7 +29,8 @@
  * Roles and settings (groupRoles.ts, SQL 44):
  *   POST group-update    { groupId, name?, description?, icon?, color? }
  *   POST group-settings  { groupId, write?, add?, slow?, join?, edit?, link?, images?, voice? }   edit, link, images (SQL 54) and voice (SQL 59): the leader only
- *   POST group-role      { groupId, playerId, role }         admin or member; the leader only
+ *   POST group-role      { groupId, playerId, role }         admin or member; the leaders
+ *   POST group-co-leader { groupId, playerId, on }           another leader, or an admin again; the first leader only (SQL 64)
  *   POST group-mute-member { groupId, playerId, hours }      0, 1, 8, 24 or 168
  *   GET  group-banned    groupId                             the leader and the admins
  *   POST group-unban     { groupId, playerId }
@@ -65,12 +66,12 @@ import { isNotThereYet, readGroupSwitches, readImagesVisible, readVoiceVisible, 
 import { ageRefusal } from './chatAge.js';
 import { cleanUuid, must, positive } from './support.js';
 import { GROUP_COLORS, GROUP_ICONS, GROUP_LIMITS } from './groupLimits.js';
-import { GROUP_MSG, callGroup, channelOf, cleanDescription, cleanName, people, placeIn, playerId, refuse, signalGroup, type Place } from './groupCommon.js';
+import { GROUP_MSG, asLeader, callGroup, channelOf, cleanDescription, cleanName, people, placeIn, playerId, refuse, signalGroup, type Place } from './groupCommon.js';
 import { deleteInGroup, forwardFromGroup, hideInGroup, pinInGroup, reactInGroup } from './groupMessageActions.js';
 import { markGroupRead, pageOf, playersOf, readGroupMessages, readableSince, sendToGroup, shownMessages } from './groupMessages.js';
 import { closePoll, createPoll, voteInPoll } from './groupPolls.js';
 import { answerInvite, invitesWaiting, inviteToGroup, myInvites, saveAddSetting } from './groupInvites.js';
-import { bannedFrom, muteMember, saveGroupSettings, setRole, settingsShown, unban, updateGroup } from './groupRoles.js';
+import { bannedFrom, muteMember, saveGroupSettings, setCoLeader, setRole, settingsShown, unban, updateGroup } from './groupRoles.js';
 import { whoSends, whyNoFile } from './groupImages.js';
 import { pastGroups, reportInGroup } from './groupReports.js';
 import { notifyRemoved } from './groupNotifications.js';
@@ -89,8 +90,10 @@ const ACTIONS_46: ReadonlySet<string> = new Set(['group-react', 'group-pin-messa
 const ACTIONS_47: ReadonlySet<string> = new Set(['group-report']);
 /** The same for SQL 49, and 51 after it. */
 const ACTIONS_49: ReadonlySet<string> = new Set(['group-poll-create', 'group-vote', 'group-poll-close']);
+/** The same for SQL 64. */
+const ACTIONS_64: ReadonlySet<string> = new Set(['group-co-leader']);
 export const GROUP_ACTIONS: ReadonlySet<string> = new Set([
-  ...READS, ...ACTIONS_44, ...ACTIONS_46, ...ACTIONS_47, ...ACTIONS_49, 'group-create', 'group-send', 'group-read', 'group-prefs', 'group-leave', 'group-transfer', 'group-delete', 'group-ban', 'group-remove',
+  ...READS, ...ACTIONS_44, ...ACTIONS_46, ...ACTIONS_47, ...ACTIONS_49, ...ACTIONS_64, 'group-create', 'group-send', 'group-read', 'group-prefs', 'group-leave', 'group-transfer', 'group-delete', 'group-ban', 'group-remove',
   'group-invite', 'group-invite-answer', 'group-add-setting',
 ]);
 
@@ -129,6 +132,7 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
       case 'group-update': return await updateGroup(me, input, res);
       case 'group-settings': return await saveGroupSettings(me, input, switches.links, res);
       case 'group-role': return await setRole(me, input, res);
+      case 'group-co-leader': return await setCoLeader(me, input, res);
       case 'group-mute-member': return await muteMember(me, input, res);
       case 'group-unban': return await unban(me, input, res);
       case 'group-link-new': return await newLink(me, input, res);
@@ -159,7 +163,7 @@ export async function handleGroupAction(action: string, req: VercelRequest, res:
     if (action === 'group-prefs') return await savePrefs(me, place, input, res);
     return await markGroupRead(me, place, input.seq, res);
   } catch (e: any) {
-    if (isNotThereYet(e?.message) && !ACTIONS_44.has(action) && !ACTIONS_46.has(action) && !ACTIONS_47.has(action) && !ACTIONS_49.has(action) && !(action === 'group-send' && input?.replyTo)) return hidden();
+    if (isNotThereYet(e?.message) && !ACTIONS_44.has(action) && !ACTIONS_46.has(action) && !ACTIONS_47.has(action) && !ACTIONS_49.has(action) && !ACTIONS_64.has(action) && !(action === 'group-send' && input?.replyTo)) return hidden();
     console.error(`[groups] ${action} failed: ${e?.message}`);
     return res.status(503).json({ code: 'GROUPS_UNAVAILABLE', error: GROUP_MSG.failed });
   }
@@ -244,11 +248,20 @@ async function withoutHidden(me: number, rows: any[]): Promise<any[]> {
   }
 }
 
+/** group_list (SQL 43) says "admin" of a leader that the first one made. */
+async function withCoLeads(me: number, rows: any[]): Promise<any[]> {
+  const ids = rows.filter((r) => r.role === 'admin').map((r) => Number(r.group_id));
+  if (!ids.length) return rows;
+  const places = await must<any[]>(supabaseAdmin.from('group_members').select('*').eq('player_id', me).in('group_id', ids)) || [];
+  const led = new Set(places.filter((m) => m.co_leader === true).map((m) => Number(m.group_id)));
+  return rows.map((r) => (led.has(Number(r.group_id)) ? { ...r, role: 'leader' } : r));
+}
+
 async function listGroups(me: number, { links }: GroupSwitches) {
   const [found, invites] = await Promise.all([
     must<any[]>(supabaseAdmin.rpc('group_list', { p_player: me, p_since: readableSince() })), invitesWaiting(me),
   ]);
-  const rows = await withoutHidden(me, found || []);
+  const rows = await withoutHidden(me, await withCoLeads(me, found || []));
   const withLast = rows.filter((r) => r.seq != null);
   const last = shownMessages(withLast, me);
   const requests = links ? await requestCounts(await whereILink(rows), me) : {};
@@ -268,15 +281,15 @@ async function listGroups(me: number, { links }: GroupSwitches) {
   };
 }
 
-const activeMembers = (groupId: number) => must<any[]>(
+const activeMembers = async (groupId: number) => (await must<any[]>(
   supabaseAdmin.from('group_members').select('*').eq('group_id', groupId).eq('status', 'active').order('joined_at', { ascending: true })
-);
+)).map(asLeader);
 const RANK: Record<string, number> = { leader: 0, admin: 1, member: 2 };
 
 async function groupInfo(me: number, { group }: Place, { links }: GroupSwitches, res: VercelResponse) {
   const groupId = Number(group.id);
   let members = await activeMembers(groupId);
-  if (!members.some((m) => m.role === 'leader')) {
+  if (!members.some((m) => m.owner)) {
     // A deletion of an account that did not end well: put right now, not tomorrow
     await callGroup('group_repair_leaders', { p_group: groupId });
     members = await activeMembers(groupId);
@@ -293,6 +306,9 @@ async function groupInfo(me: number, { group }: Place, { links }: GroupSwitches,
     groupId, name: group.name, description: group.description, icon: group.icon, color: group.color, createdAt: group.created_at,
     ...(running ? {} : { suspended: true }),
     role: mine.role,
+    // The first leader, or one they made. canCoLead: SQL 64 is there
+    ...(mine.role === 'leader' ? { owner: mine.owner } : {}),
+    ...(mine.owner && running && typeof mine.co_leader === 'boolean' ? { canCoLead: true } : {}),
     // To show or hide the buttons: the database checks again
     canWrite,
     ...(staff && canWrite ? { canPoll: true } : {}),

@@ -1,7 +1,7 @@
 /**
  * A database in memory for tests/groups.test.ts. Its group_* functions follow
  * supabase/hotfix/43-groups-core.sql, 44-groups-roles.sql, 45-groups-add-anyone.sql, 46-groups-messages.sql,
- * 47-groups-safety.sql, 49-groups-polls-cards.sql, 50-groups-notifications.sql and 51-groups-poll-quiz.sql in plain JavaScript. The same tests can run against a real Postgres that holds the SQL files: GROUPS_TEST_DB is
+ * 47-groups-safety.sql, 49-groups-polls-cards.sql, 50-groups-notifications.sql, 51-groups-poll-quiz.sql and 64-groups-second-leader.sql in plain JavaScript. The same tests can run against a real Postgres that holds the SQL files: GROUPS_TEST_DB is
  * the path of a module whose openGroupsDb() gives another GroupsDb. Nothing in the project needs it.
  */
 import { randomUUID } from 'node:crypto';
@@ -26,11 +26,15 @@ export interface GroupsDb {
   without49(): Promise<void>;
   /** 51 has not run. */
   without51(): Promise<void>;
+  /** 64 has not run. */
+  without64?(): Promise<void>;
 }
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
+/** group_rank of 64. */
+const rankOf = (m: Row) => (m.role === 'leader' ? 3 : m.role === 'admin' ? (m.co_leader ? 2 : 1) : 0);
 const at = (ms = 0) => new Date(Date.now() - ms).toISOString();
 const SEALED = /^v[0-9]{1,3}:[A-Za-z0-9_-]{16}:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]+$/;
 const TABLES = ['groups', 'group_members', 'group_messages', 'group_deleted_texts', 'group_invites', 'group_player_settings', 'group_events'];
@@ -44,7 +48,7 @@ const DEFAULTS: Record<string, () => Row> = {
   groups: () => ({ description: '', last_seq: 0, last_message_at: at(), live_key: key(), settings: {}, suspended_at: null, deleted_at: null, created_at: at() }),
   group_members: () => ({
     role: 'member', status: 'active', joined_at: at(), role_since: at(), from_seq: 0, until_seq: null, ended_at: null, read_seq: 0, cleared_seq: 0,
-    write_muted_until: null, muted_until: null, open_until: null, notified_at: null, pinned: false, hidden: false,
+    write_muted_until: null, muted_until: null, open_until: null, notified_at: null, pinned: false, hidden: false, co_leader: false,
   }),
   group_messages: () => ({
     kind: 'text', sender_id: null, client_id: null, body: null, event: null, actor_id: null, target_id: null, reply_seq: null, deleted_at: null, deleted_by_admin: false, pinned_at: null, created_at: at(),
@@ -136,17 +140,19 @@ export class FakeGroupsDb implements GroupsDb {
   missing50 = false;
   missing49 = false;
   missing51 = false;
+  missing64 = false;
   private ids = 0;
   client = {
     from: (t: string) => new Query(this, t),
     rpc: async (name: string, args: any) => {
-      if (this.missing || (this.missing44 && IN_44.has(name)) || (this.missing46 && IN_46.has(name)) || (this.missing47 && IN_47.has(name)) || (this.missing49 && IN_49.has(name)) || (this.missing51 && IN_51.has(name)) || typeof (this as any)[name] !== 'function') return { data: null, error: { code: 'PGRST202' } };
+      if (this.missing || (this.missing44 && IN_44.has(name)) || (this.missing46 && IN_46.has(name)) || (this.missing47 && IN_47.has(name)) || (this.missing49 && IN_49.has(name)) || (this.missing51 && IN_51.has(name)) || (this.missing64 && name === 'group_set_co_leader') || typeof (this as any)[name] !== 'function') return { data: null, error: { code: 'PGRST202' } };
       return { data: structuredClone((this as any)[name](args) ?? null), error: null };
     },
   };
   rows(t: string) { return (this.tables[t] ??= []); }
   add(t: string, row: Row): Row {
     const made = { ...(['groups', 'group_invites', 'group_events', ...TABLES_44].includes(t) || row.id === undefined ? { id: (this.ids += 1) } : {}), ...DEFAULTS[t]?.(), ...row };
+    if (this.missing64) delete made.co_leader;
     this.rows(t).push(made);
     return made;
   }
@@ -179,6 +185,7 @@ export class FakeGroupsDb implements GroupsDb {
   async without50() { this.missing50 = true; }
   async without49() { this.missing49 = true; this.missing51 = true; }
   async without51() { this.missing51 = true; }
+  async without64() { this.missing64 = true; this.rows('group_members').forEach((m) => delete m.co_leader); }
 
   // --- 43 ---------------------------------------------------------------------
   private alive(id: number) { return this.rows('groups').find((g) => g.id === id && !g.deleted_at); }
@@ -218,11 +225,13 @@ export class FakeGroupsDb implements GroupsDb {
     this.cancel((i) => i.group_id === group);
     this.log(group, 'close', actor);
   }
+  /** The trigger of 64. */
+  private unmark(m: Row) { return 'co_leader' in m ? { co_leader: false } : {}; }
   private promote(group: number, actor: number | null): number | null {
-    const rank = (m: Row) => [this.ok(m.player_id) ? 0 : 1, m.role === 'admin' ? 0 : 1, m.role === 'admin' ? m.role_since : m.joined_at, m.player_id];
+    const rank = (m: Row) => [this.ok(m.player_id) ? 0 : 1, m.co_leader ? 0 : 1, m.role === 'admin' ? 0 : 1, m.role === 'admin' ? m.role_since : m.joined_at, m.player_id];
     const [next] = this.active(group).sort((a, b) => { const [x, y] = [rank(a), rank(b)]; const i = x.findIndex((v, n) => v !== y[n]); return i < 0 ? 0 : x[i] < y[i] ? -1 : 1; });
     if (!next) { this.close(group, actor); return null; }
-    Object.assign(next, { role: 'leader', role_since: at() });
+    Object.assign(next, { role: 'leader', role_since: at(), ...this.unmark(next) });
     this.note(group, 'leader', null, next.player_id);
     this.log(group, 'leader', actor, next.player_id);
     return next.player_id;
@@ -327,9 +336,9 @@ export class FakeGroupsDb implements GroupsDb {
     if (!t) return { status: 'no_member' };
     if (t.status === p_how) return { status: 'ok' };
     if (t.status !== 'active' && (p_how !== 'banned' || t.status === 'banned')) return { status: 'no_member' };
-    if (p_how !== 'left' && a.role === 'admin' && t.role !== 'member') return { status: 'forbidden' };
+    if (p_how !== 'left' && rankOf(a) <= rankOf(t)) return { status: 'forbidden' };
     const { status, role } = t;
-    Object.assign(t, { status: p_how, role: 'member', ended_at: t.ended_at ?? at(), until_seq: t.until_seq ?? g.last_seq, open_until: null });
+    Object.assign(t, { ...this.unmark(t), status: p_how, role: 'member', ended_at: t.ended_at ?? at(), until_seq: t.until_seq ?? g.last_seq, open_until: null });
     this.cancel((i) => i.group_id === p_group && (i.inviter_id === p_target || i.player_id === p_target));
     this.log(p_group, p_how, p_actor, p_target);
     if (status !== 'active') return { status: 'ok' };
@@ -350,7 +359,7 @@ export class FakeGroupsDb implements GroupsDb {
     if (!this.ok(p_target) || this.count(p_target, true) >= l.maxOwned) return { status: 'not_allowed' };
     const admins = this.active(p_group).filter((m) => m.role === 'admin' && m !== t).length;
     Object.assign(a, { role: admins + 2 <= l.maxStaff ? 'admin' : 'member', role_since: at() });
-    Object.assign(t, { role: 'leader', role_since: at() });
+    Object.assign(t, { role: 'leader', role_since: at(), ...this.unmark(t) });
     this.note(p_group, 'leader', p_actor, p_target);
     this.log(p_group, 'leader', p_actor, p_target);
     return { status: 'ok' };
@@ -418,7 +427,7 @@ export class FakeGroupsDb implements GroupsDb {
     const g = this.alive(group);
     const a = g && this.member(group, actor);
     if (!a) return 'not_found';
-    if (a.role === 'member' || (a.role === 'admin' && (what === 'lead' || (['edit', 'link'].includes(what) && g.settings[what] === 'leader')))) return 'forbidden';
+    if (a.role === 'member' || (a.role === 'admin' && !a.co_leader && (what === 'lead' || (['edit', 'link'].includes(what) && g.settings[what] === 'leader')))) return 'forbidden';
     return g.suspended_at ? 'suspended' : 'ok';
   }
   private did(actor: number, kinds: string[], ms: number) { return this.rows('group_events').filter((e) => e.actor_id === actor && kinds.includes(e.kind) && e.created_at > at(ms)).length; }
@@ -460,13 +469,31 @@ export class FakeGroupsDb implements GroupsDb {
     if (check !== 'ok') return { status: check };
     const t = this.member(p_group, p_target);
     if (!t) return { status: 'no_member' };
+    if (rankOf(this.member(p_group, p_actor)!) <= rankOf(t)) return { status: 'forbidden' };
     if (t.role === p_role) return { status: 'ok' };
     if (p_role === 'admin' && !this.ok(p_target)) return { status: 'not_allowed' };
     if (p_role === 'admin' && this.active(p_group).filter((m) => m.role !== 'member').length >= l.maxStaff) return { status: 'staff_full' };
     if (this.busy(p_actor, l)) return { status: 'rate_limited' };
-    Object.assign(t, { role: p_role, role_since: at() });
+    Object.assign(t, { role: p_role, role_since: at(), ...(p_role === 'member' ? this.unmark(t) : {}) });
     this.note(p_group, p_role === 'admin' ? 'admin_on' : 'admin_off', p_actor, p_target);
     this.log(p_group, 'role', p_actor, p_target);
+    return { status: 'ok' };
+  }
+  group_set_co_leader({ p_group, p_actor, p_target, p_on, p_limits: l }: any) {
+    const g = this.alive(p_group);
+    const a = g && this.member(p_group, p_actor);
+    if (!a) return { status: 'not_found' };
+    if (a.role !== 'leader') return { status: 'forbidden' };
+    if (g.suspended_at) return { status: 'suspended' };
+    const t = this.member(p_group, p_target);
+    if (!t) return { status: 'no_member' };
+    if (t.co_leader === p_on) return { status: 'ok' };
+    if (p_on && !this.ok(p_target)) return { status: 'not_allowed' };
+    if (p_on && t.role === 'member' && this.active(p_group).filter((m) => m.role !== 'member').length >= l.maxStaff) return { status: 'staff_full' };
+    if (this.did(p_actor, ['update', 'settings', 'role', 'mute', 'co_leader_on', 'co_leader_off'], HOUR) >= l.changesPerHour) return { status: 'rate_limited' };
+    Object.assign(t, { role: 'admin', co_leader: p_on, role_since: at() });
+    this.note(p_group, p_on ? 'co_leader_on' : 'co_leader_off', p_actor, p_target);
+    this.log(p_group, p_on ? 'co_leader_on' : 'co_leader_off', p_actor, p_target);
     return { status: 'ok' };
   }
   group_member_mute({ p_group, p_actor, p_target, p_hours, p_limits: l }: any) {
@@ -474,7 +501,7 @@ export class FakeGroupsDb implements GroupsDb {
     if (check !== 'ok') return { status: check };
     const t = this.member(p_group, p_target);
     if (!t) return { status: 'no_member' };
-    if (this.member(p_group, p_actor)!.role !== 'leader' && t.role !== 'member') return { status: 'forbidden' };
+    if (rankOf(this.member(p_group, p_actor)!) <= rankOf(t)) return { status: 'forbidden' };
     if (this.busy(p_actor, l)) return { status: 'rate_limited' };
     t.write_muted_until = p_hours ? at(-p_hours * HOUR) : null;
     this.log(p_group, 'mute', p_actor, p_target);
@@ -613,8 +640,8 @@ export class FakeGroupsDb implements GroupsDb {
     if (!this.sees(p_group, p_actor, p_seq)) return { status: 'no_message' };
     const m = this.message(p_group, p_seq)!;
     const other = m.sender_id !== p_actor;
-    if (other && (me.role === 'member' || (me.role === 'admin' && (this.member(p_group, m.sender_id)?.role ?? 'member') !== 'member'))) return { status: 'forbidden' };
-    if (!other && !m.deleted_at && me.role !== 'leader' && m.created_at < at(HOUR)) return { status: 'too_late' };
+    if (other && (me.role === 'member' || (me.role === 'admin' && !me.co_leader && (this.member(p_group, m.sender_id)?.role ?? 'member') !== 'member'))) return { status: 'forbidden' };
+    if (!other && !m.deleted_at && me.role !== 'leader' && !me.co_leader && m.created_at < at(HOUR)) return { status: 'too_late' };
     if (m.deleted_at) return { status: 'ok', changed: false };
     this.add('group_deleted_texts', { group_id: p_group, seq: p_seq, body: m.body });
     Object.assign(m, { body: null, deleted_at: at(), deleted_by_admin: other, reply_seq: null, pinned_at: null });

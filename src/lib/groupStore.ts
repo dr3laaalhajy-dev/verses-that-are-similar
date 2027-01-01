@@ -83,6 +83,10 @@ export interface GroupInfo extends GroupShape {
   groupId: number; description: string; createdAt: string; role: GroupRole; canWrite: boolean; canAdd: boolean; suspended?: boolean;
   writeMutedUntil?: string; maxMembers: number; members: GroupMember[];
   canEdit: boolean;
+  /** Told to a leader: true for the first one, who alone makes another, passes the lead on and deletes the group. */
+  owner?: boolean;
+  /** The first leader may make another now (SQL 64). */
+  canCoLead?: boolean;
   /** The link and the requests: not there while their switch is off. */
   canLink?: boolean; requests?: number;
   /** The leader and the admins, from a server that has polls. */
@@ -877,6 +881,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
   const update = (id: number, group: Partial<GroupShape & { description: string }>) => done(manage(id, 'group-update', group));
   const saveSettings = (id: number, settings: Partial<GroupSettings>) => done(manage(id, 'group-settings', settings));
   const setRole = (id: number, target: number, role: 'admin' | 'member') => done(manage(id, 'group-role', { playerId: target, role }));
+  const setCoLeader = (id: number, target: number, on: boolean) => done(manage(id, 'group-co-leader', { playerId: target, on }));
   const muteMember = (id: number, target: number, hours: number) => done(manage(id, 'group-mute-member', { playerId: target, hours }));
   const remove = (id: number, target: number, ban = false) => done(manage(id, ban ? 'group-ban' : 'group-remove', { playerId: target }));
   const unban = (id: number, target: number) => done(manage(id, 'group-unban', { playerId: target }));
@@ -1024,7 +1029,7 @@ export function createGroupStore(deps: GroupDeps, chat: ChatSide) {
     start, poll, changed, setLive, setOnline, refreshList, refreshInfo, open, close, send, sendAyah, sendPage, sendImage, openImage, sendVoice, openVoice, retry, discard, loadOlder, loadUntil, markRead, reveal,
     vote, closePoll, createPoll, react, pin, deleteForMe, deleteForAll, forward,
     create, setPrefs, leave, transfer, invite, loadInvites, answerInvite, setWhoCanAdd, setNotify, closeWarning, getDraft, setDraft,
-    update, saveSettings, setRole, muteMember, remove, unban, destroy, loadLink, newLink, stopLink, loadRequests, answerRequest, loadBanned,
+    update, saveSettings, setRole, setCoLeader, muteMember, remove, unban, destroy, loadLink, newLink, stopLink, loadRequests, answerRequest, loadBanned,
     report, loadPast, loadPastGroup, blocksChanged,
     followLink, openFromLink, openLink, linkTaken, openRoute,
   };

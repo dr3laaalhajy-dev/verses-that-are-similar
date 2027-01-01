@@ -735,7 +735,18 @@ describe('what the screens show', () => {
     assert.deepEqual(may('leader', m(2, 'admin', { mutedUntil: at(9999) }), 1), ['admin-off', 'unmute', 'lead', 'remove', 'ban']);
     assert.deepEqual(may('admin', m(2, 'member'), 1), ['mute', 'remove', 'ban']);
     assert.deepEqual(may('leader', m(2, 'admin'), 1, true), ['remove', 'ban'], 'stopped by the app');
+    // SQL 64: the first leader makes another instead of passing the lead on; who was made has no say over a leader
+    const [first, second] = [{ owner: true, canCoLead: true }, { owner: false }];
+    assert.deepEqual(may('leader', m(2, 'member'), 1, false, first), ['admin-on', 'mute', 'co-lead-on', 'remove', 'ban']);
+    assert.deepEqual(may('leader', m(2, 'leader'), 1, false, first), ['mute', 'co-lead-off', 'remove', 'ban']);
+    assert.deepEqual(may('leader', m(3, 'admin'), 2, false, second), ['admin-off', 'mute', 'remove', 'ban']);
+    assert.deepEqual(may('leader', m(1, 'leader'), 2, false, second), []);
     for (const none of [may('admin', m(2, 'admin'), 1), may('admin', m(2, 'leader'), 1), may('member', m(2, 'member'), 1), may('leader', m(1, 'leader'), 1), may('admin', m(1, 'admin'), 1)]) assert.deepEqual(none, []);
+  });
+  test('a leader who was made by the first one: no deleting of the group, and the two events are said', () => {
+    const page = (over: any) => show(I.GroupInfo, { info: info({ canEdit: true, settings: SETTINGS, ...over }), group: group(), me: 1, onMute() {} }, { on: true });
+    assert.match(page({ role: 'leader', owner: true }), /حذف المجموعة/);
+    assert.doesNotMatch(page({ role: 'leader', owner: false }), /حذف المجموعة/);
   });
   test('the information by role: the leader, an admin, a member; the link only while it is on', () => {
     const page = (over: any, me = 1) => show(I.GroupInfo, { info: info({ canEdit: true, settings: SETTINGS, ...over }), group: group(), me, onMute() {} }, { on: true });

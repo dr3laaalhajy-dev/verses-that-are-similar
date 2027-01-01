@@ -90,6 +90,16 @@ export async function setRole(me: number, input: any, res: VercelResponse) {
   return res.status(200).json({ success: true });
 }
 
+/** Another leader beside the first, or an admin again. The first leader only (SQL 64). */
+export async function setCoLeader(me: number, input: any, res: VercelResponse) {
+  const who = onMember(me, input);
+  if (!who || typeof input.on !== 'boolean') return bad(res);
+  const result = await callGroup('group_set_co_leader', { p_group: who.groupId, p_actor: me, p_target: who.target, p_on: input.on, p_limits: GROUP_LIMITS });
+  if (result?.status !== 'ok') return refuse(res, result, { not_allowed: GROUP_MSG.cannotCoLead });
+  await signalGroup(who.groupId);
+  return res.status(200).json({ success: true });
+}
+
 /** An hour, 8 hours, a day, a week; 0 lets them write again. The group is not told. */
 const MUTE_HOURS: readonly unknown[] = [0, 1, 8, 24, 168];
 export async function muteMember(me: number, input: any, res: VercelResponse) {

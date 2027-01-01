@@ -71,6 +71,8 @@ export function systemText(m: Pick<GroupMessage, 'event' | 'actorId' | 'targetId
     case 'left': return `غادر ${target} المجموعة`;
     case 'removed': return `أُزيل ${target} من المجموعة`;
     case 'leader': return onMe ? 'انتقلت إليك قيادة المجموعة' : `انتقلت قيادة المجموعة إلى ${target}`;
+    case 'co_leader_on': return onMe ? 'أصبحت قائداً في المجموعة' : `أصبح ${target} قائداً`;
+    case 'co_leader_off': return onMe ? 'لم تعد قائداً في المجموعة' : `لم يعد ${target} قائداً`;
     case 'renamed': return byMe ? 'غيّرت اسم المجموعة' : `غيّر ${actor} اسم المجموعة`;
     case 'edited': return byMe ? 'عدّلت بيانات المجموعة' : `عدّل ${actor} بيانات المجموعة`;
     case 'admin_on': return onMe ? 'أصبحت مشرفاً في المجموعة' : `أصبح ${target} مشرفاً`;

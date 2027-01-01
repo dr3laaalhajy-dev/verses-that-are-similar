@@ -115,6 +115,7 @@ const EVERY: Record<string, Row> = {
   // Phase 5 (SQL 47)
   'group-report': { groupId: 1, kind: 'group', reason: 'other' }, 'group-past': {},
   'group-poll-create': { groupId: 1, clientId: randomUUID(), question: 'س؟', options: ['نعم', 'لا'], seconds: 60, maxChoices: 1 }, 'group-vote': { groupId: 1, seq: 1, choices: [1] }, 'group-poll-close': { groupId: 1, seq: 1 },
+  'group-co-leader': { groupId: 1, playerId: 2, on: true }, // SQL 64
   // Phase 3 (SQL 44)
   'group-remove': { groupId: 1, playerId: 2 }, 'group-update': { groupId: 1, name: 'اسم' }, 'group-settings': { groupId: 1, write: 'admins' }, 'group-role': { groupId: 1, playerId: 2, role: 'admin' },
   'group-mute-member': { groupId: 1, playerId: 2, hours: 1 }, 'group-banned': { groupId: 1 }, 'group-unban': { groupId: 1, playerId: 2 }, 'group-link': { groupId: 1 }, 'group-link-new': { groupId: 1 },
@@ -146,7 +147,7 @@ describe('hidden', () => {
   test('before SQL 43: the same quiet refusal, the daily job and the deletion of an account go on', async () => {
     await db.without43();
     // The switch by hand, without the tables: still quiet. What needs SQL 44, 46, 47 or 49 fails alone
-    for (const [action, input] of Object.entries(EVERY).filter(([a]) => ![...NEEDS_44, ...NEEDS_46, ...NEEDS_47, ...NEEDS_49].includes(a))) {
+    for (const [action, input] of Object.entries(EVERY).filter(([a]) => ![...NEEDS_44, ...NEEDS_46, ...NEEDS_47, ...NEEDS_49, 'group-co-leader'].includes(a))) {
       const r = await api(1, action, input);
       assert.deepEqual([r.status, r.body.code, r.log], [403, 'GROUPS_HIDDEN', ''], action);
     }

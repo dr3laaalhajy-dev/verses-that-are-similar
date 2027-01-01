@@ -47,7 +47,7 @@ export const LeaderLeaves: React.FC<{ others: GroupMember[]; busy: boolean; onLe
         </ul>
       ) : (
         <>
-          <p className="mb-3 text-xs leading-relaxed text-[#57534e] dark:text-regalGold-300/80">أنت قائد المجموعة. اختر القائد الجديد قبل أن تغادر، أو غادر الآن فتنتقل القيادة تلقائياً إلى أقدم مشرف، وإن لم يوجد فإلى أقدم عضو.</p>
+          <p className="mb-3 text-xs leading-relaxed text-[#57534e] dark:text-regalGold-300/80">أنت قائد المجموعة. اختر القائد الجديد قبل أن تغادر، أو غادر الآن فتنتقل القيادة تلقائياً إلى {others.some((m) => m.role === 'leader') ? 'القائد الذي عيّنته' : 'أقدم مشرف، وإن لم يوجد فإلى أقدم عضو'}.</p>
           <div className="space-y-2">
             <button type="button" disabled={busy} onClick={() => setChoosing(true)} className="w-full min-h-12 px-4 flex items-center justify-between rounded-[12px] bg-[#064e3b] hover:bg-[#053e2f] dark:bg-holyEmerald-600 text-white text-sm font-bold cursor-pointer disabled:opacity-50"><span>اختيار القائد ثم المغادرة</span><ChevronLeft className="w-4 h-4" aria-hidden="true" /></button>
             <button type="button" disabled={busy} onClick={onLeave} className="w-full min-h-12 px-4 flex items-center justify-between rounded-[12px] border-[0.5px] border-[#fca5a5] dark:border-rose-500/40 text-[#b91c1c] dark:text-rose-300 text-sm font-bold cursor-pointer disabled:opacity-50"><span>المغادرة الآن</span>{busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}</button>
@@ -84,7 +84,7 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
     toast.error(error);
   };
   const askToLeave = async () => {
-    if (info.role === 'leader' && others.length) { setLeaving(true); return; }
+    if (info.role === 'leader' && info.owner !== false && others.length) { setLeaving(true); return; }
     const sure = await appConfirm(others.length ? 'لن ترى رسائل المجموعة بعد مغادرتك. إن عدت إليها ترى الجديد فقط.' : 'أنت العضو الوحيد. بمغادرتك تُحذف المجموعة ورسائلها.', {
       title: 'مغادرة المجموعة', tone: 'danger', confirmLabel: 'مغادرة', cancelLabel: 'إلغاء',
     });
@@ -181,7 +181,7 @@ export const GroupInfo: React.FC<{ info: Info; group?: GroupSummary; me: number;
             <Line icon={<Lock className="w-[18px] h-[18px]" aria-hidden="true" />} title="خصوصية المجموعة" hint="كيف تُحفظ الرسائل، ومن يقرؤها." onClick={showGroupPrivacy} />
             <Line icon={<Flag className="w-[18px] h-[18px]" aria-hidden="true" />} title="إبلاغ عن المجموعة" hint="عن اسمها أو وصفها أو شكلها أو ما يدور فيها." onClick={() => onReport({ about: { kind: 'group' }, name: info.name })} />
             <Line danger icon={<LogOut className="w-[18px] h-[18px]" aria-hidden="true" />} title="مغادرة المجموعة" onClick={() => { if (!busy) void askToLeave(); }} />
-            {info.role === 'leader' && !info.suspended && <Line danger icon={<Trash2 className="w-[18px] h-[18px]" aria-hidden="true" />} title="حذف المجموعة" hint="تُحذف مع رسائلها عند كل الأعضاء." onClick={() => { if (!busy) void destroy(); }} />}
+            {info.role === 'leader' && info.owner !== false && !info.suspended && <Line danger icon={<Trash2 className="w-[18px] h-[18px]" aria-hidden="true" />} title="حذف المجموعة" hint="تُحذف مع رسائلها عند كل الأعضاء." onClick={() => { if (!busy) void destroy(); }} />}
           </div>
         </div>
       </div>

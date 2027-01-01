@@ -164,22 +164,28 @@ export const BannedPlayers: React.FC<{ info: GroupInfo }> = ({ info }) => {
   );
 };
 
-export type MemberAction = 'admin-on' | 'admin-off' | 'mute' | 'unmute' | 'lead' | 'remove' | 'ban';
-/** What this player may do to that member. The leader: anybody. An admin: the members only. Nobody to themselves. */
-export function memberActions(mine: GroupRole, member: GroupMember, me: number, suspended = false): MemberAction[] {
-  if (member.player.id === me || member.role === 'leader' || mine === 'member') return [];
+export type MemberAction = 'admin-on' | 'admin-off' | 'mute' | 'unmute' | 'lead' | 'co-lead-on' | 'co-lead-off' | 'remove' | 'ban';
+/**
+ * What this player may do to that member. The first leader (owner): anybody. A leader they made: the admins and the members.
+ * An admin: the members only. Nobody to themselves. canCoLead: making another leader takes the place of passing the lead on,
+ * which is then only for who leaves.
+ */
+export function memberActions(mine: GroupRole, member: GroupMember, me: number, suspended = false, { owner = true, canCoLead = false }: Pick<GroupInfo, 'owner' | 'canCoLead'> = {}): MemberAction[] {
+  if (member.player.id === me || mine === 'member') return [];
+  if (member.role === 'leader' && !(mine === 'leader' && owner && canCoLead)) return [];
   if (mine === 'admin' && member.role !== 'member') return [];
   const lead = mine === 'leader';
   // Stopped by the app: nothing changes in it but who is there
   return [
-    ...(lead && !suspended ? [member.role === 'admin' ? 'admin-off' as const : 'admin-on' as const] : []),
+    ...(lead && !suspended && member.role !== 'leader' ? [member.role === 'admin' ? 'admin-off' as const : 'admin-on' as const] : []),
     ...(suspended ? [] : [member.mutedUntil ? 'unmute' as const : 'mute' as const]),
-    ...(lead && !suspended ? ['lead' as const] : []), 'remove', 'ban',
+    ...(lead && owner && !suspended ? [!canCoLead ? 'lead' as const : member.role === 'leader' ? 'co-lead-off' as const : 'co-lead-on' as const] : []), 'remove', 'ban',
   ];
 }
 const ACTION: Record<MemberAction, { label: string; Icon: typeof Ban; danger?: boolean }> = {
   'admin-on': { label: 'تعيين مشرفاً', Icon: ShieldCheck }, 'admin-off': { label: 'إنزال إلى عضو', Icon: ShieldOff },
   mute: { label: 'منعه من الكتابة مؤقتاً', Icon: MessageSquareOff }, unmute: { label: 'السماح له بالكتابة', Icon: MessageSquare },
+  'co-lead-on': { label: 'تعيين قائداً', Icon: Crown }, 'co-lead-off': { label: 'سحب القيادة منه', Icon: ShieldOff },
   lead: { label: 'نقل القيادة إليه', Icon: Crown }, remove: { label: 'إزالة من المجموعة', Icon: UserMinus, danger: true }, ban: { label: 'إزالة وحظر من العودة', Icon: Ban, danger: true },
 };
 const HOURS = [{ hours: 1, label: 'ساعة' }, { hours: 8, label: '8 ساعات' }, { hours: 24, label: 'يوم' }, { hours: 168, label: 'أسبوع' }];
@@ -205,6 +211,8 @@ export const MemberSheet: React.FC<{
     'admin-off': () => void run(() => groupStore.setRole(id, target, 'member'), `أصبح ${name} عضواً`, { title: 'إنزال المشرف', label: 'إنزال', text: `يبقى ${name} في المجموعة عضواً عادياً.` }),
     mute: () => setMuting(true),
     unmute: () => void run(() => groupStore.muteMember(id, target, 0), `يستطيع ${name} الكتابة الآن`),
+    'co-lead-on': () => void run(() => groupStore.setCoLeader(id, target, true), `أصبح ${name} قائداً`, { title: 'تعيين قائد', label: 'تعيين', text: `يصبح ${name} قائداً معك، وتبقى أنت قائداً. يستطيع تعيين المشرفين وإزالتهم، وتغيير كل الإعدادات، وحذف أي رسالة. لا يستطيع إزالتك، ولا تعيين قائد آخر، ولا حذف المجموعة. وتستطيع سحب القيادة منه في أي وقت.` }),
+    'co-lead-off': () => void run(() => groupStore.setCoLeader(id, target, false), `لم يعد ${name} قائداً`, { title: 'سحب القيادة', label: 'سحب', text: `يبقى ${name} مشرفاً في المجموعة.` }),
     lead: () => void run(() => groupStore.transfer(id, target), `أصبح ${name} قائد المجموعة`, { title: 'نقل القيادة', label: 'نقل القيادة', danger: true, text: `يصبح ${name} قائد المجموعة، وتصبح أنت مشرفاً. لا تستطيع استعادتها إلا إذا أعادها إليك.` }),
     remove: () => void run(() => groupStore.remove(id, target), `أُزيل ${name}`, { title: 'إزالة عضو', label: 'إزالة', danger: true, text: `لن يرى ${name} رسائل المجموعة بعد الآن. يمكن دعوته من جديد لاحقاً.` }),
     ban: () => void run(() => groupStore.remove(id, target, true), `أُزيل ${name} وحُظر`, { title: 'إزالة وحظر', label: 'إزالة وحظر', danger: true, text: `يُزال ${name}، ولا يعود بدعوة ولا برابط حتى تفك حظره.` }),
@@ -218,7 +226,7 @@ export const MemberSheet: React.FC<{
       <div className="space-y-2">
         {muting ? HOURS.map(({ hours, label }) => (
           <button key={hours} type="button" disabled={busy} onClick={() => void run(() => groupStore.muteMember(id, target, hours), `مُنع ${name} من الكتابة`)} className={`${BUTTON} ${CALM}`}><span className="flex-1">{label}</span><ChevronLeft className="w-4 h-4 text-[#a8a29e]" aria-hidden="true" /></button>
-        )) : memberActions(info.role, member, me, info.suspended).map((a) => {
+        )) : memberActions(info.role, member, me, info.suspended, info).map((a) => {
           const { label, Icon, danger } = ACTION[a];
           return <button key={a} type="button" data-member-action={a} disabled={busy} onClick={act[a]} className={`${BUTTON} ${danger ? 'border-[#fca5a5] dark:border-rose-500/40 text-[#b91c1c] dark:text-rose-300' : CALM}`}><Icon className="w-4 h-4 shrink-0" aria-hidden="true" /><span>{label}</span></button>;
         })}

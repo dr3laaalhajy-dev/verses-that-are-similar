@@ -40,7 +40,8 @@ export const GROUP_MSG = {
   muted: 'كتمك أحد المشرفين، ولا يمكنك الكتابة الآن',
   adminsOnly: 'المشرفون فقط يكتبون في هذه المجموعة',
   slowMode: 'الوضع البطيء مفعّل، انتظر قليلاً قبل رسالتك التالية',
-  staffFull: `المشرفون ${GROUP_LIMITS.maxStaff} على الأكثر مع القائد`,
+  staffFull: `القادة والمشرفون معاً ${GROUP_LIMITS.maxStaff} على الأكثر`,
+  cannotCoLead: 'لا يمكن تعيين هذا اللاعب قائداً',
   cannotAdmin: 'لا يمكن تعيين هذا اللاعب مشرفاً',
   linksOff: 'روابط الدعوة غير متاحة حالياً',
   linkTries: 'فتحت روابط كثيرة خلال وقت قصير. انتظر عشر دقائق ثم حاول مرة أخرى',
@@ -132,13 +133,20 @@ export function playerId(value: unknown): number | null {
 
 export interface Place { group: any; mine: any }
 /** The group and this player's place in it. null, all the same: no such group, a deleted one, not a member, not a member any more. */
+/**
+ * A row of group_members as the app knows it. A leader the first one made (SQL 64) is an admin with a mark in the database: here
+ * they are a leader like the first. owner: the first leader, who alone makes another, passes the lead on and deletes the group.
+ */
+export const asLeader = <T extends Record<string, any>>(row: T): T & { owner: boolean } =>
+  ({ ...row, owner: row.role === 'leader', role: row.co_leader === true ? 'leader' : row.role });
+
 export async function placeIn(groupId: number | null, me: number): Promise<Place | null> {
   if (!groupId) return null;
   const [group, mine] = await Promise.all([
     must<any>(supabaseAdmin.from('groups').select('*').eq('id', groupId).is('deleted_at', null).maybeSingle()),
     must<any>(supabaseAdmin.from('group_members').select('*').eq('group_id', groupId).eq('player_id', me).eq('status', 'active').maybeSingle()),
   ]);
-  return group && mine ? { group, mine } : null;
+  return group && mine ? { group, mine: asLeader(mine) } : null;
 }
 
 /** The names of today, by id. Who deleted their account is not there: the app says "لاعب محذوف". */

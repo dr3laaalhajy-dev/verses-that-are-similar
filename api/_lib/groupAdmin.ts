@@ -23,7 +23,7 @@ import { readContent, shownVoice } from './chatContent.js';
 import { chatKeyReady } from './chatCrypto.js';
 import { isNotThereYet } from './chatSwitches.js';
 import { must, positive } from './support.js';
-import { callGroup, channelOf, signalGroup } from './groupCommon.js';
+import { asLeader, callGroup, channelOf, signalGroup } from './groupCommon.js';
 import { openGroup } from './groupMessages.js';
 import { ageLock, handleAgeWithdraw, type AgeLock } from './chatAgeAdmin.js';
 import { ageStates } from './chatAge.js';
@@ -176,7 +176,7 @@ async function openReport(admin: CurrentAdmin, id: unknown, res: VercelResponse,
   ]);
   const others = ofGroup.filter((r) => !isHidden(without, r.id));
   const [seats, events, warnings] = group ? await Promise.all([
-    must<any[]>(supabaseAdmin.from('group_members').select('player_id, role').eq('group_id', groupId).eq('status', 'active')),
+    must<any[]>(supabaseAdmin.from('group_members').select('*').eq('group_id', groupId).eq('status', 'active')),
     must<any[]>(supabaseAdmin.from('group_events').select('*').eq('group_id', groupId).order('id', { ascending: false }).limit(EVENTS_MAX)),
     must<any[]>(supabaseAdmin.from('group_word_warnings').select('sender_id').eq('group_id', groupId)),
   ]) : [[], [], []];
@@ -214,9 +214,9 @@ async function openReport(admin: CurrentAdmin, id: unknown, res: VercelResponse,
     reports: { open: others.filter((r) => r.status === 'new').length, total: others.length },
     now: group ? {
       name: group.name, description: group.description, icon: group.icon, color: group.color, createdAt: group.created_at, suspendedAt: group.suspended_at ?? null,
-      members: seats.sort((a, b) => RANK[a.role] - RANK[b.role]).flatMap((m) => {
+      members: seats.sort((a, b) => RANK[a.role] - RANK[b.role] || Number(b.co_leader === true) - Number(a.co_leader === true)).flatMap((m) => {
         const player = players.get(Number(m.player_id));
-        return player ? [{ player, role: m.role, warnings: warnings.filter((w) => Number(w.sender_id) === player.id).length }] : [];
+        return player ? [{ player, role: asLeader(m).role, warnings: warnings.filter((w) => Number(w.sender_id) === player.id).length }] : [];
       }),
       events: events.map((e) => ({ kind: e.kind, at: e.created_at, actor: players.get(Number(e.actor_id)) ?? null, target: players.get(Number(e.target_id)) ?? null })),
     } : null,
