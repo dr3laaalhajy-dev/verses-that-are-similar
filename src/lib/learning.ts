@@ -82,13 +82,16 @@ function add(part: Learning) {
 }
 const today = (counts: Partial<DayCount>) => ({ [getTodayStreakDay()]: { answered: 0, right: 0, pages: 0, ...counts } });
 
+/** Old phones have no crypto.randomUUID. */
+const batchId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12).padEnd(10, '0')}`;
+
 /** Sends what waits; with nothing waiting it only asks for what the account has. */
 async function send(): Promise<void> {
   if (!playerId || sending) return;
   clearTimeout(timer);
   sending = true;
   const sender = who;
-  if (!kept.sent && !isEmptyLearning(kept.waiting)) keep({ ...kept, sent: { id: crypto.randomUUID(), ...kept.waiting }, waiting: none() });
+  if (!kept.sent && !isEmptyLearning(kept.waiting)) keep({ ...kept, sent: { id: batchId(), ...kept.waiting }, waiting: none() });
   const batch = kept.sent;
   const { ok, data } = await postWithRetry('/api/friends', { action: 'learning-progress', playerId, batch }, { retries: 1 });
   sending = false;
