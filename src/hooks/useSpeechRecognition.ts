@@ -31,7 +31,8 @@ export const useSpeechRecognition = (onStopped?: (reason: SpeechStop) => void) =
     };
   }, []);
 
-  const startListening = useCallback(() => sessionRef.current?.start(), []);
+  // Without recognition on this device (the Android app, some browsers) the player is told, instead of a button that does nothing
+  const startListening = useCallback(() => (sessionRef.current ? sessionRef.current.start() : onStoppedRef.current?.('unavailable')), []);
   const stopListening = useCallback(() => sessionRef.current?.stop(), []);
   const resetTranscript = useCallback(() => setSpeechResets((n) => n + 1), []);
 

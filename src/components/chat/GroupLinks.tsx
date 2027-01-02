@@ -1,10 +1,9 @@
 /** The invitation link of a group, the requests that come from it, and joining by one. Only while the links are on (groupStore.ts). */
 import React, { useEffect, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
 import { Check, Copy, Link2, Link2Off, Loader2, LogIn, RefreshCw } from 'lucide-react';
 import { toast, useApp } from '../../contexts/AppContext';
 import { appConfirm } from '../../lib/appDialog';
-import { NATIVE_API_ORIGIN } from '../../lib/playerSession';
+import { publicOrigin } from '../../lib/publicOrigin';
 import { copyTextToClipboard } from '../../lib/userPreferences';
 import { groupLinkUrl, groupStore, readGroupLink, useGroups, type GroupInfo, type GroupLink, type GroupSettings, type JoinRequest, type LinkLook } from '../../lib/groupStore';
 import { EmptyChat, RetryButton } from './ChatList';
@@ -15,7 +14,7 @@ import { membersLabel } from './groupFormat';
 import { PlayerRow, ROWS, ScreenHeader } from './NewChat';
 
 /** In the Android app the page is at localhost: the link names the site. */
-const urlOf = (token: string) => groupLinkUrl(token, Capacitor.isNativePlatform() ? NATIVE_API_ORIGIN : window.location.origin);
+const urlOf = (token: string) => groupLinkUrl(token, publicOrigin());
 const DAYS: ReadonlyArray<{ days: number | null; label: string }> = [{ days: 1, label: 'يوم' }, { days: 7, label: 'أسبوع' }, { days: 30, label: '30 يوماً' }, { days: null, label: 'بلا انتهاء' }];
 
 export const LinkCard: React.FC<{ link: GroupLink; url: string; busy: boolean; onCopy: () => void; onStop: () => void }> = ({ link, url, busy, onCopy, onStop }) => (

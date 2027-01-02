@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
+import { publicOrigin } from '../lib/publicOrigin';
 import { createPortal } from 'react-dom';
 import { Download, Share2, Printer, CheckCircle2, Award, Copy, Check, Edit3, X, Image as ImageIcon } from 'lucide-react';
 import html2canvas from 'html2canvas';
@@ -170,7 +171,7 @@ export const ChallengeCertificate: React.FC<ChallengeCertificateProps> = ({
     const shareData = {
       title: `شهادة إنجاز - تطبيق متين`,
       text: `الحمد لله! أتممت بنجاح "${challengeName}" بنتيجة ${score} عبر تطبيق متين لعلوم القرآن الكريم.`,
-      url: window.location.href
+      url: publicOrigin()
     };
 
     if (navigator.share && navigator.canShare && navigator.canShare(shareData)) {

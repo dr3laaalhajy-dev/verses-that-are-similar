@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
+import { publicOrigin } from '../lib/publicOrigin';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Share2, Printer, Download, Check, Award, CheckCircle2, Copy, Image as ImageIcon } from 'lucide-react';
@@ -148,12 +149,12 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
   // الطريقة الأولى للمشاركة: مشاركة / نسخ نص الشهادة ورابطها
   const handleShareText = async () => {
     const shareText = `شهادة إنجاز معتمدة من تطبيق متين لعلوم القرآن الكريم\nالمتسابق: ${playerName}\nالتحدي: ${challengeName}\nالنتيجة: ${score}\nرقم الاعتماد: ${finalCertId}`;
-    if (navigator.share && navigator.canShare && navigator.canShare({ title: 'شهادة إنجاز متين', text: shareText, url: window.location.href })) {
+    if (navigator.share && navigator.canShare && navigator.canShare({ title: 'شهادة إنجاز متين', text: shareText, url: publicOrigin() })) {
       try {
         await navigator.share({
           title: `شهادة إنجاز - ${playerName}`,
           text: shareText,
-          url: window.location.href
+          url: publicOrigin()
         });
         return;
       } catch (_) {}

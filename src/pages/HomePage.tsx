@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { publicOrigin } from '../lib/publicOrigin';
 import { motion } from 'framer-motion';
 import {
   Gamepad2, Play, Trophy, Star, CheckCircle2, Sun, Moon, Zap, ArrowLeft,
@@ -202,7 +203,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     const shareData = {
       title: 'تطبيق متين',
       text: 'حمّل تطبيق متين لعلوم القرآن الكريم وابدأ تحدياتك اليومية!',
-      url: 'https://your-app-url.com'
+      url: publicOrigin()
     };
 
     if (typeof navigator !== 'undefined' && navigator.share) {

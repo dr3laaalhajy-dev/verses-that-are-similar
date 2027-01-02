@@ -161,6 +161,7 @@ import { keepRouteForLogin, startAddress, takeRouteForLogin } from '../lib/appRo
 import { askPart } from '../lib/askedPart';
 import { helpStore } from '../lib/helpStore';
 import { learningWindow } from '../lib/learningWindow';
+import { publicOrigin } from '../lib/publicOrigin';
 import { supportStore } from '../lib/supportStore';
 import { fetchPlayerAvatarId } from '../lib/playerAvatar';
 import { saveRoomPosition } from '../lib/roomPosition';
@@ -325,7 +326,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const handleShareApp = useCallback(async () => {
     const playStoreUrl = 'https://play.google.com/store/apps/details?id=com.mateen.game';
-    const webUrl = typeof window !== 'undefined' ? window.location.origin : 'https://mateen.me';
+    const webUrl = publicOrigin();
     const shareUrl = playStoreUrl;
     const shareData = {
       title: 'تطبيق متين للقرآن الكريم',
@@ -5921,7 +5922,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsSpeedGameOver(false);
     setSpeedStartTime(Date.now());
     resetTranscript();
-    startListening();
+    if (hasRecognition) startListening();
   };
 
   const handleSelectDifficulty = (diff: Difficulty) => {

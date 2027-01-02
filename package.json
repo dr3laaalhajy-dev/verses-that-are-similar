@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "android:sync": "npm run build && npx cap sync && rm -f android/app/src/main/assets/public/*.apk",
+    "android:sync": "npm run build && npx cap sync && rm -f android/app/src/main/assets/public/*.apk android/app/src/main/assets/public/help-videos/*.mp4",
     "android:open": "npx cap open android",
     "android:bundle:release": "npm run android:sync && cd android && ./gradlew bundleRelease",
     "android:bundle:debug": "npm run android:sync && cd android && ./gradlew bundleDebug"

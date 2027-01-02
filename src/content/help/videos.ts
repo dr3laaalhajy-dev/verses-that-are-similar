@@ -1,7 +1,10 @@
 /**
  * "المساعدة": the videos that explain the app. They are the app's own files, upright (9:16), and no other site is asked for
- * them: public/help-videos/<id>.mp4, and its picture <id>.jpg.
+ * them: public/help-videos/<id>.mp4, and its picture <id>.jpg. The Android app plays them from our site: packed inside, they
+ * would take it near the size Google Play allows (npm run android:sync leaves them out).
  */
+import { Capacitor } from '@capacitor/core';
+import { NATIVE_API_ORIGIN } from '../../lib/playerSession';
 import type { GuideNeed } from '../guide/types';
 
 export interface HelpVideo {
@@ -21,7 +24,7 @@ export const HELP_VIDEOS: readonly HelpVideo[] = [
   { id: 'install-computer', title: 'تثبيت متين على الكمبيوتر', seconds: 30 },
 ];
 
-export const videoFile = (video: HelpVideo) => `/help-videos/${video.id}.mp4`;
+export const videoFile = (video: HelpVideo) => `${Capacitor.isNativePlatform() ? NATIVE_API_ORIGIN : ''}/help-videos/${video.id}.mp4`;
 export const videoPicture = (video: HelpVideo) => `/help-videos/${video.id}.jpg`;
 
 /** 1:05 */
