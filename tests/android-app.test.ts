@@ -96,3 +96,9 @@ describe('sharing', () => {
     delete g.document;
   });
 });
+
+test('the Android app never opens the window that asks for an email', () => {
+  assert.match(read('src/routes/AppRouter.tsx'), /onOpenDownloadApp=\{app\.isNativeApp \? undefined :/);
+  assert.match(read('src/components/common/GlobalOverlays.tsx'), /isOpen=\{app\.showGooglePlayModal && !app\.isNativeApp/);
+  assert.match(read('src/pages/HomePage.tsx'), /\{!isNativeApp && \(\s*<div[^>]*>\s*<GooglePlayButton/);
+});

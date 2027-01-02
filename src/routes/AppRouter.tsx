@@ -444,7 +444,7 @@ export const AppRouter: React.FC = () => {
           onStartQuizCategory={(_cat) => {
             app.setView('islamic_quiz');
           }}
-          onOpenDownloadApp={() => app.setShowGooglePlayModal(true)}
+          onOpenDownloadApp={app.isNativeApp ? undefined : () => app.setShowGooglePlayModal(true)}
           onOpenPrivacyPolicy={(tab) => {
             const targetTab = tab === 'terms' ? 'terms' : 'privacy';
             if (typeof app.openPrivacyModal === 'function') {

@@ -590,7 +590,7 @@ export const GlobalOverlays: React.FC = () => {
       />
 
       <GooglePlayTesterModal
-        isOpen={app.showGooglePlayModal}
+        isOpen={app.showGooglePlayModal && !app.isNativeApp /* who has the Android app is not asked for an email */}
         onClose={() => app.setShowGooglePlayModal(false)}
         testerEmail={app.testerEmail}
         setTesterEmail={app.setTesterEmail}
