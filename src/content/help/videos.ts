@@ -16,6 +16,7 @@ export const HELP_VIDEOS: readonly HelpVideo[] = [
   { id: 'new-group', title: 'إنشاء مجموعة', seconds: 47, needs: 'groups' },
   { id: 'group-challenge', title: 'إنشاء تحدٍّ جماعي', seconds: 103 },
   { id: 'matin-chat', title: 'استخدام متين شات', seconds: 121, needs: 'chat' },
+  { id: 'install-iphone', title: 'تثبيت متين على الآيفون', seconds: 36 },
 ];
 
 export const videoFile = (video: HelpVideo) => `/help-videos/${video.id}.mp4`;
