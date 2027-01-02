@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { learningStore } from '../lib/learning';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Trophy, RotateCcw, ChevronLeft, CheckCircle2, Award, Lock, Play, Eye, ExternalLink, Loader2, WifiOff, Sprout, Zap, Flame } from 'lucide-react';
 import { HubScreen, HubHeader, HubGroupLabel, HubGroup, HubRow, HubBadge, HubBackButton, HubRowAction } from './hub/HubList';
@@ -629,6 +630,7 @@ const IslamicQuiz: React.FC<{
 
     setSelectedAnswer(option);
     const isCorrect = option === questions[currentIndex].answer;
+    learningStore.answered({ right: isCorrect, surahs: [] });
     if (isCorrect) {
       setScore(prev => prev + 1);
       if (selectedCategory) {

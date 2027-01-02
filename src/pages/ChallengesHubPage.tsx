@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, GraduationCap, Radio, RotateCcw, Target, Timer } from 'lucide-react';
+import { ArrowLeft, ChartColumn, Gauge, GraduationCap, Radio, RotateCcw, Target, Timer } from 'lucide-react';
 import { View } from '../types/challenges';
 import { useApp } from '../contexts/AppContext';
 import { router } from '../services/router';
@@ -10,6 +10,7 @@ import { getSpeedQuestionDuration } from '../utils/challengeHelpers';
 
 import { HubScreen, HubHeader, HubGroupLabel, HubGroup, HubRow, HubBadge } from '../components/hub/HubList';
 import { CityCard, GroupChallengeCard } from '../components/hub/MainCards';
+import { learningWindow } from '../lib/learningWindow';
 
 /** Speed challenge time per question: easy .. hard (the game's own rule). */
 const SPEED_MIN_SECONDS = getSpeedQuestionDuration({ level: 'easy' });
@@ -240,6 +241,28 @@ export const ChallengesHubPage: React.FC<ChallengesHubPageProps> = ({
             badge={<HubBadge tone="stone">5,820 سؤال</HubBadge>}
             sub="أسئلة في العقيدة، الفقه، السيرة، التفسير، والتاريخ"
             onClick={() => setView('islamic_quiz')}
+          />
+        </HubGroup>
+
+        <HubGroupLabel>تقدّمي</HubGroupLabel>
+        <HubGroup>
+          <HubRow
+            id="level"
+            icon={<Gauge className="w-5 h-5" />}
+            bg="#d1fae5"
+            color="#065f46"
+            title="مستواي في الحفظ"
+            sub="أضعف سورك وأقواها، من إجاباتك في التحديات"
+            onClick={() => learningWindow.open('level')}
+          />
+          <HubRow
+            id="week"
+            icon={<ChartColumn className="w-5 h-5" />}
+            bg="#dbeafe"
+            color="#1e3a8a"
+            title="ملخص أسبوعي"
+            sub="أسئلتك وصفحاتك كل يوم، مع صورة للمشاركة"
+            onClick={() => learningWindow.open('week')}
           />
         </HubGroup>
       </HubScreen>

@@ -39,6 +39,7 @@ import { RoomSettingsMenu, RoomPlayerAvatar, RoomBottomBar } from './room/RoomGa
 import GroupResultsBoard from './GroupResultsBoard';
 import { QuestionReportButton } from './challenge/QuestionReport';
 import { reportableWhoAmI } from '../lib/questionReports';
+import { learningStore } from '../lib/learning';
 
 const PHASE_SECONDS = 20;
 const TOTAL_SECONDS = 40;
@@ -588,6 +589,7 @@ export default function WhoAmIGame({
       points: row.points,
     });
     if (error) console.error('[WhoAmIGame] Error inserting answer:', error);
+    else if (!skip) learningStore.answered({ right: Boolean(row.is_correct), surahs: [] });
 
     // Fallback insertion for submissions table
     try {

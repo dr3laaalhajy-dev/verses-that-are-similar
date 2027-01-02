@@ -160,6 +160,7 @@ import { readPlace, type AppPlace } from '../lib/appPlaces';
 import { keepRouteForLogin, startAddress, takeRouteForLogin } from '../lib/appRoute';
 import { askPart } from '../lib/askedPart';
 import { helpStore } from '../lib/helpStore';
+import { learningWindow } from '../lib/learningWindow';
 import { supportStore } from '../lib/supportStore';
 import { fetchPlayerAvatarId } from '../lib/playerAvatar';
 import { saveRoomPosition } from '../lib/roomPosition';
@@ -2666,6 +2667,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       case 'help':
         setIsMushafFullscreen(false);
         helpStore.open(place.part);
+        keepPageAddress();
+        return;
+      case 'learning':
+        setIsMushafFullscreen(false);
+        learningWindow.open(place.page);
         keepPageAddress();
         return;
       case 'mushaf':

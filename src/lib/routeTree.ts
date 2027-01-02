@@ -79,6 +79,8 @@ export const ROUTE_TREE: readonly RouteNode[] = [
   ]),
   leaf('leaderboard', 'المتصدرون'),
   leaf('streak', 'الستريك'),
+  leaf('level', 'مستواي في الحفظ'),
+  leaf('week', 'ملخص أسبوعي'),
   branch('help', 'المساعدة', () => [leaf('questions', 'الأسئلة المتكررة'), leaf('videos', 'فيديوهات الشرح'), leaf('guide', 'دليل متين')]),
   branch('occasions', 'مواسم الطاعات', () => OCCASIONS.map(([id, name]) => leaf(id, name))),
   branch('friends', 'الأصدقاء', () => [leaf('requests', 'طلبات الصداقة')]),

@@ -8,6 +8,7 @@ import { MAX_SURAH_ANSWERS, parseSurahAnswers } from '../../services/halaqahQues
 import { superNormalizeArabic } from '../../utils/challengeHelpers';
 import { normalizeSurahName } from '../../utils/arabic';
 import { sheikhVoice } from '../../services/sheikhVoice';
+import { learningStore, resultOf } from '../../lib/learning';
 
 export interface HalaqahChallengeResult {
   completed: boolean;
@@ -148,6 +149,7 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
   const handleConfirmComplete = () => {
     if (!currentQuestion || !selectedOption || feedback) return;
     const ok = isRight(selectedOption);
+    learningStore.answered(resultOf({ challenge: currentQuestion, userAnswer: selectedOption.text, isFullyCorrect: ok }));
     setFeedback(true);
     speakResult(ok);
     if (ok) {
@@ -163,6 +165,7 @@ export const HalaqahChallengeModal: React.FC<HalaqahChallengeModalProps> = ({
     const userNorms = surahInputs.map((v) => normalizeSurahName(v)).filter(Boolean);
     const matched = new Set(userNorms.filter((u) => expectedNorm.includes(u)));
     const ok = matched.size >= expectedNorm.length && userNorms.length > 0;
+    learningStore.answered(resultOf({ correctSurahsList: expected, userInputs: surahInputs, isFullyCorrect: ok }));
 
     setSurahFeedbackData({
       isFullyCorrect: ok,

@@ -11,6 +11,7 @@ import { DailyChallengeEmblem, VideoLibraryIcon } from '../components/IslamicCha
 import { GooglePlayButton } from '../components/GooglePlayTesterModal';
 import { TasbihCard } from '../components/home/TasbihCard';
 import { DailyMysteryBox } from '../components/DailyMysteryBox';
+import { ProgressCard } from '../components/learning/ProgressCard';
 import { useApp } from '../contexts/AppContext';
 import { getNearestOccasion } from '../services/IslamicOccasionsService';
 import { quranData } from '../services/QuranRepository';
@@ -72,7 +73,6 @@ export const HomePage: React.FC<HomePageProps> = ({
   streak,
   cups,
   totalPoints,
-  completedChallengeIds,
   setIsOccasionsModalOpen,
   nearestOccasion,
   lastPlayedDate,
@@ -566,31 +566,8 @@ export const HomePage: React.FC<HomePageProps> = ({
         {/* 2. صندوق الهدية اليومية (the chest and its animation stay as they are) */}
         <DailyMysteryBox className="h-full" />
 
-        {/* 3. التقدم الكلي */}
-        <div className="bg-white dark:bg-obsidian-900 p-3 rounded-[18px] flex flex-col justify-between border-[0.5px] border-[#e7e0cc] dark:border-regalGold-500/20 h-full">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[#78716c] dark:text-regalGold-300/75">
-              التقدم الكلي
-            </span>
-            <div className="w-7 h-7 rounded-[8px] bg-[#d1fae5] dark:bg-holyEmerald-500/15 text-[#065f46] dark:text-holyEmerald-400 flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-            </div>
-          </div>
-          <div className="my-auto py-2 text-right">
-            <span className="text-xl sm:text-2xl font-bold text-[#1c1917] dark:text-regalGold-100 tabular-nums leading-tight block">
-              {toArabicIndic(completedChallengeIds.size)}
-            </span>
-            <span className="text-[11px] text-[#78716c] dark:text-regalGold-300/75 block mt-0.5">
-              تحدياً مكتملاً
-            </span>
-          </div>
-          <div className="w-full h-1.5 bg-[#efeae0] dark:bg-obsidian-950/80 rounded-full overflow-hidden mt-auto">
-            <div
-              className="h-full bg-[#065f46] dark:bg-holyEmerald-400 rounded-full transition-all duration-300"
-              style={{ width: `${Math.min(100, completedChallengeIds.size * 5)}%` }}
-            />
-          </div>
-        </div>
+        {/* 3. تقدّمي */}
+        <ProgressCard />
 
         {/* 4. مواسم الطاعات وسنن الأيام */}
         <button

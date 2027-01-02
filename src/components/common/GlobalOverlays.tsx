@@ -23,6 +23,7 @@ import { PublicProfileModal } from '../profile/PublicProfileModal';
 import { ChatWindow } from '../chat/ChatWindow';
 import { AgeGate } from '../chat/AgeGate';
 import { HelpWindow } from '../help/HelpWindow';
+import { LearningKeeper, LearningWindow } from '../learning/LearningWindow';
 import { SupportWindow } from '../support/SupportWindow';
 import { RoomInviteModal } from '../friends/RoomInviteModal';
 import { GuideButton } from '../guide/GuideModal';
@@ -967,6 +968,10 @@ export const GlobalOverlays: React.FC = () => {
           uniquePlayerId: app.uniquePlayerId
         }}
       />
+
+      {/* "مستواي في الحفظ" and "ملخص أسبوعي" */}
+      <LearningKeeper />
+      <LearningWindow />
 
       {/* "المساعدة": under the support window, which it opens */}
       <HelpWindow />

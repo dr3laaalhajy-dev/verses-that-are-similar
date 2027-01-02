@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { learningStore } from '../lib/learning';
 import { postWithRetry } from '../lib/postWithRetry';
 import {
   KHATMA_FLUSH_MS,
@@ -33,6 +34,7 @@ export function khatmaIdentity(app: any): { key: string; playerId: string | null
 export function markKhatmaPageRead(key: string, page: number): number {
   const next = addReadPage(loadKhatma(key), page);
   saveKhatma(key, next);
+  learningStore.pageRead(page);
   notify();
   return next.pending.length;
 }

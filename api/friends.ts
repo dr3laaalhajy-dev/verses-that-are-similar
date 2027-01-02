@@ -8,6 +8,8 @@ import { extractBearerToken, requirePlayer } from './_lib/playerSession.js';
 import { badgeStreak, selectWithStreakColumns, withShownStreak } from './_lib/playerStreak.js';
 import { attachAvatarIds } from './_lib/playerAvatar.js';
 import { isValidAvatarId } from './_lib/avatars.js';
+import { cleanBatch, cleanLearning, isEmptyLearning } from './_lib/learningRules.js';
+import { streakDayOf } from './_lib/streakDay.js';
 import { decideKhatmaPages, khatmaSummary, utcDay, type KhatmaRow } from './_lib/khatma.js';
 import { SAFETY_ACTIONS, handleSafetyAction, isBlockedBetween, MSG as SAFETY_MSG } from './_lib/playerSafety.js';
 import { QUESTION_REPORT_ACTIONS, handleQuestionReport } from './_lib/questionReports.js';
@@ -39,6 +41,7 @@ export const ACTOR_SPECS: Record<string, ActorSpec> = {
   list: { fields: { viewerId: 'id' } },
   // Khatma progress is always the token's player (playerId is replaced by the token's id).
   'khatma-progress': { fields: { playerId: 'id' } },
+  'learning-progress': { fields: { playerId: 'id' } },
 };
 
 // Actions that need no player token. Anything not here and not in ACTOR_SPECS is refused when
@@ -312,6 +315,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // ========================================================
     // 0. KHATMA (Quran reading progress)
     // ========================================================
+    // POST { action: 'learning-progress', playerId, batch }: the player's own results by surah and by day. batch null only
+    // returns what is saved. 503 until SQL 65 has run: the app keeps its batch and shows it from the device.
+    if (action === 'learning-progress') {
+      const acting = getActingPlayer(req);
+      const player = acting ? acting.row : await resolvePlayer(req.body?.playerId);
+      if (!player?.id) return res.status(404).json({ error: 'Player not found' });
+      const today = streakDayOf();
+      const batch = cleanBatch(req.body?.batch, today);
+      const { data, error } = batch && !isEmptyLearning(batch)
+        ? await supabaseAdmin.rpc('learning_add', { p_player: player.id, p_batch: batch.id, p_surahs: batch.surahs, p_days: batch.days, p_today: today })
+        : await supabaseAdmin.from('player_learning').select('surahs, days').eq('player_id', player.id).maybeSingle();
+      if (error) {
+        console.error('[Learning] not saved:', error.code || error.message);
+        return res.status(503).json({ error: 'تعذّر حفظ نتائجك الآن' });
+      }
+      return res.status(200).json({ learning: cleanLearning(Array.isArray(data) ? data[0] : data, today) });
+    }
+
     // POST { action: 'khatma-progress', playerId, pages: number[] }: pages read since the last
     // report (an empty list just returns the player's own progress, page list included). The server checks them (1..604, not already read, reading-time budget since the last
     // accepted report, daily cap) and merges the accepted ones atomically (khatma_add_pages).
