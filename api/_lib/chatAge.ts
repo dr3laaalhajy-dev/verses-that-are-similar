@@ -1,7 +1,7 @@
 /**
  * Who may use the chat, the groups and the images: a player who answered "yes" to being 13 or older (SQL 55, supabase/hotfix/55-chat-age.sql).
  * "No" is kept too, and closes them for the account: the player cannot change it, only an admin lifts it (chatAgeAdmin.ts).
- * The rest of the app is for all ages and asks nothing here: the game, the friends and their requests, blocking, reporting a player, the support.
+ * The app is meant for 13 and over (the policy), but the rest of it asks nothing here: the game, the friends and their requests, blocking, reporting a player, the support.
  *
  * Every route of the chat, its images, the groups and the challenge cards asks ageRefusal right after the session, before anything
  * is read or written. No birth date is asked for or kept: only the answer and its time.
