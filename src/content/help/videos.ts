@@ -18,6 +18,7 @@ export const HELP_VIDEOS: readonly HelpVideo[] = [
   { id: 'matin-chat', title: 'استخدام متين شات', seconds: 121, needs: 'chat' },
   { id: 'install-iphone', title: 'تثبيت متين على الآيفون', seconds: 36 },
   { id: 'install-android', title: 'تثبيت متين على الأندرويد', seconds: 25 },
+  { id: 'install-computer', title: 'تثبيت متين على الكمبيوتر', seconds: 30 },
 ];
 
 export const videoFile = (video: HelpVideo) => `/help-videos/${video.id}.mp4`;
