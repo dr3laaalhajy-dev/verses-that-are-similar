@@ -11,7 +11,7 @@ const S = 'text-[#1c1917] font-bold';
 export const PrivacyPolicy: React.FC<{ videosShown?: boolean; chatPrivacyShown?: boolean }> = ({ videosShown = true, chatPrivacyShown = false }) => {
   return (
     <div className="space-y-3 text-right" dir="rtl">
-      <p className="text-xs font-semibold text-[#78716c] px-1">آخر تحديث: 1 يناير 2027</p>
+      <p className="text-xs font-semibold text-[#78716c] px-1">آخر تحديث: 2 يناير 2027</p>
       <p className="text-sm leading-[1.8] text-[#44403c] px-1">
         نحن نحترم خصوصيتكم التامة ونلتزم بأعلى معايير حماية البيانات الشخصية وفقاً لسياسات Google Play الرسمية ومعايير حماية الخصوصية العالمية.
       </p>
@@ -37,6 +37,9 @@ export const PrivacyPolicy: React.FC<{ videosShown?: boolean; chatPrivacyShown?:
         </p>
         <p>
           <strong className={S}>بيانات التحديات والإنجازات:</strong> عدد النقاط، الكؤوس المكتسبة، الاختبارات المكتملة، وشهادات الإنجاز الصادرة باسمك.
+        </p>
+        <p>
+          <strong className={S}>مستواك في الحفظ وملخص أسبوعك:</strong> نحفظ نتائج إجاباتك في كل سورة، وعدد أسئلتك وصفحاتك اليومية، لنعرض لك مستواك وملخص أسبوعك. نحتفظ بآخر 20 نتيجة في كل سورة، وبأعداد آخر 15 يوماً، ونحذف الأقدم منها حين تلعب أو تقرأ من جديد. لا نعرضها للاعبين الآخرين، وتُحذف مع حسابك.
         </p>
         <p>
           <strong className={S}>معرّف الجهاز وعنوان الإنترنت:</strong> لحماية الحسابات من محاولات الدخول المتكررة نستعمل رقماً عشوائياً لجهازك وعنوان الإنترنت (IP) الذي تدخل منه. نحفظهما مرمّزين فلا يُقرأ منهما الأصل. تنتهي صلاحية المحاولات بعد نحو يوم، ورمز الجهاز الذي دخلت منه بعد 90 يوماً من آخر دخول. ويحذف خادمنا ما انتهت صلاحيته من وقت إلى آخر، لا في موعد ثابت. ويبقى الرقم العشوائي نفسه على جهازك، ولو سجّلت الخروج.

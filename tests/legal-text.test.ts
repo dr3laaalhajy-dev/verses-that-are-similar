@@ -32,6 +32,7 @@ describe('legal-text: privacy corrections', () => {
     'تُخزَّن بصيغة مشفّرة لحماية حسابك',
     'في هذا التحدي نحن لا نسجّل صوتك ولا نخزّنه ولا يصل إلى خوادمنا.',
     'ولا يصل موقعك الجغرافي (GPS) إلى خوادمنا.',
+    'نحفظ نتائج إجاباتك في كل سورة، وعدد أسئلتك وصفحاتك اليومية، لنعرض لك مستواك وملخص أسبوعك. نحتفظ بآخر 20 نتيجة في كل سورة، وبأعداد آخر 15 يوماً، ونحذف الأقدم منها حين تلعب أو تقرأ من جديد. لا نعرضها للاعبين الآخرين، وتُحذف مع حسابك.',
     'نطلبه فقط حين تفتح بوصلة القبلة وتختار تحديد موقعك، وهو اختياري.',
     'ولا نرسله إلى خوادمنا ولا نحفظه ولا نشاركه مع أحد.',
     'مواقيت الصلاة تُحسب من المدينة التي تختارها بنفسك من قائمة، ولا نستخدم GPS لها.',
@@ -67,7 +68,7 @@ describe('legal-text: privacy additions', () => {
     '/delete-account</a>). نحتفظ ببياناتك ما دام حسابك قائماً.',
     'يحق لك طلب الاطلاع على بياناتك أو تصحيحها أو حذفها، عبر الإعدادات أو بالتواصل معنا.',
     'قد نحدّث هذه السياسة، وسنبلغك بأي تغيير جوهري داخل التطبيق.',
-    'آخر تحديث: 1 يناير 2027',
+    'آخر تحديث: 2 يناير 2027',
   ];
   for (const [where, src] of both('privacy')) {
     test(`${where}: new items, rights, changes, last update`, () => {
@@ -459,7 +460,7 @@ describe('legal-text: English tab', () => {
 
   test('same corrections and additions as the Arabic text', () => {
     for (const t of [
-      '<strong>Last Updated:</strong> January 1, 2027',
+      '<strong>Last Updated:</strong> January 2, 2027',
       'Stored in encrypted form to protect your account',
       'may process the audio through Google servers depending on your device. In this challenge we do not record or store your voice, and it does not reach our servers.',
       'We do not sell or rent user data, and we do not share it with marketing parties.',
@@ -469,6 +470,7 @@ describe('legal-text: English tab', () => {
       '<strong>Room Answers & Interactions:</strong>', '<strong>Usage Statistics:</strong>',
       'Prayer times are worked out from the city you choose yourself from a list; we do not use GPS for them.',
       'We do not send it to our servers, keep it or share it with anyone',
+      'We keep the last 20 results in each surah and the numbers of the last 15 days, and delete older ones when you next play or read.',
       '<li>Send the notifications you asked for.</li>',
       'We keep your data as long as your account exists.',
       'We therefore recommend that parents supervise their children\'s use of the app.',
