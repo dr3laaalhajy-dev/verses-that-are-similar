@@ -6,6 +6,7 @@ import { GlobalOverlays, AppDialogHost } from './components/common';
 import AdminDashboard from './components/Admin/AdminDashboard';
 import { canUseSavedAdminToken } from './lib/adminAccess';
 import { useRouter } from './services/router';
+import { watchNotificationOpens } from './lib/androidApp';
 import { scrollPageToTop, watchWindows } from './lib/pageLock';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { CityExplorePage } from './pages/CityExplorePage';
@@ -102,6 +103,9 @@ function AppContent() {
       if (localListenerCleanup) localListenerCleanup();
     };
   }, []);
+
+  // The Android app: a notification pressed while the app was closed or in the background
+  useEffect(() => watchNotificationOpens((route) => router.push(route)), []);
 
   // Stage 6: the dashboard opens only with this player's own unexpired admin token. Otherwise
   // (no token, an old-login token, another player's, expired) there is no login screen here:

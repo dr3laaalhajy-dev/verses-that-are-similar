@@ -1,4 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
+import { savePicture } from '../lib/androidApp';
+import { toast } from '../contexts/AppContext';
 import { publicOrigin } from '../lib/publicOrigin';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -184,10 +186,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
         });
       } else {
         const image = canvas.toDataURL('image/png', 1.0);
-        const link = document.createElement('a');
-        link.download = `certificate_${playerName}.png`;
-        link.href = image;
-        link.click();
+        if (savePicture(image, `certificate_${playerName}.png`) === 'gallery') toast.success('حُفظت الصورة في معرض الصور');
       }
     } catch (error) {
       console.error('Error sharing certificate image:', error);
@@ -204,10 +203,7 @@ export const CertificateModal: React.FC<CertificateModalProps> = ({
       if (!canvas) return;
 
       const image = canvas.toDataURL('image/png', 1.0);
-      const link = document.createElement('a');
-      link.download = `certificate_${playerName}.png`;
-      link.href = image;
-      link.click();
+      if (savePicture(image, `certificate_${playerName}.png`) === 'gallery') toast.success('حُفظت الصورة في معرض الصور');
     } catch (error) {
       console.error('Error generating certificate:', error);
     } finally {

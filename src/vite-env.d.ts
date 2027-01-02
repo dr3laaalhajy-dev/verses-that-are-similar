@@ -17,6 +17,10 @@ interface AndroidBridgeInterface {
   disableNotifications?: () => void;
   getFcmToken?: () => void;
   isNotificationPermissionGranted?: () => boolean;
+  /** Since 1.0.5 (src/lib/androidApp.ts). */
+  takeNotificationRoute?: () => string;
+  share?: (text: string, imageBase64: string, fileName: string) => boolean;
+  saveImage?: (imageBase64: string, fileName: string) => boolean;
 }
 
 interface Window {

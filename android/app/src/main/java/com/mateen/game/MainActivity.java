@@ -3,15 +3,21 @@ package com.mateen.game;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
+import android.provider.MediaStore;
+import android.util.Base64;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
@@ -20,10 +26,12 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
@@ -43,7 +51,11 @@ import com.mateen.game.models.AppVersionControl;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
@@ -55,6 +67,9 @@ public class MainActivity extends BridgeActivity {
     private static final long UPDATE_POLL_INTERVAL_MS = 30000; // 30 seconds real-time poll
 
     private static MainActivity activeInstance;
+
+    /** المكان الذي يفتحه الإشعار المضغوط، حتى تأخذه صفحة الويب حين تجهز */
+    private volatile String notificationRoute;
 
     private ValueEventListener updateListener;
     private DatabaseReference versionRef;
@@ -86,8 +101,64 @@ public class MainActivity extends BridgeActivity {
         // تهيئة الـ WebView الشاملة (DOM Storage، النوافذ المتعددة، الجسر البرمجي، الروابط الخارجية)
         setupWebView();
 
+        // زر الرجوع: طبقة واحدة في كل ضغطة، مثل الويب
+        setupBackButton();
+
+        // فتح التطبيق بالضغط على إشعار وهو مغلق
+        if (savedInstanceState == null) keepNotificationRoute(getIntent());
+
         // الاستماع الحصري لعميل الأندرويد (Java Client Only)
         listenForAndroidAppUpdates();
+    }
+
+    /** الضغط على إشعار والتطبيق في الخلفية */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (keepNotificationRoute(intent)) {
+            runInPage("window.dispatchEvent(new Event('androidNotificationOpened'));", null);
+        }
+    }
+
+    /**
+     * يحفظ مكان الإشعار. فتح التطبيق من قائمة التطبيقات الأخيرة يعيد الـ Intent القديم، فلا يُحسب.
+     */
+    private boolean keepNotificationRoute(Intent intent) {
+        if (intent == null || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
+        for (String key : new String[]{"route", "target_url", "relative_url"}) {
+            String route = intent.getStringExtra(key);
+            if (route != null && !route.trim().isEmpty()) {
+                notificationRoute = route.trim();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void runInPage(String script, android.webkit.ValueCallback<String> answer) {
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().evaluateJavascript(script, answer);
+        }
+    }
+
+    /**
+     * زر الرجوع مثل الويب: الطبقات تحسبها الصفحة في history.state.layer (src/lib/backLayers.ts).
+     * في الرئيسية وحدها (0) يخرج من التطبيق.
+     */
+    private void setupBackButton() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (getBridge() == null || getBridge().getWebView() == null) {
+                    moveTaskToBack(true);
+                    return;
+                }
+                runInPage("(function(){if(history.state&&history.state.layer>0){history.back();return 1}return 0})()", answer -> {
+                    if (!"1".equals(answer)) moveTaskToBack(true);
+                });
+            }
+        });
     }
 
     @Override
@@ -609,6 +680,76 @@ public class MainActivity extends BridgeActivity {
      * كائن الجسر البرمجي المتاح لـ Javascript عبر window.AndroidBridge
      */
     public class AndroidBridge {
+        /** مكان الإشعار المضغوط، مرة واحدة. فارغ إن لم يوجد */
+        @JavascriptInterface
+        public String takeNotificationRoute() {
+            String route = notificationRoute;
+            notificationRoute = null;
+            return route == null ? "" : route;
+        }
+
+        /** نافذة المشاركة في النظام: نص، ومعه صورة PNG إن وُجدت */
+        @JavascriptInterface
+        public boolean share(String text, String imageBase64, String fileName) {
+            try {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                if (text != null && !text.isEmpty()) send.putExtra(Intent.EXTRA_TEXT, text);
+                if (imageBase64 != null && !imageBase64.isEmpty()) {
+                    File folder = new File(getCacheDir(), "shared");
+                    if (!folder.exists() && !folder.mkdirs()) return false;
+                    File file = new File(folder, safeImageName(fileName));
+                    try (OutputStream out = new FileOutputStream(file)) {
+                        out.write(Base64.decode(imageBase64, Base64.DEFAULT));
+                    }
+                    Uri uri = FileProvider.getUriForFile(activity, getPackageName() + ".fileprovider", file);
+                    send.setType("image/png");
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.setClipData(ClipData.newRawUri("", uri));
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                }
+                activity.runOnUiThread(() -> startActivity(Intent.createChooser(send, null)));
+                return true;
+            } catch (Exception e) {
+                Log.w(TAG, "Share failed: " + e.getMessage());
+                return false;
+            }
+        }
+
+        /** حفظ صورة PNG في معرض الصور. false في أندرويد 9 وما قبله: تستعمل الصفحة نافذة المشاركة */
+        @JavascriptInterface
+        public boolean saveImage(String imageBase64, String fileName) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || imageBase64 == null || imageBase64.isEmpty()) return false;
+            ContentResolver resolver = getContentResolver();
+            Uri uri = null;
+            try {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, safeImageName(fileName));
+                values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Mateen");
+                values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) return false;
+                try (OutputStream out = resolver.openOutputStream(uri)) {
+                    if (out == null) throw new IOException("no stream");
+                    out.write(Base64.decode(imageBase64, Base64.DEFAULT));
+                }
+                values.clear();
+                values.put(MediaStore.Images.Media.IS_PENDING, 0);
+                resolver.update(uri, values, null, null);
+                return true;
+            } catch (Exception e) {
+                Log.w(TAG, "Saving the image failed: " + e.getMessage());
+                if (uri != null) resolver.delete(uri, null, null);
+                return false;
+            }
+        }
+
+        private String safeImageName(String fileName) {
+            String name = fileName == null ? "" : fileName.replaceAll("[^\\p{L}\\p{N}_-]+", "_").replaceAll("_png$", "");
+            return (name.isEmpty() ? "mateen" : name.substring(0, Math.min(60, name.length()))) + ".png";
+        }
+
         private final Activity activity;
 
         public AndroidBridge(Activity activity) {

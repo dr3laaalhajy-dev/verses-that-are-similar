@@ -2,6 +2,7 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { installAndroidShare } from './lib/androidApp';
 import { initOfflineSyncManager } from './services/offlineSyncManager';
 import { completePendingSessionEnd, installApiFetch, startSessionChecks } from './lib/playerSession';
 
@@ -18,6 +19,9 @@ installApiFetch(window, {
     window.location.protocol === 'file:' ||
     (window.location.hostname === 'localhost' && !window.location.port),
 });
+
+// The share buttons inside the Android app
+installAndroidShare();
 
 // Check the player session at start and on return from background (only if a token is stored).
 startSessionChecks(window);
