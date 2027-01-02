@@ -1,5 +1,5 @@
 /**
- * "مستواي في الحفظ" and "ملخص أسبوعي": one window for the two, opened with learningWindow. The numbers are those of
+ * "مستواي في الحفظ" and "ملخص أسبوعي": the two halves of one window, "تقدّمي", opened with learningWindow. The numbers are those of
  * src/lib/learning.ts. Also here: LearningKeeper, which gives every answered question of a challenge to that store.
  */
 import React, { useEffect, useRef, useState } from 'react';
@@ -22,19 +22,21 @@ const TITLES: Record<LearningPage, string> = { level: 'مستواي في الح�
 
 export const LearningWindow: React.FC = () => {
   const page = useLearningPage();
-  return page ? <OpenWindow key={page} page={page} /> : null;
+  return page ? <OpenWindow page={page} /> : null;
 };
 
 const OpenWindow: React.FC<{ page: LearningPage }> = ({ page }) => {
   // The list of all surahs is a page inside the first one
-  const [all, setAll] = useState(false);
+  const [allOpen, setAll] = useState(false);
+  const all = allOpen && page === 'level';
   const scroller = useRef<HTMLDivElement>(null);
   const back = () => (all ? setAll(false) : learningWindow.close());
   useBackLayer(true, learningWindow.close);
   useBackLayer(all, () => setAll(false));
   useEffect(() => void learningStore.send(), []);
-  useEffect(() => { scroller.current?.scrollTo(0, 0); }, [all]);
-  const title = all ? 'كل السور' : TITLES[page];
+  useEffect(() => { scroller.current?.scrollTo(0, 0); }, [all, page]);
+  useEffect(() => setAll(false), [page]);
+  const title = all ? 'كل السور' : 'تقدّمي';
   return (
     <div className="fixed inset-0 z-50 md:flex md:items-center md:justify-center md:p-4 md:bg-black/50 md:dark:bg-black/60" dir="rtl">
       <div role="dialog" aria-modal="true" aria-label={title} data-learning={page}
@@ -45,6 +47,14 @@ const OpenWindow: React.FC<{ page: LearningPage }> = ({ page }) => {
           <h2 className="flex-1 pl-11 text-center text-[17px] font-bold">{title}</h2>
         </header>
         <div ref={scroller} className="custom-scrollbar relative flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] flex flex-col gap-4">
+          {!all && (
+            <div role="group" aria-label="تقدّمي" className="shrink-0 grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#efeae0] dark:bg-obsidian-900">
+              {(Object.keys(TITLES) as LearningPage[]).map((p) => (
+                <button key={p} type="button" data-learning-tab={p} aria-pressed={p === page} onClick={() => learningWindow.open(p)}
+                  className={`min-h-11 px-1 rounded-[9px] text-sm cursor-pointer transition-colors ${p === page ? 'font-bold bg-white dark:bg-obsidian-800 text-[#064e3b] dark:text-holyEmerald-300' : SOFT}`}>{TITLES[p]}</button>
+              ))}
+            </div>
+          )}
           {page === 'level' ? <LevelPage all={all} onAll={() => setAll(true)} /> : <WeekPage />}
         </div>
       </div>

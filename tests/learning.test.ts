@@ -120,6 +120,10 @@ describe('the way to them', () => {
   test('"تقدّمي" is in the place of "التقدم الكلي"', () => {
     const home = read('src/pages/HomePage.tsx');
     assert.ok(home.includes('<ProgressCard />') && !home.includes('التقدم الكلي'));
+    // One button, and the two pages are in one window
+    const card = read('src/components/learning/ProgressCard.tsx');
+    assert.equal(card.match(/<button/g)?.length, 1);
+    assert.match(read('src/components/learning/LearningWindow.tsx'), /data-learning-tab=\{p\} aria-pressed=\{p === page\}/);
   });
 });
 
