@@ -11,6 +11,7 @@ import { INITIAL_ISLAMIC_VIDEOS, VIDEO_CATEGORIES } from '../data/islamicVideosD
 import { adhkarData } from '../services/AdhkarRepository';
 import { HADITHS } from '../services/HadithRepository';
 import { normalizeArabicWords } from '../utils/normalizeArabic';
+import { HELP_VIDEOS } from '../content/help/videos';
 import { PLAYER_CODE, pathOf, readPlace } from './appPlaces';
 import { SETTINGS_PLACES } from './settingsPage';
 
@@ -81,7 +82,10 @@ export const ROUTE_TREE: readonly RouteNode[] = [
   leaf('streak', 'الستريك'),
   leaf('level', 'مستواي في الحفظ'),
   leaf('week', 'ملخص أسبوعي'),
-  branch('help', 'المساعدة', () => [leaf('questions', 'الأسئلة المتكررة'), leaf('videos', 'فيديوهات الشرح'), leaf('guide', 'دليل متين')]),
+  branch('help', 'المساعدة', () => [leaf('questions', 'الأسئلة المتكررة'), 
+    branch('videos', 'فيديوهات الشرح', () => HELP_VIDEOS.map((v) => leaf(v.id, v.title, v.needs ? { hiddenBy: 'hideChat' } : {}))),
+    leaf('guide', 'دليل متين'),
+  ]),
   branch('occasions', 'مواسم الطاعات', () => OCCASIONS.map(([id, name]) => leaf(id, name))),
   branch('friends', 'الأصدقاء', () => [leaf('requests', 'طلبات الصداقة')]),
   branch('chat', 'متين شات', () => [

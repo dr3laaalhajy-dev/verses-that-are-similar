@@ -8,10 +8,10 @@ import { GUIDE_TOPICS } from '../../content/guide';
 import { HELP_QUESTIONS } from '../../content/help/questions';
 import { clock, HELP_VIDEOS, videoPicture, type HelpVideo } from '../../content/help/videos';
 import { useApp } from '../../contexts/AppContext';
-import { useBackLayer } from '../../lib/backLayers';
+import { useBackLayer, useWindowAddress } from '../../lib/backLayers';
 import { useChatOn } from '../../lib/chatStore';
 import { searchHelp, type HelpAnswer } from '../../lib/helpSearch';
-import { helpStore, useHelp, type HelpPart } from '../../lib/helpStore';
+import { helpPath, helpStore, useHelp, type HelpPart } from '../../lib/helpStore';
 import { supportStore, useSupport } from '../../lib/supportStore';
 import { useAboveKeyboard } from '../chat/ChatWindow';
 import { GuideModal, useShown } from '../guide/GuideModal';
@@ -30,14 +30,17 @@ export const HelpWindow: React.FC = () => {
 
 const OpenHelp: React.FC = () => {
   const app = useApp();
-  const { part: asked } = useHelp();
+  const { part: asked, video: playing } = useHelp();
   const box = useRef<HTMLDivElement>(null);
   const [text, setText] = useState('');
   const [topicId, setTopicId] = useState<string>();
-  const [video, setVideo] = useState<HelpVideo | null>(null);
   const shown = useShown();
   const chatOn = useChatOn();
   const support = useSupport();
+
+  const videos = HELP_VIDEOS.filter(shown);
+  const video = videos.find((v) => v.id === playing) ?? null;
+  const setVideo = (next: HelpVideo | null) => helpStore.play(next?.id ?? null);
 
   useBackLayer(true, helpStore.close);
   useBackLayer(video !== null, () => setVideo(null));
@@ -48,9 +51,9 @@ const OpenHelp: React.FC = () => {
 
   const questions = HELP_QUESTIONS.filter(({ needs }) => (needs === 'chat-switch' ? chatOn : shown({ needs })));
   const topics = GUIDE_TOPICS.filter(shown).map((t) => ({ ...t, sections: t.sections.filter(shown) }));
-  const videos = HELP_VIDEOS.filter(shown);
   const parts = (Object.keys(PART_NAMES) as HelpPart[]).filter((p) => p !== 'videos' || videos.length > 0);
   const part = parts.includes(asked) ? asked : 'questions';
+  useWindowAddress(helpPath({ part, video: video?.id ?? null }));
   const found = searchHelp(text, { questions, videos, topics });
 
   return (

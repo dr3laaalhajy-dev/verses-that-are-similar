@@ -12,7 +12,7 @@ export type SkillMode = 'audio' | 'complete' | 'surah';
 export type AppPlace =
   | { kind: 'home' }
   | { kind: 'streak'; open: boolean }
-  | { kind: 'help'; part: HelpPart }
+  | { kind: 'help'; part: HelpPart; video?: string }
   | { kind: 'learning'; page: 'level' | 'week' }
   | { kind: 'view'; view: View }
   | { kind: 'mushaf'; page: number | null }
@@ -75,7 +75,11 @@ export function readPlace(route: string): AppPlace | null {
   switch (name(0)) {
     case 'home': return { kind: 'home' };
     case 'streak': return { kind: 'streak', open: true };
-    case 'help': return { kind: 'help', part: HELP_PARTS.find((p) => p === name(1)) ?? 'questions' };
+    case 'help': {
+      const part = HELP_PARTS.find((p) => p === name(1)) ?? 'questions';
+      // One that is not there, or hidden from the player, opens the list of videos (HelpWindow)
+      return part === 'videos' && parts[2] ? { kind: 'help', part, video: name(2) } : { kind: 'help', part };
+    }
     case 'level': return { kind: 'learning', page: 'level' };
     case 'week': return { kind: 'learning', page: 'week' };
     case 'library': return { kind: 'view', view: 'library' };

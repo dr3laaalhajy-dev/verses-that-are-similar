@@ -9,9 +9,9 @@ import { GUIDE_TOPICS } from '../src/content/guide/index.ts';
 import { HELP_QUESTIONS } from '../src/content/help/questions.ts';
 import { clock, HELP_VIDEOS, nextSpeed, videoFile, videoPicture } from '../src/content/help/videos.ts';
 import { helpWords, searchHelp } from '../src/lib/helpSearch.ts';
-import { HELP_PARTS, helpStore } from '../src/lib/helpStore.ts';
+import { HELP_PARTS, helpPath, helpStore } from '../src/lib/helpStore.ts';
 import { hasInnerPlace, readPlace } from '../src/lib/appPlaces.ts';
-import { routeTitle } from '../src/lib/routeTree.ts';
+import { routeProblem, routeTitle } from '../src/lib/routeTree.ts';
 import { STREAK_RESTORE_COST } from '../api/_lib/streakDay.ts';
 import { ROOM_MIN_QUESTIONS_FOR_REWARDS } from '../api/_lib/roomRanking.ts';
 
@@ -84,13 +84,27 @@ describe('the way to it', () => {
       assert.ok(routeTitle(`/help/${part}`)?.startsWith('المساعدة، '));
     }
     assert.ok(hasInnerPlace('/help'));
-    assert.match(read('src/contexts/AppContext.tsx'), /case 'help':\s+setIsMushafFullscreen\(false\);\s+helpStore\.open\(place\.part\);\s+keepPageAddress\(\);/);
+    assert.match(read('src/contexts/AppContext.tsx'), /case 'help':\s+setIsMushafFullscreen\(false\);\s+helpStore\.open\(place\.part, place\.video\);\s+keepPageAddress\(\);/);
+  });
+  test('each video has an address, in the list of places too, and the window shows its address', () => {
+    assert.equal(helpPath({ part: 'questions', video: null }), '/help');
+    assert.equal(helpPath({ part: 'guide', video: null }), '/help/guide');
+    for (const v of HELP_VIDEOS) {
+      const path = helpPath({ part: 'questions', video: v.id });
+      assert.deepEqual(readPlace(path), { kind: 'help', part: 'videos', video: v.id });
+      assert.equal(routeTitle(path), `المساعدة، فيديوهات الشرح، ${v.title}`);
+      assert.equal(routeProblem(path), null);
+    }
+    assert.ok(routeProblem('/help/videos/nothing'));
+    assert.match(read('src/components/help/HelpWindow.tsx'), /useWindowAddress\(helpPath\(/);
   });
   test('opened on a part, moved, closed', () => {
     helpStore.open('videos');
-    assert.deepEqual(helpStore.getState(), { isOpen: true, part: 'videos' });
+    assert.deepEqual(helpStore.getState(), { isOpen: true, part: 'videos', video: null });
+    helpStore.play('new-group');
+    assert.equal(helpStore.getState().video, 'new-group');
     helpStore.show('guide'); helpStore.close();
-    assert.equal(helpStore.getState().isOpen, false);
+    assert.deepEqual(helpStore.getState(), { isOpen: false, part: 'guide', video: null });
     helpStore.open();
     assert.equal(helpStore.getState().part, 'questions');
     helpStore.close();

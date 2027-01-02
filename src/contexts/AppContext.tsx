@@ -2667,7 +2667,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       case 'help':
         setIsMushafFullscreen(false);
-        helpStore.open(place.part);
+        helpStore.open(place.part, place.video);
         keepPageAddress();
         return;
       case 'learning':

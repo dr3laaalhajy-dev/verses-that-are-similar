@@ -193,3 +193,39 @@ test('only backLayers.ts writes the history: no screen can bring the old trail b
   const bad = files.filter((f) => /history\??\.(pushState|replaceState|back|forward|go)\b|addEventListener\('popstate'/.test(readFileSync(`src/${f}`, 'utf8')));
   assert.deepEqual(bad, []);
 });
+
+test('a window with its own address: shown while open, and the one under it comes back, by its button and by back', () => {
+  for (const byBack of [false, true]) {
+    const browser = tab();
+    const layers = createBackLayers(browser.win);
+    layers.setView(1, () => {});
+    layers.setAddress('/library', 'library');
+    browser.wait();
+    let give = () => {};
+    let takeOff = () => {};
+    const close = () => { takeOff(); give(); };
+    takeOff = layers.open(1, close);
+    give = layers.lendAddress('/help');
+    browser.wait();
+    assert.equal(browser.url, '/help');
+    assert.equal(browser.length, 3);
+    give();
+    give = layers.lendAddress('/help/videos');
+    assert.equal(browser.url, '/help/videos');
+    if (byBack) browser.press(); else close();
+    browser.wait();
+    assert.equal(browser.url, '/library');
+    assert.equal(browser.length, 2);
+  }
+});
+
+test('a window with its own address does not undo the address of a screen opened meanwhile', () => {
+  const browser = tab();
+  const layers = createBackLayers(browser.win);
+  layers.setView(0, () => {});
+  browser.wait();
+  const give = layers.lendAddress('/help');
+  layers.setAddress('/mushaf?page=5', 'mushaf');
+  give();
+  assert.equal(browser.url, '/mushaf?page=5');
+});

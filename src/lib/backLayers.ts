@@ -100,7 +100,25 @@ export function createBackLayers(win: BackWindow) {
     later(AFTER_PRESS_MS);
   });
 
+  /** The address of the screen shown now. It never adds a step for the back button. */
+  const setAddress = (next: string, ofScreen?: string) => {
+    address = next;
+    screen = ofScreen;
+    if (moving) return;
+    try { win.history.replaceState({ layer: position(), view: screen }, '', next); } catch { /* an address the browser refuses */ }
+    address = here();
+  };
+
   return {
+    setAddress,
+    /** The address of a window while it is open. Returns how to give the one under it back: not when the screen changed meanwhile. */
+    lendAddress(next: string): () => void {
+      const under = address;
+      const ofScreen = screen;
+      setAddress(next, ofScreen);
+      const lent = address;
+      return () => { if (address === lent) setAddress(under, ofScreen); };
+    },
     /** The depth of the screen itself (home = 0), under every window. */
     setView(depth: number, onBack: OnBack) {
       const changed = !started || view.depth !== depth;
@@ -120,14 +138,6 @@ export function createBackLayers(win: BackWindow) {
         windows = windows.filter((l) => l !== layer);
         later(SETTLE_MS);
       };
-    },
-    /** The address of the screen shown now. It never adds a step for the back button. */
-    setAddress(next: string, ofScreen?: string) {
-      address = next;
-      screen = ofScreen;
-      if (moving) return;
-      try { win.history.replaceState({ layer: position(), view: screen }, '', next); } catch { /* an address the browser refuses */ }
-      address = here();
     },
   };
 }
@@ -149,6 +159,11 @@ export function backLayers(): BackLayers | null {
 }
 
 export const setAddress = (path: string, ofScreen?: string): void => backLayers()?.setAddress(path, ofScreen);
+
+/** A window with an address of its own: shown while it is open, and the address under it comes back after. */
+export function useWindowAddress(path: string): void {
+  useEffect(() => backLayers()?.lendAddress(path), [path]);
+}
 
 /**
  * While `depth` is true (or a number of levels), one press of back calls onBack instead of leaving
