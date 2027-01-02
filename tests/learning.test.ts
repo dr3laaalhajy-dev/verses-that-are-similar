@@ -16,6 +16,7 @@ let answer: (body: any) => { status: number; body: any } = () => ({ status: 503,
   return { ok: a.status < 400, status: a.status, json: async () => a.body };
 };
 
+const { VERSES_IN_SURAH } = await import('../api/_lib/versePlace.ts');
 const rules = await import('../api/_lib/learningRules.ts');
 const { addDays, streakDayOf } = await import('../api/_lib/streakDay.ts');
 const L = await import('../src/lib/learning.ts');
@@ -81,11 +82,12 @@ describe('what is kept and sent', () => {
 });
 
 describe('the levels', () => {
-  const levels = surahLevels({ days: {}, surahs: { 20: '000111000', 11: '1111000000', 18: '1'.repeat(19) + '0', 12: '11110', 2: '0000' } });
+  const levels = surahLevels({ days: {}, surahs: { 20: '000111000', 11: '1111000000', 18: '1'.repeat(19) + '0', 12: '11110', 2: '00', 108: '111' } });
   test('the weakest first, the strongest first, and none from a few answers', () => {
     assert.deepEqual(levels.weak.map((s) => s.name), ['طه', 'هود']);
-    assert.deepEqual(levels.strong.map((s) => s.id), [18, 12]);
+    assert.deepEqual(levels.strong.map((s) => s.id), [108, 18, 12]);
     assert.deepEqual(levels.few.map((s) => s.id), [2]);
+    assert.ok(L.MIN_RESULTS <= Math.min(...VERSES_IN_SURAH)); // every surah can be judged
     assert.deepEqual([levels.weak[0].right, levels.weak[0].total], [3, 9]);
   });
 });

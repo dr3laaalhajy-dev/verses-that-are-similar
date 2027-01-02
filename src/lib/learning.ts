@@ -12,8 +12,8 @@ import { normalizeSurahName } from '../utils/arabic';
 import { getTodayStreakDay } from '../utils/streakManager';
 import { postWithRetry } from './postWithRetry';
 
-/** A surah is judged after this many answers, and is strong from this share of right ones. */
-export const MIN_RESULTS = 5;
+/** A surah is judged after this many answers (the shortest surahs have three verses), and is strong from this share of right ones. */
+export const MIN_RESULTS = 3;
 export const STRONG_FROM = 80;
 const SEND_AFTER_MS = 8_000;
 
