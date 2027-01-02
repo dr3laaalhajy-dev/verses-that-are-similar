@@ -5,12 +5,21 @@
 import React from 'react';
 import { Copy, X } from 'lucide-react';
 import { roomLevelLines } from '../../../api/_lib/questionLevel';
+import { roomCategoryName } from '../../lib/questionReports';
 
 const MODES: Record<string, string> = {
   COMPLETION: 'إكمال الآية الكريمة', COMPLETE: 'إكمال الآية الكريمة', SURAH: 'تحديد اسم السورة', AUDIO: 'تحدي التلاوة الصوتية',
   WHO_AM_I: 'تحدي من أنا؟', ISLAMIC: 'معلومات إسلامية عامة', MIXED: 'تحدي مهارات متعددة (مختلط)',
 };
 export const roomModeName = (mode: unknown): string => MODES[String(mode || '').toUpperCase()] ?? 'تحدي المتشابهات (اختيار متعدد)';
+
+/** Every Islamic category that was chosen: the room itself keeps only the first of them. */
+function roomCategories(room: any): string {
+  const islamic = (room?.surahFilters?.roomSettings ?? room?.roomSettings)?.islamicQuestions;
+  const chosen = islamic?.isSelected && Array.isArray(islamic.categories) ? islamic.categories : [];
+  const names = (chosen.length ? chosen : [room?.categoryFilter || room?.category]).map(roomCategoryName).filter(Boolean);
+  return [...new Set(names)].join('، ') || 'جميع التصنيفات';
+}
 
 const counted = (n: number, one: string, two: string, few: string, many: string) =>
   n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`;
@@ -63,7 +72,7 @@ export function RoomDetails({ room, onCopyCode, onClose }: { room: any; onCopyCo
           <Line id="mode" label="النوع">{roomModeName(room?.gameMode)}</Line>
           <Line id="count" label="العدد">{counted(Number(room?.questionCount) || 5, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالاً')}</Line>
           {levels.length > 0 && <Line id="levels" label="الصعوبة">{levels.map((line) => <span key={line} className="block">{line}</span>)}</Line>}
-          <Line id="category" label="التصنيف">{room?.categoryFilter || room?.category || 'جميع التصنيفات'}</Line>
+          <Line id="category" label="التصنيف">{roomCategories(room)}</Line>
         </Part>
         <Part title="اللعب">
           <Line id="time" label="الوقت">{seconds > 0 ? `${counted(seconds, 'ثانية واحدة', 'ثانيتان', 'ثوانٍ', 'ثانية')} لكل سؤال` : 'بدون وقت محدد'}</Line>

@@ -6,7 +6,7 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { Activity, AlertCircle, BarChart3, CalendarCheck, Clock, Coins, FileWarning, Flag, Flame, KeyRound, Layers, Loader2, RefreshCw, ShieldCheck, Star, Swords, Tags, TrendingUp, Undo2, UserPlus, Users } from 'lucide-react';
-import { isQuranQuestion, quranDisplay, staticPlace } from '../../lib/questionReports';
+import { isQuranQuestion, quranDisplay, roomCategoryName, staticPlace } from '../../lib/questionReports';
 import { questionKind } from './QuestionReportsPanel';
 import { BLUE, BarRows, CARD, DaysChart, FILL_GOLD, GOLD, GREEN, Headline, INK, MUTED, Note, Numbers, RED, Section, number, percent, type Value } from './StatsCharts';
 import StatsLostStreaks from './StatsLostStreaks';
@@ -246,7 +246,7 @@ export function StatsView({ stats, details, tab = 'overview', isFounder = false,
             <BarRows empty="لا توجد تحديات في هذه المدة" rows={modes && modes.map((m) => ({ label: MODE_NAMES[m.mode] || m.mode, count: m.count }))} />
           </Section>
           <Section icon={Tags} tone={GOLD} title="التصنيفات الأكثر اختياراً" note="للغرف التي فيها تصنيف فقط، آخر 30 يوماً">
-            <BarRows fill={FILL_GOLD} empty="لا توجد غرف بتصنيف في هذه المدة" rows={categories && categories.map((c) => ({ label: c.name, count: c.count }))} />
+            <BarRows fill={FILL_GOLD} empty="لا توجد غرف بتصنيف في هذه المدة" rows={categories && categories.map((c) => ({ label: roomCategoryName(c.name), count: c.count }))} />
           </Section>
         </div>}
       </div>

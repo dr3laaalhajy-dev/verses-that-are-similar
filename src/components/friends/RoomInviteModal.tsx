@@ -4,6 +4,7 @@ import { Swords, X, Play, Clock, Loader2, AlertCircle } from 'lucide-react';
 import { inviteSender, rememberDnd } from '../../lib/inviteDnd';
 import { friendsRealtimeService, type RoomInvitePayload } from '../../services/friendsRealtimeService';
 import { useBackLayer } from '../../lib/backLayers';
+import { cardModeLabel } from '../../lib/roomCards';
 
 export interface RoomInviteModalProps {
   invite: RoomInvitePayload | null;
@@ -250,7 +251,7 @@ export const RoomInviteModal: React.FC<RoomInviteModalProps> = ({
             <div className="px-3.5 py-2.5 flex items-center justify-between">
               <span className="text-[#78716c] dark:text-regalGold-300/75">نوع التحدي</span>
               <span className="font-bold text-[#1c1917] dark:text-regalGold-100">
-                {invite.gameMode === 'COMPLETION' ? 'إكمال الآيات' : invite.gameMode === 'SURAH' ? 'تحدي السور' : 'المتشابهات القرآنية'}
+                {cardModeLabel(invite.gameMode) || 'المتشابهات'}
               </span>
             </div>
             {invite.roomCode && (

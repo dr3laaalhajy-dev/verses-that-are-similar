@@ -47,6 +47,9 @@ const CATEGORY_TITLES: Record<string, string> = {
   arabia: 'اللغة العربية',
 };
 
+/** The category of a room by its name: saved as an id ("akida"), as names with counts for "من أنا؟", or not at all. */
+export const roomCategoryName = (saved: unknown): string => CATEGORY_TITLES[String(saved ?? '').trim()] ?? String(saved ?? '').trim();
+
 /** Where a static question is from, by its key: "سورة البقرة، آية 42" or its Islamic category. */
 export function staticPlace(key: string): string {
   const ayah = /^ayah:(\d+):(\d+)/.exec(key);

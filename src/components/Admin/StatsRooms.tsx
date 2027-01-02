@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Crown, Flag, ListChecks, Lock, Loader2, MessageCircle, Swords, Trophy, Users } from 'lucide-react';
-import { QUESTION_REPORT_REASON_LABELS, quranDisplay, staticPlace } from '../../lib/questionReports';
+import { QUESTION_REPORT_REASON_LABELS, quranDisplay, roomCategoryName, staticPlace } from '../../lib/questionReports';
 import { REPORT_REASON_LABELS, REPORT_STATUS_LABELS } from './ReportsPanel';
 import { CARD, GOLD, GREEN, INK, MUTED, Note, RED, BLUE, Section, number } from './StatsCharts';
 import { useBackLayer } from '../../lib/backLayers';
@@ -203,7 +203,7 @@ export function RoomDetails({ room, onGo }: { room: StatsRoomDetails; onGo?: Ope
   const facts: Array<[string, string]> = [
     ...(room.creator ? [['أنشأها', room.creator] as [string, string]] : []),
     ['النوع', MODE_NAMES[room.mode] || room.mode],
-    ...(room.category ? [['التصنيف', room.category] as [string, string]] : []),
+    ...(room.category ? [['التصنيف', roomCategoryName(room.category)] as [string, string]] : []),
     ['الأسئلة', number(room.questions)],
     ['اللاعبون', number(room.players)],
     ['طريقة اللعب', room.together ? 'معاً في الوقت نفسه' : 'كلٌّ في وقته'],
